@@ -2,6 +2,24 @@
 
 Choices made where the build brief was silent or overridden, with reasons. Newest first.
 
+## 2026-09-12 — Tech stack (discussed and decided with owner; research-verified)
+
+**Language**: TypeScript everywhere (Node LTS). Rationale: single-schema pipeline (zod → OpenAPI → MCP → frontend types) is load-bearing per brief §3a; scale (<5k users/deployment, owner-stated) nullifies Go/Rust runtime arguments; risk class is logic not memory. Guardrails: FIPS-capable distroless base images; engine stays pure (portable to WASM/sidecar if ever needed); CPU work (verification, PDF, imports) in worker processes.
+
+**Shape**: modular monolith, one deployable image + workers. **Postgres is the backbone** — data, temporal history, jobs, full-text, vectors (pgvector). Optional read replica solely to isolate `query-sql`. Minimizes per-boundary allowed-service list: Cloud Run/GKE, Cloud SQL, GCS, KMS, Vertex.
+
+**Import doctrine**: import only for (1) adversarial-input parsing, (2) OS-scale software, (3) official SDKs for moving specs, (4) true winner-class adoption. Otherwise roll our own, studying the reference implementation and porting its test cases. License gate: MIT/Apache/BSD only (no AGPL). Transitive-tree budget applies (hono chosen over fastify for this reason).
+
+**Runtime imports (13, pinned)**: zod · pg · drizzle-orm (≥0.45.2 — CVE floor; v1.0-rc migration planned) · hono · openid-client · postal-mime (zero-dep MIME winner) · exceljs (behind adapter; SheetJS npm disqualified — frozen 2022, 2 HIGH CVEs unpatched on npm) · @modelcontextprotocol/sdk (official; absorbs 2026-07-28 spec revision) · ai + @ai-sdk/google-vertex (caged inside the model gateway; pin major, majors ship ~6-monthly with LTS-like patching; NOTE: Vertex structured-output schemas exclude unions/records — design determination schemas accordingly) · google-auth-library · playwright-core (PDF print pipeline) · OpenTelemetry (per-boundary sinks).
+
+**SAML: zero in-process.** Both Node SAML libraries show recurring critical signature-bypass CVEs (7 across lineages incl. 2026). SAML terminates at a per-profile broker (agency IdP federation / OIDC bridge / Keycloak); the app consumes OIDC only. Fallback if contractually forced: @node-saml ≥5.1.0, isolated behind the identity port.
+
+**Rolled our own** (with reference implementations studied): Postgres job queue (SKIP LOCKED; ref: pg-boss) · SCIM subset (RFC 7643/7644) · PDF orchestration on playwright-core (ref: Gotenberg flags) · diagram layout for our restricted net shapes (escape hatch: elkjs) · route/tool registry emitting REST + OpenAPI (zod 4 native JSON schema) + MCP tools from one definition · rate limiting · webhooks · magic links · Vertex REST fallback client · Run loop (no agent frameworks — Runs must log prompts/outputs verbatim).
+
+**Frontend**: TanStack Start + Router + Query + Form (+zod) + Table + Virtual; shadcn/ui everywhere (copy-in — not a dependency); Tailwind build-time. Carve-out per brief low-bandwidth rule: approve-from-email pages and the External Participant portal are server-rendered minimal-JS surfaces — no hydrated React on those paths.
+
+**Deferred judgments recorded**: exceljs may be replaced by a minimal in-house reader if its tree causes audit noise; ai SDK major upgrades are deliberate events, never routine bumps.
+
 ## 2026-09-12 — Ports & adapters for all environment-varying dependencies (owner directive)
 
 Identity, email, storage, KMS, model gateway, and any future external dependency (payments, SIEM export) follow one pattern: the core defines a **port** (interface in `packages/ports`); environment-specific **adapters** implement it (`packages/adapters/*`); a **deployment profile** (config, not code) selects adapters at startup. Core never imports an adapter. Rationale: the right provider differs per segment (local gov, state, federal, private) and per boundary; swappability is an owner requirement.
