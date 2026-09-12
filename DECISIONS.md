@@ -2,6 +2,10 @@
 
 Choices made where the build brief was silent or overridden, with reasons. Newest first.
 
+## 2026-09-12 — Product focus: usability is the product; auditability is the substrate (owner correction)
+
+The purchase driver and renewal driver is operational usability — status visible, expectations clear, approvals fast, rework loops short, nothing silently overdue. Audit-grade properties are structural (temporal values, firing log, verification) precisely so they cost no ongoing product attention and appear in the daily experience only as absence of fear. Implications: UX quality bar is Linear-class, not govtech-class; demos lead with speed and clarity, the audit package closes; feature prioritization weighs operator friction removed above evidence produced; any surface that makes a user feel like they are operating compliance software is a defect.
+
 ## 2026-09-12 — Sync engine: Linear-feel via two-class writes; Electric + TanStack DB later, never optimistic firings
 
 Owner goal: "the Linear of review-and-approval workflows." Design: **two write classes** — soft data (comments, drafts, pre-decision attribute edits, views) may be optimistic/synced; **firings (assignment completion, decisions, evidence-binding) are never optimistic** — server-authoritative transactions with guard evaluation, request/response. Phasing: Phase 1–2 = TanStack Query + SSE event invalidation (live-enough at <5k users) + keyboard-first UI/command palette/Router preloading (most of the "Linear feel" is UI, not sync). Phase 3+ = read-path partial replication via **self-hosted ElectricSQL** (Apache-2.0, in-boundary container; write-path deliberately absent = our model) + **TanStack DB** client store with optimistic soft-writes. Note: the append-only firing log + temporal attribute values already constitute the change feed — audit substrate doubles as sync substrate; no second bookkeeping. Shape-access filtering enforced by our auth proxy in front of Electric (RLS parity). Email/portal surfaces stay static server HTML, excluded from sync entirely.
