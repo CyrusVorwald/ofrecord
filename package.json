@@ -1,5 +1,0 @@
-{
-  "name": "ofrecord",
-  "private": true,
-  "scripts": { "test": "pnpm -r test" }
-}

@@ -2,6 +2,10 @@
 
 Choices made where the build brief was silent or overridden, with reasons. Newest first.
 
+## 2026-09-12 — Reset to docs-only; pre-ADR code moved to a spike branch
+
+The initial schema (`0001_core.sql`) and engine package were written before the stack decision, the dependency doctrine, and the ADRs, outside the plan-build-review process this repo uses. Both are preserved on branch `spike/pre-adr-prototype` as reference. What the spike validated and nothing more: verification-on-save over compiled workflow nets is implementable in a small pure package; the mandatory-step-bypass acceptance test is achievable with plain-language findings. Implementation begins fresh under the ADRs, with the schema owned by Drizzle definitions from the start (single source of truth) and every component built through planned, reviewed work.
+
 ## 2026-09-12 — Product focus: usability is the product; auditability is the substrate (owner correction)
 
 The purchase driver and renewal driver is operational usability — status visible, expectations clear, approvals fast, rework loops short, nothing silently overdue. Audit-grade properties are structural (temporal values, firing log, verification) precisely so they cost no ongoing product attention and appear in the daily experience only as absence of fear. Implications: UX quality bar is Linear-class, not govtech-class; demos lead with speed and clarity, the audit package closes; feature prioritization weighs operator friction removed above evidence produced; any surface that makes a user feel like they are operating compliance software is a defect.
