@@ -2,6 +2,10 @@
 
 Choices made where the build brief was silent or overridden, with reasons. Newest first.
 
+## 2026-09-12 — Sync engine: Linear-feel via two-class writes; Electric + TanStack DB later, never optimistic firings
+
+Owner goal: "the Linear of review-and-approval workflows." Design: **two write classes** — soft data (comments, drafts, pre-decision attribute edits, views) may be optimistic/synced; **firings (assignment completion, decisions, evidence-binding) are never optimistic** — server-authoritative transactions with guard evaluation, request/response. Phasing: Phase 1–2 = TanStack Query + SSE event invalidation (live-enough at <5k users) + keyboard-first UI/command palette/Router preloading (most of the "Linear feel" is UI, not sync). Phase 3+ = read-path partial replication via **self-hosted ElectricSQL** (Apache-2.0, in-boundary container; write-path deliberately absent = our model) + **TanStack DB** client store with optimistic soft-writes. Note: the append-only firing log + temporal attribute values already constitute the change feed — audit substrate doubles as sync substrate; no second bookkeeping. Shape-access filtering enforced by our auth proxy in front of Electric (RLS parity). Email/portal surfaces stay static server HTML, excluded from sync entirely.
+
 ## 2026-09-12 — Tech stack (discussed and decided with owner; research-verified)
 
 **Language**: TypeScript everywhere (Node LTS). Rationale: single-schema pipeline (zod → OpenAPI → MCP → frontend types) is load-bearing per brief §3a; scale (<5k users/deployment, owner-stated) nullifies Go/Rust runtime arguments; risk class is logic not memory. Guardrails: FIPS-capable distroless base images; engine stays pure (portable to WASM/sidecar if ever needed); CPU work (verification, PDF, imports) in worker processes.
