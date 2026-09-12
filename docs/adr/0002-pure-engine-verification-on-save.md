@@ -8,7 +8,7 @@ Process definitions must support parallel branches, joins, conditional branches,
 
 ## Decision
 
-`packages/engine` is a pure TypeScript package with zero runtime dependencies and no I/O — no database, no network, no filesystem. It exposes the user-facing `ProcessDefinition` type (Steps, outcomes, rules), the compiler from that definition to a workflow net together with its firing primitives, and `verify()`.
+The engine is a pure TypeScript package with zero runtime dependencies and no I/O — no database, no network, no filesystem. It exposes the user-facing `ProcessDefinition` type (Steps, outcomes, rules), the compiler from that definition to a workflow net together with its firing primitives, and `verify()`.
 
 - Verification runs on every save. `save-process-version` refuses to persist a version with blocking findings; the stored version carries its verification report.
 - Verification is explicit-state exploration of the net's reachability graph, bounded at 50,000 states and 4 tokens per place, checking: soundness (every reachable state can still complete; proper completion — no tokens left behind), dead transitions, and mandatory-Step bypass (remove the Step's transitions; if completion is still reachable, blocking finding).
@@ -24,6 +24,8 @@ Process definitions must support parallel branches, joins, conditional branches,
 - **Statechart libraries (XState-style)** — rejected: no native semantics for arbitrary AND-splits/joins or workflow-net soundness; the checks would be hand-built anyway, on a weaker formalism.
 
 ## Consequences
+
+- The approach (bounded exploration, plain-language findings, mandatory-bypass detection) is validated by a working prototype on branch `spike/pre-adr-prototype`; the production engine is a fresh implementation under this record.
 
 - One implementation of the semantics serves the runtime, the editor's live report, `check-process`, and `draft-process`; it is fully unit-testable with no harness.
 - Negative: explicit-state exploration is exponential in branching. The 50,000-state cap keeps verification interactive, and the report states when exploration was capped; the cap is adequate for human-scale definitions (roughly 200 Steps or fewer). If real definitions exceed it, the follow-up is structural analysis, recorded as a superseding ADR.

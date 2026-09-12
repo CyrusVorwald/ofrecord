@@ -12,7 +12,7 @@ Data history and process history live in two separate stores, each the sole trut
 
 - Attribute values are temporal rows in `attribute_values`: every value carries `active_from`, `active_until`, and `created_by`. Writing a value closes the previous row by setting `active_until` and inserts a new one; value contents are never updated. The current value is the row where `active_until IS NULL`; an `as_of` query filters `active_from <= t AND (active_until IS NULL OR active_until > t)`.
 - Every engine transition firing is appended to `firing_log`: Case, Process version, transition, Actor, channel, marking before/after, Decision, Evidence IDs, Policy version IDs, Run ID, timestamp.
-- Immutability is enforced at the storage layer, not by convention: the application role holds `SELECT, INSERT` only on `firing_log` and `decisions` (`REVOKE ALL` first), and on `attribute_values` may `UPDATE` only the `active_until` column (`db/migrations/0001_core.sql`).
+- Immutability is enforced at the storage layer, not by convention: the application role holds `SELECT, INSERT` only on `firing_log` and `decisions` (`REVOKE ALL` first), and on `attribute_values` may `UPDATE` only the `active_until` column (grant model validated on branch `spike/pre-adr-prototype`).
 - The two histories are joined only when assembling audit exports (the Audit package, `as_of` reports). No table, view, or service merges them into a single event stream.
 
 ## Alternatives considered
