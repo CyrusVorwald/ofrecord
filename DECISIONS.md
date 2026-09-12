@@ -2,6 +2,25 @@
 
 Choices made where the build brief was silent or overridden, with reasons. Newest first.
 
+## 2026-09-12 — Ports & adapters for all environment-varying dependencies (owner directive)
+
+Identity, email, storage, KMS, model gateway, and any future external dependency (payments, SIEM export) follow one pattern: the core defines a **port** (interface in `packages/ports`); environment-specific **adapters** implement it (`packages/adapters/*`); a **deployment profile** (config, not code) selects adapters at startup. Core never imports an adapter. Rationale: the right provider differs per segment (local gov, state, federal, private) and per boundary; swappability is an owner requirement.
+
+**Deployment profile matrix (initial defaults; each cell is config):**
+
+| Profile | Identity (Members) | External Participants | Email out / in | Storage/KMS |
+|---|---|---|---|---|
+| SaaS commercial/private | Entra ID, Okta, or Google via OIDC/SAML + SCIM | magic links | Postmark or SES on system domain / system Case mailboxes | GCS + Cloud KMS |
+| State & local gov | Entra ID (dominant in gov M365 shops) via SAML; Okta alt | magic links; Login.gov optional where adopted | customer M365 via Graph `Mail.Send` / Graph-subscribed Case mailboxes | GCS + CMEK |
+| Federal civilian (Assured Workloads FedRAMP High) | agency IdP federation (PIV/CAC behind their IdP) | agency-approved magic links or agency IdP | agency M365 via Graph / agency-owned Case mailboxes | in-boundary GCS + CMEK |
+| DoD IL5 | agency IdP (CAC) | rarely enabled | agency mail only | IL5 allowed-service list |
+
+**Purchase thresholds (ex-open-question 3) are template parameters, not code**: tier boundaries, approver roles, and delegation matrices live as data in the Process definition per brief §3c. Ship segment variants of template #2 (corporate delegation-of-authority; local-gov procurement thresholds; federal micro-purchase/SAT anchors) — same Process shape, different numbers.
+
+## 2026-09-12 — "Project" stays "Project"
+
+Owner doesn't care (ex-open-question 2). Keeping the brief's working term; rename remains one word if a segment ever demands it.
+
 ## 2026-09-12 — Product name: OfRecord
 
 Decided by the product owner. Repo renamed rasor → ofrecord; packages `@ofrecord/*`; DB role `ofrecord_app`. Domain ofrecord.ai verified available today — register immediately (plus subaward.ai / nofindings.ai per the standing strategy recommendation). USPTO class-42 screen still prudent before external-facing use.
