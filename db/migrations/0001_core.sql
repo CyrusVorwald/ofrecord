@@ -295,18 +295,18 @@ CREATE TABLE comments (
 );
 
 -- ————— Append-only enforcement (acceptance criterion) —————
--- The application connects as 'rasor_app'. It may INSERT and SELECT the firing log — never UPDATE/DELETE.
+-- The application connects as 'ofrecord_app'. It may INSERT and SELECT the firing log — never UPDATE/DELETE.
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'rasor_app') THEN
-    CREATE ROLE rasor_app NOLOGIN;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ofrecord_app') THEN
+    CREATE ROLE ofrecord_app NOLOGIN;
   END IF;
 END $$;
 
-REVOKE ALL ON firing_log FROM rasor_app;
-GRANT SELECT, INSERT ON firing_log TO rasor_app;
-REVOKE ALL ON decisions FROM rasor_app;
-GRANT SELECT, INSERT ON decisions TO rasor_app;
+REVOKE ALL ON firing_log FROM ofrecord_app;
+GRANT SELECT, INSERT ON firing_log TO ofrecord_app;
+REVOKE ALL ON decisions FROM ofrecord_app;
+GRANT SELECT, INSERT ON decisions TO ofrecord_app;
 -- attribute_values: closing a value sets active_until once (from NULL); allow UPDATE of that column only.
-GRANT SELECT, INSERT ON attribute_values TO rasor_app;
-GRANT UPDATE (active_until) ON attribute_values TO rasor_app;
+GRANT SELECT, INSERT ON attribute_values TO ofrecord_app;
+GRANT UPDATE (active_until) ON attribute_values TO ofrecord_app;

@@ -2,6 +2,10 @@
 
 Choices made where the build brief was silent or overridden, with reasons. Newest first.
 
+## 2026-09-12 — Product name: OfRecord
+
+Decided by the product owner. Repo renamed rasor → ofrecord; packages `@ofrecord/*`; DB role `ofrecord_app`. Domain ofrecord.ai verified available today — register immediately (plus subaward.ai / nofindings.ai per the standing strategy recommendation). USPTO class-42 screen still prudent before external-facing use.
+
 ## 2026-09-12 — Initial scaffold
 
 1. **Working codename: `rasor`** (Review & Approval System Of Record). Explicitly not the product name; a rename is a find-and-replace plus repo rename. Brief is silent on naming.
