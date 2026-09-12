@@ -1,0 +1,5 @@
+{
+  "name": "rasor",
+  "private": true,
+  "scripts": { "test": "pnpm -r test" }
+}
