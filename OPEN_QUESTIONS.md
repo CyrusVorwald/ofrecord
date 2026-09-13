@@ -1,8 +1,10 @@
-# Open questions (product-owner only; nothing here blocks)
+# Open questions
 
-1. ~~Product name~~ — **decided 2026-09-12: OfRecord.** (Register ofrecord.ai now; USPTO screen before external use.)
-2. ~~"Project" vs "Program"~~ — **resolved 2026-09-12: keep "Project"** (owner indifferent; one-word rename if ever needed).
-3. ~~Purchase-request thresholds~~ — **resolved 2026-09-12: thresholds are template parameters (data), with per-segment template variants.** See DECISIONS.md.
-4. ~~Dev SSO~~ / 5. ~~Email provider~~ — **resolved 2026-09-12: ports & adapters + deployment-profile matrix** (DECISIONS.md). Dev profile: Keycloak (OIDC) + Mailpit locally, exercising the same ports as production adapters.
+Only the product owner can answer these. None blocks; the current choice is stated.
 
-*(No open questions at this time.)*
+1. **Should requesters see other requesters' Cases?** Current: yes, within their Project. Restricting needs an ownership predicate in row-level security.
+2. **Should decision Steps completed from an emailed link require sign-in by default?** Current: profile default, off in SaaS and on in boundary profiles; each Step can override.
+3. **Should decision completion over MCP be on by default for SaaS Organizations?** Current: on in SaaS, off in boundary profiles.
+4. **Who is the OAuth authorization server for MCP clients?** Options: the identity broker (WorkOS or Keycloak) through the identity port, or an imported library. Needed in Phase 2.
+5. **Notification cadence.** Immediate per Assignment, or batched per Actor with immediate delivery for near deadlines?
+6. **Retention defaults** for Cases, Evidence, and the audit log per segment. Current: an Organization setting with no product-imposed minimum.
