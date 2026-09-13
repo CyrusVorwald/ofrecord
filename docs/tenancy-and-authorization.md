@@ -151,7 +151,7 @@ Every query runs as `ofrecord_app` with three session settings set by the servic
 | Append-only (`firing_log`, `decisions`, `audit_events`) | As Project-scoped | INSERT only, by grant (ADR 0001) |
 | Cross-Organization (`organization_edges`) | Either side of the edge | Parent side proposes; child side accepts |
 
-The Share predicate is implemented as a security-barrier view per shared table class, joined to `shares` on `case_id` and filtered by `revoked_at IS NULL`. It is the one place cross-Organization reads are permitted, and it is tested against every table it covers.
+The Share predicate is implemented as a security-barrier view per shared table class, joined to `shares` on `case_id` and filtered by `revoked_at IS NULL`. It is the only path by which cross-Organization reads are permitted, and it is tested against every table it covers.
 
 ### Monitoring parents
 

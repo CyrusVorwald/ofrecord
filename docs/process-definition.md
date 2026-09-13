@@ -214,7 +214,7 @@ A deadline is a timer on the activation. The engine does not keep clocks; the se
 
 The engine's result is written to `firing_log` as specified in the [data model](data-model.md). The service layer adds `actor_id`, `channel`, ids of Evidence, Form responses, and Policy versions, `run_id` when present, and `occurred_at`.
 
-## Part C: verification findings catalog
+## Part C: verification findings catalog (conditions are internal; messages are user-facing)
 
 Verification runs on `check-process`, on every editor change (debounced, client-side or via `check-process`), and on `save-process-version`, which refuses to save if any finding is `blocking`. The report is `{ findings: Finding[], explored: { states: number; capped: boolean } }` where `Finding = { code, level, message, stepIds?, path? }`. `message` is the only thing shown to users. `path` is a list of Step names, joined with " → " in messages.
 
@@ -251,7 +251,7 @@ Rules for messages: Step and Outcome names are quoted; paths list Step names; no
 - Saving creates a new `process_versions` row with `version_number = previous + 1` and stores the verification report with it. The header's `current_version_id` moves to the new version. New Cases start on the current version.
 - In-flight Cases keep their `process_version_id` and continue to run on that definition. Nothing about a save affects them.
 - A new version may carry a `migration_map`: `{ from: StepId, to: StepId }[]` mapping Stages in the previous version to Stages in the new one, plus `{ dropped: StepId[] }` for Stages that have no destination. Step ids that are unchanged map implicitly.
-- `migrate-case` (confirmation required) checks that every Stage the Case is currently in has a mapping, translates the marking, verifies that the resulting marking is reachable-to-completion in the new version, and writes a `migrated` firing with `stateBefore` in the old version and `stateAfter` in the new one. The Case's `process_version_id` changes in the same transaction. Open Assignments for dropped Stages are cancelled with a reason; Assignments for mapped Stages are re-created against the new Step's rules.
+- `migrate-case` (confirmation required) checks that every Stage the Case is currently in has a mapping, translates the Case's position, verifies that the resulting position can still reach completion in the new version, and writes a `migrated` firing with `stateBefore` in the old version and `stateAfter` in the new one. The Case's `process_version_id` changes in the same transaction. Open Assignments for dropped Stages are cancelled with a reason; Assignments for mapped Stages are re-created against the new Step's rules.
 - A Case that has passed a Step which the new version marks `mandatory` is not re-routed through it. The Audit package for that Case shows both versions and the migration firing between them.
 - Compensation after migration returns to Steps in the new version.
 

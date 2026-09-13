@@ -112,6 +112,8 @@ These are engine terms. They may appear only in code, internal storage, and docu
 
 Also avoid on user-facing surfaces: "workflow net", "guard", "firing". Say "Process", "rule", and "completion" or "Case history" respectively.
 
+Two compounds are exempt because the brief itself names them: **"API token"** (an Actor kind) and **"OAuth token"** or **"access token"** in authentication text. The lint matches "token" as a standalone word and skips these compounds. Bare "token" is never used for anything else, including magic links, which are called "links".
+
 ## Related
 
 - [Data model](data-model.md), [Process definition](process-definition.md), [Tenancy and authorization](tenancy-and-authorization.md), [API surface](api-surface.md)

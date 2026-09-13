@@ -124,7 +124,7 @@ Rules:
 
 Evidence attaches to a Step **activation** on a Case before the Step completes; when the completion fires, every pending Evidence row for that activation gets `firing_id` set. Evidence is never re-bound. Files are content-addressed by `sha256`; the same content uploaded twice is two `files` rows sharing a `storage_key`.
 
-Policy versions carry `effective_from`/`effective_until` so a report run `as_of` a past date can name the version in force then. This is the one place where "which version applies" is a date question rather than a pointer.
+Policy versions carry `effective_from`/`effective_until` so a report run `as_of` a past date can name the version in force then. This is the only case where "which version applies" is a date question rather than a pointer.
 
 ### The firing log and Decisions
 
@@ -180,7 +180,7 @@ Rules:
 | `webhooks` | Event subscriptions | `organization_id`, `project_id` (nullable), `url`, `secret_hash`, `event_types[]`, `disabled_at` | org (+project) | either | no |
 | `webhook_deliveries` | Delivery attempts | `webhook_id`, `event_id`, `attempt`, `status_code`, `delivered_at`, `next_retry_at` | org | — | no |
 | `views` | Saved filters and layouts | `organization_id`, `project_id`, `target` (`cases` \| `records`), `process_id` or `object_id`, `definition` (jsonb), `owner_actor_id`, `is_shared` | org+project | Project | no |
-| `magic_links` | One-action or one-session tokens | `organization_id`, `token_hash`, `actor_id`, `purpose` (`complete_assignment` \| `portal_session`), `assignment_id` (nullable), `expires_at`, `used_at`, `revoked_at` | org | — | no |
+| `magic_links` | One-action or one-session links | `organization_id`, `token_hash`, `actor_id`, `purpose` (`complete_assignment` \| `portal_session`), `assignment_id` (nullable), `expires_at`, `used_at`, `revoked_at` | org | — | no |
 | `audit_events` | Application audit log (not the firing log) | `organization_id`, `project_id` (nullable), `kind`, `actor_id`, `channel`, `subject_kind`, `subject_id`, `detail` (jsonb), `occurred_at` | org | — | append-only |
 
 `audit_events` records what the firing log does not: sign-ins, Share grants and revocations, Role changes, exports, API token use, and rejected guard evaluations. It has the same grant profile as the firing log. See [Security](security.md).
