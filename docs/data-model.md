@@ -149,6 +149,7 @@ decisions                     -- one row per step_completed firing; immutable
 | `events` | `type`, `subject_id`, `payload` (jsonb), `occurred_at` | 1 |
 | `jobs` | `kind`, `payload`, `run_at`, `locked_at`, `attempts`, `last_error`, `completed_at` | 1 |
 | `shares` | `case_id`, `recipient_kind`, `recipient_organization_id` or `recipient_actor_id`, `scope` (jsonb), `granted_by_actor_id`, `revoked_at` | 2 |
+| `share_steps`, `share_attributes` | `share_id`, `step_id`, `actable` / `share_id`, `attribute_id`; written with the Share for RLS joins | 2 |
 | `webhooks`, `webhook_deliveries` | | 2 |
 | `runs`, `reports`, `report_templates`, `submissions`, `schedules`, `documents`, `case_mailboxes` | | 3 |
 

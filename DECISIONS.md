@@ -2,6 +2,7 @@
 
 Choices not covered by a specification or ADR, with reasons. Newest first.
 
+- **Dev-only Go dependency: `github.com/authzed/spicedb` v1.56.2** in `docs/research/authz/`, to run the authorization oracle. Not in any product image or SBOM.
 - **Phase 1 built to the acceptance criteria first.** Work packages 1–8 in the Phase 1 plan satisfy the acceptance table; editors, Views, and SSO follow. Diagrams, escalation, compensation, committee voting, condition algebra, duplicate linking, and the delta cursor are deferred to later phases.
 - **Route Steps replace Automation-completed routing.** Conditional routing is a Step kind the System completes on activation, so the purchase request template needs no Automation in Phase 1.
 - **Definitions reference by slug.** Roles by name, Forms, Policies, and Attributes by slug, so a definition is portable between Organizations and templates create the Roles they name.

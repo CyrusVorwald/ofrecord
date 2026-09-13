@@ -9,7 +9,7 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–12 make the result 
 | # | Package | Delivers |
 |---|---|---|
 | 1 | Scaffold | pnpm workspace; packages `engine`, `ports`, `adapters/*`, `db`, `service`, `api`, `email`, `web`; lint including banned words and package boundaries; CI |
-| 2 | Schema | Drizzle definitions for Phase 1 tables; roles and grants; RLS policies; schema suite with the immutability test |
+| 2 | Schema | Drizzle definitions for Phase 1 tables; roles and grants; RLS policies with `visible_organization_ids()` and `visible_project_ids()`; schema suite with the immutability test and `EXPLAIN` assertions that policies never evaluate per row |
 | 3 | Engine | definition schema; compiler; `fire`; `verify` with every finding and its sentence; the purchase-request bypass fixture first |
 | 4 | Ports and dev adapters | identity (Keycloak OIDC), email (Mailpit), storage (local), KMS (local), clock; profile loader |
 | 5 | Service and registry | operation registry; services for every Phase 1 entity; firing transaction under the Case row lock; projections; job queue |
@@ -36,7 +36,7 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–12 make the result 
 | 6 | The app role cannot UPDATE or DELETE the firing log | 1 | schema suite immutability test |
 | 7 | Through MCP, an Agent token cannot complete a decision Step; a human via MCP produces a firing naming both | 2 | API token receives 403; OAuth session firing has `channel = mcp:<client>` |
 | 8 | `draft-process` on a bypassable mandatory review returns a flagged definition | 3 | |
-| 9 | A monitoring parent sees nothing unshared via UI, API, MCP, or SQL; an ownership parent sees per Role | 2 | monitoring isolation test |
+| 9 | A monitoring parent sees nothing unshared via UI, API, MCP, or SQL; an ownership parent sees per Role | 2 | monitoring isolation test through SQL and against the SpiceDB oracle in `docs/research/authz/` |
 | 10 | An `as_of` report is deterministic and reflects Policy versions in force | 2 | run twice; byte-equal |
 | 11 | A Submission cannot be sent without completing its Process | 3 | |
 | 12 | Importing a tracker produces a runnable Process and closed Cases queryable `as_of` | 3 | |

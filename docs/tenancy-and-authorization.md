@@ -1,6 +1,6 @@
 # Tenancy and authorization
 
-Organizations isolate; Projects authorize; Roles grant; Shares open narrow windows across those lines. Row-level security (RLS) enforces all of it in the database so the web app, REST, MCP, and `query-sql` cannot disagree.
+Organizations isolate; Projects authorize; Roles grant; Shares open narrow windows across those lines. Row-level security (RLS) decides which rows every surface sees, so the web app, REST, MCP, and `query-sql` cannot disagree; operation permissions are checked in the service and Step eligibility in the engine.
 
 ## Organization tree
 
@@ -82,18 +82,33 @@ A Share to an Organization requires an edge between the two. A Share to an Exter
 
 ## Row-level security
 
-Every query runs as `ofrecord_app` with session settings set by the service at the start of each request or job: `app.actor_id`, `app.organization_id`, `app.project_ids`. Policies read only these. A forgotten `WHERE` returns nothing, not everything.
+Every query runs as `ofrecord_app` with two session settings set by the service per request or job: `app.actor_id` and `app.organization_id` (the Actor's home Organization; null for External Participants). Settings are read with `current_setting(name, true)`, so a request that forgot to set them sees nothing rather than failing open.
+
+Three SQL functions derive id sets from the settings and the grant tables in the same snapshot as the data:
+
+| Function | Returns |
+|---|---|
+| `visible_organization_ids()` | the home Organization plus every Organization named by one of the Actor's unrevoked Role grants across ownership edges |
+| `visible_project_ids()` | Projects covered by the Actor's unrevoked grants: Project grants, and every Project of an Organization where the Actor holds an Organization-wide grant |
+| `visible_shared_case_ids()` | Cases with a Share whose `revoked_at` is null and whose recipient is this Actor or the home Organization |
+
+They are single-statement SQL so the planner inlines them, and policies wrap them in a scalar subquery so each is evaluated once per statement. The schema suite asserts from `EXPLAIN` that policies plan as an initial subplan or index condition, never per row. Share scope is stored normalized in `share_steps(share_id, step_id, actable)` and `share_attributes(share_id, attribute_id)` beside the authored JSON; both carry the policy `share_id IN (SELECT id FROM shares)` and so inherit the Share policy.
 
 | Table class | Read | Write |
 |---|---|---|
-| Organization-scoped | `organization_id = app.organization_id` | same, plus permission check in the service |
-| Project-scoped | `organization_id = app.organization_id AND (project_id IS NULL OR project_id IN app.project_ids)`, **or** `EXISTS` an active Share to this Actor or Organization covering the row | own Organization and Project only |
+| Organization-scoped (`members`, `roles`, `policies`, Organization-level `objects`, `records` with null `project_id`) | `organization_id = ANY(visible_organization_ids())` | home Organization; permission check in the service |
+| Project-scoped | `project_id = ANY(visible_project_ids())`, or `case_id = ANY(visible_shared_case_ids())` | `project_id = ANY(visible_project_ids())` |
+| `records`, and `attribute_values` keyed by `record_id` | as Project-scoped, with the Share branch through `cases.record_id` | |
+| Step-scoped under a Share (`assignments`, `evidence`, `decisions`, `case_stages`) | as Project-scoped, with the Share branch further joined to `share_steps` on `step_id` | Share branch joined to `share_steps` where `actable`; the recipient writes under its own session |
+| Attribute values under a Share | as Project-scoped, with the Share branch further joined to `share_attributes` | |
+| `firing_log` | Project-scoped only; no Share branch. Recipients read history through `decisions`. | INSERT only, by grant |
 | `shares` | owner's Project, or `recipient_organization_id = app.organization_id`, or `recipient_actor_id = app.actor_id` | owner's Project |
-| Append-only | as Project-scoped | INSERT only, by grant |
 
-The Share condition lives inside the RLS policy of each shared table, so base-table queries from any surface return shared rows. Share-scoped column filtering (visible Attributes, Steps) is applied by the policy where the table has the key, and by the service otherwise. When a Share recipient completes a Step, the service performs the firing writes under the owning Organization's session context and records the recipient as Actor.
+Project ids imply their Organization, so Project-scoped policies carry no `organization_id` conjunct and a parent Admin with grants over several children reads them in one statement. An External Participant has no home Organization and no grants, so only the Share branch applies. A recipient's completion is written under the recipient's own session through the actable-Step write branch, and the firing's `actor_id` then references an Actor of another Organization; `decisions` carries the display-name snapshot for that reason.
 
-A monitoring parent has no `app.project_ids` entry for the child and no ownership grant, so the Share condition is its only path to any child row. There is no monitoring predicate to widen.
+RLS decides rows, not columns. `cases.position` and `firing_log.stages_after` name Steps a recipient may not see; the API never returns the first and filters the second to visible Steps. User-supplied filters on text columns cannot be pushed below a policy unless their operators are leakproof, so `query-sql` filters apply after visibility, over the visible rows.
+
+A monitoring parent holds no grant in the child, so the Share branch is its only path to any child row. There is no monitoring predicate to widen.
 
 ### `query-sql`
 
@@ -101,7 +116,7 @@ Runs as `ofrecord_sql` against views (`v_cases`, `v_records`, `v_attribute_value
 
 ## Monitoring isolation test
 
-Fixture: Organizations P, owned child C1, monitored child C2, each with one Project, two Cases, three Records, ten Attribute values. C2 shares Case A to P with two visible Attributes.
+Fixture: Organizations P, owned child C1, monitored child C2, each with one Project, two Cases, three Records, ten Attribute values. C2 shares Case A to P with two visible Attributes. The same rules are expressed as a SpiceDB schema and assertions in `docs/research/authz/`; the two suites must agree.
 
 1. As a P Admin with a grant over C1: every C1 row is returned through SQL, REST, MCP, and `query-sql`, and counts match the fixture.
 2. Against C2: exactly Case A, its Record, the two Attributes and their history, Evidence on visible Steps, no Comments. Everything else is not-found, never forbidden.

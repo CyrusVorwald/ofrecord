@@ -1,0 +1,150 @@
+// Authorization model as a Zanzibar relationship graph. A test oracle for the
+// row-level security design, not a runtime component.
+// Object ids are the Postgres UUIDs; composite objects use "{uuid}/{uuid|step_id}".
+
+// Subjects: one definition per actors.kind. The System writes without a check.
+definition member {}
+definition external_participant {}
+definition agent {}
+definition automation {}
+definition api_token {
+  relation owner: member                  // subset-of-owner is checked at issuance
+}
+
+// Caveats bind two things to one edge where a relation cannot.
+caveat attribute_scope(visible_attribute_ids list<string>, attribute_id string) {
+  attribute_id in visible_attribute_ids
+}
+caveat token_scope(perms list<string>, perm string) {
+  perm in perms
+}
+
+definition organization {
+  relation owner: organization            // organization_edges kind=ownership, accepted, unrevoked; at most one
+  relation monitor: organization          // kind=monitoring; referenced by no permission
+  relation member: member
+  relation project: project
+  relation role: org_role                 // role_grants with project_id null
+
+  // Who may hold a grant here: own Members or Members of an ownership ancestor.
+  permission family = member + owner->family
+
+  permission manage          = role->org_manage & family
+  permission members_manage  = role->org_members_manage & family
+  permission policies_manage = role->org_policies_manage & family
+  permission audit_read      = role->org_audit_read & family
+  permission read_org_level  = member + project->read   // Organization-level Records, Policies, Forms
+}
+
+// roles row. `role:R#project_read@member:*` means "R grants project.read".
+// A Role may be granted only within its Organization's ownership subtree; enforced at write.
+definition role {
+  relation org_manage: member:*
+  relation org_members_manage: member:*
+  relation org_policies_manage: member:*
+  relation org_audit_read: member:*
+  relation project_manage: member:*
+  relation project_definitions_manage: member:*
+  relation project_read: member:*
+  relation project_write: member:*
+  relation project_assignments_complete: member:*
+  relation project_assignments_manage: member:*
+  relation project_audit_package_generate: member:*
+  relation project_shares_manage: member:*
+  relation api_tokens_manage: member:*
+}
+
+// "{org}/{role}": Organization-wide holders of one Role in one Organization.
+definition org_role {
+  relation role: role
+  relation holder: member
+  permission org_manage          = holder & role->org_manage
+  permission org_members_manage  = holder & role->org_members_manage
+  permission org_policies_manage = holder & role->org_policies_manage
+  permission org_audit_read      = holder & role->org_audit_read
+}
+
+// "{project}/{role}": the eligibility group `{ role: "Legal" }` = Project grants + Organization-wide grants.
+definition project_role {
+  relation role: role
+  relation org_role: org_role
+  relation holder: member                 // role_grants with project_id = this Project
+  permission holds = holder + org_role->holder
+  permission project_manage                 = holds & role->project_manage
+  permission project_definitions_manage     = holds & role->project_definitions_manage
+  permission project_read                   = holds & role->project_read
+  permission project_write                  = holds & role->project_write
+  permission project_assignments_complete   = holds & role->project_assignments_complete
+  permission project_assignments_manage     = holds & role->project_assignments_manage
+  permission project_audit_package_generate = holds & role->project_audit_package_generate
+  permission project_shares_manage          = holds & role->project_shares_manage
+  permission api_tokens_manage              = holds & role->api_tokens_manage
+}
+
+definition project {
+  relation organization: organization
+  relation role: project_role
+  relation token: api_token with token_scope   // context {perm}
+  permission family = organization->family
+  permission manage                 = (role->project_manage & family) + token
+  permission definitions_manage     = (role->project_definitions_manage & family) + token
+  permission read                   = (role->project_read & family) + token
+  permission write                  = (role->project_write & family) + token
+  permission assignments_complete   = role->project_assignments_complete & family      // never tokens
+  permission assignments_manage     = (role->project_assignments_manage & family) + token
+  permission audit_package_generate = (role->project_audit_package_generate & family) + token
+  permission shares_manage          = (role->project_shares_manage & family) + token
+  permission tokens_manage          = role->api_tokens_manage & family
+}
+
+// shares row with revoked_at null. Revocation deletes these tuples.
+definition share {
+  relation case: case
+  relation recipient: organization#member | external_participant
+  relation comments_recipient: organization#member | external_participant    // scope.comments = all
+  relation attribute_recipient: organization#member with attribute_scope | external_participant with attribute_scope
+  permission list = case->manage_shares + recipient
+}
+
+definition case {
+  relation project: project
+  relation share: share
+  permission read_owned           = project->read
+  permission read                 = read_owned + share->recipient
+  permission write                = project->write
+  permission complete_assignments = project->assignments_complete
+  permission read_comments        = project->read + share->comments_recipient
+  permission read_attribute       = project->read + share->attribute_recipient   // context {attribute_id}
+  permission manage_shares        = project->shares_manage
+}
+
+// "{case}/{step_id}": one per activated Step; the unit of Share scoping and eligibility.
+// The service resolves Eligibility at activation and writes eligible_* tuples.
+definition case_step {
+  relation case: case
+  relation visible_to: share              // share_steps
+  relation actable_by: share              // share_steps where actable
+  relation eligible_human: member | external_participant | project_role#holds
+  relation eligible_machine: agent | automation
+  permission view     = case->read_owned + visible_to->recipient    // not case->read: recipients see only scoped Steps
+  permission complete = (eligible_human & (case->complete_assignments + actable_by->recipient)) + eligible_machine
+}
+
+definition record {
+  relation project: project
+  relation organization: organization     // Records of Organization-level Objects
+  relation case: case                     // a shared Case exposes its Record
+  permission read = project->read + organization->read_org_level + case->read
+}
+
+// evidence, assignments, decisions, case_stages: rows keyed by (case_id, step_id)
+definition step_item {
+  relation step: case_step
+  permission read = step->view
+}
+
+definition comment {
+  relation case: case
+  relation record: record
+  permission read = case->read_comments + record->read
+}

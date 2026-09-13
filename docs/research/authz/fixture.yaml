@@ -1,0 +1,137 @@
+---
+schemaFile: ofrecord.zed
+relationships: |-
+  // Organizations: P owns C1 and monitors C2
+  organization:C1#owner@organization:P
+  organization:C2#monitor@organization:P
+  organization:P#member@member:padmin
+  organization:P#member@member:pviewer
+  organization:C2#member@member:c2m
+  organization:C2#member@member:c2nogrant
+  organization:C1#project@project:C1proj
+  organization:C2#project@project:C2proj
+  project:C1proj#organization@organization:C1
+  project:C2proj#organization@organization:C2
+
+  // Roles
+  role:P_admin#project_read@member:*
+  role:P_admin#project_write@member:*
+  role:P_admin#project_assignments_complete@member:*
+  role:P_admin#org_audit_read@member:*
+  role:P_viewer#project_read@member:*
+  role:P_viewer#project_audit_package_generate@member:*
+  role:C2_member#project_read@member:*
+  role:C2_member#project_shares_manage@member:*
+
+  // Organization-wide grants in P
+  org_role:P/P_admin#role@role:P_admin
+  org_role:P/P_admin#holder@member:padmin
+  org_role:P/P_viewer#role@role:P_viewer
+  org_role:P/P_viewer#holder@member:pviewer
+
+  // Ownership grant: padmin holds P_admin Organization-wide in owned C1
+  org_role:C1/P_admin#role@role:P_admin
+  org_role:C1/P_admin#holder@member:padmin
+  organization:C1#role@org_role:C1/P_admin
+  project_role:C1proj/P_admin#role@role:P_admin
+  project_role:C1proj/P_admin#org_role@org_role:C1/P_admin
+  project:C1proj#role@project_role:C1proj/P_admin
+
+  // Illegitimate grant in monitored C2, as a defective service might write. Must grant nothing.
+  org_role:C2/P_admin#role@role:P_admin
+  org_role:C2/P_admin#holder@member:padmin
+  organization:C2#role@org_role:C2/P_admin
+  project_role:C2proj/P_admin#role@role:P_admin
+  project_role:C2proj/P_admin#org_role@org_role:C2/P_admin
+  project:C2proj#role@project_role:C2proj/P_admin
+
+  // C2's own Member
+  org_role:C2/C2_member#role@role:C2_member
+  org_role:C2/C2_member#holder@member:c2m
+  project_role:C2proj/C2_member#role@role:C2_member
+  project_role:C2proj/C2_member#org_role@org_role:C2/C2_member
+  project:C2proj#role@project_role:C2proj/C2_member
+
+  // Cases, Records, Steps
+  case:C1caseA#project@project:C1proj
+  case:C2caseA#project@project:C2proj
+  case:C2caseB#project@project:C2proj
+  record:C2recA#project@project:C2proj
+  record:C2recA#case@case:C2caseA
+  record:C2recB#project@project:C2proj
+  record:C2recB#case@case:C2caseB
+  record:C2orgRec#organization@organization:C2
+  case_step:C2caseA/intake#case@case:C2caseA
+  case_step:C2caseA/review#case@case:C2caseA
+  step_item:C2evA_review#step@case_step:C2caseA/review
+  step_item:C2evA_intake#step@case_step:C2caseA/intake
+  comment:C2cmtA#case@case:C2caseA
+
+  // Share S1: C2 shares Case A to P and to External Participant ep1; visible and actable Step = review;
+  // Attributes a1, a2; no Comments
+  share:S1#case@case:C2caseA
+  share:S1#recipient@organization:P#member
+  share:S1#recipient@external_participant:ep1
+  share:S1#attribute_recipient@organization:P#member[attribute_scope:{"visible_attribute_ids":["a1","a2"]}]
+  case:C2caseA#share@share:S1
+  case_step:C2caseA/review#visible_to@share:S1
+  case_step:C2caseA/review#actable_by@share:S1
+  case_step:C2caseA/review#eligible_human@external_participant:ep1
+
+  // Eligibility on C1's Step: Role group, a Member without completion permission, a machine
+  case_step:C1caseA/approve#case@case:C1caseA
+  case_step:C1caseA/approve#eligible_human@project_role:C1proj/P_admin#holds
+  case_step:C1caseA/approve#eligible_human@member:pviewer
+  case_step:C1caseA/approve#eligible_machine@agent:bot
+
+  // API token in C1proj with read only
+  api_token:T1#owner@member:padmin
+  project:C1proj#token@api_token:T1[token_scope:{"perms":["project.read"]}]
+assertions:
+  assertTrue:
+    # Isolation test 1: P Admin with a grant over owned C1 sees C1
+    - "case:C1caseA#read@member:padmin"
+    - "organization:C1#audit_read@member:padmin"
+    # Isolation test 2: against monitored C2, exactly Case A, its Record, visible Steps, visible Attributes
+    - "case:C2caseA#read@member:padmin"
+    - "record:C2recA#read@member:padmin"
+    - "case_step:C2caseA/review#view@member:padmin"
+    - "step_item:C2evA_review#read@member:padmin"
+    - "case:C2caseA#read_attribute@member:padmin with {\"attribute_id\": \"a1\"}"
+    # Isolation test 4: the owner lists the Share; so does the recipient
+    - "share:S1#list@member:c2m"
+    - "share:S1#list@member:padmin"
+    # C2 Members see their own data; Organization-level Records need no Project grant
+    - "case:C2caseB#read@member:c2m"
+    - "record:C2orgRec#read@member:c2nogrant"
+    # External Participant sees the shared Case and completes the actable Step
+    - "case:C2caseA#read@external_participant:ep1"
+    - "case_step:C2caseA/review#complete@external_participant:ep1"
+    # Eligibility and tokens
+    - "case_step:C1caseA/approve#complete@member:padmin"
+    - "case_step:C1caseA/approve#complete@agent:bot"
+    - "project:C1proj#read@api_token:T1 with {\"perm\": \"project.read\"}"
+  assertFalse:
+    # Isolation test 2: not Case B, not the hidden Step, no Comments, no hidden Attribute
+    - "case:C2caseB#read@member:padmin"
+    - "case_step:C2caseA/intake#view@member:padmin"
+    - "step_item:C2evA_intake#read@member:padmin"
+    - "comment:C2cmtA#read@member:padmin"
+    - "case:C2caseA#read_attribute@member:padmin with {\"attribute_id\": \"a3\"}"
+    - "record:C2recB#read@member:padmin"
+    # A recipient by Share is not thereby eligible
+    - "case_step:C2caseA/review#complete@member:padmin"
+    # Isolation test 5: P Viewer with no grant over C1 sees no C1 rows
+    - "case:C1caseA#read@member:pviewer"
+    - "record:C2orgRec#read@member:pviewer"
+    # External Participant sees nothing beyond the Share
+    - "case:C2caseB#read@external_participant:ep1"
+    - "case_step:C2caseA/intake#view@external_participant:ep1"
+    # Eligible but lacking the completion permission
+    - "case_step:C1caseA/approve#complete@member:pviewer"
+    # Tokens never write or complete
+    - "project:C1proj#write@api_token:T1 with {\"perm\": \"project.write\"}"
+    - "case_step:C1caseA/approve#complete@api_token:T1 with {\"perm\": \"project.assignments.complete\"}"
+    # The illegitimate grant in monitored C2 grants nothing
+    - "project:C2proj#read@member:padmin"
+    - "organization:C2#audit_read@member:padmin"
