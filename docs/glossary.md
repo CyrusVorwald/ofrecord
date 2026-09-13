@@ -17,7 +17,11 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Member** | A licensed user of an Organization, signed in through its identity provider. |
 | **External Participant** | An Actor who is not a Member. Sees and acts only on Cases shared with them. Not a licensed seat. |
 | **Role** | A named set of permissions granted to a Member, Organization-wide or per Project. |
-| **File** | An uploaded document, stored in object storage and referenced by hash. |
+| **Document** | A work product with a continuing identity across edits and formats: a memorandum, a budget, an agreement. Has a document type. |
+| **Version** | An immutable snapshot of a Document's content: one File or Form response, numbered per Document. |
+| **Rendition** | A derived representation of one Version, such as extracted text. Never authoritative. |
+| **Document type** | An Organization-level catalogue entry that Requirements name: slug, name, accepted content types. |
+| **File** | One set of bytes in object storage, referenced by hash. |
 | **Comment** | A threaded remark on a Case or Record. |
 | **View** | A saved filter, sort, grouping, and column set over Cases or Records. |
 | **Webhook** | A subscription that delivers events to an external URL. |
@@ -53,12 +57,12 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Reopen** | A command that returns a satisfied, waived, or vetoed Requirement to open and supersedes its Decisions. |
 | **Reconfirmation** | A decider affirming that an earlier Decision still holds against changed Evidence or facts. |
 | **Withdrawn** | A Requirement that stopped applying or was withdrawn with a Stage. Nothing about it failed. |
-| **Impact policy** | What a new Evidence revision, a fact change, or a reopened dependency does to prior Decisions: reconfirm or keep. |
+| **Impact policy** | What a new Document Version, a fact change, or a reopened dependency does to prior Decisions: reconfirm or keep. |
 | **Waiver** | A Requirement excused by authority rather than met by a Decision, with a reason. The obligation stands in the record as excused, not satisfied. |
 | **Override** | Setting aside a veto by authority, with a reason. An Override does not excuse an obligation; a Waiver does. |
 | **Form** | A versioned schema for structured input. |
 | **Form response** | One submission of a Form version. |
-| **Evidence** | A File or Form response attached to a Case and cited by Decisions. A new revision supersedes an earlier one; both stay. |
+| **Evidence** | Anything a Decision may cite, bound to a Case and optionally to a Requirement: a Document Version, a Form response, a fact (an Attribute value at an instant), or an external reference. A newer item supersedes an earlier one; both stay. |
 | **Fact** | An Attribute value on the Record or Case that applicability or assignment depends on. |
 | **Policy** | A versioned governing text: a regulation section, directive, or internal clause. Not directly enforceable: a Requirement that cites it states what a Case must do to show it. A Case never fails a Policy; it fails a Requirement. |
 | **Policy version** | One immutable text of a Policy, with the dates it was in force. |

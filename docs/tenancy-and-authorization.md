@@ -42,12 +42,12 @@ Permissions are flat strings. A Role is a named set plus, for eligibility, a gro
 |---|---|
 | `org.manage` | Organization settings, edges, branding, Roles |
 | `org.members.manage` | invite and remove Members, grant Roles |
-| `org.policies.manage` | Organization-level Policies, Objects, Forms |
+| `org.policies.manage` | Organization-level Policies, Objects, Forms, Documents, document types |
 | `org.audit.read` | read and export the audit log |
 | `project.manage` | Project settings and membership |
 | `project.definitions.manage` | Processes and versions, Project-level Objects, Forms, Policies |
-| `project.read` | Cases, Records, history, Evidence, Comments, Views |
-| `project.write` | start Cases, set facts, add Evidence, comment, save own Views |
+| `project.read` | Cases, Records, Documents, history, Evidence, Comments, Views |
+| `project.write` | start Cases, set facts, create Documents and Versions, add Evidence, comment, save own Views |
 | `project.assignments.complete` | complete Assignments one is eligible for |
 | `project.assignments.manage` | reassign any Assignment |
 | `project.route` | add, remove, or reopen Requirements; close, reopen, or migrate a Case |
@@ -99,9 +99,10 @@ They are single-statement SQL so the planner inlines them, and policies wrap the
 
 | Table class | Read | Write |
 |---|---|---|
-| Organization-scoped (`members`, `roles`, `policies`, Organization-level `objects`, `records` with null `project_id`) | `organization_id = ANY(visible_organization_ids())` | home Organization; permission check in the service |
+| Organization-scoped (`members`, `roles`, `policies`, `document_types`, Organization-level `objects`, `records` and `documents` with null `project_id`) | `organization_id = ANY(visible_organization_ids())` | home Organization; permission check in the service |
 | Project-scoped | `project_id = ANY(visible_project_ids())`, or `case_id = ANY(visible_shared_case_ids())` | `project_id = ANY(visible_project_ids())` |
 | `records`, and `attribute_values` keyed by `record_id` | as Project-scoped, with the Share branch through `cases.record_id` | |
+| `documents`, `document_versions`, `renditions`, `files` | Project-scoped through the Document, with the Share branch through `evidence` rows on visible Requirements; Files are visible through their Versions | |
 | Requirement-scoped under a Share (`case_requirements`, `assignments`, `evidence`, `decisions`) | as Project-scoped, with the Share branch further joined to `share_requirements` on `requirement_id` | Share branch joined to `share_requirements` where `actable`; the recipient writes under its own session |
 | Attribute values under a Share | as Project-scoped, with the Share branch further joined to `share_attributes` | |
 | `case_history`, `case_milestones` | Project-scoped only; no Share branch. Recipients read history through `decisions`. | INSERT only, by grant |

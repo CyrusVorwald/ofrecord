@@ -12,10 +12,10 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–12 make the result 
 | 2 | Schema | Drizzle definitions for Phase 1 tables; roles and grants; RLS policies with `visible_organization_ids()` and `visible_project_ids()`; schema suite with the immutability test and `EXPLAIN` assertions that policies never evaluate per row |
 | 3 | Engine | definition schema; rule tables and tests; `evaluate` with Stages; command handlers with `preview`; `verify` with every finding and its sentence; the contract-clearance bypass fixture first |
 | 4 | Ports and dev adapters | identity (Keycloak OIDC), email (Mailpit), storage (local), KMS (local), clock; profile loader |
-| 5 | Service and registry | operation registry; services for every Phase 1 entity; command transaction under the Case row lock; projections; job queue |
+| 5 | Service and registry | operation registry; services for every Phase 1 entity including Documents; command transaction under the Case row lock; projections; job queue |
 | 6 | REST and OpenAPI | router and document from the registry; envelopes, idempotency, pagination, errors; SSE |
 | 7 | Email approve flow | notification templates; magic links; server-rendered landing page; Mailpit end-to-end test at phone width with JavaScript disabled |
-| 8 | Audit package | JSON from the two stores; CSV; PDF via playwright-core in a worker; determinism test; banned-word check over output |
+| 8 | Documents and Audit package | document types, Versions with intake states, PDF and text Renditions in a worker; the Audit package as a Package with JSON, CSV, and PDF Renditions; determinism test; banned-word check over output |
 | 9 | Web: Cases and Assignments | Case list with Views; Case page with Stages, Requirements, Milestones, explanations, history, Evidence; deciding with pending state shown until the server confirms |
 | 10 | Web: Process editor | Requirement, Stage, Milestone, and rule tables; live report via `check-process`; save refused on blocking findings; versions |
 | 11 | Web: Objects, Records, Forms, Policies | Attribute editor; Record pages with history; Form and Policy versions |
@@ -29,7 +29,7 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–12 make the result 
 | # | Criterion | Phase | Test |
 |---|---|---|---|
 | 1 | A non-technical admin defines parallel reviews, a separation-of-duties rule, and a mandatory Requirement; the report flags a version where a final Milestone does not require it | 1 | engine fixture yields `mandatory-bypass`; browser test builds the same Process in the editor and sees the sentence |
-| 2 | Every Decision records Actor, authority, Evidence, and Policy version; the Audit package reproduces the full history including a Requirement added mid-Case and a reconfirmation after an Evidence revision | 1 | run a Case end to end with an added Requirement and an Evidence revision; assert `decisions` rows; generate the package; assert every history entry, Evidence item, and Policy version appears in JSON and PDF text |
+| 2 | Every Decision records Actor, authority, Evidence, and Policy version; the Audit package reproduces the full history including a Requirement added mid-Case and a reconfirmation after a new Document Version | 1 | run a Case end to end with an added Requirement and a new Version of a placed Document; assert `decisions` rows; generate the package; assert every history entry, Evidence item, and Policy version appears in JSON and PDF text |
 | 3 | An approver decides from an email on a phone without logging in | 1 | Mailpit captures the email; follow the link at 390 px with JavaScript disabled; post the Outcome; assert the history entry and `channel = email` |
 | 4 | Changing an Attribute value never destroys the previous value; history is queryable via API | 1 | `update-record` twice; `get-record-history` returns both intervals; `as_of` between them returns the first |
 | 5 | A Process version change does not affect in-flight Cases until migrated; migration appears in history with its preview | 1 | start on v1, save v2 adding a Requirement, assert v1 still governs; preview then migrate; assert the `migrate` entry and the new Requirement open |

@@ -37,7 +37,7 @@ Every change to a Case is a command. Each has a `preview` that returns the evalu
 | `start` | creates the Case from an intake Form response | `project.write` |
 | `decide` | records a Decision with an Outcome, rationale, cited Evidence, and for `satisfies_with_condition` a Condition | `project.assignments.complete` plus eligibility, office authority, or delegation |
 | `reconfirm` | the original decider, or someone holding the same authority, affirms a Decision against the current Evidence | as `decide` |
-| `add-evidence` | attaches Evidence; a revision supersedes earlier Evidence and applies the impact policy | `project.write` |
+| `add-evidence` | binds Evidence to the Case, optionally toward a Requirement in a role: a ready Document Version, a Form response, a fact, or a reference; a newer item for the same Document, Form, or Attribute toward the same Requirement and role supersedes the earlier one and applies the impact policy | `project.write` |
 | `set-fact` | changes an Attribute value; re-evaluates applicability and applies the impact policy | `project.write` |
 | `add-requirement`, `remove-requirement` | changes the Case's Requirement set; `strict` and `mandatory` cannot be removed | `route`, or `plannableBy` for discretionary Requirements |
 | `waive` | marks a Requirement satisfied by authority, with a reason; refused for `strict`, and while the Requirement's dependencies are unsatisfied | `waive` |
@@ -48,17 +48,17 @@ Every change to a Case is a command. Each has a `preview` that returns the evalu
 | `migrate` | applies a newer Process version's difference as add and remove commands | `route` |
 | `delegate`, `revoke-delegation` (Phase 2) | lets an Actor decide on behalf of another for a scope and period | the delegator |
 
-Commands are idempotent by key, serialized per Case, and refused with a plain-language reason when authority or preconditions fail. A `decide` that cites superseded Evidence is refused. Exceptions (waive, override, remove) are commands with reasons and history entries.
+Commands are idempotent by key, serialized per Case, and refused with a plain-language reason when authority or preconditions fail. A `decide` that cites superseded Evidence is refused; `add-evidence` refuses a Document Version that is not ready. Exceptions (waive, override, remove) are commands with reasons and history entries.
 
 ## Decisions
 
-A Decision means: this Actor, exercising this authority, made this judgement about this Evidence under this Policy. It records the acting Actor, the represented office or person when acting on behalf, the Outcome and its effect, the Evidence ids cited, the Policy versions in force, the rationale, the Condition created, the deadline at the time, and the time. Decisions are immutable. Whether a Decision still satisfies its Requirement is a separate determination the evaluation makes from the impact policy and later commands; a superseded Decision carries a pointer to the command that superseded it and is shown against the Evidence revisions it cited.
+A Decision means: this Actor, exercising this authority, made this judgement about this Evidence under this Policy. It records the acting Actor, the represented office or person when acting on behalf, the Outcome and its effect, the Evidence ids cited, the Policy versions in force, the rationale, the Condition created, the deadline at the time, and the time. Decisions are immutable. Whether a Decision still satisfies its Requirement is a separate determination the evaluation makes from the impact policy and later commands; a superseded Decision carries a pointer to the command that superseded it and is shown against the Document Versions it cited.
 
 A Decision recorded after its Requirement is already satisfied is accepted and recorded. Its `satisfies` effect does not change the count; `returns`, `vetoes`, `rejects`, and `satisfies_with_condition` apply as for any Decision. When a Requirement becomes satisfied, open Assignments toward it are closed as no longer needed.
 
 ## Impact
 
-A new Evidence revision, a fact change, or the reopening of a dependency neither silently inherits prior Decisions nor invalidates them. The impact policy names the effect on Decisions that cited the changed Evidence, depended on the changed fact, or sit downstream of the reopened Requirement: `reconfirm` sets the Requirement to `needs_reconfirmation` until a `reconfirm` or a new Decision; `keep` leaves it satisfied. Applicability changes withdraw or introduce Requirements, and the preview names them.
+New Evidence superseding cited Evidence, a fact change, or the reopening of a dependency neither silently inherits prior Decisions nor invalidates them. The impact policy names the effect on Decisions that cited the changed Evidence, depended on the changed fact, or sit downstream of the reopened Requirement: `reconfirm` sets the Requirement to `needs_reconfirmation` until a `reconfirm` or a new Decision; `keep` leaves it satisfied. Applicability changes withdraw or introduce Requirements, and the preview names them.
 
 ## Authority
 

@@ -4,7 +4,7 @@ The versioned template a Case runs under: which Requirements can apply, how each
 
 ## Schema
 
-A Process version's `definition` holds one `ProcessDefinition`. References to Roles, Forms, Policies, Attributes, Parties, and Members are by slug, name, or email, so a definition is portable and templates create what they name.
+A Process version's `definition` holds one `ProcessDefinition`. References to Roles, Forms, Policies, Attributes, Parties, document types, and Members are by slug, name, or email, so a definition is portable and templates create what they name.
 
 ```ts
 type ProcessDefinition = {
@@ -28,7 +28,11 @@ type Requirement = {
   dependsOn?: string[];                    // Requirement or Milestone ids; all must hold
   satisfiedBy: Satisfaction;
   assignment: AssignmentPolicy;
-  requires?: { forms?: string[]; evidence?: { min: number } };
+  requires?: {
+    documents?: { type: string; min?: number; role?: string }[];   // type slug; role unique per Requirement; min default 1
+    forms?: string[];                                              // a Form response bound toward the Requirement
+    evidence?: { min: number };                                    // Evidence of any kind, typed items included
+  };
   cites?: string[];                        // Policy slugs; versions in force at decision time are recorded
   distinctFrom?: string[];                 // decider must differ from these Requirements' deciders
   enforcement?: "strict" | "mandatory" | "standard" | "guideline";   // default "standard"
@@ -146,6 +150,8 @@ type RuleTable = {
 
 **Deadlines** are measured in dischargeable time: the clock starts when the Requirement first becomes open, pauses while it is blocked or needs reconfirmation, resumes without reset, and is reset only by `reopen`. Overdue is flagged and emitted, never enforced.
 
+**Requires** is checked at decision time against Evidence bound toward the Requirement: ready Document Versions by type, Form responses by Form, or any Evidence. Missing or superseded items are reported by type and role.
+
 **Cites** records the Policy versions in force at the decision. The decider does not supply them.
 
 ## Example: contract clearance
@@ -175,7 +181,7 @@ type RuleTable = {
       "assignment": { "members": ["a@example.gov", "b@example.gov", "c@example.gov"] } },
     { "id": "documents", "name": "Required documents accepted", "kind": "submission",
       "satisfiedBy": { "any": true }, "assignment": { "role": "Contracts" },
-      "requires": { "evidence": { "min": 1 } } },
+      "requires": { "documents": [{ "type": "justification" }, { "type": "budget", "role": "budget attachment" }] } },
     { "id": "final", "name": "Final approval", "kind": "approval",
       "dependsOn": ["ready"],
       "satisfiedBy": { "any": true }, "assignment": { "role": "Approver" },
@@ -207,7 +213,7 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | Code | Level | Condition | Message |
 |---|---|---|---|
 | `dependency-cycle` | blocking | `dependsOn` or Stage entry forms a cycle | "'{a}' and '{b}' each wait for the other." |
-| `unknown-reference` | blocking | a named Requirement, Milestone, Stage, table, Role, Form, Policy, Attribute, Party, or Member does not exist | "'{item}' refers to '{name}', which does not exist." |
+| `unknown-reference` | blocking | a named Requirement, Milestone, Stage, table, Role, Form, Policy, Attribute, Party, Member, or document type does not exist | "'{item}' refers to '{name}', which does not exist." |
 | `unsatisfiable` | blocking | `atLeast` exceeds the designated count; `all` without `members`; `eachOffice` without `offices`; empty assignment | "'{requirement}' can never be satisfied: {reason}." |
 | `mandatory-bypass` | blocking | a final `approved` Milestone does not require a `strict` or `mandatory` Requirement, directly or through its listed Requirements' dependencies | "A case can reach '{milestone}' without '{requirement}', which is marked as {enforcement}." |
 | `guideline-blocks` | blocking | a Milestone requires a `guideline` Requirement | "'{milestone}' requires '{requirement}', which is only a guideline." |
@@ -217,6 +223,7 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `sod-self-reference` | blocking | `distinctFrom` names itself | "'{requirement}' cannot require a different decider from itself." |
 | `sod-unordered` | warning | `distinctFrom` names a Requirement that may not be decided first | "'{requirement}' must be decided by someone other than the decider of '{other}', but '{other}' may not be decided first." |
 | `sod-unverified` | ok | any `distinctFrom` | "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not checked." |
+| `duplicate-document-role` | blocking | two document entries on one Requirement share a role, or two share a type with no role | "'{requirement}' asks for '{type}' twice without telling them apart." |
 | `unreachable-milestone` | warning | a Milestone requires a Requirement that never applies | "'{milestone}' requires '{requirement}', which never applies." |
 | `stage-entry-cycle` | blocking | a Stage's entry Milestone requires a Requirement inside the Stage | "'{stage}' cannot be entered: '{milestone}' waits for a Requirement inside it." |
 | `stage-membership` | blocking | a Requirement in two Stages | "'{requirement}' is in more than one stage." |

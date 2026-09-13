@@ -8,7 +8,7 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 - **Timestamps** are `timestamptz` in UTC. Every table has `created_at` and `created_by_actor_id`. Append-only tables have no `updated_at`.
 - **Tenancy.** Every row carries `organization_id`. Project-owned rows also carry `project_id`. Predicates are in [Tenancy and authorization](tenancy-and-authorization.md).
 - **Archive, not delete.** User-visible entities carry `archived_at`. The only soft delete is a Comment by its author (`deleted_at`, row preserved). Attribute values and case-history rows are never deleted by any role.
-- **Version tables.** Processes, Forms, and Policies are a header row plus an immutable version table.
+- **Version tables.** Processes, Forms, Policies, and Documents are a header row plus an immutable version table.
 - **JSON columns** hold only user-defined shapes (definitions, Form schemas, View layouts, Share scopes) and immutable snapshots. Each has a zod schema and a stored schema version.
 - **Phase.** Tables marked 2 or 3 are named so Phase 1 migrations do not block them; no code is written for them in Phase 1.
 
@@ -79,7 +79,7 @@ attribute_values
 | `location` | `{ line1, line2, city, region, postal_code, country, lat?, lng? }` | |
 | `record_reference` | `{ record_id }` | `config.object_id` constrains the target; same Organization only |
 | `actor_reference` | `{ actor_id }` | |
-| `file` | `{ file_id }` | |
+| `document` | `{ document_id }` | the current Version is shown; Decisions cite Versions, not Attributes |
 
 ## Processes and Cases
 
@@ -87,7 +87,7 @@ attribute_values
 |---|---|---|
 | `processes` | `project_id`, `name`, `slug`, `current_version_id`, `archived_at` | 1 |
 | `process_versions` | `process_id`, `version_number`, `definition` (jsonb), `definition_schema_version`, `verification_report` (jsonb), `source` (jsonb: kind, text, file_id), `saved_by_actor_id` | 1 |
-| `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `number`, `final_state`, `started_at`, `ended_at` | 1 |
+| `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `intake_form_response_id`, `number`, `final_state`, `started_at`, `ended_at` | 1 |
 | `case_requirements` | `case_id`, `requirement_id` (definition id, or a generated id for a Condition), `kind`, `enforcement`, `status` (`not_applicable` \| `open` \| `satisfied` \| `waived` \| `vetoed` \| `withdrawn`), `origin` (`definition` \| `added` \| `condition`), `spec` (jsonb, for added Requirements and Conditions), `created_by_history_id`, `opened_at`, `due_at`, `paused_at`, `remaining_on_pause`, `closed_by_history_id` | 1 |
 | `case_milestones` | `case_id`, `milestone_id`, `reached_at`, `reached_by_history_id`, `lost_at`, `lost_by_history_id`; one row per reach | 1 |
 | `assignments` | `case_requirement_id`, `assignee_actor_id` (null = any eligible Actor), `office_party_id` (nullable), `claimed_by_actor_id`, `due_at`, `status` (`open` \| `completed` \| `no_longer_needed` \| `cancelled`), `completed_history_id` | 1 |
@@ -96,19 +96,23 @@ attribute_values
 
 `case_requirements` is the durable state of each obligation on a Case. `blocked` and `needs_reconfirmation` are derived by evaluation, not stored; Stage state is derived from Milestones. Assignments are a projection of the evaluation: one per Case Requirement per designated Actor or office, or one with a null assignee under an `any` rule and a Role policy.
 
-## Forms, Files, Evidence, Policies
+## Evidence: Documents, Forms, Policies
 
 | Table | Key fields | Phase |
 |---|---|---|
+| `document_types` | `slug`, `name`, `content_types[]`, `archived_at` | 1 |
+| `documents` | `project_id` (null = Organization-level), `document_type_slug`, `name`, `current_version_id` (moves only when a Version is `ready`), `archived_at` | 1 |
+| `document_versions` | `document_id`, `version_number`, `file_id`, `status` (`received` \| `processed` \| `ready` \| `failed`; forward-only), `failure_reason`, `channel`, `note` | 1 |
+| `renditions` | `document_version_id`, `kind` (`text` in Phase 1; `pdf`, `thumbnail`, `accessible`, `embedding`, `summary` in Phase 3), `file_id` or `content`, `run_id` (Phase 3) | 1 |
+| `files` | `storage_key`, `sha256`, `size_bytes`, `content_type`, `original_name`, `channel` | 1 |
 | `forms` | `project_id` (nullable), `name`, `slug`, `current_version_id`, `archived_at` | 1 |
 | `form_versions` | `form_id`, `version_number`, `schema` (jsonb), `saved_by_actor_id` | 1 |
-| `form_responses` | `form_version_id`, `case_id` (nullable), `record_id` (nullable), `values` (jsonb), `submitted_by_actor_id`, `channel`, `submitted_at` | 1 |
-| `files` | `project_id`, `storage_key`, `sha256`, `size_bytes`, `content_type`, `original_name`, `uploaded_by_actor_id`, `channel`, `archived_at` | 1 |
-| `evidence` | `case_id`, `case_requirement_id` (nullable), `kind` (`file` \| `form_response`), `file_id` or `form_response_id`, `revision`, `supersedes_evidence_id`, `attached_by_actor_id`, `channel`, `attached_at`, `history_id` | 1 |
+| `form_responses` | `form_version_id`, `values` (jsonb), `submitted_by_actor_id`, `channel`, `submitted_at` | 1 |
+| `evidence` | `case_id`, `case_requirement_id` (nullable), `kind` (`document` \| `form_response` \| `fact` \| `reference`), `document_version_id` or `form_response_id` or `attribute_value_id` or `url`, `role`, `supersedes_evidence_id`, `channel`, `history_id` | 1 |
 | `policies` | `project_id` (nullable), `name`, `slug`, `citation`, `current_version_id`, `archived_at` | 1 |
 | `policy_versions` | `policy_id`, `version_number`, `text`, `effective_from`, `effective_until`, `source_url`, `saved_by_actor_id` | 1 |
 
-Evidence belongs to a Case and optionally to one Requirement. A new revision is a new row with `supersedes_evidence_id`; Decisions cite specific Evidence ids, so the evaluation knows which Decisions predate a revision. A Form response submitted toward a Requirement is Evidence of kind `form_response`. Files are deduplicated by `sha256` within an Organization only. Policy versions carry effective dates so a read `as_of` a past date names the version in force then.
+Evidence is anything a Decision cites, bound to a Case and optionally to a Requirement in a named role: a Document Version, a Form response, a fact (one `attribute_values` row, so the exact value judged is pinned), or an external reference. A newer item for the same Document, Form, or Attribute bound toward the same Requirement and role supersedes the earlier row; Decisions cite the rows they judged, which stay readable. Version and Rendition contents are never updated; only a Version's intake status moves, forward. Files are deduplicated by `sha256` within an Organization only. Policy versions carry effective dates so a read `as_of` a past date names the version in force then.
 
 ## History and Decisions
 
@@ -158,7 +162,7 @@ decisions                     -- immutable
 | `shares` | `case_id`, `recipient_kind`, `recipient_organization_id` or `recipient_actor_id`, `scope` (jsonb), `granted_by_actor_id`, `revoked_at` | 2 |
 | `share_requirements`, `share_attributes` | `share_id`, `requirement_id`, `actable` / `share_id`, `attribute_id`; written with the Share for RLS joins | 2 |
 | `webhooks`, `webhook_deliveries` | | 2 |
-| `runs`, `reports`, `report_templates`, `submissions`, `schedules`, `documents`, `case_mailboxes` | | 3 |
+| `runs`, `reports`, `report_templates`, `submissions`, `packages`, `schedules`, `case_mailboxes` | | 3 |
 
 `audit_events` records what the case history does not: sign-ins, magic-link use, Role changes, rejected completions, exports. It has the same grants as the case history. `events` is a delivery outbox for the SSE stream and, later, webhooks; it is not a source of truth and is not consulted for audit.
 
@@ -168,7 +172,8 @@ The application connects as `ofrecord_app`. Migrations run as the owner role.
 
 | Table | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
-| `case_history`, `audit_events`, `evidence`, `form_responses`, `events`, `*_versions` | yes | yes | no | no |
+| `case_history`, `audit_events`, `evidence`, `form_responses`, `renditions`, `files`, `events`, `*_versions` | yes | yes | no | no |
+| `document_versions` | yes | yes | `status`, `failure_reason`, forward only, by trigger | no |
 | `decisions` | yes | yes | `superseded_by_history_id`, from null only | no |
 | `attribute_values` | yes | yes | `active_until` only | no |
 | `comments` | yes | yes | `deleted_at` only | no |

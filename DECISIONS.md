@@ -3,6 +3,7 @@
 Choices not covered by a specification or ADR, with reasons. Newest first.
 
 - **Requirement is the user-facing word for an obligation.** Stage is the group of Requirements a Case is "in"; Milestone is the derived target. "Step" joins the banned list. The definition template stays in `process-definition.md`; how a live Case is evaluated and changed is `case-model.md`.
+- **Documents are identities; Versions are content.** Evidence is the Placement of a Version on a Case. Editing, co-authoring, comparison, and anchored comments stay outside the product; only Versions cross in. Signature, issuance, retention, and holds are a later policy layer.
 - **Standards informed, not adopted.** Rule tables and tests follow a bounded subset of DMN 1.5; Stages, level-triggered dependencies, and discretionary Requirements follow CMMN 1.1; enforcement levels follow the Business Motivation Model. No notation, interchange, or engine from any of them; no conformance claimed.
 - **Milestones can be lost.** A reached Milestone un-reaches when a Requirement it needs is reopened, returned, vetoed, or needs reconfirmation; history keeps both instants. Final Milestones end the Case and only `reopen-case` undoes that.
 - **Impact defaults to reconfirm.** Evidence revisions, fact changes, and reopened dependencies mark downstream Decisions as needing reconfirmation unless the definition says `keep`. A "judge materiality" option is deferred until a command exists to discharge it.

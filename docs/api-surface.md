@@ -54,7 +54,7 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 | `get-case-history` | 1 | 1 | |
 | `preview-command` | 1 | 1 | any command below with `dry_run`; returns the evaluation difference and the confirmation text |
 | `start-case` | 2 | 1 | Record id or inline values; intake Form response |
-| `add-evidence`, `set-fact` | 2 | 1 | a revision supersedes earlier Evidence; both return the impact preview |
+| `add-evidence`, `set-fact` | 2 | 1 | `add-evidence` body: `{ kind, document_version_id \| form_response_id \| attribute_value_id \| url, case_requirement_id?, role? }`; both return the impact preview |
 | `add-requirement`, `remove-requirement`, `reopen-requirement`, `close-case`, `reopen-case` | 3 | 1 | `project.route`, or `plannableBy` for discretionary Requirements; reason required |
 | `waive-requirement` | 4 | 1 | `project.waive`; reason required |
 | `override` | 4 | 2 | `project.override`; reason required |
@@ -71,12 +71,14 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 | `claim-assignment`, `reassign` | 2 | 1 | claim by any eligible Actor; reassign where the Requirement allows, or with `assignments.manage` |
 | `request-evidence` | 3 | 2 | creates a submission Requirement for a Party or External Participant |
 
-### Evidence, Files, Forms
+### Evidence, Documents, Forms
 
 | Operation | Tier | Phase |
 |---|---|---|
+| `list-documents`, `get-document`, `list-document-versions`, `get-document-version` (signed download URL), `get-rendition` | 1 | 1 |
+| `create-document`, `update-document` (rename), `archive-document`, `create-document-version` (signed upload URL, then confirm; returns the Version and its intake status) | 2 | 1 |
+| `list-document-types`, `create-document-type` | 1 / 2 | 1 |
 | `list-evidence`, `get-evidence` | 1 | 1 |
-| `upload-file` (signed URL then confirm), `get-file` | 2 / 1 | 1 |
 | `list-forms`, `get-form`, `create-form`, `save-form-version` | 1 / 1 / 2 / 2 | 1 |
 | `submit-form` | 2, or 3 toward a Requirement | 1 |
 | `get-form-response` | 1 | 1 |
@@ -130,7 +132,7 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 
 Rows in `events`, written in the same transaction as the change. Payloads are public API shapes.
 
-Phase 1. One event per command: `case.command_applied`, carrying the history entry. Derived state events, emitted when the evaluation after a command differs from before: `case.requirement_changed` (id, old and new status), `case.stage_changed`, `case.milestone_reached`, `case.milestone_lost`, `case.ended`, `case.reopened`. Assignment events: `assignment.created`, `assignment.claimed`, `assignment.reassigned`, `assignment.closed` (completed, no longer needed, or cancelled), `assignment.overdue`. Others: `evidence.added`, `record.updated`, `comment.created`, `process_version.saved`, `audit_package.generated`.
+Phase 1. One event per command: `case.command_applied`, carrying the history entry. Derived state events, emitted when the evaluation after a command differs from before: `case.requirement_changed` (id, old and new status), `case.stage_changed`, `case.milestone_reached`, `case.milestone_lost`, `case.ended`, `case.reopened`. Assignment events: `assignment.created`, `assignment.claimed`, `assignment.reassigned`, `assignment.closed` (completed, no longer needed, or cancelled), `assignment.overdue`. Others: `document_version.ready`, `document_version.failed`, `evidence.added`, `record.updated`, `comment.created`, `process_version.saved`, `audit_package.generated`.
 
 Phase 2 adds Share, webhook, delegation, and External Participant events; Phase 3 adds Run and Submission events. Delivery: SSE in Phase 1; webhooks in Phase 2, signed per subscription, retried with backoff, and surfaced as an Assignment to the webhook owner when delivery gives up.
 
