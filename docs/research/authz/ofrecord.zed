@@ -1,6 +1,6 @@
 // Authorization model as a Zanzibar relationship graph. A test oracle for the
 // row-level security design, not a runtime component.
-// Object ids are the Postgres UUIDs; composite objects use "{uuid}/{uuid|step_id}".
+// Object ids are the Postgres UUIDs; composite objects use "{uuid}/{uuid|requirement_id}".
 
 // Subjects: one definition per actors.kind. The System writes without a check.
 definition member {}
@@ -52,6 +52,9 @@ definition role {
   relation project_audit_package_generate: member:*
   relation project_shares_manage: member:*
   relation api_tokens_manage: member:*
+  relation project_route: member:*
+  relation project_waive: member:*
+  relation project_override: member:*
 }
 
 // "{org}/{role}": Organization-wide holders of one Role in one Organization.
@@ -79,6 +82,9 @@ definition project_role {
   permission project_audit_package_generate = holds & role->project_audit_package_generate
   permission project_shares_manage          = holds & role->project_shares_manage
   permission api_tokens_manage              = holds & role->api_tokens_manage
+  permission project_route                  = holds & role->project_route
+  permission project_waive                  = holds & role->project_waive
+  permission project_override               = holds & role->project_override
 }
 
 definition project {
@@ -95,6 +101,9 @@ definition project {
   permission audit_package_generate = (role->project_audit_package_generate & family) + token
   permission shares_manage          = (role->project_shares_manage & family) + token
   permission tokens_manage          = role->api_tokens_manage & family
+  permission route                  = role->project_route & family      // never tokens
+  permission waive                  = role->project_waive & family
+  permission override               = role->project_override & family
 }
 
 // shares row with revoked_at null. Revocation deletes these tuples.
@@ -116,18 +125,24 @@ definition case {
   permission read_comments        = project->read + share->comments_recipient
   permission read_attribute       = project->read + share->attribute_recipient   // context {attribute_id}
   permission manage_shares        = project->shares_manage
+  permission route                = project->route
+  permission waive                = project->waive
+  permission override             = project->override
 }
 
-// "{case}/{step_id}": one per activated Step; the unit of Share scoping and eligibility.
-// The service resolves Eligibility at activation and writes eligible_* tuples.
-definition case_step {
+// "{case}/{requirement_id}": one per applicable Requirement; the unit of Share scoping and eligibility.
+// The service resolves the assignment policy when the Requirement applies and writes eligible_* tuples.
+definition case_requirement {
   relation case: case
-  relation visible_to: share              // share_steps
-  relation actable_by: share              // share_steps where actable
+  relation visible_to: share              // share_requirements
+  relation actable_by: share              // share_requirements where actable
   relation eligible_human: member | external_participant | project_role#holds
-  relation eligible_machine: agent | automation
-  permission view     = case->read_owned + visible_to->recipient    // not case->read: recipients see only scoped Steps
-  permission complete = (eligible_human & (case->complete_assignments + actable_by->recipient)) + eligible_machine
+  relation eligible_machine: agent | automation                  // submission and acknowledgement Requirements only
+  permission view     = case->read_owned + visible_to->recipient    // not case->read: recipients see only scoped Requirements
+  permission decide_judgement  = eligible_human & (case->complete_assignments + actable_by->recipient)   // review, approval
+  permission decide_submission = decide_judgement + eligible_machine                                    // submission, acknowledgement
+  permission waive    = case->waive
+  permission reopen   = case->route
 }
 
 definition record {
@@ -137,10 +152,10 @@ definition record {
   permission read = project->read + organization->read_org_level + case->read
 }
 
-// evidence, assignments, decisions, case_stages: rows keyed by (case_id, step_id)
-definition step_item {
-  relation step: case_step
-  permission read = step->view
+// evidence, assignments, decisions: rows keyed by (case_id, requirement_id)
+definition requirement_item {
+  relation requirement: case_requirement
+  permission read = requirement->view
 }
 
 definition comment {

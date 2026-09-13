@@ -4,9 +4,9 @@ Format: Context, Decision, Alternatives considered, Consequences. One page each.
 
 | ADR | Title |
 |---|---|
-| [0001](0001-dual-sources-of-truth.md) | Dual sources of truth: temporal attribute values and an append-only firing log |
-| [0002](0002-pure-engine-verification-on-save.md) | Workflow engine as a pure package with verification-on-save |
-| [0003](0003-two-class-write-model.md) | Two-class write model: optimistic soft data, server-authoritative firings |
+| [0001](0001-dual-sources-of-truth.md) | Dual sources of truth: temporal attribute values and an append-only case history |
+| [0002](0002-pure-engine-verification-on-save.md) | Case engine as a pure package: obligations evaluated, commands previewed, definitions verified on save |
+| [0003](0003-two-class-write-model.md) | Two-class write model: optimistic soft data, server-authoritative commands |
 | [0004](0004-modular-monolith-on-postgres.md) | Modular monolith on a Postgres backbone, TypeScript everywhere |
 | [0005](0005-agency-boundary-delivery.md) | Agency-boundary delivery: single-tenant installs in the customer's cloud |
 | [0006](0006-ports-and-adapters-deployment-profiles.md) | Ports and adapters for every environment-varying dependency, selected by deployment profile |

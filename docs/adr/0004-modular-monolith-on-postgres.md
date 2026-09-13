@@ -9,7 +9,7 @@ Expected scale is under 5,000 users per deployment. The product ships into gover
 ## Decision
 
 - **Shape:** a modular monolith, one deployable image plus worker processes.
-- **Postgres is the backbone:** relational data, temporal history, the firing log, the job queue (`FOR UPDATE SKIP LOCKED`), full-text search, vectors. An optional read replica isolates `query-sql`. The allowed-service list stays at compute, managed Postgres, object storage, KMS, and a model endpoint.
+- **Postgres is the backbone:** relational data, temporal history, the case history, the job queue (`FOR UPDATE SKIP LOCKED`), full-text search, vectors. An optional read replica isolates `query-sql`. The allowed-service list stays at compute, managed Postgres, object storage, KMS, and a model endpoint.
 - **Language:** TypeScript on Node LTS. The single-schema pipeline (zod → OpenAPI → MCP → client types) needs one language. The risk class is logic, not memory.
 - **Guardrails:** FIPS-capable distroless images; the engine stays pure so it can leave the monolith; CPU-bound work (verification, PDF rendering, imports) runs in workers.
 

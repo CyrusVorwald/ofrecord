@@ -26,25 +26,45 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 
 | Term | Definition |
 |---|---|
-| **Process** | A versioned definition of a review-and-approval workflow, with the Cases running under it. |
+| **Process** | A versioned definition of what a Case must satisfy: its Requirements, Milestones, and impact policy, with the Cases running under it. |
 | **Process version** | One saved, verified snapshot of a definition. A Case always knows which version it runs under. |
-| **Case** | One Record going through one Process. |
-| **Step** | Something that must happen: a review, approval, form, evidence upload, or decision. Steps connect in sequence, in parallel, conditionally, or in loops. |
-| **Step rules** | Who may complete a Step, what it requires, its constraints, and its outcomes. |
-| **Mandatory Step** | A Step no path may bypass on the way to approval. |
-| **Separation of duties** | A rule that a Step's completer must differ from another Step's completer. |
-| **Outcome** | A named result of completing a Step: Approve, Return, Reject. Each leads to a next Step or a final state. |
-| **Final state** | Approved, rejected, or closed. |
-| **Stage** | A Step a Case is currently waiting on. A Case can be in several Stages at once. |
-| **Assignment** | A Step waiting on an Actor, with a deadline. The user's to-do item. |
+| **Case** | One matter moving toward a defensible outcome: a Record with its facts, Evidence, Requirements, Decisions, and Conditions. |
+| **Requirement** | An obligation the Case must satisfy: a review, approval, submission, or acknowledgement. Applies by facts, depends on other Requirements, and is satisfied by Decisions under its rule. Practicable: a person can look at the Case and say whether it is met. Distinct from who is asked to do it. |
+| **Enforcement** | How firmly a Requirement binds: strict (never removed or waived), mandatory (never removed; waivable under authority), standard (removable and waivable under authority), guideline (tracked, never blocks). |
+| **Stage** | A named group of Requirements that answers "where is this case". Entered when a Milestone is reached, complete when another is. Derived; sequences nothing that dependencies do not. |
+| **Rule table** | Shared logic: facts in, one result out, one rule per row, with a reason on each rule. Used for applicability and for choosing an office. |
+| **Hit policy** | How a rule table answers when several rules match: unique (they never may), any (they must agree), first (row order decides), collect (all results). |
+| **Test** | A condition on one fact: equals, compares, or lies in a range. |
+| **Otherwise** | A rule table's result when no rule matches. |
+| **Satisfaction rule** | How many Decisions, from whom, satisfy a Requirement: any eligible Actor, all designated, at least N, or one per office. |
+| **Assignment policy** | Who may work toward a Requirement: a Role, designated Members, offices, the Party named by an Attribute, a rule table's result, or an Agent or Automation for non-judgement Requirements. |
+| **Office** | A Party of kind organization that a Requirement can be assigned to and that a Member can decide for. |
+| **Discretionary Requirement** | A Requirement defined in the Process but not in a Case's initial set, added by command when needed. |
+| **Dependency** | A Requirement that may not be discharged until another is satisfied. The only sequencing. |
+| **Outcome** | A named result of a Decision with an explicit effect: satisfies, satisfies with a Condition, returns, vetoes, or rejects. |
+| **Return** | An Outcome that reopens named Requirements and supersedes their Decisions. |
+| **Veto** | An Outcome that blocks every Milestone requiring the Requirement, however many others approved, until overridden or reopened. |
+| **Condition** | A Requirement created by a Decision: an owner, an evidence requirement, a verifier, and what it blocks, a Milestone or final closure. |
+| **Milestone** | An outcome the Case is entitled to once a set of Requirements is satisfied or waived and no blocking Condition is open. A final Milestone ends the Case as approved, rejected, or closed. |
+| **Assignment** | A Requirement waiting on an Actor, with a deadline. The user's to-do item. |
+| **Decision** | An immutable, attributable judgement: this Actor, exercising this authority, chose this Outcome about this Evidence under these Policy versions, with this rationale, at this time. |
+| **Authority** | Why an Actor may act: eligibility, office, delegation, route change, waiver, or override. |
+| **Delegation** | Authority to decide on behalf of another Actor for a scope and period. |
+| **Reopen** | A command that returns a satisfied, waived, or vetoed Requirement to open and supersedes its Decisions. |
+| **Reconfirmation** | A decider affirming that an earlier Decision still holds against changed Evidence or facts. |
+| **Withdrawn** | A Requirement that stopped applying or was withdrawn with a Stage. Nothing about it failed. |
+| **Impact policy** | What a new Evidence revision, a fact change, or a reopened dependency does to prior Decisions: reconfirm or keep. |
+| **Waiver** | A Requirement excused by authority rather than met by a Decision, with a reason. The obligation stands in the record as excused, not satisfied. |
+| **Override** | Setting aside a veto by authority, with a reason. An Override does not excuse an obligation; a Waiver does. |
 | **Form** | A versioned schema for structured input. |
 | **Form response** | One submission of a Form version. |
-| **Evidence** | A File or Form response bound to the completion of one Step on one Case. |
-| **Policy** | A versioned governing text: a regulation section, directive, or internal clause. |
+| **Evidence** | A File or Form response attached to a Case and cited by Decisions. A new revision supersedes an earlier one; both stay. |
+| **Fact** | An Attribute value on the Record or Case that applicability or assignment depends on. |
+| **Policy** | A versioned governing text: a regulation section, directive, or internal clause. Not directly enforceable: a Requirement that cites it states what a Case must do to show it. A Case never fails a Policy; it fails a Requirement. |
 | **Policy version** | One immutable text of a Policy, with the dates it was in force. |
-| **Decision** | The immutable record of a Step completion: the Outcome, by whom, when, with what Evidence, citing which Policy versions. |
-| **Case history** | Everything that happened to a Case, in order. |
-| **Migration** | Moving an in-flight Case to a newer Process version by explicit action. |
+| **Case history** | Every command applied to a Case, in order, with its Actor, authority, and consequences. |
+| **Preview** | The consequences of a command before it runs: what it introduces, invalidates, or leaves valid. |
+| **Migration** | Applying a newer Process version's Requirement differences to an in-flight Case, by explicit command. |
 | **Verification report** | Plain-language findings produced when a Process version is checked or saved. |
 | **Audit package** | A generated bundle for one or more Cases: every Decision, Evidence item, Attribute change, Actor, and Policy version, as PDF and JSON/CSV. |
 
@@ -64,7 +84,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 |---|---|
 | **Automation** | A deterministic rule: Trigger, Conditions, Actions. Acts as an Actor. |
 | **Agent** | An AI Actor with a goal, a bounded tool set, Policies it must cite, and a budget. Agents propose; humans decide. |
-| **Review gate** | A Step where Agent output lands as Evidence and a human completes the Step. |
+| **Review gate** | A review or approval Requirement where Agent output lands as Evidence and a human decides. |
 | **Run** | One execution of an Automation or Agent on one Case. |
 | **Knowledge base** | Policies and Organization documents, indexed for cited answers. |
 | **Case mailbox** | A system-owned email address bound to a Case. |
@@ -85,21 +105,21 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | Term | Definition |
 |---|---|
 | **Channel** | How an Actor acted: web, email, portal, API, or a named MCP client. Recorded on every Decision. |
-| **Safety tier** | One of four confirmation levels for API and MCP operations: reads, data writes, non-decision Step completion, decision Step completion. |
+| **Safety tier** | One of four confirmation levels for API and MCP operations: reads, data writes, non-judgement commands, and judgements (Decisions on reviews and approvals, waivers, overrides). |
 | **Magic link** | A single-use, expiring URL that authenticates one Assignment or one portal session. |
 | **Deployment profile** | Configuration selecting adapters for identity, email, storage, keys, and models. |
 
 ## Words that never appear on a user-facing surface
 
-Engine terms. They may appear in code, internal storage, and documentation sections marked **internal**. A lint checks UI strings, API schemas, MCP tool descriptions, and generated PDFs.
+Engine and legacy workflow terms, including "Step". They may appear in code, internal storage, and documentation sections marked **internal**. A lint checks UI strings, API schemas, MCP tool descriptions, and generated PDFs.
 
 | Banned | Use instead |
 |---|---|
 | Petri, workflow net | describe the property in plain language |
-| place | Stage |
-| transition, firing | Step, completing a Step |
-| token | "the Case is in Stage X" |
-| marking | the Stages a Case is in |
+| place | Stage, Milestone, or the open Requirements |
+| transition, firing | command, Decision |
+| token | "the Case has reached X" |
+| marking | the Case's open Requirements |
 | guard | rule |
 
-"API token", "access token", and "bearer token" are exempt compounds. Bare "token" is never used for anything else.
+"API token", "access token", and "bearer token" are exempt compounds. Bare "token" is never used for anything else. "Decision table" is also avoided, since a Decision is a human act; say "rule table".

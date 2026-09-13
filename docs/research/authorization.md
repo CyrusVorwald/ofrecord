@@ -24,15 +24,15 @@ Production users on self-hosted Postgres exist (Reddit Ads, Matillion on the ent
 
 ## This product's model as a SpiceDB schema
 
-`authz/ofrecord.zed` expresses the Organization tree with both edge kinds, Roles as flag relations, Organization-wide and Project grants, the 13 permissions, Cases, per-Case Shares scoped to Steps and Attributes, Step eligibility including live Role groups, API tokens, and Comment and Record visibility. `authz/fixture.yaml` holds the isolation rules from the tenancy document as 33 assertions. `go run . fixture.yaml .` in that directory checks them with SpiceDB's `pkg/development` engine.
+`authz/ofrecord.zed` expresses the Organization tree with both edge kinds, Roles as flag relations, Organization-wide and Project grants, the 13 permissions, Cases, per-Case Shares scoped to Requirements and Attributes, Requirement eligibility including live Role groups, API tokens, and Comment and Record visibility. `authz/fixture.yaml` holds the isolation rules from the tenancy document as 33 assertions. `go run . fixture.yaml .` in that directory checks them with SpiceDB's `pkg/development` engine.
 
 What the exercise showed:
 
 - **Monitoring edges are inert by construction.** The `monitor` relation appears in no permission; every grant is intersected with the ownership family. That is the same property the RLS design gets from having no monitoring predicate.
-- **Step scoping is natural.** One object per Step activation, one tuple per visible or actable Step.
+- **Requirement scoping is natural.** One object per applicable Requirement, one tuple per visible or actable one.
 - **Attribute scoping needs a caveat**, because a plain relation cannot bind "this Attribute under this Share". Caveated permissions cannot be enumerated, so Attribute filtering stays in SQL under every architecture.
 - **API token permission subsets** need either a caveat echoing the permission name or one relation per permission. Neither is better than checking `permissions[]` in the service.
-- **`case_step.view` must not inherit `case.read`**, or a recipient sees every Step. The graph needs the same negative tests as RLS.
+- **`case_requirement.view` must not inherit `case.read`**, or a recipient sees every Requirement. The graph needs the same negative tests as RLS.
 - **Live Role groups** (`project_role#holds` as an eligibility subject): a revoked grant takes effect at completion without re-resolving Assignments.
 
 ## Request flows
@@ -40,9 +40,9 @@ What the exercise showed:
 | Operation | With SpiceDB | What Postgres still does |
 |---|---|---|
 | `list-cases` | `LookupResources` for readable Projects, plus a separate permission for Shares, or it enumerates every Case in every readable Project | `WHERE project_id IN (...) OR id IN (...)`, which is what the session settings and Share condition already are |
-| `get-case` for a Share recipient | `Check` on the Case, bulk checks per Step | The row lives in the owning tenant. If RLS is reduced to tenant isolation, RLS blocks the read and the service must switch session on SpiceDB's say-so. Either the Share condition stays in RLS or the service becomes the cross-tenant gate. |
-| `complete-assignment` | `Check` on the Step at full consistency | Row lock, engine guards, firing writes. The lock does not cover SpiceDB; a grant revoked between check and commit is a race unless every check is fully consistent. |
-| `query-sql` | Cannot call SpiceDB from arbitrary SQL. Compute allowed sets first, load them into the session. | Views still join Share scope for Step and Attribute columns. |
+| `get-case` for a Share recipient | `Check` on the Case, bulk checks per Requirement | The row lives in the owning tenant. If RLS is reduced to tenant isolation, RLS blocks the read and the service must switch session on SpiceDB's say-so. Either the Share condition stays in RLS or the service becomes the cross-tenant gate. |
+| `complete-assignment` | `Check` on the Requirement at full consistency | Row lock, engine checks, history writes. The lock does not cover SpiceDB; a grant revoked between check and commit is a race unless every check is fully consistent. |
+| `query-sql` | Cannot call SpiceDB from arbitrary SQL. Compute allowed sets first, load them into the session. | Views still join Share scope for Requirement and Attribute columns. |
 | Audit package | `Check` plus bulk checks, log the ZedToken | The package can no longer say it was generated under database-enforced access. |
 
 Consistency: RLS evaluates the Share condition in the same snapshot as the data. SpiceDB reads at a quantized revision, five seconds by default, so a revoked Share still grants access within that window unless every surface carries the ZedToken from the revocation. Revocation becomes a dual write across two stores with no transaction spanning them. Authorization history is available only inside SpiceDB's GC window, so "what could this user see as of last March" is unanswerable; the RLS design answers it from the interval columns on grants, edges, and Shares.

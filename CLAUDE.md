@@ -14,7 +14,7 @@ Plan, build, review. Each work package in `docs/phase-1-plan.md` starts with a p
 
 ```
 packages/
-  engine/      pure; no I/O; depends only on zod. Definition, compile, fire, verify.
+  engine/      pure; no I/O; depends only on zod. Definition, evaluate, commands with preview, verify.
   ports/       interfaces: identity, email, storage, kms, model, clock.
   adapters/    one package per provider; never imported by core.
   db/          Drizzle schema, migrations, roles, grants, RLS, schema tests.
@@ -30,7 +30,7 @@ Lint enforces: `engine` imports only zod; `ports` imports only types; `service` 
 
 - Banned engine words (list in `docs/glossary.md`) never appear in UI strings, registry descriptions, OpenAPI output, error messages, or generated documents.
 - Every runtime import cites one of the four reasons in ADR 0007 in `DECISIONS.md`. MIT, Apache-2.0, or BSD only. Pinned.
-- Every write is classified soft or firing. Firings go through the engine under the Case row lock and are never optimistic.
+- Every write is classified soft or command. Commands go through the engine under the Case row lock and are never optimistic.
 - Every new table carries `organization_id` (and `project_id` if Project-owned), an RLS policy, and an RLS test.
 - Append-only tables get `REVOKE UPDATE, DELETE` for `ofrecord_app` and a line in the immutability test.
 

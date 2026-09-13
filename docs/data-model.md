@@ -1,13 +1,13 @@
 # Data model
 
-Entities, key fields, ownership, and the rules that make Attribute values and the firing log the two sources of truth: value history for data, the firing log for process. Drizzle schema definitions are written from this document.
+Entities, key fields, ownership, and the rules that make Attribute values and the case history the two sources of truth: value history for data, the case history for process. Drizzle schema definitions are written from this document.
 
 ## Conventions
 
 - **Ids** are UUIDv7. `cases.number` is a per-Project display sequence; nothing else has a friendly id.
 - **Timestamps** are `timestamptz` in UTC. Every table has `created_at` and `created_by_actor_id`. Append-only tables have no `updated_at`.
 - **Tenancy.** Every row carries `organization_id`. Project-owned rows also carry `project_id`. Predicates are in [Tenancy and authorization](tenancy-and-authorization.md).
-- **Archive, not delete.** User-visible entities carry `archived_at`. The only soft delete is a Comment by its author (`deleted_at`, row preserved). Attribute values and firing-log rows are never deleted by any role.
+- **Archive, not delete.** User-visible entities carry `archived_at`. The only soft delete is a Comment by its author (`deleted_at`, row preserved). Attribute values and case-history rows are never deleted by any role.
 - **Version tables.** Processes, Forms, and Policies are a header row plus an immutable version table.
 - **JSON columns** hold only user-defined shapes (definitions, Form schemas, View layouts, Share scopes) and immutable snapshots. Each has a zod schema and a stored schema version.
 - **Phase.** Tables marked 2 or 3 are named so Phase 1 migrations do not block them; no code is written for them in Phase 1.
@@ -51,7 +51,7 @@ attribute_values
   active_from      timestamptz
   active_until     timestamptz -- null = current
   created_by_actor_id, channel
-  firing_id        uuid        -- set when a Step completion wrote the value
+  history_id        uuid        -- set when a command wrote the value
 ```
 
 1. Setting a value inserts a row with `active_from = now()` and sets `active_until = now()` on the row it supersedes, in one transaction, at the same instant.
@@ -86,12 +86,15 @@ attribute_values
 | Table | Key fields | Phase |
 |---|---|---|
 | `processes` | `project_id`, `name`, `slug`, `current_version_id`, `archived_at` | 1 |
-| `process_versions` | `process_id`, `version_number`, `definition` (jsonb), `definition_schema_version`, `verification_report` (jsonb), `migration_map` (jsonb), `source` (jsonb: kind, text, file_id), `saved_by_actor_id` | 1 |
-| `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `number`, `position` (jsonb, internal), `final_state`, `started_at`, `ended_at` | 1 |
-| `case_stages` | `case_id`, `step_id`, `activation_id`, `entered_at` | 1 |
-| `assignments` | `case_id`, `step_id`, `activation_id`, `assignee_actor_id` (null = any eligible Actor), `due_at`, `status` (`open` \| `completed` \| `cancelled`), `completed_firing_id` | 1 |
+| `process_versions` | `process_id`, `version_number`, `definition` (jsonb), `definition_schema_version`, `verification_report` (jsonb), `source` (jsonb: kind, text, file_id), `saved_by_actor_id` | 1 |
+| `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `number`, `final_state`, `started_at`, `ended_at` | 1 |
+| `case_requirements` | `case_id`, `requirement_id` (definition id, or a generated id for a Condition), `kind`, `enforcement`, `status` (`not_applicable` \| `open` \| `satisfied` \| `waived` \| `vetoed` \| `withdrawn`), `origin` (`definition` \| `added` \| `condition`), `spec` (jsonb, for added Requirements and Conditions), `created_by_history_id`, `opened_at`, `due_at`, `paused_at`, `remaining_on_pause`, `closed_by_history_id` | 1 |
+| `case_milestones` | `case_id`, `milestone_id`, `reached_at`, `reached_by_history_id`, `lost_at`, `lost_by_history_id`; one row per reach | 1 |
+| `assignments` | `case_requirement_id`, `assignee_actor_id` (null = any eligible Actor), `office_party_id` (nullable), `claimed_by_actor_id`, `due_at`, `status` (`open` \| `completed` \| `no_longer_needed` \| `cancelled`), `completed_history_id` | 1 |
+| `member_offices` | `member_id`, `party_record_id` | 2 |
+| `delegations` | `from_actor_id`, `to_actor_id`, `project_id`, `requirement_kinds[]`, `starts_at`, `ends_at`, `revoked_at` | 2 |
 
-`cases.position` is the engine's stored state. It is read and written only by the engine adapter and never returned by the API. One Assignment exists per activation; `assignee_actor_id` is set when eligibility resolves to exactly one Actor.
+`case_requirements` is the durable state of each obligation on a Case. `blocked` and `needs_reconfirmation` are derived by evaluation, not stored; Stage state is derived from Milestones. Assignments are a projection of the evaluation: one per Case Requirement per designated Actor or office, or one with a null assignee under an `any` rule and a Role policy.
 
 ## Forms, Files, Evidence, Policies
 
@@ -101,42 +104,46 @@ attribute_values
 | `form_versions` | `form_id`, `version_number`, `schema` (jsonb), `saved_by_actor_id` | 1 |
 | `form_responses` | `form_version_id`, `case_id` (nullable), `record_id` (nullable), `values` (jsonb), `submitted_by_actor_id`, `channel`, `submitted_at` | 1 |
 | `files` | `project_id`, `storage_key`, `sha256`, `size_bytes`, `content_type`, `original_name`, `uploaded_by_actor_id`, `channel`, `archived_at` | 1 |
-| `evidence` | `case_id`, `step_id`, `activation_id`, `kind` (`file` \| `form_response`), `file_id` or `form_response_id`, `attached_by_actor_id`, `channel`, `attached_at`, `firing_id` (null until the Step completes) | 1 |
+| `evidence` | `case_id`, `case_requirement_id` (nullable), `kind` (`file` \| `form_response`), `file_id` or `form_response_id`, `revision`, `supersedes_evidence_id`, `attached_by_actor_id`, `channel`, `attached_at`, `history_id` | 1 |
 | `policies` | `project_id` (nullable), `name`, `slug`, `citation`, `current_version_id`, `archived_at` | 1 |
 | `policy_versions` | `policy_id`, `version_number`, `text`, `effective_from`, `effective_until`, `source_url`, `saved_by_actor_id` | 1 |
 
-Evidence attaches to a Step activation before completion; when the Step completes, every pending row for that activation gets `firing_id`. A Form response submitted for a Step is bound as Evidence of kind `form_response`; that is how Step Form requirements are checked. Files are deduplicated by `sha256` within an Organization only. Policy versions carry effective dates so a read `as_of` a past date names the version in force then.
+Evidence belongs to a Case and optionally to one Requirement. A new revision is a new row with `supersedes_evidence_id`; Decisions cite specific Evidence ids, so the evaluation knows which Decisions predate a revision. A Form response submitted toward a Requirement is Evidence of kind `form_response`. Files are deduplicated by `sha256` within an Organization only. Policy versions carry effective dates so a read `as_of` a past date names the version in force then.
 
-## Firing log and Decisions
+## History and Decisions
 
 ```
-firing_log                    -- append-only
+case_history                    -- append-only; one row per command applied
   id, organization_id, project_id, case_id, process_version_id
   sequence          bigint    -- per-Case, 1..n, unique with case_id
-  kind              text      -- start | step_completed | migrated | cancelled
-                              -- reserved: escalated, compensated
-  step_id, activation_id, outcome
-  actor_id, channel
-  position_before   jsonb     -- internal
-  position_after    jsonb     -- internal
-  stages_after      text[]    -- Step ids now active
+  command           text      -- start | decide | reconfirm | add_evidence | set_fact | add_requirement
+                              -- | remove_requirement | waive | override | reassign | reopen | close
+                              -- | reopen_case | migrate
+  case_requirement_id, decision_id
+  actor_id, authority, on_behalf_of_actor_id, channel
+  reason            text      -- required for waive, override, remove_requirement, reopen, close, reopen_case
+  enforcement       text      -- of the Requirement, on waive, override, remove_requirement
+  open_requirements_before text[], open_requirements_after text[]
+  milestones_after  text[]
   evidence_ids uuid[], policy_version_ids uuid[]
   run_id            uuid      -- Phase 3
-  note, occurred_at, idempotency_key
+  occurred_at, idempotency_key
 ```
 
 ```
-decisions                     -- one row per step_completed firing; immutable
-  id, organization_id, project_id, case_id, firing_id
-  step_id, step_name_snapshot, outcome
-  actor_id, actor_display_name_snapshot, channel
-  evidence_ids, policy_version_ids, due_at, occurred_at
+decisions                     -- immutable
+  id, organization_id, project_id, case_id, case_requirement_id, history_id
+  requirement_name_snapshot, outcome, effect
+  actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, office_party_id, channel
+  rationale, evidence_ids, policy_version_ids, condition_requirement_id, due_at_snapshot
+  superseded_by_history_id     -- set when a return, reopen, or later decision supersedes it
+  occurred_at
 ```
 
-1. A firing is written in the same transaction as the position change, Assignment updates, and Evidence binding. The transaction locks the `cases` row (`FOR UPDATE`) and assigns `sequence = last + 1`.
-2. Rejected completions are not firings. They are written to `audit_events` after the rejected transaction rolls back.
-3. Every Step completion produces a `decisions` row. Snapshots let the Audit package render correctly after a Step is renamed or a Member leaves.
-4. `position_before` and `position_after` are never returned by the API. `stages_after` is what history shows.
+1. A command is written in the same transaction as its state changes. The transaction locks the `cases` row (`FOR UPDATE`) and assigns `sequence = last + 1`.
+2. Refused commands are not history. They are written to `audit_events` after the refused transaction rolls back.
+3. Every `decide` and `reconfirm` produces a `decisions` row. Snapshots let the Audit package render after a Requirement is renamed, a deadline changes, or a Member leaves.
+4. `superseded_by_history_id` is the only column set after insert, and only from null; it records that a later command displaced the Decision. The Decision's content never changes.
 
 ## Collaboration and access
 
@@ -149,11 +156,11 @@ decisions                     -- one row per step_completed firing; immutable
 | `events` | `type`, `subject_id`, `payload` (jsonb), `occurred_at` | 1 |
 | `jobs` | `kind`, `payload`, `run_at`, `locked_at`, `attempts`, `last_error`, `completed_at` | 1 |
 | `shares` | `case_id`, `recipient_kind`, `recipient_organization_id` or `recipient_actor_id`, `scope` (jsonb), `granted_by_actor_id`, `revoked_at` | 2 |
-| `share_steps`, `share_attributes` | `share_id`, `step_id`, `actable` / `share_id`, `attribute_id`; written with the Share for RLS joins | 2 |
+| `share_requirements`, `share_attributes` | `share_id`, `requirement_id`, `actable` / `share_id`, `attribute_id`; written with the Share for RLS joins | 2 |
 | `webhooks`, `webhook_deliveries` | | 2 |
 | `runs`, `reports`, `report_templates`, `submissions`, `schedules`, `documents`, `case_mailboxes` | | 3 |
 
-`audit_events` records what the firing log does not: sign-ins, magic-link use, Role changes, rejected completions, exports. It has the same grants as the firing log. `events` is a delivery outbox for the SSE stream and, later, webhooks; it is not a source of truth and is not consulted for audit.
+`audit_events` records what the case history does not: sign-ins, magic-link use, Role changes, rejected completions, exports. It has the same grants as the case history. `events` is a delivery outbox for the SSE stream and, later, webhooks; it is not a source of truth and is not consulted for audit.
 
 ## Grants for the application role
 
@@ -161,7 +168,8 @@ The application connects as `ofrecord_app`. Migrations run as the owner role.
 
 | Table | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
-| `firing_log`, `decisions`, `audit_events`, `evidence`, `form_responses`, `events`, `*_versions` | yes | yes | no | no |
+| `case_history`, `audit_events`, `evidence`, `form_responses`, `events`, `*_versions` | yes | yes | no | no |
+| `decisions` | yes | yes | `superseded_by_history_id`, from null only | no |
 | `attribute_values` | yes | yes | `active_until` only | no |
 | `comments` | yes | yes | `deleted_at` only | no |
 | `jobs` | yes | yes | yes | completed rows |
@@ -171,4 +179,4 @@ The schema test suite connects as `ofrecord_app` and asserts each forbidden stat
 
 ## Projections
 
-`case_stages`, `decisions`, and the `cases` columns `position`, `final_state`, and `ended_at` are derived from the firing log. A rebuild job exists for each and runs in tests to prove the projection matches its source.
+`case_requirements.status`, `case_milestones`, `assignments`, and the `cases` columns `final_state` and `ended_at` are derived from the history and Decisions. A rebuild job exists for each and runs in tests to prove the projection matches its source.

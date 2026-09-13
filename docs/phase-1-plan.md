@@ -10,14 +10,14 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–12 make the result 
 |---|---|---|
 | 1 | Scaffold | pnpm workspace; packages `engine`, `ports`, `adapters/*`, `db`, `service`, `api`, `email`, `web`; lint including banned words and package boundaries; CI |
 | 2 | Schema | Drizzle definitions for Phase 1 tables; roles and grants; RLS policies with `visible_organization_ids()` and `visible_project_ids()`; schema suite with the immutability test and `EXPLAIN` assertions that policies never evaluate per row |
-| 3 | Engine | definition schema; compiler; `fire`; `verify` with every finding and its sentence; the purchase-request bypass fixture first |
+| 3 | Engine | definition schema; rule tables and tests; `evaluate` with Stages; command handlers with `preview`; `verify` with every finding and its sentence; the contract-clearance bypass fixture first |
 | 4 | Ports and dev adapters | identity (Keycloak OIDC), email (Mailpit), storage (local), KMS (local), clock; profile loader |
-| 5 | Service and registry | operation registry; services for every Phase 1 entity; firing transaction under the Case row lock; projections; job queue |
+| 5 | Service and registry | operation registry; services for every Phase 1 entity; command transaction under the Case row lock; projections; job queue |
 | 6 | REST and OpenAPI | router and document from the registry; envelopes, idempotency, pagination, errors; SSE |
 | 7 | Email approve flow | notification templates; magic links; server-rendered landing page; Mailpit end-to-end test at phone width with JavaScript disabled |
 | 8 | Audit package | JSON from the two stores; CSV; PDF via playwright-core in a worker; determinism test; banned-word check over output |
-| 9 | Web: Cases and Assignments | Case list with Views; Case page with Stages, history, Evidence; completion with honest pending state |
-| 10 | Web: Process editor | Step table; live report via `check-process`; save refused on blocking findings; versions |
+| 9 | Web: Cases and Assignments | Case list with Views; Case page with Stages, Requirements, Milestones, explanations, history, Evidence; deciding with pending state shown until the server confirms |
+| 10 | Web: Process editor | Requirement, Stage, Milestone, and rule tables; live report via `check-process`; save refused on blocking findings; versions |
 | 11 | Web: Objects, Records, Forms, Policies | Attribute editor; Record pages with history; Form and Policy versions |
 | 12 | Purchase request template | definition, Forms, Policies with real citations, Roles, sample package, report; `enable-template` |
 | 13 | SSO | OIDC adapter against a real IdP; provisioning from claims |
@@ -28,13 +28,13 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–12 make the result 
 
 | # | Criterion | Phase | Test |
 |---|---|---|---|
-| 1 | A non-technical admin defines parallel reviews, a separation-of-duties rule, and a mandatory Step; the report flags a version where the mandatory Step can be bypassed | 1 | engine fixture yields `mandatory-bypass` with the expected path; browser test builds the same Process in the editor and sees the sentence |
-| 2 | Every completed Step produces a Decision with Actor, Evidence, and Policy version; the Audit package reproduces the full history | 1 | complete a Case end to end; assert `decisions` rows; generate the package; assert every history entry, Evidence item, and Policy version appears in JSON and PDF text |
-| 3 | An approver completes an Assignment from an email on a phone without logging in | 1 | Mailpit captures the email; follow the link at 390 px with JavaScript disabled; post the Outcome; assert the firing and `channel = email` |
+| 1 | A non-technical admin defines parallel reviews, a separation-of-duties rule, and a mandatory Requirement; the report flags a version where a final Milestone does not require it | 1 | engine fixture yields `mandatory-bypass`; browser test builds the same Process in the editor and sees the sentence |
+| 2 | Every Decision records Actor, authority, Evidence, and Policy version; the Audit package reproduces the full history including a Requirement added mid-Case and a reconfirmation after an Evidence revision | 1 | run a Case end to end with an added Requirement and an Evidence revision; assert `decisions` rows; generate the package; assert every history entry, Evidence item, and Policy version appears in JSON and PDF text |
+| 3 | An approver decides from an email on a phone without logging in | 1 | Mailpit captures the email; follow the link at 390 px with JavaScript disabled; post the Outcome; assert the history entry and `channel = email` |
 | 4 | Changing an Attribute value never destroys the previous value; history is queryable via API | 1 | `update-record` twice; `get-record-history` returns both intervals; `as_of` between them returns the first |
-| 5 | A Process version change does not affect in-flight Cases until migrated; migration appears in history | 1 | start on v1, save v2, assert v1 rules still apply; migrate; assert the `migrated` entry and v2 rules |
-| 6 | The app role cannot UPDATE or DELETE the firing log | 1 | schema suite immutability test |
-| 7 | Through MCP, an Agent token cannot complete a decision Step; a human via MCP produces a firing naming both | 2 | API token receives 403; OAuth session firing has `channel = mcp:<client>` |
+| 5 | A Process version change does not affect in-flight Cases until migrated; migration appears in history with its preview | 1 | start on v1, save v2 adding a Requirement, assert v1 still governs; preview then migrate; assert the `migrate` entry and the new Requirement open |
+| 6 | The app role cannot UPDATE or DELETE the case history | 1 | schema suite immutability test |
+| 7 | Through MCP, an Agent token cannot decide a review or approval; a human via MCP produces a history entry naming both | 2 | API token receives 403; OAuth session entry has `channel = mcp:<client>` |
 | 8 | `draft-process` on a bypassable mandatory review returns a flagged definition | 3 | |
 | 9 | A monitoring parent sees nothing unshared via UI, API, MCP, or SQL; an ownership parent sees per Role | 2 | monitoring isolation test through SQL and against the SpiceDB oracle in `docs/research/authz/` |
 | 10 | An `as_of` report is deterministic and reflects Policy versions in force | 2 | run twice; byte-equal |
@@ -44,4 +44,4 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–12 make the result 
 
 ## Not in Phase 1
 
-External Participants and the portal; Case mailboxes; Organization edges, Shares, roll-ups; Webhooks; MCP; API tokens; Automations, Agents, Runs, model gateway, Knowledge base; Reports, `query-sql`, Submissions; drafting and import; escalation and compensation; diagrams; templates 2–7; boundary profiles beyond the loader and dev adapters.
+External Participants and the portal; Case mailboxes; Organization edges, Shares, roll-ups; Webhooks; MCP; API tokens; offices, `eachOffice`, and office authority; delegation; `override`; `satisfies_with_condition` and Conditions; `partyAttribute` assignment; Automations, Agents, Runs, model gateway, Knowledge base; Reports, `query-sql`, Submissions; drafting and import; escalation; diagrams; templates 2–7; boundary profiles beyond the loader and dev adapters.

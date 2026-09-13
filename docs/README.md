@@ -1,12 +1,13 @@
 # Documentation
 
-Specifications are authoritative over code. The first six depend on each other in order.
+Specifications are authoritative over code. The first seven depend on each other in order.
 
 | Document | Settles |
 |---|---|
 | [Glossary](glossary.md) | user-facing nouns; engine words that never reach a user |
-| [Data model](data-model.md) | entities, temporal Attribute values, the firing log, grants |
-| [Process definition](process-definition.md) | the authored schema; execution and verification (internal); versioning |
+| [Data model](data-model.md) | entities, temporal Attribute values, the case history, grants |
+| [Process definition](process-definition.md) | the authored template: Requirements, satisfaction rules, Milestones, impact policy; verification; versioning |
+| [Case model](case-model.md) | how a live Case is evaluated and changed: commands with preview, Decisions, impact, authority; the execution core |
 | [Tenancy and authorization](tenancy-and-authorization.md) | Organization tree, Roles, Shares, row-level security |
 | [Audit package](audit-package.md) | PDF sections, JSON and CSV bundle, determinism |
 | [API and MCP surface](api-surface.md) | conventions, registry, operations with tiers and phases, events |

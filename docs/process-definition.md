@@ -1,207 +1,236 @@
 # Process definition
 
-The schema users author (Part A), how the engine executes and verifies it (Parts B and C, **internal**), and versioning (Part D). Parts marked internal use engine vocabulary; nothing in them is quoted on a user-facing surface.
+The versioned template a Case runs under: which Requirements can apply, how each is satisfied and by whom, how they group into Stages and enable Milestones, and what changes to Evidence and facts do to prior Decisions. How a live Case is evaluated and changed under a definition is in [Case model](case-model.md). The rule model is informed by DMN 1.5 decision tables and simple unary tests, the plan model by CMMN 1.1 stages, sentries, and discretionary items, and the enforcement levels by the Business Motivation Model; none of those notations is exposed.
 
-## Part A: the schema
+## Schema
 
-A Process version's `definition` holds one `ProcessDefinition`. The editor, `check-process`, templates, and later `draft-process` all produce and consume this shape. The zod schema in code is authoritative for validation; this document is authoritative for meaning. All references between the definition and other entities are by slug or name, so a definition is portable between Organizations.
+A Process version's `definition` holds one `ProcessDefinition`. References to Roles, Forms, Policies, Attributes, Parties, and Members are by slug, name, or email, so a definition is portable and templates create what they name.
 
 ```ts
 type ProcessDefinition = {
-  schemaVersion: 1;
+  schemaVersion: 2;
   name: string;
   description?: string;
-  start: StepId;                // the intake Step
-  steps: Step[];
-  attributes?: string[];        // slugs of Process-scoped Attributes
+  intake: string;                          // Form slug that starts a Case
+  requirements: Requirement[];
+  stages?: Stage[];
+  milestones: Milestone[];
+  tables?: RuleTable[];                    // shared rules, referenced by id
+  impact?: ImpactPolicy;
 };
 
-type StepId = string;           // stable within the Process across versions
-
-type Step =
-  | { id: StepId; name: string; kind: "intake" | "task" | "decision";
-      description?: string;
-      mandatory?: boolean;      // no path reaches `approved` without completing this Step
-      join?: "any" | "all";     // default "any"
-      outcomes: Outcome[];
-      rules: StepRules }
-  | { id: StepId; name: string; kind: "route";
-      join?: "any" | "all";
-      routes: { when: Condition; to: Target }[];
-      otherwise: Target };      // required; evaluated top to bottom, first match wins
-
-type Outcome = { name: string; to: Target };
-type Target = StepId | StepId[] | { final: "approved" | "rejected" | "closed" };
-
-type StepRules = {
-  eligible: Eligibility[];      // at least one
-  requires?: {
-    forms?: string[];           // Form slugs; a response bound as Evidence for this activation
-    evidence?: { min: number };
-  };
-  cites?: string[];             // Policy slugs; the version in force at completion is recorded
-  distinctFrom?: StepId[];      // completer must differ from the completers of these Steps
-  deadlineHours?: number;       // from activation
-  allowReassign?: boolean;      // default true for task, false for decision
-  requireSignIn?: boolean;      // completion via emailed link is refused; default from deployment profile
+type Requirement = {
+  id: string;                              // stable across versions
+  name: string;
+  kind: "review" | "approval" | "submission" | "acknowledgement";
+  description?: string;                    // shown as part of "why this is required"
+  appliesWhen?: Applicability;             // absent = always applies
+  dependsOn?: string[];                    // Requirement or Milestone ids; all must hold
+  satisfiedBy: Satisfaction;
+  assignment: AssignmentPolicy;
+  requires?: { forms?: string[]; evidence?: { min: number } };
+  cites?: string[];                        // Policy slugs; versions in force at decision time are recorded
+  distinctFrom?: string[];                 // decider must differ from these Requirements' deciders
+  enforcement?: "strict" | "mandatory" | "standard" | "guideline";   // default "standard"
+  discretionary?: boolean;                 // defined but not in the initial set; added by command
+  plannableBy?: string[];                  // Roles that may add a discretionary Requirement; `route` always may
+  outcomes?: Outcome[];                    // default: Approve (satisfies), Return (returns)
+  deadlineHours?: number;                  // of dischargeable time
+  requireSignIn?: boolean;
 };
 
-type Eligibility =
-  | { role: string }            // Role name
-  | { members: string[] }       // Member emails
-  | { partyAttribute: string }  // Attribute slug on the Record; resolves to the Party's External Participant
-  | { agent: string }           // task Steps only
-  | { automation: string };     // task Steps only
+type Satisfaction =
+  | { any: true }                          // one satisfying Decision from any eligible Actor
+  | { all: true }                          // one from every designated Member; `members` policy only
+  | { atLeast: number }                    // n distinct satisfying Decisions
+  | { eachOffice: true };                  // one per office; `offices` policy only
 
-type Condition = {
-  attribute: string;            // Attribute slug on the Record or Case
-  op: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "isSet" | "isNotSet";
-  value?: unknown;
+type AssignmentPolicy =
+  | { role: string }                       // any Member holding the Role in the Project
+  | { members: string[] }                  // designated Members, by email
+  | { offices: string[]; role?: string }   // Party slugs of kind organization; a representative of each
+  | { partyAttribute: string }             // the Party named by this Attribute on the Record
+  | { table: string; role?: string }       // a RuleTable whose result names an office, or offices under `collect`
+  | { agent: string } | { automation: string };   // submission and acknowledgement only
+
+type Outcome = {
+  name: string;
+  effect: "satisfies" | "satisfies_with_condition" | "returns" | "vetoes" | "rejects";
+  returns?: string[];                      // for `returns`: Requirements reopened; default this one's dependencies
+};
+
+type ConditionSpec = {                     // created by a `satisfies_with_condition` Decision
+  text: string;
+  owner: AssignmentPolicy;                 // who must meet it
+  requires?: { evidence?: { min: number } };
+  verifier: AssignmentPolicy;              // who confirms it is met
+  blocks: { milestone: string } | { closure: true };
+};
+
+type Stage = {
+  id: string;
+  name: string;
+  requirements: string[];                  // each Requirement in at most one Stage
+  entersWhen?: string;                     // Milestone id; absent = entered at start
+  completesAt: string;                     // Milestone id
+  withdrawOnComplete?: boolean;            // default false
+};
+
+type Milestone = {
+  id: string;
+  name: string;
+  requires: string[];                      // Requirement ids
+  final?: "approved" | "closed";           // reaching a final Milestone ends the Case
+};
+
+type ImpactPolicy = {
+  onEvidenceRevision?: "reconfirm" | "keep";      // default "reconfirm"
+  onFactChange?: "reconfirm" | "keep";            // default "reconfirm"
+  onDependencyReopen?: "reconfirm" | "keep";      // default "reconfirm"
+  perRequirement?: { [requirementId: string]: Partial<ImpactPolicy> };
+};
+
+// Applicability and rule tables
+
+type Applicability =
+  | { all: Test[] }                        // every test holds
+  | { any: Applicability[] }               // at least one holds
+  | { not: Applicability }
+  | { table: string; is: UnaryTests };     // a RuleTable's result satisfies the tests
+
+type Test = { attribute: string; is: UnaryTests };
+
+type UnaryTests = "-" | UnaryTest[] | { not: UnaryTest[] };   // "-" any value; a list: at least one
+type UnaryTest =
+  | Literal                                                   // equals; null = not set
+  | { op: "<" | "<=" | ">" | ">="; value: Literal }
+  | { from: Literal; to: Literal; open?: ("from" | "to")[] }; // interval, closed unless listed
+type Literal = number | string | boolean | null | { date: string };
+
+type RuleTable = {
+  id: string;
+  name: string;
+  inputs: { attribute: string; values?: UnaryTest[] }[];      // values: the expected domain, for gap checking
+  output: { name: string; values?: Literal[]; otherwise?: Literal };
+  hit?: "unique" | "any" | "first" | "collect";              // default unique
+  rules: { when: UnaryTests[]; then: Literal; reason?: string }[];   // when[i] tests inputs[i]
+  cites?: string[];                                          // Policy slugs the table implements
 };
 ```
 
-Meaning:
+## Meaning
 
-- **Kinds.** `intake` starts the Case and usually requires a Form. `task` is work without judgement: attach, acknowledge, fill a form. `decision` chooses between Outcomes and may be completed only by a Member or External Participant. `route` has no completer: the System completes it on activation using its conditions.
-- **Outcomes.** A Step with one Outcome is completed by "done". `to` names one Step, several Steps (all activate in parallel), or a final state.
-- **Join.** `any`: the Step activates on each arrival. `all`: the Step activates once every incoming connection has arrived since it last completed.
-- **Mandatory** is checked against `approved` only.
-- **Eligibility** is resolved when the Step activates (to create the Assignment) and checked again at completion. `agent` and `automation` on a `decision` Step are a blocking finding.
-- **Requires** is checked at completion against Evidence bound to this activation.
-- **Cites** records the Policy versions in force at the completion instant. The completer does not supply them.
-- **Separation of duties** compares the completer against every recorded completer of the named Steps on this Case, across all activations. Applies to Agents and Automations as to humans.
-- **Deadline** sets `due_at` on the Assignment. An overdue Assignment is flagged and emits an event. Completion after the deadline is allowed and visible in history.
+**Requirements.** A Requirement is an obligation, not a task. Legal clearance is one Requirement whether five people or one are eligible to discharge it; replacing an eligible person neither creates nor erases it. A Requirement is practicable: a person who understands it can look at the Case and say whether it is satisfied. Where it cites Policies, it is the author's interpretation of them; the engine enforces the Requirement, never the Policy.
 
-### Example: purchase request
+**Applicability** is evaluated from current facts. A Requirement that stops applying is withdrawn and its Decisions stay recorded; one that applies again returns to open, and its unsuperseded Decisions count subject to the impact policy. Tests compare a fact with a literal of the same type; text and yes/no support equality only; a fact that is not set satisfies only `null`.
+
+**Rule tables** hold shared logic such as purchasing tiers or routing by classification. A rule matches when every `when` entry is satisfied. Under `unique` at most one rule may match; under `any` matching rules must agree; under `first` row order decides; under `collect` every matching result is returned. `otherwise` is the result when no rule matches. Each rule's `reason` is shown when explaining why a Requirement applies or who is asked.
+
+**Dependencies** are the only sequencing. An entry may name a Requirement (satisfied or waived) or a Milestone (reached). All entries must hold.
+
+**Satisfaction** is counted over unsuperseded satisfying Decisions by distinct Actors. `all` is valid only with a `members` policy and `eachOffice` only with an `offices` policy. Once satisfied, a Requirement stays satisfied under further satisfying Decisions; later Decisions are recorded, and their other effects apply.
+
+**Outcomes** have explicit effects. `satisfies` counts toward satisfaction. `satisfies_with_condition` counts and creates a Condition from a `ConditionSpec` the decider supplies. `returns` reopens the named Requirements and supersedes their Decisions; the returning Requirement stays open. `vetoes` blocks every Milestone that requires the Requirement, regardless of how many satisfying Decisions exist, until `override` or `reopen` supersedes it. `rejects` ends the Case as rejected.
+
+**Conditions** are Requirements created by a Decision: an owner who must meet it, an evidence requirement, a verifier who confirms it, and what it blocks, either one Milestone or final closure. "Concur provided X", "X has been verified", and "the case may close" are three records.
+
+**Enforcement** follows the Business Motivation Model's levels. `strict`: cannot be removed or waived; only a satisfying Decision discharges it. `mandatory`: cannot be removed; waivable under `waive` authority with a reason. `standard`: removable under `route`, waivable under `waive`. `guideline`: shown, tracked, and flagged when overdue; never blocks a Milestone.
+
+**Stages** group Requirements to answer "where is this case". A Stage is entered when `entersWhen` is reached and complete when `completesAt` is reached; both are derived on every evaluation, so a Stage is active again if its completing Milestone is un-reached. Every Requirement in a Stage depends on the entry Milestone. Completing a Stage leaves its open Requirements open: an obligation survives its grouping. With `withdrawOnComplete`, open `standard` and `guideline` Requirements in the Stage are withdrawn when the completing Milestone is reached; their Decisions stay recorded.
+
+**Milestones** are derived: reached when every listed Requirement is satisfied, waived, or not applicable and no open Condition blocks it. A later reopen, return, veto, or reconfirmation need un-reaches it; history keeps when it was first reached and when it was lost. Reaching a final Milestone ends the Case.
+
+**Discretionary** Requirements are defined but not in the initial set. `add-requirement` adds one under `route` authority or, when `plannableBy` names Roles, by a Member holding one. Requirements outside the definition need `route`.
+
+**Requirements do not repeat.** One that must be met again is reopened by `returns`, `reopen`, or the impact policy; it keeps its identity and its earlier Decisions are superseded, never discarded.
+
+**Deadlines** are measured in dischargeable time: the clock starts when the Requirement first becomes open, pauses while it is blocked or needs reconfirmation, resumes without reset, and is reset only by `reopen`. Overdue is flagged and emitted, never enforced.
+
+**Cites** records the Policy versions in force at the decision. The decider does not supply them.
+
+## Example: contract clearance
 
 ```json
 {
-  "schemaVersion": 1,
-  "name": "Purchase request",
-  "start": "intake",
-  "steps": [
-    { "id": "intake", "name": "Submit request", "kind": "intake",
-      "outcomes": [{ "name": "Submit", "to": "triage" }],
-      "rules": { "eligible": [{ "role": "Member" }], "requires": { "forms": ["purchase-request"] } } },
-
-    { "id": "triage", "name": "Route by amount", "kind": "route",
-      "routes": [{ "when": { "attribute": "amount", "op": "gte", "value": 10000 }, "to": ["legal_review", "budget_review"] }],
-      "otherwise": "manager_approval" },
-
-    { "id": "legal_review", "name": "Legal review", "kind": "decision", "mandatory": true,
-      "outcomes": [{ "name": "Clear", "to": "final_approval" }, { "name": "Object", "to": "final_approval" }],
-      "rules": { "eligible": [{ "role": "Legal" }], "cites": ["procurement-policy"], "deadlineHours": 72 } },
-
-    { "id": "budget_review", "name": "Budget review", "kind": "decision",
-      "outcomes": [{ "name": "Funds available", "to": "final_approval" }, { "name": "Funds not available", "to": "final_approval" }],
-      "rules": { "eligible": [{ "role": "Finance" }], "requires": { "evidence": { "min": 1 } } } },
-
-    { "id": "final_approval", "name": "Final approval", "kind": "decision", "join": "all",
+  "schemaVersion": 2,
+  "name": "Contract clearance",
+  "intake": "clearance-request",
+  "tables": [
+    { "id": "review-tier", "name": "Review tier",
+      "inputs": [{ "attribute": "amount" }],
+      "output": { "name": "tier", "values": ["standard", "elevated"], "otherwise": "standard" },
+      "rules": [{ "when": [[{ "op": ">=", "value": 250000 }]], "then": "elevated", "reason": "Contracts at or above the simplified acquisition threshold" }],
+      "cites": ["procurement-policy"] }
+  ],
+  "requirements": [
+    { "id": "legal", "name": "Legal clearance", "kind": "review", "enforcement": "mandatory",
+      "satisfiedBy": { "any": true }, "assignment": { "role": "Legal" },
+      "cites": ["procurement-policy"], "deadlineHours": 72 },
+    { "id": "security", "name": "Security clearance", "kind": "review",
+      "appliesWhen": { "all": [{ "attribute": "handles_cui", "is": [true] }] },
+      "satisfiedBy": { "any": true }, "assignment": { "role": "Security" } },
+    { "id": "technical", "name": "Technical review", "kind": "review",
+      "appliesWhen": { "table": "review-tier", "is": ["elevated"] },
+      "satisfiedBy": { "atLeast": 2 },
+      "assignment": { "members": ["a@example.gov", "b@example.gov", "c@example.gov"] } },
+    { "id": "documents", "name": "Required documents accepted", "kind": "submission",
+      "satisfiedBy": { "any": true }, "assignment": { "role": "Contracts" },
+      "requires": { "evidence": { "min": 1 } } },
+    { "id": "final", "name": "Final approval", "kind": "approval",
+      "dependsOn": ["ready"],
+      "satisfiedBy": { "any": true }, "assignment": { "role": "Approver" },
+      "distinctFrom": ["documents"], "cites": ["delegation-of-authority"],
       "outcomes": [
-        { "name": "Approve", "to": { "final": "approved" } },
-        { "name": "Return to requester", "to": "intake" },
-        { "name": "Reject", "to": { "final": "rejected" } }
-      ],
-      "rules": { "eligible": [{ "role": "Approver" }], "distinctFrom": ["intake"], "cites": ["delegation-of-authority"] } },
-
-    { "id": "manager_approval", "name": "Manager approval", "kind": "decision",
-      "outcomes": [
-        { "name": "Approve", "to": { "final": "approved" } },
-        { "name": "Return to requester", "to": "intake" },
-        { "name": "Reject", "to": { "final": "rejected" } }
-      ],
-      "rules": { "eligible": [{ "role": "Manager" }], "distinctFrom": ["intake"] } }
+        { "name": "Approve", "effect": "satisfies" },
+        { "name": "Approve with conditions", "effect": "satisfies_with_condition" },
+        { "name": "Return", "effect": "returns", "returns": ["documents"] },
+        { "name": "Reject", "effect": "rejects" }
+      ] }
+  ],
+  "stages": [
+    { "id": "review", "name": "Review", "requirements": ["legal", "security", "technical", "documents"], "completesAt": "ready" },
+    { "id": "decision", "name": "Decision", "requirements": ["final"], "entersWhen": "ready", "completesAt": "cleared" }
+  ],
+  "milestones": [
+    { "id": "ready", "name": "Ready for final approval", "requires": ["legal", "security", "technical", "documents"] },
+    { "id": "cleared", "name": "Cleared", "requires": ["final"], "final": "approved" }
   ]
 }
 ```
 
-Verification reports one blocking finding: "A case can be approved without passing 'Legal review', which is marked as required, on the path Submit request → Route by amount → Manager approval → Approve." The author removes `mandatory` from Legal review or routes small purchases through it. This definition is the first fixture in the engine test suite.
+If the author removes `legal` from the `ready` Milestone, verification reports: "A case can reach 'Cleared' without 'Legal clearance', which is marked as mandatory." That is the first fixture in the engine test suite.
 
-"Return to requester" exists only on the two approval Steps. If Legal review could return the Case to intake while Budget review was still pending, a Budget result would be left waiting when the Case came around again, and verification would report that a case can end with work left over. Parallel branches converge before anything loops back.
+## Verification
 
-## Part B: execution (internal)
-
-### Compilation
-
-A definition compiles to a workflow net: one source place `i`, one sink place `o`, every node on a path between them.
-
-| Construct | Net |
-|---|---|
-| Case start | `i` → silent transition → input place of `start` |
-| Step with `join: any` | one input place; every incoming connection produces into it |
-| Step with `join: all` | one input place per incoming connection; the Step's transitions consume one token from each |
-| Outcome (or route branch) | one transition consuming the Step's input tokens and producing into each target's input place |
-| Target with several Steps | the transition produces one token into each (AND-split) |
-| Final state | the transition produces into `o`, labelled with the final state |
-| Loop back | an Outcome targeting an earlier Step |
-
-Verification requires the net to be **safe**: no reachable state holds more than one token in any place. A Step that can be reached again while already waiting is a blocking finding. This makes "the current activation of a Step" well defined.
-
-### Position and activations
-
-A Case's `position` is `{ tokens: { [placeId]: 0 | 1 }, visits: { [stepId]: n } }`. When a Step activates, `visits[stepId]` increments and the activation id is `${stepId}#${n}`. Stages are the Steps whose input places all hold a token. A `join: all` Step with some inputs marked is reported as `waitingOn: { stepId, arrived[], missing[] }`, never as places.
-
-### Firing
-
-```ts
-fire(definition, position, request) → { ok: true, positionAfter, stagesAfter, waitingOn, activated: { stepId, activationId }[] }
-                                     | { ok: false, reason: GuardFailure }
-request = { stepId, activationId, outcome?, actor: { id, kind }, channel, eligible: boolean,
-            priorCompleters: { [stepId]: actorId[] }, evidence: { kind, formSlug? }[], attributeValues }
-```
-
-The engine is pure. The service loads the inputs, calls `fire` inside one transaction that holds the `cases` row lock, and writes the results.
-
-Guards, in order; the first failure is returned and the service records it in `audit_events`:
-
-1. **Structural.** The Step is active and `activationId` is its current activation.
-2. **Outcome.** Named Outcome exists. `route` Steps take no Outcome; the engine evaluates routes against `attributeValues`.
-3. **Actor kind.** On a `decision` Step the Actor is a Member or External Participant. Not configurable.
-4. **Channel.** If `requireSignIn`, the channel is not `email`.
-5. **Eligibility.** `eligible` is true, as resolved by the service.
-6. **Separation of duties.** The Actor is not in `priorCompleters` for any Step in `distinctFrom`.
-7. **Requirements.** Required Forms and Evidence minimum are present.
-
-`route` Steps are fired by the service as the System Actor immediately after activation, in the same transaction.
-
-### Deadlines
-
-The engine keeps no clock. The service stores `due_at`; a job flags overdue Assignments and emits `assignment.overdue`. Escalation and compensation are reserved firing kinds for later phases.
-
-## Part C: verification (internal conditions, user-facing messages)
-
-Verification runs on `check-process` and `save-process-version`, which refuses to save if any finding is blocking. Report: `{ findings: { code, level, message, stepIds?, path? }[], explored: { states, capped } }`. Only `message` is shown to users; paths are Step names joined with " → ".
-
-Exploration is explicit-state over the reachability graph, capped at 50,000 states. Route conditions are treated as non-deterministic. When exploration is capped, `ok`-level findings are suppressed.
+Runs on `check-process` and `save-process-version`; blocking findings prevent saving. Only `message` is shown.
 
 | Code | Level | Condition | Message |
 |---|---|---|---|
-| `completes` | ok | `{o:1}` reachable from every reachable state | "Every case reaches a final decision." |
-| `cannot-complete` | blocking | some reachable state cannot reach `{o:1}` | "A case can get stuck after {path}. From there no Step can be completed." |
-| `leftover-work` | blocking | `o` marked with another place marked | "A case can reach a final decision while '{step}' is still waiting." |
-| `reactivation` | blocking | a place would receive a second token | "'{step}' can be reached again while it is still waiting, on the path {path}." |
-| `dead-step` | warning | Step never enabled | "'{step}' can never be reached." |
-| `dead-outcome` | warning | Outcome never fires | "The '{outcome}' outcome of '{step}' can never be chosen." |
-| `mandatory-bypass` | blocking | with the Step's transitions removed, an `approved` transition is still reachable | "A case can be approved without passing '{step}', which is marked as required, on the path {path}." |
-| `mandatory-holds` | ok | mandatory Step verified | "Every approved case passes through '{step}'." |
-| `no-final` | blocking | no target is a final state | "No Step leads to a final decision." |
-| `unknown-reference` | blocking | a Step, Role, Form, Policy, or Attribute named in the definition does not exist | "'{step}' refers to '{name}', which does not exist." |
-| `no-eligible-completer` | blocking | empty `eligible` on intake, task, or decision | "'{step}' has no one who can complete it." |
-| `non-human-decision` | blocking | `agent` or `automation` on a decision Step | "'{step}' is a decision, so it must be completed by a person." |
-| `sod-self-reference` | blocking | `distinctFrom` names the Step itself | "'{step}' cannot require a different completer from itself." |
-| `sod-unreachable-reference` | warning | `distinctFrom` names a Step that never precedes this one | "'{step}' must be completed by someone other than the completer of '{other}', but '{other}' never happens first." |
-| `sod-unverified` | ok | any `distinctFrom` present | "Separation-of-duties rules are enforced when each Step is completed. Whether enough eligible people exist is not checked." |
-| `exploration-capped` | warning | cap reached | "This process is large enough that not every path could be checked. Findings above are reliable; absence of findings is not." |
+| `dependency-cycle` | blocking | `dependsOn` or Stage entry forms a cycle | "'{a}' and '{b}' each wait for the other." |
+| `unknown-reference` | blocking | a named Requirement, Milestone, Stage, table, Role, Form, Policy, Attribute, Party, or Member does not exist | "'{item}' refers to '{name}', which does not exist." |
+| `unsatisfiable` | blocking | `atLeast` exceeds the designated count; `all` without `members`; `eachOffice` without `offices`; empty assignment | "'{requirement}' can never be satisfied: {reason}." |
+| `mandatory-bypass` | blocking | a final `approved` Milestone does not require a `strict` or `mandatory` Requirement, directly or through its listed Requirements' dependencies | "A case can reach '{milestone}' without '{requirement}', which is marked as {enforcement}." |
+| `guideline-blocks` | blocking | a Milestone requires a `guideline` Requirement | "'{milestone}' requires '{requirement}', which is only a guideline." |
+| `no-final` | blocking | no Milestone is final and no Outcome rejects | "No milestone or outcome ends the case." |
+| `never-satisfies` | blocking | no Outcome has effect `satisfies` or `satisfies_with_condition` | "'{requirement}' has no outcome that satisfies it." |
+| `non-human-judgement` | blocking | `agent` or `automation` on a review or approval | "'{requirement}' is a {kind}, so it must be decided by a person." |
+| `sod-self-reference` | blocking | `distinctFrom` names itself | "'{requirement}' cannot require a different decider from itself." |
+| `sod-unordered` | warning | `distinctFrom` names a Requirement that may not be decided first | "'{requirement}' must be decided by someone other than the decider of '{other}', but '{other}' may not be decided first." |
+| `sod-unverified` | ok | any `distinctFrom` | "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not checked." |
+| `unreachable-milestone` | warning | a Milestone requires a Requirement that never applies | "'{milestone}' requires '{requirement}', which never applies." |
+| `stage-entry-cycle` | blocking | a Stage's entry Milestone requires a Requirement inside the Stage | "'{stage}' cannot be entered: '{milestone}' waits for a Requirement inside it." |
+| `stage-membership` | blocking | a Requirement in two Stages | "'{requirement}' is in more than one stage." |
+| `stage-withdraws-mandatory` | blocking | `withdrawOnComplete` on a Stage holding a `strict` or `mandatory` Requirement | "Completing '{stage}' would withdraw '{requirement}', which is marked as {enforcement}." |
+| `rule-overlap` | blocking | `unique`: two rules can match the same facts | "In '{table}', rules {i} and {j} can both apply to the same case." |
+| `rule-conflict` | blocking | `any`: overlapping rules with different results | "In '{table}', rules {i} and {j} can both apply but give different results." |
+| `rule-unreachable` | warning | `first`: a rule wholly covered by earlier rules | "In '{table}', rule {i} can never be used; rule {j} always comes first." |
+| `rule-gap` | warning; blocking when the table drives assignment | no `otherwise` and the declared input values leave a combination uncovered | "'{table}' gives no result when {attribute} is {range}." |
+| `test-type-mismatch` | blocking | a test literal's type differs from the Attribute's, or an ordered comparison on text or yes/no | "'{item}' compares '{attribute}' with a {type}, which it is not." |
+| `mandatory-holds` | ok | enforcement verified | "Every approved case passes '{requirement}'." |
+| `applicability-explained` | ok | any `appliesWhen` | "'{requirement}' applies when {sentence}, under {policies}." |
 
-Each template has a fixture that renders it and asserts the banned-word check passes.
+Each message has a fixture asserting the banned-word check.
 
-## Part D: versioning and migration
+## Versioning
 
-- Saving creates `process_versions` row `n+1` with its report and moves `current_version_id`. New Cases start on the current version; in-flight Cases are unaffected.
-- A new version may carry `migration_map: { from: StepId, to: StepId }[]`. Unchanged Step ids map implicitly.
-- `migrate-case` translates the Case's position: every waiting Step, and every partially arrived `join: all` input, must map to a Step in the new version. If anything has no destination, migration is refused with the Steps named. The translated position must be able to reach completion. Success writes a `migrated` firing and changes `process_version_id` in the same transaction; open Assignments are re-created against the new rules.
-- A Case that has already passed a Step the new version marks mandatory is not re-routed.
-
-## Part E: what the service owns
-
-Resolving `Eligibility` to Actors; creating one Assignment per activation; notifications and magic links; deadline jobs; loading Evidence and pinning Policy versions in force; writing the firing, projections, events, and audit rows in one transaction; firing `route` Steps as the System.
+Saving creates version `n+1` and moves the current pointer; new Cases start on it. In-flight Cases are unaffected until `migrate`, which computes the difference between the two versions' Requirement sets over the Case's definition-origin Requirements, previews the consequences, and applies it as add and remove commands recorded in history. Requirements the Case removed by command are reported, not re-added; added and Condition Requirements are untouched. Ids are stable across versions so Decisions carry forward; a Requirement whose satisfaction rule tightened shows as needing reconfirmation.

@@ -2,15 +2,16 @@
 
 Usability is the product; auditability is the substrate. Each rule is phrased so a change can be checked against it.
 
-1. **Status is visible without asking.** Any list of Cases shows current Stages, who each is waiting on, and whether anything is overdue, in the row.
+1. **Status is visible without asking.** Any list of Cases shows each Case's active Stage, its open Requirements, who each is waiting on, and whether anything is overdue, in the row.
 2. **Nothing is silently overdue.** A passed deadline flags the Assignment, the Case, and the assignee's list, and emits an event. A scheduled job that fails to run raises an Assignment to its owner.
-3. **Expectations are stated before work starts.** An Assignment shows what the Step requires, who else must act, and the deadline before the assignee begins. A rule failure at completion for a requirement that was not shown is a bug.
+3. **Expectations are stated before work starts.** An Assignment shows what the Requirement needs, who else must act, and the deadline before the assignee begins. A refusal at decision time for something that was not shown is a bug.
 4. **Decisions show real state.** A decision write shows "sending" until the server confirms, then the confirmed result. Never optimistic.
-5. **Approve from a phone, from an email, without signing in** where the Step allows it. One screen with the Case summary and required Evidence above the buttons. Works without JavaScript; every action is a form `POST`; pages stay small.
+5. **Approve from a phone, from an email, without signing in** where the Requirement allows it. One screen with the Case summary and required Evidence above the buttons. Works without JavaScript; every action is a form `POST`; pages stay small.
 6. **The main app is keyboard-first.** A command palette reaches every action; lists navigate with arrow keys; every Assignment can be completed without a mouse.
-7. **Rework loops are short.** A "Return" shows the requester what was asked, by whom, and why, and resubmission goes straight back.
-8. **Audit surfaces appear when asked for.** History, hashes, Policy versions, and the Audit package are one click from every Case and never in the way.
-9. **Plain language everywhere.** Findings, rule failures, confirmations, and errors are sentences a non-technical admin understands.
-10. **Dense, fast, quiet.** No banners, no wizards after first run, no modal confirmations for reversible actions.
+7. **Rework loops are short.** A Return shows the requester what was asked, by whom, and why; resubmission reopens only the Requirements the Return named, and every other Decision stays valid unless the impact policy says otherwise.
+8. **Every state is explainable.** "Pending" is not an explanation. Every Case answers what blocks completion, why each Requirement applies, why this person may act, and what a change would invalidate, in sentences from the same evaluation the engine uses.
+9. **Audit surfaces appear when asked for.** History, hashes, Policy versions, and the Audit package are one click from every Case and never in the way.
+10. **Plain language everywhere.** Findings, rule failures, confirmations, and errors are sentences a non-technical admin understands.
+11. **Dense, fast, quiet.** No banners, no wizards after first run, no modal confirmations for reversible actions.
 
 Surfaces: the main app is client-rendered and keyboard-driven. Emailed approval pages and the External Participant portal are server-rendered HTML with no required JavaScript. Offline, the main app reads from cache and disables decision actions with a visible reason.
