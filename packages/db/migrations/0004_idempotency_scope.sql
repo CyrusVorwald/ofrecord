@@ -1,0 +1,2 @@
+DROP INDEX "case_history_idempotency_key_unique";--> statement-breakpoint
+CREATE UNIQUE INDEX "case_history_idempotency_key_unique" ON "case_history" USING btree ("organization_id","actor_id","idempotency_key") WHERE "case_history"."idempotency_key" is not null;

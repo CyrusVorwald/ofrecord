@@ -4,17 +4,17 @@ One service layer, exposed as a versioned REST API and a hosted MCP endpoint. Ev
 
 ## One registry, three outputs
 
-Each operation is one registry entry: `name` (kebab-case; the MCP tool name and OpenAPI `operationId`), `group`, `tier`, `method` and `path`, `input` and `output` zod schemas, `permissions[]`, `confirmation` template (tiers 2–4), `phase`, `description`. The build emits the REST router, OpenAPI 3.1, the MCP tool list with annotations, and client types. A test asserts every entry appears in all three and no route exists outside the registry. Operations from later phases are absent, not stubbed.
+Each operation is one registry entry: `name` (kebab-case; the MCP tool name and OpenAPI `operationId`), `group`, `kind` (`read`, `write`, or `command`: the two write classes of ADR 0003, made a type), `tier`, `method` and `path`, one flat `input` schema whose path fields the path template names in braces, an `output` schema, `permissions[]`, `confirmation` template (tiers 2 to 4), `errors[]` (the refusal codes it can answer with), `phase`, `description`, and in the service a handler. The build emits the REST router, OpenAPI 3.1, the MCP tool list with annotations, and client types; the router binds path fields from the template and the rest from the query on GET and the JSON body otherwise. A test asserts every entry appears in all three and no route exists outside the registry, and every entry has a test against real Postgres. Operations from later phases are absent, not stubbed. For `decide` and `reconfirm` the registry carries tier 4 with a flag; the runtime confirmation resolves tier 3 for submission and acknowledgement Requirements from the Requirement's kind.
 
 ## REST conventions
 
 - Base path `/api/v1/`. Breaking changes mean `/api/v2/` alongside.
 - Authentication: session cookie, `Authorization: Bearer` API token, OAuth access token as a Member, or a magic link for one Assignment.
-- Every request is bound to one Organization by its credential. Project is a path parameter on Project-scoped operations. Every response carries `actor`, `organization_id`, `channel`.
-- Every write accepts `Idempotency-Key`; a repeat with the same body returns the original response, with a different body 422.
+- Every request is bound to one Organization by its credential. Project is a path parameter on operations over entities that are always Project-owned (Processes, Cases and everything on a Case, Form responses); entities whose Project may be null (Objects, Attributes, Records, Documents, Forms, Policies, Comments) use flat paths with an optional `project_id`, and Assignments are flat. Every response carries `actor`, `organization_id`, `channel`.
+- Every write accepts `Idempotency-Key`, unique per Actor and Organization for 24 hours; a repeat with the same body returns the original response, success or refusal, marked `Idempotent-Replayed: true`; a different body answers 422; a repeat while the first is still in flight answers 409. Reads and previews take no key.
 - Cursor pagination: `limit`, `cursor`, `next_cursor`.
 - Errors: `{ error: { code, message, request_id } }`; `message` is plain language. Rows the caller cannot see are not-found, never forbidden. A command whose `expected_version` no longer matches returns 409 with `current`, the Case as it now stands.
-- `as_of` on every read of Attribute values, Cases, Decisions, and history.
+- `as_of`, an ISO 8601 instant, on the reads of Attribute values, Cases, Decisions, and history: `get-case`, `get-case-history`, `list-records`, `get-records-by-ids`, `get-record-history`, and `get-policy` (a day).
 - `GET /api/v1/events/stream` is Server-Sent Events, cookie-authenticated and tenant-scoped. Each message is `{ id, type, subject_id, case_id?, occurred_at, payload }` with no event name; clients invalidate and refetch. Resumable from the last event id in Phase 2.
 - Phase 2: bulk endpoints for Records and Cases, rate limits per Organization and tier.
 
@@ -33,7 +33,7 @@ Confirmation text is generated server-side from the registry template and the co
 
 ## Operations
 
-REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for creates and commands as sub-resources (`POST .../cases/{id}/decide`), `PATCH` for updates. Commands name a Requirement by its `requirement_id` from the Process definition, which is unique per Case; the row id is never on the wire. The `events` table's `subject_id` is filled by the service from the ids the engine's event payloads name. Every list returns `{ items, next_cursor }`; every Case row carries `version`, the sequence of its last history entry.
+REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for creates and commands as sub-resources (`POST .../cases/{id}/decide`), `PATCH` for updates. Commands name a Requirement by its `requirement_id` from the Process definition, which is unique per Case; rows on a Case carry both it and `case_requirement_id`, which events use as `subject_id`. The `events` table's `subject_id` is filled by the service from the ids the engine's event payloads name. Every list returns `{ items, next_cursor }`; every Case row carries `version`, the sequence of its last history entry.
 
 ### Data
 
@@ -50,12 +50,12 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 | Operation | Tier | Phase | Notes |
 |---|---|---|---|
 | `list-processes`, `get-process`, `list-process-versions`, `get-process-version` | 1 | 1 | `get-process` includes the verification summary |
-| `list-cases` | 1 | 1 | by Process, active Stage, open Requirement, Milestone reached, assignee, overdue, Party, final state, dates |
+| `list-cases` | 1 | 1 | by Process, active Stage, open Requirement, Milestone reached, assignee, overdue, Party, final state, dates; each row carries a `summary` (active Stages, Requirements someone is asked to act on, who is waiting, overdue) built from the projections, never from the evaluation |
 | `get-case` | 1 | 1 | the evaluation: Stages, Requirements with status and remaining, Milestones, open Assignments, Evidence, Decisions |
 | `explain-case` | 1 | 1 | plain-language answers: what blocks completion, why each Requirement applies, why the caller may act |
 | `get-case-history` | 1 | 1 | |
 | any command with `?dry_run=true` | 1 | 1 | returns the evaluation difference and the confirmation text; nothing is written |
-| `start-case` | 2 | 1 | Record id or inline values; intake Form response |
+| `start-case` | 2 | 1 | a Record id or inline values, and an intake Form response id or inline intake values; inline values create the Record of the Process's Object and the response in the same transaction |
 | `add-evidence` | 2 | 1 | body `{ kind, document_version_id \| form_response_id \| url, requirement_id?, role? }`; returns the impact preview |
 | `set-fact` | 2 | 1 | returns the impact preview |
 | `add-requirement`, `remove-requirement`, `reopen-requirement`, `close-case` | 3 | 1 | `project.route`; reason required |
@@ -70,7 +70,7 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 | Operation | Tier | Phase | Notes |
 |---|---|---|---|
 | `list-assignments`, `get-assignment` | 1 | 1 | mine, by Case, overdue; what the Requirement needs and what is bound |
-| `decide` | 3 or 4 | 1 | by Requirement kind; body: `outcome`, `rationale`, `evidence_ids`, `expected_version`, `on_behalf_of` (2); refusals return 422 with the reason; the response carries the canonical Case, `history_id`, and the transaction id |
+| `decide` | 3 or 4 | 1 | by Requirement kind; body: `outcome`, `rationale`, `evidence_ids`, `expected_version`, `on_behalf_of` (2); refusals return 422 with the reason; the response carries the canonical Case, `history_id`, and the transaction id, both null when a command records nothing (a migration that changes nothing, a fact set to its current value) |
 | `reconfirm` | 3 or 4 | 1 | by Requirement kind; affirms one Decision against current Evidence |
 | `reassign` | 2 | 1 | where the Requirement allows, or with `assignments.manage` |
 | `claim-assignment` | 2 | 2 | |
@@ -80,8 +80,10 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 
 | Operation | Tier | Phase |
 |---|---|---|
-| `list-documents`, `get-document`, `list-document-versions`, `get-document-version` (signed download URL), `get-rendition` | 1 | 1 |
-| `create-document`, `update-document` (rename), `archive-document`, `create-document-version` (signed upload URL, then confirm; returns the Version and its processing status) | 2 | 1 |
+| `list-documents`, `get-document`, `list-document-versions`, `get-document-version` (signed download URL) | 1 | 1 |
+| `get-rendition` | 1 | 1 (package 8) |
+| `create-document`, `update-document` (rename), `archive-document` | 2 | 1 |
+| `create-document-version` (answers a signed upload URL), `confirm-document-version` (reads the upload back, records its hash, and returns the Version and its processing status) | 2 | 1 |
 | `list-document-types`, `create-document-type` | 1 / 2 | 1 |
 | `list-source-items`, `import-source-item` (creates a Version from an exact external version) | 1 / 2 | 1 (local adapter), 2 (Graph) |
 | `list-evidence`, `get-evidence` | 1 | 1 |
@@ -111,7 +113,7 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 
 | Operation | Tier | Phase |
 |---|---|---|
-| `generate-audit-package` (job), `get-audit-package` | 1 | 1 |
+| `generate-audit-package` (job), `get-audit-package` | 1 | 1 (package 8) |
 | `list-audit-events` | 1 | 1 |
 | `run-report`, `query-sql`, `list-reports`, `get-report`, `save-report`, `export-report` | 1 / 1 / 1 / 1 / 2 / 1 | 2 |
 | `list-report-templates`, `get-report-template`, `create-filing`, `list-filings`, `get-filing`, `list-schedules`, `create-schedule` | | 3 |

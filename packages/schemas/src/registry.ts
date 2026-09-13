@@ -3,19 +3,45 @@ import type { z } from "zod";
 /** One registry entry emits a REST route, an OpenAPI operation, and an MCP tool. See docs/api-surface.md. */
 export type SafetyTier = 1 | 2 | 3 | 4;
 
+/**
+ * Every write is classified (ADR 0003): a `read` writes nothing, a `write` is soft data the service
+ * writes directly, a `command` goes through the engine under the Case row lock and is never optimistic.
+ */
+export type OperationKind = "read" | "write" | "command";
+
 export interface OperationDefinition<
   In extends z.ZodType = z.ZodType,
   Out extends z.ZodType = z.ZodType,
 > {
+  /** Kebab-case; the MCP tool name and the OpenAPI operationId. */
   name: string;
   group: string;
+  kind: OperationKind;
   tier: SafetyTier;
+  /**
+   * For `decide` and `reconfirm`: the tier is 4 on review and approval Requirements and 3 on
+   * submission and acknowledgement ones, resolved at runtime from the Requirement's kind.
+   */
+  tierByRequirementKind?: true;
   method: "GET" | "POST" | "PATCH" | "DELETE";
+  /**
+   * Under `/api/v1`. Fields in braces name input fields sent in the path; the rest travel in the
+   * query on GET and in the JSON body otherwise.
+   */
   path: string;
   input: In;
   output: Out;
   permissions: readonly string[];
+  /** Plain-language template for tiers 2 to 4; `{field}` reads the input, `{difference}` the preview. */
   confirmation?: string;
+  /** Refusal codes the operation can answer with 422, beyond the uniform errors. */
+  errors?: readonly string[];
+  /** Ends or removes something: MCP `destructiveHint`. */
+  destructive?: true;
   phase: 1 | 2 | 3;
   description: string;
 }
+
+/** The input fields a path template names, in order. */
+export const pathFields = (path: string): string[] =>
+  [...path.matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1] as string);

@@ -580,6 +580,12 @@ importers:
       '@ofrecord/schemas':
         specifier: workspace:*
         version: link:../schemas
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.2(@types/pg@8.23.1)(pg@8.23.0)
+      pg:
+        specifier: 'catalog:'
+        version: 8.23.0
       zod:
         specifier: 'catalog:'
         version: 4.6.2
@@ -590,6 +596,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.4
+      '@types/pg':
+        specifier: 'catalog:'
+        version: 8.23.1
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

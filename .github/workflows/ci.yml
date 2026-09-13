@@ -57,6 +57,7 @@ jobs:
       - run: pnpm boundaries
       - run: pnpm adapter-imports
       - run: pnpm adapter-contracts
+      - run: pnpm lint-selftest
       - run: pnpm banned-words
       - run: pnpm licenses:check
       - run: pnpm audit --prod --audit-level=high

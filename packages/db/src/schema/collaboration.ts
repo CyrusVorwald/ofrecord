@@ -8,6 +8,7 @@ import {
   pgTable,
   text,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { assignments } from "./case-state.ts";
@@ -169,7 +170,11 @@ export const events = pgTable(
   ],
 );
 
-/** Postgres job queue, claimed with `FOR UPDATE SKIP LOCKED` (ADR 0004). */
+/**
+ * Postgres job queue, claimed with `FOR UPDATE SKIP LOCKED` (ADR 0004). A worker holds a lease
+ * (`locked_at`, `locked_by`) and every settle is guarded by `locked_by`; `key` dedupes identical
+ * pending work. A job that ran out of attempts is completed with its error.
+ */
 export const jobs = pgTable(
   "jobs",
   {
@@ -177,8 +182,11 @@ export const jobs = pgTable(
     organizationId: organizationId(),
     kind: text("kind").notNull(),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    /** Unique per Organization while the job is not completed. */
+    key: text("key"),
     runAt: timestamptz("run_at").notNull().defaultNow(),
     lockedAt: timestamptz("locked_at"),
+    lockedBy: text("locked_by"),
     attempts: integer("attempts").notNull().default(0),
     lastError: text("last_error"),
     completedAt: timestamptz("completed_at"),
@@ -189,8 +197,59 @@ export const jobs = pgTable(
   (t) => [
     orgKey("jobs", t),
     createdBy("jobs", t),
+    check("jobs_key_check", sql`${t.key} is null or length(${t.key}) between 1 and 512`),
     index("jobs_run_at_idx")
       .on(t.runAt)
       .where(sql`${t.completedAt} is null and ${t.lockedAt} is null`),
+    index("jobs_locked_at_idx")
+      .on(t.lockedAt)
+      .where(sql`${t.completedAt} is null and ${t.lockedAt} is not null`),
+    uniqueIndex("jobs_organization_id_key_pending_unique")
+      .on(t.organizationId, t.key)
+      .where(sql`${t.completedAt} is null and ${t.key} is not null`),
+  ],
+);
+
+export const idempotencyStates = ["in_flight", "completed"] as const;
+
+/**
+ * Stored responses for writes that carry an `Idempotency-Key` (docs/api-surface.md): the first
+ * request's status and body are replayed to a repeat with the same request hash. A row is written
+ * in flight before the effect and completed once after it.
+ */
+export const idempotencyKeys = pgTable(
+  "idempotency_keys",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    actorId: uuid("actor_id").notNull(),
+    key: text("key").notNull(),
+    operation: text("operation").notNull(),
+    /** SHA-256 of the operation name, the path fields, and the body. */
+    requestHash: text("request_hash").notNull(),
+    state: text("state", { enum: idempotencyStates }).notNull().default("in_flight"),
+    status: integer("status"),
+    response: jsonb("response").$type<unknown>(),
+    startedAt: timestamptz("started_at").notNull().defaultNow(),
+    expiresAt: timestamptz("expires_at").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => [
+    orgKey("idempotency_keys", t),
+    createdBy("idempotency_keys", t),
+    actorRef("idempotency_keys", t, t.actorId, "actor_id"),
+    check("idempotency_keys_state_check", oneOf(t.state, idempotencyStates)),
+    check("idempotency_keys_key_check", sql`length(${t.key}) between 1 and 255`),
+    check(
+      "idempotency_keys_completed_check",
+      sql`(${t.state} = 'completed') = (${t.status} is not null and ${t.response} is not null)`,
+    ),
+    unique("idempotency_keys_organization_id_actor_id_key_unique").on(
+      t.organizationId,
+      t.actorId,
+      t.key,
+    ),
+    index("idempotency_keys_expires_at_idx").on(t.expiresAt),
   ],
 );

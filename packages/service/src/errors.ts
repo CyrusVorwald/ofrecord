@@ -1,0 +1,61 @@
+import type { Refusal } from "@ofrecord/schemas";
+
+/**
+ * How the service answers when it cannot do what was asked (docs/api-surface.md, Errors). Messages
+ * are plain language; the API maps `status` to HTTP and adds the request id.
+ */
+export type ServiceErrorCode =
+  | "not_found"
+  | "invalid"
+  | "not_permitted"
+  | "refused"
+  | "conflict"
+  | "idempotency_mismatch"
+  | "in_flight"
+  | "unavailable";
+
+const statuses: Record<ServiceErrorCode, number> = {
+  not_found: 404,
+  invalid: 400,
+  not_permitted: 403,
+  refused: 422,
+  conflict: 409,
+  idempotency_mismatch: 422,
+  in_flight: 409,
+  unavailable: 503,
+};
+
+export type AfterRollback = (
+  run: <T>(
+    session: { organizationId: string; actorId: string },
+    fn: (tx: import("./session/index.ts").Tx) => Promise<T>,
+  ) => Promise<T>,
+) => Promise<void>;
+
+export class ServiceError extends Error {
+  readonly code: ServiceErrorCode;
+  readonly status: number;
+  /** Extra fields the API adds beside `error`: `refusal`, `current`, `issues`. */
+  readonly details: Record<string, unknown>;
+  /** Work to do in a fresh transaction once this error has rolled the operation back: a refused command's audit row. */
+  afterRollback?: AfterRollback;
+  /** The stored answer of an earlier request with the same idempotency key. */
+  replayed?: boolean;
+  constructor(code: ServiceErrorCode, message: string, details: Record<string, unknown> = {}) {
+    super(message);
+    this.name = "ServiceError";
+    this.code = code;
+    this.status = statuses[code];
+    this.details = details;
+  }
+}
+
+export const notFound = (what = "That was not found.") => new ServiceError("not_found", what);
+export const invalid = (message: string, issues?: unknown) =>
+  new ServiceError("invalid", message, issues === undefined ? {} : { issues });
+export const notPermitted = (message = "You do not have permission to do that.") =>
+  new ServiceError("not_permitted", message);
+export const refused = (refusal: Refusal) =>
+  new ServiceError("refused", refusal.message, { refusal });
+export const isServiceError = (e: unknown, code?: ServiceErrorCode): e is ServiceError =>
+  e instanceof ServiceError && (code === undefined || e.code === code);

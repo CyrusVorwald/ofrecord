@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./schema": "./src/schema/index.ts",
+    "./ids": "./src/ids.ts",
     "./migrate": "./src/migrate.ts",
     "./testing": "./src/testing/index.ts"
   },

@@ -1,0 +1,137 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
+import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+
+describe.skipIf(!hasDatabase())("organization operations", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("whoami names the actor, the organization, and the permissions held", async () => {
+    const me = await h.run<{
+      actor: { id: string; display_name: string };
+      organization: { slug: string };
+      member: { email: string };
+      channel: string;
+      permissions: { organization: string[]; projects: Record<string, string[]> };
+    }>("whoami", "admin", {});
+    expect(me.actor).toEqual({
+      id: h.people.admin.id,
+      kind: "member",
+      display_name: "Avery Admin",
+    });
+    expect(me.organization.slug).toBe(h.slug);
+    expect(me.member.email).toBe("admin@example.com");
+    expect(me.channel).toBe("test");
+    expect(me.permissions.organization).toContain("project.route");
+    const requester = await h.run<{
+      permissions: { organization: string[]; projects: Record<string, string[]> };
+    }>("whoami", "requester", {});
+    expect(requester.permissions.organization).toEqual([]);
+    expect(requester.permissions.projects[h.organization.projectId]).toEqual([
+      "project.assignments.complete",
+      "project.read",
+      "project.write",
+    ]);
+  });
+
+  it("lists members, roles, and projects with cursors", async () => {
+    const first = await h.run<{ items: { email: string }[]; next_cursor: string | null }>(
+      "list-members",
+      "requester",
+      { limit: 2 },
+    );
+    expect(first.items).toHaveLength(2);
+    expect(first.next_cursor).not.toBeNull();
+    const second = await h.run<{ items: { email: string }[]; next_cursor: string | null }>(
+      "list-members",
+      "requester",
+      { limit: 2, cursor: first.next_cursor },
+    );
+    expect(second.items).toHaveLength(2);
+    expect(second.next_cursor).toBeNull();
+    expect([...first.items, ...second.items].map((m) => m.email).sort()).toEqual([
+      "admin@example.com",
+      "approver@example.com",
+      "requester@example.com",
+      "reviewer@example.com",
+    ]);
+    const roles = await h.run<{ items: { name: string; is_builtin: boolean }[] }>(
+      "list-roles",
+      "requester",
+      {},
+    );
+    expect(roles.items.map((r) => r.name).sort()).toEqual(["Admin", "Contributor", "Viewer"]);
+    const projects = await h.run<{ items: { id: string; slug: string }[] }>(
+      "list-projects",
+      "requester",
+      {},
+    );
+    expect(projects.items.map((p) => p.slug)).toEqual(["purchasing"]);
+    const project = await h.run<{ id: string }>("get-project", "requester", {
+      project_id: h.organization.projectId,
+    });
+    expect(project.id).toBe(h.organization.projectId);
+  });
+
+  it("answers not found for a project the caller cannot see and for a bad cursor", async () => {
+    const other = await createHarness();
+    try {
+      await expect(
+        h.run("get-project", "admin", { project_id: other.organization.projectId }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    } finally {
+      await other.close();
+    }
+    await expect(h.run("list-members", "admin", { cursor: "nope" })).rejects.toSatisfy((e) =>
+      isServiceError(e, "invalid"),
+    );
+    await expect(h.run("no-such-operation", "admin", {})).rejects.toSatisfy((e) =>
+      isServiceError(e, "not_found"),
+    );
+    await expect(h.run("get-project", "admin", { project_id: 5 })).rejects.toSatisfy((e) =>
+      isServiceError(e, "invalid"),
+    );
+  });
+
+  it("signs in by claims, and activates an invited member by email once", async () => {
+    const signedIn = await h.service.signIn({
+      organizationSlug: h.slug,
+      claims: { issuer: "https://idp.test", subject: "approver", email: "approver@example.com" },
+    });
+    expect(signedIn.actor.id).toBe(h.people.approver.id);
+    expect(signedIn.session.organizationId).toBe(h.organization.organizationId);
+
+    await h.service.createMember(h.caller("admin").session, {
+      email: "New@Example.com",
+      displayName: "Nia New",
+      grants: [{ roleId: h.organization.roles.Viewer, projectId: null }],
+    });
+    await expect(
+      h.service.signIn({
+        organizationSlug: h.slug,
+        claims: { issuer: "https://idp.test", subject: "nia" },
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    const activated = await h.service.signIn({
+      organizationSlug: h.slug,
+      claims: { issuer: "https://idp.test", subject: "nia", email: "new@example.com" },
+    });
+    expect(activated.member.email).toBe("New@Example.com");
+    const again = await h.service.signIn({
+      organizationSlug: h.slug,
+      claims: { issuer: "https://idp.test", subject: "nia" },
+    });
+    expect(again.actor.id).toBe(activated.actor.id);
+    await expect(
+      h.service.signIn({
+        organizationSlug: "nope",
+        claims: { issuer: "https://idp.test", subject: "x" },
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+  });
+});

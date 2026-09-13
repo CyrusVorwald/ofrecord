@@ -73,6 +73,8 @@ export interface OrgFixture {
   policyId: string;
   policyVersionId: string;
   auditEventId: string;
+  inFlightKeyId: string;
+  completedKeyId: string;
   projects: ProjectFixture[];
   limited: { actorId: string; memberId: string; projectId: string } | undefined;
 }
@@ -350,6 +352,27 @@ async function seedOrganization(
         detail: {},
         ...base,
       });
+      const inFlightKeyId = await s.insert("idempotency_keys", {
+        id: uuidv7(),
+        actor_id: adminActorId,
+        key: `key-${uuidv7()}`,
+        operation: "create-record",
+        request_hash: "0".repeat(64),
+        expires_at: new Date(Date.now() + 86_400_000),
+        ...base,
+      });
+      const completedKeyId = await s.insert("idempotency_keys", {
+        id: uuidv7(),
+        actor_id: adminActorId,
+        key: `key-${uuidv7()}`,
+        operation: "create-record",
+        request_hash: "1".repeat(64),
+        state: "completed",
+        status: 201,
+        response: { id: "x" },
+        expires_at: new Date(Date.now() - 1000),
+        ...base,
+      });
 
       const projects: ProjectFixture[] = [];
       for (const projectId of projectIds) {
@@ -384,6 +407,8 @@ async function seedOrganization(
           policyId,
           policyVersionId,
           auditEventId,
+          inFlightKeyId,
+          completedKeyId,
           projects,
           limited: withLimitedMember
             ? {
@@ -437,6 +462,7 @@ async function seedProject(
   const processVersionId = uuidv7();
   await s.insert("processes", {
     id: processId,
+    object_id: objectId,
     name: "Purchase request",
     slug: "purchase-request",
     ...base,
@@ -693,6 +719,7 @@ async function seedProject(
       organization_id: organizationId,
       kind: "deadline",
       payload: { case_id: caseId },
+      key: `deadline:${caseId}`,
       created_by_actor_id: adminActorId,
     },
     { completed: false },

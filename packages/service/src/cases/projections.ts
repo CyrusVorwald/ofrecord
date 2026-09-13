@@ -1,0 +1,145 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import { assignments as desiredAssignments, evaluate, storedStatus } from "@ofrecord/engine";
+import { sql } from "drizzle-orm";
+import { rows, type Tx } from "../session/index.ts";
+import { loadCase } from "./load-state.ts";
+
+/**
+ * The projections (docs/data-model.md, Projections): `case_requirements.status`, open
+ * `assignments`, and the `cases` columns are derived from history and Decisions. This recomputes
+ * them from the state and reports and repairs every difference; it runs in tests to prove the
+ * command transaction keeps them right.
+ */
+export interface ProjectionReport {
+  requirement_statuses: { requirement_id: string; stored: string | null; expected: string }[];
+  assignments: { missing: string[]; extra: string[] };
+  case: {
+    version: { stored: number; expected: number } | null;
+    final_state: { stored: string | null; expected: string | null } | null;
+  };
+}
+
+export async function rebuildCaseProjections(
+  tx: Tx,
+  input: { caseId: string; now: Date; repair: boolean; by: string },
+): Promise<ProjectionReport> {
+  const loaded = await loadCase(tx, { caseId: input.caseId, forUpdate: input.repair });
+  const evaluation = evaluate(loaded.state, input.now);
+  const report: ProjectionReport = {
+    requirement_statuses: [],
+    assignments: { missing: [], extra: [] },
+    case: { version: null, final_state: null },
+  };
+
+  const stored = new Map(
+    (
+      await rows<{ requirement_id: string; status: string; id: string }>(
+        tx,
+        sql`SELECT id, requirement_id, status FROM case_requirements WHERE case_id = ${loaded.row.id}`,
+      )
+    ).map((r) => [r.requirement_id, r]),
+  );
+  for (const r of evaluation.requirements) {
+    const expected = storedStatus(r.status);
+    const row = stored.get(r.id);
+    if (row?.status !== expected) {
+      report.requirement_statuses.push({
+        requirement_id: r.id,
+        stored: row?.status ?? null,
+        expected,
+      });
+      if (input.repair && row) {
+        await tx.execute(
+          sql`UPDATE case_requirements SET status = ${expected} WHERE id = ${row.id}`,
+        );
+      }
+    }
+  }
+
+  const desired = desiredAssignments(loaded.state, input.now);
+  const key = (requirementId: string, assignee: string | null) =>
+    `${requirementId}:${assignee ?? "*"}`;
+  const wanted = new Map(desired.map((a) => [key(a.requirementId, a.assigneeActorId), a]));
+  const open = await rows<{ id: string; requirement_id: string; assignee_actor_id: string | null }>(
+    tx,
+    sql`SELECT a.id, cr.requirement_id, a.assignee_actor_id FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+         WHERE a.case_id = ${loaded.row.id} AND a.status = 'open'`,
+  );
+  const have = new Map(open.map((a) => [key(a.requirement_id, a.assignee_actor_id), a]));
+  for (const [k, a] of wanted) {
+    if (have.has(k)) continue;
+    report.assignments.missing.push(k);
+    if (input.repair) {
+      await tx.execute(
+        sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_actor_id, due_at, status, created_by_actor_id)
+            VALUES (${uuidv7()}, ${await organizationOf(tx, loaded.row.id)}, ${loaded.row.project_id}, ${loaded.row.id},
+                    ${loaded.requirementRowIds.get(a.requirementId)}, ${a.assigneeActorId}, ${a.dueAt ?? null}, 'open', ${input.by})`,
+      );
+    }
+  }
+  const lastHistory = await rows<{ id: string }>(
+    tx,
+    sql`SELECT id FROM case_history WHERE case_id = ${loaded.row.id} ORDER BY sequence DESC LIMIT 1`,
+  );
+  for (const [k, a] of have) {
+    if (wanted.has(k)) continue;
+    report.assignments.extra.push(k);
+    if (input.repair) {
+      await tx.execute(
+        sql`UPDATE assignments SET status = 'cancelled', completed_by_history_id = ${lastHistory[0]?.id ?? null} WHERE id = ${a.id}`,
+      );
+    }
+  }
+
+  const expectedFinal = evaluation.ended?.state ?? null;
+  if (loaded.row.final_state !== expectedFinal) {
+    report.case.final_state = { stored: loaded.row.final_state, expected: expectedFinal };
+    if (input.repair) {
+      await tx.execute(
+        sql`UPDATE cases SET final_state = ${expectedFinal}, ended_at = ${expectedFinal ? (evaluation.ended?.at ? new Date(evaluation.ended.at) : input.now) : null} WHERE id = ${loaded.row.id}`,
+      );
+    }
+  }
+  if (loaded.row.version !== loaded.state.lastSequence) {
+    report.case.version = { stored: loaded.row.version, expected: loaded.state.lastSequence };
+  }
+  return report;
+}
+
+async function organizationOf(tx: Tx, caseId: string): Promise<string> {
+  const r = await rows<{ organization_id: string }>(
+    tx,
+    sql`SELECT organization_id FROM cases WHERE id = ${caseId}`,
+  );
+  return r[0]?.organization_id as string;
+}
+
+/**
+ * A Role grant or Member change re-projects Assignments on the open Cases it touches in the same
+ * transaction (docs/data-model.md): every open Case of the Projects covered, or of the Organization
+ * when the grant is Organization-wide.
+ */
+export async function reprojectOpenCases(
+  tx: Tx,
+  input: { projectIds: string[] | null; now: Date; by: string },
+): Promise<number> {
+  const open = await rows<{ id: string }>(
+    tx,
+    input.projectIds === null
+      ? sql`SELECT id FROM cases WHERE final_state IS NULL ORDER BY id FOR UPDATE`
+      : sql`SELECT id FROM cases WHERE final_state IS NULL AND project_id IN (${sql.join(
+          input.projectIds.map((p) => sql`${p}::uuid`),
+          sql`, `,
+        )}) ORDER BY id FOR UPDATE`,
+  );
+  for (const c of open)
+    await rebuildCaseProjections(tx, { caseId: c.id, now: input.now, repair: true, by: input.by });
+  return open.length;
+}
+
+export const isClean = (r: ProjectionReport) =>
+  r.requirement_statuses.length === 0 &&
+  r.assignments.missing.length === 0 &&
+  r.assignments.extra.length === 0 &&
+  r.case.version === null &&
+  r.case.final_state === null;

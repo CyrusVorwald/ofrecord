@@ -82,6 +82,25 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     });
   });
 
+  it("shows the system Actor every row of its Organization and nothing of another", async () => {
+    const s = {
+      actorId: fx.A.systemActorId,
+      organizationId: fx.A.id,
+      visibleProjectIds: fx.A.projects.map((p) => p.id),
+    };
+    for (const table of tableNames) {
+      if (table === "views" || table === "files") continue;
+      const seen = await visibleIds(table, s);
+      expect(seen, table).toEqual(expectedIds(table, s));
+      expect(
+        fx.rows
+          .filter((r) => r.table === table && r.organizationId === fx.B.id)
+          .some((r) => seen.includes(r.id)),
+        table,
+      ).toBe(false);
+    }
+  });
+
   it("shows a mismatched Actor and Organization pair nothing, and lets it write nothing", async () => {
     const s = { actorId: fx.A.adminActorId, organizationId: fx.B.id };
     for (const table of tableNames) {

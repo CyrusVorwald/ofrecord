@@ -1,0 +1,74 @@
+import type { Clock, Ports } from "@ofrecord/ports";
+import type { OperationDefinition } from "@ofrecord/schemas";
+import type { z } from "zod";
+import type { EffectivePermissions } from "../permissions.ts";
+import type { BoundSession, Tx } from "../session/index.ts";
+
+/** The Actor a request or job acts as. Permissions are resolved per call; see permissions.ts. */
+export interface ActingActor {
+  id: string;
+  kind: "member" | "external_participant" | "agent" | "automation" | "api_token" | "system";
+  displayName: string;
+}
+
+/** What every profile hands the service (docs/deployment-profiles.md, defaults). */
+export interface ServiceDefaults {
+  require_sign_in_for_decisions: boolean;
+  mcp_tier4_enabled: boolean;
+}
+
+/** What a caller (the API, a job, a test) supplies for one operation. */
+export interface CallerContext {
+  session: BoundSession;
+  actor: ActingActor;
+  /** web, email, api, or `mcp:<client>` (docs/glossary.md). */
+  channel: string;
+  idempotencyKey?: string;
+  dryRun?: boolean;
+}
+
+/** What a handler receives: the caller's context inside an open transaction. */
+export interface OperationContext extends CallerContext {
+  tx: Tx;
+  now: Date;
+  clock: Clock;
+  ports: Ports;
+  defaults: ServiceDefaults;
+  /** Effective permissions of the acting Actor; see permissions.ts. */
+  permissions: EffectivePermissions;
+  /**
+   * Refuses unless the Actor holds `permission` in the Project, or Organization-wide when
+   * `projectId` is null; a Project the Actor holds nothing in is not found, never forbidden.
+   */
+  require(permission: string, projectId: string | null): void;
+  /** Work that must happen only once the transaction has committed, such as deleting a stored object. */
+  afterCommit(fn: () => Promise<void>): void;
+  /** Work that undoes an external effect if the transaction rolls back, such as removing bytes just stored. */
+  onRollback(fn: () => Promise<void>): void;
+}
+
+/**
+ * Where the permission check for a read or write happens: `project` checks `permissions` in the
+ * input's `project_id` before the handler; `organization` checks them Organization-wide; `handler`
+ * leaves it to the handler, which learns the Project from the row it loads or filters rows to the
+ * Projects the caller may read. Commands are checked by the engine.
+ */
+export type PermissionScope = "project" | "organization" | "handler";
+
+export interface Operation<In extends z.ZodType = z.ZodType, Out extends z.ZodType = z.ZodType>
+  extends OperationDefinition<In, Out> {
+  /** HTTP status of a success; 200 when absent. */
+  status?: 200 | 201 | 202;
+  /** Required for reads and writes; ignored for commands. */
+  scope?: PermissionScope;
+  handler(ctx: OperationContext, input: z.output<In>): Promise<z.output<Out>>;
+}
+
+export function defineOperation<In extends z.ZodType, Out extends z.ZodType>(
+  operation: Operation<In, Out>,
+): Operation<In, Out> {
+  if (operation.kind !== "command" && !operation.scope) {
+    throw new Error(`Operation ${operation.name} must say where its permission check happens.`);
+  }
+  return operation;
+}

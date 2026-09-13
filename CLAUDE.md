@@ -23,7 +23,7 @@ packages/
   ports/       interfaces: identity, email, storage, kms, document source, model, clock; contract suites in src/testing.
   adapters/*   implement ports; never imported by core. oidc serves every profile; local is the dev set.
   db/          Drizzle schema, migrations, roles, grants, RLS, schema tests.
-  service/     operation registry and services; owns transactions and projections.
+  service/     operation registry with handlers and services; owns transactions, projections, idempotency, and the job queue.
   ui/          shadcn components, copied in. No product code.
   typescript-config/
 ```
@@ -43,7 +43,7 @@ Toolchain: Node 24, pnpm 11 (versions in the `pnpm-workspace.yaml` catalog), Typ
 
 ## Tests
 
-Engine: a fixture per finding asserting the rendered sentence. Schema: connects as each role and asserts grants and RLS on every table. Service and API: real Postgres in CI; every registry operation has a test. Browser: the email approve flow runs with JavaScript disabled at phone width. Determinism: Audit package and `as_of` reads generated twice and diffed. CI runs the enforcement scripts first (`pnpm check`, `typecheck:tools`, `boundaries`, `adapter-imports`, `adapter-contracts`, `banned-words`, `licenses:check`, `audit`), then `pnpm turbo run typecheck lint test build`, then checks the committed route tree is current and the dependency tree has not grown. Nothing is done with failing or skipped tests; a test that needs a service reads its variable through `requireService` from `@ofrecord/ports/testing` (or the `DATABASE_URL` setup in `packages/db`), skips locally when it is unset, and fails in CI. Test helpers and vitest are imported by tests only, enforced by Biome.
+Engine: a fixture per finding asserting the rendered sentence. Schema: connects as each role and asserts grants and RLS on every table. Service and API: real Postgres in CI; every registry operation has a test. Browser: the email approve flow runs with JavaScript disabled at phone width. Determinism: Audit package and `as_of` reads generated twice and diffed. CI runs the enforcement scripts first (`pnpm check`, `typecheck:tools`, `boundaries`, `adapter-imports`, `adapter-contracts`, `lint-selftest`, `banned-words`, `licenses:check`, `audit`), then `pnpm turbo run typecheck lint test build`, then checks the committed route tree is current and the dependency tree has not grown. Nothing is done with failing or skipped tests; a test that needs a service reads its variable through `requireService` from `@ofrecord/ports/testing` (or the `DATABASE_URL` setup in `packages/db`), skips locally when it is unset, and fails in CI. Test helpers and vitest are imported by tests only, enforced by Biome.
 
 ## Conventions
 

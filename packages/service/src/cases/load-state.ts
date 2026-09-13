@@ -1,0 +1,329 @@
+import type {
+  CaseState,
+  Change,
+  Decision,
+  EvidenceItem,
+  Names,
+  PolicyVersion,
+  Reassignment,
+} from "@ofrecord/engine";
+import { HistoryDetail, ProcessDefinition, type Requirement } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
+import { notFound } from "../errors.ts";
+import {
+  type AttributeDef,
+  attributesOfObject,
+  attributesOfProcess,
+  readValues,
+  toLiteral,
+} from "../records/values.ts";
+import { one, rows, type Tx } from "../session/index.ts";
+import { textArray } from "../sql.ts";
+import { allRequirements, resolveEligibility } from "./eligibility.ts";
+import { type CaseRow, caseColumns } from "./rows.ts";
+
+/**
+ * Everything the engine reads about one Case, assembled from the tables (docs/case-model.md,
+ * Evaluation; docs/data-model.md rule 4): changes and openings from the history detail, never from
+ * the projection columns; supersession derived by the engine, never read from the pointers.
+ */
+export interface LoadedCase {
+  row: CaseRow;
+  projectId: string;
+  definition: ProcessDefinition;
+  versionNumber: number;
+  processObjectId: string;
+  attributes: AttributeDef[];
+  state: CaseState;
+  /** Definition Requirement id to the `case_requirements` row id. */
+  requirementRowIds: Map<string, string>;
+}
+
+interface HistoryRow {
+  id: string;
+  sequence: number;
+  command: string;
+  case_requirement_id: string | null;
+  occurred_at: Date;
+  detail: unknown;
+  attribute_slug: string | null;
+}
+
+export async function loadCase(
+  tx: Tx,
+  input: { caseId: string; projectId?: string; forUpdate?: boolean; asOf?: Date },
+): Promise<LoadedCase> {
+  const row = await one<CaseRow & { started_at: Date; ended_at: Date | null }>(
+    tx,
+    input.forUpdate
+      ? sql`SELECT ${caseColumns} FROM cases WHERE id = ${input.caseId} FOR UPDATE`
+      : sql`SELECT ${caseColumns} FROM cases WHERE id = ${input.caseId}`,
+  );
+  if (!row || (input.projectId && row.project_id !== input.projectId)) {
+    throw notFound("That case was not found.");
+  }
+  const version = await one<{ definition: unknown; version_number: number }>(
+    tx,
+    sql`SELECT definition, version_number FROM process_versions WHERE id = ${row.process_version_id}`,
+  );
+  const process = await one<{ object_id: string }>(
+    tx,
+    sql`SELECT object_id FROM processes WHERE id = ${row.process_id}`,
+  );
+  if (!version || !process) throw notFound("That case was not found.");
+  const definition = ProcessDefinition.parse(version.definition);
+  const attributes = [
+    ...(await attributesOfObject(tx, process.object_id)),
+    ...(await attributesOfProcess(tx, row.process_id)),
+  ];
+  const asOf = input.asOf ?? null;
+
+  const history = await rows<HistoryRow>(
+    tx,
+    sql`SELECT h.id, h.sequence::int AS sequence, h.command, h.case_requirement_id, h.occurred_at, h.detail, a.slug AS attribute_slug
+          FROM case_history h
+          LEFT JOIN attribute_values v ON v.id = h.attribute_value_id
+          LEFT JOIN attributes a ON a.id = v.attribute_id
+         WHERE h.case_id = ${row.id} AND (${asOf}::timestamptz IS NULL OR h.occurred_at <= ${asOf}::timestamptz)
+         ORDER BY h.sequence`,
+  );
+  const lastSequence = history.length ? (history[history.length - 1] as HistoryRow).sequence : 0;
+  const requirementRows = await rows<{ id: string; requirement_id: string }>(
+    tx,
+    sql`SELECT id, requirement_id FROM case_requirements WHERE case_id = ${row.id}`,
+  );
+  const requirementRowIds = new Map(requirementRows.map((r) => [r.requirement_id, r.id]));
+  const definitionIdOf = new Map(requirementRows.map((r) => [r.id, r.requirement_id]));
+
+  const changes: Change[] = [];
+  const openedAt: Record<string, Date> = {};
+  const reassignments: Reassignment[] = [];
+  const factChanges: CaseState["factChanges"] = [];
+  for (const h of history) {
+    const detail = HistoryDetail.parse(h.detail);
+    for (const c of detail.changes) changes.push({ ...c, at: new Date(c.at) } as Change);
+    for (const o of detail.opened ?? []) openedAt[o.requirement_id] = new Date(o.at);
+    if (h.command === "reassign" && detail.reassignment && h.case_requirement_id) {
+      reassignments.push({
+        requirementId: definitionIdOf.get(h.case_requirement_id) as string,
+        actorIds: detail.reassignment.actor_ids,
+        sequence: h.sequence,
+        at: h.occurred_at,
+      });
+    }
+    if (h.command === "set_fact" && h.attribute_slug) {
+      factChanges.push({ attribute: h.attribute_slug, sequence: h.sequence, at: h.occurred_at });
+    }
+    for (const slug of detail.changed_attributes ?? []) {
+      factChanges.push({ attribute: slug, sequence: h.sequence, at: h.occurred_at });
+    }
+  }
+
+  const decisionRows = await rows<{
+    id: string;
+    sequence: number;
+    occurred_at: Date;
+    requirement_id: string;
+    actor_id: string;
+    on_behalf_of_actor_id: string | null;
+    outcome: string;
+    effect: string;
+    rationale: string | null;
+    evidence_ids: string[];
+    policy_version_ids: string[];
+    due_at_snapshot: Date | null;
+    authority: string;
+    reconfirms_decision_id: string | null;
+  }>(
+    tx,
+    sql`SELECT d.id, h.sequence::int AS sequence, h.occurred_at, cr.requirement_id, d.actor_id, d.on_behalf_of_actor_id, d.outcome, d.effect, d.rationale,
+               d.evidence_ids, d.policy_version_ids, d.due_at_snapshot, d.authority, d.reconfirms_decision_id
+          FROM decisions d
+          JOIN case_history h ON h.id = d.history_id
+          JOIN case_requirements cr ON cr.id = d.case_requirement_id
+         WHERE d.case_id = ${row.id} AND h.sequence <= ${lastSequence} ORDER BY h.sequence`,
+  );
+  const decisions: Decision[] = decisionRows.map((d) => ({
+    id: d.id,
+    sequence: d.sequence,
+    at: d.occurred_at,
+    kind: d.reconfirms_decision_id ? "reconfirm" : "decide",
+    requirementId: d.requirement_id,
+    actorId: d.actor_id,
+    deciderId: d.on_behalf_of_actor_id ?? d.actor_id,
+    outcome: d.outcome,
+    effect: d.effect as Decision["effect"],
+    ...(d.rationale ? { rationale: d.rationale } : {}),
+    evidenceIds: d.evidence_ids,
+    policyVersionIds: d.policy_version_ids,
+    ...(d.due_at_snapshot ? { dueAt: d.due_at_snapshot } : {}),
+    authority: d.authority,
+    ...(d.reconfirms_decision_id ? { reconfirmsDecisionId: d.reconfirms_decision_id } : {}),
+  }));
+
+  const evidenceRows = await rows<{
+    id: string;
+    sequence: number;
+    occurred_at: Date;
+    kind: "document" | "form_response";
+    requirement_id: string | null;
+    role: string | null;
+    document_version_id: string | null;
+    document_id: string | null;
+    document_type_slug: string | null;
+    document_current_version_id: string | null;
+    document_name: string | null;
+    form_response_id: string | null;
+    form_id: string | null;
+  }>(
+    tx,
+    sql`SELECT e.id, h.sequence::int AS sequence, h.occurred_at, e.kind, cr.requirement_id, e.role, e.document_version_id, dv.document_id,
+               d.document_type_slug, d.current_version_id AS document_current_version_id, d.name AS document_name,
+               e.form_response_id, fv.form_id
+          FROM evidence e
+          JOIN case_history h ON h.id = e.history_id
+          LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
+          LEFT JOIN document_versions dv ON dv.id = e.document_version_id
+          LEFT JOIN documents d ON d.id = dv.document_id
+          LEFT JOIN form_responses fr ON fr.id = e.form_response_id
+          LEFT JOIN form_versions fv ON fv.id = fr.form_version_id
+         WHERE e.case_id = ${row.id} AND h.sequence <= ${lastSequence} ORDER BY h.sequence`,
+  );
+  const documentNames: Record<string, string> = {};
+  const evidence: EvidenceItem[] = evidenceRows.map((e) => {
+    if (e.document_id && e.document_name) documentNames[e.document_id] = e.document_name;
+    return {
+      id: e.id,
+      sequence: e.sequence,
+      at: e.occurred_at,
+      kind: e.kind,
+      ...(e.requirement_id ? { requirementId: e.requirement_id } : {}),
+      ...(e.role ? { role: e.role } : {}),
+      ...(e.document_id ? { documentId: e.document_id } : {}),
+      ...(e.document_version_id ? { documentVersionId: e.document_version_id } : {}),
+      ...(e.document_type_slug ? { documentTypeSlug: e.document_type_slug } : {}),
+      ...(e.document_current_version_id
+        ? { documentCurrentVersionId: e.document_current_version_id }
+        : {}),
+      ...(e.form_id ? { formId: e.form_id } : {}),
+      ...(e.form_response_id ? { formResponseId: e.form_response_id } : {}),
+    };
+  });
+
+  const added = changes
+    .filter(
+      (c): c is Change & { kind: "added"; spec: Requirement } =>
+        c.kind === "added" && c.spec !== undefined,
+    )
+    .map((c) => c.spec);
+  const requirements = allRequirements(definition, added);
+  const facts: CaseState["facts"] = {};
+  const recordValues = await readValues(
+    tx,
+    { record_id: row.record_id },
+    attributes.filter((a) => a.process_id === null),
+    asOf,
+  );
+  const caseValues = await readValues(tx, { case_id: row.id }, attributes, asOf);
+  for (const a of attributes) {
+    const value =
+      a.slug in caseValues &&
+      caseValues[a.slug] !== null &&
+      !(Array.isArray(caseValues[a.slug]) && (caseValues[a.slug] as unknown[]).length === 0)
+        ? caseValues[a.slug]
+        : recordValues[a.slug];
+    facts[a.slug] = toLiteral(a, value ?? null);
+  }
+
+  const policies = await loadPolicies(tx, row.project_id, requirements);
+  const eligibility = await resolveEligibility(tx, row.project_id, requirements);
+  const names = await loadNames(tx, { attributes, documentNames, policies, requirements });
+
+  const state: CaseState = {
+    definition,
+    facts,
+    factChanges,
+    evidence,
+    decisions,
+    changes,
+    reassignments,
+    openedAt,
+    policies,
+    eligibility,
+    names,
+    lastSequence,
+  };
+  return {
+    row,
+    projectId: row.project_id,
+    definition,
+    versionNumber: version.version_number,
+    processObjectId: process.object_id,
+    attributes,
+    state,
+    requirementRowIds,
+  };
+}
+
+export async function loadPolicies(
+  tx: Tx,
+  projectId: string,
+  requirements: Requirement[],
+): Promise<PolicyVersion[]> {
+  const slugs = [...new Set(requirements.flatMap((r) => r.cites ?? []))];
+  if (slugs.length === 0) return [];
+  const found = await rows<{
+    slug: string;
+    name: string;
+    project_id: string | null;
+    version_id: string;
+    version_number: number;
+    effective_from: string;
+    effective_until: string | null;
+  }>(
+    tx,
+    sql`SELECT p.slug, p.name, p.project_id, pv.id AS version_id, pv.version_number, pv.effective_from::text AS effective_from, pv.effective_until::text AS effective_until
+          FROM policies p JOIN policy_versions pv ON pv.policy_id = p.id
+         WHERE p.slug = ANY(${textArray(slugs)}) AND (p.project_id IS NULL OR p.project_id = ${projectId})`,
+  );
+  // A Project-level Policy wins over an Organization-level one with the same slug.
+  const projectLevel = new Set(found.filter((f) => f.project_id !== null).map((f) => f.slug));
+  return found
+    .filter((f) => f.project_id !== null || !projectLevel.has(f.slug))
+    .map((f) => ({
+      slug: f.slug,
+      name: f.name,
+      versionId: f.version_id,
+      versionNumber: f.version_number,
+      effectiveFrom: new Date(`${f.effective_from}T00:00:00Z`),
+      ...(f.effective_until ? { effectiveUntil: new Date(`${f.effective_until}T00:00:00Z`) } : {}),
+    }));
+}
+
+export async function loadNames(
+  tx: Tx,
+  input: {
+    attributes: AttributeDef[];
+    documentNames: Record<string, string>;
+    policies: PolicyVersion[];
+    requirements: Requirement[];
+  },
+): Promise<Names> {
+  const actors = await rows<{ id: string; display_name: string }>(
+    tx,
+    sql`SELECT id, display_name FROM actors`,
+  );
+  const documentTypes = await rows<{ slug: string; name: string }>(
+    tx,
+    sql`SELECT slug, name FROM document_types`,
+  );
+  const roles = await rows<{ name: string }>(tx, sql`SELECT name FROM roles`);
+  return {
+    actors: Object.fromEntries(actors.map((a) => [a.id, a.display_name])),
+    attributes: Object.fromEntries(input.attributes.map((a) => [a.slug, a.name])),
+    documentTypes: Object.fromEntries(documentTypes.map((d) => [d.slug, d.name])),
+    documents: input.documentNames,
+    policies: Object.fromEntries(input.policies.map((p) => [p.slug, p.name])),
+    roles: Object.fromEntries(roles.map((r) => [r.name, r.name])),
+  };
+}

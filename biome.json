@@ -36,11 +36,56 @@
       "includes": [
         "apps/**",
         "packages/**",
+        "!apps/api/src/profile.ts",
+        "!packages/adapters/**",
         "!**/*.test.ts",
         "!**/*.test.tsx",
         "!**/vitest.config.ts",
         "!packages/ports/src/testing/**",
-        "!packages/db/src/testing/**"
+        "!packages/db/src/testing/**",
+        "!packages/service/src/testing/**",
+        "!packages/engine/src/fixtures/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@ofrecord/adapter-*"],
+                    "message": "Adapters are selected by the deployment profile loader (apps/api/src/profile.ts) only."
+                  },
+                  {
+                    "group": [
+                      "@ofrecord/ports/testing",
+                      "@ofrecord/db/testing",
+                      "@ofrecord/service/testing",
+                      "@ofrecord/engine/fixtures",
+                      "vitest",
+                      "vitest/*"
+                    ],
+                    "message": "Test helpers, fixtures, and vitest are imported by tests only."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/api/src/profile.ts",
+        "packages/adapters/**/src/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/vitest.config.ts",
+        "!packages/ports/src/testing/**",
+        "!packages/db/src/testing/**",
+        "!packages/service/src/testing/**",
+        "!packages/engine/src/fixtures/**"
       ],
       "linter": {
         "rules": {
@@ -53,10 +98,12 @@
                     "group": [
                       "@ofrecord/ports/testing",
                       "@ofrecord/db/testing",
+                      "@ofrecord/service/testing",
+                      "@ofrecord/engine/fixtures",
                       "vitest",
                       "vitest/*"
                     ],
-                    "message": "Test helpers and vitest are imported by tests only."
+                    "message": "Test helpers, fixtures, and vitest are imported by tests only."
                   }
                 ]
               }
@@ -66,7 +113,17 @@
       }
     },
     {
-      "includes": ["apps/**", "packages/**", "!apps/api/src/profile.ts", "!packages/adapters/**"],
+      "includes": [
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/*.test.ts",
+        "packages/**/*.test.tsx",
+        "packages/ports/src/testing/**",
+        "packages/db/src/testing/**",
+        "packages/service/src/testing/**",
+        "packages/engine/src/fixtures/**",
+        "!packages/adapters/**"
+      ],
       "linter": {
         "rules": {
           "style": {

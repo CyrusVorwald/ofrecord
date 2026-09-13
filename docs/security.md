@@ -8,7 +8,7 @@ The case history and Decisions (the legal record), Attribute value history, Docu
 
 - **Deployment.** Nothing crosses deployments except signed Filings.
 - **Organization.** RLS in the database, keyed by session settings the service sets.
-- **Database roles.** `ofrecord_app` cannot alter schema or grants and cannot update or delete append-only tables. `ofrecord_sql` reads tenant views only. Migrations run as the owner role in a separate process.
+- **Database roles.** The application connects as a login role granted `ofrecord_app` and sets that role per transaction. `ofrecord_app` cannot alter schema or grants and cannot update or delete append-only tables. `ofrecord_sql` reads tenant views only. Migrations run as the owner role in a separate process.
 - **Engine.** Pure, no I/O, reachable only through the service.
 - **Adapters.** Identity, email, storage, KMS, document sources, and model calls go through ports.
 
@@ -33,7 +33,7 @@ Ordinary web-application controls (CSRF, session handling, upload sniffing and s
 
 ## Application audit log
 
-`audit_events` records: sign-in success and failure; magic-link issue, use, rejection; Role grants and revocations; Member invitation and removal; refused commands with the rule that failed; waivers and overrides with their reasons; Audit package generation and exports; Process version saves; settings changes. Phase 2 adds Share and API token events. Exportable through `list-audit-events` and, in boundary profiles, to the customer's log sink. Retention is an Organization setting, never shorter than Case retention.
+`audit_events` records: sign-in success and failure; magic-link issue, use, rejection; Role grants and revocations; Member invitation and removal; refused commands with the rule that failed (`command_refused`); waivers and overrides with their reasons; Audit package generation and exports; Process version saves (`process_version.saved`); settings changes; a job that ran out of attempts (`job_failed`), so nothing fails silently. Phase 2 adds Share and API token events. Exportable through `list-audit-events` and, in boundary profiles, to the customer's log sink. Retention is an Organization setting, never shorter than Case retention.
 
 ## Encryption and secrets
 

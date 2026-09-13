@@ -1,5 +1,6 @@
 import { index, integer, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, id, updatedAt } from "./columns.ts";
+import { objects } from "./objects.ts";
 import {
   actorRef,
   createdBy,
@@ -17,6 +18,8 @@ export const processes = pgTable(
     id: id(),
     organizationId: organizationId(),
     projectId: uuid("project_id").notNull(),
+    /** The Object whose Records the Process's Cases are about; its Attributes are the Case's facts. */
+    objectId: uuid("object_id").notNull(),
     name: text("name").notNull(),
     slug: text("slug").notNull(),
     currentVersionId: uuid("current_version_id"),
@@ -29,6 +32,7 @@ export const processes = pgTable(
     orgKey("processes", t),
     createdBy("processes", t),
     projectScope("processes", t),
+    orgRef("processes", t, t.objectId, (): Scoped => objects, "object_id"),
     orgRef("processes", t, t.currentVersionId, (): Scoped => processVersions, "current_version_id"),
     unique("processes_project_id_slug_unique").on(t.projectId, t.slug),
   ],

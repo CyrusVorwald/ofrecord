@@ -13,7 +13,7 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 - **Phase.** Tables marked 2 or 3 are named so Phase 1 migrations do not block them; no code is written for them in Phase 1.
 - **Denormalized scope.** Version tables, Renditions, Attributes, and every row that belongs to a Case, Record, or Process carries the `organization_id` and `project_id` of its owner, so every row-level policy is a local predicate. A trigger refuses a row whose scope differs from its owner's, and an owner the session cannot see counts as not found.
 - **References.** Every reference between rows is a composite key on `(organization_id, id)`, so a row can never name another Organization's Actor, Record, File, or history entry; foreign-key checks bypass row-level security, and a single-column key would accept an invisible parent. `updated_at` is maintained by trigger.
-- **Constraints.** Value lists are `CHECK` constraints and are complete from the start, Phase 2 values included; a list is data, not behavior. `case_history.idempotency_key` is unique per Organization. A Case is ended exactly when it has a final state; a Version has a failure reason exactly when it failed.
+- **Constraints.** Value lists are `CHECK` constraints and are complete from the start, Phase 2 values included; a list is data, not behavior. `case_history.idempotency_key` is unique per Actor and Organization. A Case is ended exactly when it has a final state; a Version has a failure reason exactly when it failed.
 
 ## Tenancy and actors
 
@@ -89,7 +89,7 @@ attribute_values
 
 | Table | Key fields | Phase |
 |---|---|---|
-| `processes` | `project_id`, `name`, `slug`, `current_version_id`, `archived_at` | 1 |
+| `processes` | `project_id`, `object_id` (the Object whose Records its Cases are about; its Attributes plus the Process's own are a Case's facts, by slug), `name`, `slug`, `current_version_id`, `archived_at` | 1 |
 | `process_versions` | `process_id`, `version_number`, `definition` (jsonb), `definition_schema_version`, `verification_report` (jsonb), `source` (jsonb: kind, text, file_id; null when authored in the editor), `saved_by_actor_id` | 1 |
 | `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `intake_form_response_id`, `number`, `version` (the sequence of the last history entry), `final_state`, `started_at`, `ended_at` | 1 |
 | `case_requirements` | `case_id`, `requirement_id`, `kind`, `enforcement`, `status` (`not_applicable` \| `open` \| `satisfied` \| `waived` \| `vetoed` \| `withdrawn`), `origin` (`definition` \| `added` \| `condition`), `spec` (jsonb, for added Requirements and Conditions), `opened_at`, `due_at`, `created_by_history_id`, `closed_by_history_id` | 1 |
@@ -97,7 +97,7 @@ attribute_values
 | `member_offices` | `member_id`, `party_record_id` | 2 |
 | `delegations` | `from_actor_id`, `to_actor_id`, `project_id`, `requirement_kinds[]`, `starts_at`, `ends_at`, `revoked_at` | 2 |
 
-`case_requirements` is the durable state of each obligation on a Case; `blocked` and `needs_reconfirmation` are derived, and Stage and Milestone state are derived from it and from history. Assignments are a projection: one per Case Requirement per designated Actor, or one with a null assignee under an `any` rule and a Role policy; a Role grant change re-projects Assignments on open Cases in the same transaction.
+`case_requirements` is the durable state of each obligation on a Case; `blocked` and `needs_reconfirmation` are derived, and Stage and Milestone state are derived from it and from history. Assignments are a projection: one per Case Requirement per designated Actor, or one with a null assignee under an `any` rule and a Role policy; a Role grant or Member change re-projects Assignments on the open Cases it touches in the same transaction.
 
 ## Evidence: Documents, Forms, Policies
 
@@ -109,13 +109,17 @@ attribute_values
 | `renditions` | `document_version_id`, `kind` (`text`; `pdf`, `thumbnail`, `accessible`, `embedding`, `summary` are 3), `file_id` or `content`, `run_id` (3) | 1 |
 | `files` | `storage_key`, `sha256`, `size_bytes`, `content_type`, `original_name`, `channel` | 1 |
 | `forms` | `project_id` (nullable), `name`, `slug`, `current_version_id`, `archived_at` | 1 |
-| `form_versions` | `form_id`, `version_number`, `schema` (jsonb), `saved_by_actor_id` | 1 |
+| `form_versions` | `form_id`, `version_number`, `schema` (jsonb: typed fields by slug, each optionally naming the Attribute an intake response seeds), `saved_by_actor_id` | 1 |
 | `form_responses` | `project_id`, `form_version_id`, `values` (jsonb), `submitted_by_actor_id`, `channel`, `submitted_at` | 1 |
 | `evidence` | `case_id`, `case_requirement_id` (nullable), `kind` (`document` \| `form_response`; `reference` is 2), `document_version_id` or `form_response_id` or `url`, `role`, `supersedes_evidence_id`, `channel`, `history_id` | 1 |
 | `policies` | `project_id` (nullable), `name`, `slug`, `citation`, `current_version_id`, `archived_at` | 1 |
 | `policy_versions` | `policy_id`, `version_number`, `text`, `effective_from`, `effective_until`, `source_url`, `saved_by_actor_id` | 1 |
 
-`policy_versions.effective_until` is the first day the version is no longer in force. Files are deduplicated by `sha256` within an Organization only, by lookup: the service reuses a File it can see with the same hash and otherwise inserts a new row. The hash is indexed, not unique, so a hash never reveals content the caller cannot see. Policy versions carry effective dates for `as_of` reads.
+`policy_versions.effective_until` is the first day the version is no longer in force.
+
+### Form schema
+
+A Form version's `schema` is `{ schemaVersion: 1, fields[] }`. A field has a `slug`, a `label`, a `type` (`text`, `number`, `currency`, `date`, `timestamp`, `checkbox`, `select`, `multi_select`, `email`, `phone`), `required`, `options` for the select types, and optionally the `attribute` of the Process's Object it seeds when a response starts a Case. A response's `values` are keyed by field slug, checked against the field types, and refused when they name a field the schema lacks. Files are deduplicated by `sha256` within an Organization only, by lookup: the service reuses a File it can see with the same hash and otherwise inserts a new row. The hash is indexed, not unique, so a hash never reveals content the caller cannot see. Policy versions carry effective dates for `as_of` reads.
 
 ## History and Decisions
 
@@ -169,7 +173,8 @@ decisions                     -- immutable except the supersession pointer
 | `notifications` | `actor_id`, `assignment_id`, `kind`, `send_after`, `sent_at`, `dropped_at`, `provider_message_id`; a record per notice, delivered by a job through the email port (package 7) | 1 |
 | `audit_events` | `kind`, `actor_id`, `channel`, `subject_kind`, `subject_id`, `detail` (jsonb), `occurred_at` | 1 |
 | `events` | `type`, `subject_id`, `case_id`, `payload` (jsonb), `occurred_at` | 1 |
-| `jobs` | `kind`, `payload`, `run_at`, `locked_at`, `attempts`, `last_error`, `completed_at` | 1 |
+| `jobs` | `kind`, `payload`, `key` (dedupes identical pending work per Organization), `run_at`, `locked_at`, `locked_by` (the lease holder; every settle is guarded by it), `attempts`, `last_error`, `completed_at`; a job that ran out of attempts is completed with its error | 1 |
+| `idempotency_keys` | `actor_id`, `key`, `operation`, `request_hash`, `state` (`in_flight` \| `completed`), `status`, `response` (jsonb), `started_at`, `expires_at`; the stored answer a repeated write replays | 1 |
 | `shares` | `case_id`, `recipient_kind`, `recipient_organization_id` or `recipient_actor_id`, `scope` (jsonb), `granted_by_actor_id`, `revoked_at` | 2 |
 | `share_requirements`, `share_attributes` | `share_id`, `requirement_id`, `actable` / `share_id`, `attribute_id`; written with the Share for RLS joins | 2 |
 | `webhooks`, `webhook_deliveries` | | 2 |
@@ -179,7 +184,7 @@ decisions                     -- immutable except the supersession pointer
 
 ## Grants for the application role
 
-The application connects as `ofrecord_app`. Migrations run as the owner role.
+The application connects as a login role granted `ofrecord_app` and sets that role at the start of every transaction, so the login role gains nothing by itself. Migrations run as the owner role.
 
 | Table | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
@@ -189,6 +194,7 @@ The application connects as `ofrecord_app`. Migrations run as the owner role.
 | `attribute_values` | yes | yes | `active_until` only | no |
 | `comments` | yes | yes | `deleted_at` only | no |
 | `jobs` | yes | yes | yes | completed rows |
+| `idempotency_keys` | yes | yes | `state`, `status`, `response`, in flight to completed once | own in-flight rows and expired rows |
 | everything else | yes | yes | yes | no |
 
 The schema test suite connects as `ofrecord_app` and asserts each forbidden statement fails.

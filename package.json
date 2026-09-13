@@ -26,7 +26,8 @@
     "check": "biome check .",
     "typecheck:tools": "tsc -p tools/tsconfig.json",
     "adapter-imports": "node tools/adapter-imports.ts",
-    "adapter-contracts": "node tools/adapter-contracts.ts"
+    "adapter-contracts": "node tools/adapter-contracts.ts",
+    "lint-selftest": "node tools/lint-selftest.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

@@ -1,0 +1,758 @@
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
+import { rows } from "../session/index.ts";
+import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { isClean, rebuildCaseProjections } from "./projections.ts";
+
+type Evaluation = {
+  requirements: { id: string; status: string; dueAt?: string; eligible: string[] }[];
+  stages: { id: string; status: string }[];
+  milestones: { id: string; reached: boolean }[];
+  ended?: { state: string };
+  actions: { command: string; requirementId?: string }[];
+};
+type CommandResult = {
+  case: {
+    id: string;
+    number: number;
+    version: number;
+    final_state: string | null;
+    record_id: string;
+    process_version_id: string;
+  };
+  evaluation: Evaluation;
+  history_id: string | null;
+  xid: string | null;
+  difference: { sentences: string[]; introduced: string[]; needsReconfirmation: string[] };
+};
+type Preview = { dry_run: true; difference: { sentences: string[] }; confirmation: string };
+
+const status = (e: Evaluation, id: string) => e.requirements.find((r) => r.id === id)?.status;
+
+describe.skipIf(!hasDatabase())("cases", () => {
+  let h: Harness;
+  let projectId: string;
+  let processId: string;
+  let processVersionId: string;
+  let c: CommandResult;
+  const decide = (
+    person: Parameters<Harness["run"]>[1],
+    caseId: string,
+    requirement_id: string,
+    outcome: string,
+    extra: Record<string, unknown> = {},
+  ) =>
+    h.run<CommandResult>("decide", person, {
+      project_id: projectId,
+      case_id: caseId,
+      requirement_id,
+      outcome,
+      ...extra,
+    });
+
+  beforeAll(async () => {
+    h = await createHarness();
+    projectId = h.organization.projectId;
+    const installed = await h.run<{ process: { id: string; current_version_id: string } }>(
+      "enable-template",
+      "admin",
+      {
+        project_id: projectId,
+        template: "purchase-request",
+      },
+    );
+    processId = installed.process.id;
+    processVersionId = installed.process.current_version_id;
+    await h.grantRole("requester", "Requester");
+    await h.grantRole("reviewer", "Finance");
+    await h.grantRole("reviewer", "Legal");
+    await h.grantRole("approver", "Approver");
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("starts a case from inline intake values, creating the record and the intake response", async () => {
+    c = await h.run<CommandResult>("start-case", "requester", {
+      project_id: projectId,
+      process_id: processId,
+      intake_values: {
+        amount: { amount: "30000.00", currency: "USD" },
+        vendor: "Laptops Inc",
+        urgent: false,
+        category: { option_id: "equipment" },
+        reason: "Replacement laptops",
+      },
+    });
+    expect(c.case.number).toBe(1);
+    expect(c.case.version).toBe(1);
+    expect(c.history_id).toBeTruthy();
+    expect(c.xid).toBeTruthy();
+    expect(status(c.evaluation, "documents")).toBe("open");
+    expect(status(c.evaluation, "budget")).toBe("blocked");
+    expect(status(c.evaluation, "legal")).toBe("blocked");
+    expect(status(c.evaluation, "approval")).toBe("blocked");
+    expect(c.evaluation.stages.find((s) => s.id === "review")?.status).toBe("active");
+    const record = await h.run<{ items: { values: Record<string, unknown> }[] }>(
+      "get-records-by-ids",
+      "requester",
+      { ids: [c.case.record_id] },
+    );
+    expect(record.items[0]?.values.vendor).toBe("Laptops Inc");
+    const listed = await h.run<{
+      items: {
+        id: string;
+        summary: { active_stage_ids: string[]; open_requirement_ids: string[]; overdue: boolean };
+      }[];
+    }>("list-cases", "reviewer", { project_id: projectId });
+    expect(listed.items[0]?.summary).toEqual({
+      active_stage_ids: ["review"],
+      open_requirement_ids: ["documents"],
+      waiting_on: [],
+      overdue: false,
+    });
+    await expect(
+      h.run("start-case", "requester", {
+        project_id: projectId,
+        process_id: processId,
+        intake_values: { vendor: "x" },
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    await expect(
+      h.run("start-case", "requester", { project_id: projectId, process_id: processId }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+  });
+
+  it("binds documents, decides the submission, and opens the reviews with a deadline job", async () => {
+    const quote = await h.seedDocument({
+      name: "Quote",
+      typeSlug: "quote",
+      projectId,
+      versions: 2,
+    });
+    const justification = await h.seedDocument({
+      name: "Justification",
+      typeSlug: "justification",
+      projectId,
+    });
+    // A Version that is not the Document's current one is stale but may still be bound; a received one may not.
+    const bound = await h.run<CommandResult>("add-evidence", "requester", {
+      project_id: projectId,
+      case_id: c.case.id,
+      kind: "document",
+      document_version_id: quote.versionIds[0],
+      requirement_id: "documents",
+    });
+    expect(bound.case.version).toBe(2);
+    await h.run("add-evidence", "requester", {
+      project_id: projectId,
+      case_id: c.case.id,
+      kind: "document",
+      document_version_id: justification.versionIds[0],
+      requirement_id: "documents",
+    });
+    const evidence = await h.run<{ items: { id: string }[] }>("list-evidence", "requester", {
+      project_id: projectId,
+      case_id: c.case.id,
+    });
+    const submitted = await decide("requester", c.case.id, "documents", "Submit", {
+      evidence_ids: evidence.items.map((e) => e.id),
+    });
+    expect(status(submitted.evaluation, "documents")).toBe("satisfied");
+    expect(status(submitted.evaluation, "budget")).toBe("open");
+    expect(status(submitted.evaluation, "legal")).toBe("open");
+    const jobs = await h.sql("admin", (tx) =>
+      rows<{ kind: string; key: string; run_at: Date }>(
+        tx,
+        sql`SELECT kind, key, run_at FROM jobs WHERE kind = 'deadline' ORDER BY created_at`,
+      ),
+    );
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.key).toMatch(/^deadline:/);
+    expect(new Date(jobs[0]?.run_at as Date).getTime()).toBe(
+      h.clock.now().getTime() + 72 * 3_600_000,
+    );
+    const mine = await h.run<{
+      items: { requirement_id: string; assignee_actor_id: string | null }[];
+    }>("list-assignments", "reviewer", { mine: true });
+    expect(mine.items.map((a) => a.requirement_id).sort()).toEqual(["budget", "legal"]);
+    const assignment = await h.run<{
+      assignment: { requirement_id: string };
+      requirement: { name: string; dueAt?: string };
+    }>("get-assignment", "reviewer", {
+      assignment_id: (
+        await h.run<{ items: { id: string }[] }>("list-assignments", "reviewer", {
+          case_id: c.case.id,
+        })
+      ).items[0]?.id,
+    });
+    expect(assignment.requirement.name).toBeTruthy();
+  });
+
+  it("previews a decision with its confirmation text and writes nothing", async () => {
+    const preview = await h.run<Preview>(
+      "decide",
+      "reviewer",
+      { project_id: projectId, case_id: c.case.id, requirement_id: "budget", outcome: "Approve" },
+      { dryRun: true },
+    );
+    expect(preview.dry_run).toBe(true);
+    expect(preview.confirmation).toContain("Approve on Budget review for Case 1");
+    const after = await h.run<{ case: { version: number } }>("get-case", "reviewer", {
+      project_id: projectId,
+      case_id: c.case.id,
+    });
+    expect(after.case.version).toBe(4);
+  });
+
+  it("refuses an ineligible decider with a plain reason and records the refusal in the audit log", async () => {
+    await expect(decide("approver", c.case.id, "budget", "Approve")).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "refused") &&
+        (e.details.refusal as { code: string }).code === "not-eligible",
+    );
+    const audits = await h.sql("admin", (tx) =>
+      rows<{ kind: string; detail: { code: string } }>(
+        tx,
+        sql`SELECT kind, detail FROM audit_events WHERE kind = 'command_refused'`,
+      ),
+    );
+    expect(audits.map((a) => a.detail.code)).toContain("not-eligible");
+    await expect(
+      decide("reviewer", c.case.id, "budget", "Approve", { expected_version: 1 }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "conflict") &&
+        (e.details.current as { case: { version: number } }).case.version === 4,
+    );
+  });
+
+  it("serializes racing decisions under the case lock and replays an idempotent repeat", async () => {
+    await h.grantRole("approver", "Finance");
+    const [a, b] = await Promise.all([
+      decide("reviewer", c.case.id, "budget", "Approve"),
+      decide("approver", c.case.id, "budget", "Approve"),
+    ]);
+    expect(new Set([a.case.version, b.case.version]).size).toBe(2);
+    expect(status(a.evaluation, "budget")).toBe("satisfied");
+    expect(status(b.evaluation, "budget")).toBe("satisfied");
+    const key = `decide-legal-${Date.now()}`;
+    const first = await h.runFull(
+      "decide",
+      "reviewer",
+      { project_id: projectId, case_id: c.case.id, requirement_id: "legal", outcome: "Approve" },
+      { idempotencyKey: key },
+    );
+    const again = await h.runFull(
+      "decide",
+      "reviewer",
+      { project_id: projectId, case_id: c.case.id, requirement_id: "legal", outcome: "Approve" },
+      { idempotencyKey: key },
+    );
+    expect(again.replayed).toBe(true);
+    expect((again.body as CommandResult).history_id).toBe((first.body as CommandResult).history_id);
+    const history = await h.run<{ items: { command: string; idempotency_key?: string }[] }>(
+      "get-case-history",
+      "reviewer",
+      { project_id: projectId, case_id: c.case.id },
+    );
+    expect(history.items.filter((e) => e.command === "decide")).toHaveLength(4);
+  });
+
+  it("adds a requirement mid-case, supersedes a cited version, and reconfirms", async () => {
+    const added = await h.run<CommandResult>("add-requirement", "admin", {
+      project_id: projectId,
+      case_id: c.case.id,
+      reason: "Security review needed for laptops.",
+      requirement: {
+        id: "security",
+        name: "Security review",
+        kind: "review",
+        dependsOn: ["documents"],
+        satisfiedBy: { any: true },
+        assignment: { role: "Legal" },
+      },
+    });
+    expect(status(added.evaluation, "security")).toBe("open");
+    expect(added.difference.introduced).toContain("security");
+    expect(added.difference.sentences.join(" ")).toContain("Security review");
+    const quote = await h.sql("admin", (tx) =>
+      rows<{ document_version_id: string }>(
+        tx,
+        sql`SELECT document_version_id FROM evidence WHERE case_id = ${c.case.id} AND document_version_id IS NOT NULL ORDER BY created_at LIMIT 1`,
+      ),
+    );
+    const newer = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT dv2.id FROM document_versions dv1 JOIN document_versions dv2 ON dv2.document_id = dv1.document_id AND dv2.version_number = 2 WHERE dv1.id = ${quote[0]?.document_version_id}`,
+      ),
+    );
+    const rebound = await h.run<CommandResult>("add-evidence", "requester", {
+      project_id: projectId,
+      case_id: c.case.id,
+      kind: "document",
+      document_version_id: newer[0]?.id,
+      requirement_id: "documents",
+    });
+    expect(status(rebound.evaluation, "documents")).toBe("needs_reconfirmation");
+    const decisions = await h.run<{
+      decisions: { id: string; requirement_id: string; superseded_by_history_id: string | null }[];
+    }>("get-case", "requester", {
+      project_id: projectId,
+      case_id: c.case.id,
+    });
+    const submission = decisions.decisions.find((d) => d.requirement_id === "documents");
+    const reconfirmed = await h.run<CommandResult>("reconfirm", "requester", {
+      project_id: projectId,
+      case_id: c.case.id,
+      decision_id: submission?.id,
+    });
+    expect(status(reconfirmed.evaluation, "documents")).toBe("satisfied");
+    await expect(
+      h.run("reconfirm", "requester", {
+        project_id: projectId,
+        case_id: c.case.id,
+        decision_id: submission?.id,
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "refused"));
+  });
+
+  it("reassigns, waives, reopens, and removes with the right authority", async () => {
+    await expect(
+      h.run("reassign", "admin", {
+        project_id: projectId,
+        case_id: c.case.id,
+        requirement_id: "security",
+        assignee_actor_ids: [h.people.approver.id],
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "refused") &&
+        (e.details.refusal as { code: string }).code === "reassign-not-eligible",
+    );
+    const reassigned = await h.run<CommandResult>("reassign", "admin", {
+      project_id: projectId,
+      case_id: c.case.id,
+      requirement_id: "security",
+      assignee_actor_ids: [h.people.reviewer.id],
+    });
+    expect(reassigned.history_id).toBeTruthy();
+    const assignments = await h.run<{
+      items: { requirement_id: string; assignee_actor_id: string | null }[];
+    }>("list-assignments", "admin", { case_id: c.case.id });
+    expect(assignments.items.find((a) => a.requirement_id === "security")?.assignee_actor_id).toBe(
+      h.people.reviewer.id,
+    );
+    await expect(
+      h.run("remove-requirement", "admin", {
+        project_id: projectId,
+        case_id: c.case.id,
+        requirement_id: "legal",
+        reason: "no",
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "refused") &&
+        (e.details.refusal as { code: string }).code === "mandatory",
+    );
+    const waived = await h.run<CommandResult>("waive-requirement", "admin", {
+      project_id: projectId,
+      case_id: c.case.id,
+      requirement_id: "security",
+      reason: "Covered by the vendor's certification.",
+    });
+    expect(status(waived.evaluation, "security")).toBe("waived");
+    const reopened = await h.run<CommandResult>("reopen-requirement", "admin", {
+      project_id: projectId,
+      case_id: c.case.id,
+      requirement_id: "security",
+      reason: "Certification lapsed.",
+    });
+    expect(status(reopened.evaluation, "security")).toBe("open");
+    const removed = await h.run<CommandResult>("remove-requirement", "admin", {
+      project_id: projectId,
+      case_id: c.case.id,
+      requirement_id: "security",
+      reason: "Not needed after all.",
+    });
+    expect(status(removed.evaluation, "security")).toBe("withdrawn");
+    await expect(
+      h.run("waive-requirement", "requester", {
+        project_id: projectId,
+        case_id: c.case.id,
+        requirement_id: "legal",
+        reason: "x",
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "refused"));
+  });
+
+  it("ends the case on the final approval and keeps the projections consistent with history", async () => {
+    const before = await h.run<{ evaluation: Evaluation }>("get-case", "approver", {
+      project_id: projectId,
+      case_id: c.case.id,
+    });
+    expect(before.evaluation.milestones.find((m) => m.id === "reviewed")?.reached).toBe(true);
+    expect(status(before.evaluation, "approval")).toBe("open");
+    const approved = await decide("approver", c.case.id, "approval", "Approve");
+    expect(approved.case.final_state).toBe("approved");
+    expect(approved.evaluation.ended?.state).toBe("approved");
+    await expect(decide("approver", c.case.id, "approval", "Approve")).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "refused") &&
+        (e.details.refusal as { code: string }).code === "case-ended",
+    );
+    const explained = await h.run<{ ended: string | null; blockers: string[] }>(
+      "explain-case",
+      "approver",
+      { project_id: projectId, case_id: c.case.id },
+    );
+    expect(explained.ended).toContain("approved");
+    const history = await h.run<{ items: { sequence: number; command: string; xid: string }[] }>(
+      "get-case-history",
+      "approver",
+      { project_id: projectId, case_id: c.case.id },
+    );
+    expect(history.items.map((e) => e.sequence)).toEqual(history.items.map((_, i) => i + 1));
+    expect(history.items.map((e) => e.command)).toContain("add_requirement");
+    const decisions = await h.run<{
+      decisions: {
+        actor_display_name_snapshot: string;
+        requirement_name_snapshot: string;
+        policy_version_ids: string[];
+        authority: string;
+      }[];
+    }>("get-case", "approver", { project_id: projectId, case_id: c.case.id });
+    const final = decisions.decisions.find((d) => d.requirement_name_snapshot === "Approval");
+    expect(final?.actor_display_name_snapshot).toBe("Ada Approver");
+    expect(final?.policy_version_ids).toHaveLength(1);
+    expect(final?.authority).toBeTruthy();
+    const open = await h.run<{ items: unknown[] }>("list-assignments", "admin", {
+      case_id: c.case.id,
+    });
+    expect(open.items).toEqual([]);
+    const evidence = await h.run<{ items: { id: string }[] }>("list-evidence", "requester", {
+      project_id: projectId,
+      case_id: c.case.id,
+    });
+    expect(evidence.items.length).toBeGreaterThanOrEqual(4);
+    const one = await h.run<{ id: string }>("get-evidence", "requester", {
+      evidence_id: evidence.items[0]?.id,
+    });
+    expect(one.id).toBe(evidence.items[0]?.id);
+    const report = await h.sql("admin", (tx) =>
+      rebuildCaseProjections(tx, {
+        caseId: c.case.id,
+        now: h.clock.now(),
+        repair: false,
+        by: h.people.admin.id,
+      }),
+    );
+    expect(isClean(report), JSON.stringify(report)).toBe(true);
+  });
+
+  it("repairs a corrupted projection from history", async () => {
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE case_requirements SET status = 'open' WHERE case_id = ${c.case.id} AND requirement_id = 'budget'`,
+      ),
+    );
+    const dirty = await h.sql("admin", (tx) =>
+      rebuildCaseProjections(tx, {
+        caseId: c.case.id,
+        now: h.clock.now(),
+        repair: true,
+        by: h.people.admin.id,
+      }),
+    );
+    expect(dirty.requirement_statuses).toEqual([
+      { requirement_id: "budget", stored: "open", expected: "satisfied" },
+    ]);
+    const clean = await h.sql("admin", (tx) =>
+      rebuildCaseProjections(tx, {
+        caseId: c.case.id,
+        now: h.clock.now(),
+        repair: false,
+        by: h.people.admin.id,
+      }),
+    );
+    expect(isClean(clean)).toBe(true);
+  });
+
+  it("keeps in-flight cases on their version until migrated, and records the migration with its preview", async () => {
+    const second = await h.run<CommandResult>("start-case", "requester", {
+      project_id: projectId,
+      process_id: processId,
+      intake_values: {
+        amount: { amount: "1000", currency: "USD" },
+        vendor: "Pens",
+        reason: "Pens",
+      },
+    });
+    expect(second.case.process_version_id).toBe(processVersionId);
+    const current = await h.run<{ current_version: { definition: Record<string, unknown> } }>(
+      "get-process",
+      "admin",
+      { project_id: projectId, process_id: processId },
+    );
+    const definition = current.current_version.definition as {
+      requirements: unknown[];
+      milestones: { id: string; requires: string[] }[];
+    };
+    const v2 = await h.run<{ id: string; version_number: number }>(
+      "save-process-version",
+      "admin",
+      {
+        project_id: projectId,
+        process_id: processId,
+        definition: {
+          ...definition,
+          requirements: [
+            ...definition.requirements,
+            {
+              id: "inventory",
+              name: "Inventory check",
+              kind: "review",
+              dependsOn: ["documents"],
+              satisfiedBy: { any: true },
+              assignment: { role: "Finance" },
+            },
+          ],
+          milestones: definition.milestones.map((m) =>
+            m.id === "reviewed" ? { ...m, requires: [...m.requires, "inventory"] } : m,
+          ),
+        },
+      },
+    );
+    const still = await h.run<{ case: { process_version_id: string }; evaluation: Evaluation }>(
+      "get-case",
+      "requester",
+      { project_id: projectId, case_id: second.case.id },
+    );
+    expect(still.case.process_version_id).toBe(processVersionId);
+    expect(status(still.evaluation, "inventory")).toBeUndefined();
+    const preview = await h.run<Preview>(
+      "migrate-case",
+      "admin",
+      { project_id: projectId, case_id: second.case.id, process_version_id: v2.id },
+      { dryRun: true },
+    );
+    expect(preview.confirmation).toContain("version 2");
+    expect(preview.difference.sentences.join(" ")).toContain("Inventory check");
+    const migrated = await h.run<CommandResult>("migrate-case", "admin", {
+      project_id: projectId,
+      case_id: second.case.id,
+      process_version_id: v2.id,
+    });
+    expect(migrated.case.process_version_id).toBe(v2.id);
+    expect(status(migrated.evaluation, "inventory")).toBe("blocked");
+    const history = await h.run<{
+      items: {
+        command: string;
+        process_version_id: string;
+        detail: { migration?: { added: string[] } };
+      }[];
+    }>("get-case-history", "admin", {
+      project_id: projectId,
+      case_id: second.case.id,
+    });
+    const entry = history.items.find((e) => e.command === "migrate_case");
+    expect(entry?.process_version_id).toBe(v2.id);
+    expect(entry?.detail.migration?.added).toEqual(["inventory"]);
+    await expect(
+      h.run("migrate-case", "admin", {
+        project_id: projectId,
+        case_id: second.case.id,
+        process_version_id: v2.id,
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "refused") &&
+        (e.details.refusal as { code: string }).code === "not-newer",
+    );
+    // Migrating to a newer version that changes nothing advances the pointer without history.
+    const v3 = await h.run<{ id: string }>("save-process-version", "admin", {
+      project_id: projectId,
+      process_id: processId,
+      definition: {
+        ...definition,
+        requirements: [
+          ...definition.requirements,
+          {
+            id: "inventory",
+            name: "Inventory check",
+            kind: "review",
+            dependsOn: ["documents"],
+            satisfiedBy: { any: true },
+            assignment: { role: "Finance" },
+          },
+        ],
+        milestones: definition.milestones.map((m) =>
+          m.id === "reviewed" ? { ...m, requires: [...m.requires, "inventory"] } : m,
+        ),
+        description: "Same content.",
+      },
+    });
+    const pointer = await h.run<CommandResult>("migrate-case", "admin", {
+      project_id: projectId,
+      case_id: second.case.id,
+      process_version_id: v3.id,
+    });
+    expect(pointer.history_id).toBeNull();
+    expect(pointer.case.process_version_id).toBe(v3.id);
+  });
+
+  it("re-evaluates open cases when a record attribute changes, and records only when something changed", async () => {
+    const third = await h.run<CommandResult>("start-case", "requester", {
+      project_id: projectId,
+      process_id: processId,
+      intake_values: {
+        amount: { amount: "40000", currency: "USD" },
+        vendor: "Servers",
+        reason: "Servers",
+      },
+    });
+    expect(status(third.evaluation, "legal")).toBe("blocked");
+    await h.run("update-record", "requester", {
+      record_id: third.case.record_id,
+      values: { vendor: "Servers Ltd" },
+    });
+    let history = await h.run<{
+      items: { command: string; actor_id: string; detail: { changed_attributes?: string[] } }[];
+    }>("get-case-history", "requester", {
+      project_id: projectId,
+      case_id: third.case.id,
+    });
+    expect(history.items.map((e) => e.command)).toEqual(["start_case"]);
+    await h.run("update-record", "requester", {
+      record_id: third.case.record_id,
+      values: { amount: { amount: "1000", currency: "USD" } },
+    });
+    history = await h.run<{
+      items: { command: string; actor_id: string; detail: { changed_attributes?: string[] } }[];
+    }>("get-case-history", "requester", { project_id: projectId, case_id: third.case.id });
+    expect(history.items.map((e) => e.command)).toEqual(["start_case", "reevaluate"]);
+    expect(history.items[1]?.actor_id).toBe(h.organization.systemActorId);
+    expect(history.items[1]?.detail.changed_attributes).toEqual(["amount"]);
+    const after = await h.run<{ evaluation: Evaluation }>("get-case", "requester", {
+      project_id: projectId,
+      case_id: third.case.id,
+    });
+    expect(status(after.evaluation, "legal")).toBe("withdrawn");
+  });
+
+  it("sets a case fact on a process attribute, refuses a record attribute, and closes a case with a reason", async () => {
+    const priority = await h.run<{ id: string }>("create-attribute", "admin", {
+      process_id: processId,
+      name: "Priority",
+      slug: "priority",
+      type: "select",
+      config: {
+        options: [
+          { id: "high", label: "High" },
+          { id: "low", label: "Low" },
+        ],
+      },
+    });
+    expect(priority.id).toBeTruthy();
+    await expect(
+      h.run("create-attribute", "admin", {
+        process_id: processId,
+        name: "Amount again",
+        slug: "amount",
+        type: "number",
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    const fourth = await h.run<CommandResult>("start-case", "requester", {
+      project_id: projectId,
+      process_id: processId,
+      intake_values: { amount: { amount: "10", currency: "USD" }, vendor: "Mugs", reason: "Mugs" },
+    });
+    const set = await h.run<CommandResult>("set-fact", "requester", {
+      project_id: projectId,
+      case_id: fourth.case.id,
+      attribute: "priority",
+      value: { option_id: "high" },
+    });
+    expect(set.history_id).toBeTruthy();
+    const history = await h.run<{
+      items: { command: string; attribute_value_id: string | null }[];
+    }>("get-case-history", "requester", { project_id: projectId, case_id: fourth.case.id });
+    expect(history.items.find((e) => e.command === "set_fact")?.attribute_value_id).toBeTruthy();
+    await expect(
+      h.run("set-fact", "requester", {
+        project_id: projectId,
+        case_id: fourth.case.id,
+        attribute: "vendor",
+        value: "x",
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "refused") &&
+        (e.details.refusal as { code: string }).code === "record-attribute",
+    );
+    await expect(
+      h.run("close-case", "requester", {
+        project_id: projectId,
+        case_id: fourth.case.id,
+        reason: "Not needed.",
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "refused"));
+    const closed = await h.run<CommandResult>("close-case", "admin", {
+      project_id: projectId,
+      case_id: fourth.case.id,
+      reason: "Not needed.",
+    });
+    expect(closed.case.final_state).toBe("closed");
+    const listed = await h.run<{ items: { id: string }[] }>("list-cases", "admin", {
+      project_id: projectId,
+      final_state: "closed",
+    });
+    expect(listed.items.map((x) => x.id)).toEqual([fourth.case.id]);
+  });
+
+  it("answers not found across organizations and reads deterministically as of a time", async () => {
+    const other = await createHarness();
+    try {
+      await expect(
+        other.run("get-case", "admin", {
+          project_id: other.organization.projectId,
+          case_id: c.case.id,
+        }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+      await expect(
+        other.run("decide", "admin", {
+          project_id: other.organization.projectId,
+          case_id: c.case.id,
+          requirement_id: "x",
+          outcome: "Approve",
+        }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    } finally {
+      await other.close();
+    }
+    const at = new Date(h.clock.now().getTime() - 1);
+    const a = await h.run("get-case", "requester", {
+      project_id: projectId,
+      case_id: c.case.id,
+      as_of: at.toISOString(),
+    });
+    const b = await h.run("get-case", "requester", {
+      project_id: projectId,
+      case_id: c.case.id,
+      as_of: at.toISOString(),
+    });
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+    const early = await h.run<{ evaluation: Evaluation; case: { version: number } }>(
+      "get-case",
+      "requester",
+      {
+        project_id: projectId,
+        case_id: c.case.id,
+        as_of: new Date(h.clock.now().getTime() - 3_600_000).toISOString(),
+      },
+    );
+    expect(early.evaluation.ended).toBeUndefined();
+  });
+});

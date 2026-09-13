@@ -76,7 +76,7 @@ Adapter names, per port: identity `oidc`, `workos`; identity_external `magic-lin
 
 ### Environment
 
-Defaults apply to the `dev` profile only; every other profile must set each value it uses, and an `http:` issuer is accepted in `dev` only. Relative directories resolve from the repository root. `pnpm dev` reads `.env` at the repository root.
+Defaults apply to the `dev` profile only; every other profile must set each value it uses, and an `http:` issuer is accepted in `dev` only. Relative directories resolve from the repository root. `pnpm dev` reads `.env` at the repository root. The database login role must be a member of `ofrecord_app`: the service sets that role at the start of every transaction.
 
 | Variable | Default (dev profile) | Read by |
 |---|---|---|

@@ -5,11 +5,13 @@ import { ProcessDefinition, Requirement } from "./process-definition.ts";
 const reason = z.string().min(1);
 const evidenceIds = z.array(z.string()).optional();
 
+/** A Record id or inline values; an intake response id or inline intake values (docs/api-surface.md). */
 export const StartCase = z.object({
   process_id: z.string(),
   record_id: z.string().optional(),
   values: z.record(z.string(), z.unknown()).optional(),
-  intake_form_response_id: z.string(),
+  intake_form_response_id: z.string().optional(),
+  intake_values: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const Decide = z.object({

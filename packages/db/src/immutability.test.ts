@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appendOnlyTables } from "./grants.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
-import { sqlState, withRole } from "./testing/session.ts";
+import { rows, sqlState, withRole } from "./testing/session.ts";
 
 const APP = "ofrecord_app";
 const DENIED = "42501";
@@ -21,6 +21,70 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
   });
   afterAll(async () => {
     await client.end();
+  });
+
+  it("completes a stored idempotency response once and never changes it", async () => {
+    const id = fx.A.inFlightKeyId;
+    expect(
+      await sqlState(
+        client,
+        APP,
+        session(),
+        "UPDATE idempotency_keys SET state = 'completed', status = 200, response = '{}' WHERE id = $1",
+        [id],
+      ),
+    ).toBeNull();
+    expect(
+      await sqlState(
+        client,
+        APP,
+        session(),
+        "UPDATE idempotency_keys SET status = 500 WHERE id = $1",
+        [id],
+      ),
+    ).toBe(REFUSED);
+    expect(
+      await sqlState(
+        client,
+        APP,
+        session(),
+        "UPDATE idempotency_keys SET request_hash = 'x' WHERE id = $1",
+        [id],
+      ),
+    ).toBe(DENIED);
+    expect(
+      await sqlState(client, APP, session(), "DELETE FROM idempotency_keys WHERE id = $1", [id]),
+    ).toBeNull();
+    // Unexpired rows are outside the delete policy, so nothing is deleted and nothing fails.
+    expect(
+      await rows(client, APP, session(), "SELECT id FROM idempotency_keys WHERE id = $1", [id]),
+    ).toHaveLength(1);
+    expect(
+      await sqlState(client, APP, session(), "DELETE FROM idempotency_keys WHERE id = $1", [
+        fx.A.completedKeyId,
+      ]),
+    ).toBeNull();
+    expect(
+      await rows(client, APP, session(), "SELECT id FROM idempotency_keys WHERE id = $1", [
+        fx.A.completedKeyId,
+      ]),
+    ).toHaveLength(0);
+  });
+
+  it("lets a job change its lease but never its key", async () => {
+    const id = project().openJobId;
+    expect(
+      await sqlState(
+        client,
+        APP,
+        session(),
+        "UPDATE jobs SET locked_at = now(), locked_by = 'worker-1', attempts = attempts + 1 WHERE id = $1",
+        [id],
+      ),
+    ).toBeNull();
+    expect(
+      await sqlState(client, APP, session(), "UPDATE jobs SET key = 'other' WHERE id = $1", [id]),
+    ).toBe(REFUSED);
   });
 
   it("cannot update or delete the case history", async () => {

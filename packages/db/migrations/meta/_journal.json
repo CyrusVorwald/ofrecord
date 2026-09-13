@@ -15,6 +15,27 @@
       "when": 1789311283920,
       "tag": "0001_rls_and_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1789317387267,
+      "tag": "0002_service",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1789317408515,
+      "tag": "0003_service_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1789321197028,
+      "tag": "0004_idempotency_scope",
+      "breakpoints": true
     }
   ]
 }

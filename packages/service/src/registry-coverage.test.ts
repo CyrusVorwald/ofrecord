@@ -1,0 +1,48 @@
+import { databaseUrl } from "@ofrecord/db/testing";
+import { afterAll, describe, expect, it } from "vitest";
+import { operations } from "./index.ts";
+import { Registry } from "./registry/index.ts";
+import { clearCoverage, coveredOperations, coveredRuns } from "./testing/coverage.ts";
+
+/** Runs last: every registered operation answered a success in some test of this run (CLAUDE.md, Tests). */
+describe.skipIf(!databaseUrl())("registry coverage", () => {
+  afterAll(() => clearCoverage(databaseUrl() as string));
+
+  it("every operation has a test that ran it to a success", () => {
+    const covered = coveredOperations(databaseUrl() as string);
+    const missing = operations.map((o) => o.name).filter((n) => !covered.has(n));
+    expect(missing).toEqual([]);
+  });
+
+  it("every refusal an operation answered is one it lists", () => {
+    const runs = coveredRuns(databaseUrl() as string);
+    const unlisted: string[] = [];
+    for (const run of runs) {
+      const [op, , code] = run.split(":");
+      if (!code) continue;
+      const entry = operations.find((o) => o.name === op);
+      if (entry && !(entry.errors ?? []).includes(code) && !["blocking-findings"].includes(code))
+        unlisted.push(run);
+    }
+    expect(unlisted.sort()).toEqual([]);
+  });
+});
+
+describe("registry shape", () => {
+  it("names are unique kebab-case, paths name only input fields, and every read or write says where it checks permission", () => {
+    const names = operations.map((o) => o.name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const op of operations) {
+      expect(op.name).toMatch(/^[a-z]+(-[a-z]+)*$/);
+      expect(op.path.startsWith("/")).toBe(true);
+      if (op.kind !== "command") expect(op.scope, op.name).toBeTruthy();
+      if (op.tier >= 2) expect(op.confirmation, op.name).toBeTruthy();
+    }
+    const [first] = operations;
+    if (!first) throw new Error("no operations");
+    expect(() => new Registry([first, first])).toThrow(/registered twice/);
+    expect(
+      () => new Registry([{ ...first, name: "bad-path", path: "/projects/{nope}/x" }]),
+    ).toThrow(/names nope/);
+  });
+});

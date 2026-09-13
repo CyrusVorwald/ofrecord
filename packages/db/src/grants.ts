@@ -70,6 +70,11 @@ export const tableGrants = {
   audit_events: { policy: "organization", update: false, delete: false },
   events: { policy: "organization", update: false, delete: false },
   jobs: { policy: "jobs", update: true, delete: true },
+  idempotency_keys: {
+    policy: "settings",
+    update: ["state", "status", "response"],
+    delete: true,
+  },
 } as const satisfies Record<string, TableGrant>;
 
 export type TableName = keyof typeof tableGrants;

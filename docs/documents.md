@@ -20,7 +20,7 @@ Every Version records where its bytes came from: `upload`, or a source provider 
 
 - `add-evidence` is the only path from a Document onto a Case. It binds one ready Version, optionally toward a Requirement in a named role.
 - A bound Version is **superseded** when a newer Version of the same Document is bound toward the same Requirement and role; the impact policy applies to Decisions that cited it. A bound Version is **stale** when the Document has a newer current Version not yet bound; the evaluation reports it and Decisions are untouched.
-- Versions are never edited or removed. Archiving a Document hides it from new bindings and nothing else.
+- Versions are never edited or removed. Archiving a Document hides it from new bindings and closes it to new Versions; existing Evidence is untouched.
 - Structured work products such as memoranda and determinations may be authored inside the platform as Forms with rich-text fields, versioned by the same model and rendered as Renditions (Phase 3). There is no embedded file editor.
 
 ## Requirements over documents

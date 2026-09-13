@@ -1,0 +1,150 @@
+import type { Db } from "@ofrecord/db";
+import type { Clock, Ports } from "@ofrecord/ports";
+import { sql } from "drizzle-orm";
+import { invalid, isServiceError, notFound, notPermitted, ServiceError } from "../errors.ts";
+import { effectivePermissions, systemPermissions } from "../permissions.ts";
+import { serialize } from "../serialize.ts";
+import { withSession } from "../session/index.ts";
+import type { CallerContext, OperationContext, ServiceDefaults } from "./definition.ts";
+import { claimKey, completeKey, releaseKey, requestHash } from "./idempotency.ts";
+import type { Registry } from "./index.ts";
+
+export interface Executed {
+  status: number;
+  body: unknown;
+  /** The stored answer of an earlier request with the same key. */
+  replayed: boolean;
+}
+
+export interface Executor {
+  db: Db;
+  ports: Ports;
+  clock: Clock;
+  defaults: ServiceDefaults;
+  registry: Registry;
+}
+
+const human = new Set(["member", "external_participant"]);
+
+/**
+ * Runs one operation for one caller: validates the input, resolves permissions, applies the
+ * idempotency key, opens the transaction, and maps every failure to a ServiceError.
+ */
+export async function execute(
+  executor: Executor,
+  name: string,
+  caller: CallerContext,
+  rawInput: unknown,
+): Promise<Executed> {
+  const op = executor.registry.get(name);
+  if (!op) throw notFound("That operation does not exist.");
+  const parsed = op.input.safeParse(rawInput ?? {});
+  if (!parsed.success) throw invalid("The request is not valid.", parsed.error.issues);
+  const input = parsed.data as Record<string, unknown>;
+  if (caller.dryRun && op.kind !== "command") throw invalid("Only a command can be previewed.");
+  if (op.tier === 4 && !op.tierByRequirementKind && !human.has(caller.actor.kind)) {
+    throw notPermitted("Only a person can do that.");
+  }
+  const now = executor.clock.now();
+  const key = op.kind !== "read" && !caller.dryRun ? caller.idempotencyKey : undefined;
+  if (key !== undefined) {
+    const stored = await claimKey(executor.db, caller.session, {
+      key,
+      operation: op.name,
+      hash: requestHash(op.name, input),
+      now,
+      command: op.kind === "command",
+    });
+    if (stored) {
+      if (stored.status >= 400) throw fromStored(stored.body);
+      return { status: stored.status, body: stored.body, replayed: true };
+    }
+  }
+  const afterCommit: (() => Promise<void>)[] = [];
+  const onRollback: (() => Promise<void>)[] = [];
+  try {
+    const body = await withSession(executor.db, caller.session, async (tx) => {
+      const permissions =
+        caller.actor.kind === "system"
+          ? systemPermissions()
+          : await effectivePermissions(tx, caller.actor.id);
+      const ctx: OperationContext = {
+        ...caller,
+        tx,
+        now,
+        clock: executor.clock,
+        ports: executor.ports,
+        defaults: executor.defaults,
+        permissions,
+        require: permissions.require,
+        afterCommit: (fn) => afterCommit.push(fn),
+        onRollback: (fn) => onRollback.push(fn),
+      };
+      if (op.kind !== "command") {
+        if (op.scope === "project") {
+          if (typeof input.project_id !== "string") throw invalid("Name the project.");
+          // A Project the session cannot see is not found, whatever the caller holds elsewhere.
+          const visible = await tx.execute(
+            sql`SELECT 1 FROM projects WHERE id = ${input.project_id} AND id = ANY((SELECT visible_project_ids())::uuid[])`,
+          );
+          if (visible.rowCount === 0) throw notFound("That project was not found.");
+          for (const p of op.permissions) ctx.require(p, input.project_id);
+        } else if (op.scope === "organization") {
+          for (const p of op.permissions) ctx.require(p, null);
+        }
+      }
+      const result = await op.handler(ctx, input);
+      return op.output.parse(serialize(result));
+    }).catch((error: unknown) => {
+      throw translateDatabaseError(error);
+    });
+    for (const fn of afterCommit) await fn().catch(() => {});
+    const status = op.status ?? 200;
+    if (key !== undefined) await completeKey(executor.db, caller.session, key, { status, body });
+    return { status, body, replayed: false };
+  } catch (error) {
+    for (const fn of onRollback) await fn().catch(() => {});
+    if (isServiceError(error) && error.afterRollback) {
+      await error.afterRollback((session, fn) => withSession(executor.db, session, fn));
+    }
+    if (key !== undefined) {
+      if (isServiceError(error)) {
+        await completeKey(executor.db, caller.session, key, {
+          status: error.status,
+          body: toStored(error),
+        });
+      } else {
+        await releaseKey(executor.db, caller.session, key);
+      }
+    }
+    throw error;
+  }
+}
+
+/** A unique violation the handler did not foresee is a conflict, not a crash. */
+function translateDatabaseError(error: unknown): unknown {
+  const code =
+    (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code;
+  if (code === "23505")
+    return new ServiceError("conflict", "That already exists.", {
+      cause: String((error as { cause?: { detail?: string } })?.cause?.detail ?? ""),
+    });
+  return error;
+}
+
+const toStored = (error: ServiceError) => ({
+  error: { code: error.code, message: error.message, details: error.details },
+});
+
+function fromStored(body: unknown): ServiceError {
+  const e = (
+    body as { error?: { code?: string; message?: string; details?: Record<string, unknown> } }
+  )?.error;
+  const error = new ServiceError(
+    (e?.code as ServiceError["code"]) ?? "invalid",
+    e?.message ?? "The request could not be completed.",
+    e?.details ?? {},
+  );
+  error.replayed = true;
+  return error;
+}

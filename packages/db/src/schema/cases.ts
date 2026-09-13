@@ -161,8 +161,9 @@ export const caseHistory = pgTable(
     check("case_history_command_check", oneOf(t.command, commands)),
     check("case_history_sequence_check", sql`${t.sequence} >= 1`),
     unique("case_history_case_id_sequence_unique").on(t.caseId, t.sequence),
+    /** Keys are per Actor and Organization (docs/api-surface.md). */
     uniqueIndex("case_history_idempotency_key_unique")
-      .on(t.organizationId, t.idempotencyKey)
+      .on(t.organizationId, t.actorId, t.idempotencyKey)
       .where(sql`${t.idempotencyKey} is not null`),
     index("case_history_actor_id_idx").on(t.actorId),
   ],
