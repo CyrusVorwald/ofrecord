@@ -1,6 +1,6 @@
 # OfRecord
 
-A system of record for reviews and approvals. Every feature must help an organization run a review-and-approval process an auditor will accept. Principles: `docs/product-principles.md`.
+Intent and reading order: `README.md`. Principles: `docs/product-principles.md`.
 
 ## Read first
 

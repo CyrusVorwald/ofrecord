@@ -10,6 +10,7 @@ One codebase; installations differ only by configuration. A profile selects an a
 | State and local single-tenant | one tree | vendor or customer | customer review |
 | Federal civilian boundary | one tree | agency cloud team, from the deployment kit | agency ATO change process |
 | DoD IL5 boundary | one tree | component, from the deployment kit | component ATO; IL5 service list |
+| Government SaaS (later) | many trees | vendor, or an authorized hosting platform, on Assured Workloads | FedRAMP High through a sponsoring agency |
 
 ## Ports and adapters
 
@@ -67,4 +68,4 @@ Unselected adapters are excluded from the image at build time (Phase 4).
 
 ## Deployment kit (boundary shapes)
 
-Signed image, SBOM, scan report, IaC module, install and upgrade runbook with skipped-version migration evidence, NIST 800-53 moderate application-layer control statements, VPAT, offline entitlement file.
+Signed image, SBOM, scan report, IaC module, install and upgrade runbook with skipped-version migration evidence, NIST 800-53 High application-layer control statements, VPAT, offline entitlement file.

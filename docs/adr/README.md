@@ -8,7 +8,7 @@ Format: Context, Decision, Alternatives considered, Consequences. One page each.
 | [0002](0002-pure-engine-verification-on-save.md) | Case engine as a pure package: obligations evaluated, commands previewed, definitions verified on save |
 | [0003](0003-two-class-write-model.md) | Two-class write model: optimistic soft data, server-authoritative commands |
 | [0004](0004-modular-monolith-on-postgres.md) | Modular monolith on a Postgres backbone, TypeScript everywhere |
-| [0005](0005-agency-boundary-delivery.md) | Agency-boundary delivery: single-tenant installs in the customer's cloud |
+| [0005](0005-agency-boundary-delivery.md) | Agency-boundary delivery first, built to the FedRAMP High baseline |
 | [0006](0006-ports-and-adapters-deployment-profiles.md) | Ports and adapters for every environment-varying dependency, selected by deployment profile |
 | [0007](0007-dependency-doctrine.md) | Dependency doctrine: four reasons to import, otherwise roll a bounded implementation |
 | [0008](0008-authorization-in-row-level-security.md) | Row visibility is enforced in Postgres row-level security; no external authorization service |

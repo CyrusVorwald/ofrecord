@@ -41,6 +41,7 @@ type Requirement = {
   outcomes?: Outcome[];                    // default: Approve (satisfies), Return (returns)
   reassignableByAssignee?: boolean;        // default true for submission and acknowledgement, false otherwise
   deadlineHours?: number;                  // from the moment the Requirement first opens
+  escalation?: { afterHours: number; to: AssignmentPolicy };   // 2: an additional Assignment; never a state change
   requireSignIn?: boolean;                 // a profile default of true is a floor
 };
 

@@ -1,0 +1,33 @@
+# OfRecord
+
+A system of record for reviews and approvals: any matter that must move through named people under rules someone else wrote, with evidence attached, where someone will later need to prove it happened correctly.
+
+The test for every feature: does it help an organization run a review-and-approval process an auditor will accept? If not, it does not belong.
+
+## Who it is for, in order
+
+1. A corporate parent with many subsidiaries: purchasing approvals, subcontract approvals, compliance sign-offs, shareholder benefit programs.
+2. Small organizations that receive federal grants and must monitor sub-recipients under 2 CFR 200.
+3. US federal agency offices, deployed inside the agency's cloud boundary.
+4. State and local governments administering pass-through federal funds.
+5. Compliance-heavy commercial organizations: research compliance and IRB, regulated manufacturing.
+
+## What it is not
+
+Not a CRM, project management, chat, document editing, a general-purpose AI assistant, email or calendar ingestion, contact enrichment, or outbound email sequences. Editing of files happens in SharePoint, Drive, or Box; the platform owns the submission boundary and the record.
+
+## How it works
+
+A Case is a matter: a purchase request, a clearance, a subaward. A Process defines the Requirements a Case must satisfy, who may satisfy each, how they group into Stages, and which Milestones they enable. People discharge Requirements by making Decisions against exact Evidence under cited Policy versions. Every value ever set and every command ever applied is kept, so an auditor can see what was true and what was decided at any instant, and an Audit package reproduces it without editing.
+
+## Deployment shapes
+
+- Multi-tenant SaaS for commercial, tribal, and state and local customers.
+- Single-tenant installs inside a federal agency's or defense component's own cloud boundary, under its authorization, with no outbound calls.
+- A vendor-hosted government shape at FedRAMP High, later, once a sponsoring agency exists. The codebase and its control statements are built to the High baseline from the start so that path stays open.
+
+## Reading order
+
+`docs/README.md` indexes the specifications. Start with the glossary, then the process definition and the Case model, then the rest as needed. Architecture decisions are in `docs/adr/`; smaller choices in `DECISIONS.md`; questions only the owner can answer in `OPEN_QUESTIONS.md`. The original build brief is kept in `docs/research/build-brief.md`; the specifications supersede it where they overlap.
+
+Usability is the product; auditability is the substrate.

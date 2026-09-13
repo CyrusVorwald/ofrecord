@@ -1,6 +1,6 @@
 # Documentation
 
-Specifications are authoritative over code. The first eight depend on each other in order.
+Specifications are authoritative over code. New here: read the repository README, then the glossary, the process definition, and the Case model; the rest as needed. The first eight below depend on each other in order.
 
 | Document | Settles |
 |---|---|
@@ -16,5 +16,6 @@ Specifications are authoritative over code. The first eight depend on each other
 | [Security](security.md) | product-specific threats and controls; audit log; immutability test |
 | [Deployment profiles](deployment-profiles.md) | adapters and allowed services per shape; the profile file |
 | [Phase 1 plan](phase-1-plan.md) | work packages and acceptance criteria mapped to tests |
+| [Roadmap](roadmap.md) | later-phase capabilities, one line each, with the requirements they must keep |
 
-Architecture decisions: [adr/](adr/README.md). Research: [research/](research/authorization.md). Smaller choices: [DECISIONS.md](../DECISIONS.md). Open questions: [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md).
+Architecture decisions: [adr/](adr/README.md). Research and the original brief: [research/](research/). Smaller choices: [DECISIONS.md](../DECISIONS.md). Open questions: [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md).

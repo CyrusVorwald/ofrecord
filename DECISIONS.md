@@ -2,6 +2,7 @@
 
 Choices not covered by a specification or ADR, with reasons. Newest first.
 
+- **Federal delivery is sequenced.** Boundary installs first; the codebase and control statements are built to the FedRAMP High baseline; a vendor-hosted High shape follows a sponsoring agency, possibly through an authorized hosting platform (ADR 0005).
 - **External editors are the editing surface.** SharePoint, OneDrive, Google Drive, and Box are integrated through a document source port; the platform owns the submission boundary and provenance and never holds a working copy. No embedded file editor. Structured work products may later be authored as Forms with rich-text fields.
 - **Phase 1 Renditions are extracted text only.** No office-to-PDF conversion until a converter is chosen.
 - **Evidence is the category; a Document Version is one kind.** Editing, co-authoring, comparison, and anchored comments stay outside the product.

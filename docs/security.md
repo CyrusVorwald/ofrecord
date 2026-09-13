@@ -29,7 +29,7 @@ The case history and Decisions (the legal record), Attribute value history, Docu
 | Client understates an MCP write | confirmation text generated server-side from the registry template | API tests |
 | Agent prompt injection via Case content (Phase 3) | Agents propose only; Review gate; bounded tools; Runs log prompts verbatim | Phase 3 |
 
-Ordinary web-application controls (CSRF, session handling, upload sniffing and size limits, webhook signing, dependency scanning) apply and are documented in the deployment kit's control statements, not here.
+Ordinary web-application controls (CSRF, session handling, upload sniffing and size limits, webhook signing, dependency scanning) apply and are documented in the deployment kit's control statements, written against the NIST 800-53 High baseline, not here.
 
 ## Application audit log
 
