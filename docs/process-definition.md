@@ -38,7 +38,8 @@ type Requirement = {
   enforcement?: "mandatory" | "standard" | "strict";   // default standard; strict is 2
   discretionary?: boolean;                 // defined but not in the initial set; added by command
   plannableBy?: string[];                  // 2: Roles that may add it; `route` always may
-  outcomes?: Outcome[];                    // default: Approve (satisfies), Return (returns)
+  outcomes?: Outcome[];                    // default by kind: Approve for review and approval, Submit for submission, Acknowledge
+                                           // for acknowledgement (all satisfies); plus Return (returns) when there is something to return to
   reassignableByAssignee?: boolean;        // default true for submission and acknowledgement, false otherwise
   deadlineHours?: number;                  // from the moment the Requirement first opens
   escalation?: { afterHours: number; to: AssignmentPolicy };   // 2: an additional Assignment; never a state change
@@ -62,7 +63,8 @@ type AssignmentPolicy =
 type Outcome = {
   name: string;
   effect: "satisfies" | "returns" | "rejects" | "vetoes" | "satisfies_with_condition";   // last two are 2
-  returns?: string[];                      // for `returns`: Requirements reopened; default this one's dependencies
+  returns?: string[];                      // for `returns`: Requirements reopened; default: the Requirements in dependsOn plus
+                                           // the Requirements each Milestone in dependsOn or the Stage's entry Milestone requires
 };
 
 type ConditionSpec = {                     // 2: created by a `satisfies_with_condition` Decision
@@ -122,13 +124,15 @@ type RuleTable = {                         // 2
 
 ## Meaning
 
+Defaults are applied when a definition is verified or evaluated; the saved definition is exactly what the author wrote.
+
 **Requirements.** An obligation, not a task; who is asked is the assignment policy. A Requirement is practicable: a person who understands it can look at the Case and say whether it is satisfied. Where it cites Policies, it is the author's interpretation of them; the engine enforces the Requirement, never the Policy.
 
 **Applicability** is evaluated from current facts. A Requirement that stops applying is withdrawn; one that applies again returns to open, and its unsuperseded Decisions count subject to the impact policy. Tests compare a fact with a literal of the same type; text and yes/no support equality only; a fact that is not set satisfies only `null`.
 
 **Rule tables** (Phase 2) hold shared logic. A rule matches when every `when` entry is satisfied; `otherwise` answers when none does. Each rule's `reason` appears in "why this is required".
 
-**Satisfaction** counts unsuperseded satisfying Decisions by distinct deciders, where the decider is the Actor acted for when acting on behalf. Once satisfied, a Requirement stays satisfied under further satisfying Decisions; later Decisions are recorded and their other effects apply.
+**Satisfaction** counts unsuperseded satisfying Decisions by distinct deciders, where the decider is the Actor acted for when acting on behalf. Under `all`, the designated Members a separation-of-duties rule bars are not counted, so no one is asked who would be refused. Once satisfied, a Requirement stays satisfied under further satisfying Decisions; later Decisions are recorded and their other effects apply.
 
 **Outcomes.** `satisfies` counts toward satisfaction. `returns` reopens the named Requirements and supersedes their Decisions; the returning Requirement stays open. `rejects` ends the Case as rejected. `vetoes` (Phase 2) blocks every Milestone requiring the Requirement, however many satisfying Decisions exist, until an override or reopen supersedes it. `satisfies_with_condition` (Phase 2) counts and creates a Condition.
 
@@ -142,7 +146,11 @@ type RuleTable = {                         // 2
 
 **Requirements do not repeat.** One that must be met again is reopened by `returns`, `reopen-requirement`, or the impact policy; it keeps its identity and its earlier Decisions are superseded.
 
-**Deadlines.** `due_at` is set when the Requirement first opens and reset only by `reopen-requirement`. Overdue is flagged and emitted, never enforced.
+**Deadlines.** A Requirement opens when it first becomes present and applicable on the Case: at start, when added, when its applicability turns true, or by migration. `due_at` is set then, from `deadlineHours`, and reset only by `reopen-requirement`; a Return does not reset it. Overdue holds while the Requirement is open, blocked, or needs reconfirmation. It is flagged and emitted, never enforced.
+
+**Returns.** A Return reopens the Requirements it names and supersedes their Decisions; the returning Requirement stays open but is blocked until each named Requirement is satisfied or waived again, or stops applying. A Return that names a waived Requirement lifts the waiver; one that names a Requirement that does not apply changes nothing.
+
+**Discretionary Requirements** exist on a Case only once added by command. A Milestone that lists one counts it as not applicable until then. A Requirement added by command blocks every final Milestone and `close-case` until it is satisfied, waived, or withdrawn.
 
 **Cites** records the Policy versions in force at the decision; the decider does not supply them.
 
@@ -203,12 +211,15 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `mandatory-bypass` | blocking | a final `approved` Milestone does not require a `mandatory` or `strict` Requirement, directly or through its listed Requirements' dependencies | "A case can reach '{milestone}' without '{requirement}', which is marked as {enforcement}." |
 | `no-final` | blocking | no Milestone is final and no Outcome rejects | "No milestone or outcome ends the case." |
 | `never-satisfies` | blocking | no Outcome has effect `satisfies` or `satisfies_with_condition` | "'{requirement}' has no outcome that satisfies it." |
-| `non-human-judgement` | blocking | `agent` or `automation` on a review or approval | "'{requirement}' is a {kind}, so it must be decided by a person." |
+| `non-human-judgement` | blocking | `agent` or `automation` on a review or approval | "'{requirement}' is {a kind}, so it must be decided by a person." |
 | `duplicate-document-role` | blocking | two document entries on one Requirement share a role, or share a type with no role | "'{requirement}' asks for '{type}' twice without telling them apart." |
 | `sod-self-reference` | blocking | `distinctFrom` names itself | "'{requirement}' cannot require a different decider from itself." |
 | `sod-unordered` | warning | `distinctFrom` names a Requirement that may not be decided first | "'{requirement}' must be decided by someone other than the decider of '{other}', but '{other}' may not be decided first." |
 | `sod-unverified` | ok | any `distinctFrom` | "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not checked." |
 | `unreachable-milestone` | warning | a Milestone requires a Requirement that never applies | "'{milestone}' requires '{requirement}', which never applies." |
+| `milestone-requires-discretionary` | warning | a Milestone requires a discretionary Requirement | "'{milestone}' requires '{requirement}', which is only added when needed." |
+| `return-empty` | warning | a `returns` Outcome resolves to no Requirement | "'{requirement}' has a return outcome that returns nothing." |
+| `return-self` | blocking | a `returns` Outcome names its own Requirement | "'{requirement}' cannot return itself." |
 | `stage-membership` | blocking | a Requirement in two Stages | "'{requirement}' is in more than one stage." |
 | `test-type-mismatch` | blocking | a test literal's type differs from the Attribute's, or an ordered comparison on text or yes/no | "'{item}' compares '{attribute}' with a {type}, which it is not." |
 | `rule-overlap`, `rule-conflict`, `rule-unreachable`, `rule-gap` | 2 | table rules that can both match under `unique`; match with different results under `any`; are unreachable under `first`; leave declared inputs uncovered with no `otherwise` | "In '{table}', rules {i} and {j} can both apply to the same case." and kin |
@@ -219,4 +230,4 @@ Each message has a fixture asserting the banned-word check.
 
 ## Versioning
 
-Saving creates version `n+1` and moves the current pointer; new Cases start on it. In-flight Cases are unaffected until `migrate-case`, which previews and applies the difference: Requirements added or removed (over the Case's definition-origin Requirements; command-removed ids are reported, not re-added), enforcement changes, and Milestone, Stage, and applicability changes, whose effect on reached Milestones the preview names. Requirement ids are stable across versions so Decisions carry forward; a Requirement whose satisfaction rule tightened shows as needing reconfirmation.
+Saving creates version `n+1` and moves the current pointer; new Cases start on it. In-flight Cases are unaffected until `migrate-case`, which previews and applies the difference: Requirements added or removed (over the Case's definition-origin Requirements; command-removed ids are reported, not re-added), enforcement changes, and Milestone, Stage, and applicability changes, whose effect on reached Milestones the preview names. Requirement ids are stable across versions so Decisions carry forward. A Requirement whose satisfaction rule tightened (`any` to `atLeast`, a larger `atLeast`, either to `all`, or a larger document or evidence minimum), whose document or evidence requirements grew, or whose applicability changed is recorded as migrated, and the impact policy applies to its Decisions as for a fact change. Decisions on a removed Requirement are superseded. The preview names Milestones the migration would reach or lose and whether it would end the Case.

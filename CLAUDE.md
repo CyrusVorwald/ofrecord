@@ -18,7 +18,7 @@ apps/
   api/         Hono server. One production process: API, event stream, email pages, and the built web app. The profile loader here is the only place adapters are imported.
 packages/
   schemas/     zod definitions and the operation registry types; the single source for OpenAPI, MCP, and client types.
-  engine/      pure; no I/O; depends only on zod and schemas. Definition, evaluate, commands with preview, verify.
+  engine/      pure; no I/O; depends only on schemas. Definition, evaluate, commands with preview, verify.
   ports/       interfaces: identity, email, storage, kms, document source, model, clock.
   adapters/*   one package per provider; implement ports; never imported by core.
   db/          Drizzle schema, migrations, roles, grants, RLS, schema tests.

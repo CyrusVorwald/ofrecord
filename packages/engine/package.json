@@ -13,8 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@ofrecord/schemas": "workspace:*",
-    "zod": "catalog:"
+    "@ofrecord/schemas": "workspace:*"
   },
   "devDependencies": {
     "@ofrecord/typescript-config": "workspace:*",

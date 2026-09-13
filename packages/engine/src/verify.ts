@@ -1,0 +1,313 @@
+import type {
+  Finding,
+  ProcessDefinition,
+  Requirement,
+  Test,
+  VerificationReport,
+} from "@ofrecord/schemas";
+import {
+  ancestors,
+  findCycle,
+  graph,
+  type Node,
+  type Normalized,
+  type NormalizedRequirement,
+  normalize,
+  normalizeRequirement,
+} from "./definition.ts";
+import { literalsOf, matchesTests } from "./evaluate/applicability.ts";
+import { describeApplicability, findings } from "./findings.ts";
+import type { Fact, References, Scalar } from "./state.ts";
+import { count, literalType } from "./text.ts";
+
+/** Attribute types that hold numbers; ordered comparisons apply to these only (DECISIONS.md). */
+const numericTypes = new Set(["number", "currency", "rating"]);
+const booleanTypes = new Set(["checkbox"]);
+
+function literalMatchesType(literal: Scalar | null, type: string): boolean {
+  if (literal === null) return true;
+  if (typeof literal === "number") return numericTypes.has(type);
+  if (typeof literal === "boolean") return booleanTypes.has(type);
+  return !numericTypes.has(type) && !booleanTypes.has(type);
+}
+
+/** Whether some fact value satisfies every test on each attribute; structural, over the literals mentioned. */
+function satisfiable(tests: Test[]): boolean {
+  const byAttribute = new Map<string, Test[]>();
+  for (const t of tests) byAttribute.set(t.attribute, [...(byAttribute.get(t.attribute) ?? []), t]);
+  for (const group of byAttribute.values()) {
+    const literals = group.flatMap((t) => literalsOf(t.is));
+    const candidates: Fact[] = [null, true, false, "(any other text)", 0];
+    const numbers = literals
+      .filter((l): l is number => typeof l === "number")
+      .sort((a, b) => a - b);
+    for (const l of literals) {
+      candidates.push(l);
+      if (typeof l === "number") candidates.push(l - 1, l + 1);
+    }
+    for (let i = 1; i < numbers.length; i++) {
+      candidates.push(((numbers[i - 1] as number) + (numbers[i] as number)) / 2);
+    }
+    if (!candidates.some((c) => group.every((t) => matchesTests(c, t.is)))) return false;
+  }
+  return true;
+}
+
+function referenceFindings(n: Normalized, references: References): Finding[] {
+  const out: Finding[] = [];
+  const attributeSlugs = references.attributes.map((a) => a.slug);
+  const policySlugs = references.policies.map((p) => p.slug);
+  const documentTypeSlugs = references.documentTypes.map((d) => d.slug);
+  const requirementIds = new Set(n.order);
+  const milestoneIds = new Set(n.milestones.keys());
+  const d = n.definition;
+  if (!references.forms.includes(d.intake)) out.push(findings.unknownReference(d.name, d.intake));
+  for (const r of n.requirements.values()) {
+    const miss = (name: string) => out.push(findings.unknownReference(r.name, name, r.id));
+    for (const dep of r.dependsOn ?? [])
+      if (!requirementIds.has(dep) && !milestoneIds.has(dep)) miss(dep);
+    if ("role" in r.assignment && !references.roles.includes(r.assignment.role))
+      miss(r.assignment.role);
+    if ("members" in r.assignment) {
+      for (const m of r.assignment.members) if (!references.members.includes(m)) miss(m);
+    }
+    for (const p of r.cites ?? []) if (!policySlugs.includes(p)) miss(p);
+    for (const doc of r.requires?.documents ?? [])
+      if (!documentTypeSlugs.includes(doc.type)) miss(doc.type);
+    for (const other of r.distinctFrom ?? []) if (!requirementIds.has(other)) miss(other);
+    for (const o of r.outcomes) for (const id of o.returns) if (!requirementIds.has(id)) miss(id);
+    for (const t of r.appliesWhen?.all ?? [])
+      if (!attributeSlugs.includes(t.attribute)) miss(t.attribute);
+  }
+  for (const s of n.stages.values()) {
+    for (const id of s.requirements)
+      if (!requirementIds.has(id)) out.push(findings.unknownReference(s.name, id));
+    if (s.entersWhen && !milestoneIds.has(s.entersWhen))
+      out.push(findings.unknownReference(s.name, s.entersWhen));
+    if (!milestoneIds.has(s.completesAt))
+      out.push(findings.unknownReference(s.name, s.completesAt));
+  }
+  for (const m of n.milestones.values()) {
+    for (const id of m.requires)
+      if (!requirementIds.has(id)) out.push(findings.unknownReference(m.name, id));
+  }
+  for (const id of Object.keys(d.impact?.perRequirement ?? {})) {
+    if (!requirementIds.has(id)) out.push(findings.unknownReference(d.name, id));
+  }
+  return out;
+}
+
+function requirementFindings(
+  r: NormalizedRequirement,
+  n: Normalized,
+  references: References,
+): Finding[] {
+  const out: Finding[] = [];
+  if ("members" in r.assignment) {
+    const distinct = new Set(r.assignment.members).size;
+    if (distinct === 0)
+      out.push(findings.unsatisfiable(r.name, "no one is asked to decide it", r.id));
+    else if ("atLeast" in r.satisfiedBy && r.satisfiedBy.atLeast > distinct) {
+      out.push(
+        findings.unsatisfiable(
+          r.name,
+          `it asks for ${count(r.satisfiedBy.atLeast, "decision")} but names ${count(distinct, "person", "people")}`,
+          r.id,
+        ),
+      );
+    }
+  } else if ("role" in r.assignment) {
+    if (r.assignment.role.trim() === "") {
+      out.push(findings.unsatisfiable(r.name, "no one is asked to decide it", r.id));
+    } else if ("all" in r.satisfiedBy) {
+      out.push(
+        findings.unsatisfiable(
+          r.name,
+          "everyone designated must decide it, but a role names no one in particular",
+          r.id,
+        ),
+      );
+    }
+  } else {
+    // Phase 3 policies reach here only past the schema.
+    const policy = r.assignment as { agent?: string; automation?: string };
+    if ((policy.agent || policy.automation) && (r.kind === "review" || r.kind === "approval")) {
+      out.push(findings.nonHumanJudgement(r.name, r.kind, r.id));
+    }
+  }
+  if (!r.outcomes.some((o) => o.effect === "satisfies"))
+    out.push(findings.neverSatisfies(r.name, r.id));
+  for (const o of r.outcomes) {
+    if (o.effect !== "returns") continue;
+    if (o.returns.includes(r.id)) out.push(findings.returnSelf(r.name, r.id));
+    else if (o.returns.length === 0) out.push(findings.returnEmpty(r.name, r.id));
+  }
+  const seen = new Set<string>();
+  for (const doc of r.requires?.documents ?? []) {
+    const key = `${doc.type}::${doc.role ?? ""}`;
+    if (seen.has(key)) {
+      const typeName = references.documentTypes.find((t) => t.slug === doc.type)?.name ?? doc.type;
+      out.push(findings.duplicateDocumentRole(r.name, typeName, r.id));
+    }
+    seen.add(key);
+  }
+  if ((r.distinctFrom ?? []).includes(r.id)) out.push(findings.sodSelfReference(r.name, r.id));
+  const stages = [...n.stages.values()].filter((s) => s.requirements.includes(r.id));
+  if (stages.length > 1) out.push(findings.stageMembership(r.name, r.id));
+  for (const t of r.appliesWhen?.all ?? []) {
+    const attribute = references.attributes.find((a) => a.slug === t.attribute);
+    if (!attribute) continue;
+    const list = t.is === "-" ? [] : Array.isArray(t.is) ? t.is : t.is.not;
+    for (const u of list) {
+      const literal = u !== null && typeof u === "object" ? u.value : u;
+      const ordered = u !== null && typeof u === "object";
+      if (
+        !literalMatchesType(literal, attribute.type) ||
+        (ordered && !numericTypes.has(attribute.type))
+      ) {
+        out.push(findings.testTypeMismatch(r.name, attribute.name, literalType(literal), r.id));
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+function structureFindings(n: Normalized, references: References): Finding[] {
+  const out: Finding[] = [];
+  const edges = graph(n);
+  const cycle = findCycle(edges);
+  if (cycle) out.push(cycleFinding(cycle, n));
+  let anySod = false;
+  for (const r of n.requirements.values()) {
+    for (const otherId of r.distinctFrom ?? []) {
+      if (otherId === r.id) continue;
+      const other = n.requirements.get(otherId);
+      if (!other) continue;
+      anySod = true;
+      if (!ancestors(edges, `r:${r.id}`).has(`r:${otherId}`)) {
+        out.push(findings.sodUnordered(r.name, other.name, r.id, otherId));
+      }
+    }
+  }
+  if (anySod) out.push(findings.sodUnverified());
+  for (const m of n.milestones.values()) {
+    for (const id of m.requires) {
+      const r = n.requirements.get(id);
+      if (!r) continue;
+      if (r.discretionary)
+        out.push(findings.milestoneRequiresDiscretionary(m.name, r.name, m.id, r.id));
+      if (r.appliesWhen && !satisfiable(r.appliesWhen.all)) {
+        out.push(findings.unreachableMilestone(m.name, r.name, m.id, r.id));
+      }
+    }
+  }
+  const finals = [...n.milestones.values()].filter((m) => m.final);
+  const rejects = [...n.requirements.values()].some((r) =>
+    r.outcomes.some((o) => o.effect === "rejects"),
+  );
+  if (finals.length === 0 && !rejects) out.push(findings.noFinal());
+  const approved = finals.filter((m) => m.final === "approved");
+  const mandatory = [...n.requirements.values()].filter(
+    (r) => r.enforcement === "mandatory" && !r.discretionary,
+  );
+  const holds = new Set(mandatory.map((r) => r.id));
+  for (const m of approved) {
+    const covered = new Set<string>(m.requires);
+    for (const node of ancestors(edges, `m:${m.id}`))
+      if (node.startsWith("r:")) covered.add(node.slice(2));
+    for (const r of mandatory) {
+      if (!covered.has(r.id)) {
+        holds.delete(r.id);
+        out.push(findings.mandatoryBypass(m.name, r.name, r.enforcement, r.id, m.id));
+      }
+    }
+  }
+  if (approved.length > 0) {
+    for (const r of mandatory) if (holds.has(r.id)) out.push(findings.mandatoryHolds(r.name, r.id));
+  }
+  const attributeNames = Object.fromEntries(references.attributes.map((a) => [a.slug, a.name]));
+  const policyNames = Object.fromEntries(references.policies.map((p) => [p.slug, p.name]));
+  for (const r of n.requirements.values()) {
+    if (!r.appliesWhen) continue;
+    out.push(
+      findings.applicabilityExplained(
+        r.name,
+        describeApplicability(r.appliesWhen.all, attributeNames),
+        (r.cites ?? []).map((p) => policyNames[p] ?? p),
+        r.id,
+      ),
+    );
+  }
+  return out;
+}
+
+/** Names the smallest node in the cycle and the one it waits for; a cycle of one waits for itself. */
+function cycleFinding(cycle: Node[], n: Normalized): Finding {
+  const name = (node: Node) =>
+    node.startsWith("r:")
+      ? (n.requirements.get(node.slice(2))?.name ?? node.slice(2))
+      : (n.milestones.get(node.slice(2))?.name ?? node.slice(2));
+  const ids = cycle.filter((c) => c.startsWith("r:")).map((c) => c.slice(2));
+  const first = cycle[0] as Node;
+  if (cycle.length === 1) return findings.dependencyCycle(name(first), name(first), ids);
+  const start = cycle.indexOf([...cycle].sort()[0] as Node);
+  const a = cycle[start] as Node;
+  const b = cycle[(start + 1) % cycle.length] as Node;
+  return findings.dependencyCycle(name(a), name(b), ids);
+}
+
+const levelRank = { blocking: 0, warning: 1, ok: 2 } as const;
+
+function report(list: Finding[]): VerificationReport {
+  const seen = new Set<string>();
+  const distinct = list.filter((f) => {
+    const key = `${f.code}|${f.message}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const sorted = [...distinct].sort(
+    (a, b) => levelRank[a.level] - levelRank[b.level] || a.code.localeCompare(b.code),
+  );
+  return { findings: sorted, blocking: sorted.some((f) => f.level === "blocking") };
+}
+
+/** Verification on `check-process` and `save-process-version` (docs/process-definition.md). */
+export function verify(definition: ProcessDefinition, references: References): VerificationReport {
+  const n = normalize(definition);
+  return report([
+    ...referenceFindings(n, references),
+    ...[...n.requirements.values()].flatMap((r) => requirementFindings(r, n, references)),
+    ...structureFindings(n, references),
+  ]);
+}
+
+/** The per-Requirement subset, for a Requirement added inline to a Case. */
+export function verifyRequirement(
+  requirement: Requirement,
+  definition: ProcessDefinition,
+  references: References,
+): VerificationReport {
+  const merged: ProcessDefinition = {
+    ...definition,
+    requirements: [...definition.requirements.filter((r) => r.id !== requirement.id), requirement],
+  };
+  const n = normalize(merged);
+  const r = normalizeRequirement(requirement, merged);
+  const edges = graph(n);
+  const cycle = findCycle(edges);
+  const structural: Finding[] = [];
+  if (cycle?.includes(`r:${requirement.id}`)) structural.push(cycleFinding(cycle, n));
+  for (const otherId of r.distinctFrom ?? []) {
+    const other = n.requirements.get(otherId);
+    if (other && otherId !== r.id && !ancestors(edges, `r:${r.id}`).has(`r:${otherId}`)) {
+      structural.push(findings.sodUnordered(r.name, other.name, r.id, otherId));
+    }
+  }
+  return report([
+    ...referenceFindings(n, references).filter((f) => f.requirementIds?.includes(requirement.id)),
+    ...requirementFindings(r, n, references),
+    ...structural,
+  ]);
+}

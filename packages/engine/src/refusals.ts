@@ -1,0 +1,152 @@
+import type { Refusal } from "@ofrecord/schemas";
+import { formatDate, joinNames, q } from "./text.ts";
+
+/** Every reason a command is refused, as a sentence a non-technical admin understands (docs/case-model.md, Commands). */
+export const refusals = {
+  ended: (state: string, at: Date): Refusal => ({
+    code: "case-ended",
+    message: `This case ended on ${formatDate(at)} as ${state}.`,
+  }),
+  permission: (actor: string, verb: string): Refusal => ({
+    code: "not-permitted",
+    message: `${actor} does not have permission to ${verb}.`,
+  }),
+  notHuman: (actor: string, requirement: string): Refusal => ({
+    code: "not-a-person",
+    message: `${actor} is not a person, so it cannot decide ${requirement}.`,
+  }),
+  notEligible: (actor: string, requirement: string, role?: string): Refusal => ({
+    code: "not-eligible",
+    message: role
+      ? `${actor} may not decide ${requirement} because they do not hold the ${role} role.`
+      : `${actor} may not decide ${requirement} because they are not among the people asked.`,
+  }),
+  separationOfDuties: (actor: string, other: string, requirement: string): Refusal => ({
+    code: "separation-of-duties",
+    message: `${actor} has already decided ${other}, so they cannot decide ${requirement}.`,
+  }),
+  unknownRequirement: (): Refusal => ({
+    code: "unknown-requirement",
+    message: "That requirement is not on this case.",
+  }),
+  removedRequirement: (requirement: string, at: Date): Refusal => ({
+    code: "requirement-removed",
+    message: `${requirement} was removed from this case on ${formatDate(at)}.`,
+  }),
+  notWorkable: (requirement: string, verb: string, status: string): Refusal => ({
+    code: "not-open",
+    message: `${requirement} cannot be ${verb} because it ${status}.`,
+  }),
+  evidenceToward: (requirement: string, status: string): Refusal => ({
+    code: "evidence-target-closed",
+    message: `Evidence cannot be added toward ${requirement} because it ${status}.`,
+  }),
+  blocked: (requirement: string, waitsFor: string[]): Refusal => ({
+    code: "blocked",
+    message: `${requirement} cannot be decided yet because it waits for ${joinNames(waitsFor)}.`,
+  }),
+  unknownOutcome: (requirement: string, outcome: string, outcomes: string[]): Refusal => ({
+    code: "unknown-outcome",
+    message: `${q(outcome)} is not an outcome of ${requirement}. The outcomes are ${joinNames(outcomes.map(q))}.`,
+  }),
+  rationaleRequired: (outcome: string, requirement: string): Refusal => ({
+    code: "rationale-required",
+    message: `A rationale is required for ${q(outcome)} on ${requirement}.`,
+  }),
+  reasonRequired: (verb: string, requirement: string): Refusal => ({
+    code: "reason-required",
+    message: `A reason is required to ${verb} ${requirement}.`,
+  }),
+  evidenceReplaced: (requirement: string): Refusal => ({
+    code: "evidence-replaced",
+    message: `The evidence cited for ${requirement} has been replaced. Cite the current version.`,
+  }),
+  evidenceUnknown: (requirement: string): Refusal => ({
+    code: "evidence-unknown",
+    message: `The evidence cited for ${requirement} is not on this case.`,
+  }),
+  evidenceMissing: (requirement: string, outcome: string, missing: string[]): Refusal => ({
+    code: "evidence-missing",
+    message: `${requirement} is not ready for ${q(outcome)}. ${missing.join(" ")}`,
+  }),
+  noPolicyVersion: (policy: string, requirement: string): Refusal => ({
+    code: "no-policy-version",
+    message: `No version of ${policy} is in force today, so ${requirement} cannot be decided yet.`,
+  }),
+  unknownDecision: (): Refusal => ({
+    code: "unknown-decision",
+    message: "There is no such decision on this case.",
+  }),
+  reconfirmNotNeeded: (requirement: string): Refusal => ({
+    code: "reconfirm-not-needed",
+    message: `That decision on ${requirement} does not need to be reconfirmed.`,
+  }),
+  decisionSuperseded: (requirement: string): Refusal => ({
+    code: "decision-superseded",
+    message: `That decision on ${requirement} has been superseded and cannot be reconfirmed.`,
+  }),
+  waiveBlocked: (requirement: string, waitsFor: string[]): Refusal => ({
+    code: "waive-blocked",
+    message: `${requirement} cannot be waived while it waits for ${joinNames(waitsFor)}.`,
+  }),
+  mandatoryRemoval: (requirement: string): Refusal => ({
+    code: "mandatory",
+    message: `${requirement} is mandatory and cannot be removed.`,
+  }),
+  alreadyPresent: (requirement: string): Refusal => ({
+    code: "already-present",
+    message: `${requirement} is already on this case.`,
+  }),
+  nameTheRequirement: (): Refusal => ({
+    code: "requirement-unnamed",
+    message: "Name the requirement to add.",
+  }),
+  notDiscretionary: (id: string): Refusal => ({
+    code: "not-discretionary",
+    message: `${q(id)} is not a requirement this process adds when needed.`,
+  }),
+  invalidRequirement: (messages: string[]): Refusal => ({
+    code: "invalid-requirement",
+    message: messages.join(" "),
+  }),
+  onBehalfNotAvailable: (): Refusal => ({
+    code: "on-behalf-not-available",
+    message: "Deciding on behalf of someone else is not available yet.",
+  }),
+  reassignNotEligible: (actor: string, requirement: string): Refusal => ({
+    code: "reassign-not-eligible",
+    message: `${actor} is not eligible for ${requirement}.`,
+  }),
+  reassignNoOne: (requirement: string): Refusal => ({
+    code: "reassign-no-one",
+    message: `Name at least one person to reassign ${requirement} to.`,
+  }),
+  reassignAll: (requirement: string): Refusal => ({
+    code: "reassign-all",
+    message: `${requirement} cannot be reassigned because everyone named must decide it.`,
+  }),
+  reassignNotAllowed: (actor: string, requirement: string): Refusal => ({
+    code: "reassign-not-allowed",
+    message: `${actor} cannot reassign ${requirement}. Only someone who manages assignments can.`,
+  }),
+  closeBlocked: (requirements: string[]): Refusal => ({
+    code: "close-blocked",
+    message: `${joinNames(requirements)} ${requirements.length === 1 ? "was" : "were"} added to this case and must be satisfied, waived, or withdrawn before the case can be closed.`,
+  }),
+  unknownAttribute: (attribute: string): Refusal => ({
+    code: "unknown-attribute",
+    message: `There is no attribute ${q(attribute)} on this case.`,
+  }),
+};
+
+/** How a status reads inside a refusal: "Budget review cannot be waived because it has been waived." */
+export const statusPhrase: Record<string, string> = {
+  not_applicable: "does not apply to this case",
+  blocked: "has not been decided yet",
+  open: "is still open",
+  satisfied: "is already satisfied",
+  waived: "has been waived",
+  vetoed: "has been vetoed",
+  needs_reconfirmation: "needs to be reconfirmed",
+  withdrawn: "no longer applies",
+};

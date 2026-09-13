@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import {
   createdAt,
+  emptyObject,
   emptyTextArray,
   emptyUuidArray,
   id,
@@ -138,6 +139,8 @@ export const caseHistory = pgTable(
     xid: text("xid").notNull().default(sql`pg_current_xact_id()::text`),
     occurredAt: timestamptz("occurred_at").notNull().defaultNow(),
     idempotencyKey: text("idempotency_key"),
+    /** What the engine recorded with the command and needs back on reload (HistoryDetail in schemas). */
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default(emptyObject),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },

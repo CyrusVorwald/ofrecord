@@ -7,24 +7,27 @@ A Case is a matter that must reach a defensible outcome. It accumulates facts, E
 One pure function:
 
 ```
-evaluate(definition, facts, evidence, decisions, requirementChanges, policies, eligibility, authorities, now) →
-  requirements[]: { id, name, kind, status, whyRequired, blockedBy[], satisfiedBy[], remaining, dueAt, eligible[] }
+evaluate(state, now, actor?) →
+  requirements[]: { id, name, kind, enforcement, origin, status, whyRequired, blockedBy[], satisfiedBy[], needsReconfirmation[],
+                    waivedBy?, remaining: { needed, decided, pending, sentence }, dueAt?, overdue, waitingOn[], eligible[], barred[],
+                    evidence: { needs[], missing[], stale[], superseded[] }, explanation }
   conditions[]:   { id, text, owner, verifier, blocks, status }        // 2
-  stages[]:       { id, status: not_entered | active | complete, open[] }
-  milestones[]:   { id, reached, reachedAt?, lostAt?, blockedBy[] }
-  actions(actor)[]
-  explanation: plain-language sentences for each of the above
+  stages[]:       { id, status: not_entered | active | complete, open[], explanation }
+  milestones[]:   { id, reached, blockedBy[], explanation }
+  ended?:         { state, reason?, at }
+  blockers[]:     what blocks completion, as sentences
+  actions[]:      what the Actor may do now
 ```
 
-`policies` are versions with effective dates; `eligibility` is the service-resolved set of Actors per Requirement; `authorities` is what the acting Actor holds; `now` is supplied. Nothing else is read.
+`state` holds the definition the Case runs under, its current facts and the history of fact changes, Evidence, Decisions, Requirement changes, reassignments, when each Requirement opened, the Policy versions with effective dates, the service-resolved eligible Actors per Requirement, and display names; `actor` is the acting Actor with the permissions it holds; `now` is supplied. Nothing else is read. Supersession of Decisions and Evidence is derived from the events in `state`; the stored pointers are projections the service writes from command results. When a Milestone was reached or lost is read from history entries, not recomputed.
 
-Requirement status is `not_applicable`, `blocked` (a dependency unsatisfied, a Stage not entered, or a return pending), `open`, `satisfied`, `waived`, `vetoed`, `needs_reconfirmation`, or `withdrawn`. `remaining` reads as decided and pending: "1 of 2 technical reviews; 1 pending".
+Requirement status is `not_applicable`, `blocked` (a dependency unsatisfied, a Stage not entered, or a Return it made still pending), `open`, `satisfied`, `waived`, `vetoed`, `needs_reconfirmation`, or `withdrawn` (it stopped applying, or was removed by command or migration). Blocking outranks needing reconfirmation: a Requirement whose Decision is affected while a dependency does not hold is `blocked`, and the affected Decision is still listed. `remaining` reads as decided and pending: "1 of 2 technical reviews; 1 pending". `eligible` excludes Actors a separation-of-duties rule bars, who are listed under `barred` with the reason, so no one is asked who would be refused.
 
 The same result drives worklists, progress, authorization to act, Milestone and Stage state, and the Case page. Every state is explainable: what blocks completion, why a Requirement applies (the tests or rule matched, the facts read, the Policy versions in force), why this person may act and under which authority, what a proposed change would invalidate, and what remains after a decision.
 
 ## Case lifecycle
 
-A Case is active from `start-case`. It ends when a final Milestone is reached (`approved` or `closed`), when a `rejects` Decision is made (`rejected`), or by `close-case` with a reason (`closed`). An ended Case refuses every command but `reopen-case` (Phase 2) with "This case ended on {date} as {state}." Its facts, Evidence, Decisions, and history stay readable.
+A Case is active from `start-case`. It ends when a final Milestone is reached (`approved` or `closed`), when a `rejects` Decision is made (`rejected`), or by `close-case` with a reason (`closed`). The end is recorded in history by the command that caused it, so a later re-evaluation never un-ends a Case; if one command would end it in more than one way, closed wins over rejected, and rejected over a final Milestone. An ended Case refuses every command but `reopen-case` (Phase 2) with "This case ended on {date} as {state}." Its facts, Evidence, Decisions, and history stay readable.
 
 ## Commands
 
@@ -33,15 +36,15 @@ Every change to a Case is a command with a `preview` that returns the evaluation
 | Command | Effect | Authority |
 |---|---|---|
 | `start-case` | creates the Case from an intake Form response | `project.write` |
-| `decide` | records a Decision with an Outcome, rationale, and cited Evidence | `project.assignments.complete` plus eligibility; or office authority or delegation (2) |
-| `reconfirm` | a currently eligible Actor affirms one Decision against the current Evidence; the Requirement clears when every affected unsuperseded Decision is reconfirmed or replaced | as `decide` |
+| `decide` | records a Decision with an Outcome, rationale, and cited Evidence; a `returns` Outcome also supersedes the deciding Requirement's own earlier satisfying Decisions, so it stays open; deciding on behalf of another Actor is refused until delegation ships | `project.assignments.complete` plus eligibility; or office authority or delegation (2) |
+| `reconfirm` | a currently eligible Actor affirms one Decision against the current Evidence; the Requirement clears when every affected unsuperseded Decision is reconfirmed or replaced; refused for a Decision that is not affected or is superseded | as `decide`, including separation of duties |
 | `add-evidence` | binds a ready Document Version or a Form response toward the Case, optionally toward a Requirement in a role; a newer item for the same Document or Form toward the same Requirement and role supersedes the earlier one | `project.write` |
 | `set-fact` | changes a Case Attribute value | `project.write` |
-| `reevaluate` | System; recorded when a Record Attribute change alters applicability or impact for this Case | none |
-| `add-requirement`, `remove-requirement` | changes the Requirement set; `mandatory` and `strict` cannot be removed | `route` |
+| `reevaluate` | System; recorded only when a Record Attribute change alters applicability or affects a Decision for this Case; otherwise nothing is written | none |
+| `add-requirement`, `remove-requirement` | changes the Requirement set; a discretionary Requirement by id, or an inline definition checked like a saved one, including for dependency cycles; a Requirement added by command, even one the definition knows, blocks every final Milestone and `close-case` until satisfied, waived, or withdrawn; `mandatory` and `strict` cannot be removed | `route` |
 | `waive-requirement` | marks a Requirement waived, with a reason; refused for `strict` and while its dependencies do not hold | waive |
 | `override-veto` (2) | supersedes a veto, with a reason | override |
-| `reassign` | changes who is asked, without touching Decisions | `project.assignments.manage`, or the assignee where the Requirement allows |
+| `reassign` | changes who is asked, without touching Decisions; the new assignee must be eligible; refused under `all`; cleared by `reopen-requirement` | `project.assignments.manage`, or the assignee where the Requirement allows (under a Role policy, any eligible Actor) |
 | `reopen-requirement` | reopens a satisfied, waived, or vetoed Requirement; its Decisions become superseded; dependents follow the impact policy | `route` |
 | `close-case` | ends the Case as `closed`, with a reason | `route` |
 | `reopen-case` (2) | returns an ended Case to active, with a reason | `route` |
@@ -57,7 +60,7 @@ A Decision means: this Actor, exercising this authority, made this judgement abo
 
 ## Impact
 
-Evidence superseding cited Evidence, a fact change, or the reopening of a dependency is governed by the impact policy, which names the effect on Decisions that cited the Evidence, depended on the fact, or sit downstream: `reconfirm` sets the Requirement to `needs_reconfirmation` until each affected Decision is reconfirmed or replaced; `keep` leaves it satisfied. Applicability changes withdraw or introduce Requirements, and the preview names them. Reconfirmation is one tap with no rationale.
+Evidence superseding cited Evidence, a fact change, the reopening of a dependency, or a migration that tightened the Requirement is governed by the impact policy. A Decision is affected when such an event comes after it and after its latest reconfirmation: Evidence it cited was superseded; an Attribute its Requirement's applicability reads changed; a direct dependency was reopened or returned; or its Requirement was migrated. `reconfirm` sets the Requirement to `needs_reconfirmation` while its unaffected Decisions alone do not satisfy it and affected ones exist, until each affected Decision is reconfirmed or replaced by a new Decision; `keep` leaves it satisfied. A Requirement that needs reconfirmation still accepts new Decisions. A Decision that cites a stale but not superseded Version is untouched. Applicability changes withdraw or introduce Requirements, and the preview names them. Reconfirmation is one tap with no rationale. A cited Policy with no version in force on the day refuses the Decision and is shown as a blocker beforehand.
 
 ## Authority
 

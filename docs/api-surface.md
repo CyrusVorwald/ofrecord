@@ -33,7 +33,7 @@ Confirmation text is generated server-side from the registry template and the co
 
 ## Operations
 
-REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for creates and commands as sub-resources (`POST .../cases/{id}/decide`), `PATCH` for updates. Every list returns `{ items, next_cursor }`; every Case row carries `version`, the sequence of its last history entry.
+REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for creates and commands as sub-resources (`POST .../cases/{id}/decide`), `PATCH` for updates. Commands name a Requirement by its `requirement_id` from the Process definition, which is unique per Case; the row id is never on the wire. The `events` table's `subject_id` is filled by the service from the ids the engine's event payloads name. Every list returns `{ items, next_cursor }`; every Case row carries `version`, the sequence of its last history entry.
 
 ### Data
 
@@ -56,7 +56,7 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 | `get-case-history` | 1 | 1 | |
 | any command with `?dry_run=true` | 1 | 1 | returns the evaluation difference and the confirmation text; nothing is written |
 | `start-case` | 2 | 1 | Record id or inline values; intake Form response |
-| `add-evidence` | 2 | 1 | body `{ kind, document_version_id \| form_response_id \| url, case_requirement_id?, role? }`; returns the impact preview |
+| `add-evidence` | 2 | 1 | body `{ kind, document_version_id \| form_response_id \| url, requirement_id?, role? }`; returns the impact preview |
 | `set-fact` | 2 | 1 | returns the impact preview |
 | `add-requirement`, `remove-requirement`, `reopen-requirement`, `close-case` | 3 | 1 | `project.route`; reason required |
 | `waive-requirement` | 4 | 1 | `project.waive`; reason required |

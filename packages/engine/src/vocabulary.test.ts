@@ -1,0 +1,162 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { run } from "./commands/run.ts";
+import { evaluate } from "./evaluate/index.ts";
+import { findings } from "./findings.ts";
+import {
+  purchaseRequest,
+  references,
+  withMilestone,
+  withRequirement,
+} from "./fixtures/purchase-request.ts";
+import { actors, at, caseWith, change, decision, document } from "./fixtures/state.ts";
+import { refusals } from "./refusals.ts";
+import { verify } from "./verify.ts";
+
+/** Every sentence the engine can produce is user-facing (docs/glossary.md). */
+const glossary = readFileSync(new URL("../../../docs/glossary.md", import.meta.url), "utf8");
+const section = glossary.split("## Words that never appear on a user-facing surface")[1] ?? "";
+const banned = [...section.matchAll(/^\| ([^|]+?) \|/gm)]
+  .map((m) => (m[1] ?? "").trim())
+  .filter((cell) => cell && cell !== "Banned")
+  .flatMap((cell) => cell.split(",").map((w) => w.trim()))
+  .filter((w) => /^[a-z][a-z -]*$/i.test(w));
+const pattern = new RegExp(
+  `(?<![\\w:/-])(${banned.map((w) => w.replace(/[-\s]+/g, "[\\s-]+")).join("|")})s?(?![\\w-])`,
+  "i",
+);
+
+function sentencesOf(value: unknown, out: string[] = []): string[] {
+  if (typeof value === "string") out.push(value);
+  else if (Array.isArray(value)) for (const v of value) sentencesOf(v, out);
+  else if (value && typeof value === "object")
+    for (const v of Object.values(value)) sentencesOf(v, out);
+  return out;
+}
+
+describe("vocabulary", () => {
+  it("reads the banned list", () => {
+    expect(banned.length).toBeGreaterThan(4);
+  });
+
+  it("keeps banned words out of every finding", () => {
+    const rendered = [
+      findings.dependencyCycle("Approval", "Budget review", ["a", "b"]),
+      findings.dependencyCycle("Approval", "Approval", ["a"]),
+      findings.unknownReference("Approval", "Nobody", "a"),
+      findings.unsatisfiable("Approval", "no one is asked to decide it", "a"),
+      findings.mandatoryBypass("Approved", "Legal review", "mandatory", "l", "m"),
+      findings.noFinal(),
+      findings.neverSatisfies("Approval", "a"),
+      findings.nonHumanJudgement("Approval", "approval", "a"),
+      findings.duplicateDocumentRole("Approval", "Quote", "a"),
+      findings.sodSelfReference("Approval", "a"),
+      findings.sodUnordered("Approval", "Budget review", "a", "b"),
+      findings.sodUnverified(),
+      findings.unreachableMilestone("Reviewed", "Legal review", "m", "l"),
+      findings.milestoneRequiresDiscretionary("Reviewed", "Legal review", "m", "l"),
+      findings.returnEmpty("Approval", "a"),
+      findings.returnSelf("Approval", "a"),
+      findings.stageMembership("Approval", "a"),
+      findings.testTypeMismatch("Approval", "Amount", "text", "a"),
+      findings.mandatoryHolds("Legal review", "l"),
+      findings.applicabilityExplained(
+        "Legal review",
+        "Amount is at least 25,000",
+        ["Procurement policy"],
+        "l",
+      ),
+      findings.applicabilityExplained("Legal review", "Amount is at least 25,000", [], "l"),
+      ...verify(withMilestone("reviewed", { requires: ["documents"] }), references).findings,
+      ...verify(withRequirement("documents", { dependsOn: ["budget"] }), references).findings,
+    ];
+    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length);
+    for (const f of rendered) expect(f.message).not.toMatch(pattern);
+  });
+
+  it("keeps banned words out of every refusal", () => {
+    const rendered = [
+      refusals.ended("closed", at(1)),
+      refusals.permission("Ana Ruiz", "close this case"),
+      refusals.notHuman("System", "Approval"),
+      refusals.notEligible("Ana Ruiz", "Approval", "Approver"),
+      refusals.notEligible("Ana Ruiz", "Approval"),
+      refusals.separationOfDuties("Ana Ruiz", "Quote and justification", "Approval"),
+      refusals.unknownRequirement(),
+      refusals.removedRequirement("Budget review", at(1)),
+      refusals.notWorkable("Approval", "decided", "is already satisfied"),
+      refusals.evidenceToward("Approval", "no longer applies"),
+      refusals.blocked("Approval", ["Budget review", "the Reviewed milestone"]),
+      refusals.unknownOutcome("Approval", "Maybe", ["Approve", "Return"]),
+      refusals.rationaleRequired("Return", "Approval"),
+      refusals.reasonRequired("waive", "Approval"),
+      refusals.evidenceReplaced("Approval"),
+      refusals.evidenceUnknown("Approval"),
+      refusals.evidenceMissing("Approval", "Submit", ["The quote is missing."]),
+      refusals.noPolicyVersion("Procurement policy", "Approval"),
+      refusals.unknownDecision(),
+      refusals.reconfirmNotNeeded("Approval"),
+      refusals.decisionSuperseded("Approval"),
+      refusals.waiveBlocked("Approval", ["Budget review"]),
+      refusals.mandatoryRemoval("Legal review"),
+      refusals.alreadyPresent("Approval"),
+      refusals.nameTheRequirement(),
+      refusals.notDiscretionary("x"),
+      refusals.invalidRequirement(["'x' refers to 'y', which does not exist."]),
+      refusals.onBehalfNotAvailable(),
+      refusals.reassignNotEligible("Ana Ruiz", "Approval"),
+      refusals.reassignNoOne("Approval"),
+      refusals.reassignAll("Approval"),
+      refusals.reassignNotAllowed("Ana Ruiz", "Approval"),
+      refusals.closeBlocked(["Security review"]),
+      refusals.unknownAttribute("colour"),
+    ];
+    expect(new Set(rendered.map((r) => r.code)).size).toBe(Object.keys(refusals).length);
+    for (const r of rendered) expect(r.message).not.toMatch(pattern);
+  });
+
+  it("keeps banned words out of evaluations and previews", () => {
+    const quote = document(2, "documents", "doc-quote", "v1");
+    const states = [
+      caseWith(),
+      caseWith({ facts: { amount: 100 } }),
+      caseWith({
+        evidence: [quote],
+        decisions: [
+          decision(3, "documents", "ana"),
+          decision(4, "budget", "sam", { evidenceIds: [quote.id] }),
+        ],
+      }),
+      caseWith({
+        evidence: [quote, document(5, "documents", "doc-quote", "v2")],
+        decisions: [
+          decision(3, "documents", "ana"),
+          decision(4, "budget", "sam", { evidenceIds: [quote.id] }),
+        ],
+      }),
+      caseWith({
+        changes: [
+          change(3, { kind: "waived", requirementId: "legal", reason: "Covered." }),
+          change(4, { kind: "ended", state: "closed", reason: "Done." }),
+        ],
+      }),
+    ];
+    for (const s of states) {
+      for (const actor of Object.values(actors)) {
+        expect(sentencesOf(evaluate(s, at(80), actor)).join("\n")).not.toMatch(pattern);
+      }
+    }
+    const r = run(
+      caseWith(),
+      { command: "set-fact", attribute: "amount", value: 10 },
+      actors.kim,
+      at(9),
+    );
+    expect(
+      sentencesOf(r)
+        .filter((x) => x.length > 20)
+        .join("\n"),
+    ).not.toMatch(pattern);
+    expect(purchaseRequest.name).toBeDefined();
+  });
+});

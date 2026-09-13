@@ -108,6 +108,7 @@ CREATE TABLE "decisions" (
 	"policy_version_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL,
 	"due_at_snapshot" timestamp with time zone,
 	"superseded_by_history_id" uuid,
+	"reconfirms_decision_id" uuid,
 	"occurred_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by_actor_id" uuid NOT NULL,
@@ -161,6 +162,7 @@ CREATE TABLE "case_history" (
 	"xid" text DEFAULT pg_current_xact_id()::text NOT NULL,
 	"occurred_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"idempotency_key" text,
+	"detail" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "case_history_organization_id_id_unique" UNIQUE("organization_id","id"),
@@ -623,6 +625,7 @@ ALTER TABLE "decisions" ADD CONSTRAINT "decisions_history_id_fk" FOREIGN KEY ("o
 ALTER TABLE "decisions" ADD CONSTRAINT "decisions_actor_id_fk" FOREIGN KEY ("organization_id","actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "decisions" ADD CONSTRAINT "decisions_on_behalf_of_actor_id_fk" FOREIGN KEY ("organization_id","on_behalf_of_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "decisions" ADD CONSTRAINT "decisions_superseded_by_history_id_fk" FOREIGN KEY ("organization_id","superseded_by_history_id") REFERENCES "public"."case_history"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "decisions" ADD CONSTRAINT "decisions_reconfirms_decision_id_fk" FOREIGN KEY ("organization_id","reconfirms_decision_id") REFERENCES "public"."decisions"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "evidence" ADD CONSTRAINT "evidence_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "evidence" ADD CONSTRAINT "evidence_created_by_actor_id_fk" FOREIGN KEY ("organization_id","created_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "evidence" ADD CONSTRAINT "evidence_project_fk" FOREIGN KEY ("organization_id","project_id") REFERENCES "public"."projects"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -757,6 +760,7 @@ CREATE INDEX "attribute_values_history_id_idx" ON "attribute_values" USING btree
 CREATE INDEX "case_requirements_created_by_history_id_idx" ON "case_requirements" USING btree ("created_by_history_id");--> statement-breakpoint
 CREATE INDEX "case_requirements_closed_by_history_id_idx" ON "case_requirements" USING btree ("closed_by_history_id");--> statement-breakpoint
 CREATE INDEX "decisions_case_requirement_id_idx" ON "decisions" USING btree ("case_requirement_id");--> statement-breakpoint
+CREATE INDEX "decisions_reconfirms_decision_id_idx" ON "decisions" USING btree ("reconfirms_decision_id");--> statement-breakpoint
 CREATE INDEX "decisions_case_id_idx" ON "decisions" USING btree ("case_id");--> statement-breakpoint
 CREATE INDEX "decisions_history_id_idx" ON "decisions" USING btree ("history_id");--> statement-breakpoint
 CREATE INDEX "decisions_actor_id_idx" ON "decisions" USING btree ("actor_id");--> statement-breakpoint

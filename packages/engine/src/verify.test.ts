@@ -1,0 +1,328 @@
+import type { ProcessDefinition, Requirement, Test } from "@ofrecord/schemas";
+import { describe, expect, it } from "vitest";
+import {
+  purchaseRequest,
+  references,
+  withMilestone,
+  withRequirement,
+} from "./fixtures/purchase-request.ts";
+import { verify, verifyRequirement } from "./verify.ts";
+
+const messages = (definition: ProcessDefinition, code: string) =>
+  verify(definition, references)
+    .findings.filter((f) => f.code === code)
+    .map((f) => f.message);
+
+const level = (definition: ProcessDefinition, code: string) =>
+  verify(definition, references).findings.find((f) => f.code === code)?.level;
+
+const when = (attribute: string, is: Test["is"]): Test => ({ attribute, is });
+
+describe("verify", () => {
+  it("flags a version where a final Milestone does not require a mandatory Requirement", () => {
+    const bypass = withMilestone("reviewed", { requires: ["documents", "budget"] });
+    const report = verify(bypass, references);
+    expect(report.blocking).toBe(true);
+    expect(messages(bypass, "mandatory-bypass")).toEqual([
+      "A case can reach 'Approved' without 'Legal review', which is marked as mandatory.",
+    ]);
+  });
+
+  it("passes the purchase request with the ok findings", () => {
+    const report = verify(purchaseRequest, references);
+    expect(report.blocking).toBe(false);
+    expect(report.findings.map((f) => f.code).sort()).toEqual([
+      "applicability-explained",
+      "mandatory-holds",
+      "sod-unverified",
+    ]);
+    expect(messages(purchaseRequest, "mandatory-holds")).toEqual([
+      "Every approved case passes 'Legal review'.",
+    ]);
+    expect(messages(purchaseRequest, "applicability-explained")).toEqual([
+      "'Legal review' applies when Amount is at least 25,000, under Procurement policy.",
+    ]);
+    expect(messages(purchaseRequest, "sod-unverified")).toEqual([
+      "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not checked.",
+    ]);
+  });
+
+  it("dependency-cycle", () => {
+    const cycle = withRequirement("documents", { dependsOn: ["budget"] });
+    expect(messages(cycle, "dependency-cycle")).toEqual([
+      "'Budget review' and 'Quote and justification' each wait for the other.",
+    ]);
+    expect(level(cycle, "dependency-cycle")).toBe("blocking");
+    const self = withRequirement("budget", { dependsOn: ["budget"] });
+    expect(messages(self, "dependency-cycle")).toEqual(["'Budget review' waits for itself."]);
+    const stageEntry: ProcessDefinition = {
+      ...purchaseRequest,
+      stages: [
+        {
+          id: "decision",
+          name: "Decision",
+          requirements: ["approval", "budget"],
+          entersWhen: "reviewed",
+          completesAt: "approved",
+        },
+      ],
+    };
+    expect(messages(stageEntry, "dependency-cycle")).toHaveLength(1);
+  });
+
+  it("unknown-reference", () => {
+    expect(
+      messages(withRequirement("budget", { assignment: { role: "Nobody" } }), "unknown-reference"),
+    ).toEqual(["'Budget review' refers to 'Nobody', which does not exist."]);
+    expect(
+      messages(withRequirement("budget", { dependsOn: ["ghost"] }), "unknown-reference"),
+    ).toEqual(["'Budget review' refers to 'ghost', which does not exist."]);
+    expect(messages({ ...purchaseRequest, intake: "nope" }, "unknown-reference")).toEqual([
+      "'Purchase request' refers to 'nope', which does not exist.",
+    ]);
+    expect(
+      messages(
+        withMilestone("reviewed", { requires: ["documents", "budget", "legal", "x"] }),
+        "unknown-reference",
+      ),
+    ).toEqual(["'Reviewed' refers to 'x', which does not exist."]);
+    expect(
+      messages(
+        withRequirement("legal", { appliesWhen: { all: [when("size", "-")] } }),
+        "unknown-reference",
+      ),
+    ).toEqual(["'Legal review' refers to 'size', which does not exist."]);
+    expect(level(withRequirement("budget", { cites: ["missing"] }), "unknown-reference")).toBe(
+      "blocking",
+    );
+  });
+
+  it("unsatisfiable", () => {
+    expect(
+      messages(
+        withRequirement("budget", {
+          assignment: { members: ["ana@example.org"] },
+          satisfiedBy: { atLeast: 2 },
+        }),
+        "unsatisfiable",
+      ),
+    ).toEqual([
+      "'Budget review' can never be satisfied: it asks for 2 decisions but names 1 person.",
+    ]);
+    expect(
+      messages(withRequirement("budget", { satisfiedBy: { all: true } }), "unsatisfiable"),
+    ).toEqual([
+      "'Budget review' can never be satisfied: everyone designated must decide it, but a role names no one in particular.",
+    ]);
+    expect(
+      messages(withRequirement("budget", { assignment: { members: [] } }), "unsatisfiable"),
+    ).toEqual(["'Budget review' can never be satisfied: no one is asked to decide it."]);
+  });
+
+  it("no-final", () => {
+    const none: ProcessDefinition = {
+      ...purchaseRequest,
+      requirements: purchaseRequest.requirements.map((r) =>
+        r.id === "approval" ? { ...r, outcomes: [{ name: "Approve", effect: "satisfies" }] } : r,
+      ),
+      milestones: purchaseRequest.milestones.map((m) => ({
+        id: m.id,
+        name: m.name,
+        requires: m.requires,
+      })),
+    };
+    expect(messages(none, "no-final")).toEqual(["No milestone or outcome ends the case."]);
+  });
+
+  it("never-satisfies", () => {
+    expect(
+      messages(
+        withRequirement("approval", { outcomes: [{ name: "Reject", effect: "rejects" }] }),
+        "never-satisfies",
+      ),
+    ).toEqual(["'Approval' has no outcome that satisfies it."]);
+  });
+
+  it("non-human-judgement", () => {
+    const agent = withRequirement("budget", {
+      assignment: { agent: "bot" } as unknown as Requirement["assignment"],
+    });
+    expect(messages(agent, "non-human-judgement")).toEqual([
+      "'Budget review' is a review, so it must be decided by a person.",
+    ]);
+  });
+
+  it("duplicate-document-role", () => {
+    const twice = withRequirement("documents", {
+      requires: { documents: [{ type: "quote" }, { type: "quote" }] },
+    });
+    expect(messages(twice, "duplicate-document-role")).toEqual([
+      "'Quote and justification' asks for 'Quote' twice without telling them apart.",
+    ]);
+    const roles = withRequirement("documents", {
+      requires: {
+        documents: [
+          { type: "quote", role: "primary" },
+          { type: "quote", role: "alternate" },
+        ],
+      },
+    });
+    expect(messages(roles, "duplicate-document-role")).toEqual([]);
+  });
+
+  it("sod-self-reference", () => {
+    expect(
+      messages(withRequirement("approval", { distinctFrom: ["approval"] }), "sod-self-reference"),
+    ).toEqual(["'Approval' cannot require a different decider from itself."]);
+  });
+
+  it("sod-unordered", () => {
+    const unordered = withRequirement("budget", { distinctFrom: ["legal"] });
+    expect(messages(unordered, "sod-unordered")).toEqual([
+      "'Budget review' must be decided by someone other than the decider of 'Legal review', but 'Legal review' may not be decided first.",
+    ]);
+    expect(level(unordered, "sod-unordered")).toBe("warning");
+    expect(messages(purchaseRequest, "sod-unordered")).toEqual([]);
+  });
+
+  it("unreachable-milestone", () => {
+    const never = withRequirement("legal", {
+      appliesWhen: {
+        all: [
+          when("amount", [{ op: ">=", value: 25000 }]),
+          when("amount", [{ op: "<", value: 1000 }]),
+        ],
+      },
+    });
+    expect(messages(never, "unreachable-milestone")).toEqual([
+      "'Reviewed' requires 'Legal review', which never applies.",
+    ]);
+    const nullAndValue = withRequirement("legal", {
+      appliesWhen: { all: [when("vendor", [null]), when("vendor", ["Acme"])] },
+    });
+    expect(messages(nullAndValue, "unreachable-milestone")).toHaveLength(1);
+    const notCovers = withRequirement("legal", {
+      appliesWhen: { all: [when("vendor", ["Acme"]), when("vendor", { not: ["Acme"] })] },
+    });
+    expect(messages(notCovers, "unreachable-milestone")).toHaveLength(1);
+    expect(messages(purchaseRequest, "unreachable-milestone")).toEqual([]);
+  });
+
+  it("milestone-requires-discretionary", () => {
+    const disc = withRequirement("legal", { discretionary: true });
+    expect(messages(disc, "milestone-requires-discretionary")).toEqual([
+      "'Reviewed' requires 'Legal review', which is only added when needed.",
+    ]);
+    expect(messages(disc, "mandatory-bypass")).toEqual([]);
+  });
+
+  it("return-empty and return-self", () => {
+    const empty = withRequirement("documents", {
+      outcomes: [
+        { name: "Submit", effect: "satisfies" },
+        { name: "Return", effect: "returns" },
+      ],
+    });
+    expect(messages(empty, "return-empty")).toEqual([
+      "'Quote and justification' has a return outcome that returns nothing.",
+    ]);
+    const self = withRequirement("approval", {
+      outcomes: [
+        { name: "Approve", effect: "satisfies" },
+        { name: "Return", effect: "returns", returns: ["approval"] },
+      ],
+    });
+    expect(messages(self, "return-self")).toEqual(["'Approval' cannot return itself."]);
+    const defaulted = withRequirement("approval", {
+      outcomes: [
+        { name: "Approve", effect: "satisfies" },
+        { name: "Return", effect: "returns" },
+      ],
+    });
+    expect(messages(defaulted, "return-empty")).toEqual([]);
+  });
+
+  it("stage-membership", () => {
+    const twice: ProcessDefinition = {
+      ...purchaseRequest,
+      stages: [
+        ...(purchaseRequest.stages ?? []),
+        { id: "extra", name: "Extra", requirements: ["budget"], completesAt: "reviewed" },
+      ],
+    };
+    expect(messages(twice, "stage-membership")).toEqual([
+      "'Budget review' is in more than one stage.",
+    ]);
+  });
+
+  it("test-type-mismatch", () => {
+    expect(
+      messages(
+        withRequirement("legal", { appliesWhen: { all: [when("amount", ["big"])] } }),
+        "test-type-mismatch",
+      ),
+    ).toEqual(["'Legal review' compares 'Amount' with text, which it is not."]);
+    expect(
+      messages(
+        withRequirement("legal", {
+          appliesWhen: { all: [when("vendor", [{ op: ">", value: "A" }])] },
+        }),
+        "test-type-mismatch",
+      ),
+    ).toEqual(["'Legal review' compares 'Vendor' with text, which it is not."]);
+    expect(
+      messages(
+        withRequirement("legal", { appliesWhen: { all: [when("urgent", [1])] } }),
+        "test-type-mismatch",
+      ),
+    ).toEqual(["'Legal review' compares 'Urgent' with a number, which it is not."]);
+    expect(
+      messages(
+        withRequirement("legal", { appliesWhen: { all: [when("urgent", [true])] } }),
+        "test-type-mismatch",
+      ),
+    ).toEqual([]);
+  });
+
+  it("applicability-explained without policies and with lists", () => {
+    const d = withRequirement("legal", {
+      cites: [],
+      appliesWhen: {
+        all: [
+          when("category", ["services", "works"]),
+          when("urgent", { not: [true] }),
+          when("vendor", "-"),
+        ],
+      },
+    });
+    expect(messages(d, "applicability-explained")).toEqual([
+      "'Legal review' applies when Category is services or works, Urgent is not yes, and Vendor is set.",
+    ]);
+  });
+
+  it("orders blocking findings first", () => {
+    const report = verify(
+      withMilestone("reviewed", { requires: ["documents", "budget"] }),
+      references,
+    );
+    expect(report.findings[0]?.level).toBe("blocking");
+  });
+
+  it("verifies one Requirement added inline", () => {
+    const report = verifyRequirement(
+      {
+        id: "security",
+        name: "Security review",
+        kind: "review",
+        satisfiedBy: { any: true },
+        assignment: { role: "Nobody" },
+      },
+      purchaseRequest,
+      references,
+    );
+    expect(report.blocking).toBe(true);
+    expect(report.findings.map((f) => f.message)).toEqual([
+      "'Security review' refers to 'Nobody', which does not exist.",
+    ]);
+  });
+});

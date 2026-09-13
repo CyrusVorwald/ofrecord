@@ -1,0 +1,185 @@
+import type {
+  ImpactPolicy,
+  Milestone,
+  Outcome,
+  ProcessDefinition,
+  Requirement,
+  Stage,
+} from "@ofrecord/schemas";
+
+/** Defaults from docs/process-definition.md applied at verification and evaluation; the saved definition is as authored. */
+export interface ImpactTriggers {
+  onEvidenceSuperseded: "reconfirm" | "keep";
+  onFactChange: "reconfirm" | "keep";
+  onDependencyReopen: "reconfirm" | "keep";
+}
+
+export interface NormalizedOutcome extends Outcome {
+  returns: string[];
+}
+
+export interface NormalizedRequirement extends Requirement {
+  enforcement: "mandatory" | "standard";
+  outcomes: NormalizedOutcome[];
+  reassignableByAssignee: boolean;
+  impact: ImpactTriggers;
+  stageId?: string;
+  /** Requirement ids in `dependsOn`. */
+  requirementDependencies: string[];
+  /** Milestone ids in `dependsOn` plus the Stage's entry Milestone. */
+  milestoneDependencies: string[];
+}
+
+export interface Normalized {
+  definition: ProcessDefinition;
+  requirements: Map<string, NormalizedRequirement>;
+  milestones: Map<string, Milestone>;
+  stages: Map<string, Stage>;
+  /** Requirement ids in definition order. */
+  order: string[];
+}
+
+/** Return is part of the default only when the Requirement has something to return to. */
+export function defaultOutcomes(kind: Requirement["kind"], canReturn: boolean): Outcome[] {
+  const satisfies: Outcome = {
+    name: kind === "submission" ? "Submit" : kind === "acknowledgement" ? "Acknowledge" : "Approve",
+    effect: "satisfies",
+  };
+  if (kind === "acknowledgement" || !canReturn) return [satisfies];
+  return [satisfies, { name: "Return", effect: "returns" }];
+}
+
+function impactFor(policy: ImpactPolicy | undefined, requirementId: string): ImpactTriggers {
+  const per = policy?.perRequirement?.[requirementId];
+  return {
+    onEvidenceSuperseded: per?.onEvidenceSuperseded ?? policy?.onEvidenceSuperseded ?? "reconfirm",
+    onFactChange: per?.onFactChange ?? policy?.onFactChange ?? "reconfirm",
+    onDependencyReopen: per?.onDependencyReopen ?? policy?.onDependencyReopen ?? "reconfirm",
+  };
+}
+
+/** Normalizes one Requirement against the definition it lives in (also used for inline additions). */
+export function normalizeRequirement(
+  requirement: Requirement,
+  definition: ProcessDefinition,
+): NormalizedRequirement {
+  const milestoneIds = new Set(definition.milestones.map((m) => m.id));
+  const requirementIds = new Set(definition.requirements.map((r) => r.id));
+  const stage = definition.stages?.find((s) => s.requirements.includes(requirement.id));
+  const dependsOn = requirement.dependsOn ?? [];
+  const requirementDependencies = dependsOn.filter(
+    (d) => requirementIds.has(d) || !milestoneIds.has(d),
+  );
+  const milestoneDependencies = dependsOn.filter(
+    (d) => milestoneIds.has(d) && !requirementIds.has(d),
+  );
+  if (stage?.entersWhen && !milestoneDependencies.includes(stage.entersWhen)) {
+    milestoneDependencies.push(stage.entersWhen);
+  }
+  const defaultReturns = [
+    ...requirementDependencies,
+    ...milestoneDependencies.flatMap(
+      (id) => definition.milestones.find((m) => m.id === id)?.requires ?? [],
+    ),
+  ].filter((id, i, all) => all.indexOf(id) === i);
+  const outcomes = (
+    requirement.outcomes ?? defaultOutcomes(requirement.kind, defaultReturns.length > 0)
+  ).map((o) => ({
+    ...o,
+    returns: o.effect === "returns" ? (o.returns ?? defaultReturns) : [],
+  }));
+  return {
+    ...requirement,
+    enforcement: requirement.enforcement ?? "standard",
+    outcomes,
+    reassignableByAssignee:
+      requirement.reassignableByAssignee ??
+      (requirement.kind === "submission" || requirement.kind === "acknowledgement"),
+    impact: impactFor(definition.impact, requirement.id),
+    ...(stage ? { stageId: stage.id } : {}),
+    requirementDependencies,
+    milestoneDependencies,
+  };
+}
+
+export function normalize(definition: ProcessDefinition): Normalized {
+  const requirements = new Map<string, NormalizedRequirement>();
+  for (const r of definition.requirements)
+    requirements.set(r.id, normalizeRequirement(r, definition));
+  return {
+    definition,
+    requirements,
+    milestones: new Map(definition.milestones.map((m) => [m.id, m])),
+    stages: new Map((definition.stages ?? []).map((s) => [s.id, s])),
+    order: definition.requirements.map((r) => r.id),
+  };
+}
+
+/** Attribute slugs a Requirement's applicability reads. */
+export function attributesRead(requirement: Requirement): string[] {
+  return [...new Set((requirement.appliesWhen?.all ?? []).map((t) => t.attribute))];
+}
+
+/**
+ * The dependency graph of docs/process-definition.md, Verification: Requirement to Requirement and
+ * to Milestone from `dependsOn`, Milestone to Requirement from `requires`, Requirement to entry
+ * Milestone for Stage members. Node ids are prefixed so a Requirement and a Milestone may share an id.
+ */
+export type Node = `r:${string}` | `m:${string}`;
+
+export function graph(n: Normalized): Map<Node, Node[]> {
+  const edges = new Map<Node, Node[]>();
+  const add = (from: Node, to: Node) => {
+    const list = edges.get(from) ?? [];
+    if (!list.includes(to)) list.push(to);
+    edges.set(from, list);
+  };
+  for (const r of n.requirements.values()) {
+    edges.set(`r:${r.id}`, edges.get(`r:${r.id}`) ?? []);
+    for (const d of r.requirementDependencies) add(`r:${r.id}`, `r:${d}`);
+    for (const m of r.milestoneDependencies) add(`r:${r.id}`, `m:${m}`);
+  }
+  for (const m of n.milestones.values()) {
+    edges.set(`m:${m.id}`, edges.get(`m:${m.id}`) ?? []);
+    for (const r of m.requires) add(`m:${m.id}`, `r:${r}`);
+  }
+  return edges;
+}
+
+/** Every node reachable from `start` along edges, excluding `start` unless it is on a cycle. */
+export function ancestors(edges: Map<Node, Node[]>, start: Node): Set<Node> {
+  const seen = new Set<Node>();
+  const stack = [...(edges.get(start) ?? [])];
+  while (stack.length) {
+    const node = stack.pop() as Node;
+    if (seen.has(node)) continue;
+    seen.add(node);
+    stack.push(...(edges.get(node) ?? []));
+  }
+  return seen;
+}
+
+/** Finds one cycle, as the ordered node list that closes on itself, or null. Node order is deterministic. */
+export function findCycle(edges: Map<Node, Node[]>): Node[] | null {
+  const state = new Map<Node, "open" | "done">();
+  const path: Node[] = [];
+  const visit = (node: Node): Node[] | null => {
+    const s = state.get(node);
+    if (s === "done") return null;
+    if (s === "open") return path.slice(path.indexOf(node));
+    state.set(node, "open");
+    path.push(node);
+    for (const next of [...(edges.get(node) ?? [])].sort()) {
+      const cycle = visit(next);
+      if (cycle) return cycle;
+    }
+    path.pop();
+    state.set(node, "done");
+    return null;
+  };
+  for (const node of [...edges.keys()].sort()) {
+    const cycle = visit(node);
+    if (cycle) return cycle;
+  }
+  return null;
+}

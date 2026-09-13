@@ -58,7 +58,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Delegation** | Authority to decide on behalf of another Actor for a scope and period. |
 | **Reopen** | A command that returns a satisfied, waived, or vetoed Requirement to open and supersedes its Decisions. |
 | **Reconfirmation** | A currently eligible Actor affirming that an earlier Decision still holds against changed Evidence or facts. |
-| **Withdrawn** | A Requirement that stopped applying. Nothing about it failed. |
+| **Withdrawn** | A Requirement that stopped applying, or was removed by command or migration. Nothing about it failed. |
 | **Impact policy** | What superseded Evidence, a fact change, or a reopened dependency does to prior Decisions: reconfirm or keep. |
 | **Waiver** | A Requirement excused by authority rather than met by a Decision, with a reason. The obligation stands in the record as excused, not satisfied. |
 | **Override** | Setting aside a veto by authority, with a reason. An Override does not excuse an obligation; a Waiver does. |

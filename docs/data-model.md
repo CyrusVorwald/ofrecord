@@ -115,7 +115,7 @@ attribute_values
 | `policies` | `project_id` (nullable), `name`, `slug`, `citation`, `current_version_id`, `archived_at` | 1 |
 | `policy_versions` | `policy_id`, `version_number`, `text`, `effective_from`, `effective_until`, `source_url`, `saved_by_actor_id` | 1 |
 
-Files are deduplicated by `sha256` within an Organization only, by lookup: the service reuses a File it can see with the same hash and otherwise inserts a new row. The hash is indexed, not unique, so a hash never reveals content the caller cannot see. Policy versions carry effective dates for `as_of` reads.
+`policy_versions.effective_until` is the first day the version is no longer in force. Files are deduplicated by `sha256` within an Organization only, by lookup: the service reuses a File it can see with the same hash and otherwise inserts a new row. The hash is indexed, not unique, so a hash never reveals content the caller cannot see. Policy versions carry effective dates for `as_of` reads.
 
 ## History and Decisions
 
@@ -134,6 +134,10 @@ case_history                  -- append-only; one row per command applied
   milestones_before text[], milestones_after text[]
   evidence_ids uuid[], policy_version_ids uuid[]
   xid               text      -- pg_current_xact_id(), returned to the client
+  detail            jsonb     -- what the engine recorded with the command and needs back to rebuild the Case state:
+                              -- the changes (added, removed, waived, reopened, returned, migrated, ended, with the
+                              -- snapshot of an added or removed Requirement), when Requirements opened, a reassignment,
+                              -- the attributes a re-evaluation read, and a migration's difference; shape in packages/schemas
   run_id            uuid      -- 3
   occurred_at, idempotency_key
 ```
@@ -144,6 +148,7 @@ decisions                     -- immutable except the supersession pointer
   requirement_name_snapshot, outcome, effect
   actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, office_party_id (2), channel
   rationale, evidence_ids, policy_version_ids, condition_requirement_ids (2), due_at_snapshot
+  reconfirms_decision_id      -- on a reconfirmation, the Decision it affirms
   superseded_by_history_id    -- set once, from null
   occurred_at
 ```
@@ -151,6 +156,8 @@ decisions                     -- immutable except the supersession pointer
 1. A command is written in the same transaction as its state changes. The transaction locks the `cases` row (`FOR UPDATE`) and assigns `sequence = last + 1`; a trigger refuses any other number and sets `cases.version` to it, so history has no gaps.
 2. Refused commands are not history; they are written to `audit_events` after the refused transaction rolls back.
 3. Every `decide` and `reconfirm` produces a `decisions` row. Snapshots let the Audit package render after a Requirement is renamed, a deadline changes, or a Member leaves.
+4. `decisions.superseded_by_history_id`, `evidence.supersedes_evidence_id`, and `case_requirements.opened_at` are written by the service from the engine's command result; the engine derives supersession and opening from history, never from these columns. `case_history.detail` is the source the engine's changes are loaded from; a Requirement snapshot in a removal is copied to `case_requirements.spec`. A `migrate_case` row carries the new `process_version_id`; the row before it gives the old.
+5. `case_requirements.status` stores the engine's status with `blocked` as `open` and `needs_reconfirmation` as `satisfied`, since both are derived. Every closed Assignment carries `completed_by_history_id`, whatever the reason it closed.
 
 ## Collaboration and access
 

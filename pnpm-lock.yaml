@@ -490,9 +490,6 @@ importers:
       '@ofrecord/schemas':
         specifier: workspace:*
         version: link:../schemas
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.2
     devDependencies:
       '@ofrecord/typescript-config':
         specifier: workspace:*

@@ -11,3 +11,4 @@ Each entry states the choice in force.
 7. **Who is the OAuth authorization server for MCP clients?** Options: the identity broker through the identity port, or an imported library. Needed in Phase 2.
 8. **Retention defaults** for Cases, Evidence, and the audit log per segment. Current: an Organization setting with no product-imposed minimum.
 9. **Should "judge materiality" be a first-class response to superseded Evidence?** Current: no. Adding it needs a command that records the judgement as a Decision.
+10. **A cited Policy with no version in force on the decision day.** Current: the Decision is refused and the gap is shown as a blocker beforehand. The alternative is to record the Decision with no version cited.

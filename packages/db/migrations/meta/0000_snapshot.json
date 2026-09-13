@@ -1,5 +1,5 @@
 {
-  "id": "ab5fc462-3b4d-4f4d-abba-db301ccf8d61",
+  "id": "3fe93b79-2edb-47cf-bec7-b1f54e9fcba7",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -1127,6 +1127,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "reconfirms_decision_id": {
+          "name": "reconfirms_decision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "occurred_at": {
           "name": "occurred_at",
           "type": "timestamp with time zone",
@@ -1154,6 +1160,21 @@
           "columns": [
             {
               "expression": "case_requirement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "decisions_reconfirms_decision_id_idx": {
+          "name": "decisions_reconfirms_decision_id_idx",
+          "columns": [
+            {
+              "expression": "reconfirms_decision_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1303,6 +1324,15 @@
           "tableFrom": "decisions",
           "tableTo": "case_history",
           "columnsFrom": ["organization_id", "superseded_by_history_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "decisions_reconfirms_decision_id_fk": {
+          "name": "decisions_reconfirms_decision_id_fk",
+          "tableFrom": "decisions",
+          "tableTo": "decisions",
+          "columnsFrom": ["organization_id", "reconfirms_decision_id"],
           "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -1770,6 +1800,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "detail": {
+          "name": "detail",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
         },
         "created_at": {
           "name": "created_at",
