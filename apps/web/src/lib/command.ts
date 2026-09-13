@@ -1,65 +1,106 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 import { uuidv7 } from "./ids";
+import { keys } from "./keys";
 
 /**
- * Commands that change a Case's legal state (decide, waive, add or remove a Requirement, close) are
- * server-authoritative: never applied optimistically, never undone client-side. The hook posts the
- * command with a client-generated idempotency key and the version the client last saw, shows pending on
- * the control that issued it, and on success writes the canonical Case the server returned into the cache.
- * Soft data (comments, drafts, view preferences) uses ordinary optimistic mutations elsewhere.
+ * Commands that change a Case's legal state are server-authoritative: never applied optimistically and
+ * never undone client-side. A command is armed once (the idempotency key is minted then) and the same
+ * key is sent on every attempt, so a retry after a committed write cannot decide twice. The control
+ * shows pending until the server answers; on success the canonical Case from the response is written
+ * to the cache; on a version conflict the server's current Case replaces the stale one.
  */
 
-export interface CommandRequest<P> {
+export type CommandName =
+  | "decide"
+  | "reconfirm"
+  | "add-evidence"
+  | "set-fact"
+  | "add-requirement"
+  | "remove-requirement"
+  | "waive-requirement"
+  | "reopen-requirement"
+  | "close-case"
+  | "migrate-case";
+
+export interface CommandInput<P> {
   caseId: string;
-  command: string;
-  expectedVersion: number;
+  /** The Case version the client last saw; required on judgement commands, ignored on others. */
+  expectedVersion?: number;
   payload: P;
 }
 
 export interface CommandResult<C> {
   case: C;
-  historyId: string;
+  history_id: string;
+  xid: string;
 }
 
 export class CommandRefused extends Error {
-  constructor(
-    public readonly status: number,
-    message: string,
-    public readonly current?: unknown,
-  ) {
+  readonly status: number;
+  readonly current: unknown;
+  constructor(status: number, message: string, current?: unknown) {
     super(message);
+    this.status = status;
+    this.current = current;
   }
 }
 
-async function postCommand<P, C>(request: CommandRequest<P>): Promise<CommandResult<C>> {
-  const response = await fetch(`/api/v1/cases/${request.caseId}:${request.command}`, {
+async function postCommand<P, C>(
+  command: CommandName,
+  input: CommandInput<P>,
+  idempotencyKey: string,
+): Promise<CommandResult<C>> {
+  const body: Record<string, unknown> = { ...(input.payload as Record<string, unknown>) };
+  if (input.expectedVersion !== undefined) body.expected_version = input.expectedVersion;
+  const response = await fetch(`/api/v1/cases/${input.caseId}/${command}`, {
     method: "POST",
-    headers: { "content-type": "application/json", "idempotency-key": uuidv7() },
-    body: JSON.stringify({ expectedVersion: request.expectedVersion, ...request.payload }),
+    headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
+    body: JSON.stringify(body),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as {
+    const parsed = (await response.json().catch(() => ({}))) as {
       error?: { message?: string };
       current?: unknown;
     };
     throw new CommandRefused(
       response.status,
-      body.error?.message ?? "The command was refused.",
-      body.current,
+      parsed.error?.message ?? "The command was refused.",
+      parsed.current,
     );
   }
   return (await response.json()) as CommandResult<C>;
 }
 
-export function useCommand<P, C>(command: string) {
+export function useCommand<P, C>(command: CommandName) {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (request: Omit<CommandRequest<P>, "command">) =>
-      postCommand<P, C>({ ...request, command }),
-    onSuccess: (result, request) => {
-      queryClient.setQueryData(["case", request.caseId], result.case);
-      void queryClient.invalidateQueries({ queryKey: ["cases"] });
-      void queryClient.invalidateQueries({ queryKey: ["assignments"] });
+  const armedKey = useRef<string | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: (input: CommandInput<P>) => {
+      armedKey.current ??= uuidv7();
+      return postCommand<P, C>(command, input, armedKey.current);
+    },
+    onSuccess: (result, input) => {
+      armedKey.current = null;
+      queryClient.setQueryData(keys.case(input.caseId), result.case);
+      void queryClient.invalidateQueries({ queryKey: keys.cases() });
+      void queryClient.invalidateQueries({ queryKey: keys.assignments() });
+    },
+    onError: (error, input) => {
+      if (error instanceof CommandRefused && error.status === 409) {
+        armedKey.current = null;
+        if (error.current !== undefined)
+          queryClient.setQueryData(keys.case(input.caseId), error.current);
+      }
     },
   });
+
+  return {
+    ...mutation,
+    /** Forget the armed key so the next attempt is a new command, for example after the user edits input. */
+    disarm: () => {
+      armedKey.current = null;
+    },
+  };
 }

@@ -117,13 +117,13 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 
 ## Words that never appear on a user-facing surface
 
-Engine and workflow-tool terms, including "Step". They may appear in code, internal storage, and documentation sections marked **internal**. A lint checks UI strings, API schemas, MCP tool descriptions, and generated PDFs.
+Engine and workflow-tool terms. They may appear in code, internal storage, and documentation sections marked **internal**. A lint checks UI strings, API schemas, MCP tool descriptions, and generated PDFs.
 
 | Banned | Use instead |
 |---|---|
 | Petri, workflow net | describe the property in plain language |
 | place | Stage, Milestone, or the open Requirements |
-| transition, firing | command, Decision |
+| transition, firing, step | command, Decision, Requirement |
 | token | "the Case has reached X" |
 | marking | the Case's open Requirements |
 | guard | rule |

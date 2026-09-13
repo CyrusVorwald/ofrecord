@@ -6,7 +6,7 @@ import { routeTree } from "./routeTree.gen";
 export function getRouter() {
   const queryClient = new QueryClient({
     defaultOptions: {
-      // Reads resolve from cache; freshness is driven by server events (see src/lib/events.ts), not timers.
+      // Reads resolve from cache; freshness comes from the event stream (src/lib/events.ts) and reconnects.
       queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: 1 },
     },
   });

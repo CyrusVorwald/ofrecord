@@ -5,13 +5,21 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  CI: 1
 
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -24,7 +32,6 @@ jobs:
           --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
     env:
       DATABASE_URL: postgres://ofrecord:ofrecord@localhost:5432/ofrecord
-      TURBO_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -38,17 +45,22 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
-      - run: pnpm turbo run typecheck lint test build --cache-dir=.turbo
+      # Enforcement first, so a boundary or vocabulary violation is never hidden behind a test failure.
+      - run: pnpm check
+      - run: pnpm typecheck:tools
       - run: pnpm boundaries
+      - run: pnpm adapter-imports
       - run: pnpm banned-words
       - run: pnpm licenses:check
+      - run: pnpm audit --prod --audit-level=high
+      - run: pnpm turbo run typecheck lint test build --cache-dir=.turbo --continue=dependencies-successful
+      - run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
       - run: pnpm tree:report
 
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: checks
-    env:
-      TURBO_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -62,14 +74,23 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm --filter @ofrecord/web exec playwright install --with-deps chromium
-      - run: pnpm --filter @ofrecord/web test:e2e
+      - run: pnpm --filter @ofrecord/web build
+      # The tests run against the production process: the API serving the built web app.
+      - run: |
+          cd apps/api && NODE_ENV=production PORT=3100 node src/main.ts &
+          for i in $(seq 1 30); do curl -sf localhost:3100/healthz && break; sleep 1; done
+      - run: pnpm --filter @ofrecord/web exec playwright test
+        env:
+          E2E_BASE_URL: http://localhost:3100
 
   oracle:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: docs/research/authz/go.mod
+          cache-dependency-path: docs/research/authz/go.sum
       - run: go run . fixture.yaml .
         working-directory: docs/research/authz

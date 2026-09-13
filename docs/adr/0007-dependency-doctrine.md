@@ -17,7 +17,7 @@ Import a runtime dependency only when it is one of:
 
 Everything else is a bounded in-house implementation: study the reference, port its tests, implement the subset needed. Planned in-house: the Postgres job queue, PDF orchestration on playwright-core, the route and tool registry, webhooks, magic links, the Run loop (no agent frameworks; Runs must log prompts verbatim).
 
-Gates on every import: MIT, Apache-2.0, or BSD only; the whole transitive tree is weighed, not the top-level package; versions pinned; majors of fast-moving SDKs upgraded deliberately. Each import is recorded in `DECISIONS.md` with its reason.
+Gates on every import: permissive licenses only, checked in CI over the installed production tree (MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, BlueOak-1.0.0, CC0-1.0, Unlicense, Python-2.0, and CC-BY-4.0 for data files); recorded exceptions pinned to a package and license string, today the Geist font under OFL-1.1 and Vite's CSS minifier lightningcss under MPL-2.0 as unmodified build tooling; the whole transitive tree is weighed, not the top-level package, and its size is baselined so growth is a recorded decision; versions pinned; majors of fast-moving SDKs upgraded deliberately. Each import is recorded in `DECISIONS.md` with its reason.
 
 ## Alternatives considered
 

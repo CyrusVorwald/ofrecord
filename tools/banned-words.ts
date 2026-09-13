@@ -1,52 +1,84 @@
 /**
- * Banned engine words never reach a user. The list is the table in docs/glossary.md; this scans string
- * literals and JSX text in user-facing packages. Exempt compounds: API token, access token, bearer token.
+ * Banned engine words never reach a user. The list is the table in docs/glossary.md. This parses each
+ * source file with the TypeScript compiler and checks every string literal, template literal, JSX text,
+ * and JSX attribute in the packages that produce user-facing text. Exempt compounds (API token, access
+ * token, bearer token) are removed before matching. CSS class tokens such as `transition-all` do not
+ * match because the word must stand alone.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import ts from "typescript";
 
 const glossary = readFileSync("docs/glossary.md", "utf8");
 const section = glossary.split("## Words that never appear on a user-facing surface")[1] ?? "";
 const banned = [...section.matchAll(/^\| ([^|]+?) \|/gm)]
   .map((m) => (m[1] ?? "").trim())
-  .filter((w) => w && w !== "Banned")
+  .filter((cell) => cell && cell !== "Banned")
   .flatMap((cell) => cell.split(",").map((w) => w.trim()))
-  .filter((w) => /^[a-z ]+$/i.test(w) && w.toLowerCase() !== "step");
-const exempt = /\b(api|access|bearer|refresh|id|csrf|session)\s+tokens?\b/i;
-const targets = ["apps/web/src", "packages/ui/src", "packages/schemas/src", "apps/api/src"];
-// Word boundaries that exclude hyphenated and prefixed tokens, so CSS classes like `transition-all` pass.
+  .filter((w) => /^[a-z][a-z -]*$/i.test(w));
+if (banned.length < 5)
+  throw new Error(`banned-words: glossary table not found or too short (${banned.length} words)`);
+
+const exempt = /\b(api|access|bearer|refresh|id|csrf|session)\s+tokens?\b/gi;
 const pattern = new RegExp(
-  `(?<![\\w:/-])(${banned.map((w) => w.replace(/ /g, "\\s+")).join("|")})s?(?![\\w-])`,
+  `(?<![\\w:/-])(${banned.map((w) => w.replace(/[-\s]+/g, "[\\\\s-]+")).join("|")})s?(?![\\w-])`,
   "gi",
 );
+const targets = [
+  "apps/web/src",
+  "apps/api/src",
+  "packages/ui/src",
+  "packages/schemas/src",
+  "packages/service/src",
+  "packages/engine/src",
+];
 
 function* files(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) yield* files(path);
-    else if (/\.(tsx?|md)$/.test(name) && !name.endsWith(".gen.ts")) yield path;
+    else if (/\.tsx?$/.test(name) && !name.endsWith(".gen.ts") && !/\.test\.tsx?$/.test(name))
+      yield path;
   }
 }
 
-const stringLiteral = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1|>([^<{]+)</g;
+function* userFacingText(source: ts.SourceFile): Generator<{ text: string; pos: number }> {
+  const visit = function* (node: ts.Node): Generator<{ text: string; pos: number }> {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      yield { text: node.text, pos: node.getStart(source) };
+    } else if (ts.isTemplateExpression(node)) {
+      yield { text: node.head.text, pos: node.getStart(source) };
+      for (const span of node.templateSpans)
+        yield { text: span.literal.text, pos: span.literal.getStart(source) };
+    } else if (ts.isJsxText(node)) {
+      yield { text: node.text, pos: node.getStart(source) };
+    }
+    for (const child of node.getChildren(source)) yield* visit(child);
+  };
+  yield* visit(source);
+}
+
 let failures = 0;
 for (const dir of targets) {
   for (const file of files(dir)) {
-    const text = readFileSync(file, "utf8");
-    const lines = text.split("\n");
-    lines.forEach((line, i) => {
-      if (/^\s*(\/\/|\*|\/\*)/.test(line)) return; // comments are not user-facing
-      for (const m of line.matchAll(stringLiteral)) {
-        const literal = m[2] ?? m[3] ?? "";
-        const hit = literal.match(pattern);
-        if (hit && !exempt.test(literal)) {
-          failures++;
-          console.error(
-            `${file}:${i + 1}: banned word "${hit[0]}" in ${JSON.stringify(literal.trim())}`,
-          );
-        }
+    const kind = file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+    const source = ts.createSourceFile(
+      file,
+      readFileSync(file, "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+      kind,
+    );
+    for (const { text, pos } of userFacingText(source)) {
+      const hit = text.replace(exempt, " ").match(pattern);
+      if (hit) {
+        failures++;
+        const { line } = source.getLineAndCharacterOfPosition(pos);
+        console.error(
+          `${file}:${line + 1}: banned word "${hit[0]}" in ${JSON.stringify(text.trim().slice(0, 80))}`,
+        );
       }
-    });
+    }
   }
 }
 if (failures) {

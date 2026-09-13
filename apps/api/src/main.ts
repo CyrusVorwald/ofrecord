@@ -11,7 +11,7 @@ const app = createApp(profile);
 // In production the same process serves the built web app: static assets first, then the Start server
 // entry for every remaining request. In development the web app runs under Vite and proxies /api here.
 if (process.env.NODE_ENV === "production") {
-  const webDist = resolve(process.env.WEB_DIST ?? "../web/dist");
+  const webDist = resolve(process.env.WEB_DIST ?? resolve(import.meta.dirname, "../../web/dist"));
   app.use("/*", serveStatic({ root: `${webDist}/client` }));
   const { default: start } = (await import(pathToFileURL(`${webDist}/server/server.js`).href)) as {
     default: { fetch: (request: Request) => Promise<Response> };

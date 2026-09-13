@@ -87,7 +87,7 @@ attribute_values
 |---|---|---|
 | `processes` | `project_id`, `name`, `slug`, `current_version_id`, `archived_at` | 1 |
 | `process_versions` | `process_id`, `version_number`, `definition` (jsonb), `definition_schema_version`, `verification_report` (jsonb), `source` (jsonb: kind, text, file_id), `saved_by_actor_id` | 1 |
-| `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `intake_form_response_id`, `number`, `final_state`, `started_at`, `ended_at` | 1 |
+| `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `intake_form_response_id`, `number`, `version` (the sequence of the last history entry), `final_state`, `started_at`, `ended_at` | 1 |
 | `case_requirements` | `case_id`, `requirement_id`, `kind`, `enforcement`, `status` (`not_applicable` \| `open` \| `satisfied` \| `waived` \| `vetoed` \| `withdrawn`), `origin` (`definition` \| `added` \| `condition`), `spec` (jsonb, for added Requirements and Conditions), `opened_at`, `due_at`, `created_by_history_id`, `closed_by_history_id` | 1 |
 | `assignments` | `case_requirement_id`, `assignee_actor_id` (null = any eligible Actor), `office_party_id` (2), `due_at`, `status` (`open` \| `completed` \| `no_longer_needed` \| `cancelled`), `completed_by_history_id` | 1 |
 | `member_offices` | `member_id`, `party_record_id` | 2 |
@@ -129,6 +129,7 @@ case_history                  -- append-only; one row per command applied
   requirement_statuses_before jsonb, requirement_statuses_after jsonb   -- { requirement_id: status }
   milestones_before text[], milestones_after text[]
   evidence_ids uuid[], policy_version_ids uuid[]
+  xid               text      -- pg_current_xact_id(), returned to the client
   run_id            uuid      -- 3
   occurred_at, idempotency_key
 ```
@@ -182,4 +183,4 @@ The schema test suite connects as `ofrecord_app` and asserts each forbidden stat
 
 ## Projections
 
-`case_requirements.status`, `assignments`, and the `cases` columns `final_state` and `ended_at` are derived from history and Decisions. A rebuild job exists for each and runs in tests to prove the projection matches its source.
+`case_requirements.status`, `assignments`, and the `cases` columns `version`, `final_state`, and `ended_at` are derived from history and Decisions. A rebuild job exists for each and runs in tests to prove the projection matches its source.

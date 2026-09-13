@@ -2,7 +2,9 @@
   "extends": "@ofrecord/typescript-config/react.json",
   "compilerOptions": {
     "types": ["vite/client", "node"],
-    "paths": { "@/*": ["./src/*"], "@ofrecord/ui/*": ["../../packages/ui/src/*"] },
+    "paths": {
+      "@/*": ["./src/*"]
+    },
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },

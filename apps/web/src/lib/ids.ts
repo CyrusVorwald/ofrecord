@@ -1,4 +1,4 @@
-/** UUIDv7: time-ordered ids generated on the client so rows are keyed before the server sees them. */
+/** UUIDv7: millisecond-ordered ids generated on the client so rows are keyed before the server sees them. */
 export function uuidv7(now: number = Date.now()): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);

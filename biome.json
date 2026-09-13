@@ -30,5 +30,27 @@
     "parser": {
       "tailwindDirectives": true
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/**", "packages/**", "!apps/api/src/profile.ts", "!packages/adapters/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@ofrecord/adapter-*"],
+                    "message": "Adapters are selected by the deployment profile loader (apps/api/src/profile.ts) only."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

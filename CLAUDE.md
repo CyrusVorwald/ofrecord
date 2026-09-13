@@ -27,9 +27,9 @@ packages/
   typescript-config/
 ```
 
-Toolchain: Node 24, pnpm 11 (versions in the `pnpm-workspace.yaml` catalog), TypeScript 6, Turborepo, Vite, Biome, Vitest, Playwright. The API runs its TypeScript sources directly under Node; there is no server build step.
+Toolchain: Node 24, pnpm 11 (versions in the `pnpm-workspace.yaml` catalog), TypeScript 6, Turborepo, Vite, Biome, Vitest, Playwright. The API and the scripts in `tools/` run their TypeScript sources directly under Node; there is no server build step.
 
-`turbo boundaries` enforces the layering with tags declared in each package's `turbo.json`: `engine` imports only `schemas`; `ports` imports nothing; `service` imports `engine`, `ports`, `db`, `schemas`; adapters import `ports`; `web` imports `schemas` and `ui`; `api` may import anything but `web`.
+`turbo boundaries` enforces the layering with allow-lists in `turbo.json` keyed by tags declared in each package's `turbo.json`: `engine` imports only `schemas`; `ports`, `schemas`, `db`, and `ui` import no workspace package; `service` imports `engine`, `ports`, `db`, `schemas`; adapters import `ports`; `web` imports `schemas` and `ui`; `api` imports everything but `web`. Within `api`, only `src/profile.ts` may import an adapter, enforced by Biome and `pnpm adapter-imports`.
 
 ## Rules lint enforces
 
@@ -41,7 +41,7 @@ Toolchain: Node 24, pnpm 11 (versions in the `pnpm-workspace.yaml` catalog), Typ
 
 ## Tests
 
-Engine: a fixture per finding asserting the rendered sentence. Schema: connects as each role and asserts grants and RLS on every table. Service and API: real Postgres in CI; every registry operation has a test. Browser: the email approve flow runs with JavaScript disabled at phone width. Determinism: Audit package and `as_of` reads generated twice and diffed. `pnpm turbo run typecheck lint test build`, then `pnpm boundaries`, `pnpm banned-words`, and `pnpm licenses:check`, is what CI runs; nothing is done with failing or skipped tests.
+Engine: a fixture per finding asserting the rendered sentence. Schema: connects as each role and asserts grants and RLS on every table. Service and API: real Postgres in CI; every registry operation has a test. Browser: the email approve flow runs with JavaScript disabled at phone width. Determinism: Audit package and `as_of` reads generated twice and diffed. CI runs the enforcement scripts first (`pnpm check`, `typecheck:tools`, `boundaries`, `adapter-imports`, `banned-words`, `licenses:check`, `audit`), then `pnpm turbo run typecheck lint test build`, then checks the committed route tree is current and the dependency tree has not grown. Nothing is done with failing or skipped tests; a test that needs the database fails in CI if `DATABASE_URL` is missing.
 
 ## Conventions
 

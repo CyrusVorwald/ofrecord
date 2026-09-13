@@ -1,6 +1,14 @@
 import appCss from "@ofrecord/ui/globals.css?url";
 import type { QueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import {
+  createRootRouteWithContext,
+  HeadContent,
+  Outlet,
+  Scripts,
+  useRouteContext,
+} from "@tanstack/react-router";
+import { useEffect } from "react";
+import { subscribeToEvents } from "@/lib/events";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
@@ -18,8 +26,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     </main>
   ),
   shellComponent: RootDocument,
-  component: Outlet,
+  component: RootLayout,
 });
+
+function RootLayout() {
+  const { queryClient } = useRouteContext({ from: "__root__" });
+  useEffect(() => subscribeToEvents(queryClient), [queryClient]);
+  return <Outlet />;
+}
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (

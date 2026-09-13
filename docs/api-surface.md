@@ -13,9 +13,9 @@ Each operation is one registry entry: `name` (kebab-case; the MCP tool name and 
 - Every request is bound to one Organization by its credential. Project is a path parameter on Project-scoped operations. Every response carries `actor`, `organization_id`, `channel`.
 - Every write accepts `Idempotency-Key`; a repeat with the same body returns the original response, with a different body 422.
 - Cursor pagination: `limit`, `cursor`, `next_cursor`.
-- Errors: `{ error: { code, message, request_id } }`; `message` is plain language. Rows the caller cannot see are not-found, never forbidden.
+- Errors: `{ error: { code, message, request_id } }`; `message` is plain language. Rows the caller cannot see are not-found, never forbidden. A command whose `expected_version` no longer matches returns 409 with `current`, the Case as it now stands.
 - `as_of` on every read of Attribute values, Cases, Decisions, and history.
-- `GET /api/v1/events/stream` is Server-Sent Events naming what changed; clients invalidate and refetch. Resumable from the last event id in Phase 2.
+- `GET /api/v1/events/stream` is Server-Sent Events, cookie-authenticated and tenant-scoped. Each message is `{ id, type, subject_id, case_id?, occurred_at, payload }` with no event name; clients invalidate and refetch. Resumable from the last event id in Phase 2.
 - Phase 2: bulk endpoints for Records and Cases, rate limits per Organization and tier.
 
 ## Safety tiers
@@ -33,7 +33,7 @@ Confirmation text is generated server-side from the registry template and the co
 
 ## Operations
 
-REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for creates and commands (`POST .../cases/{id}:decide`), `PATCH` for updates.
+REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for creates and commands as sub-resources (`POST .../cases/{id}/decide`), `PATCH` for updates. Every list returns `{ items, next_cursor }`; every Case row carries `version`, the sequence of its last history entry.
 
 ### Data
 
@@ -54,7 +54,7 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 | `get-case` | 1 | 1 | the evaluation: Stages, Requirements with status and remaining, Milestones, open Assignments, Evidence, Decisions |
 | `explain-case` | 1 | 1 | plain-language answers: what blocks completion, why each Requirement applies, why the caller may act |
 | `get-case-history` | 1 | 1 | |
-| `preview-command` | 1 | 1 | any command below with `dry_run`; returns the evaluation difference and the confirmation text |
+| any command with `?dry_run=true` | 1 | 1 | returns the evaluation difference and the confirmation text; nothing is written |
 | `start-case` | 2 | 1 | Record id or inline values; intake Form response |
 | `add-evidence` | 2 | 1 | body `{ kind, document_version_id \| form_response_id \| url, case_requirement_id?, role? }`; returns the impact preview |
 | `set-fact` | 2 | 1 | returns the impact preview |
@@ -70,7 +70,7 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 | Operation | Tier | Phase | Notes |
 |---|---|---|---|
 | `list-assignments`, `get-assignment` | 1 | 1 | mine, by Case, overdue; what the Requirement needs and what is bound |
-| `decide` | 3 or 4 | 1 | by Requirement kind; body: `outcome`, `rationale`, `evidence_ids`, `on_behalf_of` (2); refusals return 422 with the reason |
+| `decide` | 3 or 4 | 1 | by Requirement kind; body: `outcome`, `rationale`, `evidence_ids`, `expected_version`, `on_behalf_of` (2); refusals return 422 with the reason; the response carries the canonical Case, `history_id`, and the transaction id |
 | `reconfirm` | 3 or 4 | 1 | by Requirement kind; affirms one Decision against current Evidence |
 | `reassign` | 2 | 1 | where the Requirement allows, or with `assignments.manage` |
 | `claim-assignment` | 2 | 2 | |
