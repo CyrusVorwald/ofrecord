@@ -2,7 +2,7 @@
 
 ## Assets
 
-The case history and Decisions (the legal record), Attribute value history, Evidence files, tenant isolation, credentials, and Policy texts (low sensitivity, high integrity).
+The case history and Decisions (the legal record), Attribute value history, Document Versions and other Evidence, tenant isolation, credentials, and Policy texts (low sensitivity, high integrity).
 
 ## Trust boundaries
 
@@ -24,6 +24,8 @@ The case history and Decisions (the legal record), Attribute value history, Evid
 | Attribute history rewrite | `UPDATE` grant on `active_until` only; trigger requires `NULL → value` and `active_until >= active_from` | schema suite |
 | History tampering by a DBA | outside the application; platform audit logs, CMEK, sequence-gap check in the Audit package | residual, documented |
 | Magic link replay or forwarding | single use, bound to one Assignment, expiring, invalidated on completion or reassignment, stored hashed; landing page names the intended recipient; `requireSignIn` for Requirements that need it | auth suite |
+| Rendition or File visible when its Version is not | visibility derived through the Version and its Evidence rows | RLS suite over `renditions` and `files` |
+| Hash-deduplication as a content-existence oracle | deduplication within one Organization only | upload test across Organizations |
 | Client understates an MCP write | confirmation text generated server-side from the registry template | API tests |
 | Agent prompt injection via Case content (Phase 3) | Agents propose only; Review gate; bounded tools; Runs log prompts verbatim | Phase 3 |
 

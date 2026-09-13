@@ -8,7 +8,7 @@ Specifications are authoritative over code. The first eight depend on each other
 | [Data model](data-model.md) | entities, temporal Attribute values, the case history, grants |
 | [Process definition](process-definition.md) | the authored template: Requirements, satisfaction rules, Milestones, impact policy; verification; versioning |
 | [Case model](case-model.md) | how a live Case is evaluated and changed: commands with preview, Decisions, impact, authority; the execution core |
-| [Documents](documents.md) | Document, Version, Rendition, Placement, Package; intake states; document requirements |
+| [Documents](documents.md) | Document, Version, Rendition, document type; intake states; binding Versions to Cases; document requirements |
 | [Tenancy and authorization](tenancy-and-authorization.md) | Organization tree, Roles, Shares, row-level security |
 | [Audit package](audit-package.md) | PDF sections, JSON and CSV bundle, determinism |
 | [API and MCP surface](api-surface.md) | conventions, registry, operations with tiers and phases, events |
