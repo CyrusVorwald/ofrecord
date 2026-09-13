@@ -20,7 +20,7 @@ Invariants any sync implementation must satisfy:
 - Offline decision writes never silently replay. Decision actions are disabled offline, or a pending intent requires live re-confirmation.
 - Decisions have no undo. Reversal is a reopen and a new Decision, or an override. Soft data gets ordinary undo.
 
-Phases 1 and 2 use request/response plus SSE invalidation. Phase 3 adds read-path partial replication (current intent: self-hosted ElectricSQL with TanStack DB, whose per-action opt-in optimism matches the two classes). Vendor selections may change without superseding this ADR; the classes and invariants may not.
+Phases 1 and 2 use request/response plus SSE invalidation. Phase 3 adds read-path partial replication; the vendor is recorded in DECISIONS.md and may change without superseding this ADR. The classes and invariants may not.
 
 ## Alternatives considered
 

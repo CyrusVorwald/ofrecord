@@ -15,19 +15,21 @@ Each operation is one registry entry: `name` (kebab-case; the MCP tool name and 
 - Cursor pagination: `limit`, `cursor`, `next_cursor`.
 - Errors: `{ error: { code, message, request_id } }`; `message` is plain language. Rows the caller cannot see are not-found, never forbidden.
 - `as_of` on every read of Attribute values, Cases, Decisions, and history.
-- `GET /api/v1/events/stream` is Server-Sent Events, resumable from the last event id.
+- `GET /api/v1/events/stream` is Server-Sent Events, resumable from the last event id (2).
 - Phase 2: bulk endpoints for Records and Cases, rate limits per Organization and tier.
 
 ## Safety tiers
 
+Tiers govern MCP tool annotations and API client confirmation. The web app confirms only tier 4 and shows a preview only when its difference is non-empty.
+
 | Tier | Applies to | Rule |
 |---|---|---|
 | 1 Read | every read, every `preview` | any credential with the permission; MCP `readOnlyHint` |
-| 2 Data write | Records, values, Comments, Files, Views, Forms, definitions, `start-case`, `add-evidence`, `set-fact`, `reassign`, Shares, Webhooks | client shows the server-generated confirmation text |
+| 2 Write | Records, values, Comments, Documents, Views, Forms, definitions, `start-case`, `add-evidence`, `set-fact`, `reassign`, Shares, Webhooks | client shows the server-generated confirmation text |
 | 3 Non-judgement command | `decide` and `reconfirm` on submission and acknowledgement Requirements, `add-requirement`, `remove-requirement`, `reopen-requirement`, `close-case`, `reopen-case`, `migrate-case` | confirmation names the Case and the Requirement; the history entry records the Member as Actor and `mcp:<client>` as channel |
-| 4 Judgement | `decide` and `reconfirm` on review and approval Requirements, `waive`, `override` | Member or External Participant credentials only; API tokens receive 403 before the engine; confirmation names the Case, the Requirement, the Outcome, and any Conditions; Organization setting `mcp_tier4_enabled` turns it off |
+| 4 Judgement | `decide` and `reconfirm` on review and approval Requirements, `waive-requirement`, `override-veto` | Member or External Participant credentials only; API tokens receive 403 before the engine; confirmation names the Case, the Requirement, and the Outcome; Organization setting `mcp_tier4_enabled` turns it off |
 
-Confirmation text is generated server-side from the registry template and the command's preview. Operations that end or remove something (`close-case`, `remove-requirement`, `revoke-share`, `delete-comment`, `delete-view`, `archive-attribute`) carry `destructiveHint`.
+Confirmation text is generated server-side from the registry template and the command's preview. Operations that end or remove something (`close-case`, `remove-requirement`, `archive-document`, `revoke-share`, `delete-comment`, `delete-view`, `archive-attribute`) carry `destructiveHint`.
 
 ## Operations
 
@@ -49,26 +51,29 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 |---|---|---|---|
 | `list-processes`, `get-process`, `list-process-versions`, `get-process-version` | 1 | 1 | `get-process` includes the verification summary |
 | `list-cases` | 1 | 1 | by Process, active Stage, open Requirement, Milestone reached, assignee, overdue, Party, final state, dates |
-| `get-case` | 1 | 1 | the evaluation: Stages, Requirements with status and remaining, Conditions, Milestones, open Assignments, Evidence, Decisions |
-| `explain-case` | 1 | 1 | plain-language answers: what blocks completion, why each Requirement applies, why the caller may act, which deadlines are paused |
+| `get-case` | 1 | 1 | the evaluation: Stages, Requirements with status and remaining, Milestones, open Assignments, Evidence, Decisions |
+| `explain-case` | 1 | 1 | plain-language answers: what blocks completion, why each Requirement applies, why the caller may act |
 | `get-case-history` | 1 | 1 | |
 | `preview-command` | 1 | 1 | any command below with `dry_run`; returns the evaluation difference and the confirmation text |
 | `start-case` | 2 | 1 | Record id or inline values; intake Form response |
-| `add-evidence`, `set-fact` | 2 | 1 | `add-evidence` body: `{ kind, document_version_id \| form_response_id \| attribute_value_id \| url, case_requirement_id?, role? }`; both return the impact preview |
-| `add-requirement`, `remove-requirement`, `reopen-requirement`, `close-case`, `reopen-case` | 3 | 1 | `project.route`, or `plannableBy` for discretionary Requirements; reason required |
+| `add-evidence` | 2 | 1 | body `{ kind, document_version_id \| form_response_id \| url, case_requirement_id?, role? }`; returns the impact preview |
+| `set-fact` | 2 | 1 | returns the impact preview |
+| `add-requirement`, `remove-requirement`, `reopen-requirement`, `close-case` | 3 | 1 | `project.route`; reason required |
 | `waive-requirement` | 4 | 1 | `project.waive`; reason required |
-| `override` | 4 | 2 | `project.override`; reason required |
-| `migrate-case` | 3 | 1 | `project.route`; applies the version difference; preview first |
+| `migrate-case` | 3 | 1 | `project.route`; preview first |
+| `override-veto` | 4 | 2 | `project.override`; reason required |
+| `reopen-case` | 3 | 2 | `project.route`; reason required |
 | `delegate`, `revoke-delegation` | 2 | 2 | |
 
 ### Assignments and Decisions
 
 | Operation | Tier | Phase | Notes |
 |---|---|---|---|
-| `list-assignments`, `get-assignment` | 1 | 1 | mine, my offices, by Case, overdue; what the Requirement needs and what is attached |
-| `decide` | 3 or 4 | 1 | by Requirement kind; body: `outcome`, `rationale`, `evidence_ids`, `condition`, `on_behalf_of`; refusals return 422 with the reason |
-| `reconfirm` | 3 or 4 | 1 | by Requirement kind; affirms a prior Decision against current Evidence |
-| `claim-assignment`, `reassign` | 2 | 1 | claim by any eligible Actor; reassign where the Requirement allows, or with `assignments.manage` |
+| `list-assignments`, `get-assignment` | 1 | 1 | mine, by Case, overdue; what the Requirement needs and what is bound |
+| `decide` | 3 or 4 | 1 | by Requirement kind; body: `outcome`, `rationale`, `evidence_ids`, `on_behalf_of` (2); refusals return 422 with the reason |
+| `reconfirm` | 3 or 4 | 1 | by Requirement kind; affirms one Decision against current Evidence |
+| `reassign` | 2 | 1 | where the Requirement allows, or with `assignments.manage` |
+| `claim-assignment` | 2 | 2 | |
 | `request-evidence` | 3 | 2 | creates a submission Requirement for a Party or External Participant |
 
 ### Evidence, Documents, Forms
@@ -76,11 +81,12 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 | Operation | Tier | Phase |
 |---|---|---|
 | `list-documents`, `get-document`, `list-document-versions`, `get-document-version` (signed download URL), `get-rendition` | 1 | 1 |
-| `create-document`, `update-document` (rename), `archive-document`, `create-document-version` (signed upload URL, then confirm; returns the Version and its intake status) | 2 | 1 |
+| `create-document`, `update-document` (rename), `archive-document`, `create-document-version` (signed upload URL, then confirm; returns the Version and its processing status) | 2 | 1 |
 | `list-document-types`, `create-document-type` | 1 / 2 | 1 |
+| `list-source-items`, `import-source-item` (creates a Version from an exact external version) | 1 / 2 | 1 (local adapter), 2 (Graph) |
 | `list-evidence`, `get-evidence` | 1 | 1 |
 | `list-forms`, `get-form`, `create-form`, `save-form-version` | 1 / 1 / 2 / 2 | 1 |
-| `submit-form` | 2, or 3 toward a Requirement | 1 |
+| `submit-form` | 2 | 1 |
 | `get-form-response` | 1 | 1 |
 
 ### Policies and knowledge
@@ -108,7 +114,7 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 | `generate-audit-package` (job), `get-audit-package` | 1 | 1 |
 | `list-audit-events` | 1 | 1 |
 | `run-report`, `query-sql`, `list-reports`, `get-report`, `save-report`, `export-report` | 1 / 1 / 1 / 1 / 2 / 1 | 2 |
-| `list-report-templates`, `get-report-template`, `create-submission`, `list-submissions`, `get-submission`, `list-schedules`, `create-schedule` | | 3 |
+| `list-report-templates`, `get-report-template`, `create-filing`, `list-filings`, `get-filing`, `list-schedules`, `create-schedule` | | 3 |
 
 ### Collaboration
 
@@ -132,9 +138,9 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 
 Rows in `events`, written in the same transaction as the change. Payloads are public API shapes.
 
-Phase 1. One event per command: `case.command_applied`, carrying the history entry. Derived state events, emitted when the evaluation after a command differs from before: `case.requirement_changed` (id, old and new status), `case.stage_changed`, `case.milestone_reached`, `case.milestone_lost`, `case.ended`, `case.reopened`. Assignment events: `assignment.created`, `assignment.claimed`, `assignment.reassigned`, `assignment.closed` (completed, no longer needed, or cancelled), `assignment.overdue`. Others: `document_version.ready`, `document_version.failed`, `evidence.added`, `record.updated`, `comment.created`, `process_version.saved`, `audit_package.generated`.
+Phase 1: `case.command_applied` with the history entry, for every command; derived state events when the evaluation after a command differs from before: `case.requirement_changed` (id, old and new status), `case.stage_changed`, `case.milestone_reached`, `case.milestone_lost`, `case.ended`; `assignment.created`, `assignment.reassigned`, `assignment.closed` (completed, no longer needed, or cancelled), `assignment.overdue`; `document_version.ready`, `document_version.failed`, `document_version.stale`, `evidence.added`, `record.updated`, `comment.created`, `process_version.saved`, `audit_package.generated`.
 
-Phase 2 adds Share, webhook, delegation, and External Participant events; Phase 3 adds Run and Submission events. Delivery: SSE in Phase 1; webhooks in Phase 2, signed per subscription, retried with backoff, and surfaced as an Assignment to the webhook owner when delivery gives up.
+Phase 2 adds Share, webhook, delegation, claim, and External Participant events and the SSE stream; Phase 3 adds Run and Filing events. Delivery: polling of `get-case` in Phase 1; SSE and webhooks in Phase 2, webhooks signed per subscription, retried with backoff, and surfaced as an Assignment to the webhook owner when delivery gives up.
 
 ## MCP
 

@@ -4,20 +4,20 @@ Phase 1 is done when every Phase 1 row in the acceptance table passes and a new 
 
 ## Work packages
 
-Packages 1–8 satisfy the acceptance criteria. Packages 9–12 make the result usable by one organization.
+Packages 1–8 satisfy the acceptance criteria. Packages 9–13 make the result usable by one organization.
 
 | # | Package | Delivers |
 |---|---|---|
 | 1 | Scaffold | pnpm workspace; packages `engine`, `ports`, `adapters/*`, `db`, `service`, `api`, `email`, `web`; lint including banned words and package boundaries; CI |
 | 2 | Schema | Drizzle definitions for Phase 1 tables; roles and grants; RLS policies with `visible_organization_ids()` and `visible_project_ids()`; schema suite with the immutability test and `EXPLAIN` assertions that policies never evaluate per row |
-| 3 | Engine | definition schema; rule tables and tests; `evaluate` with Stages; command handlers with `preview`; `verify` with every finding and its sentence; the contract-clearance bypass fixture first |
-| 4 | Ports and dev adapters | identity (Keycloak OIDC), email (Mailpit), storage (local), KMS (local), clock; profile loader |
+| 3 | Engine | Phase 1 definition schema; tests; `evaluate` with Stages; command handlers with `preview`; `verify` with every Phase 1 finding and its sentence; the purchase-request bypass fixture first |
+| 4 | Ports and dev adapters | identity (Keycloak OIDC), email (Mailpit), storage (local), KMS (local), document source (local folder), clock; profile loader |
 | 5 | Service and registry | operation registry; services for every Phase 1 entity including Documents; command transaction under the Case row lock; projections; job queue |
-| 6 | REST and OpenAPI | router and document from the registry; envelopes, idempotency, pagination, errors; SSE |
+| 6 | REST and OpenAPI | router and document from the registry; envelopes, idempotency, pagination, errors |
 | 7 | Email approve flow | notification templates; magic links; server-rendered landing page; Mailpit end-to-end test at phone width with JavaScript disabled |
-| 8 | Documents and Audit package | document types, Versions with intake states, PDF and text Renditions in a worker; the Audit package as a Package with JSON, CSV, and PDF Renditions; determinism test; banned-word check over output |
+| 8 | Documents and Audit package | document types, Versions with processing states and source provenance, text Renditions in a worker; the Audit package ZIP with JSON, CSV, and PDF; determinism test; banned-word check over output |
 | 9 | Web: Cases and Assignments | Case list with Views; Case page with Stages, Requirements, Milestones, explanations, history, Evidence; deciding with pending state shown until the server confirms |
-| 10 | Web: Process editor | Requirement, Stage, Milestone, and rule tables; live report via `check-process`; save refused on blocking findings; versions |
+| 10 | Web: Process editor | Requirement, Stage, and Milestone tables; live report via `check-process`; save refused on blocking findings; versions |
 | 11 | Web: Objects, Records, Forms, Policies | Attribute editor; Record pages with history; Form and Policy versions |
 | 12 | Purchase request template | definition, Forms, Policies with real citations, Roles, sample package, report; `enable-template` |
 | 13 | SSO | OIDC adapter against a real IdP; provisioning from claims |
@@ -29,19 +29,19 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–12 make the result 
 | # | Criterion | Phase | Test |
 |---|---|---|---|
 | 1 | A non-technical admin defines parallel reviews, a separation-of-duties rule, and a mandatory Requirement; the report flags a version where a final Milestone does not require it | 1 | engine fixture yields `mandatory-bypass`; browser test builds the same Process in the editor and sees the sentence |
-| 2 | Every Decision records Actor, authority, Evidence, and Policy version; the Audit package reproduces the full history including a Requirement added mid-Case and a reconfirmation after a new Document Version | 1 | run a Case end to end with an added Requirement and a new Version of a placed Document; assert `decisions` rows; generate the package; assert every history entry, Evidence item, and Policy version appears in JSON and PDF text |
+| 2 | Every Decision records Actor, authority, Evidence, and Policy version; the Audit package reproduces the full history including a Requirement added mid-Case and a reconfirmation after a new Document Version | 1 | run a Case end to end with an added Requirement and a new Version bound over a cited one; assert `decisions` rows; generate the package; assert every history entry, Evidence item, and Policy version appears in JSON and PDF text |
 | 3 | An approver decides from an email on a phone without logging in | 1 | Mailpit captures the email; follow the link at 390 px with JavaScript disabled; post the Outcome; assert the history entry and `channel = email` |
 | 4 | Changing an Attribute value never destroys the previous value; history is queryable via API | 1 | `update-record` twice; `get-record-history` returns both intervals; `as_of` between them returns the first |
-| 5 | A Process version change does not affect in-flight Cases until migrated; migration appears in history with its preview | 1 | start on v1, save v2 adding a Requirement, assert v1 still governs; preview then migrate; assert the `migrate` entry and the new Requirement open |
+| 5 | A Process version change does not affect in-flight Cases until migrated; migration appears in history with its preview | 1 | start on v1, save v2 adding a Requirement, assert v1 still governs; preview then migrate; assert the `migrate_case` entry and the new Requirement open |
 | 6 | The app role cannot UPDATE or DELETE the case history | 1 | schema suite immutability test |
-| 7 | Through MCP, an Agent token cannot decide a review or approval; a human via MCP produces a history entry naming both | 2 | API token receives 403; OAuth session entry has `channel = mcp:<client>` |
+| 7 | Through MCP, an API token cannot decide a review or approval; a human via MCP produces a history entry naming both | 2 | API token receives 403; OAuth session entry has `channel = mcp:<client>` |
 | 8 | `draft-process` on a bypassable mandatory review returns a flagged definition | 3 | |
 | 9 | A monitoring parent sees nothing unshared via UI, API, MCP, or SQL; an ownership parent sees per Role | 2 | monitoring isolation test through SQL and against the SpiceDB oracle in `docs/research/authz/` |
 | 10 | An `as_of` report is deterministic and reflects Policy versions in force | 2 | run twice; byte-equal |
-| 11 | A Submission cannot be sent without completing its Process | 3 | |
+| 11 | A Filing cannot be sent without completing its Process | 3 | |
 | 12 | Importing a tracker produces a runnable Process and closed Cases queryable `as_of` | 3 | |
 | 13 | No user-facing string, API field, or generated document contains the banned words | 1 | lint over UI strings, registry descriptions, OpenAPI output, and PDF text |
 
 ## Not in Phase 1
 
-External Participants and the portal; Case mailboxes; Organization edges, Shares, roll-ups; Webhooks; MCP; API tokens; offices, `eachOffice`, and office authority; delegation; `override`; `satisfies_with_condition` and Conditions; `partyAttribute` assignment; Automations, Agents, Runs, model gateway, Knowledge base; Reports, `query-sql`, Submissions; drafting and import; escalation; diagrams; templates 2–7; boundary profiles beyond the loader and dev adapters.
+Everything the schema marks 2 or 3: rule tables, applicability composition, intervals and dates, offices and office authority, delegation, vetoes and override, Conditions, `partyAttribute` and table assignment, `plannableBy`, `strict`, `requires.forms`, `reference` Evidence. Also: External Participants and the portal; Case mailboxes; Organization edges, Shares, roll-ups; Webhooks; SSE; MCP; API tokens; claim; `reopen-case`; Graph, Drive, and Box adapters; multi-Case audit packages and file inclusion; Automations, Agents, Runs, model gateway, Knowledge base; Reports, `query-sql`, Filings; drafting and import; diagrams; templates 2–7; boundary profiles beyond the loader and dev adapters.

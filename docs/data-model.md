@@ -24,7 +24,7 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 | `external_participants` | `actor_id`, `email`, `party_record_id`, `display_name` | org | 2 |
 | `api_tokens` | `actor_id`, `token_hash`, `permissions[]`, `project_ids[]`, `expires_at`, `revoked_at` | org | 2 |
 | `roles` | `organization_id`, `name`, `permissions[]`, `is_builtin` | org | 1 |
-| `role_grants` | `member_id`, `role_id`, `project_id` (null = Organization-wide), `revoked_at` | org (+project) | 1 |
+| `role_grants` | `member_id`, `role_id`, `organization_id` (the Organization granted in; the Member's own, or an owned descendant), `project_id` (null = Organization-wide), `revoked_at` | org (+project) | 1 |
 
 One `system` Actor exists per Organization. A person in two Organizations is two Members and two Actors.
 
@@ -79,7 +79,7 @@ attribute_values
 | `location` | `{ line1, line2, city, region, postal_code, country, lat?, lng? }` | |
 | `record_reference` | `{ record_id }` | `config.object_id` constrains the target; same Organization only |
 | `actor_reference` | `{ actor_id }` | |
-| `document` | `{ document_id }` | the current Version is shown; Decisions cite Versions, not Attributes |
+| `document` | `{ document_id }` (2) | |
 
 ## Processes and Cases
 
@@ -88,66 +88,64 @@ attribute_values
 | `processes` | `project_id`, `name`, `slug`, `current_version_id`, `archived_at` | 1 |
 | `process_versions` | `process_id`, `version_number`, `definition` (jsonb), `definition_schema_version`, `verification_report` (jsonb), `source` (jsonb: kind, text, file_id), `saved_by_actor_id` | 1 |
 | `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `intake_form_response_id`, `number`, `final_state`, `started_at`, `ended_at` | 1 |
-| `case_requirements` | `case_id`, `requirement_id` (definition id, or a generated id for a Condition), `kind`, `enforcement`, `status` (`not_applicable` \| `open` \| `satisfied` \| `waived` \| `vetoed` \| `withdrawn`), `origin` (`definition` \| `added` \| `condition`), `spec` (jsonb, for added Requirements and Conditions), `created_by_history_id`, `opened_at`, `due_at`, `paused_at`, `remaining_on_pause`, `closed_by_history_id` | 1 |
-| `case_milestones` | `case_id`, `milestone_id`, `reached_at`, `reached_by_history_id`, `lost_at`, `lost_by_history_id`; one row per reach | 1 |
-| `assignments` | `case_requirement_id`, `assignee_actor_id` (null = any eligible Actor), `office_party_id` (nullable), `claimed_by_actor_id`, `due_at`, `status` (`open` \| `completed` \| `no_longer_needed` \| `cancelled`), `completed_history_id` | 1 |
+| `case_requirements` | `case_id`, `requirement_id`, `kind`, `enforcement`, `status` (`not_applicable` \| `open` \| `satisfied` \| `waived` \| `vetoed` \| `withdrawn`), `origin` (`definition` \| `added` \| `condition`), `spec` (jsonb, for added Requirements and Conditions), `opened_at`, `due_at`, `created_by_history_id`, `closed_by_history_id` | 1 |
+| `assignments` | `case_requirement_id`, `assignee_actor_id` (null = any eligible Actor), `office_party_id` (2), `due_at`, `status` (`open` \| `completed` \| `no_longer_needed` \| `cancelled`), `completed_by_history_id` | 1 |
 | `member_offices` | `member_id`, `party_record_id` | 2 |
 | `delegations` | `from_actor_id`, `to_actor_id`, `project_id`, `requirement_kinds[]`, `starts_at`, `ends_at`, `revoked_at` | 2 |
 
-`case_requirements` is the durable state of each obligation on a Case. `blocked` and `needs_reconfirmation` are derived by evaluation, not stored; Stage state is derived from Milestones. Assignments are a projection of the evaluation: one per Case Requirement per designated Actor or office, or one with a null assignee under an `any` rule and a Role policy.
+`case_requirements` is the durable state of each obligation on a Case; `blocked` and `needs_reconfirmation` are derived, and Stage and Milestone state are derived from it and from history. Assignments are a projection: one per Case Requirement per designated Actor, or one with a null assignee under an `any` rule and a Role policy; a Role grant change re-projects Assignments on open Cases in the same transaction.
 
 ## Evidence: Documents, Forms, Policies
 
 | Table | Key fields | Phase |
 |---|---|---|
-| `document_types` | `slug`, `name`, `content_types[]`, `archived_at` | 1 |
+| `document_types` | `slug`, `name`, `content_types[]` (2), `archived_at` | 1 |
 | `documents` | `project_id` (null = Organization-level), `document_type_slug`, `name`, `current_version_id` (moves only when a Version is `ready`), `archived_at` | 1 |
-| `document_versions` | `document_id`, `version_number`, `file_id`, `status` (`received` \| `processed` \| `ready` \| `failed`; forward-only), `failure_reason`, `channel`, `note` | 1 |
-| `renditions` | `document_version_id`, `kind` (`text` in Phase 1; `pdf`, `thumbnail`, `accessible`, `embedding`, `summary` in Phase 3), `file_id` or `content`, `run_id` (Phase 3) | 1 |
+| `document_versions` | `document_id`, `version_number`, `file_id`, `status` (`received` \| `processed` \| `ready` \| `failed`; forward-only), `failure_reason`, `source` (`upload` or a provider), `source_item_id`, `source_version`, `source_account`, `channel`, `note` | 1 |
+| `renditions` | `document_version_id`, `kind` (`text`; `pdf`, `thumbnail`, `accessible`, `embedding`, `summary` are 3), `file_id` or `content`, `run_id` (3) | 1 |
 | `files` | `storage_key`, `sha256`, `size_bytes`, `content_type`, `original_name`, `channel` | 1 |
 | `forms` | `project_id` (nullable), `name`, `slug`, `current_version_id`, `archived_at` | 1 |
 | `form_versions` | `form_id`, `version_number`, `schema` (jsonb), `saved_by_actor_id` | 1 |
 | `form_responses` | `form_version_id`, `values` (jsonb), `submitted_by_actor_id`, `channel`, `submitted_at` | 1 |
-| `evidence` | `case_id`, `case_requirement_id` (nullable), `kind` (`document` \| `form_response` \| `fact` \| `reference`), `document_version_id` or `form_response_id` or `attribute_value_id` or `url`, `role`, `supersedes_evidence_id`, `channel`, `history_id` | 1 |
+| `evidence` | `case_id`, `case_requirement_id` (nullable), `kind` (`document` \| `form_response`; `reference` is 2), `document_version_id` or `form_response_id` or `url`, `role`, `supersedes_evidence_id`, `channel`, `history_id` | 1 |
 | `policies` | `project_id` (nullable), `name`, `slug`, `citation`, `current_version_id`, `archived_at` | 1 |
 | `policy_versions` | `policy_id`, `version_number`, `text`, `effective_from`, `effective_until`, `source_url`, `saved_by_actor_id` | 1 |
 
-Evidence is anything a Decision cites, bound to a Case and optionally to a Requirement in a named role: a Document Version, a Form response, a fact (one `attribute_values` row, so the exact value judged is pinned), or an external reference. A newer item for the same Document, Form, or Attribute bound toward the same Requirement and role supersedes the earlier row; Decisions cite the rows they judged, which stay readable. Version and Rendition contents are never updated; only a Version's intake status moves, forward. Files are deduplicated by `sha256` within an Organization only. Policy versions carry effective dates so a read `as_of` a past date names the version in force then.
+Files are deduplicated by `sha256` within an Organization only. Policy versions carry effective dates for `as_of` reads.
 
 ## History and Decisions
 
 ```
-case_history                    -- append-only; one row per command applied
+case_history                  -- append-only; one row per command applied
   id, organization_id, project_id, case_id, process_version_id
   sequence          bigint    -- per-Case, 1..n, unique with case_id
-  command           text      -- start | decide | reconfirm | add_evidence | set_fact | add_requirement
-                              -- | remove_requirement | waive | override | reassign | reopen | close
-                              -- | reopen_case | migrate
-  case_requirement_id, decision_id
+  command           text      -- registry name with underscores: start_case | decide | reconfirm | add_evidence
+                              -- | set_fact | reevaluate | add_requirement | remove_requirement | waive_requirement
+                              -- | override_veto | reassign | reopen_requirement | close_case | reopen_case | migrate_case
+  case_requirement_id, decision_id, attribute_value_id
   actor_id, authority, on_behalf_of_actor_id, channel
-  reason            text      -- required for waive, override, remove_requirement, reopen, close, reopen_case
-  enforcement       text      -- of the Requirement, on waive, override, remove_requirement
-  open_requirements_before text[], open_requirements_after text[]
-  milestones_after  text[]
+  reason            text      -- required where the Process definition says so
+  enforcement       text      -- of the Requirement, on waive_requirement, override_veto, remove_requirement
+  requirement_statuses_before jsonb, requirement_statuses_after jsonb   -- { requirement_id: status }
+  milestones_before text[], milestones_after text[]
   evidence_ids uuid[], policy_version_ids uuid[]
-  run_id            uuid      -- Phase 3
+  run_id            uuid      -- 3
   occurred_at, idempotency_key
 ```
 
 ```
-decisions                     -- immutable
+decisions                     -- immutable except the supersession pointer
   id, organization_id, project_id, case_id, case_requirement_id, history_id
   requirement_name_snapshot, outcome, effect
-  actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, office_party_id, channel
-  rationale, evidence_ids, policy_version_ids, condition_requirement_id, due_at_snapshot
-  superseded_by_history_id     -- set when a return, reopen, or later decision supersedes it
+  actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, office_party_id (2), channel
+  rationale, evidence_ids, policy_version_ids, condition_requirement_ids (2), due_at_snapshot
+  superseded_by_history_id    -- set once, from null
   occurred_at
 ```
 
 1. A command is written in the same transaction as its state changes. The transaction locks the `cases` row (`FOR UPDATE`) and assigns `sequence = last + 1`.
-2. Refused commands are not history. They are written to `audit_events` after the refused transaction rolls back.
+2. Refused commands are not history; they are written to `audit_events` after the refused transaction rolls back.
 3. Every `decide` and `reconfirm` produces a `decisions` row. Snapshots let the Audit package render after a Requirement is renamed, a deadline changes, or a Member leaves.
-4. `superseded_by_history_id` is the only column set after insert, and only from null; it records that a later command displaced the Decision. The Decision's content never changes.
 
 ## Collaboration and access
 
@@ -172,7 +170,7 @@ The application connects as `ofrecord_app`. Migrations run as the owner role.
 
 | Table | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
-| `case_history`, `audit_events`, `evidence`, `form_responses`, `renditions`, `files`, `events`, `*_versions` | yes | yes | no | no |
+| `case_history`, `audit_events`, `evidence`, `form_responses`, `renditions`, `files`, `events`, `*_versions` except `document_versions` | yes | yes | no | no |
 | `document_versions` | yes | yes | `status`, `failure_reason`, forward only, by trigger | no |
 | `decisions` | yes | yes | `superseded_by_history_id`, from null only | no |
 | `attribute_values` | yes | yes | `active_until` only | no |
@@ -184,4 +182,4 @@ The schema test suite connects as `ofrecord_app` and asserts each forbidden stat
 
 ## Projections
 
-`case_requirements.status`, `case_milestones`, `assignments`, and the `cases` columns `final_state` and `ended_at` are derived from the history and Decisions. A rebuild job exists for each and runs in tests to prove the projection matches its source.
+`case_requirements.status`, `assignments`, and the `cases` columns `final_state` and `ended_at` are derived from history and Decisions. A rebuild job exists for each and runs in tests to prove the projection matches its source.

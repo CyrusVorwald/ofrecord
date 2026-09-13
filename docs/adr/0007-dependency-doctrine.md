@@ -4,7 +4,7 @@
 
 ## Context
 
-Every release ships an SBOM into customer security reviews; every transitive dependency is scan noise, supply-chain surface, and potential unpatched liability. The npm failure mode is concrete: SheetJS's npm distribution froze in 2022 with unpatched HIGH vulnerabilities. Hand-rolling the wrong things, parsers for hostile input, is worse than importing them.
+Every release ships an SBOM into customer security reviews; every transitive dependency is scan noise, supply-chain surface, and potential unpatched liability. Example: SheetJS's npm distribution froze in 2022 with unpatched HIGH vulnerabilities. Hand-rolling the wrong things, parsers for hostile input, is worse than importing them.
 
 ## Decision
 
@@ -13,7 +13,7 @@ Import a runtime dependency only when it is one of:
 1. **Adversarial-input parsing** — code that must survive hostile bytes: MIME, XLSX, crypto, OIDC.
 2. **OS-scale software** — infrastructure with its own ecosystem gravity: the Postgres driver, a browser engine.
 3. **Official SDKs of moving specs** — where tracking the spec is the vendor's job: the MCP SDK, cloud auth.
-4. **Winner-class adoption** — a de-facto standard whose ubiquity is itself the audit answer: zod, React, the TanStack libraries.
+4. **Winner-class adoption** — a de-facto standard whose ubiquity is the audit answer: zod, React, the TanStack libraries.
 
 Everything else is a bounded in-house implementation: study the reference, port its tests, implement the subset needed. Planned in-house: the Postgres job queue, PDF orchestration on playwright-core, the route and tool registry, webhooks, magic links, the Run loop (no agent frameworks; Runs must log prompts verbatim).
 

@@ -6,11 +6,11 @@ The case history and Decisions (the legal record), Attribute value history, Docu
 
 ## Trust boundaries
 
-- **Deployment.** Nothing crosses deployments except signed Submissions.
-- **Organization.** Enforced by RLS in the database; the service sets session context, the database enforces it.
+- **Deployment.** Nothing crosses deployments except signed Filings.
+- **Organization.** RLS in the database, keyed by session settings the service sets.
 - **Database roles.** `ofrecord_app` cannot alter schema or grants and cannot update or delete append-only tables. `ofrecord_sql` reads tenant views only. Migrations run as the owner role in a separate process.
 - **Engine.** Pure, no I/O, reachable only through the service.
-- **Adapters.** Identity, email, storage, KMS, and model calls go through ports; unselected adapters are not built into boundary images.
+- **Adapters.** Identity, email, storage, KMS, document sources, and model calls go through ports.
 
 ## Threats specific to this product
 
@@ -18,7 +18,7 @@ The case history and Decisions (the legal record), Attribute value history, Docu
 |---|---|---|
 | Cross-tenant read via a missing `WHERE` | RLS keyed by session settings; not-found instead of forbidden | RLS suite: every table, every Actor kind, both edge kinds |
 | Cross-tenant read via `query-sql` | separate role, views only, `set_config` revoked, parse gate | RLS suite through `query-sql` |
-| Non-human Actor decides a review or approval | API refuses tokens; engine authority check by Requirement kind | engine tests; API test with an API token against `decide`, `reconfirm`, `waive`, `override` |
+| Non-human Actor decides a review or approval | API refuses tokens; engine authority check by Requirement kind | engine tests; API test with an API token against `decide`, `reconfirm`, `waive-requirement`, `override-veto` |
 | Ineligible or conflicted human decides | eligibility, authority, and separation-of-duties checks under the Case row lock | engine tests; racing-decision test |
 | History or Decision tampering by the application | `REVOKE UPDATE, DELETE` on `case_history` and `audit_events`; `decisions` updatable only in `superseded_by_history_id` from null | schema suite as `ofrecord_app` |
 | Attribute history rewrite | `UPDATE` grant on `active_until` only; trigger requires `NULL → value` and `active_until >= active_from` | schema suite |
@@ -33,7 +33,7 @@ Ordinary web-application controls (CSRF, session handling, upload sniffing and s
 
 ## Application audit log
 
-`audit_events` has the same grants as the case history and records: sign-in success and failure; magic-link issue, use, rejection; Role grants and revocations; Member invitation and removal; refused commands with the rule that failed; waivers and overrides with their reasons; Audit package generation and exports; Process version saves; settings changes. Phase 2 adds Share and API token events. Exportable through `list-audit-events` and, in boundary profiles, to the customer's log sink. Retention is an Organization setting, never shorter than Case retention.
+`audit_events` records: sign-in success and failure; magic-link issue, use, rejection; Role grants and revocations; Member invitation and removal; refused commands with the rule that failed; waivers and overrides with their reasons; Audit package generation and exports; Process version saves; settings changes. Phase 2 adds Share and API token events. Exportable through `list-audit-events` and, in boundary profiles, to the customer's log sink. Retention is an Organization setting, never shorter than Case retention.
 
 ## Encryption and secrets
 

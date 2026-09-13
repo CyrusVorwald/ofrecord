@@ -24,9 +24,9 @@ Production users on self-hosted Postgres exist (Reddit Ads, Matillion on the ent
 
 ## This product's model as a SpiceDB schema
 
-`authz/ofrecord.zed` expresses the Organization tree with both edge kinds, Roles as flag relations, Organization-wide and Project grants, the 13 permissions, Cases, per-Case Shares scoped to Requirements and Attributes, Requirement eligibility including live Role groups, API tokens, and Comment and Record visibility. `authz/fixture.yaml` holds the isolation rules from the tenancy document as 33 assertions. `go run . fixture.yaml .` in that directory checks them with SpiceDB's `pkg/development` engine.
+`authz/ofrecord.zed` expresses the Organization tree with both edge kinds, Roles as flag relations, Organization-wide and Project grants, the permissions, Cases, per-Case Shares scoped to Requirements and Attributes, Requirement eligibility including live Role groups, API tokens, and Comment and Record visibility. `authz/fixture.yaml` holds the isolation rules from the tenancy document as assertions. `go run . fixture.yaml .` in that directory checks them with SpiceDB's `pkg/development` engine.
 
-What the exercise showed:
+Findings:
 
 - **Monitoring edges are inert by construction.** The `monitor` relation appears in no permission; every grant is intersected with the ownership family. That is the same property the RLS design gets from having no monitoring predicate.
 - **Requirement scoping is natural.** One object per applicable Requirement, one tuple per visible or actable one.
@@ -49,18 +49,18 @@ Consistency: RLS evaluates the Share condition in the same snapshot as the data.
 
 ## Three architectures
 
-| | A. Row-level security (current) | B. SpiceDB as authority | C. Tuples table and check function in Postgres |
+| | A. Row-level security (adopted) | B. SpiceDB as authority | C. Tuples table and check function in Postgres |
 |---|---|---|---|
 | Consistency | one snapshot; temporal authz from bitemporal columns | eventual, ZedToken-managed; 24-hour history | one snapshot; temporal if tuples carry intervals |
 | List queries | index range on `project_id`, small `IN` set for Shares; the `EXISTS` over JSON scope needs care | Project sets fine; Case-level lookup is linear in Cases readable | a per-row recursive function is the wrong primitive; a set-producing function evaluated once per statement is the right one |
 | Boundary install | nothing added | a Go container, roughly 200 Go modules in the SBOM, a second database with its own migrations, HA, FIPS posture of Go crypto to defend, outbound calls to disable | nothing added |
 | Effort | baseline | high: outbox, reconciliation, ZedToken plumbing through four surfaces, session switching for Shares, two test suites | medium: a few hundred lines of SQL, port the SpiceDB assertion format |
 
-## Does the graph buy anything here?
+## Fit
 
 This product's visibility is coarse (a small set of Projects) plus a small enumerable exception set (Shares) plus columnar scoping (Attributes). The graph is four levels deep with a single ownership parent. Zanzibar's strength is deep, irregular, per-object sharing at Drive scale, and its reverse lookup is the price paid for that generality. Here the reverse lookup is a two-level recursive query over `role_grants` and `organization_edges`.
 
-The one area where the graph is clearly nicer is cross-Organization roll-ups over ownership edges, which are Phase 2 and expressible as a recursive CTE inside the same function.
+The graph is simpler only for cross-Organization roll-ups over ownership edges, which are Phase 2 and expressible as a recursive CTE inside the same function.
 
 ## Sources
 

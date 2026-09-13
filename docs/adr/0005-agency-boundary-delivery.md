@@ -12,16 +12,16 @@ For federal customers, the product ships as a single-tenant installation inside 
 
 - **Self-contained:** containers and IaC applied by the agency's cloud team from the deployment kit. No shared control plane; no component in the vendor's cloud.
 - **No vendor-controlled endpoints:** no telemetry, no auto-update, no license server. Signed artifacts pulled on the customer's schedule; entitlements are offline files.
-- **Their models:** inference goes through the model gateway to the customer's own authorized endpoints. Vendor API keys never appear in the enclave.
-- **Their identity, keys, logs:** OIDC to the agency IdP, their KMS, FIPS-validated crypto, forwarding to their SIEM.
+- **Customer models:** inference goes through the model gateway to the customer's own authorized endpoints. Vendor API keys never appear in the enclave.
+- **Customer identity, keys, logs:** OIDC to the agency IdP, their KMS, FIPS-validated crypto, forwarding to their SIEM.
 - **Deployment kit per release:** SBOM, scan reports, hardened images, NIST 800-53 moderate application-layer control statements, VPAT, runbook.
-- The multi-tenant SaaS shape remains for commercial, tribal, and state and local customers. Monitoring edges cross from SaaS into a boundary only via Submissions.
+- The multi-tenant SaaS shape remains for commercial, tribal, and state and local customers.
 
 ## Alternatives considered
 
 - **FedRAMP-authorized SaaS** — rejected: authorization cost and calendar precede the first federal dollar, and the boundary shape is needed for IL5 regardless.
 - **Vendor-hosted government-region SaaS** — rejected: the region does not change whose boundary holds the data.
-- **A FedRAMP-authorized reseller or platform partner** — rejected: margin, dependency, and a weaker story than a system that phones nobody.
+- **A FedRAMP-authorized reseller or platform partner** — rejected: margin, dependency, and a weaker story than software with no outbound calls.
 
 ## Consequences
 

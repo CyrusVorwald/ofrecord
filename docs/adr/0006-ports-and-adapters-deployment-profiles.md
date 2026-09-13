@@ -8,7 +8,7 @@ One codebase serves commercial SaaS, state and local, federal civilian boundary,
 
 ## Decision
 
-Every environment-varying dependency follows one pattern:
+Every environment-varying dependency (identity, email, storage, KMS, document sources, models) follows one pattern:
 
 - The core defines a **port**: an interface in `packages/ports`, written to the core's needs.
 - **Adapters** in `packages/adapters/*` implement ports for concrete providers.

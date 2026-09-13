@@ -1,6 +1,6 @@
 # OfRecord
 
-A system of record for reviews and approvals. The test for every feature: does it help an organization run a review-and-approval process an auditor will accept? Usability is the product; auditability is the substrate.
+A system of record for reviews and approvals. Every feature must help an organization run a review-and-approval process an auditor will accept. Principles: `docs/product-principles.md`.
 
 ## Read first
 
@@ -10,12 +10,12 @@ A system of record for reviews and approvals. The test for every feature: does i
 
 Plan, build, review. Each work package in `docs/phase-1-plan.md` starts with a plan naming the spec sections it implements and the tests that prove it, is built with its tests, and is reviewed against the spec before merge. Commit only when asked.
 
-## Layout
+## Planned layout
 
 ```
 packages/
   engine/      pure; no I/O; depends only on zod. Definition, evaluate, commands with preview, verify.
-  ports/       interfaces: identity, email, storage, kms, model, clock.
+  ports/       interfaces: identity, email, storage, kms, document source, model, clock.
   adapters/    one package per provider; never imported by core.
   db/          Drizzle schema, migrations, roles, grants, RLS, schema tests.
   service/     operation registry and services; owns transactions and projections.

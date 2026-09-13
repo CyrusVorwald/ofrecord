@@ -4,17 +4,17 @@
 
 ## Context
 
-Row visibility depends on an Organization tree with two edge kinds, Projects, Roles granted Organization-wide or per Project, and per-Case Shares scoped to Requirements and Attributes. Every surface must answer "which rows" identically, auditors must be told where enforcement happens, and boundary installs are one image with no outbound calls. Relationship-based authorization services were evaluated as an alternative; the evidence is in `docs/research/authorization.md`.
+Row visibility depends on an Organization tree with two edge kinds, Projects, Roles granted Organization-wide or per Project, and per-Case Shares scoped to Requirements and Attributes. Every surface must answer "which rows" identically, auditors must be told where enforcement happens, and boundary installs are one image with no outbound calls. Evidence: `docs/research/authorization.md`.
 
 ## Decision
 
-Three questions, three enforcement points, each with one home:
+Three enforcement points:
 
 - **Row visibility**: the database, through row-level security keyed by two session settings and three SQL functions that derive visible Organizations, Projects, and shared Cases from the grant tables in the same snapshot as the data. Share scope is stored normalized so Requirement and Attribute filtering is a join.
 - **Operation permission**: the service, against Role grants.
-- **Eligibility, authority, and separation of duties**: the engine, under the Case row lock.
+- **Eligibility, authority, and separation of duties**: the engine, under the Case row lock. Share recipients' commands run under the owning Organization's session after the service checks scope and eligibility.
 
-The visibility rules are also written as a SpiceDB schema with the isolation fixture as assertions (`docs/research/authz/`). It is a test oracle run beside the RLS suite from the Phase 2 Shares package onward; the two must agree. It has no runtime role.
+The visibility rules are also written as a SpiceDB schema with the isolation fixture as assertions (`docs/research/authz/`). It is a test oracle run beside the RLS suite once Shares exist. It has no runtime role.
 
 ## Alternatives considered
 
@@ -28,4 +28,4 @@ The visibility rules are also written as a SpiceDB schema with the isolation fix
 - Authorization history is reconstructible from the interval columns on grants, edges, and Shares, like data history.
 - No reverse index beyond the Organization tree. "Who could act on this Requirement" is answered by the evaluation.
 - Roll-ups across ownership edges are a recursive query inside the Organization-set function when Phase 2 needs them.
-- Revisit if cross-deployment federation, per-Record sharing to thousands of recipients, or a customer requirement for a standalone policy service appears. Tuples are derivable from existing tables if that day comes.
+- Revisit if cross-deployment federation, per-Record sharing to thousands of recipients, or a customer requirement for a standalone policy service appears. Tuples are derivable from existing tables.

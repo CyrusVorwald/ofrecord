@@ -39,7 +39,7 @@ relationships: |-
   project_role:C1proj/P_admin#org_role@org_role:C1/P_admin
   project:C1proj#role@project_role:C1proj/P_admin
 
-  // Illegitimate grant in monitored C2, as a defective service might write. Must grant nothing.
+  // Grant in monitored C2; must grant nothing.
   org_role:C2/P_admin#role@role:P_admin
   org_role:C2/P_admin#holder@member:padmin
   organization:C2#role@org_role:C2/P_admin
@@ -69,22 +69,26 @@ relationships: |-
   requirement_item:C2evA_documents#requirement@case_requirement:C2caseA/documents
   comment:C2cmtA#case@case:C2caseA
 
-  // Share S1: C2 shares Case A to P and to External Participant ep1; visible and actable Requirement = review;
-  // Attributes a1, a2; no Comments
+  // Share S1: C2 shares Case A to P; visible Requirement = review; Attributes a1, a2; no Comments
   share:S1#case@case:C2caseA
   share:S1#recipient@organization:P#member
-  share:S1#recipient@external_participant:ep1
   share:S1#attribute_recipient@organization:P#member[attribute_scope:{"visible_attribute_ids":["a1","a2"]}]
   case:C2caseA#share@share:S1
   case_requirement:C2caseA/review#visible_to@share:S1
-  case_requirement:C2caseA/review#actable_by@share:S1
+  // Share S2: C2 shares Case A to External Participant ep1; review is visible and actable
+  share:S2#case@case:C2caseA
+  share:S2#recipient@external_participant:ep1
+  case:C2caseA#share@share:S2
+  case_requirement:C2caseA/review#visible_to@share:S2
+  case_requirement:C2caseA/review#actable_by@share:S2
   case_requirement:C2caseA/review#eligible_human@external_participant:ep1
 
-  // Eligibility on C1's Requirement: Role group, a Member without completion permission, a machine
+  // Eligibility on C1's Requirements: Role group and a Member without completion permission on the approval; a machine on the intake submission
   case_requirement:C1caseA/approve#case@case:C1caseA
   case_requirement:C1caseA/approve#eligible_human@project_role:C1proj/P_admin#holds
   case_requirement:C1caseA/approve#eligible_human@member:pviewer
-  case_requirement:C1caseA/approve#eligible_machine@agent:bot
+  case_requirement:C1caseA/intake#case@case:C1caseA
+  case_requirement:C1caseA/intake#eligible_machine@agent:bot
 
   // API token in C1proj with read only
   api_token:T1#owner@member:padmin
@@ -94,7 +98,7 @@ assertions:
     # Isolation test 1: P Admin with a grant over owned C1 sees C1
     - "case:C1caseA#read@member:padmin"
     - "organization:C1#audit_read@member:padmin"
-    # Isolation test 2: against monitored C2, exactly Case A, its Record, visible Requirements, visible Attributes
+    # Isolation test 2: against monitored C2, only Case A, its Record, visible Requirements, visible Attributes
     - "case:C2caseA#read@member:padmin"
     - "record:C2recA#read@member:padmin"
     - "case_requirement:C2caseA/review#view@member:padmin"
@@ -111,7 +115,7 @@ assertions:
     - "case_requirement:C2caseA/review#decide_judgement@external_participant:ep1"
     # Eligibility and tokens
     - "case_requirement:C1caseA/approve#decide_judgement@member:padmin"
-    - "case_requirement:C1caseA/approve#decide_submission@agent:bot"
+    - "case_requirement:C1caseA/intake#decide_submission@agent:bot"
     # Waiver and route authority flow from the owning Project, never from a Share
     - "case_requirement:C1caseA/approve#waive@member:padmin"
     - "case_requirement:C1caseA/approve#reopen@member:padmin"
@@ -124,11 +128,11 @@ assertions:
     - "comment:C2cmtA#read@member:padmin"
     - "case:C2caseA#read_attribute@member:padmin with {\"attribute_id\": \"a3\"}"
     - "record:C2recB#read@member:padmin"
-    # A recipient by Share is not thereby eligible
+    # Share recipient is not eligible
     - "case_requirement:C2caseA/review#decide_judgement@member:padmin"
     - "case_requirement:C2caseA/review#waive@member:padmin"
     - "case_requirement:C2caseA/review#reopen@member:padmin"
-    # Isolation test 5: P Viewer with no grant over C1 sees no C1 rows
+    # Isolation test 5: P Viewer with no grant over C1 sees no C1 rows, nor C2's Organization-level Records
     - "case:C1caseA#read@member:pviewer"
     - "record:C2orgRec#read@member:pviewer"
     # External Participant sees nothing beyond the Share
@@ -138,10 +142,10 @@ assertions:
     - "case_requirement:C1caseA/approve#decide_judgement@member:pviewer"
     # A machine never decides a judgement
     - "case_requirement:C1caseA/approve#decide_judgement@agent:bot"
-    # Tokens never write or complete
+    # This token may not write or decide
     - "project:C1proj#write@api_token:T1 with {\"perm\": \"project.write\"}"
     - "case_requirement:C1caseA/approve#decide_judgement@api_token:T1 with {\"perm\": \"project.assignments.complete\"}"
     - "case_requirement:C1caseA/approve#waive@api_token:T1 with {\"perm\": \"project.waive\"}"
-    # The illegitimate grant in monitored C2 grants nothing
+    # Grant in monitored C2 grants nothing
     - "project:C2proj#read@member:padmin"
     - "organization:C2#audit_read@member:padmin"

@@ -6,9 +6,9 @@ The bundle an auditor receives for one Case or a set of Cases. It joins the case
 
 | Input | |
 |---|---|
-| `case_ids[]` or a `list-cases` filter | one Case or many |
+| `case_ids[]` | one Case; a `list-cases` filter is 2 |
 | `as_of` | default now; everything after it is excluded. Policy versions shown are those in force at each Decision's instant |
-| `include_file_content` | default false; otherwise files are referenced by hash and name |
+| `include_file_content` | 2; Phase 1 packages reference files by hash and name |
 | `formats[]` | `pdf`, `json`, `csv`; default all |
 
 Generation is a job in a worker. The result is one ZIP in object storage, referenced by hash, retained with the Case, and logged as `audit_package.generated`.
@@ -23,11 +23,11 @@ csv/               cases, decisions, history, evidence, attribute_history, actor
 files/             only with include_file_content: <sha256>-<original_name>
 ```
 
-Generation metadata lives only in `manifest.json`. Regenerating with the same inputs produces an identical `package.json` unless an Actor has been renamed, since the Actors appendix uses current display names.
+Generation metadata lives only in `manifest.json`.
 
 ## PDF sections
 
-Multi-Case packages repeat 2 through 9 per Case after a combined cover and index. Headers carry the Case number and `as_of`; footers the package hash and page.
+Multi-Case packages (2) repeat 2 through 9 per Case after a combined cover and index. Headers carry the Case number and `as_of`; footers the package hash and page.
 
 1. **Cover.** Organization, Project, Case number, Record display name, Process and version, final state or active Stage and open Requirements, `as_of`, generated at and by, hash of `package.json`. "This package reflects the record as of {as_of}."
 2. **Summary.** Started when and by whom, ended when and how, counts of Decisions, Evidence, and distinct Actors, whether any Requirement was added, removed, waived, or overridden.
@@ -35,7 +35,7 @@ Multi-Case packages repeat 2 through 9 per Case after a combined cover and index
 4. **Decisions.** One block each: Requirement name as named in the version in force, Outcome and effect, Actor and kind, authority exercised and on whose behalf, channel, time, deadline and whether met, rationale, Evidence cited (Document, Version, hash), Policy versions cited (name, citation, version, effective dates), Conditions created, and whether a later command superseded it.
 5. **Evidence.** Every item once: Requirement and role, kind, what it superseded, attached by, channel, when. Documents show name, type, Version number, content type, size, SHA-256, and whether bytes are included; Form responses render their values as a table with the Form version; facts show the Attribute, value, and interval; references show the URL or identifier.
 6. **Attribute history.** One table per Attribute that ever held a value on the Record or Case: `active_from`, `active_until`, value, set by, channel, history entry.
-7. **Actors.** Every Actor named above: display name, kind, Organization, Roles held at `as_of`. External Participants show their Party.
+7. **Actors.** Every Actor named above: the display name snapshot from their Decisions, current display name, kind, Organization, Roles held at `as_of`. External Participants show their Party.
 8. **Policy versions.** Full text of every version cited, once each, with citation, version, effective dates, source.
 9. **Requirements.** Each Requirement the Case ever had: origin (definition, added, or Condition), enforcement, status at `as_of`, what satisfied or waived it, and the reason for any addition, removal, waiver, or override. Then the Process version's Requirement table and verification report; if the Case migrated, both versions and the difference applied.
 10. **Shares and Comments.** Shares active before `as_of` with scope and lifecycle. Comments in thread order; deleted Comments show "[deleted by author at {time}]".
@@ -66,6 +66,7 @@ One file per array, flattened; nested arrays become semicolon-separated ids; ISO
 - Order is `occurred_at`, then `sequence`, then `id` for stability.
 - `as_of` filters both stores, and Comments and Shares by timestamp.
 - Requirement, Outcome, and Attribute names come from the snapshots on `decisions` and from the version in force at each entry, never from the current version.
+- Regenerating with the same inputs produces an identical `package.json`.
 - The PDF is rendered from the JSON. A test renders the same bundle twice and diffs the text layer.
 
 ## Never in a package

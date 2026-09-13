@@ -11,7 +11,7 @@ definition api_token {
   relation owner: member                  // subset-of-owner is checked at issuance
 }
 
-// Caveats bind two things to one edge where a relation cannot.
+// Per-edge context.
 caveat attribute_scope(visible_attribute_ids list<string>, attribute_id string) {
   attribute_id in visible_attribute_ids
 }
@@ -90,7 +90,7 @@ definition project_role {
 definition project {
   relation organization: organization
   relation role: project_role
-  relation token: api_token with token_scope   // context {perm}
+  relation token: api_token with token_scope   // context {perm}; the service also intersects with the owner's current grants
   permission family = organization->family
   permission manage                 = (role->project_manage & family) + token
   permission definitions_manage     = (role->project_definitions_manage & family) + token
@@ -112,7 +112,7 @@ definition share {
   relation recipient: organization#member | external_participant
   relation comments_recipient: organization#member | external_participant    // scope.comments = all
   relation attribute_recipient: organization#member with attribute_scope | external_participant with attribute_scope
-  permission list = case->manage_shares + recipient
+  permission list = case->read_owned + recipient
 }
 
 definition case {
@@ -137,8 +137,8 @@ definition case_requirement {
   relation visible_to: share              // share_requirements
   relation actable_by: share              // share_requirements where actable
   relation eligible_human: member | external_participant | project_role#holds
-  relation eligible_machine: agent | automation                  // submission and acknowledgement Requirements only
-  permission view     = case->read_owned + visible_to->recipient    // not case->read: recipients see only scoped Requirements
+  relation eligible_machine: agent | automation                  // written only on submission and acknowledgement Requirements
+  permission view     = case->read_owned + visible_to->recipient    // recipients see only scoped Requirements
   permission decide_judgement  = eligible_human & (case->complete_assignments + actable_by->recipient)   // review, approval
   permission decide_submission = decide_judgement + eligible_machine                                    // submission, acknowledgement
   permission waive    = case->waive
@@ -149,7 +149,8 @@ definition record {
   relation project: project
   relation organization: organization     // Records of Organization-level Objects
   relation case: case                     // a shared Case exposes its Record
-  permission read = project->read + organization->read_org_level + case->read
+  permission read_owned = project->read + organization->read_org_level
+  permission read = read_owned + case->read
 }
 
 // evidence, assignments, decisions: rows keyed by (case_id, requirement_id)
@@ -161,5 +162,5 @@ definition requirement_item {
 definition comment {
   relation case: case
   relation record: record
-  permission read = case->read_comments + record->read
+  permission read = case->read_comments + record->read_owned
 }

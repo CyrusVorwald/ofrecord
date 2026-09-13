@@ -21,10 +21,11 @@ One codebase; installations differ only by configuration. A profile selects an a
 | Email in | Mailpit | system mailboxes | Graph-subscribed mailboxes | agency mailboxes | agency mail |
 | Storage | local | GCS | GCS, CMEK | in-boundary GCS, CMEK | IL5 storage |
 | KMS | local key | Cloud KMS | Cloud KMS, customer-managed | agency KMS | component KMS |
+| Document sources | local folder | Graph, Drive, Box | Graph (customer tenant) | Graph (agency tenant) | Graph (component tenant) |
 | Model gateway | stub | Vertex, US multi-region, zero retention | Vertex or none | agency-authorized endpoint or none | component endpoint or none |
 | Logs | stdout | Cloud Logging via OTel | customer sink | agency SIEM via OTel | component SIEM |
 
-Every AI feature reports "unavailable in this deployment" when the gateway is absent. SAML never terminates in-process; the application consumes OIDC only.
+Every AI feature reports "unavailable in this deployment" when the gateway is absent. The application consumes OIDC only.
 
 ## Allowed services
 
@@ -52,6 +53,7 @@ adapters:
   email_in: graph
   storage: gcs
   kms: cloud-kms
+  document_sources: [graph]
   model_gateway: none
   logs: otel
 defaults:
