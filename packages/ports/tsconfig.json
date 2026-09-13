@@ -1,5 +1,1 @@
-{
-  "extends": "@ofrecord/typescript-config/base.json",
-  "compilerOptions": { "lib": ["es2023"] },
-  "include": ["src"]
-}
+{ "extends": "@ofrecord/typescript-config/node.json", "include": ["src"] }

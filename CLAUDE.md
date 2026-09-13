@@ -16,11 +16,12 @@ Plan, build, review. Each work package in `docs/phase-1-plan.md` starts with a p
 apps/
   web/         TanStack Start app; shadcn components come from packages/ui. Client state: docs/client-architecture.md.
   api/         Hono server. One production process: API, event stream, email pages, and the built web app. The profile loader here is the only place adapters are imported.
+dev/           Keycloak realm import and the sample documents the local folder source lists.
 packages/
   schemas/     zod definitions and the operation registry types; the single source for OpenAPI, MCP, and client types.
   engine/      pure; no I/O; depends only on schemas. Definition, evaluate, commands with preview, verify.
-  ports/       interfaces: identity, email, storage, kms, document source, model, clock.
-  adapters/*   one package per provider; implement ports; never imported by core.
+  ports/       interfaces: identity, email, storage, kms, document source, model, clock; contract suites in src/testing.
+  adapters/*   implement ports; never imported by core. oidc serves every profile; local is the dev set.
   db/          Drizzle schema, migrations, roles, grants, RLS, schema tests.
   service/     operation registry and services; owns transactions and projections.
   ui/          shadcn components, copied in. No product code.
@@ -35,13 +36,14 @@ Toolchain: Node 24, pnpm 11 (versions in the `pnpm-workspace.yaml` catalog), Typ
 
 - Banned engine words (list in `docs/glossary.md`) never appear in UI strings, registry descriptions, OpenAPI output, error messages, or generated documents. `pnpm banned-words` scans the user-facing packages.
 - Every runtime import cites one of the four reasons in ADR 0007 in `DECISIONS.md`. MIT, Apache-2.0, or BSD only, checked by `pnpm licenses:check`. Pinned in the catalog. `pnpm tree:report` prints the runtime tree size per app.
+- Adapters implementing storage, keys, or a document source run the port's contract suite; `pnpm adapter-contracts` checks it.
 - Every write is classified soft or command. Commands go through the engine under the Case row lock and are never optimistic.
 - Every new table carries `organization_id` (and `project_id` if Project-owned), an RLS policy, and an RLS test.
 - Append-only tables get `REVOKE UPDATE, DELETE` for `ofrecord_app` and a line in the immutability test.
 
 ## Tests
 
-Engine: a fixture per finding asserting the rendered sentence. Schema: connects as each role and asserts grants and RLS on every table. Service and API: real Postgres in CI; every registry operation has a test. Browser: the email approve flow runs with JavaScript disabled at phone width. Determinism: Audit package and `as_of` reads generated twice and diffed. CI runs the enforcement scripts first (`pnpm check`, `typecheck:tools`, `boundaries`, `adapter-imports`, `banned-words`, `licenses:check`, `audit`), then `pnpm turbo run typecheck lint test build`, then checks the committed route tree is current and the dependency tree has not grown. Nothing is done with failing or skipped tests; a test that needs the database fails in CI if `DATABASE_URL` is missing.
+Engine: a fixture per finding asserting the rendered sentence. Schema: connects as each role and asserts grants and RLS on every table. Service and API: real Postgres in CI; every registry operation has a test. Browser: the email approve flow runs with JavaScript disabled at phone width. Determinism: Audit package and `as_of` reads generated twice and diffed. CI runs the enforcement scripts first (`pnpm check`, `typecheck:tools`, `boundaries`, `adapter-imports`, `adapter-contracts`, `banned-words`, `licenses:check`, `audit`), then `pnpm turbo run typecheck lint test build`, then checks the committed route tree is current and the dependency tree has not grown. Nothing is done with failing or skipped tests; a test that needs a service reads its variable through `requireService` from `@ofrecord/ports/testing` (or the `DATABASE_URL` setup in `packages/db`), skips locally when it is unset, and fails in CI. Test helpers and vitest are imported by tests only, enforced by Biome.
 
 ## Conventions
 

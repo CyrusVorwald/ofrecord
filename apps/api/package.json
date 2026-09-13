@@ -5,7 +5,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/main.ts",
+    "dev": "node --watch --env-file-if-exists=../../.env src/main.ts",
     "start": "node src/main.ts",
     "typecheck": "tsc",
     "lint": "biome check .",
@@ -15,6 +15,7 @@
     "@hono/node-server": "catalog:",
     "@hono/zod-openapi": "catalog:",
     "@ofrecord/adapter-local": "workspace:*",
+    "@ofrecord/adapter-oidc": "workspace:*",
     "@ofrecord/db": "workspace:*",
     "@ofrecord/ports": "workspace:*",
     "@ofrecord/schemas": "workspace:*",

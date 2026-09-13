@@ -1,51 +1,41 @@
 /** Ports the core depends on. Adapters implement them; a deployment profile selects adapters. See ADR 0006. */
+import type { Clock } from "./clock.ts";
+import type { DocumentSourcePort } from "./document-source.ts";
+import type { EmailPort } from "./email.ts";
+import type { IdentityPort } from "./identity.ts";
+import type { KmsPort } from "./kms.ts";
+import type { ModelPort } from "./model.ts";
+import type { StoragePort } from "./storage.ts";
 
-export interface Clock {
-  now(): Date;
-}
-
-export interface IdentityPort {
-  /** Verify a bearer token or session and return the subject claims, or null. */
-  authenticate(
-    credential: string,
-  ): Promise<{ subject: string; issuer: string; email?: string } | null>;
-}
-
-export interface EmailPort {
-  send(message: {
-    to: string;
-    subject: string;
-    html: string;
-    text: string;
-  }): Promise<{ id: string }>;
-}
-
-export interface StoragePort {
-  put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
-  get(key: string): Promise<Uint8Array | null>;
-  signedDownloadUrl(key: string, ttlSeconds: number): Promise<string>;
-}
-
-export interface KmsPort {
-  encrypt(plaintext: Uint8Array, keyId: string): Promise<Uint8Array>;
-  decrypt(ciphertext: Uint8Array, keyId: string): Promise<Uint8Array>;
-}
-
-export interface DocumentSourceItem {
-  id: string;
-  name: string;
-  version: string;
-  contentType: string;
-}
-
-export interface DocumentSourcePort {
-  list(prefix: string): Promise<DocumentSourceItem[]>;
-  fetch(itemId: string, version: string): Promise<{ bytes: Uint8Array; item: DocumentSourceItem }>;
-}
-
-export interface ModelPort {
-  complete(input: { prompt: string; maxTokens: number }): Promise<{ text: string }>;
-}
+export type { Clock } from "./clock.ts";
+export type {
+  DocumentSourcePort,
+  SourceFetch,
+  SourceItem,
+  SourceListing,
+} from "./document-source.ts";
+export type { EmailAddress, EmailPort, OutboundEmail } from "./email.ts";
+export {
+  type EmailErrorCode,
+  type IdentityErrorCode,
+  isPortError,
+  type KmsErrorCode,
+  PortError,
+  type PortErrorCode,
+  type SourceErrorCode,
+  type StorageErrorCode,
+} from "./errors.ts";
+export type { HttpSurface } from "./http.ts";
+export type { IdentityClaims, IdentityPort, SignInStart } from "./identity.ts";
+export type { KmsPort } from "./kms.ts";
+export type { ModelPort } from "./model.ts";
+export {
+  isStorageKey,
+  type SignedUpload,
+  type StoragePort,
+  type StoredObject,
+  storageKeyPattern,
+} from "./storage.ts";
 
 export interface Ports {
   clock: Clock;
@@ -53,6 +43,7 @@ export interface Ports {
   email: EmailPort;
   storage: StoragePort;
   kms: KmsPort;
-  documentSource: DocumentSourcePort;
+  /** Keyed by provider name, the value of `document_versions.source`. */
+  documentSources: Record<string, DocumentSourcePort>;
   model?: ModelPort;
 }

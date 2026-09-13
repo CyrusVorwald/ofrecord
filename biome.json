@@ -33,6 +33,39 @@
   },
   "overrides": [
     {
+      "includes": [
+        "apps/**",
+        "packages/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/vitest.config.ts",
+        "!packages/ports/src/testing/**",
+        "!packages/db/src/testing/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@ofrecord/ports/testing",
+                      "@ofrecord/db/testing",
+                      "vitest",
+                      "vitest/*"
+                    ],
+                    "message": "Test helpers and vitest are imported by tests only."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/**", "packages/**", "!apps/api/src/profile.ts", "!packages/adapters/**"],
       "linter": {
         "rules": {

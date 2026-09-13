@@ -1,0 +1,10 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tags": ["adapter"],
+  "tasks": {
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "../../../dev/keycloak/**", "../../../compose.yaml"]
+    }
+  }
+}

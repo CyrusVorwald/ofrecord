@@ -5,7 +5,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
 
-const profile = loadProfile();
+const profile = await loadProfile();
 const app = createApp(profile);
 
 // In production the same process serves the built web app: static assets first, then the Start server

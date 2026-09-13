@@ -1,0 +1,76 @@
+{
+  "realm": "ofrecord",
+  "displayName": "OfRecord (development)",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "clients": [
+    {
+      "clientId": "ofrecord-web",
+      "name": "OfRecord",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "ofrecord-dev-client-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/*",
+        "http://localhost:3001/*",
+        "http://localhost:3100/*"
+      ],
+      "webOrigins": ["http://localhost:3000", "http://localhost:3001", "http://localhost:3100"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:3001/*##http://localhost:3100/*"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "enabled": true,
+      "email": "admin@example.com",
+      "emailVerified": true,
+      "firstName": "Avery",
+      "lastName": "Admin",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "requiredActions": []
+    },
+    {
+      "username": "requester",
+      "enabled": true,
+      "email": "requester@example.com",
+      "emailVerified": true,
+      "firstName": "Riley",
+      "lastName": "Requester",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "requiredActions": []
+    },
+    {
+      "username": "reviewer",
+      "enabled": true,
+      "email": "reviewer@example.com",
+      "emailVerified": true,
+      "firstName": "Rowan",
+      "lastName": "Reviewer",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "requiredActions": []
+    },
+    {
+      "username": "approver",
+      "enabled": true,
+      "email": "approver@example.com",
+      "emailVerified": true,
+      "firstName": "Ada",
+      "lastName": "Approver",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "requiredActions": []
+    }
+  ]
+}

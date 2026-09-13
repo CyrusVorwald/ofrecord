@@ -31,6 +31,9 @@ const targets = [
   "packages/schemas/src",
   "packages/service/src",
   "packages/engine/src",
+  "packages/ports/src",
+  "packages/adapters/local/src",
+  "packages/adapters/oidc/src",
 ];
 
 function* files(dir: string): Generator<string> {

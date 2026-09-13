@@ -9,17 +9,56 @@
     "typecheck": {},
     "lint": {},
     "test": {
-      "env": ["DATABASE_URL", "CI"]
+      "env": [
+        "DATABASE_URL",
+        "CI",
+        "OFRECORD_PUBLIC_URL",
+        "OFRECORD_DATA_DIR",
+        "OFRECORD_DOCUMENTS_DIR",
+        "OIDC_ISSUER",
+        "OIDC_CLIENT_ID",
+        "OFRECORD_SECRET_*",
+        "MAILPIT_URL",
+        "EMAIL_FROM"
+      ]
     },
     "test:e2e": {
       "dependsOn": ["build"],
       "cache": false,
-      "env": ["E2E_BASE_URL", "CI", "NODE_ENV", "PORT", "WEB_DIST", "OFRECORD_PROFILE"]
+      "env": [
+        "E2E_BASE_URL",
+        "CI",
+        "NODE_ENV",
+        "PORT",
+        "WEB_DIST",
+        "OFRECORD_PROFILE",
+        "OFRECORD_PUBLIC_URL",
+        "OFRECORD_DATA_DIR",
+        "OFRECORD_DOCUMENTS_DIR",
+        "OIDC_ISSUER",
+        "OIDC_CLIENT_ID",
+        "OFRECORD_SECRET_*",
+        "MAILPIT_URL",
+        "EMAIL_FROM"
+      ]
     },
     "dev": {
       "cache": false,
       "persistent": true,
-      "env": ["API_URL", "PORT", "OFRECORD_PROFILE", "DATABASE_URL"]
+      "env": [
+        "API_URL",
+        "PORT",
+        "OFRECORD_PROFILE",
+        "DATABASE_URL",
+        "OFRECORD_PUBLIC_URL",
+        "OFRECORD_DATA_DIR",
+        "OFRECORD_DOCUMENTS_DIR",
+        "OIDC_ISSUER",
+        "OIDC_CLIENT_ID",
+        "OFRECORD_SECRET_*",
+        "MAILPIT_URL",
+        "EMAIL_FROM"
+      ]
     }
   },
   "boundaries": {

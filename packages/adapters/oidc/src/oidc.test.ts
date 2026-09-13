@@ -1,0 +1,219 @@
+import { isPortError } from "@ofrecord/ports";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type FakeProvider, startFakeProvider } from "./fake-provider.ts";
+import { oidcIdentity } from "./oidc.ts";
+
+const clock = { now: () => new Date() };
+const redirectUri = "http://localhost:3000/auth/callback";
+
+/** Follows the provider's redirect without a browser. */
+async function authorize(url: string): Promise<URL> {
+  const response = await fetch(url, { redirect: "manual" });
+  expect(response.status).toBe(302);
+  return new URL(response.headers.get("location") as string);
+}
+
+describe("oidc identity", () => {
+  let provider: FakeProvider;
+  beforeEach(async () => {
+    provider = await startFakeProvider();
+  });
+  afterEach(async () => {
+    await provider.close();
+  });
+
+  const identity = () =>
+    oidcIdentity({
+      issuer: provider.issuer,
+      clientId: provider.clientId,
+      clientSecret: provider.clientSecret,
+      clock,
+      allowInsecureRequests: true,
+    });
+
+  it("starts a sign-in with PKCE, state, and nonce", async () => {
+    const start = await identity().beginSignIn({ redirectUri, loginHint: "ada@example.com" });
+    const url = new URL(start.url);
+    expect(url.origin + url.pathname).toBe(`${provider.issuer}/authorize`);
+    expect(url.searchParams.get("client_id")).toBe(provider.clientId);
+    expect(url.searchParams.get("redirect_uri")).toBe(redirectUri);
+    expect(url.searchParams.get("response_type")).toBe("code");
+    expect(url.searchParams.get("scope")).toBe("openid email profile");
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(url.searchParams.get("code_challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(url.searchParams.get("state")).toBe(start.state);
+    expect(url.searchParams.get("nonce")).toBe(start.nonce);
+    expect(url.searchParams.get("login_hint")).toBe("ada@example.com");
+    expect(start.codeVerifier.length).toBeGreaterThanOrEqual(43);
+    const again = await identity().beginSignIn({ redirectUri });
+    expect(again.state).not.toBe(start.state);
+    expect(again.nonce).not.toBe(start.nonce);
+  });
+
+  it("completes a sign-in and returns the validated claims", async () => {
+    const id = identity();
+    const start = await id.beginSignIn({ redirectUri });
+    const callbackUrl = await authorize(start.url);
+    const claims = await id.completeSignIn({ redirectUri, callbackUrl, ...start });
+    expect(claims).toEqual({
+      issuer: provider.issuer,
+      subject: "user-123",
+      email: "approver@example.com",
+      emailVerified: true,
+      name: "Ada Approver",
+    });
+    const token = provider.requests.find((r) => r.path === "/token")?.body;
+    expect(token?.get("client_secret")).toBe(provider.clientSecret);
+    expect(token?.get("code_verifier")).toBe(start.codeVerifier);
+    expect(provider.requests.filter((r) => r.path.endsWith("openid-configuration")).length).toBe(1);
+  });
+
+  it("omits optional claims the provider does not send", async () => {
+    provider.shape = ({ email: _e, email_verified: _v, name: _n, ...rest }) => rest;
+    const id = identity();
+    const start = await id.beginSignIn({ redirectUri });
+    const claims = await id.completeSignIn({
+      redirectUri,
+      callbackUrl: await authorize(start.url),
+      ...start,
+    });
+    expect(claims).toEqual({ issuer: provider.issuer, subject: "user-123" });
+  });
+
+  it("refuses a callback whose state differs", async () => {
+    const id = identity();
+    const start = await id.beginSignIn({ redirectUri });
+    const callbackUrl = await authorize(start.url);
+    await expect(
+      id.completeSignIn({ redirectUri, callbackUrl, ...start, state: "other" }),
+    ).rejects.toSatisfy((e) => isPortError(e, "state_mismatch"));
+  });
+
+  it("refuses an ID token whose nonce differs", async () => {
+    provider.shape = (c) => ({ ...c, nonce: "other" });
+    const id = identity();
+    const start = await id.beginSignIn({ redirectUri });
+    await expect(
+      id.completeSignIn({ redirectUri, callbackUrl: await authorize(start.url), ...start }),
+    ).rejects.toSatisfy((e) => isPortError(e, "nonce_mismatch"));
+  });
+
+  for (const [name, shape] of [
+    ["another issuer", (c: Record<string, unknown>) => ({ ...c, iss: "https://other.example" })],
+    ["another audience", (c: Record<string, unknown>) => ({ ...c, aud: "someone-else" })],
+    ["an expired token", (c: Record<string, unknown>) => ({ ...c, exp: (c.iat as number) - 120 })],
+    ["a token without a subject", ({ sub: _s, ...c }: Record<string, unknown>) => c],
+  ] as const) {
+    it(`refuses ${name}`, async () => {
+      provider.shape = shape;
+      const id = identity();
+      const start = await id.beginSignIn({ redirectUri });
+      await expect(
+        id.completeSignIn({ redirectUri, callbackUrl: await authorize(start.url), ...start }),
+      ).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
+    });
+  }
+
+  it("refuses a token signed with a key the provider does not publish", async () => {
+    provider.unpublishedKey = true;
+    const id = identity();
+    const start = await id.beginSignIn({ redirectUri });
+    await expect(
+      id.completeSignIn({ redirectUri, callbackUrl: await authorize(start.url), ...start }),
+    ).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
+  });
+
+  it("reports the provider's own refusals", async () => {
+    provider.authorizationError = "access_denied";
+    const id = identity();
+    const start = await id.beginSignIn({ redirectUri });
+    const denied = await authorize(start.url);
+    await expect(
+      id.completeSignIn({ redirectUri, callbackUrl: denied, ...start }),
+    ).rejects.toSatisfy((e) => isPortError(e, "provider_error") && /access_denied/.test(e.message));
+
+    delete provider.authorizationError;
+    provider.tokenError = { status: 401, error: "invalid_client" };
+    const second = await id.beginSignIn({ redirectUri });
+    await expect(
+      id.completeSignIn({ redirectUri, callbackUrl: await authorize(second.url), ...second }),
+    ).rejects.toSatisfy((e) => isPortError(e, "provider_error"));
+  });
+
+  it("never echoes the code or a token in a message", async () => {
+    provider.shape = (c) => ({ ...c, aud: "someone-else" });
+    const id = identity();
+    const start = await id.beginSignIn({ redirectUri });
+    const callbackUrl = await authorize(start.url);
+    const error = (await id
+      .completeSignIn({ redirectUri, callbackUrl, ...start })
+      .catch((e: Error) => e)) as Error;
+    expect(error.message).not.toContain(callbackUrl.searchParams.get("code"));
+    expect(error.message).not.toContain("eyJ");
+  });
+
+  it("refuses to start when discovery fails, and caches discovery when it succeeds", async () => {
+    const closed = await startFakeProvider();
+    await closed.close();
+    const unreachable = oidcIdentity({
+      issuer: closed.issuer,
+      clientId: "c",
+      clientSecret: "s",
+      clock,
+      allowInsecureRequests: true,
+    });
+    await expect(unreachable.beginSignIn({ redirectUri })).rejects.toSatisfy((e) =>
+      isPortError(e, "discovery_failed"),
+    );
+    const id = identity();
+    await id.beginSignIn({ redirectUri });
+    await id.beginSignIn({ redirectUri });
+    expect(provider.requests.filter((r) => r.path.endsWith("openid-configuration")).length).toBe(1);
+  });
+
+  it("refuses an insecure issuer unless allowed", async () => {
+    const strict = oidcIdentity({
+      issuer: provider.issuer,
+      clientId: provider.clientId,
+      clientSecret: provider.clientSecret,
+      clock,
+    });
+    await expect(strict.beginSignIn({ redirectUri })).rejects.toSatisfy((e) =>
+      isPortError(e, "discovery_failed"),
+    );
+  });
+
+  it("builds the sign-out URL when the provider offers one", async () => {
+    const url = await identity().signOutUrl({ postSignOutRedirectUri: "http://localhost:3000/" });
+    const parsed = new URL(url as string);
+    expect(parsed.origin + parsed.pathname).toBe(`${provider.issuer}/logout`);
+    expect(parsed.searchParams.get("client_id")).toBe(provider.clientId);
+    expect(parsed.searchParams.get("post_logout_redirect_uri")).toBe("http://localhost:3000/");
+    provider.noEndSession = true;
+    expect(
+      await identity().signOutUrl({ postSignOutRedirectUri: "http://localhost:3000/" }),
+    ).toBeNull();
+  });
+
+  it("uses the injected fetch", async () => {
+    const seen: string[] = [];
+    const id = oidcIdentity({
+      issuer: provider.issuer,
+      clientId: provider.clientId,
+      clientSecret: provider.clientSecret,
+      clock,
+      allowInsecureRequests: true,
+      fetch: ((input: string | URL | Request, init?: RequestInit) => {
+        seen.push(String(input));
+        return fetch(input, init);
+      }) as typeof fetch,
+    });
+    const start = await id.beginSignIn({ redirectUri });
+    await id.completeSignIn({ redirectUri, callbackUrl: await authorize(start.url), ...start });
+    expect(seen).toEqual([
+      `${provider.issuer}/.well-known/openid-configuration`,
+      `${provider.issuer}/token`,
+      `${provider.issuer}/jwks`,
+    ]);
+  });
+});

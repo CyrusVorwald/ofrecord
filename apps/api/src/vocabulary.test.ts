@@ -14,7 +14,7 @@ const banned = [...table.matchAll(/^\| ([^|]+?) \|/gm)]
 
 describe("vocabulary", () => {
   it("keeps banned words out of the OpenAPI document", async () => {
-    const app = createApp(loadProfile("dev"));
+    const app = createApp(await loadProfile({ name: "dev" }));
     const text = await (await app.request("/api/v1/openapi.json")).text();
     const cleaned = text.replace(/\b(api|access|bearer)\s+tokens?\b/gi, " ");
     const pattern = new RegExp(`(?<![\\w:/-])(${banned.join("|")})s?(?![\\w-])`, "i");

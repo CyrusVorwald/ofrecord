@@ -1,0 +1,21 @@
+{
+  "profile": "dev",
+  "organization_mode": "multi-tree",
+  "adapters": {
+    "identity": "oidc",
+    "identity_external": "magic-link",
+    "email_out": "mailpit",
+    "email_in": "mailpit",
+    "storage": "local",
+    "kms": "local",
+    "document_sources": ["local"],
+    "model_gateway": "none",
+    "logs": "stdout"
+  },
+  "defaults": {
+    "require_sign_in_for_decisions": false,
+    "mcp_tier4_enabled": true,
+    "rate_limits": false,
+    "call_home": false
+  }
+}

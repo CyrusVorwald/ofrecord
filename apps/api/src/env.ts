@@ -1,0 +1,64 @@
+import { resolve } from "node:path";
+import type { EmailAddress } from "@ofrecord/ports";
+import { z } from "zod";
+
+/**
+ * Settings the adapters need, from the environment. The profile file selects adapters; these say
+ * where they point. The dev profile has defaults that match compose.yaml and dev/keycloak; every
+ * other profile must set each value it uses. Relative directories resolve from the repository root.
+ */
+export const repoRoot = resolve(import.meta.dirname, "../../..");
+
+const dir = z
+  .string()
+  .min(1)
+  .transform((p) => resolve(repoRoot, p));
+
+const devDefaults = {
+  OFRECORD_PUBLIC_URL: "http://localhost:3000",
+  OFRECORD_DATA_DIR: ".data",
+  OFRECORD_DOCUMENTS_DIR: "dev/documents",
+  OIDC_ISSUER: "http://localhost:8080/realms/ofrecord",
+  OIDC_CLIENT_ID: "ofrecord-web",
+  MAILPIT_URL: "http://localhost:8025",
+  EMAIL_FROM: "OfRecord <no-reply@ofrecord.local>",
+} as const;
+
+export const envSchema = z.object({
+  OFRECORD_PUBLIC_URL: z.url(),
+  OFRECORD_DATA_DIR: dir,
+  OFRECORD_DOCUMENTS_DIR: dir,
+  OIDC_ISSUER: z.url(),
+  OIDC_CLIENT_ID: z.string().min(1),
+  MAILPIT_URL: z.url(),
+  EMAIL_FROM: z.string().refine((v) => z.email().safeParse(parseEmailAddress(v).address).success, {
+    message: "must be an address, or a name followed by an address in angle brackets",
+  }),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+export function parseEnv(
+  source: Record<string, string | undefined>,
+  { dev }: { dev: boolean },
+): Env {
+  // Empty strings mean unset, so a blank line in .env falls back to the default.
+  const given = Object.fromEntries(
+    Object.entries(source).filter(([, v]) => v !== undefined && v !== ""),
+  );
+  const result = envSchema.safeParse(dev ? { ...devDefaults, ...given } : given);
+  if (result.success) return result.data;
+  const lines = result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+  throw new Error(`Environment settings are not valid.\n  ${lines.join("\n  ")}`);
+}
+
+/** `Name <address>` or a bare address. */
+export function parseEmailAddress(value: string): EmailAddress {
+  const match = /^\s*(?:"?([^"<]*?)"?\s*)?<([^<>]+)>\s*$/.exec(value);
+  if (match) {
+    const name = (match[1] ?? "").trim();
+    const address = (match[2] ?? "").trim();
+    return name ? { address, name } : { address };
+  }
+  return { address: value.trim() };
+}

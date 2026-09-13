@@ -1,0 +1,121 @@
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { type KmsPort, PortError } from "@ofrecord/ports";
+
+/**
+ * One AES-256-GCM key held on disk, and secrets from the environment. Development only: a cloud KMS
+ * never releases key material, and platform secret managers replace the environment lookup.
+ */
+export interface LocalKmsOptions {
+  keyId?: string;
+  /** 32 bytes; wins over `keyFile`. */
+  key?: Uint8Array;
+  /** Created with mode 0600 on first use when absent. */
+  keyFile?: string;
+  secrets?: {
+    /** Read as `OFRECORD_SECRET_<NAME>`, name upper-cased with non-alphanumerics as `_`. */
+    env?: Record<string, string | undefined>;
+    defaults?: Record<string, string>;
+  };
+}
+
+const VERSION = 1;
+const IV_LENGTH = 12;
+const TAG_LENGTH = 16;
+
+/** Secret names are lower-case words joined by hyphens, so the mapping to a variable name is one to one. */
+export const secretNamePattern = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+
+export const secretEnvName = (name: string) => {
+  if (!secretNamePattern.test(name)) throw new Error(`Secret name ${name} is not valid.`);
+  return `OFRECORD_SECRET_${name.toUpperCase().replaceAll("-", "_")}`;
+};
+
+function canonicalContext(context: Record<string, string> | undefined): Buffer | undefined {
+  if (!context) return undefined;
+  const keys = Object.keys(context).sort();
+  if (keys.length === 0) return undefined;
+  return Buffer.from(JSON.stringify(keys.map((k) => [k, context[k]])), "utf8");
+}
+
+function loadKey({ key, keyFile }: LocalKmsOptions): Buffer {
+  if (key) {
+    if (key.byteLength !== 32) throw new Error("The local key must be 32 bytes.");
+    return Buffer.from(key);
+  }
+  if (!keyFile) throw new Error("The local key adapter needs a key or a key file.");
+  try {
+    const bytes = readFileSync(keyFile);
+    if (bytes.byteLength !== 32) throw new Error(`${keyFile} does not hold a 32-byte key.`);
+    return bytes;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const fresh = randomBytes(32);
+  mkdirSync(dirname(keyFile), { recursive: true });
+  try {
+    writeFileSync(keyFile, fresh, { mode: 0o600, flag: "wx" });
+    return fresh;
+  } catch (error) {
+    // Another process created it between the read and the write; theirs wins.
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    return readFileSync(keyFile);
+  }
+}
+
+export function localKms(options: LocalKmsOptions = {}): KmsPort {
+  const keyId = options.keyId ?? "local";
+  let material: Buffer | undefined;
+  const key = () => {
+    material ??= loadKey(options);
+    return material;
+  };
+  const check = (id: string) => {
+    if (id !== keyId) throw new PortError("unknown_key", "No key with that id is configured.");
+  };
+  const env = options.secrets?.env ?? {};
+  const defaults = options.secrets?.defaults ?? {};
+
+  return {
+    async encrypt({ keyId: id, plaintext, context }) {
+      check(id);
+      const iv = randomBytes(IV_LENGTH);
+      const cipher = createCipheriv("aes-256-gcm", key(), iv, { authTagLength: TAG_LENGTH });
+      const aad = canonicalContext(context);
+      if (aad) cipher.setAAD(aad);
+      const data = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+      return new Uint8Array(Buffer.concat([Buffer.from([VERSION]), iv, cipher.getAuthTag(), data]));
+    },
+    async decrypt({ keyId: id, ciphertext, context }) {
+      check(id);
+      const invalid = () =>
+        new PortError("invalid_ciphertext", "The data could not be decrypted with that key.");
+      const buffer = Buffer.from(ciphertext);
+      if (buffer.byteLength < 1 + IV_LENGTH + TAG_LENGTH || buffer[0] !== VERSION) throw invalid();
+      const iv = buffer.subarray(1, 1 + IV_LENGTH);
+      const tag = buffer.subarray(1 + IV_LENGTH, 1 + IV_LENGTH + TAG_LENGTH);
+      const data = buffer.subarray(1 + IV_LENGTH + TAG_LENGTH);
+      try {
+        const decipher = createDecipheriv("aes-256-gcm", key(), iv, { authTagLength: TAG_LENGTH });
+        const aad = canonicalContext(context);
+        if (aad) decipher.setAAD(aad);
+        decipher.setAuthTag(tag);
+        return new Uint8Array(Buffer.concat([decipher.update(data), decipher.final()]));
+      } catch {
+        throw invalid();
+      }
+    },
+    async getSecret(name) {
+      if (!secretNamePattern.test(name)) {
+        throw new PortError("unknown_secret", `No secret named ${name} is configured.`);
+      }
+      const fromEnv = env[secretEnvName(name)];
+      const value = fromEnv ? fromEnv : defaults[name];
+      if (value === undefined || value === "") {
+        throw new PortError("unknown_secret", `No secret named ${name} is configured.`);
+      }
+      return value;
+    },
+  };
+}

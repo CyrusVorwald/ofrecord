@@ -16,17 +16,19 @@ One codebase; installations differ only by configuration. A profile selects an a
 
 | Port | Dev | SaaS | State and local | Federal civilian | IL5 |
 |---|---|---|---|---|---|
-| Identity (Members) | Keycloak OIDC | WorkOS (SAML termination, SCIM) | Entra ID or Okta via OIDC broker | agency IdP via OIDC (PIV/CAC behind it) | component IdP (CAC) |
+| Identity (Members) | OIDC (Keycloak) | WorkOS (SAML termination, SCIM) | Entra ID or Okta via OIDC broker | agency IdP via OIDC (PIV/CAC behind it) | component IdP (CAC) |
 | Identity (External Participants) | magic links | magic links | magic links | agency-approved magic links or agency IdP | rarely enabled |
 | Email out | Mailpit | Postmark or SES | customer M365 via Graph, or system domain | agency M365 via Graph | agency relay |
 | Email in | Mailpit | system mailboxes | Graph-subscribed mailboxes | agency mailboxes | agency mail |
 | Storage | local | GCS | GCS, CMEK | in-boundary GCS, CMEK | IL5 storage |
 | KMS | local key | Cloud KMS | Cloud KMS, customer-managed | agency KMS | component KMS |
 | Document sources | local folder | Graph, Drive, Box | Graph (customer tenant) | Graph (agency tenant) | Graph (component tenant) |
-| Model gateway | stub | Vertex, US multi-region, zero retention | Vertex or none | agency-authorized endpoint or none | component endpoint or none |
+| Model gateway | none | Vertex, US multi-region, zero retention | Vertex or none | agency-authorized endpoint or none | component endpoint or none |
 | Logs | stdout | Cloud Logging via OTel | customer sink | agency SIEM via OTel | component SIEM |
 
-Every AI feature reports "unavailable in this deployment" when the gateway is absent. The application consumes OIDC only.
+Every AI feature reports "unavailable in this deployment" when the gateway is absent. The application consumes OIDC only: one relying-party adapter (`packages/adapters/oidc`, on `oauth4webapi`) serves every profile, and Keycloak is the provider behind it in development. The remaining development adapters (`packages/adapters/local`) are Mailpit over its HTTP API, files on the local disk, one AES-256-GCM key on the local disk with secrets from the environment, and a folder on the local disk as the document source. Magic links, inbound mail, and logs select no adapter in Phase 1: magic links are built in the service, inbound mail is Phase 2, and logs go to stdout.
+
+Ports are written to the core's needs, not to a provider: identity begins and completes a sign-in and returns the validated issuer and subject; email sends one message; storage stores, describes, reads, and deletes an object and signs upload and download URLs; keys encrypt and decrypt with a bound context and hand out secrets; a document source lists items, reports an item's current version, and fetches one exact version. Storage, keys, and document sources have contract suites in `packages/ports/src/testing` that every adapter runs, checked by `pnpm adapter-contracts`. Identity is proven against a fake provider in the adapter's tests and against Keycloak; email against Mailpit. The clock is a port for testability and lives in the loader.
 
 ## Allowed services
 
@@ -44,27 +46,51 @@ Adding a service to any column is a recorded decision.
 
 ## Profile file
 
-```yaml
-profile: federal-civilian
-organization_mode: single-tree
-adapters:
-  identity: oidc
-  identity_external: magic-link
-  email_out: graph
-  email_in: graph
-  storage: gcs
-  kms: cloud-kms
-  document_sources: [graph]
-  model_gateway: none
-  logs: otel
-defaults:
-  require_sign_in_for_decisions: true
-  mcp_tier4_enabled: false
-  rate_limits: false
-  call_home: false
+A profile is a committed JSON file under `apps/api/profiles`, selected by `OFRECORD_PROFILE` (a name, or a path ending in `.json`) and validated at startup. It selects an adapter for every port and sets the defaults; where each adapter points comes from the environment (below), never from the file.
+
+```json
+{
+  "profile": "federal-civilian",
+  "organization_mode": "single-tree",
+  "adapters": {
+    "identity": "oidc",
+    "identity_external": "magic-link",
+    "email_out": "graph",
+    "email_in": "graph",
+    "storage": "gcs",
+    "kms": "cloud-kms",
+    "document_sources": ["graph"],
+    "model_gateway": "none",
+    "logs": "otel"
+  },
+  "defaults": {
+    "require_sign_in_for_decisions": true,
+    "mcp_tier4_enabled": false,
+    "rate_limits": false,
+    "call_home": false
+  }
+}
 ```
 
-Unselected adapters are excluded from the image at build time (Phase 4).
+Adapter names, per port: identity `oidc`, `workos`; identity_external `magic-link`, `none`; email_out `mailpit`, `postmark`, `ses`, `graph`, `smtp`; email_in `mailpit`, `graph`, `none`; storage `local`, `gcs`; kms `local`, `cloud-kms`; document_sources `local`, `graph`, `drive`, `box`; model_gateway `none`, `vertex`, `endpoint`; logs `stdout`, `otel`. A name the file may use but the build does not include refuses to start. Phase 1 ships the loader and the `dev` profile; other profiles arrive with their adapters (roadmap; Phase 4 for the boundary shapes). Unselected adapters are excluded from the image at build time (Phase 4).
+
+### Environment
+
+Defaults apply to the `dev` profile only; every other profile must set each value it uses, and an `http:` issuer is accepted in `dev` only. Relative directories resolve from the repository root. `pnpm dev` reads `.env` at the repository root.
+
+| Variable | Default (dev profile) | Read by |
+|---|---|---|
+| `OFRECORD_PROFILE` | `dev` | the loader |
+| `OFRECORD_PUBLIC_URL` | `http://localhost:3000` | signed storage URLs, the sign-in callback, emailed links |
+| `OFRECORD_DATA_DIR` | `.data` | local storage objects and the local key |
+| `OFRECORD_DOCUMENTS_DIR` | `dev/documents` | the local folder document source |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID` | the dev Keycloak realm, `ofrecord-web` | the OIDC adapter |
+| `OFRECORD_SECRET_<NAME>` | dev defaults for `oidc-client-secret` and `storage-signing` | secrets through the KMS port |
+| `MAILPIT_URL`, `EMAIL_FROM` | `http://localhost:8025`, `OfRecord <no-reply@ofrecord.local>` | the Mailpit adapter |
+
+### Signed URLs in the local adapter
+
+Object stores sign URLs on their own hosts. The local storage adapter has no host, so it serves its own under `/storage/` on the API process: the URL carries the key, an expiry, and an HMAC over method, key, expiry, and, for uploads, the content type and size limit. An upload must send the content type it was signed for and no more bytes than allowed, and is refused once an object is stored under the key. Every download is an attachment in a sandbox, so a stored file never runs as a page on the app's origin. The path sits outside `/api`, so every API route still comes from the registry, and the API refuses a surface on a reserved path.
 
 ## Deployment kit (boundary shapes)
 

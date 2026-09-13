@@ -10,7 +10,7 @@
   "scripts": {
     "typecheck": "tsc",
     "lint": "biome check .",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
   },
   "dependencies": {
     "@ofrecord/ports": "workspace:*"

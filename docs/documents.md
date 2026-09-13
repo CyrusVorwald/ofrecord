@@ -10,7 +10,7 @@ Renditions are derived from one Version and are never authoritative. Phase 1: ex
 
 ## Sources
 
-Every Version records where its bytes came from: `upload`, or a source provider with the external item id, external version or etag, and the account that fetched it. The document source port lists items a Member may see in the provider, fetches one exact external version, subscribes to change notifications, and optionally writes back a label or metadata. Adapters: Microsoft Graph (SharePoint and OneDrive, including GCC and GCC High), Google Drive, Box; the dev profile uses a local folder. Phase 1 ships the port, the provenance columns, and the local adapter; Graph in Phase 2 alongside Case mailboxes; Drive and Box by demand.
+Every Version records where its bytes came from: `upload`, or a source provider with the external item id, external version or etag, and the account that fetched it. The document source port lists items a Member may see in the provider, fetches one exact external version, subscribes to change notifications, and optionally writes back a label or metadata. Adapters: Microsoft Graph (SharePoint and OneDrive, including GCC and GCC High), Google Drive, Box; the dev profile uses a local folder. Phase 1 ships the port's listing, current-version check, and exact-version fetch, the provenance columns, and the local adapter; subscriptions and write-back arrive with Graph in Phase 2 alongside Case mailboxes; Drive and Box by demand.
 
 - Picking an item creates a Version from that exact external version. The platform never holds a working copy and never edits the source.
 - A change notification, or a polled etag where a provider offers none, marks bound Versions stale.

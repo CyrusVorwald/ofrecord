@@ -3,6 +3,8 @@
   "extends": ["//"],
   "tags": ["app"],
   "tasks": {
-    "test": { "inputs": ["$TURBO_DEFAULT$", "../../docs/glossary.md"] }
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "../../docs/glossary.md", "../../dev/documents/**"]
+    }
   }
 }

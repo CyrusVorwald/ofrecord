@@ -166,6 +166,7 @@ decisions                     -- immutable except the supersession pointer
 | `comments` | `case_id` or `record_id`, `parent_comment_id`, `body`, `author_actor_id`, `channel`, `deleted_at` | 1 |
 | `views` | `project_id`, `name`, `target` (`cases` \| `records`), `process_id` or `object_id`, `definition` (jsonb), `owner_actor_id`, `is_shared` | 1 |
 | `magic_links` | `token_hash`, `actor_id`, `assignment_id`, `expires_at`, `used_at`, `revoked_at` | 1 |
+| `notifications` | `actor_id`, `assignment_id`, `kind`, `send_after`, `sent_at`, `dropped_at`, `provider_message_id`; a record per notice, delivered by a job through the email port (package 7) | 1 |
 | `audit_events` | `kind`, `actor_id`, `channel`, `subject_kind`, `subject_id`, `detail` (jsonb), `occurred_at` | 1 |
 | `events` | `type`, `subject_id`, `case_id`, `payload` (jsonb), `occurred_at` | 1 |
 | `jobs` | `kind`, `payload`, `run_at`, `locked_at`, `attempts`, `last_error`, `completed_at` | 1 |
