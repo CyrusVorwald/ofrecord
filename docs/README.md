@@ -8,6 +8,7 @@ Specifications are authoritative over code. New here: read the repository README
 | [Data model](data-model.md) | entities, temporal Attribute values, the case history, grants |
 | [Process definition](process-definition.md) | the authored template: Requirements, satisfaction rules, Milestones, impact policy; verification; versioning |
 | [Case model](case-model.md) | how a live Case is evaluated and changed: commands with preview, Decisions, impact, authority; the execution core |
+| [Client architecture](client-architecture.md) | read path, the two write paths, pending-state rules, what keeps Phase 3 replication additive |
 | [Documents](documents.md) | Document, Version, Rendition, document type, sources; processing states; binding Versions to Cases; document requirements |
 | [Tenancy and authorization](tenancy-and-authorization.md) | Organization tree, Roles, Shares, row-level security |
 | [Audit package](audit-package.md) | PDF sections, JSON and CSV bundle, determinism |

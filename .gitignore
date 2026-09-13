@@ -1,2 +1,12 @@
 /research/
 node_modules/
+.turbo/
+dist/
+.output/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example

@@ -1,0 +1,35 @@
+{
+  "name": "ofrecord",
+  "private": true,
+  "packageManager": "pnpm@11.27.0",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "11.27.0",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
+    "boundaries": "turbo boundaries",
+    "banned-words": "tsx tools/banned-words.ts",
+    "licenses:check": "tsx tools/licenses.ts",
+    "tree:report": "tsx tools/tree-report.ts",
+    "format": "biome format --write .",
+    "check": "biome check ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "tsx": "catalog:",
+    "turbo": "catalog:",
+    "typescript": "catalog:"
+  }
+}

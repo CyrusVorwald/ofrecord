@@ -1,0 +1,5 @@
+{
+  "extends": "@ofrecord/typescript-config/react.json",
+  "compilerOptions": { "types": [], "paths": { "@ofrecord/ui/*": ["./src/*"] } },
+  "include": ["src"]
+}

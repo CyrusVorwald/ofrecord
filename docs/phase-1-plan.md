@@ -8,12 +8,12 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–13 make the result 
 
 | # | Package | Delivers |
 |---|---|---|
-| 1 | Scaffold | pnpm workspace; packages `engine`, `ports`, `adapters/*`, `db`, `service`, `api`, `email`, `web`; lint including banned words and package boundaries; CI |
+| 1 | Scaffold | pnpm workspace with Turborepo: `apps/web` (TanStack Start, shadcn), `apps/api` (Hono, one production process), `packages/engine`, `ports`, `adapters/*`, `db`, `service`, `schemas`, `ui`, `typescript-config`; Biome; `turbo boundaries` tags for the package layering; banned-word, license, and tree-size scripts; Vitest and Playwright (phone, JavaScript disabled); CI with Postgres and the authorization oracle; the client state modules |
 | 2 | Schema | Drizzle definitions for Phase 1 tables; roles and grants; RLS policies with `visible_organization_ids()` and `visible_project_ids()`; schema suite with the immutability test and `EXPLAIN` assertions that policies never evaluate per row |
 | 3 | Engine | Phase 1 definition schema; tests; `evaluate` with Stages; command handlers with `preview`; `verify` with every Phase 1 finding and its sentence; the purchase-request bypass fixture first |
 | 4 | Ports and dev adapters | identity (Keycloak OIDC), email (Mailpit), storage (local), KMS (local), document source (local folder), clock; profile loader |
 | 5 | Service and registry | operation registry; services for every Phase 1 entity including Documents; command transaction under the Case row lock; projections; job queue |
-| 6 | REST and OpenAPI | router and document from the registry; envelopes, idempotency, pagination, errors |
+| 6 | REST and OpenAPI | router and document from the registry; envelopes, idempotency, pagination, errors; the server-sent event stream that invalidates client caches |
 | 7 | Email approve flow | notification templates; magic links; server-rendered landing page; Mailpit end-to-end test at phone width with JavaScript disabled |
 | 8 | Documents and Audit package | document types, Versions with processing states and source provenance, text Renditions in a worker; the Audit package ZIP with JSON, CSV, and PDF; determinism test; banned-word check over output |
 | 9 | Web: Cases and Assignments | Case list with Views; Case page with Stages, Requirements, Milestones, explanations, history, Evidence; deciding with pending state shown until the server confirms |

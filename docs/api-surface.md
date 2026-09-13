@@ -15,7 +15,7 @@ Each operation is one registry entry: `name` (kebab-case; the MCP tool name and 
 - Cursor pagination: `limit`, `cursor`, `next_cursor`.
 - Errors: `{ error: { code, message, request_id } }`; `message` is plain language. Rows the caller cannot see are not-found, never forbidden.
 - `as_of` on every read of Attribute values, Cases, Decisions, and history.
-- `GET /api/v1/events/stream` is Server-Sent Events, resumable from the last event id (2).
+- `GET /api/v1/events/stream` is Server-Sent Events naming what changed; clients invalidate and refetch. Resumable from the last event id in Phase 2.
 - Phase 2: bulk endpoints for Records and Cases, rate limits per Organization and tier.
 
 ## Safety tiers
@@ -140,7 +140,7 @@ Rows in `events`, written in the same transaction as the change. Payloads are pu
 
 Phase 1: `case.command_applied` with the history entry, for every command; derived state events when the evaluation after a command differs from before: `case.requirement_changed` (id, old and new status), `case.stage_changed`, `case.milestone_reached`, `case.milestone_lost`, `case.ended`; `assignment.created`, `assignment.reassigned`, `assignment.closed` (completed, no longer needed, or cancelled), `assignment.overdue`; `document_version.ready`, `document_version.failed`, `document_version.stale`, `evidence.added`, `record.updated`, `comment.created`, `process_version.saved`, `audit_package.generated`.
 
-Phase 2 adds Share, webhook, delegation, claim, and External Participant events and the SSE stream; Phase 3 adds Run and Filing events. Delivery: polling of `get-case` in Phase 1; SSE and webhooks in Phase 2, webhooks signed per subscription, retried with backoff, and surfaced as an Assignment to the webhook owner when delivery gives up.
+Phase 2 adds Share, webhook, delegation, claim, and External Participant events; Phase 3 adds Run and Filing events. Delivery: the SSE stream in Phase 1; webhooks in Phase 2, webhooks signed per subscription, retried with backoff, and surfaced as an Assignment to the webhook owner when delivery gives up.
 
 ## MCP
 
