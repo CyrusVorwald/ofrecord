@@ -1,0 +1,15 @@
+# Local Postgres for the schema, service, and API test suites. Matches the CI service container.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ofrecord
+      POSTGRES_PASSWORD: ofrecord
+      POSTGRES_DB: ofrecord
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "ofrecord"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

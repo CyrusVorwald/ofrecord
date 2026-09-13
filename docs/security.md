@@ -24,7 +24,7 @@ The case history and Decisions (the legal record), Attribute value history, Docu
 | Attribute history rewrite | `UPDATE` grant on `active_until` only; trigger requires `NULL → value` and `active_until >= active_from` | schema suite |
 | History tampering by a DBA | outside the application; platform audit logs, CMEK, sequence-gap check in the Audit package | residual, documented |
 | Magic link replay or forwarding | single use, bound to one Assignment, expiring, invalidated on completion or reassignment, stored hashed; landing page names the intended recipient; `requireSignIn` for Requirements that need it | auth suite |
-| Rendition or File visible when its Version is not | visibility derived through the Version and its Evidence rows | RLS suite over `renditions` and `files` |
+| Rendition or File visible when its Version is not | Renditions carry their Version's scope, enforced by trigger; Files are visible only to their uploader or through a visible Version or Rendition | RLS suite over `renditions` and `files` |
 | Hash-deduplication as a content-existence oracle | deduplication within one Organization only | upload test across Organizations |
 | Client understates an MCP write | confirmation text generated server-side from the registry template | API tests |
 | Agent prompt injection via Case content (Phase 3) | Agents propose only; Review gate; bounded tools; Runs log prompts verbatim | Phase 3 |
@@ -50,4 +50,4 @@ UPDATE attribute_values SET active_until = now() WHERE id = :open;  -- succeeds 
 UPDATE attribute_values SET active_until = NULL WHERE id = :closed; -- fails (trigger)
 ```
 
-First test in the schema suite; runs on every migration.
+Then one line per append-only table asserting `UPDATE` and `DELETE` fail, and one per column-restricted table (`decisions`, `document_versions`, `comments`, `jobs`) asserting the permitted change succeeds once and every other change fails. First test in the schema suite; runs on every migration.

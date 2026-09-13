@@ -85,7 +85,7 @@ A Share to an Organization requires an accepted, unrevoked edge between the two;
 
 ## Row-level security
 
-Every query runs as `ofrecord_app` with two session settings set by the service per request or job: `app.actor_id` and `app.organization_id` (the Actor's home Organization; null for External Participants). Settings are read with `current_setting(name, true)`, so a request that forgot to set them sees nothing.
+Every query runs as `ofrecord_app` with two session settings set by the service per request or job: `app.actor_id` and `app.organization_id` (the Actor's home Organization; null for External Participants). Settings are read with `NULLIF(current_setting(name, true), '')`, so a request that forgot to set them, or a pooled connection whose settings were reset, sees nothing. The pair is bound: `app.organization_id` counts only while `app.actor_id` names an enabled Actor of that Organization, so a session that pairs one Organization's Actor with another Organization's id sees nothing and writes nothing. Only `organizations` and `actors` read on the raw Organization setting, because the binding is derived from them; they expose the Organization row and Actor display names and nothing more. Settings that serve pages with no session yet: `app.organization_slug`, honored only by the `organizations` read policy; `app.idp_issuer` and `app.idp_subject`, which show a sign-in exactly the Member with those claims; and `app.magic_link_hash`, which shows an emailed-link page exactly the link with that hash. A sign-in failure may be recorded in `audit_events` under the Organization's system Actor before a session exists. `app.worker` lets a worker session read `events` and read, claim, and delete completed `jobs` across Organizations; a job's Organization never changes. No SQL function runs with definer rights to look rows up for an unauthenticated caller.
 
 Three SQL functions return id arrays from the settings and the grant tables in the same snapshot as the data:
 
@@ -95,7 +95,7 @@ Three SQL functions return id arrays from the settings and the grant tables in t
 | `visible_project_ids()` | Projects covered by those grants: Project grants, and every Project of an Organization where the Actor holds an Organization-wide grant |
 | `visible_shared_case_ids()` | Cases with a Share whose `revoked_at` is null, whose recipient is this Actor or the home Organization, and whose Organization recipient still has an accepted, unrevoked edge to the owner |
 
-The grant tables the functions read (`members`, `role_grants`, `organization_edges`, `projects`, `shares`, `share_requirements`, `share_attributes`) carry policies keyed directly on the session settings and never call the functions. Policies wrap a function in a scalar subquery so it is evaluated once per statement; the schema suite asserts from `EXPLAIN` that each policy plans as an initial subplan or index condition (2).
+The grant tables the functions read (`members`, `role_grants`, `organization_edges`, `projects`, `shares`, `share_requirements`, `share_attributes`) carry policies keyed on the bound session Organization and never call the set functions. `role_grants` also shows a Member their own grants wherever granted, so Phase 2 grants in owned descendants are visible to their holder without a policy change. Removed Members and disabled Actors hold no visibility, whatever grants remain. Policies wrap a function in a scalar subquery so it is evaluated once per statement; the schema suite asserts from `EXPLAIN` that each policy plans as an initial subplan or index condition.
 
 | Table class | Read | Write |
 |---|---|---|
@@ -105,7 +105,10 @@ The grant tables the functions read (`members`, `role_grants`, `organization_edg
 | Requirement-scoped under a Share (`case_requirements`, `assignments`, `evidence`, `decisions`) | as Project-scoped, with the Share branch further joined to `share_requirements` on `requirement_id` | Project only |
 | Attribute values under a Share | as Project-scoped, with the Share branch further joined to `share_attributes` | |
 | `policy_versions` | Organization-scoped, or cited by a Decision the Share makes visible | |
-| `documents`, `document_versions`, `renditions`, `files` | Project-scoped through the Document, with the Share branch through `evidence` rows on visible Requirements; Files through their Versions | |
+| `documents`, `document_versions`, `renditions` | Project-scoped through the Document, with the Share branch through `evidence` rows on visible Requirements | |
+| `files` | home Organization, and the row was created by this Actor or is referenced by a visible Version or Rendition; Phase 2 adds the Share branch through Versions | home Organization |
+| `views` | Project-scoped, and shared or owned by this Actor | Project-scoped, and owned by this Actor |
+| `comments` | as its Case or Record | as its Case or Record; `deleted_at` by the author only |
 | `case_history` | Project-scoped only; no Share branch | INSERT only, by grant |
 | `shares` | owner's Project, or `recipient_organization_id = app.organization_id`, or `recipient_actor_id = app.actor_id` | owner's Project |
 

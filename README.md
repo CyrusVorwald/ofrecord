@@ -26,6 +26,10 @@ A Case is a matter: a purchase request, a clearance, a subaward. A Process defin
 - Single-tenant installs inside a federal agency's or defense component's own cloud boundary, under its authorization, with no outbound calls.
 - A vendor-hosted government shape at FedRAMP High, later, once a sponsoring agency exists. The codebase and its control statements are built to the High baseline from the start so that path stays open.
 
+## Developing
+
+Node 24 and pnpm 11. Tests that touch the database read `DATABASE_URL`; `docker compose up -d` starts a local Postgres matching CI, and `.env.example` holds the URL.
+
 ## Reading order
 
 `docs/README.md` indexes the specifications. Start with the glossary, then the process definition and the Case model, then the rest as needed. Architecture decisions are in `docs/adr/`; smaller choices in `DECISIONS.md`; questions only the owner can answer in `OPEN_QUESTIONS.md`. The original build brief is kept in `docs/research/build-brief.md`; the specifications supersede it where they overlap.

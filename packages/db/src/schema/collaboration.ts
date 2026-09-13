@@ -1,0 +1,196 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { assignments } from "./case-state.ts";
+import { cases } from "./cases.ts";
+import { createdAt, emptyObject, id, oneOf, timestamptz, updatedAt } from "./columns.ts";
+import { objects, records } from "./objects.ts";
+import { processes } from "./processes.ts";
+import {
+  actorRef,
+  createdBy,
+  createdByActorId,
+  organizationId,
+  orgKey,
+  orgRef,
+  projectScope,
+  type Scoped,
+} from "./tenancy.ts";
+
+export const viewTargets = ["cases", "records"] as const;
+
+export const comments = pgTable(
+  "comments",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id"),
+    caseId: uuid("case_id"),
+    recordId: uuid("record_id"),
+    parentCommentId: uuid("parent_comment_id"),
+    body: text("body").notNull(),
+    authorActorId: uuid("author_actor_id").notNull(),
+    channel: text("channel").notNull(),
+    /** The only soft delete: by the author; the row is preserved. */
+    deletedAt: timestamptz("deleted_at"),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => [
+    orgKey("comments", t),
+    createdBy("comments", t),
+    projectScope("comments", t),
+    orgRef("comments", t, t.caseId, (): Scoped => cases, "case_id"),
+    orgRef("comments", t, t.recordId, (): Scoped => records, "record_id"),
+    orgRef("comments", t, t.parentCommentId, (): Scoped => comments, "parent_comment_id"),
+    actorRef("comments", t, t.authorActorId, "author_actor_id"),
+    check("comments_subject_check", sql`(${t.caseId} is not null) <> (${t.recordId} is not null)`),
+    index("comments_case_id_idx").on(t.caseId),
+    index("comments_record_id_idx").on(t.recordId),
+    index("comments_parent_comment_id_idx").on(t.parentCommentId),
+  ],
+);
+
+export const views = pgTable(
+  "views",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    name: text("name").notNull(),
+    target: text("target", { enum: viewTargets }).notNull(),
+    processId: uuid("process_id"),
+    objectId: uuid("object_id"),
+    definition: jsonb("definition").$type<Record<string, unknown>>().notNull(),
+    definitionSchemaVersion: integer("definition_schema_version").notNull(),
+    ownerActorId: uuid("owner_actor_id").notNull(),
+    isShared: boolean("is_shared").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => [
+    orgKey("views", t),
+    createdBy("views", t),
+    projectScope("views", t),
+    orgRef("views", t, t.processId, (): Scoped => processes, "process_id"),
+    orgRef("views", t, t.objectId, (): Scoped => objects, "object_id"),
+    actorRef("views", t, t.ownerActorId, "owner_actor_id"),
+    check("views_target_check", oneOf(t.target, viewTargets)),
+    check(
+      "views_subject_check",
+      sql`(${t.target} = 'cases' and ${t.objectId} is null) or (${t.target} = 'records' and ${t.processId} is null)`,
+    ),
+    index("views_project_id_idx").on(t.projectId),
+    index("views_owner_actor_id_idx").on(t.ownerActorId),
+  ],
+);
+
+/** Single use, bound to one Assignment, stored hashed (docs/security.md). */
+export const magicLinks = pgTable(
+  "magic_links",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    tokenHash: text("token_hash").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    assignmentId: uuid("assignment_id").notNull(),
+    expiresAt: timestamptz("expires_at").notNull(),
+    usedAt: timestamptz("used_at"),
+    revokedAt: timestamptz("revoked_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => [
+    orgKey("magic_links", t),
+    createdBy("magic_links", t),
+    actorRef("magic_links", t, t.actorId, "actor_id"),
+    orgRef("magic_links", t, t.assignmentId, (): Scoped => assignments, "assignment_id"),
+    unique("magic_links_token_hash_unique").on(t.tokenHash),
+    index("magic_links_assignment_id_idx").on(t.assignmentId),
+    index("magic_links_actor_id_idx").on(t.actorId),
+  ],
+);
+
+/** Append-only; what the case history does not record (docs/security.md). */
+export const auditEvents = pgTable(
+  "audit_events",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    kind: text("kind").notNull(),
+    actorId: uuid("actor_id"),
+    channel: text("channel").notNull(),
+    subjectKind: text("subject_kind"),
+    subjectId: uuid("subject_id"),
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default(emptyObject),
+    occurredAt: timestamptz("occurred_at").notNull().defaultNow(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => [
+    orgKey("audit_events", t),
+    createdBy("audit_events", t),
+    actorRef("audit_events", t, t.actorId, "actor_id"),
+    index("audit_events_organization_id_occurred_at_idx").on(t.organizationId, t.occurredAt),
+  ],
+);
+
+/** Delivery outbox for the event stream; not a source of truth. */
+export const events = pgTable(
+  "events",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    type: text("type").notNull(),
+    subjectId: uuid("subject_id").notNull(),
+    caseId: uuid("case_id"),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    occurredAt: timestamptz("occurred_at").notNull().defaultNow(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => [
+    orgKey("events", t),
+    createdBy("events", t),
+    orgRef("events", t, t.caseId, (): Scoped => cases, "case_id"),
+    index("events_organization_id_id_idx").on(t.organizationId, t.id),
+    index("events_case_id_idx").on(t.caseId),
+  ],
+);
+
+/** Postgres job queue, claimed with `FOR UPDATE SKIP LOCKED` (ADR 0004). */
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    kind: text("kind").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    runAt: timestamptz("run_at").notNull().defaultNow(),
+    lockedAt: timestamptz("locked_at"),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    completedAt: timestamptz("completed_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => [
+    orgKey("jobs", t),
+    createdBy("jobs", t),
+    index("jobs_run_at_idx")
+      .on(t.runAt)
+      .where(sql`${t.completedAt} is null and ${t.lockedAt} is null`),
+  ],
+);

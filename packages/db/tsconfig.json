@@ -1,1 +1,4 @@
-{ "extends": "@ofrecord/typescript-config/node.json", "include": ["src", "drizzle.config.ts"] }
+{
+  "extends": "@ofrecord/typescript-config/node.json",
+  "include": ["src", "drizzle.config.ts", "vitest.config.ts"]
+}

@@ -11,16 +11,19 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 - **Version tables.** Processes, Forms, Policies, and Documents are a header row plus an immutable version table.
 - **JSON columns** hold only user-defined shapes (definitions, Form schemas, View layouts, Share scopes) and immutable snapshots. Each has a zod schema and a stored schema version.
 - **Phase.** Tables marked 2 or 3 are named so Phase 1 migrations do not block them; no code is written for them in Phase 1.
+- **Denormalized scope.** Version tables, Renditions, Attributes, and every row that belongs to a Case, Record, or Process carries the `organization_id` and `project_id` of its owner, so every row-level policy is a local predicate. A trigger refuses a row whose scope differs from its owner's, and an owner the session cannot see counts as not found.
+- **References.** Every reference between rows is a composite key on `(organization_id, id)`, so a row can never name another Organization's Actor, Record, File, or history entry; foreign-key checks bypass row-level security, and a single-column key would accept an invisible parent. `updated_at` is maintained by trigger.
+- **Constraints.** Value lists are `CHECK` constraints and are complete from the start, Phase 2 values included; a list is data, not behavior. `case_history.idempotency_key` is unique per Organization. A Case is ended exactly when it has a final state; a Version has a failure reason exactly when it failed.
 
 ## Tenancy and actors
 
 | Table | Key fields | Scope | Phase |
 |---|---|---|---|
-| `organizations` | `name`, `slug`, `settings` (jsonb), `archived_at` | self | 1 |
+| `organizations` | `name`, `slug`, `settings` (jsonb), `system_actor_id`, `archived_at` | self | 1 |
 | `organization_edges` | `parent_organization_id`, `child_organization_id`, `kind` (`ownership` \| `monitoring`), `accepted_at`, `revoked_at` | parent | 2 |
-| `projects` | `organization_id`, `name`, `slug`, `archived_at` | org | 1 |
+| `projects` | `organization_id`, `name`, `slug`, `next_case_number`, `archived_at` | org | 1 |
 | `actors` | `organization_id`, `kind` (`member` \| `external_participant` \| `agent` \| `automation` \| `api_token` \| `system`), `display_name`, `disabled_at` | org | 1 |
-| `members` | `actor_id`, `email`, `idp_issuer`, `idp_subject`, `status` | org | 1 |
+| `members` | `actor_id`, `email`, `idp_issuer`, `idp_subject`, `status` (`invited` \| `active` \| `removed`) | org | 1 |
 | `external_participants` | `actor_id`, `email`, `party_record_id`, `display_name` | org | 2 |
 | `api_tokens` | `actor_id`, `token_hash`, `permissions[]`, `project_ids[]`, `expires_at`, `revoked_at` | org | 2 |
 | `roles` | `organization_id`, `name`, `permissions[]`, `is_builtin` | org | 1 |
@@ -33,7 +36,7 @@ One `system` Actor exists per Organization. A person in two Organizations is two
 | Table | Key fields | Scope | Phase |
 |---|---|---|---|
 | `objects` | `project_id` (null = Organization-level), `name`, `plural_name`, `slug`, `is_builtin`, `archived_at` | org (+project) | 1 |
-| `attributes` | `owner_kind` (`object` \| `process`), `object_id` or `process_id`, `name`, `slug`, `type`, `is_required`, `is_unique`, `is_multi_value`, `default_value`, `config` (jsonb), `archived_at` | follows owner | 1 |
+| `attributes` | `owner_kind` (`object` \| `process`), `object_id` or `process_id`, `name`, `slug`, `type`, `is_required`, `is_unique`, `is_multi_value`, `is_builtin`, `default_value`, `config` (jsonb), `archived_at` | follows owner | 1 |
 | `records` | `object_id`, `project_id` (null for Records of Organization-level Objects), `archived_at` | org (+project) | 1 |
 | `attribute_values` | below | follows record or case | 1 |
 
@@ -52,6 +55,7 @@ attribute_values
   active_until     timestamptz -- null = current
   created_by_actor_id, channel
   history_id        uuid        -- set when a command wrote the value
+  enforced_unique   boolean     -- copied from the Attribute by trigger on insert
 ```
 
 1. Setting a value inserts a row with `active_from = now()` and sets `active_until = now()` on the row it supersedes, in one transaction, at the same instant.
@@ -61,7 +65,7 @@ attribute_values
 5. Clearing closes the current row and inserts nothing.
 6. Multi-value Attributes hold one row per element; replacing the set closes all open rows.
 7. Import writes rows with historic intervals and `channel = 'import'`. Back-dated writes are possible only through import and are marked as such.
-8. Uniqueness is enforced over current values by a unique partial index.
+8. Uniqueness is enforced over current values by a unique partial index on `(attribute_id, value)` over rows with `enforced_unique` set. Turning uniqueness on for an Attribute flags its current values in the same statement and fails while duplicates exist.
 
 ### Attribute types
 
@@ -86,7 +90,7 @@ attribute_values
 | Table | Key fields | Phase |
 |---|---|---|
 | `processes` | `project_id`, `name`, `slug`, `current_version_id`, `archived_at` | 1 |
-| `process_versions` | `process_id`, `version_number`, `definition` (jsonb), `definition_schema_version`, `verification_report` (jsonb), `source` (jsonb: kind, text, file_id), `saved_by_actor_id` | 1 |
+| `process_versions` | `process_id`, `version_number`, `definition` (jsonb), `definition_schema_version`, `verification_report` (jsonb), `source` (jsonb: kind, text, file_id; null when authored in the editor), `saved_by_actor_id` | 1 |
 | `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `intake_form_response_id`, `number`, `version` (the sequence of the last history entry), `final_state`, `started_at`, `ended_at` | 1 |
 | `case_requirements` | `case_id`, `requirement_id`, `kind`, `enforcement`, `status` (`not_applicable` \| `open` \| `satisfied` \| `waived` \| `vetoed` \| `withdrawn`), `origin` (`definition` \| `added` \| `condition`), `spec` (jsonb, for added Requirements and Conditions), `opened_at`, `due_at`, `created_by_history_id`, `closed_by_history_id` | 1 |
 | `assignments` | `case_requirement_id`, `assignee_actor_id` (null = any eligible Actor), `office_party_id` (2), `due_at`, `status` (`open` \| `completed` \| `no_longer_needed` \| `cancelled`), `completed_by_history_id` | 1 |
@@ -106,12 +110,12 @@ attribute_values
 | `files` | `storage_key`, `sha256`, `size_bytes`, `content_type`, `original_name`, `channel` | 1 |
 | `forms` | `project_id` (nullable), `name`, `slug`, `current_version_id`, `archived_at` | 1 |
 | `form_versions` | `form_id`, `version_number`, `schema` (jsonb), `saved_by_actor_id` | 1 |
-| `form_responses` | `form_version_id`, `values` (jsonb), `submitted_by_actor_id`, `channel`, `submitted_at` | 1 |
+| `form_responses` | `project_id`, `form_version_id`, `values` (jsonb), `submitted_by_actor_id`, `channel`, `submitted_at` | 1 |
 | `evidence` | `case_id`, `case_requirement_id` (nullable), `kind` (`document` \| `form_response`; `reference` is 2), `document_version_id` or `form_response_id` or `url`, `role`, `supersedes_evidence_id`, `channel`, `history_id` | 1 |
 | `policies` | `project_id` (nullable), `name`, `slug`, `citation`, `current_version_id`, `archived_at` | 1 |
 | `policy_versions` | `policy_id`, `version_number`, `text`, `effective_from`, `effective_until`, `source_url`, `saved_by_actor_id` | 1 |
 
-Files are deduplicated by `sha256` within an Organization only. Policy versions carry effective dates for `as_of` reads.
+Files are deduplicated by `sha256` within an Organization only, by lookup: the service reuses a File it can see with the same hash and otherwise inserts a new row. The hash is indexed, not unique, so a hash never reveals content the caller cannot see. Policy versions carry effective dates for `as_of` reads.
 
 ## History and Decisions
 
@@ -144,7 +148,7 @@ decisions                     -- immutable except the supersession pointer
   occurred_at
 ```
 
-1. A command is written in the same transaction as its state changes. The transaction locks the `cases` row (`FOR UPDATE`) and assigns `sequence = last + 1`.
+1. A command is written in the same transaction as its state changes. The transaction locks the `cases` row (`FOR UPDATE`) and assigns `sequence = last + 1`; a trigger refuses any other number and sets `cases.version` to it, so history has no gaps.
 2. Refused commands are not history; they are written to `audit_events` after the refused transaction rolls back.
 3. Every `decide` and `reconfirm` produces a `decisions` row. Snapshots let the Audit package render after a Requirement is renamed, a deadline changes, or a Member leaves.
 
@@ -153,10 +157,10 @@ decisions                     -- immutable except the supersession pointer
 | Table | Key fields | Phase |
 |---|---|---|
 | `comments` | `case_id` or `record_id`, `parent_comment_id`, `body`, `author_actor_id`, `channel`, `deleted_at` | 1 |
-| `views` | `project_id`, `target` (`cases` \| `records`), `process_id` or `object_id`, `definition` (jsonb), `owner_actor_id`, `is_shared` | 1 |
+| `views` | `project_id`, `name`, `target` (`cases` \| `records`), `process_id` or `object_id`, `definition` (jsonb), `owner_actor_id`, `is_shared` | 1 |
 | `magic_links` | `token_hash`, `actor_id`, `assignment_id`, `expires_at`, `used_at`, `revoked_at` | 1 |
 | `audit_events` | `kind`, `actor_id`, `channel`, `subject_kind`, `subject_id`, `detail` (jsonb), `occurred_at` | 1 |
-| `events` | `type`, `subject_id`, `payload` (jsonb), `occurred_at` | 1 |
+| `events` | `type`, `subject_id`, `case_id`, `payload` (jsonb), `occurred_at` | 1 |
 | `jobs` | `kind`, `payload`, `run_at`, `locked_at`, `attempts`, `last_error`, `completed_at` | 1 |
 | `shares` | `case_id`, `recipient_kind`, `recipient_organization_id` or `recipient_actor_id`, `scope` (jsonb), `granted_by_actor_id`, `revoked_at` | 2 |
 | `share_requirements`, `share_attributes` | `share_id`, `requirement_id`, `actable` / `share_id`, `attribute_id`; written with the Share for RLS joins | 2 |
