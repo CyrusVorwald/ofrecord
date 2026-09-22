@@ -60,12 +60,14 @@ export function latestReconfirm(state: CaseState, decisionId: string): Decision 
 export const lastReconfirm = (state: CaseState, decisionId: string): number =>
   latestReconfirm(state, decisionId)?.sequence ?? 0;
 
-/** The item that currently stands in for a superseded one, following the chain. */
+/** The item that currently stands in for a superseded one, following the chain; a loop stops at its first repeat. */
 export function currentOf(id: string, evidence: EvidenceAnalysis): string {
+  const seen = new Set<string>();
   let current = id;
-  for (let i = 0; i < 1000; i++) {
+  while (!seen.has(current)) {
+    seen.add(current);
     const next = evidence.superseded.get(current);
-    if (!next) return current;
+    if (!next) break;
     current = next.id;
   }
   return current;
@@ -133,9 +135,10 @@ export function analyzeDecisions(
   barred: Set<string> = new Set(),
 ): DecisionAnalysis {
   const reset = lastReset(state, requirement.id);
-  const own = state.decisions
-    .filter((d) => d.requirementId === requirement.id && d.kind === "decide")
-    .sort((a, b) => a.sequence - b.sequence);
+  // The state is in sequence order (`ordered()`), so `own` is too.
+  const own = state.decisions.filter(
+    (d) => d.requirementId === requirement.id && d.kind === "decide",
+  );
   // The Return Decision itself shares its reset's sequence and stays on the record; satisfying ones before it do not count.
   const counted = present
     ? own.filter((d) => d.sequence > reset || (d.sequence === reset && d.effect !== "satisfies"))
@@ -176,6 +179,10 @@ export function analyzeDecisions(
     lastReset: reset,
   };
 }
+
+/** The counted Decisions that satisfy the Requirement and are not awaiting reconfirmation. */
+export const satisfyingDecisions = (a: DecisionAnalysis): Decision[] =>
+  a.counted.filter((d) => d.effect === "satisfies" && !a.affected.has(d.id));
 
 /** Deciders of unsuperseded Decisions on the named Requirements, for separation of duties. */
 export function decidersOf(state: CaseState, requirementIds: string[]): Map<string, string> {

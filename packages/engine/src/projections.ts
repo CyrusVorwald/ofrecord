@@ -2,6 +2,7 @@ import type { Evaluation } from "@ofrecord/schemas";
 import { askedOf } from "./evaluate/actions.ts";
 import type { CaseAnalysis } from "./evaluate/requirements.ts";
 import type { CaseState } from "./state.ts";
+import { isActive, isGone, isPending } from "./status.ts";
 
 /** The desired Assignments for a Case (docs/data-model.md: Assignments are a projection). */
 export interface Assignment {
@@ -16,8 +17,7 @@ export function assignments(analysis: CaseAnalysis, state: CaseState): Assignmen
   const out: Assignment[] = [];
   for (const id of analysis.order) {
     const a = analysis.requirements.get(id);
-    if (!a?.present || !a.applies) continue;
-    if (a.status !== "open" && a.status !== "needs_reconfirmation") continue;
+    if (!a || !isActive(a) || !isPending(a.status)) continue;
     const reassigned = state.reassignments.some(
       (r) => r.requirementId === id && r.sequence > a.decisions.lastReset && r.actorIds !== null,
     );
@@ -86,10 +86,7 @@ export function assignmentChanges(
     const status = requirement?.status;
     const decided = requirement?.satisfiedBy.some((d) => d.deciderId === a.assigneeActorId);
     const reason: ClosedReason =
-      after.evaluation.ended ||
-      status === undefined ||
-      status === "withdrawn" ||
-      status === "not_applicable"
+      after.evaluation.ended || status === undefined || isGone(status)
         ? "cancelled"
         : status === "satisfied" && (a.assigneeActorId === null || decided)
           ? "completed"

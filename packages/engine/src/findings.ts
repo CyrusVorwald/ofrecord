@@ -1,5 +1,11 @@
-import type { Finding, Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
-import { joinNames, q, renderLiteral, withArticle } from "./text.ts";
+import type { Finding } from "@ofrecord/schemas";
+import { joinNames, q, withArticle } from "./text.ts";
+
+/** A named thing a finding points at. */
+export interface Named {
+  id: string;
+  name: string;
+}
 
 /** One sentence per finding code (docs/process-definition.md, Verification). Only `message` is shown. */
 export const findings = {
@@ -21,18 +27,12 @@ export const findings = {
     message: `${q(requirement)} can never be satisfied: ${reason}.`,
     requirementIds: [id],
   }),
-  mandatoryBypass: (
-    milestone: string,
-    requirement: string,
-    enforcement: string,
-    rid: string,
-    mid: string,
-  ): Finding => ({
+  mandatoryBypass: (i: { milestone: Named; requirement: Named; enforcement: string }): Finding => ({
     code: "mandatory-bypass",
     level: "blocking",
-    message: `A case can reach ${q(milestone)} without ${q(requirement)}, which is marked as ${enforcement}.`,
-    requirementIds: [rid],
-    milestoneIds: [mid],
+    message: `A case can reach ${q(i.milestone.name)} without ${q(i.requirement.name)}, which is marked as ${i.enforcement}.`,
+    requirementIds: [i.requirement.id],
+    milestoneIds: [i.milestone.id],
   }),
   noFinal: (): Finding => ({
     code: "no-final",
@@ -63,11 +63,11 @@ export const findings = {
     message: `${q(requirement)} cannot require a different decider from itself.`,
     requirementIds: [id],
   }),
-  sodUnordered: (requirement: string, other: string, id: string, otherId: string): Finding => ({
+  sodUnordered: (i: { requirement: Named; other: Named }): Finding => ({
     code: "sod-unordered",
     level: "warning",
-    message: `${q(requirement)} must be decided by someone other than the decider of ${q(other)}, but ${q(other)} may not be decided first.`,
-    requirementIds: [id, otherId],
+    message: `${q(i.requirement.name)} must be decided by someone other than the decider of ${q(i.other.name)}, but ${q(i.other.name)} may not be decided first.`,
+    requirementIds: [i.requirement.id, i.other.id],
   }),
   sodUnverified: (): Finding => ({
     code: "sod-unverified",
@@ -75,29 +75,19 @@ export const findings = {
     message:
       "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not checked.",
   }),
-  unreachableMilestone: (
-    milestone: string,
-    requirement: string,
-    mid: string,
-    rid: string,
-  ): Finding => ({
+  unreachableMilestone: (i: { milestone: Named; requirement: Named }): Finding => ({
     code: "unreachable-milestone",
     level: "warning",
-    message: `${q(milestone)} requires ${q(requirement)}, which never applies.`,
-    requirementIds: [rid],
-    milestoneIds: [mid],
+    message: `${q(i.milestone.name)} requires ${q(i.requirement.name)}, which never applies.`,
+    requirementIds: [i.requirement.id],
+    milestoneIds: [i.milestone.id],
   }),
-  milestoneRequiresDiscretionary: (
-    milestone: string,
-    requirement: string,
-    mid: string,
-    rid: string,
-  ): Finding => ({
+  milestoneRequiresDiscretionary: (i: { milestone: Named; requirement: Named }): Finding => ({
     code: "milestone-requires-discretionary",
     level: "warning",
-    message: `${q(milestone)} requires ${q(requirement)}, which is only added when needed.`,
-    requirementIds: [rid],
-    milestoneIds: [mid],
+    message: `${q(i.milestone.name)} requires ${q(i.requirement.name)}, which is only added when needed.`,
+    requirementIds: [i.requirement.id],
+    milestoneIds: [i.milestone.id],
   }),
   returnEmpty: (requirement: string, id: string): Finding => ({
     code: "return-empty",
@@ -144,43 +134,3 @@ export const findings = {
     requirementIds: [id],
   }),
 };
-
-/** "at least 25,000"; "person"; "not set". */
-export function describeUnary(test: UnaryTest): string {
-  if (test !== null && typeof test === "object") {
-    const value = renderLiteral(test.value);
-    switch (test.op) {
-      case "<":
-        return `less than ${value}`;
-      case "<=":
-        return `at most ${value}`;
-      case ">":
-        return `more than ${value}`;
-      default:
-        return `at least ${value}`;
-    }
-  }
-  return renderLiteral(test);
-}
-
-/** "Amount is at least 25,000"; "Category is services or works"; "Urgent is not yes"; "Vendor is set". */
-export function describeTests(attribute: string, tests: UnaryTests): string {
-  if (tests === "-") return `${attribute} is set`;
-  if (Array.isArray(tests)) {
-    const parts = tests.map(describeUnary);
-    return `${attribute} is ${joinNames(parts, "or")}`;
-  }
-  const parts = tests.not.map(describeUnary);
-  if (parts.length === 1) return `${attribute} is not ${parts[0]}`;
-  if (parts.length === 2) return `${attribute} is neither ${parts[0]} nor ${parts[1]}`;
-  return `${attribute} is not ${joinNames(parts, "or")}`;
-}
-
-export function describeApplicability(
-  tests: Test[],
-  attributeNames: Record<string, string>,
-): string {
-  return joinNames(
-    tests.map((t) => describeTests(attributeNames[t.attribute] ?? t.attribute, t.is)),
-  );
-}

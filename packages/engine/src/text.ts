@@ -1,3 +1,5 @@
+import type { Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
+
 /** Sentence helpers. Every user-facing sentence in the engine is built here or in findings, refusals, and explain. */
 
 export const q = (name: string): string => `'${name}'`;
@@ -53,15 +55,48 @@ export const literalType = (value: unknown): string =>
         ? "yes or no"
         : "text";
 
-export const kindLabel: Record<string, string> = {
-  review: "review",
-  approval: "approval",
-  submission: "submission",
-  acknowledgement: "acknowledgement",
-};
-
 export const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "an approval", "a review". */
 export const withArticle = (noun: string): string =>
   `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
+
+/** "at least 25,000"; "person"; "not set". */
+export function describeUnary(test: UnaryTest): string {
+  if (test !== null && typeof test === "object") {
+    const value = renderLiteral(test.value);
+    switch (test.op) {
+      case "<":
+        return `less than ${value}`;
+      case "<=":
+        return `at most ${value}`;
+      case ">":
+        return `more than ${value}`;
+      default:
+        return `at least ${value}`;
+    }
+  }
+  return renderLiteral(test);
+}
+
+/** "Amount is at least 25,000"; "Category is services or works"; "Urgent is not yes"; "Vendor is set". */
+export function describeTests(attribute: string, tests: UnaryTests): string {
+  if (tests === "-") return `${attribute} is set`;
+  if (Array.isArray(tests)) {
+    const parts = tests.map(describeUnary);
+    return `${attribute} is ${joinNames(parts, "or")}`;
+  }
+  const parts = tests.not.map(describeUnary);
+  if (parts.length === 1) return `${attribute} is not ${parts[0]}`;
+  if (parts.length === 2) return `${attribute} is neither ${parts[0]} nor ${parts[1]}`;
+  return `${attribute} is not ${joinNames(parts, "or")}`;
+}
+
+export function describeApplicability(
+  tests: Test[],
+  attributeNames: Record<string, string>,
+): string {
+  return joinNames(
+    tests.map((t) => describeTests(attributeNames[t.attribute] ?? t.attribute, t.is)),
+  );
+}

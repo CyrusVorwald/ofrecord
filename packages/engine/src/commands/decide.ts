@@ -1,49 +1,25 @@
-import type { Refusal } from "@ofrecord/schemas";
-import { mayDecide, permissions } from "../evaluate/actions.ts";
+import { decideRefusal } from "../evaluate/actions.ts";
 import { currentOf } from "../evaluate/decisions.ts";
+import { waitsFor } from "../evaluate/names.ts";
 import { policiesInForce } from "../evaluate/policies.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Change, Decision } from "../state.ts";
+import { isDecidable } from "../status.ts";
 import {
-  type Applied,
-  actorName,
-  type CommandInput,
   type Context,
   countedDecisionIds,
   type Handler,
+  type Input,
   isRefusal,
   requirementOf,
-  waitsFor,
 } from "./context.ts";
 
-type DecideInput = Extract<CommandInput, { command: "decide" }>;
-type ReconfirmInput = Extract<CommandInput, { command: "reconfirm" }>;
+/** The Policy versions in force today for what the Requirement cites; every Decision records them. */
+const citedVersionIds = (ctx: Context, a: RequirementAnalysis): string[] =>
+  policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).inForce.map((p) => p.versionId);
 
-const humanKinds = new Set(["member", "external_participant"]);
-
-/** Eligibility, authority, and separation of duties, shared by decide and reconfirm (docs/case-model.md, Authority). */
-export function eligibilityRefusal(ctx: Context, a: RequirementAnalysis): Refusal | null {
-  const name = actorName(ctx.state, ctx.actor.id);
-  if (!humanKinds.has(ctx.actor.kind) && (a.spec.kind === "review" || a.spec.kind === "approval")) {
-    return refusals.notHuman(name, a.spec.name);
-  }
-  if (!ctx.actor.permissions.includes(permissions.complete)) {
-    return refusals.permission(name, `decide ${a.spec.name}`);
-  }
-  if (!(ctx.state.eligibility[a.id] ?? []).includes(ctx.actor.id)) {
-    const role = "role" in a.spec.assignment ? a.spec.assignment.role : undefined;
-    return refusals.notEligible(name, a.spec.name, role);
-  }
-  const other = a.barred.get(ctx.actor.id);
-  if (other) {
-    const otherName = ctx.analysis.requirements.get(other)?.spec.name ?? other;
-    return refusals.separationOfDuties(name, otherName, a.spec.name);
-  }
-  return mayDecide(a, ctx.actor, ctx.state) ? null : refusals.notEligible(name, a.spec.name);
-}
-
-export const decide: Handler<DecideInput> = {
+export const decide: Handler<Input<"decide">> = {
   check(ctx) {
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
@@ -51,13 +27,12 @@ export const decide: Handler<DecideInput> = {
     if (ctx.input.onBehalfOfActorId && ctx.input.onBehalfOfActorId !== ctx.actor.id) {
       return refusals.onBehalfNotAvailable();
     }
-    const phrase = statusPhrase[a.status] ?? a.status;
-    if (!a.applies) return refusals.notWorkable(a.spec.name, "decided", phrase);
-    if (a.status === "blocked") return refusals.blocked(a.spec.name, waitsFor(ctx, a));
-    if (a.status !== "open" && a.status !== "needs_reconfirmation" && a.status !== "satisfied") {
-      return refusals.notWorkable(a.spec.name, "decided", phrase);
+    if (!a.applies) return refusals.notWorkable(a.spec.name, "decided", statusPhrase[a.status]);
+    if (a.status === "blocked") return refusals.blocked(a.spec.name, waitsFor(ctx.analysis, a));
+    if (!isDecidable(a.status)) {
+      return refusals.notWorkable(a.spec.name, "decided", statusPhrase[a.status]);
     }
-    const eligibility = eligibilityRefusal(ctx, a);
+    const eligibility = decideRefusal(a, ctx.actor, ctx.state, ctx.analysis);
     if (eligibility) return eligibility;
     const outcome = a.spec.outcomes.find((o) => o.name === ctx.input.outcome);
     if (!outcome) {
@@ -81,7 +56,7 @@ export const decide: Handler<DecideInput> = {
     if (missing[0]) return refusals.noPolicyVersion(missing[0], a.spec.name);
     return null;
   },
-  apply(ctx): Applied {
+  apply(ctx) {
     const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
     const outcome = a.spec.outcomes.find(
       (o) => o.name === ctx.input.outcome,
@@ -98,9 +73,7 @@ export const decide: Handler<DecideInput> = {
       effect: outcome.effect,
       ...(ctx.input.rationale ? { rationale: ctx.input.rationale } : {}),
       evidenceIds: ctx.input.evidenceIds ?? [],
-      policyVersionIds: policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).inForce.map(
-        (p) => p.versionId,
-      ),
+      policyVersionIds: citedVersionIds(ctx, a),
       ...(a.dueAt ? { dueAt: a.dueAt } : {}),
       authority: "eligibility",
     };
@@ -127,6 +100,7 @@ export const decide: Handler<DecideInput> = {
       }
     }
     return {
+      command: "decide",
       state: {
         ...ctx.state,
         decisions: [...ctx.state.decisions, decision],
@@ -139,12 +113,12 @@ export const decide: Handler<DecideInput> = {
       changes,
       supersededDecisionIds: [...new Set(supersededDecisionIds)],
       reopenedRequirementIds: reopened,
-      ...(outcome.effect === "rejects" ? { rejects: true } : {}),
+      rejects: outcome.effect === "rejects",
     };
   },
 };
 
-export const reconfirm: Handler<ReconfirmInput> = {
+export const reconfirm: Handler<Input<"reconfirm">> = {
   check(ctx) {
     const original = ctx.state.decisions.find(
       (d) => d.id === ctx.input.reconfirmsDecisionId && d.kind === "decide",
@@ -154,10 +128,10 @@ export const reconfirm: Handler<ReconfirmInput> = {
     if (isRefusal(a)) return a;
     if (a.decisions.superseded.has(original.id)) return refusals.decisionSuperseded(a.spec.name);
     if (!a.decisions.affected.has(original.id)) return refusals.reconfirmNotNeeded(a.spec.name);
-    if (a.status === "blocked") return refusals.blocked(a.spec.name, waitsFor(ctx, a));
-    return eligibilityRefusal(ctx, a);
+    if (a.status === "blocked") return refusals.blocked(a.spec.name, waitsFor(ctx.analysis, a));
+    return decideRefusal(a, ctx.actor, ctx.state, ctx.analysis);
   },
-  apply(ctx): Applied {
+  apply(ctx) {
     const original = ctx.state.decisions.find(
       (d) => d.id === ctx.input.reconfirmsDecisionId,
     ) as Decision;
@@ -178,14 +152,13 @@ export const reconfirm: Handler<ReconfirmInput> = {
       outcome: "Reconfirm",
       effect: "satisfies",
       evidenceIds: cited.map((id) => currentOf(id, ctx.analysis.evidence)),
-      policyVersionIds: policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).inForce.map(
-        (p) => p.versionId,
-      ),
+      policyVersionIds: citedVersionIds(ctx, a),
       ...(a.dueAt ? { dueAt: a.dueAt } : {}),
       authority: "eligibility",
       reconfirmsDecisionId: original.id,
     };
     return {
+      command: "reconfirm",
       state: {
         ...ctx.state,
         decisions: [...ctx.state.decisions, decision],
@@ -194,9 +167,6 @@ export const reconfirm: Handler<ReconfirmInput> = {
       authority: "eligibility",
       requirementId: a.id,
       decision,
-      changes: [],
-      supersededDecisionIds: [],
-      reopenedRequirementIds: [],
     };
   },
 };

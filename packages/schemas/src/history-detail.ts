@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Difference } from "./difference.ts";
+import { finalStates } from "./evaluation.ts";
 import { Requirement } from "./process-definition.ts";
 
 /**
@@ -45,7 +46,7 @@ export const HistoryChange = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("ended"),
-    state: z.enum(["approved", "closed", "rejected"]),
+    state: z.enum(finalStates),
     ...base,
   }),
 ]);

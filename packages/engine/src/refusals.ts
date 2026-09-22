@@ -1,4 +1,4 @@
-import type { Refusal } from "@ofrecord/schemas";
+import type { Refusal, RequirementStatus } from "@ofrecord/schemas";
 import { formatDate, joinNames, q } from "./text.ts";
 
 /** Every reason a command is refused, as a sentence a non-technical admin understands (docs/case-model.md, Commands). */
@@ -140,7 +140,7 @@ export const refusals = {
 };
 
 /** How a status reads inside a refusal: "Budget review cannot be waived because it has been waived." */
-export const statusPhrase: Record<string, string> = {
+export const statusPhrase: Record<RequirementStatus, string> = {
   not_applicable: "does not apply to this case",
   blocked: "has not been decided yet",
   open: "is still open",

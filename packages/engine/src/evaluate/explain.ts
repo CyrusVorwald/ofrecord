@@ -1,24 +1,30 @@
 import type { DecisionRef, RequirementEvaluation } from "@ofrecord/schemas";
-import { describeTests } from "../findings.ts";
 import type { CaseState, Decision } from "../state.ts";
-import { count, daysBetween, formatDate, joinNames, kindLabel, renderLiteral } from "../text.ts";
+import { isActive, isWorkable } from "../status.ts";
+import {
+  count,
+  daysBetween,
+  describeTests,
+  formatDate,
+  joinNames,
+  renderLiteral,
+} from "../text.ts";
 import { askedOf } from "./actions.ts";
 import { factOf, matchesTests } from "./applicability.ts";
-import type { Trigger } from "./decisions.ts";
+import { satisfyingDecisions, type Trigger } from "./decisions.ts";
 import { evidenceLabel, needsSentence } from "./evidence.ts";
+import {
+  actorName,
+  attributeName,
+  dependencyNames,
+  milestoneName,
+  requirementName,
+  waitsFor,
+} from "./names.ts";
 import { policiesInForce } from "./policies.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 
 /** Plain-language sentences for every state (docs/product-principles.md, 8). */
-export const actorName = (state: CaseState, id: string): string =>
-  state.names.actors[id] ?? "Someone";
-const attributeName = (state: CaseState, slug: string) => state.names.attributes[slug] ?? slug;
-export const requirementName = (analysis: CaseAnalysis, id: string): string =>
-  analysis.requirements.get(id)?.spec.name ?? analysis.normalized.requirements.get(id)?.name ?? id;
-const milestoneName = (analysis: CaseAnalysis, id: string) =>
-  analysis.normalized.milestones.get(id)?.name ?? id;
-
-export { policiesInForce };
 
 export const decisionRef = (d: Decision): DecisionRef => ({
   id: d.id,
@@ -91,16 +97,13 @@ export function triggerSentence(
   }
 }
 
-const workable = (status: string) =>
-  status === "open" || status === "blocked" || status === "needs_reconfirmation";
-
 /** "1 of 2 reviews; 1 pending"; empty when one decision is all that is needed. */
 export function remaining(a: RequirementAnalysis): RequirementEvaluation["remaining"] {
   const needed = a.decisions.needed;
   const decided = Math.min(a.decisions.deciders.size, needed);
-  const pending = workable(a.status) ? Math.max(0, needed - decided) : 0;
-  const label = kindLabel[a.spec.kind] ?? "decision";
-  const sentence = needed > 1 ? `${decided} of ${count(needed, label)}; ${pending} pending` : "";
+  const pending = isWorkable(a.status) ? Math.max(0, needed - decided) : 0;
+  const sentence =
+    needed > 1 ? `${decided} of ${count(needed, a.spec.kind)}; ${pending} pending` : "";
   return { needed, decided, pending, sentence };
 }
 
@@ -168,9 +171,7 @@ export function statusExplanation(
 ): string {
   const parts: string[] = [];
   const name = a.spec.name;
-  const satisfying = a.decisions.counted.filter(
-    (d) => d.effect === "satisfies" && !a.decisions.affected.has(d.id),
-  );
+  const satisfying = satisfyingDecisions(a.decisions);
   switch (a.status) {
     case "not_applicable":
       parts.push(`${name} does not apply to this case.`);
@@ -195,10 +196,7 @@ export function statusExplanation(
       if (a.decisions.needed > 1) parts.push(`${remaining(a).sentence}.`);
       break;
     case "blocked": {
-      const waits = [
-        ...a.blockedByRequirements.map((id) => requirementName(analysis, id)),
-        ...a.blockedByMilestones.map((id) => `the ${milestoneName(analysis, id)} milestone`),
-      ];
+      const waits = dependencyNames(analysis, a);
       if (waits.length) parts.push(`${name} waits for ${joinNames(waits)}.`);
       for (const r of a.pendingReturns) {
         const decision = state.decisions.find((d) => d.id === r.decisionId);
@@ -222,7 +220,7 @@ export function statusExplanation(
   parts.push(...returnSentences(a, analysis, state));
   parts.push(...a.evidence.stale);
   const deadline = deadlineSentence(a, now);
-  if (deadline && workable(a.status)) parts.push(deadline);
+  if (deadline && isWorkable(a.status)) parts.push(deadline);
   return parts.join(" ");
 }
 
@@ -278,14 +276,7 @@ export function blockers(analysis: CaseAnalysis, state: CaseState, now: Date): s
     if (!a) return;
     const name = a.spec.name;
     if (a.status === "blocked") {
-      const waits = [
-        ...a.blockedByRequirements.map((r) => requirementName(analysis, r)),
-        ...a.blockedByMilestones.map((m) => `the ${milestoneName(analysis, m)} milestone`),
-        ...a.pendingReturns.map(
-          (r) => `${requirementName(analysis, r.requirementId)} to be resubmitted`,
-        ),
-      ];
-      out.push(`${name} waits for ${joinNames(waits)}.`);
+      out.push(`${name} waits for ${joinNames(waitsFor(analysis, a))}.`);
       for (const r of a.blockedByRequirements) explain(r);
       for (const m of a.blockedByMilestones) {
         for (const r of analysis.milestones.get(m)?.blockedBy ?? []) explain(r);
@@ -305,7 +296,7 @@ export function blockers(analysis: CaseAnalysis, state: CaseState, now: Date): s
     for (const r of status.blockedBy) explain(r);
   }
   for (const a of analysis.requirements.values()) {
-    if (!a.present || !a.applies) continue;
+    if (!isActive(a)) continue;
     for (const policy of policiesInForce(state, a.spec.cites ?? [], now).missing) {
       out.push(
         `No version of ${policy} is in force today, so ${a.spec.name} cannot be decided yet.`,

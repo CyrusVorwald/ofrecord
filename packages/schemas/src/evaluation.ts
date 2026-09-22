@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { enforcements, requirementKinds } from "./process-definition.ts";
 
 /** The evaluation of one Case (docs/case-model.md, Evaluation); what `get-case` returns. */
 export const requirementStatuses = [
@@ -44,8 +45,8 @@ export const EvidenceStatus = z.object({
 export const RequirementEvaluation = z.object({
   id: z.string(),
   name: z.string(),
-  kind: z.enum(["review", "approval", "submission", "acknowledgement"]),
-  enforcement: z.enum(["mandatory", "standard", "strict"]),
+  kind: z.enum(requirementKinds),
+  enforcement: z.enum(enforcements),
   origin: z.enum(requirementOrigins),
   status: z.enum(requirementStatuses),
   whyRequired: z.string(),

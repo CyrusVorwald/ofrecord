@@ -5,6 +5,7 @@ import {
   normalizeRequirement,
 } from "../definition.ts";
 import type { CaseState, Change } from "../state.ts";
+import { isHeld, isPending, isWorkable } from "../status.ts";
 import { applies } from "./applicability.ts";
 import { analyzeDecisions, type DecisionAnalysis, decidersOf } from "./decisions.ts";
 import {
@@ -48,14 +49,6 @@ export interface CaseAnalysis {
   milestones: Map<string, { reached: boolean; blockedBy: string[] }>;
   ended?: Change & { kind: "ended" };
 }
-
-/** A Requirement holds, for a dependency or a Milestone, when nothing remains to be done on it. */
-export const isHeld = (status: RequirementStatus | undefined): boolean =>
-  status === undefined ||
-  status === "satisfied" ||
-  status === "waived" ||
-  status === "not_applicable" ||
-  status === "withdrawn";
 
 /** Sorting every history-derived input once makes the evaluation independent of input order. */
 export function ordered(state: CaseState): CaseState {
@@ -128,59 +121,79 @@ function requirementSet(state: CaseState, n: Normalized): Map<string, Base> {
   return set;
 }
 
-export function analyzeCase(input: CaseState, now: Date, n: Normalized): CaseAnalysis {
-  const state = ordered(input);
-  const evidence = analyzeEvidence(state);
-  const set = requirementSet(state, n);
-  const requirements = new Map<string, RequirementAnalysis>();
-  for (const base of set.values()) {
-    const r = base.spec;
-    const applicability = applies(r, state.facts);
-    const barred = decidersOf(state, r.distinctFrom ?? []);
-    const decisions = analyzeDecisions(r, state, evidence, base.present, new Set(barred.keys()));
-    const waivers = state.changes.filter(
-      (c): c is Change & { kind: "waived" } => c.kind === "waived" && c.requirementId === r.id,
-    );
-    const lastWaiver = waivers.at(-1);
-    const liftedBy = state.changes.find(
-      (c) =>
-        (c.kind === "reopened" || c.kind === "returned") &&
-        c.requirementId === r.id &&
-        lastWaiver !== undefined &&
-        c.sequence > lastWaiver.sequence,
-    );
-    const waiver = base.present && lastWaiver && !liftedBy ? lastWaiver : undefined;
-    const openedAt = state.openedAt[r.id];
-    let baseStatus: RequirementStatus;
-    if (!base.present) baseStatus = "withdrawn";
-    else if (!applicability.applies) baseStatus = openedAt ? "withdrawn" : "not_applicable";
-    else if (waiver) baseStatus = "waived";
-    else if (decisions.satisfied) baseStatus = "satisfied";
-    else if (decisions.affected.size > 0) baseStatus = "needs_reconfirmation";
-    else baseStatus = "open";
-    const dueAt =
-      openedAt && r.deadlineHours
-        ? new Date(openedAt.getTime() + r.deadlineHours * 3_600_000)
-        : undefined;
-    requirements.set(r.id, {
-      ...base,
-      applies: applicability.applies,
-      matchedTests: applicability.tests,
-      ...(waiver ? { waiver } : {}),
-      decisions,
-      barred,
-      evidence: requirementEvidence(r, evidence, state),
-      baseStatus,
-      status: baseStatus,
-      blockedByRequirements: [],
-      blockedByMilestones: [],
-      pendingReturns: [],
-      ...(dueAt ? { dueAt } : {}),
-      overdue: false,
-    });
-  }
+/** The analysis of one Requirement before dependencies are considered. */
+type Unblocked = Omit<
+  RequirementAnalysis,
+  "status" | "blockedByRequirements" | "blockedByMilestones" | "pendingReturns" | "overdue"
+>;
 
-  // Milestones from base statuses; final Milestones also wait for added Requirements (docs/case-model.md).
+/** The waiver in force: the last one, unless a later reopen or Return lifted it. */
+function waiverOf(state: CaseState, id: string, present: boolean) {
+  const waivers = state.changes.filter(
+    (c): c is Change & { kind: "waived" } => c.kind === "waived" && c.requirementId === id,
+  );
+  const last = waivers.at(-1);
+  if (!present || !last) return undefined;
+  const lifted = state.changes.some(
+    (c) =>
+      (c.kind === "reopened" || c.kind === "returned") &&
+      c.requirementId === id &&
+      c.sequence > last.sequence,
+  );
+  return lifted ? undefined : last;
+}
+
+/** The status before dependencies: never `blocked`. */
+function baseStatusOf(
+  a: {
+    present: boolean;
+    applies: boolean;
+    waiver: Unblocked["waiver"] | undefined;
+    decisions: DecisionAnalysis;
+  },
+  opened: boolean,
+): RequirementStatus {
+  if (!a.present) return "withdrawn";
+  if (!a.applies) return opened ? "withdrawn" : "not_applicable";
+  if (a.waiver) return "waived";
+  if (a.decisions.satisfied) return "satisfied";
+  if (a.decisions.affected.size > 0) return "needs_reconfirmation";
+  return "open";
+}
+
+const dueAtOf = (openedAt: Date | undefined, deadlineHours: number | undefined) =>
+  openedAt && deadlineHours ? new Date(openedAt.getTime() + deadlineHours * 3_600_000) : undefined;
+
+function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalysis): Unblocked {
+  const r = base.spec;
+  const applicability = applies(r, state.facts);
+  const barred = decidersOf(state, r.distinctFrom ?? []);
+  const decisions = analyzeDecisions(r, state, evidence, base.present, new Set(barred.keys()));
+  const waiver = waiverOf(state, r.id, base.present);
+  const openedAt = state.openedAt[r.id];
+  const baseStatus = baseStatusOf(
+    { present: base.present, applies: applicability.applies, waiver, decisions },
+    openedAt !== undefined,
+  );
+  const dueAt = dueAtOf(openedAt, r.deadlineHours);
+  return {
+    ...base,
+    applies: applicability.applies,
+    matchedTests: applicability.tests,
+    ...(waiver ? { waiver } : {}),
+    decisions,
+    barred,
+    evidence: requirementEvidence(r, evidence, state),
+    baseStatus,
+    ...(dueAt ? { dueAt } : {}),
+  };
+}
+
+/** Milestones from base statuses; final Milestones also wait for added Requirements (docs/case-model.md). */
+function analyzeMilestones(
+  n: Normalized,
+  requirements: Map<string, Unblocked>,
+): CaseAnalysis["milestones"] {
   const milestones = new Map<string, { reached: boolean; blockedBy: string[] }>();
   const addedOpen = [...requirements.values()].filter(
     (a) => a.origin === "added" && a.present && !isHeld(a.baseStatus),
@@ -193,43 +206,74 @@ export function analyzeCase(input: CaseState, now: Date, n: Normalized): CaseAna
     if (m.final) for (const a of addedOpen) if (!blockedBy.includes(a.id)) blockedBy.push(a.id);
     milestones.set(m.id, { reached: blockedBy.length === 0, blockedBy });
   }
+  return milestones;
+}
 
-  // Blocked: dependencies, Stage entry, pending Returns. Blocking outranks needing reconfirmation.
-  for (const a of requirements.values()) {
-    if (a.baseStatus !== "open" && a.baseStatus !== "needs_reconfirmation") continue;
-    a.blockedByRequirements = a.spec.requirementDependencies.filter(
-      (id) => !isHeld(requirements.get(id)?.baseStatus),
-    );
-    a.blockedByMilestones = a.spec.milestoneDependencies.filter(
-      (id) => !(milestones.get(id)?.reached ?? true),
-    );
-    a.pendingReturns = state.changes
-      .filter(
-        (c): c is Change & { kind: "returned" } =>
-          c.kind === "returned" &&
-          c.byRequirementId === a.id &&
-          c.sequence >= a.decisions.lastReset &&
-          !isHeld(requirements.get(c.requirementId)?.baseStatus),
-      )
-      .sort((x, y) => x.sequence - y.sequence || x.requirementId.localeCompare(y.requirementId));
-    if (a.blockedByRequirements.length || a.blockedByMilestones.length || a.pendingReturns.length) {
-      a.status = "blocked";
-    }
-  }
-  for (const a of requirements.values()) {
-    a.overdue =
-      a.dueAt !== undefined &&
-      now.getTime() > a.dueAt.getTime() &&
-      (a.status === "open" || a.status === "blocked" || a.status === "needs_reconfirmation");
-  }
+/** Returns this Requirement made whose targets are still open, since its last reset. */
+function pendingReturnsOf(
+  a: Unblocked,
+  state: CaseState,
+  requirements: Map<string, Unblocked>,
+): (Change & { kind: "returned" })[] {
+  return state.changes
+    .filter(
+      (c): c is Change & { kind: "returned" } =>
+        c.kind === "returned" &&
+        c.byRequirementId === a.id &&
+        c.sequence >= a.decisions.lastReset &&
+        !isHeld(requirements.get(c.requirementId)?.baseStatus),
+    )
+    .sort((x, y) => x.sequence - y.sequence || x.requirementId.localeCompare(y.requirementId));
+}
 
+/** Blocked: dependencies, Stage entry, pending Returns. Blocking outranks needing reconfirmation. */
+function analyzeBlocking(
+  a: Unblocked,
+  state: CaseState,
+  now: Date,
+  requirements: Map<string, Unblocked>,
+  milestones: CaseAnalysis["milestones"],
+): RequirementAnalysis {
+  const pending = isPending(a.baseStatus);
+  const blockedByRequirements = pending
+    ? a.spec.requirementDependencies.filter((id) => !isHeld(requirements.get(id)?.baseStatus))
+    : [];
+  const blockedByMilestones = pending
+    ? a.spec.milestoneDependencies.filter((id) => !(milestones.get(id)?.reached ?? true))
+    : [];
+  const pendingReturns = pending ? pendingReturnsOf(a, state, requirements) : [];
+  const blocked =
+    blockedByRequirements.length > 0 || blockedByMilestones.length > 0 || pendingReturns.length > 0;
+  const status = blocked ? "blocked" : a.baseStatus;
+  return {
+    ...a,
+    status,
+    blockedByRequirements,
+    blockedByMilestones,
+    pendingReturns,
+    overdue: a.dueAt !== undefined && now.getTime() > a.dueAt.getTime() && isWorkable(status),
+  };
+}
+
+export function analyzeCase(input: CaseState, now: Date, n: Normalized): CaseAnalysis {
+  const state = ordered(input);
+  const evidence = analyzeEvidence(state);
+  const unblocked = new Map<string, Unblocked>();
+  for (const base of requirementSet(state, n).values()) {
+    unblocked.set(base.id, analyzeUnblocked(base, state, evidence));
+  }
+  const milestones = analyzeMilestones(n, unblocked);
+  const requirements = new Map<string, RequirementAnalysis>();
+  for (const [id, a] of unblocked) {
+    requirements.set(id, analyzeBlocking(a, state, now, unblocked, milestones));
+  }
   const order = [
     ...n.order.filter((id) => requirements.has(id)),
     ...[...requirements.keys()].filter((id) => !n.order.includes(id)),
   ];
-  const ended = [...state.changes]
+  const ended = state.changes
     .filter((c): c is Change & { kind: "ended" } => c.kind === "ended")
-    .sort((a, b) => b.sequence - a.sequence)[0];
+    .at(-1);
   return { normalized: n, evidence, requirements, order, milestones, ...(ended ? { ended } : {}) };
 }
 

@@ -1,9 +1,21 @@
 import type { Difference, Evaluation } from "@ofrecord/schemas";
+import { isGone, isSettled, isWorkable } from "./status.ts";
 import { capitalize, joinNames } from "./text.ts";
 
 /** What a command changes, structured and in sentences (docs/case-model.md, Commands). */
-const workable = new Set(["open", "blocked", "needs_reconfirmation"]);
-const gone = new Set(["withdrawn", "not_applicable"]);
+export const NOTHING_CHANGES = "Nothing about this case changes.";
+
+/** The difference of a command that changes nothing, such as a migration to identical content. */
+export const noDifference = (): Difference => ({
+  introduced: [],
+  withdrawn: [],
+  reopened: [],
+  needsReconfirmation: [],
+  remainsValid: [],
+  milestonesReached: [],
+  milestonesLost: [],
+  sentences: [NOTHING_CHANGES],
+});
 
 export function difference(before: Evaluation, after: Evaluation): Difference {
   const prior = new Map(before.requirements.map((r) => [r.id, r]));
@@ -15,25 +27,20 @@ export function difference(before: Evaluation, after: Evaluation): Difference {
   const remainsValid: string[] = [];
   for (const r of after.requirements) {
     const p = prior.get(r.id);
-    const wasPresent = p !== undefined && !gone.has(p.status);
-    const isPresent = !gone.has(r.status);
+    const wasPresent = p !== undefined && !isGone(p.status);
+    const isPresent = !isGone(r.status);
     const affected = r.needsReconfirmation.length > 0;
     const wasAffected = (p?.needsReconfirmation.length ?? 0) > 0;
-    if (!wasPresent && isPresent && workable.has(r.status)) introduced.push(r.id);
+    if (!wasPresent && isPresent && isWorkable(r.status)) introduced.push(r.id);
     else if (wasPresent && !isPresent) withdrawn.push(r.id);
-    else if (
-      p &&
-      (p.status === "satisfied" || p.status === "waived") &&
-      workable.has(r.status) &&
-      !affected
-    ) {
+    else if (p && isSettled(p.status) && isWorkable(r.status) && !affected) {
       reopened.push(r.id);
     }
     if (affected && !wasAffected) needsReconfirmation.push(r.id);
     if (p?.status === "satisfied" && r.status === "satisfied") remainsValid.push(r.id);
   }
   for (const p of before.requirements) {
-    if (!names.has(p.id) && !gone.has(p.status)) {
+    if (!names.has(p.id) && !isGone(p.status)) {
       withdrawn.push(p.id);
       names.set(p.id, p.name);
     }

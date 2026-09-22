@@ -127,6 +127,12 @@ export function attributesRead(requirement: Requirement): string[] {
  */
 export type Node = `r:${string}` | `m:${string}`;
 
+export const requirementNode = (id: string): Node => `r:${id}`;
+export const milestoneNode = (id: string): Node => `m:${id}`;
+export const isRequirementNode = (node: Node): boolean => node.startsWith("r:");
+/** The Requirement or Milestone id a node names. */
+export const nodeId = (node: Node): string => node.slice(2);
+
 export function graph(n: Normalized): Map<Node, Node[]> {
   const edges = new Map<Node, Node[]>();
   const add = (from: Node, to: Node) => {
@@ -135,13 +141,15 @@ export function graph(n: Normalized): Map<Node, Node[]> {
     edges.set(from, list);
   };
   for (const r of n.requirements.values()) {
-    edges.set(`r:${r.id}`, edges.get(`r:${r.id}`) ?? []);
-    for (const d of r.requirementDependencies) add(`r:${r.id}`, `r:${d}`);
-    for (const m of r.milestoneDependencies) add(`r:${r.id}`, `m:${m}`);
+    const node = requirementNode(r.id);
+    edges.set(node, edges.get(node) ?? []);
+    for (const d of r.requirementDependencies) add(node, requirementNode(d));
+    for (const m of r.milestoneDependencies) add(node, milestoneNode(m));
   }
   for (const m of n.milestones.values()) {
-    edges.set(`m:${m.id}`, edges.get(`m:${m.id}`) ?? []);
-    for (const r of m.requires) add(`m:${m.id}`, `r:${r}`);
+    const node = milestoneNode(m.id);
+    edges.set(node, edges.get(node) ?? []);
+    for (const r of m.requires) add(node, requirementNode(r));
   }
   return edges;
 }

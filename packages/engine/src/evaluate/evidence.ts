@@ -10,11 +10,12 @@ export interface EvidenceAnalysis {
   byId: Map<string, EvidenceItem>;
 }
 
+/** Expects the state in sequence order, which `ordered()` guarantees before analysis. */
 export function analyzeEvidence(state: CaseState): EvidenceAnalysis {
   const superseded = new Map<string, EvidenceItem>();
   const stale = new Set<string>();
   const byId = new Map<string, EvidenceItem>();
-  const items = [...state.evidence].sort((a, b) => a.sequence - b.sequence);
+  const items = state.evidence;
   for (const item of items) byId.set(item.id, item);
   for (let i = 0; i < items.length; i++) {
     const earlier = items[i] as EvidenceItem;

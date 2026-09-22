@@ -1,6 +1,7 @@
 import type {
   Difference,
   Evaluation,
+  HistoryChange,
   HistoryDetail,
   ProcessDefinition,
   Refusal,
@@ -28,6 +29,7 @@ import type {
   Names,
   PolicyVersion,
 } from "../state.ts";
+import { isActive } from "../status.ts";
 import type { Applied, CommandInput, Context, Handler } from "./context.ts";
 import { addEvidence, reevaluate, setFact } from "./data.ts";
 import { decide, reconfirm } from "./decide.ts";
@@ -82,6 +84,17 @@ export interface Preview {
   difference: Difference;
 }
 
+export interface Opened {
+  requirementId: string;
+  at: Date;
+}
+
+export interface Ended {
+  state: "approved" | "closed" | "rejected";
+  reason?: string;
+}
+
+/** What the service persists after a command: the new state, the history entry, and the projections. */
 export interface Result extends Preview {
   state: CaseState;
   entry: HistoryEntry;
@@ -90,9 +103,9 @@ export interface Result extends Preview {
   supersedesEvidenceId?: string;
   supersededDecisionIds: string[];
   reopenedRequirementIds: string[];
-  opened: { requirementId: string; at: Date }[];
+  opened: Opened[];
   changes: Change[];
-  ended?: { state: "approved" | "closed" | "rejected"; reason?: string };
+  ended?: Ended;
   assignments: Assignment[];
   assignmentChanges: AssignmentChanges;
   events: CaseEvent[];
@@ -106,16 +119,9 @@ export type Refused = { ok: false; refusal: Refusal };
 const statuses = (e: Evaluation): Record<string, RequirementStatus> =>
   Object.fromEntries(e.requirements.map((r) => [r.id, r.status]));
 const reached = (e: Evaluation): string[] => e.milestones.filter((m) => m.reached).map((m) => m.id);
-const present = (a: CaseAnalysis, id: string): boolean => {
-  const r = a.requirements.get(id);
-  return r?.present === true && r.applies;
-};
 
 /** A JSON-safe copy of a change for the history row's detail column. */
-function serializeChange(c: Change): HistoryDetail["changes"][number] {
-  const { at, ...rest } = c;
-  return { ...rest, at: at.toISOString() } as HistoryDetail["changes"][number];
-}
+const serializeChange = (c: Change): HistoryChange => ({ ...c, at: c.at.toISOString() });
 
 function context<I extends CommandInput>(
   state: CaseState,
@@ -132,22 +138,79 @@ function check(ctx: Context): Refusal | null {
   return (handlers[ctx.input.command] as Handler).check(ctx);
 }
 
-/** The end of a Case, recorded by the command that caused it: closed, then rejected, then a final Milestone. */
-function ending(
+/**
+ * Opening: the first time a Requirement is present and applicable it opens now. Only
+ * `reopen-requirement` resets an opened Requirement (docs/process-definition.md, Deadlines).
+ */
+function openRequirements(
+  state: CaseState,
   analysis: CaseAnalysis,
-  applied: Pick<Applied, "changes" | "rejects">,
+  now: Date,
+  reset: string[] = [],
+): { state: CaseState; opened: Opened[] } {
+  const opened: Opened[] = [];
+  const openedAt = { ...state.openedAt };
+  for (const id of analysis.order) {
+    if (!isActive(analysis.requirements.get(id)) || reset.includes(id)) continue;
+    if (openedAt[id] === undefined) {
+      openedAt[id] = now;
+      opened.push({ requirementId: id, at: now });
+    }
+  }
+  for (const id of reset) opened.push({ requirementId: id, at: now });
+  return { state: { ...state, openedAt }, opened };
+}
+
+/**
+ * The end of a Case, recorded by the command that caused it: an explicit close, a rejection, or a
+ * final Milestone reached. Returns the state with the ending recorded and the change, if any.
+ */
+function recordEnding(
+  state: CaseState,
+  analysis: CaseAnalysis,
+  applied: { changes: Change[]; rejects: boolean },
   actor: Actor,
   sequence: number,
   now: Date,
-): (Change & { kind: "ended" }) | undefined {
+): { state: CaseState; ended?: Change & { kind: "ended" }; recorded: boolean } {
   const explicit = applied.changes.find((c): c is Change & { kind: "ended" } => c.kind === "ended");
-  if (explicit || analysis.ended) return explicit;
+  if (explicit) return { state, ended: explicit, recorded: false };
+  if (analysis.ended) return { state, recorded: false };
   const finalReached = [...analysis.normalized.milestones.values()].find(
     (m) => m.final && analysis.milestones.get(m.id)?.reached,
   );
-  const state = applied.rejects ? "rejected" : finalReached?.final;
-  return state ? { kind: "ended", state, by: actor.id, sequence, at: now } : undefined;
+  const end = applied.rejects ? "rejected" : finalReached?.final;
+  if (!end) return { state, recorded: false };
+  const ended: Change & { kind: "ended" } = {
+    kind: "ended",
+    state: end,
+    by: actor.id,
+    sequence,
+    at: now,
+  };
+  return { state: { ...state, changes: [...state.changes, ended] }, ended, recorded: true };
 }
+
+const asEnded = (change: Change & { kind: "ended" }): Ended => ({
+  state: change.state,
+  ...(change.reason ? { reason: change.reason } : {}),
+});
+
+/** The evaluation and the desired Assignments of a state, the pair the projections compare. */
+const projectionSet = (analysis: CaseAnalysis, state: CaseState, now: Date) => ({
+  evaluation: render(analysis, state, now),
+  assignments: assignments(analysis, state),
+});
+
+type ProjectionSet = ReturnType<typeof projectionSet>;
+
+/** The before-and-after columns of a history row. */
+const transition = (before: Evaluation, after: Evaluation) => ({
+  requirementStatusesBefore: statuses(before),
+  requirementStatusesAfter: statuses(after),
+  milestonesBefore: reached(before),
+  milestonesAfter: reached(after),
+});
 
 /** Runs the command on a copy and reports what it would change; nothing is written. */
 export function preview(
@@ -161,7 +224,31 @@ export function preview(
   return { ok: true, before: result.before, after: result.after, difference: result.difference };
 }
 
-/** Checks, applies, records the end of the Case if the command ended it, and derives everything the service persists. */
+/** What the run loop reads from any `apply`, whichever command produced it. */
+function common(applied: Applied) {
+  return {
+    changes: applied.changes ?? [],
+    supersededDecisionIds: applied.supersededDecisionIds ?? [],
+    reopenedRequirementIds:
+      applied.command === "decide" || applied.command === "reopen-requirement"
+        ? applied.reopenedRequirementIds
+        : [],
+    rejects: applied.command === "decide" && applied.rejects,
+    decision:
+      applied.command === "decide" || applied.command === "reconfirm"
+        ? applied.decision
+        : undefined,
+    evidence: applied.command === "add-evidence" ? applied.evidence : undefined,
+    supersedesEvidenceId:
+      applied.command === "add-evidence" ? applied.supersedesEvidenceId : undefined,
+    migration: applied.command === "migrate-case" ? applied.migration : undefined,
+    reassignment: applied.command === "reassign" ? applied.reassignment : undefined,
+    changedAttributes: applied.command === "reevaluate" ? applied.changedAttributes : undefined,
+    changed: applied.command === "reevaluate" ? applied.changed : true,
+  };
+}
+
+/** Checks, applies, settles opening and ending, and derives everything the service persists. */
 export function run(
   state: CaseState,
   input: CommandInput,
@@ -172,88 +259,73 @@ export function run(
   const refusal = check(ctx);
   if (refusal) return { ok: false, refusal };
   const applied = (handlers[input.command] as Handler).apply(ctx);
-  let next = applied.state;
-  const afterApply = analyzeCase(next, now, normalize(next.definition));
+  const a = common(applied);
 
-  // Opening: the first time a Requirement is present and applicable. Only `reopen-requirement`
-  // resets an opened Requirement (docs/process-definition.md, Deadlines).
-  const opened: { requirementId: string; at: Date }[] = [];
-  const openedAt = { ...next.openedAt };
-  const reset = input.command === "reopen-requirement" ? applied.reopenedRequirementIds : [];
-  for (const id of afterApply.order) {
-    if (!present(afterApply, id) || reset.includes(id)) continue;
-    if (openedAt[id] === undefined) {
-      openedAt[id] = now;
-      opened.push({ requirementId: id, at: now });
-    }
-  }
-  for (const id of reset) opened.push({ requirementId: id, at: now });
-  next = { ...next, openedAt };
-
-  const endedChange = ending(afterApply, applied, actor, ctx.sequence, now);
-  const explicitEnd = applied.changes.some((c) => c.kind === "ended");
-  if (endedChange && !explicitEnd) {
-    next = { ...next, changes: [...next.changes, endedChange] };
-    applied.changes.push(endedChange);
-  }
-  const ended: Result["ended"] | undefined = endedChange
-    ? { state: endedChange.state, ...(endedChange.reason ? { reason: endedChange.reason } : {}) }
-    : undefined;
+  const afterApply = analyzeCase(applied.state, now, normalize(applied.state.definition));
+  const reset = input.command === "reopen-requirement" ? a.reopenedRequirementIds : [];
+  const opening = openRequirements(applied.state, afterApply, now, reset);
+  const ending = recordEnding(opening.state, afterApply, a, actor, ctx.sequence, now);
+  const next = ending.state;
+  const changes = ending.recorded && ending.ended ? [...a.changes, ending.ended] : a.changes;
 
   const afterAnalysis = analyzeCase(next, now, normalize(next.definition));
-  const before = render(ctx.analysis, state, now);
-  const after = render(afterAnalysis, next, now);
-  const beforeSet = { evaluation: before, assignments: assignments(ctx.analysis, state) };
-  const afterSet = { evaluation: after, assignments: assignments(afterAnalysis, next) };
-  const diff = difference(before, after);
+  const before = projectionSet(ctx.analysis, state, now);
+  const after = projectionSet(afterAnalysis, next, now);
+  const diff = difference(before.evaluation, after.evaluation);
   const detail: HistoryDetail = {
-    changes: applied.changes.map(serializeChange),
-    ...(opened.length
-      ? { opened: opened.map((o) => ({ requirement_id: o.requirementId, at: o.at.toISOString() })) }
+    changes: changes.map(serializeChange),
+    ...(opening.opened.length
+      ? {
+          opened: opening.opened.map((o) => ({
+            requirement_id: o.requirementId,
+            at: o.at.toISOString(),
+          })),
+        }
       : {}),
-    ...(applied.reassignment ? { reassignment: { actor_ids: applied.reassignment.actorIds } } : {}),
-    ...(applied.changedAttributes ? { changed_attributes: applied.changedAttributes } : {}),
-    ...(applied.migration ? { migration: { ...applied.migration, difference: diff } } : {}),
+    ...(a.reassignment ? { reassignment: { actor_ids: a.reassignment.actorIds } } : {}),
+    ...(a.changedAttributes ? { changed_attributes: a.changedAttributes } : {}),
+    ...(a.migration ? { migration: { ...a.migration, difference: diff } } : {}),
   };
   const entry: HistoryEntry = {
     command: input.command.replace(/-/g, "_"),
     ...(applied.requirementId ? { requirementId: applied.requirementId } : {}),
-    ...(applied.decision ? { decisionId: applied.decision.id } : {}),
-    ...(applied.evidence ? { evidenceId: applied.evidence.id } : {}),
+    ...(a.decision ? { decisionId: a.decision.id } : {}),
+    ...(a.evidence ? { evidenceId: a.evidence.id } : {}),
     authority: applied.authority,
     ...(applied.reason ? { reason: applied.reason } : {}),
     ...(applied.enforcement ? { enforcement: applied.enforcement } : {}),
-    requirementStatusesBefore: statuses(before),
-    requirementStatusesAfter: statuses(after),
-    milestonesBefore: reached(before),
-    milestonesAfter: reached(after),
-    evidenceIds: applied.decision?.evidenceIds ?? (applied.evidence ? [applied.evidence.id] : []),
-    policyVersionIds: applied.decision?.policyVersionIds ?? [],
+    ...transition(before.evaluation, after.evaluation),
+    evidenceIds: a.decision?.evidenceIds ?? (a.evidence ? [a.evidence.id] : []),
+    policyVersionIds: a.decision?.policyVersionIds ?? [],
     detail,
   };
   return {
     ok: true,
     state: next,
-    before,
-    after,
+    before: before.evaluation,
+    after: after.evaluation,
     difference: diff,
     entry,
-    ...(applied.decision ? { decision: applied.decision } : {}),
-    ...(applied.evidence ? { evidence: applied.evidence } : {}),
-    ...(applied.supersedesEvidenceId ? { supersedesEvidenceId: applied.supersedesEvidenceId } : {}),
-    supersededDecisionIds: applied.supersededDecisionIds,
-    reopenedRequirementIds: applied.reopenedRequirementIds,
-    opened,
-    changes: applied.changes,
-    ...(ended ? { ended } : {}),
-    assignments: afterSet.assignments,
-    assignmentChanges: assignmentChanges(beforeSet, afterSet, input.command),
-    events: events(beforeSet, afterSet, input.command),
+    ...(a.decision ? { decision: a.decision } : {}),
+    ...(a.evidence ? { evidence: a.evidence } : {}),
+    ...(a.supersedesEvidenceId ? { supersedesEvidenceId: a.supersedesEvidenceId } : {}),
+    supersededDecisionIds: a.supersededDecisionIds,
+    reopenedRequirementIds: a.reopenedRequirementIds,
+    opened: opening.opened,
+    changes,
+    ...(ending.ended ? { ended: asEnded(ending.ended) } : {}),
+    ...projections(before, after, input.command),
     // Ending a Case is always worth recording, even from a re-evaluation that changed nothing else.
-    changed: (applied.changed ?? true) || (endedChange !== undefined && !explicitEnd),
-    ...(applied.migration ? { notReAdded: applied.migration.notReAdded } : {}),
+    changed: a.changed || ending.recorded,
+    ...(a.migration ? { notReAdded: a.migration.notReAdded } : {}),
   };
 }
+
+const projections = (before: ProjectionSet, after: ProjectionSet, command: string) => ({
+  assignments: after.assignments,
+  assignmentChanges: assignmentChanges(before, after, command),
+  events: events(before, after, command),
+});
 
 export interface StartInput {
   definition: ProcessDefinition;
@@ -268,13 +340,21 @@ export interface Started {
   state: CaseState;
   evaluation: Evaluation;
   entry: HistoryEntry;
-  opened: { requirementId: string; at: Date }[];
+  opened: Opened[];
   evidence: EvidenceItem;
-  ended?: { state: "approved" | "closed" | "rejected" };
+  ended?: Ended;
   assignments: Assignment[];
   assignmentChanges: AssignmentChanges;
   events: CaseEvent[];
 }
+
+const nothing: Evaluation = {
+  requirements: [],
+  stages: [],
+  milestones: [],
+  blockers: [],
+  actions: [],
+};
 
 /** `start-case`: the initial Requirement set, the intake response as Evidence, and the first evaluation. */
 export function startCase(input: StartInput, actor: Actor, now: Date): Started {
@@ -301,54 +381,42 @@ export function startCase(input: StartInput, actor: Actor, now: Date): Started {
     lastSequence: 1,
   };
   const analysis = analyzeCase(empty, now, normalize(empty.definition));
-  const opened: Started["opened"] = [];
-  const openedAt: Record<string, Date> = {};
-  for (const id of analysis.order) {
-    if (present(analysis, id)) {
-      openedAt[id] = now;
-      opened.push({ requirementId: id, at: now });
-    }
-  }
-  let state: CaseState = { ...empty, openedAt };
+  const opening = openRequirements(empty, analysis, now);
   // A Case whose final Milestone needs nothing at all ends as it starts; the end is recorded here.
-  const endedChange = ending(analysis, { changes: [] }, actor, 1, now);
-  if (endedChange) state = { ...state, changes: [endedChange] };
-  const finalAnalysis = analyzeCase(state, now, normalize(state.definition));
-  const evaluation = render(finalAnalysis, state, now);
-  const nothing: Evaluation = {
-    requirements: [],
-    stages: [],
-    milestones: [],
-    blockers: [],
-    actions: [],
-  };
-  const projected = assignments(finalAnalysis, state);
-  const beforeSet = { evaluation: nothing, assignments: [] };
-  const afterSet = { evaluation, assignments: projected };
+  const ending = recordEnding(
+    opening.state,
+    analysis,
+    { changes: [], rejects: false },
+    actor,
+    1,
+    now,
+  );
+  const state = ending.state;
+  const after = projectionSet(analyzeCase(state, now, normalize(state.definition)), state, now);
+  const before = { evaluation: nothing, assignments: [] };
   return {
     state,
-    evaluation,
+    evaluation: after.evaluation,
     entry: {
       command: "start_case",
       evidenceId: evidence.id,
       authority: "project.write",
-      requirementStatusesBefore: {},
-      requirementStatusesAfter: statuses(evaluation),
-      milestonesBefore: [],
-      milestonesAfter: reached(evaluation),
+      ...transition(nothing, after.evaluation),
       evidenceIds: [evidence.id],
       policyVersionIds: [],
       detail: {
-        changes: endedChange ? [serializeChange(endedChange)] : [],
-        opened: opened.map((o) => ({ requirement_id: o.requirementId, at: o.at.toISOString() })),
+        changes: ending.ended ? [serializeChange(ending.ended)] : [],
+        opened: opening.opened.map((o) => ({
+          requirement_id: o.requirementId,
+          at: o.at.toISOString(),
+        })),
       },
     },
-    opened,
+    opened: opening.opened,
     evidence,
-    ...(endedChange ? { ended: { state: endedChange.state } } : {}),
-    assignments: projected,
-    assignmentChanges: assignmentChanges(beforeSet, afterSet, "start-case"),
-    events: events(beforeSet, afterSet, "start-case").filter(
+    ...(ending.ended ? { ended: asEnded(ending.ended) } : {}),
+    ...projections(before, after, "start-case"),
+    events: events(before, after, "start-case").filter(
       (e) =>
         e.type !== "case.requirement_changed" &&
         !(e.type === "case.stage_changed" && e.payload.status === "not_entered"),

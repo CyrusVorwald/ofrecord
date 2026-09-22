@@ -1,5 +1,7 @@
 import type { ProcessDefinition, Refusal, Requirement } from "@ofrecord/schemas";
 import { normalize } from "../definition.ts";
+import { permissions } from "../evaluate/actions.ts";
+import { actorName } from "../evaluate/names.ts";
 import {
   analyzeCase,
   type CaseAnalysis,
@@ -46,6 +48,7 @@ export type CommandInput =
   | { command: "migrate-case"; definition: ProcessDefinition };
 
 export type Command = CommandInput["command"];
+export type Input<C extends Command> = Extract<CommandInput, { command: C }>;
 
 export interface Context<I extends CommandInput = CommandInput> {
   state: CaseState;
@@ -56,37 +59,62 @@ export interface Context<I extends CommandInput = CommandInput> {
   sequence: number;
 }
 
-/** What `apply` hands back for the service to persist, besides the new state. */
-export interface Applied {
+/** What every `apply` hands back for the service to persist, besides the new state. */
+interface AppliedBase {
   state: CaseState;
   authority: string;
   requirementId?: string;
-  decision?: Decision;
-  evidence?: EvidenceItem;
-  supersedesEvidenceId?: string;
-  changes: Change[];
-  supersededDecisionIds: string[];
-  reopenedRequirementIds: string[];
   reason?: string;
   enforcement?: string;
-  /** For `rejects` Outcomes; the run loop records the end. */
-  rejects?: boolean;
-  /** For `reevaluate`: nothing to record when false. */
-  changed?: boolean;
-  /** For `migrate-case`. */
-  migration?: { added: string[]; removed: string[]; migrated: string[]; notReAdded: string[] };
-  /** For `reassign` and `reevaluate`, so the history row can carry what the state needs on reload. */
-  reassignment?: { actorIds: string[] | null };
-  changedAttributes?: string[];
+  /** Changes this command recorded; empty when absent. */
+  changes?: Change[];
+  /** Decisions a reset or removal superseded; empty when absent. */
+  supersededDecisionIds?: string[];
 }
+
+export interface Migration {
+  added: string[];
+  removed: string[];
+  migrated: string[];
+  notReAdded: string[];
+}
+
+/** What `apply` hands back, by command, so the run loop reads only what the command can produce. */
+export type Applied =
+  | (AppliedBase & {
+      command: "decide";
+      decision: Decision;
+      rejects: boolean;
+      reopenedRequirementIds: string[];
+    })
+  | (AppliedBase & { command: "reconfirm"; decision: Decision })
+  | (AppliedBase & {
+      command: "add-evidence";
+      evidence: EvidenceItem;
+      supersedesEvidenceId?: string;
+    })
+  | (AppliedBase & { command: "set-fact" })
+  | (AppliedBase & { command: "reevaluate"; changed: boolean; changedAttributes: string[] })
+  | (AppliedBase & { command: "add-requirement" })
+  | (AppliedBase & { command: "remove-requirement" })
+  | (AppliedBase & { command: "waive-requirement" })
+  | (AppliedBase & { command: "reassign"; reassignment: { actorIds: string[] | null } })
+  | (AppliedBase & { command: "reopen-requirement"; reopenedRequirementIds: string[] })
+  | (AppliedBase & { command: "close-case" })
+  | (AppliedBase & { command: "migrate-case"; migration: Migration });
+
+export type AppliedFor<C extends Command> = Extract<Applied, { command: C }>;
 
 export interface Handler<I extends CommandInput = CommandInput> {
   check(ctx: Context<I>): Refusal | null;
-  apply(ctx: Context<I>): Applied;
+  apply(ctx: Context<I>): AppliedFor<I["command"]>;
 }
 
-export const actorName = (state: CaseState, id: string): string =>
-  state.names.actors[id] ?? "Someone";
+/** The refusal when the Actor lacks `project.route`, or null. */
+export const route = (ctx: Context, verb: string): Refusal | null =>
+  ctx.actor.permissions.includes(permissions.route)
+    ? null
+    : refusals.permission(actorName(ctx.state, ctx.actor.id), verb);
 
 /** The Requirement on the Case, or the refusal that explains why it is not there. */
 export function requirementOf(ctx: Context, id: string): RequirementAnalysis | Refusal {
@@ -126,17 +154,3 @@ export const withChanges = (state: CaseState, changes: Change[]): CaseState => (
   changes: [...state.changes, ...changes],
   lastSequence: Math.max(state.lastSequence, ...changes.map((c) => c.sequence)),
 });
-
-/** What a Requirement waits for, as names, for refusals. */
-export function waitsFor(ctx: Context, a: RequirementAnalysis): string[] {
-  return [
-    ...a.blockedByRequirements.map((id) => ctx.analysis.requirements.get(id)?.spec.name ?? id),
-    ...a.blockedByMilestones.map(
-      (id) => `the ${ctx.analysis.normalized.milestones.get(id)?.name ?? id} milestone`,
-    ),
-    ...a.pendingReturns.map(
-      (r) =>
-        `${ctx.analysis.requirements.get(r.requirementId)?.spec.name ?? r.requirementId} to be resubmitted`,
-    ),
-  ];
-}

@@ -1,5 +1,8 @@
-import type { Action } from "@ofrecord/schemas";
+import type { Action, Refusal } from "@ofrecord/schemas";
+import { refusals } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
+import { isActive, isHeld, isPending, isSettled, isWorkable } from "../status.ts";
+import { actorName, requirementName } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 
@@ -24,14 +27,37 @@ export function askedOf(a: RequirementAnalysis, state: CaseState): string[] {
   return eligible;
 }
 
-/** Whether an Actor may decide a Requirement: a person, with the permission, eligible, and not barred. */
-export function mayDecide(a: RequirementAnalysis, actor: Actor, state: CaseState): boolean {
-  if (!humanKinds.has(actor.kind) && (a.spec.kind === "review" || a.spec.kind === "approval")) {
-    return false;
+/** A review or approval is a judgement, which only a person may make (docs/tenancy-and-authorization.md, Actors). */
+export const isJudgement = (kind: RequirementAnalysis["spec"]["kind"]): boolean =>
+  kind === "review" || kind === "approval";
+
+/**
+ * Why an Actor may not decide a Requirement, or null when they may: a person for judgements, with the
+ * permission, eligible, and not barred by separation of duties (docs/case-model.md, Authority). The
+ * actions list and the `decide` refusal both come from here, so they cannot disagree.
+ */
+export function decideRefusal(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+  analysis: CaseAnalysis,
+): Refusal | null {
+  const name = actorName(state, actor.id);
+  if (!humanKinds.has(actor.kind) && isJudgement(a.spec.kind)) {
+    return refusals.notHuman(name, a.spec.name);
   }
-  if (!actor.permissions.includes(permissions.complete)) return false;
-  if (!(state.eligibility[a.id] ?? []).includes(actor.id)) return false;
-  return !a.barred.has(actor.id);
+  if (!actor.permissions.includes(permissions.complete)) {
+    return refusals.permission(name, `decide ${a.spec.name}`);
+  }
+  if (!(state.eligibility[a.id] ?? []).includes(actor.id)) {
+    const role = "role" in a.spec.assignment ? a.spec.assignment.role : undefined;
+    return refusals.notEligible(name, a.spec.name, role);
+  }
+  const other = a.barred.get(actor.id);
+  if (other) {
+    return refusals.separationOfDuties(name, requirementName(analysis, other), a.spec.name);
+  }
+  return null;
 }
 
 export function actionsFor(
@@ -46,11 +72,12 @@ export function actionsFor(
   if (has(permissions.write)) out.push({ command: "add-evidence" }, { command: "set-fact" });
   for (const id of analysis.order) {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
-    if (!a.present || !a.applies) continue;
-    const workable = a.status === "open" || a.status === "needs_reconfirmation";
+    if (!isActive(a)) continue;
+    const pending = isPending(a.status);
+    const mayDecide = decideRefusal(a, actor, state, analysis) === null;
     const decidable =
-      workable && policiesInForce(state, a.spec.cites ?? [], now).missing.length === 0;
-    if (decidable && mayDecide(a, actor, state)) {
+      pending && policiesInForce(state, a.spec.cites ?? [], now).missing.length === 0;
+    if (decidable && mayDecide) {
       out.push({
         command: "decide",
         requirementId: id,
@@ -58,15 +85,15 @@ export function actionsFor(
         authority: "eligibility",
       });
     }
-    if (a.status !== "blocked" && mayDecide(a, actor, state)) {
+    if (a.status !== "blocked" && mayDecide) {
       for (const decisionId of a.decisions.affected.keys()) {
         out.push({ command: "reconfirm", requirementId: id, decisionId, authority: "eligibility" });
       }
     }
-    if (workable && has(permissions.waive)) {
+    if (pending && has(permissions.waive)) {
       out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
     }
-    if ((workable || a.status === "blocked") && !("all" in a.spec.satisfiedBy)) {
+    if (isWorkable(a.status) && !("all" in a.spec.satisfiedBy)) {
       const assignee = a.spec.reassignableByAssignee && askedOf(a, state).includes(actor.id);
       if (has(permissions.manageAssignments) || assignee) {
         out.push({
@@ -76,7 +103,7 @@ export function actionsFor(
         });
       }
     }
-    if ((a.status === "satisfied" || a.status === "waived") && has(permissions.route)) {
+    if (isSettled(a.status) && has(permissions.route)) {
       out.push({ command: "reopen-requirement", requirementId: id, authority: "route" });
     }
     if (a.spec.enforcement === "standard" && has(permissions.route)) {
@@ -90,15 +117,15 @@ export function actionsFor(
         out.push({ command: "add-requirement", requirementId: r.id, authority: "route" });
       }
     }
-    const addedOpen = [...analysis.requirements.values()].some(
-      (a) =>
-        a.origin === "added" &&
-        a.present &&
-        a.applies &&
-        !["satisfied", "waived"].includes(a.status),
-    );
-    if (!addedOpen) out.push({ command: "close-case", authority: "route" });
+    if (openAdditions(analysis).length === 0)
+      out.push({ command: "close-case", authority: "route" });
     out.push({ command: "migrate-case", authority: "route" });
   }
   return out;
 }
+
+/** Requirements added by command that are still to be done; they block closing the Case. */
+export const openAdditions = (analysis: CaseAnalysis): RequirementAnalysis[] =>
+  [...analysis.requirements.values()].filter(
+    (a) => a.origin === "added" && isActive(a) && !isHeld(a.status),
+  );

@@ -1,4 +1,4 @@
-import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import type { HistoryChange, ProcessDefinition } from "@ofrecord/schemas";
 
 /**
  * Everything the engine reads about one Case (docs/case-model.md, Evaluation). The service assembles
@@ -43,36 +43,13 @@ export interface Decision {
   reconfirmsDecisionId?: string;
 }
 
-interface ChangeBase {
-  sequence: number;
-  at: Date;
-  by: string;
-  reason?: string;
-}
-
-export type Change =
-  | (ChangeBase & {
-      kind: "added";
-      requirementId: string;
-      spec?: Requirement;
-      byMigration?: boolean;
-    })
-  | (ChangeBase & {
-      kind: "removed";
-      requirementId: string;
-      spec?: Requirement;
-      byMigration?: boolean;
-    })
-  | (ChangeBase & { kind: "waived"; requirementId: string; reason: string })
-  | (ChangeBase & { kind: "reopened"; requirementId: string; reason: string })
-  | (ChangeBase & {
-      kind: "returned";
-      requirementId: string;
-      byRequirementId: string;
-      decisionId: string;
-    })
-  | (ChangeBase & { kind: "migrated"; requirementIds: string[] })
-  | (ChangeBase & { kind: "ended"; state: "approved" | "closed" | "rejected" });
+/**
+ * A change recorded in the case history, as the engine holds it: the schema's `HistoryChange` with
+ * `at` as an instant. The union is defined once, in schemas; `Change` is derived from it so a kind
+ * added there is a kind here.
+ */
+export type WithInstant<T> = T extends { at: string } ? Omit<T, "at"> & { at: Date } : never;
+export type Change = WithInstant<HistoryChange>;
 
 export interface Reassignment {
   requirementId: string;

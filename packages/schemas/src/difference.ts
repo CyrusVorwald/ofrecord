@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { finalStates } from "./evaluation.ts";
 
 /** What a command changes, before it runs (docs/case-model.md, Commands). Ids and names in the lists; sentences for people. */
 export const Difference = z.object({
@@ -9,7 +10,7 @@ export const Difference = z.object({
   reopened: z.array(z.string()),
   milestonesReached: z.array(z.string()),
   milestonesLost: z.array(z.string()),
-  ended: z.enum(["approved", "closed", "rejected"]).optional(),
+  ended: z.enum(finalStates).optional(),
   sentences: z.array(z.string()),
 });
 export type Difference = z.infer<typeof Difference>;

@@ -9,16 +9,20 @@ import {
   ancestors,
   findCycle,
   graph,
+  isRequirementNode,
+  milestoneNode,
   type Node,
   type Normalized,
   type NormalizedRequirement,
+  nodeId,
   normalize,
   normalizeRequirement,
+  requirementNode,
 } from "./definition.ts";
 import { literalsOf, matchesTests } from "./evaluate/applicability.ts";
-import { describeApplicability, findings } from "./findings.ts";
+import { findings } from "./findings.ts";
 import type { Fact, References, Scalar } from "./state.ts";
-import { count, literalType } from "./text.ts";
+import { count, describeApplicability, literalType } from "./text.ts";
 
 /** Attribute types that hold numbers; ordered comparisons apply to these only (DECISIONS.md). */
 const numericTypes = new Set(["number", "currency", "rating"]);
@@ -157,10 +161,10 @@ function requirementFindings(
   for (const t of r.appliesWhen?.all ?? []) {
     const attribute = references.attributes.find((a) => a.slug === t.attribute);
     if (!attribute) continue;
-    const list = t.is === "-" ? [] : Array.isArray(t.is) ? t.is : t.is.not;
-    for (const u of list) {
-      const literal = u !== null && typeof u === "object" ? u.value : u;
-      const ordered = u !== null && typeof u === "object";
+    const ordered =
+      t.is !== "-" &&
+      (Array.isArray(t.is) ? t.is : t.is.not).some((u) => u !== null && typeof u === "object");
+    for (const literal of literalsOf(t.is)) {
       if (
         !literalMatchesType(literal, attribute.type) ||
         (ordered && !numericTypes.has(attribute.type))
@@ -185,8 +189,8 @@ function structureFindings(n: Normalized, references: References): Finding[] {
       const other = n.requirements.get(otherId);
       if (!other) continue;
       anySod = true;
-      if (!ancestors(edges, `r:${r.id}`).has(`r:${otherId}`)) {
-        out.push(findings.sodUnordered(r.name, other.name, r.id, otherId));
+      if (!ancestors(edges, requirementNode(r.id)).has(requirementNode(otherId))) {
+        out.push(findings.sodUnordered({ requirement: r, other }));
       }
     }
   }
@@ -195,10 +199,11 @@ function structureFindings(n: Normalized, references: References): Finding[] {
     for (const id of m.requires) {
       const r = n.requirements.get(id);
       if (!r) continue;
-      if (r.discretionary)
-        out.push(findings.milestoneRequiresDiscretionary(m.name, r.name, m.id, r.id));
+      if (r.discretionary) {
+        out.push(findings.milestoneRequiresDiscretionary({ milestone: m, requirement: r }));
+      }
       if (r.appliesWhen && !satisfiable(r.appliesWhen.all)) {
-        out.push(findings.unreachableMilestone(m.name, r.name, m.id, r.id));
+        out.push(findings.unreachableMilestone({ milestone: m, requirement: r }));
       }
     }
   }
@@ -214,12 +219,14 @@ function structureFindings(n: Normalized, references: References): Finding[] {
   const holds = new Set(mandatory.map((r) => r.id));
   for (const m of approved) {
     const covered = new Set<string>(m.requires);
-    for (const node of ancestors(edges, `m:${m.id}`))
-      if (node.startsWith("r:")) covered.add(node.slice(2));
+    for (const node of ancestors(edges, milestoneNode(m.id)))
+      if (isRequirementNode(node)) covered.add(nodeId(node));
     for (const r of mandatory) {
       if (!covered.has(r.id)) {
         holds.delete(r.id);
-        out.push(findings.mandatoryBypass(m.name, r.name, r.enforcement, r.id, m.id));
+        out.push(
+          findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: r.enforcement }),
+        );
       }
     }
   }
@@ -245,10 +252,10 @@ function structureFindings(n: Normalized, references: References): Finding[] {
 /** Names the smallest node in the cycle and the one it waits for; a cycle of one waits for itself. */
 function cycleFinding(cycle: Node[], n: Normalized): Finding {
   const name = (node: Node) =>
-    node.startsWith("r:")
-      ? (n.requirements.get(node.slice(2))?.name ?? node.slice(2))
-      : (n.milestones.get(node.slice(2))?.name ?? node.slice(2));
-  const ids = cycle.filter((c) => c.startsWith("r:")).map((c) => c.slice(2));
+    isRequirementNode(node)
+      ? (n.requirements.get(nodeId(node))?.name ?? nodeId(node))
+      : (n.milestones.get(nodeId(node))?.name ?? nodeId(node));
+  const ids = cycle.filter(isRequirementNode).map(nodeId);
   const first = cycle[0] as Node;
   if (cycle.length === 1) return findings.dependencyCycle(name(first), name(first), ids);
   const start = cycle.indexOf([...cycle].sort()[0] as Node);
@@ -298,11 +305,15 @@ export function verifyRequirement(
   const edges = graph(n);
   const cycle = findCycle(edges);
   const structural: Finding[] = [];
-  if (cycle?.includes(`r:${requirement.id}`)) structural.push(cycleFinding(cycle, n));
+  if (cycle?.includes(requirementNode(requirement.id))) structural.push(cycleFinding(cycle, n));
   for (const otherId of r.distinctFrom ?? []) {
     const other = n.requirements.get(otherId);
-    if (other && otherId !== r.id && !ancestors(edges, `r:${r.id}`).has(`r:${otherId}`)) {
-      structural.push(findings.sodUnordered(r.name, other.name, r.id, otherId));
+    if (
+      other &&
+      otherId !== r.id &&
+      !ancestors(edges, requirementNode(r.id)).has(requirementNode(otherId))
+    ) {
+      structural.push(findings.sodUnordered({ requirement: r, other }));
     }
   }
   return report([

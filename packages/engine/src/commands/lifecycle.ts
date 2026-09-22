@@ -1,42 +1,28 @@
 import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { normalize } from "../definition.ts";
-import { permissions } from "../evaluate/actions.ts";
+import { openAdditions } from "../evaluate/actions.ts";
 import type { CaseAnalysis } from "../evaluate/requirements.ts";
 import { refusals } from "../refusals.ts";
 import type { Change } from "../state.ts";
 import {
-  type Applied,
-  actorName,
-  type CommandInput,
-  type Context,
   countedDecisionIds,
   type Handler,
+  type Input,
+  type Migration,
+  route,
   withChanges,
 } from "./context.ts";
-
-type Input<C extends CommandInput["command"]> = Extract<CommandInput, { command: C }>;
-
-const route = (ctx: Context, verb: string) =>
-  ctx.actor.permissions.includes(permissions.route)
-    ? null
-    : refusals.permission(actorName(ctx.state, ctx.actor.id), verb);
 
 export const closeCase: Handler<Input<"close-case">> = {
   check(ctx) {
     const denied = route(ctx, "close this case");
     if (denied) return denied;
     if (!ctx.input.reason?.trim()) return refusals.reasonRequired("close", "this case");
-    const added = [...ctx.analysis.requirements.values()].filter(
-      (a) =>
-        a.origin === "added" &&
-        a.present &&
-        a.applies &&
-        !["satisfied", "waived"].includes(a.status),
-    );
+    const added = openAdditions(ctx.analysis);
     if (added.length) return refusals.closeBlocked(added.map((a) => a.spec.name));
     return null;
   },
-  apply(ctx): Applied {
+  apply(ctx) {
     const change: Change = {
       kind: "ended",
       state: "closed",
@@ -46,11 +32,10 @@ export const closeCase: Handler<Input<"close-case">> = {
       at: ctx.now,
     };
     return {
+      command: "close-case",
       state: withChanges(ctx.state, [change]),
       authority: "route",
       changes: [change],
-      supersededDecisionIds: [],
-      reopenedRequirementIds: [],
       reason: ctx.input.reason,
     };
   },
@@ -104,7 +89,7 @@ export function migrationPlan(
   state: { definition: ProcessDefinition; changes: Change[] },
   analysis: CaseAnalysis,
   definition: ProcessDefinition,
-) {
+): Migration {
   const prior = normalize(state.definition);
   const next = normalize(definition);
   const commandRemoved = new Set(
@@ -134,7 +119,7 @@ export const migrateCase: Handler<Input<"migrate-case">> = {
   check(ctx) {
     return route(ctx, "migrate this case");
   },
-  apply(ctx): Applied {
+  apply(ctx) {
     const plan = migrationPlan(ctx.state, ctx.analysis, ctx.input.definition);
     const base = {
       by: ctx.actor.id,
@@ -169,6 +154,7 @@ export const migrateCase: Handler<Input<"migrate-case">> = {
       return a ? countedDecisionIds(a, ctx.state) : [];
     });
     return {
+      command: "migrate-case",
       state: {
         ...withChanges(ctx.state, changes),
         definition: ctx.input.definition,
@@ -177,7 +163,6 @@ export const migrateCase: Handler<Input<"migrate-case">> = {
       authority: "route",
       changes,
       supersededDecisionIds,
-      reopenedRequirementIds: [],
       migration: plan,
     };
   },

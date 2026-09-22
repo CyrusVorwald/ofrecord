@@ -6,7 +6,9 @@ import type {
 } from "@ofrecord/schemas";
 import { normalize } from "../definition.ts";
 import type { Actor, CaseState, Decision } from "../state.ts";
+import { isActive, isWorkable } from "../status.ts";
 import { actionsFor } from "./actions.ts";
+import { satisfyingDecisions } from "./decisions.ts";
 import {
   barredSentences,
   blockers,
@@ -38,11 +40,10 @@ export function render(
 ): Evaluation {
   const requirements: RequirementEvaluation[] = analysis.order.map((id) => {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
-    const satisfying = a.decisions.counted.filter(
-      (d) => d.effect === "satisfies" && !a.decisions.affected.has(d.id),
-    );
+    const satisfying = satisfyingDecisions(a.decisions);
     const eligibleAll = state.eligibility[id] ?? [];
-    const barred = a.present && a.applies ? barredSentences(a, analysis, state) : [];
+    const active = isActive(a);
+    const barred = active ? barredSentences(a, analysis, state) : [];
     const barredIds = new Set(barred.map((b) => b.actorId));
     const changedBy = a.removedBy ?? (a.addedBy && !a.addedBy.byMigration ? a.addedBy : undefined);
     return {
@@ -88,7 +89,7 @@ export function render(
       remaining: remaining(a),
       ...(a.dueAt ? { dueAt: a.dueAt.toISOString() } : {}),
       overdue: a.overdue,
-      waitingOn: a.present && a.applies ? waitingOn(a, state).filter((x) => !barredIds.has(x)) : [],
+      waitingOn: active ? waitingOn(a, state).filter((x) => !barredIds.has(x)) : [],
       eligible: eligibleAll.filter((x) => !barredIds.has(x)),
       barred,
       evidence: {
@@ -122,7 +123,7 @@ export function render(
     const status = complete ? "complete" : entered ? "active" : "not_entered";
     const open = s.requirements.filter((id) => {
       const st = analysis.requirements.get(id)?.status;
-      return st === "open" || st === "blocked" || st === "needs_reconfirmation";
+      return st !== undefined && isWorkable(st);
     });
     return {
       id: s.id,
