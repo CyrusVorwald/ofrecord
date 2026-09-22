@@ -45,6 +45,17 @@ export interface Harness {
   }): Promise<{ documentId: string; versionIds: string[] }>;
   /** The service's worker over the test database; `runOnce` drains due jobs. */
   worker: Worker;
+  /**
+   * Installs the purchase request template in the Organization's Project and grants its Roles:
+   * the requester holds Requester, the reviewer Finance and Legal, the approver Approver.
+   */
+  installPurchaseRequest(): Promise<PurchaseRequest>;
+  /** Starts a purchase request from inline intake values. */
+  startPurchase(input: { amount: string; vendor?: string; reason?: string }): Promise<StartedCase>;
+  /** Seeds a quote and a justification and binds each toward the documents Requirement. */
+  bindQuoteAndJustification(
+    caseId: string,
+  ): Promise<{ quote: SeededDocument; justification: SeededDocument }>;
   /** As `run`, returning the status and the replay flag too. */
   runFull(
     operation: string,
@@ -53,6 +64,41 @@ export interface Harness {
     extra?: Partial<CallerContext>,
   ): Promise<{ status: number; body: unknown; replayed: boolean }>;
   close(): Promise<void>;
+}
+
+export interface PurchaseRequest {
+  projectId: string;
+  objectId: string;
+  processId: string;
+  processVersionId: string;
+  formId: string;
+}
+
+export interface SeededDocument {
+  documentId: string;
+  versionIds: string[];
+}
+
+/** The shape every command answers with, as tests read it. */
+export interface StartedCase {
+  case: {
+    id: string;
+    number: number;
+    version: number;
+    final_state: string | null;
+    record_id: string;
+    process_version_id: string;
+  };
+  history_id: string | null;
+  xid: string | null;
+  evaluation: {
+    requirements: { id: string; status: string; dueAt?: string; eligible: string[] }[];
+    stages: { id: string; status: string }[];
+    milestones: { id: string; reached: boolean }[];
+    ended?: { state: string };
+    actions: { command: string; requirementId?: string }[];
+  };
+  difference: { sentences: string[]; introduced: string[]; needsReconfirmation: string[] };
 }
 
 export const hasDatabase = () => databaseUrl() !== undefined;
@@ -184,6 +230,65 @@ export async function createHarness(): Promise<Harness> {
     return { documentId, versionIds };
   };
   const worker = service.worker({ id: `test-${slug}`, concurrency: 8 });
+  let purchase: PurchaseRequest | undefined;
+  const installPurchaseRequest: Harness["installPurchaseRequest"] = async () => {
+    const projectId = organization.projectId;
+    const installed = await runFull("enable-template", "admin", {
+      project_id: projectId,
+      template: "purchase-request",
+    });
+    const body = installed.body as {
+      object_id: string;
+      process: { id: string; current_version_id: string };
+      form_id: string;
+    };
+    if (!purchase) {
+      await grantRole("requester", "Requester");
+      await grantRole("reviewer", "Finance");
+      await grantRole("reviewer", "Legal");
+      await grantRole("approver", "Approver");
+    }
+    purchase = {
+      projectId,
+      objectId: body.object_id,
+      processId: body.process.id,
+      processVersionId: body.process.current_version_id,
+      formId: body.form_id,
+    };
+    return purchase;
+  };
+  const startPurchase: Harness["startPurchase"] = async ({
+    amount,
+    vendor = "Vendor",
+    reason = "Because",
+  }) => {
+    const installed = purchase ?? (await installPurchaseRequest());
+    const started = await runFull("start-case", "requester", {
+      project_id: installed.projectId,
+      process_id: installed.processId,
+      intake_values: { amount: { amount, currency: "USD" }, vendor, reason },
+    });
+    return started.body as StartedCase;
+  };
+  const bindQuoteAndJustification: Harness["bindQuoteAndJustification"] = async (caseId) => {
+    const projectId = organization.projectId;
+    const quote = await seedDocument({ name: "Quote", typeSlug: "quote", projectId });
+    const justification = await seedDocument({
+      name: "Justification",
+      typeSlug: "justification",
+      projectId,
+    });
+    for (const v of [quote.versionIds[0], justification.versionIds[0]]) {
+      await runFull("add-evidence", "requester", {
+        project_id: projectId,
+        case_id: caseId,
+        kind: "document",
+        document_version_id: v,
+        requirement_id: "documents",
+      });
+    }
+    return { quote, justification };
+  };
   return {
     db,
     service,
@@ -197,6 +302,9 @@ export async function createHarness(): Promise<Harness> {
     sql: runSql,
     grantRole,
     seedDocument,
+    installPurchaseRequest,
+    startPurchase,
+    bindQuoteAndJustification,
     runFull,
     run: async (operation, person, input, extra) =>
       (await runFull(operation, person, input, extra)).body as never,

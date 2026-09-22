@@ -1,4 +1,5 @@
 import { type OperationDefinition, pathFields } from "@ofrecord/schemas";
+import { z } from "zod";
 import type { Operation } from "./definition.ts";
 
 export type {
@@ -22,18 +23,13 @@ export class Registry {
     if (this.byName.has(operation.name)) {
       throw new Error(`Operation ${operation.name} is registered twice.`);
     }
-    const shape =
-      (
-        operation.input as {
-          shape?: Record<string, unknown>;
-          def?: { innerType?: { shape?: Record<string, unknown> } };
-        }
-      ).shape ??
-      (operation.input as { def?: { innerType?: { shape?: Record<string, unknown> } } }).def
-        ?.innerType?.shape ??
-      {};
+    // Every input is one flat object (docs/api-surface.md), which is what the emitters bind from.
+    if (!(operation.input instanceof z.ZodObject)) {
+      throw new Error(`Operation ${operation.name} must take a flat object as its input.`);
+    }
+    const fields = Object.keys(operation.input.shape);
     for (const field of pathFields(operation.path)) {
-      if (!(field in shape)) {
+      if (!fields.includes(field)) {
         throw new Error(
           `Operation ${operation.name} names ${field} in its path but not in its input.`,
         );

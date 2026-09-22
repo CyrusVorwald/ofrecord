@@ -19,42 +19,14 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
   let projectId: string;
   let processId: string;
   const start = (amount: string, vendor = "Vendor") =>
-    h.run<CommandResult>("start-case", "requester", {
-      project_id: projectId,
-      process_id: processId,
-      intake_values: { amount: { amount, currency: "USD" }, vendor, reason: "Because" },
-    });
-  const bindDocuments = async (caseId: string) => {
-    const quote = await h.seedDocument({ name: "Quote", typeSlug: "quote", projectId });
-    const justification = await h.seedDocument({
-      name: "Justification",
-      typeSlug: "justification",
-      projectId,
-    });
-    for (const v of [quote.versionIds[0], justification.versionIds[0]]) {
-      await h.run("add-evidence", "requester", {
-        project_id: projectId,
-        case_id: caseId,
-        kind: "document",
-        document_version_id: v,
-        requirement_id: "documents",
-      });
-    }
-    return { quote, justification };
-  };
+    h.startPurchase({ amount, vendor }) as Promise<CommandResult>;
+  const bindDocuments = (caseId: string) => h.bindQuoteAndJustification(caseId);
 
   beforeAll(async () => {
     h = await createHarness();
-    projectId = h.organization.projectId;
-    const installed = await h.run<{ process: { id: string } }>("enable-template", "admin", {
-      project_id: projectId,
-      template: "purchase-request",
-    });
-    processId = installed.process.id;
-    await h.grantRole("requester", "Requester");
-    await h.grantRole("reviewer", "Finance");
-    await h.grantRole("reviewer", "Legal");
-    await h.grantRole("approver", "Approver");
+    const installed = await h.installPurchaseRequest();
+    projectId = installed.projectId;
+    processId = installed.processId;
   });
   afterAll(async () => {
     await h.close();
@@ -342,6 +314,26 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     await expect(
       h.run("create-record", "requester", { object_id: object.id, values: { code: "S-1" } }),
     ).rejects.toSatisfy((e) => isServiceError(e, "conflict"));
+  });
+
+  it("reads a boolean filter spelled as text, so overdue=false excludes nothing overdue", async () => {
+    await start("10", "Bool");
+    const all = await h.run<{ items: { id: string }[] }>("list-cases", "admin", {
+      project_id: projectId,
+    });
+    const notOverdue = await h.run<{ items: { id: string }[] }>("list-cases", "admin", {
+      project_id: projectId,
+      overdue: "false",
+    });
+    const overdue = await h.run<{ items: { id: string }[] }>("list-cases", "admin", {
+      project_id: projectId,
+      overdue: "true",
+    });
+    expect(notOverdue.items.map((c) => c.id)).toEqual(all.items.map((c) => c.id));
+    expect(overdue.items).toHaveLength(0);
+    await expect(
+      h.run("list-cases", "admin", { project_id: projectId, overdue: "maybe" }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
   });
 
   it("pages a stage filter across rows that do not match", async () => {

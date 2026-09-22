@@ -10,10 +10,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
   let documentId: string;
   beforeAll(async () => {
     h = await createHarness();
-    await h.run("enable-template", "admin", {
-      project_id: h.organization.projectId,
-      template: "purchase-request",
-    });
+    await h.installPurchaseRequest();
   });
   afterAll(async () => {
     await h.close();
@@ -185,6 +182,28 @@ describe.skipIf(!hasDatabase())("document operations", () => {
     }
   });
 
+  it("records after-commit work that fails, so an orphaned upload is never silent", async () => {
+    const bytes = new TextEncoder().encode("Six laptops at 1200 each.");
+    const storage = h.ports.storage;
+    const original = storage.delete;
+    storage.delete = async () => {
+      throw new Error("storage is away");
+    };
+    try {
+      await upload(bytes, "text/plain", "quote-copy-2.txt");
+    } finally {
+      storage.delete = original;
+    }
+    const audits = await h.sql("admin", (tx) =>
+      rows<{ detail: { operation: string; error: string } }>(
+        tx,
+        sql`SELECT detail FROM audit_events WHERE kind = 'after_commit_failed'`,
+      ),
+    );
+    expect(audits.map((a) => a.detail)).toEqual([
+      { operation: "confirm-document-version", error: "storage is away" },
+    ]);
+  });
   it("imports one exact version from a source and refuses a changed one", async () => {
     h.ports.source.files.contract = {
       name: "contract.txt",

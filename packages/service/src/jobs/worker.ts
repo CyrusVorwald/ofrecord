@@ -121,7 +121,7 @@ export function createWorker(options: WorkerOptions): Worker {
             tx,
             {
               organizationId: job.organization_id,
-              by: system.system_actor_id,
+              actorId: system.system_actor_id,
               now: options.clock.now(),
             },
             {

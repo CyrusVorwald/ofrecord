@@ -108,3 +108,14 @@ export async function one<T = Record<string, unknown>>(
 ): Promise<T | undefined> {
   return (await rows<T>(tx, query))[0];
 }
+
+/** The one row a query must return, such as a row just inserted; anything else is a bug, not a not-found. */
+export async function exactlyOne<T = Record<string, unknown>>(
+  tx: Tx,
+  query: ReturnType<typeof sql>,
+  what: string,
+): Promise<T> {
+  const found = await rows<T>(tx, query);
+  if (found.length !== 1) throw new Error(`Expected exactly one ${what}, found ${found.length}.`);
+  return found[0] as T;
+}

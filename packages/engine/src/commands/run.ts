@@ -9,6 +9,7 @@ import type {
 } from "@ofrecord/schemas";
 import { normalize } from "../definition.ts";
 import { difference } from "../difference.ts";
+import { isJudgement } from "../evaluate/actions.ts";
 import { analyzeCase, type CaseAnalysis, render } from "../evaluate/index.ts";
 import {
   type Assignment,
@@ -348,13 +349,34 @@ export interface Started {
   events: CaseEvent[];
 }
 
-const nothing: Evaluation = {
+/** The evaluation of a Case that does not exist yet: what `start-case` is compared against. */
+export const emptyEvaluation: Evaluation = {
   requirements: [],
   stages: [],
   milestones: [],
   blockers: [],
   actions: [],
 };
+const nothing = emptyEvaluation;
+
+/**
+ * Whether a command records a judgement: `decide` or `reconfirm` on a review or approval
+ * Requirement (docs/api-surface.md, Safety tiers). The service refuses these to non-human Actors
+ * before the engine runs.
+ */
+export function targetsJudgement(state: CaseState, input: CommandInput, now: Date): boolean {
+  if (input.command !== "decide" && input.command !== "reconfirm") return false;
+  const analysis = analyzeCase(state, now, normalize(state.definition));
+  const requirementId =
+    input.command === "decide"
+      ? input.requirementId
+      : state.decisions.find((d) => d.id === input.reconfirmsDecisionId)?.requirementId;
+  if (!requirementId) return false;
+  const kind =
+    analysis.requirements.get(requirementId)?.spec.kind ??
+    analysis.normalized.requirements.get(requirementId)?.kind;
+  return kind !== undefined && isJudgement(kind);
+}
 
 /** `start-case`: the initial Requirement set, the intake response as Evidence, and the first evaluation. */
 export function startCase(input: StartInput, actor: Actor, now: Date): Started {

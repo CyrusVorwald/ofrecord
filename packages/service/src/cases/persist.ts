@@ -2,6 +2,8 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import {
   type AssignmentChanges,
   type Assignment as DesiredAssignment,
+  emptyEvaluation,
+  type HistoryEntry,
   type Result,
   type Started,
   storedStatus,
@@ -11,8 +13,9 @@ import { sql } from "drizzle-orm";
 import { emitEvents, type OutboundEvent } from "../events.ts";
 import { enqueue } from "../jobs/queue.ts";
 import type { OperationContext } from "../registry/definition.ts";
+import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { jsonb, uuidArray } from "../sql.ts";
+import { jsonb, textArray, uuidArray } from "../sql.ts";
 import type { LoadedCase } from "./load-state.ts";
 
 /**
@@ -22,62 +25,142 @@ import type { LoadedCase } from "./load-state.ts";
  */
 export interface PersistInput {
   ctx: OperationContext;
-  loaded: LoadedCase;
+  loaded: Pick<LoadedCase, "row" | "projectId" | "requirementRowIds">;
   result: Result | Started;
-  sequence: number;
-  /** The rows minted before the engine ran: the history id and, for `set-fact`, the value id. */
+  /** The history row's id, minted before the engine ran so the rows it creates can name it. */
   historyId: string;
+  /** For `set-fact`, the value row's id, minted beforehand. */
   attributeValueId?: string;
   processVersionId: string;
   /** `case_history.command`: the registry name with underscores. */
   command: string;
-  after: Evaluation;
-  before: Evaluation;
   idempotencyKey?: string;
 }
 
-const isResult = (r: Result | Started): r is Result => "entry" in r && "changed" in r;
+/** The ids of the rows a command's persistence created or learned. */
+export interface Persisted {
+  eventIds: string[];
+  /** Definition Requirement id to the `case_requirements` row id, including rows created here. */
+  requirementRowIds: Map<string, string>;
+}
 
-export async function persistResult(input: PersistInput): Promise<{ eventIds: string[] }> {
-  const { ctx, loaded, result, after, before } = input;
-  const tx = ctx.tx;
-  const org = ctx.session.organizationId;
-  const caseId = loaded.row.id;
-  const projectId = loaded.projectId;
-  const entry = result.entry;
-  const requirementRowIds = loaded.requirementRowIds;
+/** What `run` and `startCase` produce, read the same way. */
+interface Outputs {
+  before: Evaluation;
+  after: Evaluation;
+  entry: HistoryEntry;
+  decision: Result["decision"];
+  evidence: Result["evidence"];
+  supersedesEvidenceId: string | undefined;
+  supersededDecisionIds: string[];
+}
+
+const outputsOf = (r: Result | Started): Outputs =>
+  "before" in r
+    ? {
+        before: r.before,
+        after: r.after,
+        entry: r.entry,
+        decision: r.decision,
+        evidence: r.evidence,
+        supersedesEvidenceId: r.supersedesEvidenceId,
+        supersededDecisionIds: r.supersededDecisionIds,
+      }
+    : {
+        before: emptyEvaluation,
+        after: r.evaluation,
+        entry: r.entry,
+        decision: undefined,
+        evidence: r.evidence,
+        supersedesEvidenceId: undefined,
+        supersededDecisionIds: [],
+      };
+
+interface Writer {
+  tx: Tx;
+  scope: Scope;
+  channel: string;
+  caseId: string;
+  projectId: string;
+  historyId: string;
+  rowIdOf(requirementId: string | undefined): string | null;
+}
+
+export async function persistResult(input: PersistInput): Promise<Persisted> {
+  const { ctx, loaded, result } = input;
+  const out = outputsOf(result);
+  const sequence = result.state.lastSequence;
   // Requirement rows that do not exist yet get their ids now: the history row may name one.
-  for (const r of after.requirements) {
+  const requirementRowIds = new Map(loaded.requirementRowIds);
+  for (const r of out.after.requirements) {
     if (!requirementRowIds.has(r.id)) requirementRowIds.set(r.id, uuidv7());
   }
-  const rowIdOf = (requirementId: string | undefined) =>
-    requirementId ? (requirementRowIds.get(requirementId) ?? null) : null;
+  const w: Writer = {
+    tx: ctx.tx,
+    scope: scopeOf(ctx),
+    channel: ctx.channel,
+    caseId: loaded.row.id,
+    projectId: loaded.projectId,
+    historyId: input.historyId,
+    rowIdOf: (requirementId) =>
+      requirementId ? (requirementRowIds.get(requirementId) ?? null) : null,
+  };
 
-  await tx.execute(
+  await insertHistory(w, input, out.entry, sequence);
+  await upsertCaseRequirements(w, result, out.after, requirementRowIds);
+  if (out.decision) await insertDecision(w, out, ctx.actor.displayName, result.state.names.actors);
+  if (out.evidence) await insertEvidence(w, out.evidence, out.supersedesEvidenceId);
+  if (out.supersededDecisionIds.length) {
+    await w.tx.execute(
+      sql`UPDATE decisions SET superseded_by_history_id = ${w.historyId}
+           WHERE id = ANY(${uuidArray(out.supersededDecisionIds)}) AND superseded_by_history_id IS NULL`,
+    );
+  }
+  await updateCaseRow(w, loaded.row.process_version_id, input.processVersionId, result.ended);
+  const assignmentIds = await applyAssignments(w, result.assignmentChanges, result.assignments);
+  await enqueueDeadlines(w, result.assignmentChanges.created);
+  const eventIds = await emitCaseEvents(w, input, out, sequence, result.events, assignmentIds);
+  return { eventIds, requirementRowIds };
+}
+
+async function insertHistory(
+  w: Writer,
+  input: PersistInput,
+  entry: HistoryEntry,
+  sequence: number,
+): Promise<void> {
+  await w.tx.execute(
     sql`INSERT INTO case_history (id, organization_id, project_id, case_id, process_version_id, sequence, command, case_requirement_id, decision_id, attribute_value_id,
           actor_id, authority, on_behalf_of_actor_id, channel, reason, enforcement, requirement_statuses_before, requirement_statuses_after,
           milestones_before, milestones_after, evidence_ids, policy_version_ids, occurred_at, idempotency_key, detail, created_by_actor_id)
-        VALUES (${input.historyId}, ${org}, ${projectId}, ${caseId}, ${input.processVersionId}, ${input.sequence}, ${input.command},
-          ${rowIdOf(entry.requirementId)}, ${entry.decisionId ?? null}, ${input.attributeValueId ?? null},
-          ${ctx.actor.id}, ${entry.authority}, NULL, ${ctx.channel}, ${entry.reason ?? null}, ${entry.enforcement ?? null},
+        VALUES (${w.historyId}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${input.processVersionId}, ${sequence}, ${input.command},
+          ${w.rowIdOf(entry.requirementId)}, ${entry.decisionId ?? null}, ${input.attributeValueId ?? null},
+          ${w.scope.actorId}, ${entry.authority}, NULL, ${w.channel}, ${entry.reason ?? null}, ${entry.enforcement ?? null},
           ${jsonb(entry.requirementStatusesBefore)}, ${jsonb(entry.requirementStatusesAfter)},
-          ${textArrayOf(entry.milestonesBefore)}, ${textArrayOf(entry.milestonesAfter)}, ${uuidArray(entry.evidenceIds)}, ${uuidArray(entry.policyVersionIds)},
-          ${ctx.now}, ${input.idempotencyKey ?? null}, ${jsonb(entry.detail)}, ${ctx.actor.id})`,
+          ${textArray(entry.milestonesBefore)}, ${textArray(entry.milestonesAfter)}, ${uuidArray(entry.evidenceIds)}, ${uuidArray(entry.policyVersionIds)},
+          ${w.scope.now}, ${input.idempotencyKey ?? null}, ${jsonb(entry.detail)}, ${w.scope.actorId})`,
   );
+}
 
-  // Case Requirements: one row per Requirement the evaluation knows, with the stored status.
+/** One `case_requirements` row per Requirement the evaluation knows, with the stored status. */
+async function upsertCaseRequirements(
+  w: Writer,
+  result: Result | Started,
+  after: Evaluation,
+  requirementRowIds: Map<string, string>,
+): Promise<void> {
   const existing = new Map(
     (
       await rows<{ id: string; status: string; closed_by_history_id: string | null }>(
-        tx,
-        sql`SELECT id, status, closed_by_history_id FROM case_requirements WHERE case_id = ${caseId}`,
+        w.tx,
+        sql`SELECT id, status, closed_by_history_id FROM case_requirements WHERE case_id = ${w.caseId}`,
       )
     ).map((r) => [r.id, r]),
   );
   const addedSpecs = new Map<string, Requirement>();
   for (const c of result.state.changes) {
-    if (c.kind === "added" && c.spec) addedSpecs.set(c.requirementId, c.spec);
-    if (c.kind === "removed" && c.spec) addedSpecs.set(c.requirementId, c.spec);
+    if ((c.kind === "added" || c.kind === "removed") && c.spec)
+      addedSpecs.set(c.requirementId, c.spec);
   }
   const openStatuses = new Set(["open", "not_applicable"]);
   for (const r of after.requirements) {
@@ -88,113 +171,122 @@ export async function persistResult(input: PersistInput): Promise<{ eventIds: st
     const spec = r.origin === "added" ? (addedSpecs.get(r.id) ?? null) : null;
     const current = existing.get(id);
     if (!current) {
-      await tx.execute(
+      await w.tx.execute(
         sql`INSERT INTO case_requirements (id, organization_id, project_id, case_id, requirement_id, kind, enforcement, status, origin, spec, opened_at, due_at, created_by_history_id, closed_by_history_id, created_by_actor_id)
-            VALUES (${id}, ${org}, ${projectId}, ${caseId}, ${r.id}, ${r.kind}, ${r.enforcement}, ${status}, ${r.origin}, ${spec ? jsonb(spec) : null}, ${openedAt}, ${dueAt}, ${input.historyId},
-                    ${openStatuses.has(status) ? null : input.historyId}, ${ctx.actor.id})`,
+            VALUES (${id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${r.id}, ${r.kind}, ${r.enforcement}, ${status}, ${r.origin}, ${spec ? jsonb(spec) : null}, ${openedAt}, ${dueAt}, ${w.historyId},
+                    ${openStatuses.has(status) ? null : w.historyId}, ${w.scope.actorId})`,
       );
       continue;
     }
     const closedBy = openStatuses.has(status)
       ? null
       : openStatuses.has(current.status) || current.closed_by_history_id === null
-        ? input.historyId
+        ? w.historyId
         : current.closed_by_history_id;
-    await tx.execute(
+    await w.tx.execute(
       sql`UPDATE case_requirements SET status = ${status}, enforcement = ${r.enforcement}, kind = ${r.kind}, origin = ${r.origin},
             spec = COALESCE(${spec ? jsonb(spec) : null}, spec), opened_at = ${openedAt}, due_at = ${dueAt}, closed_by_history_id = ${closedBy}
            WHERE id = ${id}`,
     );
   }
+}
 
-  if (isResult(result) && result.decision) {
-    const d = result.decision;
-    const requirement =
-      before.requirements.find((r) => r.id === d.requirementId) ??
-      after.requirements.find((r) => r.id === d.requirementId);
-    await tx.execute(
-      sql`INSERT INTO decisions (id, organization_id, project_id, case_id, case_requirement_id, history_id, requirement_name_snapshot, outcome, effect,
-            actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, channel, rationale, evidence_ids, policy_version_ids, due_at_snapshot,
-            reconfirms_decision_id, occurred_at, created_by_actor_id)
-          VALUES (${d.id}, ${org}, ${projectId}, ${caseId}, ${rowIdOf(d.requirementId)}, ${input.historyId}, ${requirement?.name ?? d.requirementId}, ${d.outcome}, ${d.effect},
-            ${d.actorId}, ${result.state.names.actors[d.actorId] ?? ctx.actor.displayName}, ${d.authority}, ${d.deciderId === d.actorId ? null : d.deciderId}, ${ctx.channel},
-            ${d.rationale ?? null}, ${uuidArray(d.evidenceIds)}, ${uuidArray(d.policyVersionIds)}, ${d.dueAt ?? null}, ${d.reconfirmsDecisionId ?? null}, ${ctx.now}, ${ctx.actor.id})`,
-    );
-  }
-  const evidenceItem = isResult(result) ? result.evidence : result.evidence;
-  if (evidenceItem && (!isResult(result) || result.entry.evidenceId === evidenceItem.id)) {
-    await tx.execute(
-      sql`INSERT INTO evidence (id, organization_id, project_id, case_id, case_requirement_id, kind, document_version_id, form_response_id, role, supersedes_evidence_id, channel, history_id, created_by_actor_id)
-          VALUES (${evidenceItem.id}, ${org}, ${projectId}, ${caseId}, ${rowIdOf(evidenceItem.requirementId)}, ${evidenceItem.kind}, ${evidenceItem.documentVersionId ?? null}, ${evidenceItem.formResponseId ?? null},
-                  ${evidenceItem.role ?? null}, ${isResult(result) ? (result.supersedesEvidenceId ?? null) : null}, ${ctx.channel}, ${input.historyId}, ${ctx.actor.id})`,
-    );
-  }
-  if (isResult(result) && result.supersededDecisionIds.length) {
-    await tx.execute(
-      sql`UPDATE decisions SET superseded_by_history_id = ${input.historyId}
-           WHERE id = ANY(${uuidArray(result.supersededDecisionIds)}) AND superseded_by_history_id IS NULL`,
-    );
-  }
-  if (input.processVersionId !== loaded.row.process_version_id) {
-    await tx.execute(
-      sql`UPDATE cases SET process_version_id = ${input.processVersionId} WHERE id = ${caseId}`,
-    );
-  }
-  if (result.ended) {
-    await tx.execute(
-      sql`UPDATE cases SET final_state = ${result.ended.state}, ended_at = ${ctx.now} WHERE id = ${caseId} AND final_state IS NULL`,
-    );
-  }
+async function insertDecision(
+  w: Writer,
+  out: Outputs,
+  actorDisplayName: string,
+  actorNames: Record<string, string>,
+): Promise<void> {
+  const d = out.decision as NonNullable<Outputs["decision"]>;
+  const requirement =
+    out.before.requirements.find((r) => r.id === d.requirementId) ??
+    out.after.requirements.find((r) => r.id === d.requirementId);
+  await w.tx.execute(
+    sql`INSERT INTO decisions (id, organization_id, project_id, case_id, case_requirement_id, history_id, requirement_name_snapshot, outcome, effect,
+          actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, channel, rationale, evidence_ids, policy_version_ids, due_at_snapshot,
+          reconfirms_decision_id, occurred_at, created_by_actor_id)
+        VALUES (${d.id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${w.rowIdOf(d.requirementId)}, ${w.historyId}, ${requirement?.name ?? d.requirementId}, ${d.outcome}, ${d.effect},
+          ${d.actorId}, ${actorNames[d.actorId] ?? actorDisplayName}, ${d.authority}, ${d.deciderId === d.actorId ? null : d.deciderId}, ${w.channel},
+          ${d.rationale ?? null}, ${uuidArray(d.evidenceIds)}, ${uuidArray(d.policyVersionIds)}, ${d.dueAt ?? null}, ${d.reconfirmsDecisionId ?? null}, ${w.scope.now}, ${w.scope.actorId})`,
+  );
+}
 
-  const assignmentIds = await applyAssignments(tx, {
-    org,
-    projectId,
-    caseId,
-    historyId: input.historyId,
-    by: ctx.actor.id,
-    changes: result.assignmentChanges,
-    desired: result.assignments,
-    rowIdOf,
-  });
-  // Deadlines are durable jobs that re-check at fire time (docs/case-model.md, Execution core).
-  for (const a of result.assignmentChanges.created) {
+async function insertEvidence(
+  w: Writer,
+  item: NonNullable<Outputs["evidence"]>,
+  supersedesEvidenceId: string | undefined,
+): Promise<void> {
+  await w.tx.execute(
+    sql`INSERT INTO evidence (id, organization_id, project_id, case_id, case_requirement_id, kind, document_version_id, form_response_id, role, supersedes_evidence_id, channel, history_id, created_by_actor_id)
+        VALUES (${item.id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${w.rowIdOf(item.requirementId)}, ${item.kind}, ${item.documentVersionId ?? null}, ${item.formResponseId ?? null},
+                ${item.role ?? null}, ${supersedesEvidenceId ?? null}, ${w.channel}, ${w.historyId}, ${w.scope.actorId})`,
+  );
+}
+
+async function updateCaseRow(
+  w: Writer,
+  currentVersionId: string,
+  processVersionId: string,
+  ended: Result["ended"],
+): Promise<void> {
+  if (processVersionId !== currentVersionId) {
+    await w.tx.execute(
+      sql`UPDATE cases SET process_version_id = ${processVersionId} WHERE id = ${w.caseId}`,
+    );
+  }
+  if (ended) {
+    await w.tx.execute(
+      sql`UPDATE cases SET final_state = ${ended.state}, ended_at = ${w.scope.now} WHERE id = ${w.caseId} AND final_state IS NULL`,
+    );
+  }
+}
+
+/** Deadlines are durable jobs that re-check at fire time (docs/case-model.md, Execution core). */
+async function enqueueDeadlines(w: Writer, created: DesiredAssignment[]): Promise<void> {
+  for (const a of created) {
     if (!a.dueAt) continue;
-    const requirementRowId = rowIdOf(a.requirementId) as string;
-    await enqueue(
-      tx,
-      { organizationId: org, by: ctx.actor.id, now: ctx.now },
-      {
-        kind: "deadline",
-        payload: {
-          case_id: caseId,
-          case_requirement_id: requirementRowId,
-          due_at: a.dueAt.toISOString(),
-        },
-        runAt: a.dueAt,
-        key: `deadline:${requirementRowId}:${a.dueAt.toISOString()}`,
+    const requirementRowId = w.rowIdOf(a.requirementId) as string;
+    await enqueue(w.tx, w.scope, {
+      kind: "deadline",
+      payload: {
+        case_id: w.caseId,
+        case_requirement_id: requirementRowId,
+        due_at: a.dueAt.toISOString(),
       },
-    );
+      runAt: a.dueAt,
+      key: `deadline:${requirementRowId}:${a.dueAt.toISOString()}`,
+    });
   }
+}
 
-  const xid = await currentXid(tx, input.historyId);
+async function emitCaseEvents(
+  w: Writer,
+  input: PersistInput,
+  out: Outputs,
+  sequence: number,
+  derived: Result["events"],
+  assignmentIds: Map<string, string>,
+): Promise<string[]> {
+  const entry = out.entry;
+  const xid = await currentXid(w.tx, w.historyId);
   const events: OutboundEvent[] = [
     {
       type: "case.command_applied",
-      subjectId: caseId,
-      caseId,
+      subjectId: w.caseId,
+      caseId: w.caseId,
       payload: {
-        id: input.historyId,
-        case_id: caseId,
-        sequence: input.sequence,
+        id: w.historyId,
+        case_id: w.caseId,
+        sequence,
         command: input.command,
         process_version_id: input.processVersionId,
         requirement_id: entry.requirementId ?? null,
         decision_id: entry.decisionId ?? null,
         attribute_value_id: input.attributeValueId ?? null,
-        actor_id: ctx.actor.id,
+        actor_id: w.scope.actorId,
         authority: entry.authority,
         on_behalf_of_actor_id: null,
-        channel: ctx.channel,
+        channel: w.channel,
         reason: entry.reason ?? null,
         enforcement: entry.enforcement ?? null,
         requirement_statuses_before: entry.requirementStatusesBefore,
@@ -204,105 +296,86 @@ export async function persistResult(input: PersistInput): Promise<{ eventIds: st
         evidence_ids: entry.evidenceIds,
         policy_version_ids: entry.policyVersionIds,
         xid: xid ?? "",
-        occurred_at: ctx.now.toISOString(),
+        occurred_at: w.scope.now.toISOString(),
         detail: entry.detail,
       },
     },
   ];
-  if (evidenceItem && (!isResult(result) || result.entry.evidenceId === evidenceItem.id)) {
+  if (out.evidence) {
     events.push({
       type: "evidence.added",
-      subjectId: evidenceItem.id,
-      caseId,
+      subjectId: out.evidence.id,
+      caseId: w.caseId,
       payload: {
-        evidence_id: evidenceItem.id,
-        case_id: caseId,
-        requirement_id: evidenceItem.requirementId ?? null,
-        kind: evidenceItem.kind,
+        evidence_id: out.evidence.id,
+        case_id: w.caseId,
+        requirement_id: out.evidence.requirementId ?? null,
+        kind: out.evidence.kind,
       },
     });
   }
-  for (const e of result.events) {
+  for (const e of derived) {
     events.push({
       type: e.type,
-      subjectId: subjectOf(e.type, e.payload, caseId, rowIdOf, assignmentIds),
-      caseId,
+      subjectId: subjectOf(e.type, e.payload, w.caseId, w.rowIdOf, assignmentIds),
+      caseId: w.caseId,
       payload: e.payload,
     });
   }
-  const eventIds = await emitEvents(
-    tx,
-    { organizationId: org, actorId: ctx.actor.id, now: ctx.now },
-    events,
-  );
-  return { eventIds };
+  return emitEvents(w.tx, w.scope, events);
 }
-
-const textArrayOf = (values: string[]) =>
-  values.length === 0
-    ? sql`'{}'::text[]`
-    : sql`ARRAY[${sql.join(
-        values.map((v) => sql`${v}`),
-        sql`, `,
-      )}]::text[]`;
 
 const assignmentKey = (requirementId: string, assignee: string | null) =>
   `${requirementId}:${assignee ?? "*"}`;
 
 async function applyAssignments(
-  tx: Tx,
-  input: {
-    org: string;
-    projectId: string;
-    caseId: string;
-    historyId: string;
-    by: string;
-    changes: AssignmentChanges;
-    desired: DesiredAssignment[];
-    rowIdOf: (requirementId: string | undefined) => string | null;
-  },
+  w: Writer,
+  changes: AssignmentChanges,
+  desired: DesiredAssignment[],
 ): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
+  const insert = async (rowId: string | null, a: DesiredAssignment): Promise<string> => {
+    const id = uuidv7();
+    await w.tx.execute(
+      sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_actor_id, due_at, status, created_by_actor_id)
+          VALUES (${id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${rowId}, ${a.assigneeActorId}, ${a.dueAt ?? null}, 'open', ${w.scope.actorId})`,
+    );
+    return id;
+  };
   // A reassignment names the Requirement only: its open rows are reconciled with the desired set.
-  for (const requirementId of input.changes.reassigned) {
-    const rowId = input.rowIdOf(requirementId);
-    const wanted = input.desired.filter((a) => a.requirementId === requirementId);
+  for (const requirementId of changes.reassigned) {
+    const rowId = w.rowIdOf(requirementId);
+    const wanted = desired.filter((a) => a.requirementId === requirementId);
     const open = await rows<{ id: string; assignee_actor_id: string | null }>(
-      tx,
+      w.tx,
       sql`SELECT id, assignee_actor_id FROM assignments WHERE case_requirement_id = ${rowId} AND status = 'open'`,
     );
     for (const row of open) {
-      if (wanted.some((w) => w.assigneeActorId === row.assignee_actor_id)) continue;
-      await tx.execute(
-        sql`UPDATE assignments SET status = 'cancelled', completed_by_history_id = ${input.historyId} WHERE id = ${row.id}`,
+      if (wanted.some((x) => x.assigneeActorId === row.assignee_actor_id)) continue;
+      await w.tx.execute(
+        sql`UPDATE assignments SET status = 'cancelled', completed_by_history_id = ${w.historyId} WHERE id = ${row.id}`,
       );
     }
-    for (const w of wanted) {
-      if (open.some((row) => row.assignee_actor_id === w.assigneeActorId)) continue;
-      const id = uuidv7();
-      await tx.execute(
-        sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_actor_id, due_at, status, created_by_actor_id)
-            VALUES (${id}, ${input.org}, ${input.projectId}, ${input.caseId}, ${rowId}, ${w.assigneeActorId}, ${w.dueAt ?? null}, 'open', ${input.by})`,
-      );
+    for (const a of wanted) {
+      if (open.some((row) => row.assignee_actor_id === a.assigneeActorId)) continue;
+      await insert(rowId, a);
     }
     if (rowId) ids.set(assignmentKey(requirementId, null), rowId);
   }
-  for (const a of input.changes.closed) {
+  for (const a of changes.closed) {
     const closed = await rows<{ id: string }>(
-      tx,
-      sql`UPDATE assignments SET status = ${a.reason}, completed_by_history_id = ${input.historyId}
-           WHERE case_id = ${input.caseId} AND case_requirement_id = ${input.rowIdOf(a.requirementId)} AND status = 'open'
+      w.tx,
+      sql`UPDATE assignments SET status = ${a.reason}, completed_by_history_id = ${w.historyId}
+           WHERE case_id = ${w.caseId} AND case_requirement_id = ${w.rowIdOf(a.requirementId)} AND status = 'open'
              AND assignee_actor_id IS NOT DISTINCT FROM ${a.assigneeActorId} RETURNING id`,
     );
     for (const r of closed) ids.set(assignmentKey(a.requirementId, a.assigneeActorId), r.id);
   }
-  for (const a of input.changes.created) {
-    const id = uuidv7();
-    await tx.execute(
-      sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_actor_id, due_at, status, created_by_actor_id)
-          VALUES (${id}, ${input.org}, ${input.projectId}, ${input.caseId}, ${input.rowIdOf(a.requirementId)}, ${a.assigneeActorId}, ${a.dueAt ?? null}, 'open', ${input.by})`,
+  for (const a of changes.created) {
+    ids.set(
+      assignmentKey(a.requirementId, a.assigneeActorId),
+      await insert(w.rowIdOf(a.requirementId), a),
     );
-    ids.set(assignmentKey(a.requirementId, a.assigneeActorId), id);
   }
   return ids;
 }

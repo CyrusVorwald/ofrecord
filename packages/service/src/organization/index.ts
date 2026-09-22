@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { notFound } from "../errors.ts";
-import { decodeCursor, page, pageInput, toPage } from "../pagination.ts";
+import { page, pagedRows, pageInput } from "../pagination.ts";
 import { defineOperation } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 
@@ -99,15 +99,13 @@ export const listMembers = defineOperation({
   phase: 1,
   description: "The members of the organization.",
   async handler(ctx, input) {
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof MemberRow>>(
+    return pagedRows<z.input<typeof MemberRow>>(
       ctx.tx,
-      sql`SELECT m.id, m.actor_id, m.email, a.display_name, m.status, m.created_at
-            FROM members m JOIN actors a ON a.id = m.actor_id
-           WHERE (${after}::uuid IS NULL OR m.id > ${after}::uuid)
-           ORDER BY m.id LIMIT ${input.limit + 1}`,
+      input,
+      sql`m.id`,
+      (p) => sql`SELECT m.id, m.actor_id, m.email, a.display_name, m.status, m.created_at
+            FROM members m JOIN actors a ON a.id = m.actor_id WHERE ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -125,13 +123,13 @@ export const listRoles = defineOperation({
   phase: 1,
   description: "The roles of the organization and the permissions each grants.",
   async handler(ctx, input) {
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof RoleRow>>(
+    return pagedRows<z.input<typeof RoleRow>>(
       ctx.tx,
-      sql`SELECT id, name, permissions, is_builtin, created_at FROM roles
-           WHERE (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+      input,
+      sql`id`,
+      (p) =>
+        sql`SELECT id, name, permissions, is_builtin, created_at FROM roles WHERE ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -151,14 +149,13 @@ export const listProjects = defineOperation({
   phase: 1,
   description: "The projects the caller can see.",
   async handler(ctx, input) {
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof ProjectRow>>(
+    return pagedRows<z.input<typeof ProjectRow>>(
       ctx.tx,
-      sql`SELECT ${projectColumns} FROM projects
-           WHERE id = ANY((SELECT visible_project_ids())::uuid[])
-             AND (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+      input,
+      sql`id`,
+      (p) => sql`SELECT ${projectColumns} FROM projects
+           WHERE id = ANY((SELECT visible_project_ids())::uuid[]) AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 

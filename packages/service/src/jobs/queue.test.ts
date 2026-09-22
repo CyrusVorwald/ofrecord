@@ -10,7 +10,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
   let h: Harness;
   const scope = () => ({
     organizationId: h.organization.organizationId,
-    by: h.people.admin.id,
+    actorId: h.people.admin.id,
     now: h.clock.now(),
   });
   const workerSession = { worker: true };
@@ -258,40 +258,9 @@ describe.skipIf(!hasDatabase())("job queue", () => {
   });
 
   it("fires a deadline once while the requirement is still open, and not after it closed", async () => {
-    await h.run("enable-template", "admin", {
-      project_id: h.organization.projectId,
-      template: "purchase-request",
-    });
-    await h.grantRole("requester", "Requester");
-    await h.grantRole("reviewer", "Finance");
-    const started = await h.run<{ case: { id: string } }>("start-case", "requester", {
-      project_id: h.organization.projectId,
-      process_id: (
-        await h.run<{ items: { id: string }[] }>("list-processes", "admin", {
-          project_id: h.organization.projectId,
-        })
-      ).items[0]?.id,
-      intake_values: { amount: { amount: "10", currency: "USD" }, vendor: "Pens", reason: "Pens" },
-    });
-    const quote = await h.seedDocument({
-      name: "Q",
-      typeSlug: "quote",
-      projectId: h.organization.projectId,
-    });
-    const justification = await h.seedDocument({
-      name: "J",
-      typeSlug: "justification",
-      projectId: h.organization.projectId,
-    });
-    for (const v of [quote.versionIds[0], justification.versionIds[0]]) {
-      await h.run("add-evidence", "requester", {
-        project_id: h.organization.projectId,
-        case_id: started.case.id,
-        kind: "document",
-        document_version_id: v,
-        requirement_id: "documents",
-      });
-    }
+    await h.installPurchaseRequest();
+    const started = await h.startPurchase({ amount: "10", vendor: "Pens", reason: "Pens" });
+    await h.bindQuoteAndJustification(started.case.id);
     await h.run("decide", "requester", {
       project_id: h.organization.projectId,
       case_id: started.case.id,

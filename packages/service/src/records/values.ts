@@ -1,8 +1,8 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import type { Fact } from "@ofrecord/engine";
+import type { Fact, Scalar } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
-import { invalid, notFound } from "../errors.ts";
-import { one, rows, type Tx } from "../session/index.ts";
+import { invalid } from "../errors.ts";
+import { rows, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 
 /**
@@ -25,6 +25,155 @@ export interface AttributeDef {
   archived_at: Date | string | null;
 }
 
+/** What a type needs to check a value: the field's name for messages and its configuration. */
+export interface TypedField {
+  name: string;
+  type: string;
+  config: Record<string, unknown>;
+}
+
+interface AttributeType {
+  /** The stored shape of one element, or throws `invalid` naming the field. */
+  check(value: unknown, field: TypedField): unknown;
+  /** The literal the engine reads (DECISIONS.md, facts as literals); null when the type has none. */
+  literal(value: unknown): Scalar | null;
+}
+
+const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+const bad = (field: TypedField, what: string) => invalid(`${field.name} must be ${what}.`);
+const asString = (v: unknown): string | null => (typeof v === "string" ? v : null);
+
+const text: AttributeType = {
+  check(value, field) {
+    if (typeof value !== "string") throw bad(field, "text");
+    return value;
+  },
+  literal: asString,
+};
+
+const select: AttributeType = {
+  check(value, field) {
+    const options = (field.config.options as { id: string }[] | undefined) ?? [];
+    const id = (value as { option_id?: unknown } | null)?.option_id;
+    if (typeof id !== "string" || !options.some((o) => o.id === id)) {
+      throw bad(field, "one of its options");
+    }
+    return { option_id: id };
+  },
+  literal: (v) => (v as { option_id: string }).option_id,
+};
+
+const reference = (key: "record_id" | "actor_id", what: string): AttributeType => ({
+  check(value, field) {
+    const id = (value as Record<string, unknown> | null)?.[key];
+    if (typeof id !== "string") throw bad(field, what);
+    return { [key]: id };
+  },
+  literal: (v) => (v as Record<string, string>)[key] ?? null,
+});
+
+/**
+ * Every Attribute type (docs/data-model.md, Attribute types): how a value is checked before it is
+ * stored and how it reduces to a literal for the engine. Adding a type is one entry here.
+ */
+export const attributeTypes = {
+  text,
+  email: text,
+  phone: {
+    check(value, field) {
+      if (typeof value === "string") return value;
+      if (
+        value &&
+        typeof value === "object" &&
+        typeof (value as { e164?: unknown }).e164 === "string"
+      ) {
+        return value;
+      }
+      throw bad(field, "a phone number");
+    },
+    literal: (v) => (typeof v === "string" ? v : ((v as { e164?: string }).e164 ?? null)),
+  },
+  number: {
+    check(value, field) {
+      if (typeof value !== "number" || !Number.isFinite(value)) throw bad(field, "a number");
+      return value;
+    },
+    literal: (v) => (typeof v === "number" ? v : null),
+  },
+  rating: {
+    check(value, field) {
+      const max = typeof field.config.max === "number" ? field.config.max : 5;
+      if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > max) {
+        throw bad(field, `a whole number up to ${max}`);
+      }
+      return value;
+    },
+    literal: (v) => (typeof v === "number" ? v : null),
+  },
+  currency: {
+    check(value, field) {
+      const v = value as { amount?: unknown; currency?: unknown } | null;
+      if (
+        !v ||
+        typeof v !== "object" ||
+        typeof v.amount !== "string" ||
+        !/^-?\d+(\.\d+)?$/.test(v.amount) ||
+        typeof v.currency !== "string"
+      ) {
+        throw bad(field, "an amount and a currency");
+      }
+      return { amount: v.amount, currency: v.currency };
+    },
+    literal: (v) => Number((v as { amount: string }).amount),
+  },
+  date: {
+    check(value, field) {
+      if (typeof value !== "string" || !isoDate.test(value)) throw bad(field, "a date");
+      return value;
+    },
+    literal: asString,
+  },
+  timestamp: {
+    check(value, field) {
+      if (typeof value !== "string" || !isoTimestamp.test(value)) throw bad(field, "a time");
+      return value;
+    },
+    literal: asString,
+  },
+  checkbox: {
+    check(value, field) {
+      if (typeof value !== "boolean") throw bad(field, "yes or no");
+      return value;
+    },
+    literal: (v) => (typeof v === "boolean" ? v : null),
+  },
+  select,
+  multi_select: select,
+  location: {
+    check(value, field) {
+      if (!value || typeof value !== "object") throw bad(field, "an address");
+      return value;
+    },
+    // Locations are not facts (DECISIONS.md).
+    literal: () => null,
+  },
+  record_reference: reference("record_id", "a record"),
+  actor_reference: reference("actor_id", "a person"),
+} satisfies Record<string, AttributeType>;
+
+export type AttributeTypeName = keyof typeof attributeTypes;
+export const attributeTypeNames = Object.keys(attributeTypes) as [
+  AttributeTypeName,
+  ...AttributeTypeName[],
+];
+
+const typeOf = (field: TypedField): AttributeType => {
+  const t = (attributeTypes as Record<string, AttributeType>)[field.type];
+  if (!t) throw bad(field, "a supported value");
+  return t;
+};
+
 export const attributeColumns = sql`id, object_id, process_id, slug, name, type, is_required, is_unique, is_multi_value, is_builtin, config, archived_at`;
 
 export async function attributesOfObject(tx: Tx, objectId: string): Promise<AttributeDef[]> {
@@ -41,83 +190,9 @@ export async function attributesOfProcess(tx: Tx, processId: string): Promise<At
   );
 }
 
-const isoDate = /^\d{4}-\d{2}-\d{2}$/;
-const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
-
 /** One element of a value, checked by type. Returns the stored shape or throws `invalid`. */
-export function checkElement(a: AttributeDef, value: unknown): unknown {
-  const bad = (what: string) => invalid(`${a.name} must be ${what}.`);
-  const options = (a.config.options as { id: string }[] | undefined) ?? [];
-  switch (a.type) {
-    case "text":
-    case "email":
-      if (typeof value !== "string") throw bad("text");
-      return value;
-    case "phone":
-      if (typeof value === "string") return value;
-      if (
-        value &&
-        typeof value === "object" &&
-        typeof (value as { e164?: unknown }).e164 === "string"
-      ) {
-        return value;
-      }
-      throw bad("a phone number");
-    case "number":
-      if (typeof value !== "number" || !Number.isFinite(value)) throw bad("a number");
-      return value;
-    case "rating": {
-      const max = typeof a.config.max === "number" ? a.config.max : 5;
-      if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > max) {
-        throw bad(`a whole number up to ${max}`);
-      }
-      return value;
-    }
-    case "currency": {
-      const v = value as { amount?: unknown; currency?: unknown } | null;
-      if (
-        !v ||
-        typeof v !== "object" ||
-        typeof v.amount !== "string" ||
-        !/^-?\d+(\.\d+)?$/.test(v.amount) ||
-        typeof v.currency !== "string"
-      ) {
-        throw bad("an amount and a currency");
-      }
-      return { amount: v.amount, currency: v.currency };
-    }
-    case "date":
-      if (typeof value !== "string" || !isoDate.test(value)) throw bad("a date");
-      return value;
-    case "timestamp":
-      if (typeof value !== "string" || !isoTimestamp.test(value)) throw bad("a time");
-      return value;
-    case "checkbox":
-      if (typeof value !== "boolean") throw bad("yes or no");
-      return value;
-    case "select":
-    case "multi_select": {
-      const id = (value as { option_id?: unknown } | null)?.option_id;
-      if (typeof id !== "string" || !options.some((o) => o.id === id))
-        throw bad("one of its options");
-      return { option_id: id };
-    }
-    case "location":
-      if (!value || typeof value !== "object") throw bad("an address");
-      return value;
-    case "record_reference": {
-      const id = (value as { record_id?: unknown } | null)?.record_id;
-      if (typeof id !== "string") throw bad("a record");
-      return { record_id: id };
-    }
-    case "actor_reference": {
-      const id = (value as { actor_id?: unknown } | null)?.actor_id;
-      if (typeof id !== "string") throw bad("a person");
-      return { actor_id: id };
-    }
-    default:
-      throw bad("a supported value");
-  }
+export function checkElement(field: TypedField, value: unknown): unknown {
+  return typeOf(field).check(value, field);
 }
 
 /** The elements to store for one Attribute: an array for multi-value Attributes, else one element or none. */
@@ -216,50 +291,13 @@ export async function readValues(
   return out;
 }
 
-/**
- * Facts reach the engine as literals (DECISIONS.md): numbers for number, currency amount, and
- * rating; strings for text, email, phone, select option ids, dates, and times; booleans for
- * checkboxes; ids for references; arrays for multi-value Attributes; null when unset.
- */
+/** Facts reach the engine as literals (DECISIONS.md); arrays for multi-value Attributes; null when unset. */
 export function toLiteral(a: AttributeDef, value: unknown): Fact {
-  const element = (v: unknown): number | string | boolean | null => {
-    if (v === null || v === undefined) return null;
-    switch (a.type) {
-      case "number":
-      case "rating":
-        return typeof v === "number" ? v : null;
-      case "currency":
-        return Number((v as { amount: string }).amount);
-      case "checkbox":
-        return typeof v === "boolean" ? v : null;
-      case "select":
-      case "multi_select":
-        return (v as { option_id: string }).option_id;
-      case "phone":
-        return typeof v === "string" ? v : ((v as { e164?: string }).e164 ?? null);
-      case "record_reference":
-        return (v as { record_id: string }).record_id;
-      case "actor_reference":
-        return (v as { actor_id: string }).actor_id;
-      case "location":
-        return null;
-      default:
-        return typeof v === "string" ? v : null;
-    }
-  };
+  const type = (attributeTypes as Record<string, AttributeType>)[a.type];
+  const element = (v: unknown): Scalar | null =>
+    v === null || v === undefined || !type ? null : type.literal(v);
   if (a.is_multi_value) {
-    return (Array.isArray(value) ? value : [])
-      .map(element)
-      .filter((x): x is number | string | boolean => x !== null);
+    return (Array.isArray(value) ? value : []).map(element).filter((x): x is Scalar => x !== null);
   }
   return element(value);
-}
-
-export async function loadAttribute(tx: Tx, attributeId: string): Promise<AttributeDef> {
-  const a = await one<AttributeDef>(
-    tx,
-    sql`SELECT ${attributeColumns} FROM attributes WHERE id = ${attributeId}`,
-  );
-  if (!a) throw notFound("That attribute was not found.");
-  return a;
 }

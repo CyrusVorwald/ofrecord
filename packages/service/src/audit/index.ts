@@ -1,8 +1,7 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { decodeCursor, page, pageInput, toPage } from "../pagination.ts";
+import { page, pagedRows, pageInput } from "../pagination.ts";
 import { defineOperation } from "../registry/definition.ts";
-import { rows } from "../session/index.ts";
 
 /** The application audit log, readable with `org.audit.read` (docs/security.md). */
 export const AuditEventRow = z.object({
@@ -36,16 +35,18 @@ export const listAuditEvents = defineOperation({
   description: "The organization's audit log: sign-ins, refused commands, process saves, and more.",
   async handler(ctx, input) {
     ctx.require("org.audit.read", null);
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof AuditEventRow>>(
+    return pagedRows<z.input<typeof AuditEventRow>>(
       ctx.tx,
-      sql`SELECT id, kind, actor_id, channel, subject_kind, subject_id, detail, occurred_at FROM audit_events
+      input,
+      sql`id`,
+      (
+        p,
+      ) => sql`SELECT id, kind, actor_id, channel, subject_kind, subject_id, detail, occurred_at FROM audit_events
            WHERE (${input.kind ?? null}::text IS NULL OR kind = ${input.kind ?? null}::text)
              AND (${input.from ?? null}::timestamptz IS NULL OR occurred_at >= ${input.from ?? null}::timestamptz)
              AND (${input.until ?? null}::timestamptz IS NULL OR occurred_at < ${input.until ?? null}::timestamptz)
-             AND (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+             AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 

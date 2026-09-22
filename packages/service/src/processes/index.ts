@@ -7,11 +7,14 @@ import { audit } from "../audit/log.ts";
 import { builtinRoles } from "../bootstrap.ts";
 import { invalid, notFound, ServiceError } from "../errors.ts";
 import { emitEvents } from "../events.ts";
-import { decodeCursor, page, pageInput, toPage } from "../pagination.ts";
+import { slug } from "../inputs.ts";
+import { page, pagedRows, pageInput } from "../pagination.ts";
 import { defineOperation, type OperationContext } from "../registry/definition.ts";
-import { one, rows, type Tx } from "../session/index.ts";
+import { scopeOf } from "../scope.ts";
+import { one, type Tx } from "../session/index.ts";
 import { jsonb, textArray } from "../sql.ts";
 import { type Template, templates } from "../templates/purchase-request.ts";
+import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
 import { resolveReferences } from "./references.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
@@ -41,7 +44,6 @@ export const ProcessVersionRow = z.object({
 
 const processColumns = sql`id, project_id, object_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
 const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, source, saved_by_actor_id, created_at`;
-const slug = z.string().regex(/^[a-z][a-z0-9_-]*$/);
 
 export async function loadProcess(tx: Tx, projectId: string, processId: string) {
   const process = await one<z.input<typeof ProcessRow>>(
@@ -95,33 +97,26 @@ export async function saveVersion(
       },
     );
   }
-  await ctx.tx.execute(sql`SELECT id FROM processes WHERE id = ${process.id} FOR UPDATE`);
-  const last = await one<{ n: number }>(
-    ctx.tx,
-    sql`SELECT COALESCE(MAX(version_number), 0)::int AS n FROM process_versions WHERE process_id = ${process.id}`,
-  );
+  const parent = { table: sql`processes`, id: process.id };
+  const versionNumber = await nextVersionNumber(ctx.tx, parent, {
+    table: sql`process_versions`,
+    parentColumn: sql`process_id`,
+  });
   const id = uuidv7();
-  const versionNumber = (last?.n ?? 0) + 1;
   await ctx.tx.execute(
     sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, source, saved_by_actor_id, created_by_actor_id)
         VALUES (${id}, ${ctx.session.organizationId}, ${process.project_id}, ${process.id}, ${versionNumber}, ${jsonb(definition)}, ${definition.schemaVersion}, ${jsonb(report)}, ${source ? jsonb(source) : null}, ${ctx.actor.id}, ${ctx.actor.id})`,
   );
-  await ctx.tx.execute(
-    sql`UPDATE processes SET current_version_id = ${id} WHERE id = ${process.id}`,
-  );
-  const scope = { organizationId: ctx.session.organizationId, actorId: ctx.actor.id, now: ctx.now };
-  await audit(
-    ctx.tx,
-    { ...scope, by: ctx.actor.id },
-    {
-      kind: "process_version.saved",
-      actorId: ctx.actor.id,
-      channel: ctx.channel,
-      subjectKind: "process_version",
-      subjectId: id,
-      detail: { process_id: process.id, version_number: versionNumber },
-    },
-  );
+  await setCurrentVersion(ctx.tx, parent, id);
+  const scope = scopeOf(ctx);
+  await audit(ctx.tx, scope, {
+    kind: "process_version.saved",
+    actorId: ctx.actor.id,
+    channel: ctx.channel,
+    subjectKind: "process_version",
+    subjectId: id,
+    detail: { process_id: process.id, version_number: versionNumber },
+  });
   await emitEvents(ctx.tx, scope, [
     {
       type: "process_version.saved",
@@ -146,13 +141,13 @@ export const listProcesses = defineOperation({
   phase: 1,
   description: "The processes of a project.",
   async handler(ctx, input) {
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof ProcessRow>>(
+    return pagedRows<z.input<typeof ProcessRow>>(
       ctx.tx,
-      sql`SELECT ${processColumns} FROM processes WHERE project_id = ${input.project_id}
-             AND (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+      input,
+      sql`id`,
+      (p) =>
+        sql`SELECT ${processColumns} FROM processes WHERE project_id = ${input.project_id} AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -193,13 +188,13 @@ export const listProcessVersions = defineOperation({
   description: "Every version a process has had.",
   async handler(ctx, input) {
     await loadProcess(ctx.tx, input.project_id, input.process_id);
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof ProcessVersionRow>>(
+    return pagedRows<z.input<typeof ProcessVersionRow>>(
       ctx.tx,
-      sql`SELECT ${versionColumns} FROM process_versions WHERE process_id = ${input.process_id}
-             AND (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+      input,
+      sql`id`,
+      (p) =>
+        sql`SELECT ${versionColumns} FROM process_versions WHERE process_id = ${input.process_id} AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 

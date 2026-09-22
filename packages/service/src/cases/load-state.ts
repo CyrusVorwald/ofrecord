@@ -20,6 +20,7 @@ import {
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { allRequirements, resolveEligibility } from "./eligibility.ts";
+import { historyCommands } from "./history.ts";
 import { type CaseRow, caseColumns } from "./rows.ts";
 
 /**
@@ -101,9 +102,9 @@ export async function loadCase(
   const factChanges: CaseState["factChanges"] = [];
   for (const h of history) {
     const detail = HistoryDetail.parse(h.detail);
-    for (const c of detail.changes) changes.push({ ...c, at: new Date(c.at) } as Change);
+    for (const c of detail.changes) changes.push({ ...c, at: new Date(c.at) });
     for (const o of detail.opened ?? []) openedAt[o.requirement_id] = new Date(o.at);
-    if (h.command === "reassign" && detail.reassignment && h.case_requirement_id) {
+    if (h.command === historyCommands.reassign && detail.reassignment && h.case_requirement_id) {
       reassignments.push({
         requirementId: definitionIdOf.get(h.case_requirement_id) as string,
         actorIds: detail.reassignment.actor_ids,
@@ -111,7 +112,7 @@ export async function loadCase(
         at: h.occurred_at,
       });
     }
-    if (h.command === "set_fact" && h.attribute_slug) {
+    if (h.command === historyCommands.setFact && h.attribute_slug) {
       factChanges.push({ attribute: h.attribute_slug, sequence: h.sequence, at: h.occurred_at });
     }
     for (const slug of detail.changed_attributes ?? []) {
@@ -327,3 +328,13 @@ export async function loadNames(
     roles: Object.fromEntries(roles.map((r) => [r.name, r.name])),
   };
 }
+
+/** The state with one more Document name known to the engine's sentences; the input is untouched. */
+export const withDocumentName = (
+  state: CaseState,
+  documentId: string,
+  name: string,
+): CaseState => ({
+  ...state,
+  names: { ...state.names, documents: { ...state.names.documents, [documentId]: name } },
+});

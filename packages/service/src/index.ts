@@ -25,7 +25,12 @@ export type {
   SignedIn,
 } from "./bootstrap.ts";
 export { builtinRoles, createMember, createOrganization, signIn } from "./bootstrap.ts";
-export { isClean, type ProjectionReport, rebuildCaseProjections } from "./cases/projections.ts";
+export {
+  isClean,
+  type ProjectionReport,
+  projectionReport,
+  repairProjections,
+} from "./cases/projections.ts";
 export { isServiceError, ServiceError, type ServiceErrorCode } from "./errors.ts";
 export { jobKinds } from "./jobs/kinds/index.ts";
 export * as queue from "./jobs/queue.ts";

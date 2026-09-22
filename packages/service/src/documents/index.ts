@@ -5,10 +5,13 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { invalid, notFound, refused, ServiceError } from "../errors.ts";
 import { emitEvents } from "../events.ts";
+import { nullableProject, queryBoolean, slug } from "../inputs.ts";
 import { enqueue } from "../jobs/queue.ts";
-import { decodeCursor, page, pageInput, toPage } from "../pagination.ts";
+import { page, pagedRows, pageInput } from "../pagination.ts";
 import { defineOperation, type OperationContext } from "../registry/definition.ts";
-import { one, rows, type Tx } from "../session/index.ts";
+import { scopeOf } from "../scope.ts";
+import { exactlyOne, one, type Tx } from "../session/index.ts";
+import { nextVersionNumber } from "../versions.ts";
 
 /**
  * Documents, Versions, Files, document types, and sources (docs/documents.md). A Version arrives
@@ -65,7 +68,6 @@ export const DocumentVersionRow = z.object({
 const typeColumns = sql`id, slug, name, archived_at, created_at, updated_at`;
 const documentColumns = sql`id, project_id, document_type_slug, name, current_version_id, archived_at, created_at, updated_at, created_by_actor_id`;
 const versionColumns = sql`id, document_id, version_number, file_id, status, failure_reason, source, source_item_id, source_version, source_account, channel, note, created_at, created_by_actor_id`;
-const slug = z.string().regex(/^[a-z][a-z0-9_-]*$/);
 export const UPLOAD_TTL_SECONDS = 15 * 60;
 export const DOWNLOAD_TTL_SECONDS = 5 * 60;
 export const MAX_UPLOAD_BYTES = 256 * 1024 * 1024;
@@ -88,12 +90,6 @@ export async function loadVersion(tx: Tx, id: string) {
   if (!v) throw notFound("That document version was not found.");
   return v;
 }
-
-const requireWrite = (ctx: OperationContext, projectId: string | null) =>
-  ctx.require(projectId === null ? "org.definitions.manage" : "project.write", projectId);
-const requireRead = (ctx: OperationContext, projectId: string | null) => {
-  if (projectId !== null) ctx.require("project.read", projectId);
-};
 
 async function sha256Of(
   stream: ReadableStream<Uint8Array>,
@@ -152,28 +148,25 @@ async function insertVersion(
     note?: string;
   },
 ) {
-  await ctx.tx.execute(sql`SELECT id FROM documents WHERE id = ${document.id} FOR UPDATE`);
-  const last = await one<{ n: number }>(
+  // The pointer moves when processing finishes, not here (docs/documents.md, processing states).
+  const versionNumber = await nextVersionNumber(
     ctx.tx,
-    sql`SELECT COALESCE(MAX(version_number), 0)::int AS n FROM document_versions WHERE document_id = ${document.id}`,
+    { table: sql`documents`, id: document.id },
+    { table: sql`document_versions`, parentColumn: sql`document_id` },
   );
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO document_versions (id, organization_id, project_id, document_id, version_number, file_id, status, source, source_item_id, source_version, source_account, channel, note, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${document.project_id}, ${document.id}, ${(last?.n ?? 0) + 1}, ${input.fileId}, 'received', ${input.source},
+        VALUES (${id}, ${ctx.session.organizationId}, ${document.project_id}, ${document.id}, ${versionNumber}, ${input.fileId}, 'received', ${input.source},
                 ${input.sourceItemId ?? null}, ${input.sourceVersion ?? null}, ${input.sourceAccount ?? null}, ${ctx.channel}, ${input.note ?? null}, ${ctx.actor.id})`,
   );
   // Phase 1 document types accept every content type; processing is the worker's.
   await ctx.tx.execute(sql`UPDATE document_versions SET status = 'processed' WHERE id = ${id}`);
-  await enqueue(
-    ctx.tx,
-    { organizationId: ctx.session.organizationId, by: ctx.actor.id, now: ctx.now },
-    {
-      kind: PROCESS_VERSION_JOB,
-      payload: { document_version_id: id, document_id: document.id },
-      key: `${PROCESS_VERSION_JOB}:${id}`,
-    },
-  );
+  await enqueue(ctx.tx, scopeOf(ctx), {
+    kind: PROCESS_VERSION_JOB,
+    payload: { document_version_id: id, document_id: document.id },
+    key: `${PROCESS_VERSION_JOB}:${id}`,
+  });
   return loadVersion(ctx.tx, id);
 }
 
@@ -191,12 +184,12 @@ export const listDocumentTypes = defineOperation({
   phase: 1,
   description: "The document types of the organization.",
   async handler(ctx, input) {
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof DocumentTypeRow>>(
+    return pagedRows<z.input<typeof DocumentTypeRow>>(
       ctx.tx,
-      sql`SELECT ${typeColumns} FROM document_types WHERE (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+      input,
+      sql`id`,
+      (p) => sql`SELECT ${typeColumns} FROM document_types WHERE ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -220,10 +213,11 @@ export const createDocumentType = defineOperation({
     await ctx.tx.execute(
       sql`INSERT INTO document_types (id, organization_id, slug, name, created_by_actor_id) VALUES (${id}, ${ctx.session.organizationId}, ${input.slug}, ${input.name}, ${ctx.actor.id})`,
     );
-    return one<z.input<typeof DocumentTypeRow>>(
+    return exactlyOne<z.input<typeof DocumentTypeRow>>(
       ctx.tx,
       sql`SELECT ${typeColumns} FROM document_types WHERE id = ${id}`,
-    ) as Promise<z.input<typeof DocumentTypeRow>>;
+      "document type",
+    );
   },
 });
 
@@ -236,9 +230,9 @@ export const listDocuments = defineOperation({
   method: "GET",
   path: "/documents",
   input: z.object({
-    project_id: z.string().nullable().optional(),
+    project_id: nullableProject,
     document_type_slug: z.string().optional(),
-    include_archived: z.coerce.boolean().optional(),
+    include_archived: queryBoolean,
     ...pageInput,
   }),
   output: page(DocumentRow),
@@ -246,17 +240,17 @@ export const listDocuments = defineOperation({
   phase: 1,
   description: "The documents the caller can see.",
   async handler(ctx, input) {
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof DocumentRow>>(
+    return pagedRows<z.input<typeof DocumentRow>>(
       ctx.tx,
-      sql`SELECT ${documentColumns} FROM documents
+      input,
+      sql`id`,
+      (p) => sql`SELECT ${documentColumns} FROM documents
            WHERE (${input.project_id ?? null}::uuid IS NULL OR project_id IS NULL OR project_id = ${input.project_id ?? null}::uuid)
              AND (${input.document_type_slug ?? null}::text IS NULL OR document_type_slug = ${input.document_type_slug ?? null}::text)
              AND (${input.include_archived ?? false}::boolean OR archived_at IS NULL)
              AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
-             AND (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+             AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -275,7 +269,7 @@ export const getDocument = defineOperation({
   description: "One document with its current version.",
   async handler(ctx, input) {
     const document = await loadDocument(ctx.tx, input.document_id);
-    requireRead(ctx, document.project_id);
+    ctx.permissions.requireOn(document.project_id, "read");
     const current_version = document.current_version_id
       ? await loadVersion(ctx.tx, document.current_version_id)
       : null;
@@ -292,7 +286,7 @@ export const createDocument = defineOperation({
   method: "POST",
   path: "/documents",
   input: z.object({
-    project_id: z.string().nullable().optional(),
+    project_id: nullableProject,
     document_type_slug: z.string(),
     name: z.string().min(1),
   }),
@@ -304,7 +298,7 @@ export const createDocument = defineOperation({
   description: "Creates a document; its content arrives as versions.",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
-    requireWrite(ctx, projectId);
+    ctx.permissions.requireOn(projectId, "write");
     const type = await one<{ id: string }>(
       ctx.tx,
       sql`SELECT id FROM document_types WHERE slug = ${input.document_type_slug} AND archived_at IS NULL`,
@@ -335,7 +329,7 @@ export const updateDocument = defineOperation({
   description: "Renames a document.",
   async handler(ctx, input) {
     const document = await loadDocument(ctx.tx, input.document_id);
-    requireWrite(ctx, document.project_id);
+    ctx.permissions.requireOn(document.project_id, "write");
     await ctx.tx.execute(sql`UPDATE documents SET name = ${input.name} WHERE id = ${document.id}`);
     return loadDocument(ctx.tx, document.id);
   },
@@ -359,7 +353,7 @@ export const archiveDocument = defineOperation({
   description: "Archives a document: hidden from new bindings and nothing else.",
   async handler(ctx, input) {
     const document = await loadDocument(ctx.tx, input.document_id);
-    requireWrite(ctx, document.project_id);
+    ctx.permissions.requireOn(document.project_id, "write");
     await ctx.tx.execute(
       sql`UPDATE documents SET archived_at = ${ctx.now} WHERE id = ${document.id} AND archived_at IS NULL`,
     );
@@ -382,13 +376,14 @@ export const listDocumentVersions = defineOperation({
   description: "Every version of a document.",
   async handler(ctx, input) {
     const document = await loadDocument(ctx.tx, input.document_id);
-    requireRead(ctx, document.project_id);
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof DocumentVersionRow>>(
+    ctx.permissions.requireOn(document.project_id, "read");
+    return pagedRows<z.input<typeof DocumentVersionRow>>(
       ctx.tx,
-      sql`SELECT ${versionColumns} FROM document_versions WHERE document_id = ${document.id} AND (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+      input,
+      sql`id`,
+      (p) =>
+        sql`SELECT ${versionColumns} FROM document_versions WHERE document_id = ${document.id} AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -408,7 +403,7 @@ export const getDocumentVersion = defineOperation({
   async handler(ctx, input) {
     const version = await loadVersion(ctx.tx, input.document_version_id);
     const document = await loadDocument(ctx.tx, version.document_id);
-    requireRead(ctx, document.project_id);
+    ctx.permissions.requireOn(document.project_id, "read");
     const file = await one<z.input<typeof FileInfo> & { storage_key: string }>(
       ctx.tx,
       sql`SELECT id, sha256, size_bytes::float8 AS size_bytes, content_type, original_name, storage_key FROM files WHERE id = ${version.file_id}`,
@@ -455,7 +450,7 @@ export const createDocumentVersion = defineOperation({
     "Starts a new version by upload: answers a signed upload link; confirm the upload to create the version.",
   async handler(ctx, input) {
     const document = await loadDocument(ctx.tx, input.document_id);
-    requireWrite(ctx, document.project_id);
+    ctx.permissions.requireOn(document.project_id, "write");
     if (document.archived_at)
       throw refused({
         code: "document-archived",
@@ -504,7 +499,7 @@ export const confirmDocumentVersion = defineOperation({
     "Confirms an upload: reads the stored bytes back, records their hash and size, and creates the version.",
   async handler(ctx, input) {
     const document = await loadDocument(ctx.tx, input.document_id);
-    requireWrite(ctx, document.project_id);
+    ctx.permissions.requireOn(document.project_id, "write");
     if (document.archived_at)
       throw refused({
         code: "document-archived",
@@ -615,7 +610,7 @@ export const importSourceItem = defineOperation({
   description: "Creates a version from one exact external version, recording where it came from.",
   async handler(ctx, input) {
     const document = await loadDocument(ctx.tx, input.document_id);
-    requireWrite(ctx, document.project_id);
+    ctx.permissions.requireOn(document.project_id, "write");
     if (document.archived_at)
       throw refused({
         code: "document-archived",
@@ -709,16 +704,12 @@ export async function processDocumentVersion(
   await ctx.tx.execute(
     sql`UPDATE documents SET current_version_id = ${version.id} WHERE id = ${version.document_id}`,
   );
-  await emitEvents(
-    ctx.tx,
-    { organizationId: ctx.session.organizationId, actorId: ctx.actor.id, now: ctx.now },
-    [
-      {
-        type: "document_version.ready",
-        subjectId: version.id,
-        payload: { document_version_id: version.id, document_id: version.document_id },
-      },
-    ],
-  );
+  await emitEvents(ctx.tx, scopeOf(ctx), [
+    {
+      type: "document_version.ready",
+      subjectId: version.id,
+      payload: { document_version_id: version.id, document_id: version.document_id },
+    },
+  ]);
   return "ready";
 }

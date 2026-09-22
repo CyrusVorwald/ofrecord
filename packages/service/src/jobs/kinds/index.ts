@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { rebuildCaseProjections } from "../../cases/projections.ts";
+import { repairProjections } from "../../cases/projections.ts";
 import { PROCESS_VERSION_JOB, processDocumentVersion } from "../../documents/index.ts";
 import { emitEvents } from "../../events.ts";
 import { one, rows } from "../../session/index.ts";
@@ -68,10 +68,9 @@ export const rebuildProjections: JobKind = {
   maxAttempts: 3,
   leaseSeconds: 300,
   async handler(ctx, job) {
-    await rebuildCaseProjections(ctx.tx, {
+    await repairProjections(ctx.tx, {
       caseId: job.payload.case_id as string,
       now: ctx.now,
-      repair: true,
       by: ctx.actor.id,
     });
   },

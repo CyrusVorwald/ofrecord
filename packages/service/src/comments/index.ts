@@ -3,9 +3,10 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { invalid, notFound } from "../errors.ts";
 import { emitEvents } from "../events.ts";
-import { decodeCursor, page, pageInput, toPage } from "../pagination.ts";
+import { page, pagedRows, pageInput } from "../pagination.ts";
 import { defineOperation, type OperationContext } from "../registry/definition.ts";
-import { one, rows } from "../session/index.ts";
+import { scopeOf } from "../scope.ts";
+import { exactlyOne, one, rows } from "../session/index.ts";
 
 /** Comments (docs/api-surface.md, Collaboration): threaded remarks on a Case or Record; the author may delete their own. */
 export const CommentRow = z.object({
@@ -22,6 +23,14 @@ export const CommentRow = z.object({
 });
 
 const columns = sql`id, project_id, case_id, record_id, parent_comment_id, body, author_actor_id, channel, deleted_at, created_at`;
+
+/** A Comment the caller just wrote or touched, so it must exist. */
+const loadComment = (ctx: OperationContext, id: string) =>
+  exactlyOne<z.input<typeof CommentRow>>(
+    ctx.tx,
+    sql`SELECT ${columns} FROM comments WHERE id = ${id}`,
+    "comment",
+  );
 
 async function subjectProject(
   ctx: OperationContext,
@@ -91,26 +100,19 @@ export const createComment = defineOperation({
       sql`INSERT INTO comments (id, organization_id, project_id, case_id, record_id, parent_comment_id, body, author_actor_id, channel, created_by_actor_id)
           VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.case_id ?? null}, ${input.record_id ?? null}, ${input.parent_comment_id ?? null}, ${input.body}, ${ctx.actor.id}, ${ctx.channel}, ${ctx.actor.id})`,
     );
-    await emitEvents(
-      ctx.tx,
-      { organizationId: ctx.session.organizationId, actorId: ctx.actor.id, now: ctx.now },
-      [
-        {
-          type: "comment.created",
-          subjectId: id,
-          ...(input.case_id ? { caseId: input.case_id } : {}),
-          payload: {
-            comment_id: id,
-            case_id: input.case_id ?? null,
-            record_id: input.record_id ?? null,
-          },
+    await emitEvents(ctx.tx, scopeOf(ctx), [
+      {
+        type: "comment.created",
+        subjectId: id,
+        ...(input.case_id ? { caseId: input.case_id } : {}),
+        payload: {
+          comment_id: id,
+          case_id: input.case_id ?? null,
+          record_id: input.record_id ?? null,
         },
-      ],
-    );
-    return one<z.input<typeof CommentRow>>(
-      ctx.tx,
-      sql`SELECT ${columns} FROM comments WHERE id = ${id}`,
-    ) as Promise<z.input<typeof CommentRow>>;
+      },
+    ]);
+    return loadComment(ctx, id);
   },
 });
 
@@ -133,15 +135,15 @@ export const listComments = defineOperation({
   description: "The top-level comments on a case or a record.",
   async handler(ctx, input) {
     const projectId = await subjectProject(ctx, input);
-    if (projectId) ctx.require("project.read", projectId);
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof CommentRow>>(
+    ctx.permissions.requireOn(projectId, "read");
+    return pagedRows<z.input<typeof CommentRow>>(
       ctx.tx,
-      sql`SELECT ${columns} FROM comments
+      input,
+      sql`id`,
+      (p) => sql`SELECT ${columns} FROM comments
            WHERE case_id IS NOT DISTINCT FROM ${input.case_id ?? null}::uuid AND record_id IS NOT DISTINCT FROM ${input.record_id ?? null}::uuid
-             AND parent_comment_id IS NULL AND (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+             AND parent_comment_id IS NULL AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -164,13 +166,14 @@ export const listCommentReplies = defineOperation({
       sql`SELECT id, project_id FROM comments WHERE id = ${input.comment_id}`,
     );
     if (!parent) throw notFound("That comment was not found.");
-    if (parent.project_id) ctx.require("project.read", parent.project_id);
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof CommentRow>>(
+    ctx.permissions.requireOn(parent.project_id, "read");
+    return pagedRows<z.input<typeof CommentRow>>(
       ctx.tx,
-      sql`SELECT ${columns} FROM comments WHERE parent_comment_id = ${parent.id} AND (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+      input,
+      sql`id`,
+      (p) =>
+        sql`SELECT ${columns} FROM comments WHERE parent_comment_id = ${parent.id} AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -196,10 +199,7 @@ export const deleteComment = defineOperation({
       sql`UPDATE comments SET deleted_at = ${ctx.now} WHERE id = ${input.comment_id} AND author_actor_id = ${ctx.actor.id} AND deleted_at IS NULL RETURNING id`,
     );
     if (updated.length === 0) throw notFound("That comment was not found.");
-    return one<z.input<typeof CommentRow>>(
-      ctx.tx,
-      sql`SELECT ${columns} FROM comments WHERE id = ${input.comment_id}`,
-    ) as Promise<z.input<typeof CommentRow>>;
+    return loadComment(ctx, input.comment_id);
   },
 });
 

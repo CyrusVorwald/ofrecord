@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
+import type { Scope } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray } from "../sql.ts";
 
@@ -30,16 +31,12 @@ export interface ClaimedJob {
 }
 
 /** Inserts the job in the caller's transaction; returns null when the key already has a pending job. */
-export async function enqueue(
-  tx: Tx,
-  scope: { organizationId: string; by: string; now: Date },
-  job: JobSpec,
-): Promise<string | null> {
+export async function enqueue(tx: Tx, scope: Scope, job: JobSpec): Promise<string | null> {
   const id = uuidv7();
   const inserted = await rows<{ id: string }>(
     tx,
     sql`INSERT INTO jobs (id, organization_id, kind, payload, key, run_at, created_by_actor_id)
-        VALUES (${id}, ${scope.organizationId}, ${job.kind}, ${jsonb(job.payload)}, ${job.key ?? null}, ${job.runAt ?? scope.now}, ${scope.by})
+        VALUES (${id}, ${scope.organizationId}, ${job.kind}, ${jsonb(job.payload)}, ${job.key ?? null}, ${job.runAt ?? scope.now}, ${scope.actorId})
         ON CONFLICT (organization_id, key) WHERE completed_at IS NULL AND key IS NOT NULL DO NOTHING
         RETURNING id`,
   );

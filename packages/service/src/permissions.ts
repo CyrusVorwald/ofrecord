@@ -12,9 +12,25 @@ export interface EffectivePermissions {
   organization: ReadonlySet<string>;
   project(projectId: string): ReadonlySet<string>;
   require(permission: string, projectId: string | null): void;
+  /**
+   * The check for a row that may be Organization-level (DECISIONS.md): reading needs `project.read`
+   * in the row's Project and nothing at the Organization level, which every Project reads; writing
+   * a definition needs `project.definitions.manage` in the Project or `org.definitions.manage` for
+   * an Organization-level row; writing content needs `project.write` in the Project or
+   * `org.definitions.manage` for an Organization-level row.
+   */
+  requireOn(projectId: string | null, access: RowAccess): void;
   /** The Projects whose rows a list may show: every visible one when a permission is held Organization-wide, else those granted. */
   projectFilter(permission: string, column?: ReturnType<typeof sql>): ReturnType<typeof sql>;
 }
+
+export type RowAccess = "read" | "write" | "definitions";
+
+const permissionFor = (projectId: string | null, access: RowAccess): string | null => {
+  if (access === "read") return projectId === null ? null : "project.read";
+  if (projectId === null) return "org.definitions.manage";
+  return access === "definitions" ? "project.definitions.manage" : "project.write";
+};
 
 export async function effectivePermissions(tx: Tx, actorId: string): Promise<EffectivePermissions> {
   const grants = await rows<{ project_id: string | null; permissions: string[] }>(
@@ -37,17 +53,22 @@ export async function effectivePermissions(tx: Tx, actorId: string): Promise<Eff
   }
   const project = (projectId: string): ReadonlySet<string> =>
     new Set([...organization, ...(byProject.get(projectId) ?? [])]);
+  const require = (permission: string, projectId: string | null): void => {
+    if (projectId === null) {
+      if (!organization.has(permission)) throw notPermitted();
+      return;
+    }
+    if (organization.size === 0 && !byProject.has(projectId))
+      throw notFound("That project was not found.");
+    if (!project(projectId).has(permission)) throw notPermitted();
+  };
   return {
     organization,
     project,
-    require(permission, projectId) {
-      if (projectId === null) {
-        if (!organization.has(permission)) throw notPermitted();
-        return;
-      }
-      if (organization.size === 0 && !byProject.has(projectId))
-        throw notFound("That project was not found.");
-      if (!project(projectId).has(permission)) throw notPermitted();
+    require,
+    requireOn(projectId, access) {
+      const permission = permissionFor(projectId, access);
+      if (permission !== null) require(permission, projectId);
     },
     projectFilter(permission, column = sql`project_id`) {
       if (organization.has(permission)) return sql`true`;
@@ -66,6 +87,7 @@ export const systemPermissions = (): EffectivePermissions => {
     organization: all,
     project: () => all,
     require: () => {},
+    requireOn: () => {},
     projectFilter: () => sql`true`,
   };
 };

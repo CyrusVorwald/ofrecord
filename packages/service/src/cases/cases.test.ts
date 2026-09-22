@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { isClean, rebuildCaseProjections } from "./projections.ts";
+import { isClean, projectionReport, repairProjections } from "./projections.ts";
 
 type Evaluation = {
   requirements: { id: string; status: string; dueAt?: string; eligible: string[] }[];
@@ -53,21 +53,10 @@ describe.skipIf(!hasDatabase())("cases", () => {
 
   beforeAll(async () => {
     h = await createHarness();
-    projectId = h.organization.projectId;
-    const installed = await h.run<{ process: { id: string; current_version_id: string } }>(
-      "enable-template",
-      "admin",
-      {
-        project_id: projectId,
-        template: "purchase-request",
-      },
-    );
-    processId = installed.process.id;
-    processVersionId = installed.process.current_version_id;
-    await h.grantRole("requester", "Requester");
-    await h.grantRole("reviewer", "Finance");
-    await h.grantRole("reviewer", "Legal");
-    await h.grantRole("approver", "Approver");
+    const installed = await h.installPurchaseRequest();
+    projectId = installed.projectId;
+    processId = installed.processId;
+    processVersionId = installed.processVersionId;
   });
   afterAll(async () => {
     await h.close();
@@ -442,12 +431,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
     });
     expect(one.id).toBe(evidence.items[0]?.id);
     const report = await h.sql("admin", (tx) =>
-      rebuildCaseProjections(tx, {
-        caseId: c.case.id,
-        now: h.clock.now(),
-        repair: false,
-        by: h.people.admin.id,
-      }),
+      projectionReport(tx, { caseId: c.case.id, now: h.clock.now() }),
     );
     expect(isClean(report), JSON.stringify(report)).toBe(true);
   });
@@ -459,23 +443,13 @@ describe.skipIf(!hasDatabase())("cases", () => {
       ),
     );
     const dirty = await h.sql("admin", (tx) =>
-      rebuildCaseProjections(tx, {
-        caseId: c.case.id,
-        now: h.clock.now(),
-        repair: true,
-        by: h.people.admin.id,
-      }),
+      repairProjections(tx, { caseId: c.case.id, now: h.clock.now(), by: h.people.admin.id }),
     );
-    expect(dirty.requirement_statuses).toEqual([
+    expect(dirty.requirement_statuses).toMatchObject([
       { requirement_id: "budget", stored: "open", expected: "satisfied" },
     ]);
     const clean = await h.sql("admin", (tx) =>
-      rebuildCaseProjections(tx, {
-        caseId: c.case.id,
-        now: h.clock.now(),
-        repair: false,
-        by: h.people.admin.id,
-      }),
+      projectionReport(tx, { caseId: c.case.id, now: h.clock.now() }),
     );
     expect(isClean(clean)).toBe(true);
   });

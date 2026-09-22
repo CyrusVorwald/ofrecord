@@ -1,11 +1,17 @@
 import type { Db } from "@ofrecord/db";
 import type { Clock, Ports } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
+import { audit } from "../audit/log.ts";
 import { invalid, isServiceError, notFound, notPermitted, ServiceError } from "../errors.ts";
 import { effectivePermissions, systemPermissions } from "../permissions.ts";
 import { serialize } from "../serialize.ts";
 import { withSession } from "../session/index.ts";
-import type { CallerContext, OperationContext, ServiceDefaults } from "./definition.ts";
+import {
+  type CallerContext,
+  isHuman,
+  type OperationContext,
+  type ServiceDefaults,
+} from "./definition.ts";
 import { claimKey, completeKey, releaseKey, requestHash } from "./idempotency.ts";
 import type { Registry } from "./index.ts";
 
@@ -24,8 +30,6 @@ export interface Executor {
   registry: Registry;
 }
 
-const human = new Set(["member", "external_participant"]);
-
 /**
  * Runs one operation for one caller: validates the input, resolves permissions, applies the
  * idempotency key, opens the transaction, and maps every failure to a ServiceError.
@@ -42,7 +46,7 @@ export async function execute(
   if (!parsed.success) throw invalid("The request is not valid.", parsed.error.issues);
   const input = parsed.data as Record<string, unknown>;
   if (caller.dryRun && op.kind !== "command") throw invalid("Only a command can be previewed.");
-  if (op.tier === 4 && !op.tierByRequirementKind && !human.has(caller.actor.kind)) {
+  if (op.tier === 4 && !op.tierByRequirementKind && !isHuman(caller.actor.kind)) {
     throw notPermitted("Only a person can do that.");
   }
   const now = executor.clock.now();
@@ -98,7 +102,11 @@ export async function execute(
     }).catch((error: unknown) => {
       throw translateDatabaseError(error);
     });
-    for (const fn of afterCommit) await fn().catch(() => {});
+    for (const fn of afterCommit) {
+      await fn().catch((error: unknown) =>
+        recordAfterCommitFailure(executor, caller, op.name, error),
+      );
+    }
     const status = op.status ?? 200;
     if (key !== undefined) await completeKey(executor.db, caller.session, key, { status, body });
     return { status, body, replayed: false };
@@ -119,6 +127,36 @@ export async function execute(
     }
     throw error;
   }
+}
+
+/**
+ * After-commit work that fails, such as deleting duplicate bytes from storage, is written to the
+ * audit log where an Admin sees it: nothing fails silently (docs/product-principles.md, 2).
+ */
+async function recordAfterCommitFailure(
+  executor: Executor,
+  caller: CallerContext,
+  operation: string,
+  error: unknown,
+): Promise<void> {
+  const message = error instanceof Error ? error.message : String(error);
+  await withSession(executor.db, caller.session, (tx) =>
+    audit(
+      tx,
+      {
+        organizationId: caller.session.organizationId,
+        actorId: caller.actor.id,
+        now: executor.clock.now(),
+      },
+      {
+        kind: "after_commit_failed",
+        actorId: caller.actor.id,
+        channel: caller.channel,
+        subjectKind: "operation",
+        detail: { operation, error: message },
+      },
+    ),
+  ).catch(() => {});
 }
 
 /** A unique violation the handler did not foresee is a conflict, not a crash. */

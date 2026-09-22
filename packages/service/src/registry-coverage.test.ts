@@ -1,5 +1,6 @@
 import { databaseUrl } from "@ofrecord/db/testing";
 import { afterAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { operations } from "./index.ts";
 import { Registry } from "./registry/index.ts";
 import { clearCoverage, coveredOperations, coveredRuns } from "./testing/coverage.ts";
@@ -44,5 +45,8 @@ describe("registry shape", () => {
     expect(
       () => new Registry([{ ...first, name: "bad-path", path: "/projects/{nope}/x" }]),
     ).toThrow(/names nope/);
+    expect(() => new Registry([{ ...first, name: "not-flat", input: z.string() }])).toThrow(
+      /flat object/,
+    );
   });
 });

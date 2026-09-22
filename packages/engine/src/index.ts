@@ -18,7 +18,7 @@ export type {
   Started,
   StartInput,
 } from "./commands/run.ts";
-export { preview, run, startCase } from "./commands/run.ts";
+export { emptyEvaluation, preview, run, startCase, targetsJudgement } from "./commands/run.ts";
 export type { Normalized, NormalizedRequirement } from "./definition.ts";
 export { defaultOutcomes, normalize, normalizeRequirement } from "./definition.ts";
 export { difference, noDifference } from "./difference.ts";

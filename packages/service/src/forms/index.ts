@@ -3,11 +3,13 @@ import { type FormField, FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { invalid, notFound } from "../errors.ts";
-import { decodeCursor, page, pageInput, toPage } from "../pagination.ts";
-import { checkElement } from "../records/values.ts";
+import { slug } from "../inputs.ts";
+import { page, pagedRows, pageInput } from "../pagination.ts";
+import { checkElement, type TypedField } from "../records/values.ts";
 import { defineOperation, type OperationContext } from "../registry/definition.ts";
-import { one, rows, type Tx } from "../session/index.ts";
+import { one, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
+import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
 
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
 export const FormRow = z.object({
@@ -45,13 +47,6 @@ export const FormResponseRow = z.object({
 const formColumns = sql`id, project_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
 const versionColumns = sql`id, form_id, version_number, schema, schema_version, saved_by_actor_id, created_at`;
 const responseColumns = sql`id, project_id, form_version_id, values, submitted_by_actor_id, channel, submitted_at, created_at`;
-const slug = z.string().regex(/^[a-z][a-z0-9_-]*$/);
-
-const requireDefinitions = (ctx: OperationContext, projectId: string | null) =>
-  ctx.require(
-    projectId === null ? "org.definitions.manage" : "project.definitions.manage",
-    projectId,
-  );
 
 export async function loadForm(tx: Tx, formId: string) {
   const form = await one<z.input<typeof FormRow>>(
@@ -87,29 +82,21 @@ export function checkFormValues(
       if (f.required) throw invalid(`${f.label} is required.`);
       continue;
     }
-    out[f.slug] = f.type === "multi_select" ? checkMulti(f, v) : checkElement(asAttribute(f), v);
+    out[f.slug] = f.type === "multi_select" ? checkMulti(f, v) : checkElement(typed(f), v);
   }
   return out;
 }
 
-const asAttribute = (f: FormField) => ({
-  id: f.slug,
-  object_id: null,
-  process_id: null,
-  slug: f.slug,
+/** A Form field checks its values by the same type rules as an Attribute. */
+const typed = (f: FormField): TypedField => ({
   name: f.label,
   type: f.type,
-  is_required: f.required ?? false,
-  is_unique: false,
-  is_multi_value: false,
-  is_builtin: false,
   config: { options: f.options ?? [] },
-  archived_at: null,
 });
 
 function checkMulti(f: FormField, v: unknown) {
   if (!Array.isArray(v)) throw invalid(`${f.label} takes a list of options.`);
-  return v.map((e) => checkElement(asAttribute(f), e));
+  return v.map((e) => checkElement(typed(f), e));
 }
 
 async function insertVersion(
@@ -117,17 +104,17 @@ async function insertVersion(
   form: z.input<typeof FormRow>,
   schema: FormSchema,
 ) {
-  await ctx.tx.execute(sql`SELECT id FROM forms WHERE id = ${form.id} FOR UPDATE`);
-  const last = await one<{ n: number }>(
-    ctx.tx,
-    sql`SELECT COALESCE(MAX(version_number), 0)::int AS n FROM form_versions WHERE form_id = ${form.id}`,
-  );
+  const parent = { table: sql`forms`, id: form.id };
+  const versionNumber = await nextVersionNumber(ctx.tx, parent, {
+    table: sql`form_versions`,
+    parentColumn: sql`form_id`,
+  });
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO form_versions (id, organization_id, project_id, form_id, version_number, schema, schema_version, saved_by_actor_id, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${(last?.n ?? 0) + 1}, ${jsonb(schema)}, 1, ${ctx.actor.id}, ${ctx.actor.id})`,
+        VALUES (${id}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${versionNumber}, ${jsonb(schema)}, 1, ${ctx.actor.id}, ${ctx.actor.id})`,
   );
-  await ctx.tx.execute(sql`UPDATE forms SET current_version_id = ${id} WHERE id = ${form.id}`);
+  await setCurrentVersion(ctx.tx, parent, id);
   return loadFormVersion(ctx.tx, id);
 }
 
@@ -145,15 +132,15 @@ export const listForms = defineOperation({
   phase: 1,
   description: "The forms the caller can see.",
   async handler(ctx, input) {
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof FormRow>>(
+    return pagedRows<z.input<typeof FormRow>>(
       ctx.tx,
-      sql`SELECT ${formColumns} FROM forms
+      input,
+      sql`id`,
+      (p) => sql`SELECT ${formColumns} FROM forms
            WHERE (${input.project_id ?? null}::uuid IS NULL OR project_id IS NULL OR project_id = ${input.project_id ?? null}::uuid)
              AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
-             AND (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+             AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -172,7 +159,7 @@ export const getForm = defineOperation({
   description: "One form with its current version.",
   async handler(ctx, input) {
     const form = await loadForm(ctx.tx, input.form_id);
-    if (form.project_id) ctx.require("project.read", form.project_id);
+    ctx.permissions.requireOn(form.project_id, "read");
     const current_version = form.current_version_id
       ? await loadFormVersion(ctx.tx, form.current_version_id)
       : null;
@@ -202,7 +189,7 @@ export const createForm = defineOperation({
   description: "Creates a form, with its first version when a schema is given.",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
-    requireDefinitions(ctx, projectId);
+    ctx.permissions.requireOn(projectId, "definitions");
     const id = uuidv7();
     await ctx.tx.execute(
       sql`INSERT INTO forms (id, organization_id, project_id, name, slug, created_by_actor_id)
@@ -232,7 +219,7 @@ export const saveFormVersion = defineOperation({
   description: "Saves a new form version and makes it current; earlier versions stay.",
   async handler(ctx, input) {
     const form = await loadForm(ctx.tx, input.form_id);
-    requireDefinitions(ctx, form.project_id);
+    ctx.permissions.requireOn(form.project_id, "definitions");
     return insertVersion(ctx, form, input.schema);
   },
 });

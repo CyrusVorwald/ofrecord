@@ -4,24 +4,22 @@ import { z } from "zod";
 import { afterRecordChange } from "../cases/reevaluate.ts";
 import { invalid, notFound } from "../errors.ts";
 import { emitEvents } from "../events.ts";
-import { decodeCursor, page, pageInput, toPage } from "../pagination.ts";
+import { asOf, nullableProject, slug } from "../inputs.ts";
+import { page, pagedRows, pageInput } from "../pagination.ts";
 import { defineOperation, type OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 import {
   type AttributeDef,
   attributesOfObject,
+  attributeTypeNames,
   readValues,
   setValues,
   toLiteral,
 } from "./values.ts";
 
 /** Data group (docs/api-surface.md, Data): Objects, Attributes, Records, and their values. */
-const nullableProject = z.string().nullable().optional();
-const asOf = z.iso
-  .datetime({ offset: true })
-  .transform((d) => new Date(d))
-  .optional();
 
 export const ObjectRow = z.object({
   id: z.string(),
@@ -81,32 +79,6 @@ export const ValueRow = z.object({
 const objectColumns = sql`id, project_id, name, plural_name, slug, is_builtin, archived_at, created_at, updated_at`;
 const attributeRowColumns = sql`id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, is_builtin, default_value, config, archived_at, created_at, updated_at`;
 const recordColumns = sql`id, object_id, project_id, archived_at, created_at, updated_at`;
-const slug = z
-  .string()
-  .regex(/^[a-z][a-z0-9_-]*$/, "must be lower-case letters, digits, dashes, or underscores");
-const attributeTypes = [
-  "text",
-  "number",
-  "currency",
-  "date",
-  "timestamp",
-  "checkbox",
-  "select",
-  "multi_select",
-  "rating",
-  "email",
-  "phone",
-  "location",
-  "record_reference",
-  "actor_reference",
-] as const;
-
-/** Writing an Organization-level row needs an Organization-wide grant (docs/tenancy-and-authorization.md). */
-const requireDefinitions = (ctx: OperationContext, projectId: string | null) =>
-  ctx.require(
-    projectId === null ? "org.definitions.manage" : "project.definitions.manage",
-    projectId,
-  );
 
 async function loadObject(ctx: OperationContext, objectId: string) {
   const object = await one<z.input<typeof ObjectRow>>(
@@ -158,15 +130,15 @@ export const listObjects = defineOperation({
   phase: 1,
   description: "The objects the caller can see: organization-level ones and those of a project.",
   async handler(ctx, input) {
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof ObjectRow>>(
+    return pagedRows<z.input<typeof ObjectRow>>(
       ctx.tx,
-      sql`SELECT ${objectColumns} FROM objects
+      input,
+      sql`id`,
+      (p) => sql`SELECT ${objectColumns} FROM objects
            WHERE (${input.project_id ?? null}::uuid IS NULL OR project_id IS NULL OR project_id = ${input.project_id ?? null}::uuid)
              AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
-             AND (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+             AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -189,16 +161,16 @@ export const listAttributeDefinitions = defineOperation({
   description: "The attributes of an object or a process.",
   async handler(ctx, input) {
     if (!input.object_id && !input.process_id) throw invalid("Name an object or a process.");
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof AttributeRow>>(
+    return pagedRows<z.input<typeof AttributeRow>>(
       ctx.tx,
-      sql`SELECT ${attributeRowColumns} FROM attributes
+      input,
+      sql`id`,
+      (p) => sql`SELECT ${attributeRowColumns} FROM attributes
            WHERE (${input.object_id ?? null}::uuid IS NULL OR object_id = ${input.object_id ?? null}::uuid)
              AND (${input.process_id ?? null}::uuid IS NULL OR process_id = ${input.process_id ?? null}::uuid)
              AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
-             AND (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+             AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -224,7 +196,7 @@ export const createObject = defineOperation({
   description: "Creates an object, organization-level or in a project.",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
-    requireDefinitions(ctx, projectId);
+    ctx.permissions.requireOn(projectId, "definitions");
     const id = uuidv7();
     await ctx.tx.execute(
       sql`INSERT INTO objects (id, organization_id, project_id, name, plural_name, slug, created_by_actor_id)
@@ -254,7 +226,7 @@ export const updateObject = defineOperation({
   description: "Renames an object.",
   async handler(ctx, input) {
     const object = await loadObject(ctx, input.object_id);
-    requireDefinitions(ctx, object.project_id);
+    ctx.permissions.requireOn(object.project_id, "definitions");
     await ctx.tx.execute(
       sql`UPDATE objects SET name = COALESCE(${input.name ?? null}, name), plural_name = COALESCE(${input.plural_name ?? null}, plural_name) WHERE id = ${input.object_id}`,
     );
@@ -265,7 +237,7 @@ export const updateObject = defineOperation({
 const attributeBody = {
   name: z.string().min(1),
   slug,
-  type: z.enum(attributeTypes),
+  type: z.enum(attributeTypeNames),
   is_required: z.boolean().optional(),
   is_unique: z.boolean().optional(),
   is_multi_value: z.boolean().optional(),
@@ -313,7 +285,7 @@ export const createAttribute = defineOperation({
       );
       if (clash) throw invalid(`The object already has an attribute named ${input.slug}.`);
     }
-    requireDefinitions(ctx, projectId);
+    ctx.permissions.requireOn(projectId, "definitions");
     const id = uuidv7();
     await ctx.tx.execute(
       sql`INSERT INTO attributes (id, organization_id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, default_value, config, created_by_actor_id)
@@ -321,11 +293,7 @@ export const createAttribute = defineOperation({
                   ${input.name}, ${input.slug}, ${input.type}, ${input.is_required ?? false}, ${input.is_unique ?? false}, ${input.is_multi_value ?? false},
                   ${input.default_value === undefined ? null : jsonb(input.default_value)}, ${jsonb(input.config ?? {})}, ${ctx.actor.id})`,
     );
-    const row = await one<z.input<typeof AttributeRow>>(
-      ctx.tx,
-      sql`SELECT ${attributeRowColumns} FROM attributes WHERE id = ${id}`,
-    );
-    return row as z.input<typeof AttributeRow>;
+    return loadAttributeRow(ctx, id);
   },
 });
 
@@ -362,7 +330,7 @@ export const updateAttribute = defineOperation({
     "Changes an attribute's name, requiredness, uniqueness, default, or options. Turning uniqueness on fails while duplicates exist.",
   async handler(ctx, input) {
     const row = await loadAttributeRow(ctx, input.attribute_id);
-    requireDefinitions(ctx, row.project_id);
+    ctx.permissions.requireOn(row.project_id, "definitions");
     await ctx.tx.execute(
       sql`UPDATE attributes SET
             name = COALESCE(${input.name ?? null}, name),
@@ -393,7 +361,7 @@ export const archiveAttribute = defineOperation({
   description: "Archives an attribute; built-in attributes cannot be archived.",
   async handler(ctx, input) {
     const row = await loadAttributeRow(ctx, input.attribute_id);
-    requireDefinitions(ctx, row.project_id);
+    ctx.permissions.requireOn(row.project_id, "definitions");
     if (row.is_builtin) throw invalid("A built-in attribute cannot be archived.");
     await ctx.tx.execute(
       sql`UPDATE attributes SET archived_at = ${ctx.now} WHERE id = ${input.attribute_id} AND archived_at IS NULL`,
@@ -421,16 +389,17 @@ export const listRecords = defineOperation({
   phase: 1,
   description: "The records of an object with their current values, or their values as of a time.",
   async handler(ctx, input) {
-    const after = decodeCursor(input.cursor);
-    const found = await rows<Omit<z.input<typeof RecordRow>, "values">>(
+    const found = await pagedRows<Omit<z.input<typeof RecordRow>, "values">>(
       ctx.tx,
-      sql`SELECT ${recordColumns} FROM records
+      input,
+      sql`id`,
+      (p) => sql`SELECT ${recordColumns} FROM records
            WHERE object_id = ${input.object_id}
              AND (${input.project_id ?? null}::uuid IS NULL OR project_id = ${input.project_id ?? null}::uuid)
              AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
-             AND (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${input.limit + 1}`,
+             AND ${p.after} ${p.tail}`,
     );
-    return toPage(await withValues(ctx, found, input.as_of ?? null), input.limit);
+    return { ...found, items: await withValues(ctx, found.items, input.as_of ?? null) };
   },
 });
 
@@ -474,18 +443,20 @@ export const getRecordHistory = defineOperation({
   description: "Every value a record has held, with the interval each was active.",
   async handler(ctx, input) {
     const record = await loadRecord(ctx, input.record_id);
-    if (record.project_id) ctx.require("project.read", record.project_id);
-    const after = decodeCursor(input.cursor);
+    ctx.permissions.requireOn(record.project_id, "read");
     const at = input.as_of;
-    const items = await rows<z.input<typeof ValueRow>>(
+    return pagedRows<z.input<typeof ValueRow>>(
       ctx.tx,
-      sql`SELECT v.id, v.attribute_id, a.slug AS attribute, v.value, v.ordinal, v.active_from, v.active_until, v.channel, v.history_id, v.created_by_actor_id
+      input,
+      sql`v.id`,
+      (
+        p,
+      ) => sql`SELECT v.id, v.attribute_id, a.slug AS attribute, v.value, v.ordinal, v.active_from, v.active_until, v.channel, v.history_id, v.created_by_actor_id
             FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
            WHERE v.record_id = ${input.record_id}
              AND (${at ?? null}::timestamptz IS NULL OR v.active_from <= ${at ?? null}::timestamptz)
-             AND (${after}::uuid IS NULL OR v.id > ${after}::uuid) ORDER BY v.id LIMIT ${input.limit + 1}`,
+             AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -586,17 +557,13 @@ export const updateRecord = defineOperation({
         }),
       );
       await afterRecordChange(ctx, record.id, previous);
-      await emitEvents(
-        ctx.tx,
-        { organizationId: ctx.session.organizationId, actorId: ctx.actor.id, now: ctx.now },
-        [
-          {
-            type: "record.updated",
-            subjectId: record.id,
-            payload: { record_id: record.id, object_id: record.object_id, attributes: changed },
-          },
-        ],
-      );
+      await emitEvents(ctx.tx, scopeOf(ctx), [
+        {
+          type: "record.updated",
+          subjectId: record.id,
+          payload: { record_id: record.id, object_id: record.object_id, attributes: changed },
+        },
+      ]);
     }
     const [row] = await withValues(ctx, [record], null);
     return row as z.input<typeof RecordRow>;

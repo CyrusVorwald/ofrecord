@@ -1,6 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { difference, startCase as engineStart, evaluate } from "@ofrecord/engine";
-import { type Evaluation, ProcessDefinition, StartCase } from "@ofrecord/schemas";
+import { difference, emptyEvaluation, startCase as engineStart, evaluate } from "@ofrecord/engine";
+import { ProcessDefinition, StartCase } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { z as zod } from "zod";
@@ -15,10 +15,12 @@ import {
   toLiteral,
 } from "../records/values.ts";
 import { defineOperation, type OperationContext } from "../registry/definition.ts";
-import { one } from "../session/index.ts";
+import { exactlyOne, one } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
+import { actorFor } from "./actor.ts";
 import { confirmationText } from "./confirmation.ts";
 import { allRequirements, resolveEligibility } from "./eligibility.ts";
+import { historyCommands } from "./history.ts";
 import { loadNames, loadPolicies } from "./load-state.ts";
 import { currentXid, persistResult } from "./persist.ts";
 import { type CaseRow, CommandOutput, caseColumns, type PreviewResult } from "./rows.ts";
@@ -30,13 +32,6 @@ import { type CaseRow, CommandOutput, caseColumns, type PreviewResult } from "./
  * runs the engine and then rolls the transaction back, so nothing is written.
  */
 const confirmation = "Start a case under {process}. {difference}";
-const nothing: Evaluation = {
-  requirements: [],
-  stages: [],
-  milestones: [],
-  blockers: [],
-  actions: [],
-};
 
 /** Carries a preview out of the transaction so it rolls back. */
 class PreviewOnly extends Error {
@@ -186,11 +181,7 @@ async function start(
   const policies = await loadPolicies(ctx.tx, input.project_id, requirements);
   const eligibility = await resolveEligibility(ctx.tx, input.project_id, requirements);
   const names = await loadNames(ctx.tx, { attributes, documentNames: {}, policies, requirements });
-  const actor = {
-    id: ctx.actor.id,
-    kind: ctx.actor.kind,
-    permissions: [...ctx.permissions.project(input.project_id)],
-  };
+  const actor = actorFor(ctx, input.project_id);
   const started = engineStart(
     {
       definition,
@@ -204,10 +195,10 @@ async function start(
     ctx.now,
   );
   if (ctx.dryRun) {
-    const diff = difference(nothing, started.evaluation);
+    const diff = difference(emptyEvaluation, started.evaluation);
     throw new PreviewOnly({
       dry_run: true,
-      before: nothing,
+      before: emptyEvaluation,
       after: started.evaluation,
       difference: diff,
       confirmation: confirmationText(confirmation, { process: process.name }, diff),
@@ -224,42 +215,25 @@ async function start(
     sql`INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, intake_form_response_id, number, version, started_at, created_by_actor_id)
         VALUES (${caseId}, ${org}, ${input.project_id}, ${process.id}, ${version?.id}, ${recordId}, ${formResponseId}, ${numbered.number}, 0, ${ctx.now}, ${ctx.actor.id})`,
   );
-  const row = (await one<CaseRow>(
-    ctx.tx,
-    sql`SELECT ${caseColumns} FROM cases WHERE id = ${caseId}`,
-  )) as CaseRow;
+  const loadRow = () =>
+    exactlyOne<CaseRow>(ctx.tx, sql`SELECT ${caseColumns} FROM cases WHERE id = ${caseId}`, "case");
+  const row = await loadRow();
   const historyId = uuidv7();
   await persistResult({
     ctx,
-    loaded: {
-      row,
-      projectId: input.project_id,
-      definition,
-      versionNumber: 0,
-      processObjectId: process.object_id,
-      attributes,
-      state: started.state,
-      requirementRowIds: new Map(),
-    },
+    loaded: { row, projectId: input.project_id, requirementRowIds: new Map() },
     result: started,
-    sequence: 1,
     historyId,
     processVersionId: row.process_version_id,
-    command: "start_case",
-    after: started.evaluation,
-    before: nothing,
+    command: historyCommands.startCase,
     ...(ctx.idempotencyKey ? { idempotencyKey: ctx.idempotencyKey } : {}),
   });
-  const fresh = (await one<CaseRow>(
-    ctx.tx,
-    sql`SELECT ${caseColumns} FROM cases WHERE id = ${caseId}`,
-  )) as CaseRow;
   const evaluation = evaluate(started.state, ctx.now, actor);
   return {
-    case: fresh,
+    case: await loadRow(),
     evaluation,
     history_id: historyId,
     xid: await currentXid(ctx.tx, historyId),
-    difference: difference(nothing, evaluation),
+    difference: difference(emptyEvaluation, evaluation),
   };
 }

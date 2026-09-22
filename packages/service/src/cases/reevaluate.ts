@@ -3,6 +3,7 @@ import { type Fact, run } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import type { OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
+import { historyCommands } from "./history.ts";
 import { loadCase } from "./load-state.ts";
 import { persistResult } from "./persist.ts";
 
@@ -65,12 +66,9 @@ export async function afterRecordChange(
       ctx: asSystem,
       loaded,
       result,
-      sequence: loaded.state.lastSequence + 1,
       historyId,
       processVersionId: loaded.row.process_version_id,
-      command: "reevaluate",
-      after: result.after,
-      before: result.before,
+      command: historyCommands.reevaluate,
     });
     recorded.push(c.id);
   }

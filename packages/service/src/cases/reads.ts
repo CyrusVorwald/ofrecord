@@ -1,17 +1,19 @@
 import { evaluate } from "@ofrecord/engine";
-import { ProcessDefinition } from "@ofrecord/schemas";
+import { finalStates, ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { notFound } from "../errors.ts";
-import { decodeCursor, encodeCursor, page, pageInput, toPage } from "../pagination.ts";
-import { defineOperation, type OperationContext } from "../registry/definition.ts";
+import { asOf, queryBoolean } from "../inputs.ts";
+import { decodeCursor, page, pagedRows, pageInput, toPage } from "../pagination.ts";
+import { defineOperation } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
+import { actorFor } from "./actor.ts";
 import { loadCase } from "./load-state.ts";
 import {
   AssignmentRow,
   assignmentColumns,
   CaseRow,
-  caseColumns,
+  caseColumnsOf,
   DecisionRow,
   decisionColumns,
   Evaluation,
@@ -22,17 +24,6 @@ import {
 } from "./rows.ts";
 
 /** Case reads (docs/api-surface.md). `get-case` is the one read that is not a table row. */
-const asOf = z.iso
-  .datetime({ offset: true })
-  .transform((d) => new Date(d))
-  .optional();
-
-const actorFor = (ctx: OperationContext, projectId: string) => ({
-  id: ctx.actor.id,
-  kind: ctx.actor.kind,
-  permissions: [...ctx.permissions.project(projectId)],
-});
-
 export const CaseSummary = z.object({
   active_stage_ids: z.array(z.string()),
   open_requirement_ids: z.array(z.string()),
@@ -51,21 +42,15 @@ export const listCases = defineOperation({
   input: z.object({
     project_id: z.string(),
     process_id: z.string().optional(),
-    final_state: z.enum(["approved", "closed", "rejected", "active"]).optional(),
+    final_state: z.enum([...finalStates, "active"]).optional(),
     assignee_actor_id: z.string().optional(),
-    overdue: z.coerce.boolean().optional(),
+    overdue: queryBoolean,
     stage_id: z.string().optional(),
     requirement_id: z.string().optional(),
     milestone_id: z.string().optional(),
     record_id: z.string().optional(),
-    started_from: z.iso
-      .datetime({ offset: true })
-      .transform((d) => new Date(d))
-      .optional(),
-    started_until: z.iso
-      .datetime({ offset: true })
-      .transform((d) => new Date(d))
-      .optional(),
+    started_from: asOf,
+    started_until: asOf,
     ...pageInput,
   }),
   output: page(CaseRow.extend({ summary: CaseSummary })),
@@ -74,40 +59,37 @@ export const listCases = defineOperation({
   description:
     "The cases of a project, each with its active stage, open requirements, who each waits on, and whether anything is overdue.",
   async handler(ctx, input) {
-    // The Stage filter needs the definition, so it runs after the query; pages are refilled until
-    // `limit + 1` matches are in hand or the rows run out, and the cursor is the last row examined.
-    const withSummary: (z.input<typeof CaseRow> & { summary: z.infer<typeof CaseSummary> })[] = [];
-    let after = decodeCursor(input.cursor);
-    let exhausted = false;
-    while (withSummary.length <= input.limit && !exhausted) {
-      const batch = await fetchCases(ctx, input, after);
-      exhausted = batch.length <= input.limit;
-      for (const c of batch) {
-        const summary = await summarize(ctx, c);
-        after = c.id;
-        if (input.stage_id && !summary.active_stage_ids.includes(input.stage_id)) continue;
-        withSummary.push({ ...c, summary });
-        if (withSummary.length > input.limit) break;
-      }
-    }
-    const items = withSummary.slice(0, input.limit);
-    const last = items[items.length - 1];
-    return {
-      items,
-      next_cursor: withSummary.length > input.limit && last ? encodeCursor(last.id) : null,
-    };
-  },
-});
-
-async function fetchCases(
-  ctx: OperationContext,
-  input: z.output<typeof listCases.input>,
-  after: string | null,
-) {
-  {
-    const cases = await rows<z.input<typeof CaseRow>>(
+    // Every summary comes from the projections (docs/api-surface.md, `list-cases`), in one query:
+    // the last history row's Milestones say which Stages are active, open Assignments say what is
+    // waited on and by whom. A Stage is active when its entry Milestone is reached (or it has
+    // none), its completion Milestone is not, and the Case has not ended.
+    const found = await pagedRows<z.input<typeof CaseRow> & SummaryColumns>(
       ctx.tx,
-      sql`SELECT ${caseColumns} FROM cases c
+      input,
+      sql`c.id`,
+      (p) => sql`SELECT ${caseColumnsOf(sql`c`)},
+                  COALESCE(s.active_stage_ids, '{}') AS active_stage_ids,
+                  COALESCE(o.open_requirement_ids, '{}') AS open_requirement_ids,
+                  COALESCE(o.waiting_on, '{}') AS waiting_on,
+                  COALESCE(o.overdue, false) AS overdue
+             FROM cases c
+             LEFT JOIN LATERAL (
+               SELECT h.milestones_after FROM case_history h WHERE h.case_id = c.id ORDER BY h.sequence DESC LIMIT 1
+             ) last ON true
+             LEFT JOIN LATERAL (
+               SELECT array_agg(st.stage->>'id' ORDER BY st.ordinality) AS active_stage_ids
+                 FROM process_versions pv, jsonb_array_elements(COALESCE(pv.definition->'stages', '[]'::jsonb)) WITH ORDINALITY AS st(stage, ordinality)
+                WHERE pv.id = c.process_version_id AND c.final_state IS NULL
+                  AND (st.stage->>'entersWhen' IS NULL OR (st.stage->>'entersWhen') = ANY(COALESCE(last.milestones_after, '{}')))
+                  AND NOT ((st.stage->>'completesAt') = ANY(COALESCE(last.milestones_after, '{}')))
+             ) s ON true
+             LEFT JOIN LATERAL (
+               SELECT array_agg(DISTINCT cr.requirement_id) AS open_requirement_ids,
+                      array_agg(DISTINCT a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL) AS waiting_on,
+                      bool_or(cr.due_at IS NOT NULL AND cr.due_at < ${ctx.now}) AS overdue
+                 FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+                WHERE a.case_id = c.id AND a.status = 'open'
+             ) o ON true
            WHERE c.project_id = ${input.project_id}
              AND (${input.process_id ?? null}::uuid IS NULL OR c.process_id = ${input.process_id ?? null}::uuid)
              AND (${input.record_id ?? null}::uuid IS NULL OR c.record_id = ${input.record_id ?? null}::uuid)
@@ -117,55 +99,32 @@ async function fetchCases(
              AND (${input.requirement_id ?? null}::text IS NULL OR EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND cr.requirement_id = ${input.requirement_id ?? null}::text AND cr.status = 'open'))
              AND (${input.assignee_actor_id ?? null}::uuid IS NULL OR EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND a.status = 'open' AND a.assignee_actor_id = ${input.assignee_actor_id ?? null}::uuid))
              AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND cr.status = 'open' AND cr.due_at < ${ctx.now}))
-             AND (${input.milestone_id ?? null}::text IS NULL OR COALESCE((SELECT ${input.milestone_id ?? null}::text = ANY(h.milestones_after) FROM case_history h WHERE h.case_id = c.id ORDER BY h.sequence DESC LIMIT 1), false))
-             AND (${after}::uuid IS NULL OR c.id > ${after}::uuid)
-           ORDER BY c.id LIMIT ${input.limit + 1}`,
+             AND (${input.milestone_id ?? null}::text IS NULL OR ${input.milestone_id ?? null}::text = ANY(COALESCE(last.milestones_after, '{}')))
+             AND (${input.stage_id ?? null}::text IS NULL OR ${input.stage_id ?? null}::text = ANY(COALESCE(s.active_stage_ids, '{}')))
+             AND ${p.after} ${p.tail}`,
     );
-    return cases;
-  }
-}
+    return {
+      ...found,
+      items: found.items.map(
+        ({ active_stage_ids, open_requirement_ids, waiting_on, overdue, ...row }) => ({
+          ...row,
+          summary: {
+            active_stage_ids,
+            open_requirement_ids: [...open_requirement_ids].sort(),
+            waiting_on: [...waiting_on].sort(),
+            overdue,
+          },
+        }),
+      ),
+    };
+  },
+});
 
-/** From the projections, never from `evaluate`: statuses, open Assignments, and the last history row's Milestones. */
-async function summarize(
-  ctx: OperationContext,
-  c: z.input<typeof CaseRow>,
-): Promise<z.infer<typeof CaseSummary>> {
-  const open = await rows<{ requirement_id: string; due_at: Date | null }>(
-    ctx.tx,
-    sql`SELECT DISTINCT cr.requirement_id, cr.due_at FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
-         WHERE a.case_id = ${c.id} AND a.status = 'open' ORDER BY cr.requirement_id`,
-  );
-  const waiting = await rows<{ assignee_actor_id: string | null }>(
-    ctx.tx,
-    sql`SELECT DISTINCT assignee_actor_id FROM assignments WHERE case_id = ${c.id} AND status = 'open'`,
-  );
-  const last = await one<{ milestones_after: string[] }>(
-    ctx.tx,
-    sql`SELECT milestones_after FROM case_history WHERE case_id = ${c.id} ORDER BY sequence DESC LIMIT 1`,
-  );
-  const version = await one<{ definition: unknown }>(
-    ctx.tx,
-    sql`SELECT definition FROM process_versions WHERE id = ${c.process_version_id}`,
-  );
-  const definition = version ? ProcessDefinition.parse(version.definition) : null;
-  const reached = new Set(last?.milestones_after ?? []);
-  const active = (definition?.stages ?? [])
-    .filter(
-      (s) =>
-        (s.entersWhen ? reached.has(s.entersWhen) : true) &&
-        !reached.has(s.completesAt) &&
-        c.final_state === null,
-    )
-    .map((s) => s.id);
-  return {
-    active_stage_ids: active,
-    open_requirement_ids: open.map((r) => r.requirement_id),
-    waiting_on: waiting
-      .map((w) => w.assignee_actor_id)
-      .filter((a): a is string => a !== null)
-      .sort(),
-    overdue: open.some((r) => r.due_at !== null && r.due_at < ctx.now),
-  };
+interface SummaryColumns {
+  active_stage_ids: string[];
+  open_requirement_ids: string[];
+  waiting_on: string[];
+  overdue: boolean;
 }
 
 export const getCase = defineOperation({
@@ -283,15 +242,17 @@ export const getCaseHistory = defineOperation({
       sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
     );
     if (!c) throw notFound("That case was not found.");
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof HistoryEntryPublic>>(
+    return pagedRows<z.input<typeof HistoryEntryPublic>>(
       ctx.tx,
-      sql`SELECT ${historyColumns} FROM case_history h LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id
+      input,
+      sql`h.id`,
+      (
+        p,
+      ) => sql`SELECT ${historyColumns} FROM case_history h LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id
            WHERE h.case_id = ${c.id}
              AND (${input.as_of ?? null}::timestamptz IS NULL OR h.occurred_at <= ${input.as_of ?? null}::timestamptz)
-             AND (${after}::uuid IS NULL OR h.id > ${after}::uuid) ORDER BY h.id LIMIT ${input.limit + 1}`,
+             AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -314,13 +275,15 @@ export const listEvidence = defineOperation({
       sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
     );
     if (!c) throw notFound("That case was not found.");
-    const after = decodeCursor(input.cursor);
-    const items = await rows<z.input<typeof EvidenceRow>>(
+    return pagedRows<z.input<typeof EvidenceRow>>(
       ctx.tx,
-      sql`SELECT ${evidenceColumns} FROM evidence e LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
-           WHERE e.case_id = ${c.id} AND (${after}::uuid IS NULL OR e.id > ${after}::uuid) ORDER BY e.id LIMIT ${input.limit + 1}`,
+      input,
+      sql`e.id`,
+      (
+        p,
+      ) => sql`SELECT ${evidenceColumns} FROM evidence e LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
+           WHERE e.case_id = ${c.id} AND ${p.after} ${p.tail}`,
     );
-    return toPage(items, input.limit);
   },
 });
 
@@ -358,9 +321,9 @@ export const listAssignments = defineOperation({
   method: "GET",
   path: "/assignments",
   input: z.object({
-    mine: z.coerce.boolean().optional(),
+    mine: queryBoolean,
     case_id: z.string().optional(),
-    overdue: z.coerce.boolean().optional(),
+    overdue: queryBoolean,
     status: z.enum(["open", "completed", "no_longer_needed", "cancelled"]).optional(),
     ...pageInput,
   }),

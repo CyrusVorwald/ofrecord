@@ -11,6 +11,10 @@ export interface ActingActor {
   displayName: string;
 }
 
+/** Only a person may make a judgement (docs/api-surface.md, Safety tiers; docs/tenancy-and-authorization.md, Actors). */
+export const isHuman = (kind: ActingActor["kind"]): boolean =>
+  kind === "member" || kind === "external_participant";
+
 /** What every profile hands the service (docs/deployment-profiles.md, defaults). */
 export interface ServiceDefaults {
   require_sign_in_for_decisions: boolean;

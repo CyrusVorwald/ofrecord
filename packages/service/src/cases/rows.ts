@@ -1,5 +1,5 @@
-import { Evaluation, HistoryEntryPublic } from "@ofrecord/schemas";
-import { sql } from "drizzle-orm";
+import { Difference, Evaluation, finalStates, HistoryEntryPublic } from "@ofrecord/schemas";
+import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 
 /** Row shapes on the wire (docs/client-architecture.md: per-table rows; every Case carries `version`). */
@@ -12,7 +12,7 @@ export const CaseRow = z.object({
   intake_form_response_id: z.string().nullable(),
   number: z.number(),
   version: z.number(),
-  final_state: z.enum(["approved", "closed", "rejected"]).nullable(),
+  final_state: z.enum(finalStates).nullable(),
   started_at: z.string(),
   ended_at: z.string().nullable(),
   created_at: z.string(),
@@ -20,26 +20,10 @@ export const CaseRow = z.object({
   created_by_actor_id: z.string(),
 });
 export type CaseRow = z.infer<typeof CaseRow>;
-/** `version` is a bigint; cast so it arrives as a number. */
-export const caseColumns = sql`id, project_id, process_id, process_version_id, record_id, intake_form_response_id, number, version::int AS version, final_state, started_at, ended_at, created_at, updated_at, created_by_actor_id`;
-
-export const CaseRequirementRow = z.object({
-  id: z.string(),
-  case_id: z.string(),
-  requirement_id: z.string(),
-  kind: z.string(),
-  enforcement: z.string(),
-  status: z.string(),
-  origin: z.string(),
-  spec: z.record(z.string(), z.unknown()).nullable(),
-  opened_at: z.string().nullable(),
-  due_at: z.string().nullable(),
-  created_by_history_id: z.string(),
-  closed_by_history_id: z.string().nullable(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-export const caseRequirementColumns = sql`id, case_id, requirement_id, kind, enforcement, status, origin, spec, opened_at, due_at, created_by_history_id, closed_by_history_id, created_at, updated_at`;
+/** The Case columns under a table alias; `version` is a bigint, cast so it arrives as a number. */
+export const caseColumnsOf = (t: SQL) =>
+  sql`${t}.id, ${t}.project_id, ${t}.process_id, ${t}.process_version_id, ${t}.record_id, ${t}.intake_form_response_id, ${t}.number, ${t}.version::int AS version, ${t}.final_state, ${t}.started_at, ${t}.ended_at, ${t}.created_at, ${t}.updated_at, ${t}.created_by_actor_id`;
+export const caseColumns = caseColumnsOf(sql`cases`);
 
 export const AssignmentRow = z.object({
   id: z.string(),
@@ -106,17 +90,7 @@ export const CommandResult = z.object({
   evaluation: Evaluation,
   history_id: z.string().nullable(),
   xid: z.string().nullable(),
-  difference: z.object({
-    introduced: z.array(z.string()),
-    withdrawn: z.array(z.string()),
-    needsReconfirmation: z.array(z.string()),
-    remainsValid: z.array(z.string()),
-    reopened: z.array(z.string()),
-    milestonesReached: z.array(z.string()),
-    milestonesLost: z.array(z.string()),
-    ended: z.enum(["approved", "closed", "rejected"]).optional(),
-    sentences: z.array(z.string()),
-  }),
+  difference: Difference,
 });
 
 /** A `dry_run`: the difference and the confirmation text; nothing written. */
@@ -124,7 +98,7 @@ export const PreviewResult = z.object({
   dry_run: z.literal(true),
   before: Evaluation,
   after: Evaluation,
-  difference: CommandResult.shape.difference,
+  difference: Difference,
   confirmation: z.string(),
 });
 

@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
+import type { Scope } from "./scope.ts";
 import type { Tx } from "./session/index.ts";
 import { jsonb } from "./sql.ts";
 
@@ -16,11 +17,7 @@ export interface OutboundEvent {
 
 export const EVENTS_CHANNEL = "ofrecord_events";
 
-export async function emitEvents(
-  tx: Tx,
-  scope: { organizationId: string; actorId: string; now: Date },
-  events: OutboundEvent[],
-): Promise<string[]> {
+export async function emitEvents(tx: Tx, scope: Scope, events: OutboundEvent[]): Promise<string[]> {
   const ids: string[] = [];
   for (const e of events) {
     const id = uuidv7();
