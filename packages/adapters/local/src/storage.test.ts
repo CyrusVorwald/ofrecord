@@ -144,9 +144,9 @@ describe("local storage over http", () => {
     for (const contentType of ["text/plain\n1", "text", 'text/plain; charset="a\nb"', ""]) {
       await expect(
         storage.signedUploadUrl({ key: "org/x", contentType, maxSizeBytes: 5, ttlSeconds: 60 }),
-      ).rejects.toSatisfy((e) => isPortError(e, "invalid_key"));
+      ).rejects.toSatisfy((e) => isPortError(e, "invalid_input"));
       await expect(storage.put("org/x", utf8("x"), contentType)).rejects.toSatisfy((e) =>
-        isPortError(e, "invalid_key"),
+        isPortError(e, "invalid_input"),
       );
     }
     const ok = await storage.signedUploadUrl({

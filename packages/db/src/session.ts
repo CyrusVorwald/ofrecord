@@ -1,0 +1,36 @@
+/**
+ * The session settings the service sets per request or job (docs/tenancy-and-authorization.md,
+ * Row-level security). Every policy keys on these, so the names and the coercion live here and
+ * both the service and the schema suite apply them; a setting added here reaches both.
+ */
+export interface Session {
+  actorId?: string;
+  organizationId?: string;
+  organizationSlug?: string;
+  worker?: boolean;
+  idpIssuer?: string;
+  idpSubject?: string;
+  magicLinkHash?: string;
+}
+
+export const settingNames: Record<keyof Session, string> = {
+  actorId: "app.actor_id",
+  organizationId: "app.organization_id",
+  organizationSlug: "app.organization_slug",
+  worker: "app.worker",
+  idpIssuer: "app.idp_issuer",
+  idpSubject: "app.idp_subject",
+  magicLinkHash: "app.magic_link_hash",
+};
+
+/**
+ * Every setting with the value to set, absent keys as '' to mimic a pooled connection after a
+ * reset (policies read settings through NULLIF, so '' is unset).
+ */
+export function sessionSettings(session: Session): [name: string, value: string][] {
+  return (Object.keys(settingNames) as (keyof Session)[]).map((key) => {
+    const raw = session[key];
+    const value = raw === undefined || raw === false ? "" : raw === true ? "on" : raw;
+    return [settingNames[key], value];
+  });
+}

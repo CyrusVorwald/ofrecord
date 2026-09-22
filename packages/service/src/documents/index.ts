@@ -664,6 +664,7 @@ function translateSource(error: unknown): ServiceError {
       message: "The item changed since that version. Pick it again.",
     });
   if (isPortError(error, "invalid_item")) return invalid("That item id is not valid.");
+  if (isPortError(error, "invalid_input")) return invalid("That page size or cursor is not valid.");
   if (isPortError(error))
     return new ServiceError("unavailable", "The document source is not available.");
   throw error;

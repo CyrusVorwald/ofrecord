@@ -100,7 +100,7 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
     async list({ parentId, cursor, limit }) {
       const { real } = await locate(parentId, false);
       if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
-        throw new PortError("invalid_item", "That page size is not valid.");
+        throw new PortError("invalid_input", "That page size is not valid.");
       }
       const entries = (await readdir(real, { withFileTypes: true })).filter(
         (e) => !e.name.startsWith(".") && !e.name.includes("\\") && (e.isDirectory() || e.isFile()),
@@ -117,7 +117,7 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
       ];
       const start = cursor ? Number(cursor) : 0;
       if (!/^\d+$/.test(cursor ?? "0") || start > all.length) {
-        throw new PortError("invalid_item", "That cursor is not valid.");
+        throw new PortError("invalid_input", "That cursor is not valid.");
       }
       const end = limit ? Math.min(start + limit, all.length) : all.length;
       // Only the page is hashed.

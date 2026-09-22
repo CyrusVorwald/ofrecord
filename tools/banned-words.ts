@@ -5,25 +5,13 @@
  * token, bearer token) are removed before matching. CSS class tokens such as `transition-all` do not
  * match because the word must stand alone.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { bannedPattern, bannedWords, stripExempt } from "@ofrecord/glossary";
 import ts from "typescript";
+import { files } from "./lib/files.ts";
 
-const glossary = readFileSync("docs/glossary.md", "utf8");
-const section = glossary.split("## Words that never appear on a user-facing surface")[1] ?? "";
-const banned = [...section.matchAll(/^\| ([^|]+?) \|/gm)]
-  .map((m) => (m[1] ?? "").trim())
-  .filter((cell) => cell && cell !== "Banned")
-  .flatMap((cell) => cell.split(",").map((w) => w.trim()))
-  .filter((w) => /^[a-z][a-z -]*$/i.test(w));
-if (banned.length < 5)
-  throw new Error(`banned-words: glossary table not found or too short (${banned.length} words)`);
-
-const exempt = /\b(api|access|bearer|refresh|id|csrf|session)\s+tokens?\b/gi;
-const pattern = new RegExp(
-  `(?<![\\w:/-])(${banned.map((w) => w.replace(/[-\s]+/g, "[\\\\s-]+")).join("|")})s?(?![\\w-])`,
-  "gi",
-);
+const banned = bannedWords();
+const pattern = bannedPattern(banned, "gi");
 const targets = [
   "apps/web/src",
   "apps/api/src",
@@ -35,15 +23,6 @@ const targets = [
   "packages/adapters/local/src",
   "packages/adapters/oidc/src",
 ];
-
-function* files(dir: string): Generator<string> {
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) yield* files(path);
-    else if (/\.tsx?$/.test(name) && !name.endsWith(".gen.ts") && !/\.test\.tsx?$/.test(name))
-      yield path;
-  }
-}
 
 function* userFacingText(source: ts.SourceFile): Generator<{ text: string; pos: number }> {
   const visit = function* (node: ts.Node): Generator<{ text: string; pos: number }> {
@@ -63,7 +42,8 @@ function* userFacingText(source: ts.SourceFile): Generator<{ text: string; pos: 
 
 let failures = 0;
 for (const dir of targets) {
-  for (const file of files(dir)) {
+  for (const file of files(dir, { match: /\.tsx?$/ })) {
+    if (file.endsWith(".gen.ts") || /\.test\.tsx?$/.test(file)) continue;
     const kind = file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
     const source = ts.createSourceFile(
       file,
@@ -73,7 +53,7 @@ for (const dir of targets) {
       kind,
     );
     for (const { text, pos } of userFacingText(source)) {
-      const hit = text.replace(exempt, " ").match(pattern);
+      const hit = stripExempt(text).match(pattern);
       if (hit) {
         failures++;
         const { line } = source.getLineAndCharacterOfPosition(pos);

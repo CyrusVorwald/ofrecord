@@ -3,7 +3,7 @@ import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
 
 describe("api", async () => {
-  const app = createApp(await loadProfile({ name: "dev" }));
+  const app = createApp(await loadProfile({ name: "dev", env: {} }));
 
   it("answers the health check", async () => {
     const response = await app.request("/healthz");

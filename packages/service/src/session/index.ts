@@ -1,20 +1,14 @@
 import type { Db } from "@ofrecord/db";
+import { type Session, sessionSettings } from "@ofrecord/db/session";
 import { sql } from "drizzle-orm";
 
 /**
  * The session the database binds a request or job to (docs/tenancy-and-authorization.md, Row-level
  * security). Every transaction runs as `ofrecord_app` with these settings set transaction-locally, so
  * a pooled connection carries nothing over and a deployment's login role gains nothing by itself.
+ * The settings themselves are defined once in the db package, which the schema suite shares.
  */
-export interface Session {
-  actorId?: string;
-  organizationId?: string;
-  organizationSlug?: string;
-  worker?: boolean;
-  idpIssuer?: string;
-  idpSubject?: string;
-  magicLinkHash?: string;
-}
+export type { Session };
 
 /** A bound session: an enabled Actor of the Organization. */
 export interface BoundSession {
@@ -24,16 +18,6 @@ export interface BoundSession {
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-const settings: [keyof Session, string][] = [
-  ["actorId", "app.actor_id"],
-  ["organizationId", "app.organization_id"],
-  ["organizationSlug", "app.organization_slug"],
-  ["worker", "app.worker"],
-  ["idpIssuer", "app.idp_issuer"],
-  ["idpSubject", "app.idp_subject"],
-  ["magicLinkHash", "app.magic_link_hash"],
-];
-
 /** Runs `fn` in one transaction as `ofrecord_app` with the session applied; commits on return, rolls back on throw. */
 export async function withSession<T>(
   db: Db,
@@ -42,9 +26,7 @@ export async function withSession<T>(
 ): Promise<T> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`SET LOCAL ROLE ofrecord_app`);
-    for (const [key, name] of settings) {
-      const raw = session[key];
-      const value = raw === undefined ? "" : raw === true ? "on" : raw === false ? "" : raw;
+    for (const [name, value] of sessionSettings(session)) {
       await tx.execute(sql`SELECT set_config(${name}, ${value}, true)`);
     }
     return fn(tx);

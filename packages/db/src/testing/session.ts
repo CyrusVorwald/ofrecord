@@ -1,34 +1,13 @@
 import type { Client, PoolClient, QueryResult, QueryResultRow } from "pg";
+import { type Session, sessionSettings } from "../session.ts";
 
 export type Queryable = Client | PoolClient;
+export type { Session };
 
-/** The session settings the service sets per request or job (docs/tenancy-and-authorization.md). */
-export interface Session {
-  actorId?: string;
-  organizationId?: string;
-  organizationSlug?: string;
-  worker?: boolean;
-  idpIssuer?: string;
-  idpSubject?: string;
-  magicLinkHash?: string;
-}
-
-const settingNames: Record<keyof Session, string> = {
-  actorId: "app.actor_id",
-  organizationId: "app.organization_id",
-  organizationSlug: "app.organization_slug",
-  worker: "app.worker",
-  idpIssuer: "app.idp_issuer",
-  idpSubject: "app.idp_subject",
-  magicLinkHash: "app.magic_link_hash",
-};
-
-/** Sets every setting transaction-locally; absent keys are set to '' to mimic a pooled connection after a reset. */
+/** Sets every setting transaction-locally, as the service does (packages/db/src/session.ts). */
 export async function applySession(client: Queryable, session: Session): Promise<void> {
-  for (const key of Object.keys(settingNames) as (keyof Session)[]) {
-    const raw = session[key];
-    const value = raw === undefined ? "" : raw === true ? "on" : raw === false ? "" : raw;
-    await client.query("SELECT set_config($1, $2, true)", [settingNames[key], value]);
+  for (const [name, value] of sessionSettings(session)) {
+    await client.query("SELECT set_config($1, $2, true)", [name, value]);
   }
 }
 

@@ -14,7 +14,12 @@ clockContract("system", () => systemClock);
 describe("profile loader", () => {
   it("loads the dev profile and builds every port", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-profile-"));
-    const profile = await loadProfile({ name: "dev", env: { ...env, OFRECORD_DATA_DIR: dataDir } });
+    const documentsDir = await mkdtemp(join(tmpdir(), "ofrecord-documents-"));
+    await writeFile(join(documentsDir, "quote.txt"), "Six laptops.");
+    const profile = await loadProfile({
+      name: "dev",
+      env: { ...env, OFRECORD_DATA_DIR: dataDir, OFRECORD_DOCUMENTS_DIR: documentsDir },
+    });
     expect(profile.name).toBe("dev");
     expect(profile.organizationMode).toBe("multi-tree");
     expect(profile.defaults).toEqual({
@@ -39,7 +44,7 @@ describe("profile loader", () => {
       "ofrecord-dev-client-secret",
     );
     const listing = await profile.ports.documentSources.local?.list({ account: "local" });
-    expect(listing?.items.map((i) => i.id)).toEqual(["budget", "justification.md", "quote.txt"]);
+    expect(listing?.items.map((i) => i.id)).toEqual(["quote.txt"]);
   });
 
   it("prefers environment secrets and settings over the dev defaults", async () => {

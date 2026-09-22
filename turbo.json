@@ -65,7 +65,7 @@
     "tags": {
       "config": {
         "dependencies": {
-          "allow": []
+          "allow": ["config"]
         }
       },
       "schemas": {

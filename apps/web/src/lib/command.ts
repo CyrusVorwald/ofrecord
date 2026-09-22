@@ -1,3 +1,4 @@
+import type { commandBodies } from "@ofrecord/schemas";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { uuidv7 } from "./ids";
@@ -11,17 +12,8 @@ import { keys } from "./keys";
  * to the cache; on a version conflict the server's current Case replaces the stale one.
  */
 
-export type CommandName =
-  | "decide"
-  | "reconfirm"
-  | "add-evidence"
-  | "set-fact"
-  | "add-requirement"
-  | "remove-requirement"
-  | "waive-requirement"
-  | "reopen-requirement"
-  | "close-case"
-  | "migrate-case";
+/** The commands a Case takes after it starts; the bodies live in the schemas package. */
+export type CommandName = Exclude<keyof typeof commandBodies, "start-case">;
 
 export interface CommandInput<P> {
   caseId: string;

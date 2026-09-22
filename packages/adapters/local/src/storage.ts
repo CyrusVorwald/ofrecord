@@ -44,10 +44,16 @@ const okKey = (key: string) => {
 
 const okContentType = (contentType: string) => {
   if (!mediaType.test(contentType) || contentType.length > 255) {
-    throw new PortError("invalid_key", "That content type is not valid.");
+    throw new PortError("invalid_input", "That content type is not valid.");
   }
   return contentType;
 };
+
+/** A body larger than the signed limit; the partial write is removed. */
+class TooLarge extends Error {}
+
+const text = (status: number, body: string) =>
+  new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 
 /** RFC 8187 `ext-value` encoding for `filename*`. */
 const extValue = (name: string) =>
@@ -157,7 +163,7 @@ export function localStorage(options: LocalStorageOptions): StoragePort {
       okKey(key);
       okContentType(contentType);
       if (!Number.isInteger(maxSizeBytes) || maxSizeBytes < 0) {
-        throw new PortError("invalid_key", "That size limit is not valid.");
+        throw new PortError("invalid_input", "That size limit is not valid.");
       }
       const exp = now() + ttlSeconds;
       const max = String(maxSizeBytes);
@@ -187,6 +193,7 @@ export function localStorage(options: LocalStorageOptions): StoragePort {
     http: { path, fetch: handle },
   };
 
+  /** The signed-URL surface: one handler per method, each verifying its own signature first. */
   async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const prefix = `${path}/`;
@@ -199,56 +206,67 @@ export function localStorage(options: LocalStorageOptions): StoragePort {
     }
     if (!isStorageKey(key)) return text(400, "That storage key is not valid.");
     const expRaw = url.searchParams.get("exp") ?? "";
-    const exp = Number(expRaw);
-    const sig = url.searchParams.get("sig");
-    if (!/^\d{1,12}$/.test(expRaw) || exp < now()) return text(403, "This link has expired.");
-
-    if (request.method === "PUT") {
-      const ct = url.searchParams.get("ct") ?? "";
-      const max = url.searchParams.get("max") ?? "";
-      if (!verify(["PUT", key, expRaw, ct, max], sig)) return text(403, "This link is not valid.");
-      if ((request.headers.get("content-type") ?? "") !== ct) {
-        return text(415, "The upload must use the content type it was signed for.");
-      }
-      if (await exists(key)) return text(409, "This link has already been used.");
-      const maxSizeBytes = Number(max);
-      const declared = Number(request.headers.get("content-length") ?? "0");
-      if (declared > maxSizeBytes) return text(413, "The upload is larger than allowed.");
-      if (!request.body) return text(400, "The upload has no body.");
-      try {
-        await writeObject(key, request.body, ct, maxSizeBytes);
-      } catch (error) {
-        if (error instanceof TooLarge) return text(413, "The upload is larger than allowed.");
-        throw error;
-      }
-      return new Response(null, { status: 204 });
+    if (!/^\d{1,12}$/.test(expRaw) || Number(expRaw) < now()) {
+      return text(403, "This link has expired.");
     }
-
-    if (request.method === "GET" || request.method === "HEAD") {
-      const name = url.searchParams.get("name") ?? "";
-      if (!verify(["GET", key, expRaw, name], sig)) return text(403, "This link is not valid.");
-      const object = await storage.head(key);
-      if (!object) return text(404, "Not found.");
-      const download = name || basename(key);
-      const ascii = download.replace(/[^ -~]/g, "_").replace(/["\\]/g, "_");
-      const headers: Record<string, string> = {
-        "content-type": object.contentType,
-        "content-length": String(object.sizeBytes),
-        "content-disposition": `attachment; filename="${ascii}"; filename*=${extValue(download)}`,
-        "content-security-policy": "sandbox",
-        "cache-control": "private, no-store",
-        "x-content-type-options": "nosniff",
-      };
-      if (request.method === "HEAD") return new Response(null, { status: 200, headers });
-      return new Response(await storage.read(key), { status: 200, headers });
-    }
+    const signed = { key, expRaw, sig: url.searchParams.get("sig"), url };
+    if (request.method === "PUT") return handleUpload(request, signed);
+    if (request.method === "GET" || request.method === "HEAD")
+      return handleDownload(request, signed);
     return text(405, "Method not allowed.");
+  }
+
+  interface SignedRequest {
+    key: string;
+    expRaw: string;
+    sig: string | null;
+    url: URL;
+  }
+
+  async function handleUpload(request: Request, { key, expRaw, sig, url }: SignedRequest) {
+    const ct = url.searchParams.get("ct") ?? "";
+    const max = url.searchParams.get("max") ?? "";
+    if (!verify(["PUT", key, expRaw, ct, max], sig)) return text(403, "This link is not valid.");
+    if ((request.headers.get("content-type") ?? "") !== ct) {
+      return text(415, "The upload must use the content type it was signed for.");
+    }
+    if (await exists(key)) return text(409, "This link has already been used.");
+    const maxSizeBytes = Number(max);
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    if (declared > maxSizeBytes) return text(413, "The upload is larger than allowed.");
+    if (!request.body) return text(400, "The upload has no body.");
+    try {
+      await writeObject(key, request.body, ct, maxSizeBytes);
+    } catch (error) {
+      if (error instanceof TooLarge) return text(413, "The upload is larger than allowed.");
+      throw error;
+    }
+    return new Response(null, { status: 204 });
+  }
+
+  async function handleDownload(request: Request, { key, expRaw, sig, url }: SignedRequest) {
+    const name = url.searchParams.get("name") ?? "";
+    if (!verify(["GET", key, expRaw, name], sig)) return text(403, "This link is not valid.");
+    // The stream is opened before the metadata is read, so an object removed in between never
+    // answers with headers and no body.
+    const body = request.method === "GET" ? await storage.read(key) : null;
+    const object = await storage.head(key);
+    if (!object || (request.method === "GET" && !body)) {
+      await body?.cancel();
+      return text(404, "Not found.");
+    }
+    const download = name || basename(key);
+    const ascii = download.replace(/[^ -~]/g, "_").replace(/["\\]/g, "_");
+    const headers: Record<string, string> = {
+      "content-type": object.contentType,
+      "content-length": String(object.sizeBytes),
+      "content-disposition": `attachment; filename="${ascii}"; filename*=${extValue(download)}`,
+      "content-security-policy": "sandbox",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+    };
+    return new Response(body, { status: 200, headers });
   }
 
   return storage;
 }
-
-class TooLarge extends Error {}
-
-const text = (status: number, body: string) =>
-  new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });

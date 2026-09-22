@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { localFolderSource, localKms, localStorage, mailpitEmail } from "@ofrecord/adapter-local";
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
-import type { Clock, HttpSurface, Ports } from "@ofrecord/ports";
+import type { Clock, HttpSurface, KmsPort, Ports } from "@ofrecord/ports";
 import { type Env, parseEmailAddress, parseEnv } from "./env.ts";
 import { type ProfileFile, parseProfileFile } from "./profile-file.ts";
 
@@ -38,14 +38,84 @@ const devSecrets: Record<string, string> = {
   "storage-signing": "ofrecord-dev-storage-signing",
 };
 
-const notBuilt = (port: string, adapter: string) =>
-  new Error(`Adapter ${adapter} for ${port} is not included in this build.`);
+/** What every port builder reads: the file's selections, the environment, and whether this is dev. */
+interface Loading {
+  spec: ProfileFile;
+  settings: Env;
+  env: Record<string, string | undefined>;
+  dev: boolean;
+  clock: Clock;
+}
 
-export async function loadProfile({
-  name = process.env.OFRECORD_PROFILE ?? "dev",
-  env = process.env,
-  profilesDir = resolve(import.meta.dirname, "../profiles"),
-}: LoadProfileOptions = {}): Promise<Profile> {
+/** Builds the adapter the profile names for `port`, or refuses to start when this build lacks it. */
+function build<T>(
+  port: string,
+  adapter: string,
+  factories: Record<string, () => T | Promise<T>>,
+): Promise<T> {
+  const factory = factories[adapter];
+  if (!factory) {
+    return Promise.reject(
+      new Error(`Adapter ${adapter} for ${port} is not included in this build.`),
+    );
+  }
+  return Promise.resolve(factory());
+}
+
+const buildKms = (l: Loading) =>
+  build("kms", l.spec.adapters.kms, {
+    local: () =>
+      localKms({
+        keyFile: resolve(l.settings.OFRECORD_DATA_DIR, "local.key"),
+        secrets: { env: l.env, defaults: l.dev ? devSecrets : {} },
+      }),
+  });
+
+const buildIdentity = (l: Loading, kms: KmsPort) =>
+  build("identity", l.spec.adapters.identity, {
+    oidc: async () =>
+      oidcIdentity({
+        issuer: l.settings.OIDC_ISSUER,
+        clientId: l.settings.OIDC_CLIENT_ID,
+        clientSecret: await kms.getSecret("oidc-client-secret"),
+        clock: l.clock,
+        // Plain HTTP to the identity provider is a development convenience and nothing else.
+        allowInsecureRequests: l.dev && l.settings.OIDC_ISSUER.startsWith("http:"),
+      }),
+  });
+
+const buildEmail = (l: Loading) =>
+  build("email_out", l.spec.adapters.email_out, {
+    mailpit: () =>
+      mailpitEmail({ url: l.settings.MAILPIT_URL, from: parseEmailAddress(l.settings.EMAIL_FROM) }),
+  });
+
+const buildStorage = (l: Loading, kms: KmsPort) =>
+  build("storage", l.spec.adapters.storage, {
+    local: async () =>
+      localStorage({
+        root: resolve(l.settings.OFRECORD_DATA_DIR, "storage"),
+        publicBaseUrl: l.settings.OFRECORD_PUBLIC_URL,
+        secret: await kms.getSecret("storage-signing"),
+        clock: l.clock,
+      }),
+  });
+
+async function buildDocumentSources(l: Loading): Promise<Ports["documentSources"]> {
+  const sources: Ports["documentSources"] = {};
+  for (const source of l.spec.adapters.document_sources) {
+    sources[source] = await build("document_sources", source, {
+      local: () => localFolderSource({ root: l.settings.OFRECORD_DOCUMENTS_DIR }),
+    });
+  }
+  return sources;
+}
+
+/** Ports that select nothing in Phase 1 still refuse a name this build does not know. */
+const nothingBuilt = (port: string, adapter: string, known: string[]) =>
+  build<undefined>(port, adapter, Object.fromEntries(known.map((k) => [k, () => undefined])));
+
+function readProfileFile(name: string, profilesDir: string): { spec: ProfileFile; file: string } {
   const file = name.endsWith(".json") ? resolve(name) : resolve(profilesDir, `${name}.json`);
   let text: string;
   try {
@@ -57,63 +127,35 @@ export async function loadProfile({
   if (spec.profile !== basename(file, ".json")) {
     throw new Error(`Profile ${file} names itself ${spec.profile}; the file name must match.`);
   }
+  return { spec, file };
+}
+
+export async function loadProfile({
+  name = process.env.OFRECORD_PROFILE ?? "dev",
+  env = process.env,
+  profilesDir = resolve(import.meta.dirname, "../profiles"),
+}: LoadProfileOptions = {}): Promise<Profile> {
+  const { spec } = readProfileFile(name, profilesDir);
   const dev = spec.profile === "dev";
-  const settings = parseEnv(env, { dev });
-  const clock = systemClock;
+  const l: Loading = { spec, settings: parseEnv(env, { dev }), env, dev, clock: systemClock };
 
-  // Keys and secrets first: the other adapters take their secrets from here.
-  const kms = build("kms", spec.adapters.kms, {
-    local: () =>
-      localKms({
-        keyFile: resolve(settings.OFRECORD_DATA_DIR, "local.key"),
-        secrets: { env, defaults: dev ? devSecrets : {} },
-      }),
+  // Keys and secrets first: the other adapters take their secrets from there.
+  const kms = await buildKms(l);
+  const identity = await buildIdentity(l, kms);
+  const email = await buildEmail(l);
+  const storage = await buildStorage(l, kms);
+  const documentSources = await buildDocumentSources(l);
+  const model = await build("model_gateway", spec.adapters.model_gateway, {
+    none: () => undefined,
   });
-
-  const identity = await buildAsync("identity", spec.adapters.identity, {
-    oidc: async () =>
-      oidcIdentity({
-        issuer: settings.OIDC_ISSUER,
-        clientId: settings.OIDC_CLIENT_ID,
-        clientSecret: await kms.getSecret("oidc-client-secret"),
-        clock,
-        // Plain HTTP to the identity provider is a development convenience and nothing else.
-        allowInsecureRequests: dev && settings.OIDC_ISSUER.startsWith("http:"),
-      }),
-  });
-
-  const email = build("email_out", spec.adapters.email_out, {
-    mailpit: () =>
-      mailpitEmail({ url: settings.MAILPIT_URL, from: parseEmailAddress(settings.EMAIL_FROM) }),
-  });
-
-  const storage = await buildAsync("storage", spec.adapters.storage, {
-    local: async () =>
-      localStorage({
-        root: resolve(settings.OFRECORD_DATA_DIR, "storage"),
-        publicBaseUrl: settings.OFRECORD_PUBLIC_URL,
-        secret: await kms.getSecret("storage-signing"),
-        clock,
-      }),
-  });
-
-  const documentSources: Ports["documentSources"] = {};
-  for (const source of spec.adapters.document_sources) {
-    documentSources[source] = build("document_sources", source, {
-      local: () => localFolderSource({ root: settings.OFRECORD_DOCUMENTS_DIR }),
-    });
-  }
-
-  const model = build("model_gateway", spec.adapters.model_gateway, { none: () => undefined });
-
   // identity_external, email_in, and logs select nothing in Phase 1: magic links are built in the
   // service, inbound mail is Phase 2, and logs go to stdout.
-  check("identity_external", spec.adapters.identity_external, ["magic-link", "none"]);
-  check("email_in", spec.adapters.email_in, ["mailpit", "none"]);
-  check("logs", spec.adapters.logs, ["stdout"]);
+  await nothingBuilt("identity_external", spec.adapters.identity_external, ["magic-link", "none"]);
+  await nothingBuilt("email_in", spec.adapters.email_in, ["mailpit", "none"]);
+  await nothingBuilt("logs", spec.adapters.logs, ["stdout"]);
 
   const ports: Ports = {
-    clock,
+    clock: l.clock,
     identity,
     email,
     storage,
@@ -121,35 +163,14 @@ export async function loadProfile({
     documentSources,
     ...(model ? { model } : {}),
   };
-  const http = [storage.http].filter((s): s is HttpSurface => s !== undefined);
   return {
     name: spec.profile,
     organizationMode: spec.organization_mode,
     defaults: spec.defaults,
-    publicUrl: settings.OFRECORD_PUBLIC_URL,
+    publicUrl: l.settings.OFRECORD_PUBLIC_URL,
     ports,
-    http,
+    http: [storage.http].filter((s): s is HttpSurface => s !== undefined),
   };
-}
-
-function build<T>(port: string, adapter: string, factories: Record<string, () => T>): T {
-  const factory = factories[adapter];
-  if (!factory) throw notBuilt(port, adapter);
-  return factory();
-}
-
-async function buildAsync<T>(
-  port: string,
-  adapter: string,
-  factories: Record<string, () => Promise<T>>,
-): Promise<T> {
-  const factory = factories[adapter];
-  if (!factory) throw notBuilt(port, adapter);
-  return factory();
-}
-
-function check(port: string, adapter: string, built: string[]) {
-  if (!built.includes(adapter)) throw notBuilt(port, adapter);
 }
 
 export type { Env };

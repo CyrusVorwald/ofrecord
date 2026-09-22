@@ -9,7 +9,8 @@
     "./schema": "./src/schema/index.ts",
     "./ids": "./src/ids.ts",
     "./migrate": "./src/migrate.ts",
-    "./testing": "./src/testing/index.ts"
+    "./testing": "./src/testing/index.ts",
+    "./session": "./src/session.ts"
   },
   "scripts": {
     "typecheck": "tsc",
@@ -23,6 +24,7 @@
     "pg": "catalog:"
   },
   "devDependencies": {
+    "@ofrecord/glossary": "workspace:*",
     "@ofrecord/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",

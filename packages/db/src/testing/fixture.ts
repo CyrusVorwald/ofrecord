@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { TableName } from "../grants.ts";
+import type { PolicyClass, TableName } from "../grants.ts";
 import { uuidv7 } from "../ids.ts";
 import { type Queryable, withRole } from "./session.ts";
 
@@ -780,7 +780,7 @@ export function expectedVisible(
     visibleProjectIds: string[];
     worker?: boolean;
   },
-  policy: string,
+  policy: PolicyClass,
 ): SeededRow[] {
   const home = (r: SeededRow) => r.organizationId === session.organizationId;
   const inProject = (r: SeededRow) =>
@@ -792,7 +792,9 @@ export function expectedVisible(
       case "actors":
       case "settings":
       case "organization":
-        return home(r) || (table === "events" && session.worker === true);
+        return home(r);
+      case "organization_or_worker":
+        return home(r) || session.worker === true;
       case "nullable_project":
         return (r.projectId === null && home(r)) || inProject(r);
       case "project":
@@ -808,7 +810,7 @@ export function expectedVisible(
       case "jobs":
         return home(r) || session.worker === true;
       default:
-        throw new Error(`unknown policy class ${policy}`);
+        throw new Error(`unknown policy class ${policy satisfies never}`);
     }
   });
 }

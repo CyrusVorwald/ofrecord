@@ -7,6 +7,12 @@
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
+/** One package in `pnpm ls --json`: its version and what it depends on, recursively. */
+interface DependencyNode {
+  version?: string;
+  dependencies?: Record<string, DependencyNode>;
+}
+
 const baselinePath = "tools/tree-baseline.json";
 const update = process.argv.includes("--update");
 const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as Record<string, number>;
@@ -17,17 +23,15 @@ for (const app of ["@ofrecord/api", "@ofrecord/web"]) {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });
-  const tree = JSON.parse(raw) as { dependencies?: Record<string, unknown> }[];
+  const tree = JSON.parse(raw) as DependencyNode[];
   const seen = new Set<string>();
-  const walk = (
-    deps: Record<string, { version?: string; dependencies?: Record<string, unknown> }> | undefined,
-  ) => {
+  const walk = (deps: DependencyNode["dependencies"]) => {
     for (const [name, info] of Object.entries(deps ?? {})) {
       if (!name.startsWith("@ofrecord/")) seen.add(`${name}@${info.version ?? "?"}`);
-      walk(info.dependencies as never);
+      walk(info.dependencies);
     }
   };
-  for (const root of tree) walk(root.dependencies as never);
+  for (const root of tree) walk(root.dependencies);
   counts[app] = seen.size;
 }
 

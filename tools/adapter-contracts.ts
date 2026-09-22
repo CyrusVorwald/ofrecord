@@ -6,6 +6,7 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { files } from "./lib/files.ts";
 
 const contracts: Record<string, string> = {
   StoragePort: "storageContract(",
@@ -13,21 +14,12 @@ const contracts: Record<string, string> = {
   DocumentSourcePort: "documentSourceContract(",
 };
 
-function* files(dir: string): Generator<string> {
-  for (const name of readdirSync(dir)) {
-    if (name === "node_modules") continue;
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) yield* files(path);
-    else if (/\.ts$/.test(name)) yield path;
-  }
-}
-
 const failures: string[] = [];
 let checked = 0;
 for (const adapter of readdirSync("packages/adapters")) {
   const src = join("packages/adapters", adapter, "src");
   if (!statSync(src, { throwIfNoEntry: false })?.isDirectory()) continue;
-  const all = [...files(src)];
+  const all = [...files(src, { match: /\.ts$/ })];
   const tests = all.filter((f) => f.endsWith(".test.ts")).map((f) => readFileSync(f, "utf8"));
   for (const file of all.filter((f) => !f.endsWith(".test.ts"))) {
     const text = readFileSync(file, "utf8");

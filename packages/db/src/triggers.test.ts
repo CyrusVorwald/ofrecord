@@ -150,6 +150,22 @@ describe.skipIf(!databaseUrl())("triggers", () => {
     ).toBe("23514");
   });
 
+  it("has the updated_at trigger on every table that carries the column", async () => {
+    const columns = await client.query<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.columns
+        WHERE table_schema = 'public' AND column_name = 'updated_at' ORDER BY table_name`,
+    );
+    const triggered = await client.query<{ event_object_table: string }>(
+      `SELECT DISTINCT event_object_table FROM information_schema.triggers
+        WHERE trigger_schema = 'public' AND event_manipulation = 'UPDATE'
+          AND action_statement LIKE '%set_updated_at()%'`,
+    );
+    const have = new Set(triggered.rows.map((r) => r.event_object_table));
+    const missing = columns.rows.map((r) => r.table_name).filter((t) => !have.has(t));
+    expect(columns.rows.length).toBeGreaterThan(10);
+    expect(missing).toEqual([]);
+  });
+
   it("maintains updated_at on every update", async () => {
     const before = await rows<{ updated_at: Date }>(
       client,

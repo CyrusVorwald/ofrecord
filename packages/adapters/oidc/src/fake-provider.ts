@@ -46,16 +46,8 @@ export async function startFakeProvider(): Promise<FakeProvider> {
   };
   const codes = new Map<string, { nonce?: string; challenge?: string; redirectUri: string }>();
 
-  const provider: FakeProvider = {
-    issuer: "",
-    clientId: "test-client",
-    clientSecret: "test-secret",
-    user: { sub: "user-123", email: "approver@example.com", name: "Ada Approver" },
-    shape: (c) => c,
-    requests: [],
-    close: async () => {},
-  };
-
+  // The handler reads the provider through this binding, which the listen below fills in.
+  let provider: FakeProvider;
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", provider.issuer);
     const json = (status: number, body: unknown) => {
@@ -87,11 +79,13 @@ export async function startFakeProvider(): Promise<FakeProvider> {
         redirect.searchParams.set("error", provider.authorizationError);
       } else {
         const code = randomBytes(8).toString("hex");
+        const nonce = url.searchParams.get("nonce");
+        const challenge = url.searchParams.get("code_challenge");
         codes.set(code, {
-          nonce: url.searchParams.get("nonce") ?? undefined,
-          challenge: url.searchParams.get("code_challenge") ?? undefined,
+          ...(nonce ? { nonce } : {}),
+          ...(challenge ? { challenge } : {}),
           redirectUri: redirect.origin + redirect.pathname,
-        } as never);
+        });
         redirect.searchParams.set("code", code);
       }
       res.writeHead(302, { location: redirect.toString() });
@@ -144,8 +138,14 @@ export async function startFakeProvider(): Promise<FakeProvider> {
   });
 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  provider.issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  provider.close = () =>
-    new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
+  provider = {
+    issuer: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    clientId: "test-client",
+    clientSecret: "test-secret",
+    user: { sub: "user-123", email: "approver@example.com", name: "Ada Approver" },
+    shape: (c) => c,
+    requests: [],
+    close: () => new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve()))),
+  };
   return provider;
 }

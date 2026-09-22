@@ -9,10 +9,12 @@ export type PolicyClass =
   | "self"
   /** `actors`: the raw Organization setting, because the session binding is derived from it. */
   | "actors"
-  /** Grant tables and magic links: keyed directly on `app.organization_id`; never call a function. */
+  /** Grant tables, magic links, and idempotency keys: keyed on the bound session Organization, never on a set function. */
   | "settings"
   /** `organization_id = ANY(visible_organization_ids())`. */
   | "organization"
+  /** As `organization`, or a worker session, which reads across Organizations. */
+  | "organization_or_worker"
   /** Organization branch when `project_id` is null, otherwise `project_id = ANY(visible_project_ids())`. */
   | "nullable_project"
   /** `project_id = ANY(visible_project_ids())`. */
@@ -68,7 +70,7 @@ export const tableGrants = {
   views: { policy: "views", update: true, delete: false },
   magic_links: { policy: "settings", update: true, delete: false },
   audit_events: { policy: "organization", update: false, delete: false },
-  events: { policy: "organization", update: false, delete: false },
+  events: { policy: "organization_or_worker", update: false, delete: false },
   jobs: { policy: "jobs", update: true, delete: true },
   idempotency_keys: {
     policy: "settings",
@@ -91,6 +93,7 @@ export const policyFunctions: Record<PolicyClass, readonly string[]> = {
   actors: [],
   settings: [],
   organization: ["visible_organization_ids"],
+  organization_or_worker: ["visible_organization_ids"],
   nullable_project: ["visible_organization_ids", "visible_project_ids"],
   project: ["visible_project_ids"],
   views: ["visible_project_ids"],

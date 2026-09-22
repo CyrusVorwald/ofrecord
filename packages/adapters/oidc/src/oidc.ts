@@ -42,9 +42,10 @@ function translate(error: unknown): PortError {
     });
   }
   if (error instanceof oauth.OperationProcessingError) {
+    // The library names the claim it compared in the error's cause; no message text is read.
+    const claim = (error.cause as { claim?: unknown } | undefined)?.claim;
     let code: IdentityErrorCode = "invalid_token";
-    if (/"state"/.test(error.message)) code = "state_mismatch";
-    else if (/"nonce"/.test(error.message)) code = "nonce_mismatch";
+    if (error.code === oauth.JWT_CLAIM_COMPARISON && claim === "nonce") code = "nonce_mismatch";
     else if (
       error.code === oauth.RESPONSE_IS_NOT_CONFORM ||
       error.code === oauth.RESPONSE_IS_NOT_JSON
@@ -84,7 +85,7 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
   let pending: Promise<oauth.AuthorizationServer> | undefined;
   const jwks: oauth.JWKSCacheInput = {};
   function server(): Promise<oauth.AuthorizationServer> {
-    const now = Date.now();
+    const now = options.clock.now().getTime();
     if (cached && now - cached.at < ttl) return Promise.resolve(cached.server);
     // Concurrent first calls share one discovery request; a failure is not cached.
     pending ??= (async () => {
@@ -94,7 +95,7 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
         if (!found.authorization_endpoint || !found.token_endpoint) {
           throw new PortError("discovery_failed", messages.discovery_failed);
         }
-        cached = { server: found, at: Date.now() };
+        cached = { server: found, at: options.clock.now().getTime() };
         return found;
       } catch (error) {
         throw error instanceof PortError

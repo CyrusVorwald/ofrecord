@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { bannedPattern, bannedWords } from "@ofrecord/glossary";
 import { describe, expect, it } from "vitest";
 import { run } from "./commands/run.ts";
 import { evaluate } from "./evaluate/index.ts";
@@ -14,17 +14,8 @@ import { refusals } from "./refusals.ts";
 import { verify } from "./verify.ts";
 
 /** Every sentence the engine can produce is user-facing (docs/glossary.md). */
-const glossary = readFileSync(new URL("../../../docs/glossary.md", import.meta.url), "utf8");
-const section = glossary.split("## Words that never appear on a user-facing surface")[1] ?? "";
-const banned = [...section.matchAll(/^\| ([^|]+?) \|/gm)]
-  .map((m) => (m[1] ?? "").trim())
-  .filter((cell) => cell && cell !== "Banned")
-  .flatMap((cell) => cell.split(",").map((w) => w.trim()))
-  .filter((w) => /^[a-z][a-z -]*$/i.test(w));
-const pattern = new RegExp(
-  `(?<![\\w:/-])(${banned.map((w) => w.replace(/[-\s]+/g, "[\\s-]+")).join("|")})s?(?![\\w-])`,
-  "i",
-);
+const banned = bannedWords();
+const pattern = bannedPattern(banned);
 
 function sentencesOf(value: unknown, out: string[] = []): string[] {
   if (typeof value === "string") out.push(value);

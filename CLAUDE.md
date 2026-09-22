@@ -25,16 +25,17 @@ packages/
   db/          Drizzle schema, migrations, roles, grants, RLS, schema tests.
   service/     operation registry with handlers and services; owns transactions, projections, idempotency, and the job queue.
   ui/          shadcn components, copied in. No product code.
+  glossary/    the banned-word list read from docs/glossary.md and the one definition of a match; tests and tools only.
   typescript-config/
 ```
 
 Toolchain: Node 24, pnpm 11 (versions in the `pnpm-workspace.yaml` catalog), TypeScript 6, Turborepo, Vite, Biome, Vitest, Playwright. The API and the scripts in `tools/` run their TypeScript sources directly under Node; there is no server build step.
 
-`turbo boundaries` enforces the layering with allow-lists in `turbo.json` keyed by tags declared in each package's `turbo.json`: `engine` imports only `schemas`; `ports`, `schemas`, `db`, and `ui` import no workspace package; `service` imports `engine`, `ports`, `db`, `schemas`; adapters import `ports`; `web` imports `schemas` and `ui`; `api` imports everything but `web`. Within `api`, only `src/profile.ts` may import an adapter, enforced by Biome and `pnpm adapter-imports`.
+`turbo boundaries` enforces the layering with allow-lists in `turbo.json` keyed by tags declared in each package's `turbo.json`: `engine` imports only `schemas`; `ports`, `schemas`, `db`, and `ui` import no workspace package; `glossary` and `typescript-config` are `config`, which every tag may import; `service` imports `engine`, `ports`, `db`, `schemas`; adapters import `ports`; `web` imports `schemas` and `ui`; `api` imports everything but `web`. Within `api`, only `src/profile.ts` may import an adapter, enforced by Biome and `pnpm adapter-imports`.
 
 ## Rules lint enforces
 
-- Banned engine words (list in `docs/glossary.md`) never appear in UI strings, registry descriptions, OpenAPI output, error messages, or generated documents. `pnpm banned-words` scans the user-facing packages.
+- Banned engine words (list in `docs/glossary.md`) never appear in UI strings, registry descriptions, OpenAPI output, error messages, or generated documents. `pnpm banned-words` scans the user-facing packages; the vocabulary tests match with the same pattern from `packages/glossary`.
 - Every runtime import cites one of the four reasons in ADR 0007 in `DECISIONS.md`. MIT, Apache-2.0, or BSD only, checked by `pnpm licenses:check`. Pinned in the catalog. `pnpm tree:report` prints the runtime tree size per app.
 - Adapters implementing storage, keys, or a document source run the port's contract suite; `pnpm adapter-contracts` checks it.
 - Every write is classified soft or command. Commands go through the engine under the Case row lock and are never optimistic.

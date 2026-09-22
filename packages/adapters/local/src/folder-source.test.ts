@@ -76,13 +76,13 @@ describe("local folder source", () => {
     const root = await fixture();
     const source = localFolderSource({ root });
     await expect(source.list({ account: "local", limit: 0 })).rejects.toSatisfy((e) =>
-      isPortError(e, "invalid_item"),
+      isPortError(e, "invalid_input"),
     );
     await expect(source.list({ account: "local", cursor: "-1" })).rejects.toSatisfy((e) =>
-      isPortError(e, "invalid_item"),
+      isPortError(e, "invalid_input"),
     );
     await expect(source.list({ account: "local", cursor: "9" })).rejects.toSatisfy((e) =>
-      isPortError(e, "invalid_item"),
+      isPortError(e, "invalid_input"),
     );
     const missing = localFolderSource({ root: join(root, "nope") });
     await expect(missing.list({ account: "local" })).rejects.toSatisfy((e) =>
