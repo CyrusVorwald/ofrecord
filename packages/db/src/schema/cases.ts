@@ -1,39 +1,18 @@
 import { sql } from "drizzle-orm";
-import {
-  bigint,
-  check,
-  index,
-  integer,
-  jsonb,
-  pgTable,
-  text,
-  unique,
-  uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { bigint, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import {
   createdAt,
   emptyObject,
   emptyTextArray,
   emptyUuidArray,
   id,
-  oneOf,
   timestamptz,
   updatedAt,
 } from "./columns.ts";
 import { formResponses } from "./forms.ts";
 import { records } from "./objects.ts";
 import { processes, processVersions } from "./processes.ts";
-import {
-  actorRef,
-  createdBy,
-  createdByActorId,
-  organizationId,
-  orgKey,
-  orgRef,
-  projectScope,
-  type Scoped,
-} from "./tenancy.ts";
+import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 export const finalStates = ["approved", "closed", "rejected"] as const;
 
@@ -77,27 +56,22 @@ export const cases = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("cases", t),
-    createdBy("cases", t),
-    projectScope("cases", t),
-    orgRef("cases", t, t.processId, (): Scoped => processes, "process_id"),
-    orgRef("cases", t, t.processVersionId, (): Scoped => processVersions, "process_version_id"),
-    orgRef("cases", t, t.recordId, (): Scoped => records, "record_id"),
-    orgRef(
-      "cases",
-      t,
-      t.intakeFormResponseId,
-      (): Scoped => formResponses,
-      "intake_form_response_id",
-    ),
-    check("cases_final_state_check", oneOf(t.finalState, finalStates)),
-    check("cases_ended_check", sql`(${t.finalState} is null) = (${t.endedAt} is null)`),
-    unique("cases_project_id_number_unique").on(t.projectId, t.number),
-    index("cases_process_id_idx").on(t.processId),
-    index("cases_record_id_idx").on(t.recordId),
-    index("cases_intake_form_response_id_idx").on(t.intakeFormResponseId),
-  ],
+  (t) => {
+    const c = constraints("cases", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.processId, (): Scoped => processes),
+      c.ref(t.processVersionId, (): Scoped => processVersions),
+      c.ref(t.recordId, (): Scoped => records),
+      c.ref(t.intakeFormResponseId, (): Scoped => formResponses),
+      c.oneOf(t.finalState, finalStates),
+      c.check("ended", sql`(${t.finalState} is null) = (${t.endedAt} is null)`),
+      c.unique(t.projectId, t.number),
+      c.index(t.processId),
+      c.index(t.recordId),
+      c.index(t.intakeFormResponseId),
+    ];
+  },
 );
 
 /**
@@ -144,27 +118,22 @@ export const caseHistory = pgTable(
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("case_history", t),
-    createdBy("case_history", t),
-    projectScope("case_history", t),
-    orgRef("case_history", t, t.caseId, (): Scoped => cases, "case_id"),
-    orgRef(
-      "case_history",
-      t,
-      t.processVersionId,
-      (): Scoped => processVersions,
-      "process_version_id",
-    ),
-    actorRef("case_history", t, t.actorId, "actor_id"),
-    actorRef("case_history", t, t.onBehalfOfActorId, "on_behalf_of_actor_id"),
-    check("case_history_command_check", oneOf(t.command, commands)),
-    check("case_history_sequence_check", sql`${t.sequence} >= 1`),
-    unique("case_history_case_id_sequence_unique").on(t.caseId, t.sequence),
-    /** Keys are per Actor and Organization (docs/api-surface.md). */
-    uniqueIndex("case_history_idempotency_key_unique")
-      .on(t.organizationId, t.actorId, t.idempotencyKey)
-      .where(sql`${t.idempotencyKey} is not null`),
-    index("case_history_actor_id_idx").on(t.actorId),
-  ],
+  (t) => {
+    const c = constraints("case_history", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.processVersionId, (): Scoped => processVersions),
+      c.actor(t.actorId),
+      c.actor(t.onBehalfOfActorId),
+      c.oneOf(t.command, commands),
+      c.check("sequence", sql`${t.sequence} >= 1`),
+      c.unique(t.caseId, t.sequence),
+      /** Keys are per Actor and Organization (docs/api-surface.md). */
+      uniqueIndex("case_history_idempotency_key_unique")
+        .on(t.organizationId, t.actorId, t.idempotencyKey)
+        .where(sql`${t.idempotencyKey} is not null`),
+      c.index(t.actorId),
+    ];
+  },
 );

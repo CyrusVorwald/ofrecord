@@ -1,15 +1,22 @@
 /**
  * A deterministic PDF 1.4 for tests: each page lists its lines top to bottom in Helvetica with
  * WinAnsiEncoding. Characters outside Latin-1 become "?". The same input always gives the same bytes.
+ * `minimalPdfLines` reads the lines back without a parser.
  */
+import type { PdfRenderOptions } from "../pdf-renderer.ts";
 
 export interface PdfPageSize {
   width: number;
   height: number;
 }
 
-/** US Letter in points. */
-export const LETTER: PdfPageSize = { width: 612, height: 792 };
+/** Page sizes in points: A4 is 210 by 297 mm, Letter 8.5 by 11 inches. */
+export const pageSizes: Record<PdfRenderOptions["format"], PdfPageSize> = {
+  A4: { width: 595.28, height: 841.89 },
+  Letter: { width: 612, height: 792 },
+};
+
+export const LETTER: PdfPageSize = pageSizes.Letter;
 
 const FONT_SIZE = 11;
 const LEADING = 14;
@@ -29,6 +36,9 @@ function literal(line: string): string {
 }
 
 const points = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+
+/** A line shown as a literal string: `(text) Tj`, with `\\`, `(`, and `)` escaped. */
+const SHOWN_LINE = /\(((?:\\.|[^\\)])*)\) Tj/g;
 
 function contentStream(lines: string[], size: PdfPageSize): string {
   const top = size.height - MARGIN - FONT_SIZE;
@@ -67,4 +77,11 @@ export function minimalPdf(pages: string[][], size: PdfPageSize = LETTER): Uint8
   }
   out += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return new Uint8Array(Buffer.from(out, "latin1"));
+}
+
+/** The lines `minimalPdf` wrote, pages in order, unescaped; none for a PDF it did not write. */
+export function minimalPdfLines(bytes: Uint8Array): string[] {
+  return [...Buffer.from(bytes).toString("latin1").matchAll(SHOWN_LINE)].map((m) =>
+    (m[1] ?? "").replace(/\\(.)/g, "$1"),
+  );
 }

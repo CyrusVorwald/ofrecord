@@ -3,6 +3,8 @@ import {
   type CaseState,
   type CommandInput,
   evaluate,
+  historyCommand,
+  isPerson,
   migrationPlan,
   noDifference,
   preview,
@@ -29,21 +31,17 @@ import {
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
+import { scheduleSourceCheck } from "../documents/source-check.ts";
 import { invalid, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
 import { resolveReferences } from "../processes/references.ts";
 import { checkValue, readValues, setValues, toLiteral } from "../records/values.ts";
-import {
-  defineOperation,
-  isHuman,
-  type Operation,
-  type OperationContext,
-} from "../registry/definition.ts";
+import { defineOperation, type Operation, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one } from "../session/index.ts";
 import { actorFor } from "./actor.ts";
+import { RequirementCatalog } from "./catalog.ts";
 import { confirmationText } from "./confirmation.ts";
 import { resolveEligibility } from "./eligibility.ts";
-import { historyCommand } from "./history.ts";
 import { type LoadedCase, loadCase, withDocumentName } from "./load-state.ts";
 import { currentXid, entryInstant, persistResult } from "./persist.ts";
 import { type CaseRow, CommandOutput, caseColumns } from "./rows.ts";
@@ -66,31 +64,30 @@ interface Mapped {
   unchanged?: true;
   /** The definition `migrate-case` moves to. */
   migration?: { versionId: string; definition: ProcessDefinition; versionNumber: number };
+  /**
+   * Rows the command writes beside the engine's once its entry is persisted, such as the value
+   * `set-fact` stores; `ctx.now` is the entry's instant.
+   */
+  afterPersist?(ctx: OperationContext, historyId: string): Promise<void>;
   confirmationVars: ConfirmationVars;
 }
 
-type Mapper = (
+type Mapper<B> = (
   ctx: OperationContext,
   loaded: LoadedCase,
-  body: Record<string, unknown>,
+  body: B,
   vars: ConfirmationVars,
 ) => Promise<Mapped>;
 
-const requirementName = (loaded: LoadedCase, id: string | undefined) => {
-  if (!id) return undefined;
-  const fromDefinition = loaded.definition.requirements.find((r) => r.id === id);
-  if (fromDefinition) return fromDefinition.name;
-  for (const c of loaded.state.changes) {
-    if (c.kind === "added" && c.requirementId === id && c.spec) return c.spec.name;
-  }
-  return id;
-};
+const requirementName = (loaded: LoadedCase, id: string | undefined) =>
+  id ? (RequirementCatalog.of(loaded.definition, loaded.state.changes).name(id) ?? id) : undefined;
 
-/** A body that names a Requirement and carries a reason maps the same way for four commands. */
+/** A body that names a Requirement and carries a reason maps the same way for three commands. */
 const requirementWithReason =
-  (command: "remove-requirement" | "waive-requirement" | "reopen-requirement"): Mapper =>
-  async (_ctx, loaded, body, vars) => {
-    const b = RemoveRequirement.parse(body);
+  (
+    command: "remove-requirement" | "waive-requirement" | "reopen-requirement",
+  ): Mapper<{ requirement_id: string; reason: string }> =>
+  async (_ctx, loaded, b, vars) => {
     vars.requirement = requirementName(loaded, b.requirement_id);
     vars.reason = b.reason;
     return {
@@ -128,10 +125,11 @@ async function mapDocumentEvidence(
     id: string;
     status: string;
     document_id: string;
+    source: string;
     source_changed_at: Date | null;
   }>(
     ctx.tx,
-    sql`SELECT id, status, document_id, source_changed_at FROM document_versions WHERE id = ${b.document_version_id} FOR SHARE`,
+    sql`SELECT id, status, document_id, source, source_changed_at FROM document_versions WHERE id = ${b.document_version_id} FOR SHARE`,
   );
   if (!v) throw notFound("That document version was not found.");
   if (v.status !== "ready") throw versionNotReady();
@@ -169,6 +167,14 @@ async function mapDocumentEvidence(
     },
     state: withDocumentName(loaded.state, d.id, d.name),
     confirmationVars: vars,
+    // A Version from a source restarts the polling chain when it had stopped; the slot key keeps
+    // it to one check per slot (docs/documents.md, Sources).
+    ...(v.source !== "upload"
+      ? {
+          afterPersist: (at: OperationContext) =>
+            scheduleSourceCheck(at.tx, scopeOf(at)).then(() => {}),
+        }
+      : {}),
   };
 }
 
@@ -200,165 +206,134 @@ async function mapFormEvidence(
   };
 }
 
-/** One mapper per command: the wire body to the engine input, with the lookups the body implies. */
-const mappers: Record<string, Mapper> = {
-  async decide(_ctx, loaded, body, vars) {
-    const b = Decide.parse(body);
-    vars.requirement = requirementName(loaded, b.requirement_id);
-    vars.outcome = b.outcome;
-    return {
-      input: {
-        command: "decide",
-        requirementId: b.requirement_id,
-        decisionId: uuidv7(),
-        outcome: b.outcome,
-        ...(b.rationale ? { rationale: b.rationale } : {}),
-        ...(b.evidence_ids ? { evidenceIds: b.evidence_ids } : {}),
-      },
-      confirmationVars: vars,
-    };
-  },
-  async reconfirm(_ctx, loaded, body, vars) {
-    const b = Reconfirm.parse(body);
-    const decision = loaded.state.decisions.find((d) => d.id === b.decision_id);
-    vars.requirement = requirementName(loaded, decision?.requirementId);
-    return {
-      input: { command: "reconfirm", decisionId: uuidv7(), reconfirmsDecisionId: b.decision_id },
-      confirmationVars: vars,
-    };
-  },
-  "add-evidence": async (ctx, loaded, body, vars) => {
-    const b = AddEvidence.parse(body);
-    vars.requirement = requirementName(loaded, b.requirement_id);
-    return b.kind === "document"
-      ? mapDocumentEvidence(ctx, loaded, b, vars)
-      : mapFormEvidence(ctx, loaded, b, vars);
-  },
-  "set-fact": async (ctx, loaded, body, vars) => {
-    const b = SetFact.parse(body);
-    const attribute = loaded.attributes.find((a) => a.slug === b.attribute);
-    if (!attribute) {
-      throw refused({
-        code: "unknown-attribute",
-        message: `There is no attribute named ${b.attribute} on this case.`,
-      });
-    }
-    if (attribute.process_id === null) {
-      throw refused({
-        code: "record-attribute",
-        message: `${attribute.name} belongs to the record; change it on the record.`,
-      });
-    }
-    const elements = checkValue(attribute, b.value);
-    const stored = attribute.is_multi_value ? elements : (elements[0] ?? null);
-    vars.attribute = attribute.name;
-    const current = await readValues(ctx.tx, { case_id: loaded.row.id }, [attribute], null);
-    const unchanged = JSON.stringify(current[attribute.slug] ?? null) === JSON.stringify(stored);
-    return {
-      input: {
-        command: "set-fact",
-        attribute: attribute.slug,
-        value: toLiteral(attribute, stored),
-      },
-      attributeValueId: uuidv7(),
-      ...(unchanged ? { unchanged: true as const } : {}),
-      confirmationVars: vars,
-    };
-  },
-  "add-requirement": async (ctx, loaded, body, vars) => {
-    const b = AddRequirement.parse(body);
-    vars.requirement = b.requirement?.name ?? requirementName(loaded, b.requirement_id);
-    vars.reason = b.reason;
-    const references = b.requirement
-      ? await resolveReferences(ctx.tx, {
-          projectId: loaded.projectId,
-          objectId: loaded.processObjectId,
-          processId: loaded.row.process_id,
-        })
-      : undefined;
-    // An inline Requirement is not in the definition the loader resolved eligibility for, so who
-    // may work toward it is resolved here; otherwise a `members` policy would ask nobody. A
-    // Requirement the Case already knows keeps the eligibility the loader resolved.
-    const eligibility = b.requirement
-      ? await resolveEligibility(ctx.tx, loaded.projectId, [b.requirement as Requirement])
-      : undefined;
-    return {
-      input: {
-        command: "add-requirement",
-        ...(b.requirement_id ? { requirementId: b.requirement_id } : {}),
-        ...(b.requirement ? { requirement: b.requirement as Requirement } : {}),
-        reason: b.reason,
-        ...(references ? { references } : {}),
-      },
-      ...(eligibility
-        ? {
-            state: {
-              ...loaded.state,
-              eligibility: { ...eligibility, ...loaded.state.eligibility },
-            },
-          }
-        : {}),
-      confirmationVars: vars,
-    };
-  },
-  "remove-requirement": requirementWithReason("remove-requirement"),
-  "waive-requirement": requirementWithReason("waive-requirement"),
-  "reopen-requirement": requirementWithReason("reopen-requirement"),
-  async reassign(_ctx, loaded, body, vars) {
-    const b = Reassign.parse(body);
-    vars.requirement = requirementName(loaded, b.requirement_id);
-    return {
-      input: {
-        command: "reassign",
-        requirementId: b.requirement_id,
-        actorIds: b.assignee_actor_ids,
-      },
-      confirmationVars: vars,
-    };
-  },
-  "close-case": async (_ctx, _loaded, body, vars) => {
-    const b = CloseCase.parse(body);
-    vars.reason = b.reason;
-    return { input: { command: "close-case", reason: b.reason }, confirmationVars: vars };
-  },
-  "migrate-case": async (ctx, loaded, body, vars) => {
-    const b = MigrateCase.parse(body);
-    const version = await one<{
-      id: string;
-      process_id: string;
-      version_number: number;
-      definition: unknown;
-    }>(
-      ctx.tx,
-      sql`SELECT id, process_id, version_number, definition FROM process_versions WHERE id = ${b.process_version_id}`,
-    );
-    if (!version || version.process_id !== loaded.row.process_id) {
-      throw notFound("That process version was not found.");
-    }
-    if (version.version_number <= loaded.versionNumber) {
-      throw refused({
-        code: "not-newer",
-        message: `This case already runs under version ${loaded.versionNumber} or later.`,
-      });
-    }
-    const definition = ProcessDefinition.parse(version.definition);
-    vars.version = version.version_number;
-    return {
-      input: { command: "migrate-case", definition },
-      migration: { versionId: version.id, definition, versionNumber: version.version_number },
-      confirmationVars: vars,
-    };
-  },
-};
+async function mapSetFact(
+  ctx: OperationContext,
+  loaded: LoadedCase,
+  b: z.output<typeof SetFact>,
+  vars: ConfirmationVars,
+): Promise<Mapped> {
+  const attribute = loaded.attributes.find((a) => a.slug === b.attribute);
+  if (!attribute) {
+    throw refused({
+      code: "unknown-attribute",
+      message: `There is no attribute named ${b.attribute} on this case.`,
+    });
+  }
+  if (attribute.process_id === null) {
+    throw refused({
+      code: "record-attribute",
+      message: `${attribute.name} belongs to the record; change it on the record.`,
+    });
+  }
+  const elements = checkValue(attribute, b.value);
+  const stored = attribute.is_multi_value ? elements : (elements[0] ?? null);
+  vars.attribute = attribute.name;
+  const current = await readValues(ctx.tx, { case_id: loaded.row.id }, [attribute], null);
+  const unchanged = JSON.stringify(current[attribute.slug] ?? null) === JSON.stringify(stored);
+  const attributeValueId = uuidv7();
+  return {
+    input: {
+      command: "set-fact",
+      attribute: attribute.slug,
+      value: toLiteral(attribute, stored),
+    },
+    attributeValueId,
+    ...(unchanged ? { unchanged: true as const } : {}),
+    // The value row the history entry names, written once the entry exists.
+    async afterPersist(at, historyId) {
+      await setValues(
+        at.tx,
+        { ...scopeOf(at), channel: at.channel, projectId: loaded.projectId },
+        { case_id: loaded.row.id },
+        [attribute],
+        { [attribute.slug]: b.value },
+        { historyId, firstValueId: attributeValueId },
+      );
+    },
+    confirmationVars: vars,
+  };
+}
 
+async function mapAddRequirement(
+  ctx: OperationContext,
+  loaded: LoadedCase,
+  b: z.output<typeof AddRequirement>,
+  vars: ConfirmationVars,
+): Promise<Mapped> {
+  vars.requirement = b.requirement?.name ?? requirementName(loaded, b.requirement_id);
+  vars.reason = b.reason;
+  const references = b.requirement
+    ? await resolveReferences(ctx.tx, {
+        projectId: loaded.projectId,
+        objectId: loaded.processObjectId,
+        processId: loaded.row.process_id,
+      })
+    : undefined;
+  // An inline Requirement is not in the definition the loader resolved eligibility for, so who
+  // may work toward it is resolved here; otherwise a `members` policy would ask nobody. A
+  // Requirement the Case already knows keeps the eligibility the loader resolved.
+  const eligibility = b.requirement
+    ? await resolveEligibility(ctx.tx, loaded.projectId, [b.requirement as Requirement])
+    : undefined;
+  return {
+    input: {
+      command: "add-requirement",
+      ...(b.requirement_id ? { requirementId: b.requirement_id } : {}),
+      ...(b.requirement ? { requirement: b.requirement as Requirement } : {}),
+      reason: b.reason,
+      ...(references ? { references } : {}),
+    },
+    ...(eligibility
+      ? {
+          state: {
+            ...loaded.state,
+            eligibility: { ...eligibility, ...loaded.state.eligibility },
+          },
+        }
+      : {}),
+    confirmationVars: vars,
+  };
+}
+
+async function mapMigrateCase(
+  ctx: OperationContext,
+  loaded: LoadedCase,
+  b: z.output<typeof MigrateCase>,
+  vars: ConfirmationVars,
+): Promise<Mapped> {
+  const version = await one<{
+    id: string;
+    process_id: string;
+    version_number: number;
+    definition: unknown;
+  }>(
+    ctx.tx,
+    sql`SELECT id, process_id, version_number, definition FROM process_versions WHERE id = ${b.process_version_id}`,
+  );
+  if (!version || version.process_id !== loaded.row.process_id) {
+    throw notFound("That process version was not found.");
+  }
+  if (version.version_number <= loaded.versionNumber) {
+    throw refused({
+      code: "not-newer",
+      message: `This case already runs under version ${loaded.versionNumber} or later.`,
+    });
+  }
+  const definition = ProcessDefinition.parse(version.definition);
+  vars.version = version.version_number;
+  return {
+    input: { command: "migrate-case", definition },
+    migration: { versionId: version.id, definition, versionNumber: version.version_number },
+    confirmationVars: vars,
+  };
+}
+
+/** The Case a command runs on and its wire body, less the fields the path and the envelope carry. */
 export interface CommandRequest {
   projectId: string;
   caseId: string;
-  command: string;
   body: Record<string, unknown>;
   expectedVersion?: number | undefined;
-  confirmation?: string;
-  tierByRequirementKind?: boolean;
 }
 
 type Output = z.input<typeof CommandOutput>;
@@ -367,33 +342,33 @@ const loadRow = (ctx: OperationContext, caseId: string) =>
   exactlyOne<CaseRow>(ctx.tx, sql`SELECT ${caseColumns} FROM cases WHERE id = ${caseId}`, "case");
 
 /** The answer when the command changes nothing: the Case as it stands and no history row. */
-const unchangedAnswer = (
-  row: CaseRow,
-  state: CaseState,
-  ctx: OperationContext,
-  now: Date,
-  projectId: string,
-  difference: Difference,
-): Output => ({
-  case: row,
-  evaluation: evaluate(state, now, actorFor(ctx, projectId)),
+const unchangedAnswer = (answer: {
+  row: CaseRow;
+  state: CaseState;
+  ctx: OperationContext;
+  now: Date;
+  projectId: string;
+  difference: Difference;
+}): Output => ({
+  case: answer.row,
+  evaluation: evaluate(answer.state, answer.now, actorFor(answer.ctx, answer.projectId)),
   history_id: null,
   xid: null,
-  difference,
+  difference: answer.difference,
 });
 
 const previewAnswer = (
   before: Evaluation,
   after: Evaluation,
   difference: Difference,
-  request: CommandRequest,
+  confirmation: string,
   vars: ConfirmationVars,
 ): Output => ({
   dry_run: true,
   before,
   after,
   difference,
-  confirmation: confirmationText(request.confirmation, vars, difference),
+  confirmation: confirmationText(confirmation, vars, difference),
 });
 
 /** A refused command rolls back and is audited in a fresh transaction (docs/security.md, `command_refused`). */
@@ -428,7 +403,7 @@ async function emptyMigration(
   ctx: OperationContext,
   loaded: LoadedCase,
   mapped: Mapped,
-  request: CommandRequest,
+  command: CaseCommand,
   now: Date,
 ): Promise<Output | null> {
   if (!mapped.migration) return null;
@@ -436,22 +411,39 @@ async function emptyMigration(
   if (plan.added.length || plan.removed.length || plan.migrated.length) return null;
   const difference = noDifference();
   if (ctx.dryRun) {
-    const evaluation = evaluate(loaded.state, now, actorFor(ctx, request.projectId));
-    return previewAnswer(evaluation, evaluation, difference, request, mapped.confirmationVars);
+    const evaluation = evaluate(loaded.state, now, actorFor(ctx, loaded.projectId));
+    return previewAnswer(
+      evaluation,
+      evaluation,
+      difference,
+      command.confirmation,
+      mapped.confirmationVars,
+    );
   }
   await ctx.tx.execute(
     sql`UPDATE cases SET process_version_id = ${mapped.migration.versionId} WHERE id = ${loaded.row.id}`,
   );
   const row = await loadRow(ctx, loaded.row.id);
-  return unchangedAnswer(row, loaded.state, ctx, now, request.projectId, difference);
+  return unchangedAnswer({
+    row,
+    state: loaded.state,
+    ctx,
+    now,
+    projectId: loaded.projectId,
+    difference,
+  });
 }
 
+/**
+ * Runs one command on a Case in the caller's transaction. The registry entry runs it, and so do
+ * the service methods that record a command of their own: attaching a file from the emailed page
+ * and raising a failed job on its Case.
+ */
 export async function runCaseCommand(
   ctx: OperationContext,
+  command: CaseCommand,
   request: CommandRequest,
 ): Promise<Output> {
-  const mapper = mappers[request.command];
-  if (!mapper) throw invalid("That command is not known.");
   const loaded = await loadCase(ctx.tx, {
     caseId: request.caseId,
     projectId: request.projectId,
@@ -466,17 +458,19 @@ export async function runCaseCommand(
       current: { case: loaded.row, evaluation: evaluate(loaded.state, now, actor) },
     });
   }
-  const mapped = await mapper(ctx, loaded, request.body, { case: `Case ${loaded.row.number}` });
+  const mapped = await command.map(ctx, loaded, request.body, {
+    case: `Case ${loaded.row.number}`,
+  });
   const state = mapped.state ?? loaded.state;
   if (
-    request.tierByRequirementKind &&
-    !isHuman(ctx.actor.kind) &&
+    command.tierByRequirementKind &&
+    !isPerson(ctx.actor.kind) &&
     targetsJudgement(state, mapped.input, now)
   ) {
     throw notPermitted("Only a person can decide a review or an approval.");
   }
 
-  const migrated = await emptyMigration(ctx, loaded, mapped, request, now);
+  const migrated = await emptyMigration(ctx, loaded, mapped, command, now);
   if (migrated) return migrated;
 
   if (ctx.dryRun) {
@@ -486,19 +480,16 @@ export async function runCaseCommand(
       result.before,
       result.after,
       result.difference,
-      request,
+      command.confirmation,
       mapped.confirmationVars,
     );
   }
-  if (mapped.unchanged) {
-    return unchangedAnswer(loaded.row, state, ctx, now, request.projectId, noDifference());
-  }
+  const unchanged = { row: loaded.row, state, ctx, now, projectId: request.projectId };
+  if (mapped.unchanged) return unchangedAnswer({ ...unchanged, difference: noDifference() });
 
   const result = run(state, mapped.input, actor, now);
-  if (!result.ok) throw refusedWithAudit(ctx, loaded.row.id, request.command, result.refusal);
-  if (!result.changed) {
-    return unchangedAnswer(loaded.row, state, ctx, now, request.projectId, result.difference);
-  }
+  if (!result.ok) throw refusedWithAudit(ctx, loaded.row.id, command.name, result.refusal);
+  if (!result.changed) return unchangedAnswer({ ...unchanged, difference: result.difference });
   const historyId = uuidv7();
   await persistResult({
     ctx,
@@ -507,28 +498,11 @@ export async function runCaseCommand(
     historyId,
     ...(mapped.attributeValueId ? { attributeValueId: mapped.attributeValueId } : {}),
     processVersionId: mapped.migration?.versionId ?? loaded.row.process_version_id,
-    command: historyCommand(request.command),
+    command: historyCommand(mapped.input.command),
     ...(ctx.idempotencyKey ? { idempotencyKey: ctx.idempotencyKey } : {}),
     now,
   });
-  if (mapped.input.command === "set-fact" && mapped.attributeValueId) {
-    const slug = mapped.input.attribute;
-    const attribute = loaded.attributes.find((a) => a.slug === slug);
-    if (attribute) {
-      await setValues(ctx.tx, {
-        organizationId: ctx.session.organizationId,
-        projectId: loaded.projectId,
-        owner: { case_id: loaded.row.id },
-        attributes: [attribute],
-        values: { [attribute.slug]: (request.body as { value: unknown }).value },
-        actorId: ctx.actor.id,
-        channel: ctx.channel,
-        historyId,
-        now,
-        firstValueId: mapped.attributeValueId,
-      });
-    }
-  }
+  await mapped.afterPersist?.({ ...ctx, now }, historyId);
   return {
     case: await loadRow(ctx, loaded.row.id),
     evaluation: evaluate(result.state, now, actor),
@@ -538,7 +512,19 @@ export async function runCaseCommand(
   };
 }
 
-/** One registry entry per command, all bound the same way (docs/api-surface.md, Processes and Cases). */
+/** One command: how its body maps to the engine input, and the registry entry that runs it. */
+export interface CaseCommand {
+  name: string;
+  confirmation: string;
+  tierByRequirementKind?: true;
+  map: Mapper<Record<string, unknown>>;
+  operation: Operation;
+}
+
+/**
+ * Declares one command once: its registry entry, all bound the same way (docs/api-surface.md,
+ * Processes and Cases), and its mapper, which reads the body as the entry's own schema parses it.
+ */
 function commandOperation<B extends z.ZodRawShape>(spec: {
   name: string;
   tier: 2 | 3 | 4;
@@ -549,7 +535,8 @@ function commandOperation<B extends z.ZodRawShape>(spec: {
   description: string;
   destructive?: true;
   errors?: string[];
-}): Operation {
+  map: Mapper<z.output<z.ZodObject<B>>>;
+}): CaseCommand {
   const input = z
     .object({
       project_id: z.string(),
@@ -557,43 +544,51 @@ function commandOperation<B extends z.ZodRawShape>(spec: {
       expected_version: z.number().int().optional(),
     })
     .extend(spec.body.shape);
-  return defineOperation({
+  const command: CaseCommand = {
     name: spec.name,
-    group: "cases",
-    kind: "command",
-    tier: spec.tier,
-    ...(spec.tierByRequirementKind ? { tierByRequirementKind: true as const } : {}),
-    method: "POST",
-    path: `/projects/{project_id}/cases/{case_id}/${spec.name}`,
-    input,
-    output: CommandOutput,
-    permissions: spec.permissions,
     confirmation: spec.confirmation,
-    ...(spec.destructive ? { destructive: true as const } : {}),
-    errors: spec.errors ?? [],
-    phase: 1,
-    description: spec.description,
-    async handler(ctx, raw) {
-      const { project_id, case_id, expected_version, ...body } = raw as Record<string, unknown> & {
-        project_id: string;
-        case_id: string;
-        expected_version?: number;
-      };
-      return runCaseCommand(ctx, {
-        projectId: project_id,
-        caseId: case_id,
-        command: spec.name,
-        body,
-        expectedVersion: expected_version,
-        confirmation: spec.confirmation,
-        ...(spec.tierByRequirementKind ? { tierByRequirementKind: true } : {}),
-      });
-    },
-  }) as unknown as Operation;
+    ...(spec.tierByRequirementKind ? { tierByRequirementKind: true as const } : {}),
+    map: (ctx, loaded, body, vars) => spec.map(ctx, loaded, spec.body.parse(body), vars),
+    operation: defineOperation({
+      name: spec.name,
+      group: "cases",
+      kind: "command",
+      tier: spec.tier,
+      ...(spec.tierByRequirementKind ? { tierByRequirementKind: true as const } : {}),
+      method: "POST",
+      path: `/projects/{project_id}/cases/{case_id}/${spec.name}`,
+      input,
+      output: CommandOutput,
+      permissions: spec.permissions,
+      confirmation: spec.confirmation,
+      ...(spec.destructive ? { destructive: true as const } : {}),
+      errors: spec.errors ?? [],
+      phase: 1,
+      description: spec.description,
+      async handler(ctx, raw) {
+        const { project_id, case_id, expected_version, ...body } = raw as Record<
+          string,
+          unknown
+        > & {
+          project_id: string;
+          case_id: string;
+          expected_version?: number;
+        };
+        return runCaseCommand(ctx, command, {
+          projectId: project_id,
+          caseId: case_id,
+          body,
+          expectedVersion: expected_version,
+        });
+      },
+    }) as unknown as Operation,
+  };
+  return command;
 }
 
-export const commandOperations: Operation[] = [
-  commandOperation({
+/** Every command, declared once each. */
+export const caseCommands = {
+  decide: commandOperation({
     name: "decide",
     tier: 4,
     tierByRequirementKind: true,
@@ -617,8 +612,23 @@ export const commandOperations: Operation[] = [
       "no-policy-version",
       "case-ended",
     ],
+    async map(_ctx, loaded, b, vars) {
+      vars.requirement = requirementName(loaded, b.requirement_id);
+      vars.outcome = b.outcome;
+      return {
+        input: {
+          command: "decide",
+          requirementId: b.requirement_id,
+          decisionId: uuidv7(),
+          outcome: b.outcome,
+          ...(b.rationale ? { rationale: b.rationale } : {}),
+          ...(b.evidence_ids ? { evidenceIds: b.evidence_ids } : {}),
+        },
+        confirmationVars: vars,
+      };
+    },
   }),
-  commandOperation({
+  reconfirm: commandOperation({
     name: "reconfirm",
     tier: 4,
     tierByRequirementKind: true,
@@ -633,8 +643,16 @@ export const commandOperations: Operation[] = [
       "not-eligible",
       "case-ended",
     ],
+    async map(_ctx, loaded, b, vars) {
+      const decision = loaded.state.decisions.find((d) => d.id === b.decision_id);
+      vars.requirement = requirementName(loaded, decision?.requirementId);
+      return {
+        input: { command: "reconfirm", decisionId: uuidv7(), reconfirmsDecisionId: b.decision_id },
+        confirmationVars: vars,
+      };
+    },
   }),
-  commandOperation({
+  "add-evidence": commandOperation({
     name: "add-evidence",
     tier: 2,
     body: AddEvidence,
@@ -643,8 +661,14 @@ export const commandOperations: Operation[] = [
     description:
       "Binds a ready document version or a form response to the case, optionally toward a requirement in a role. Returns the impact preview.",
     errors: ["evidence-target-closed", "version-not-ready", "document-archived", "case-ended"],
+    async map(ctx, loaded, b, vars) {
+      vars.requirement = requirementName(loaded, b.requirement_id);
+      return b.kind === "document"
+        ? mapDocumentEvidence(ctx, loaded, b, vars)
+        : mapFormEvidence(ctx, loaded, b, vars);
+    },
   }),
-  commandOperation({
+  "set-fact": commandOperation({
     name: "set-fact",
     tier: 2,
     body: SetFact,
@@ -652,8 +676,9 @@ export const commandOperations: Operation[] = [
     confirmation: "Change {attribute} on {case}. {difference}",
     description: "Changes a case attribute value. Returns the impact preview.",
     errors: ["unknown-attribute", "record-attribute", "case-ended"],
+    map: mapSetFact,
   }),
-  commandOperation({
+  "add-requirement": commandOperation({
     name: "add-requirement",
     tier: 3,
     body: AddRequirement,
@@ -669,8 +694,9 @@ export const commandOperations: Operation[] = [
       "invalid-requirement",
       "case-ended",
     ],
+    map: mapAddRequirement,
   }),
-  commandOperation({
+  "remove-requirement": commandOperation({
     name: "remove-requirement",
     tier: 3,
     body: RemoveRequirement,
@@ -679,8 +705,9 @@ export const commandOperations: Operation[] = [
     description: "Removes a requirement from the case; mandatory requirements cannot be removed.",
     destructive: true,
     errors: ["not-permitted", "unknown-requirement", "mandatory", "case-ended"],
+    map: requirementWithReason("remove-requirement"),
   }),
-  commandOperation({
+  "waive-requirement": commandOperation({
     name: "waive-requirement",
     tier: 4,
     body: WaiveRequirement,
@@ -688,8 +715,9 @@ export const commandOperations: Operation[] = [
     confirmation: "Waive {requirement} on {case}: {reason}. {difference}",
     description: "Excuses a requirement by authority, with a reason.",
     errors: ["not-permitted", "unknown-requirement", "waive-blocked", "case-ended"],
+    map: requirementWithReason("waive-requirement"),
   }),
-  commandOperation({
+  reassign: commandOperation({
     name: "reassign",
     tier: 2,
     body: Reassign,
@@ -703,8 +731,19 @@ export const commandOperations: Operation[] = [
       "reassign-not-allowed",
       "case-ended",
     ],
+    async map(_ctx, loaded, b, vars) {
+      vars.requirement = requirementName(loaded, b.requirement_id);
+      return {
+        input: {
+          command: "reassign",
+          requirementId: b.requirement_id,
+          actorIds: b.assignee_actor_ids,
+        },
+        confirmationVars: vars,
+      };
+    },
   }),
-  commandOperation({
+  "reopen-requirement": commandOperation({
     name: "reopen-requirement",
     tier: 3,
     body: ReopenRequirement,
@@ -713,8 +752,9 @@ export const commandOperations: Operation[] = [
     description:
       "Reopens a satisfied, waived, or vetoed requirement; its decisions are superseded.",
     errors: ["not-permitted", "unknown-requirement", "not-open", "case-ended"],
+    map: requirementWithReason("reopen-requirement"),
   }),
-  commandOperation({
+  "close-case": commandOperation({
     name: "close-case",
     tier: 3,
     body: CloseCase,
@@ -723,8 +763,12 @@ export const commandOperations: Operation[] = [
     description: "Ends the case as closed, with a reason.",
     destructive: true,
     errors: ["not-permitted", "close-blocked", "case-ended"],
+    async map(_ctx, _loaded, b, vars) {
+      vars.reason = b.reason;
+      return { input: { command: "close-case", reason: b.reason }, confirmationVars: vars };
+    },
   }),
-  commandOperation({
+  "migrate-case": commandOperation({
     name: "migrate-case",
     tier: 3,
     body: MigrateCase,
@@ -732,5 +776,8 @@ export const commandOperations: Operation[] = [
     confirmation: "Move {case} to version {version} of its process. {difference}",
     description: "Applies a newer process version's difference to the case. Preview first.",
     errors: ["not-permitted", "not-newer", "case-ended"],
+    map: mapMigrateCase,
   }),
-];
+};
+
+export const commandOperations: Operation[] = Object.values(caseCommands).map((c) => c.operation);

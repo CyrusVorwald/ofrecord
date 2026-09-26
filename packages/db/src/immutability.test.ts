@@ -1,10 +1,12 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appendOnlyTables } from "./grants.ts";
+import type { TableName } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
+import { appendOnlyTables } from "./policies.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
-import { actingAs, type Session } from "./testing/session.ts";
+import { inHours, rowOf } from "./testing/rows.ts";
+import { type ActingAs, actingAs, type Row } from "./testing/session.ts";
 
 const DENIED = "42501";
 const REFUSED = "23514";
@@ -13,14 +15,18 @@ const REFUSED = "23514";
 describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
   let client: Client;
   let fx: Fixture;
-  const as = (s: Session) => actingAs(client, s);
-  const admin = () => as({ actorId: fx.A.adminActorId, organizationId: fx.A.id });
-  const worker = () => as({ worker: true });
+  const admin = () => actingAs(client, fx.A.admin);
+  const worker = () => actingAs(client, { worker: true });
   const project = () => fx.A.projects[0];
-  const count = async (table: string, id: string) =>
+  const count = async (table: TableName, id: string) =>
     (await admin().rows(`SELECT id FROM "${table}" WHERE id = $1`, [id])).length;
-  const removed = async (s: ReturnType<typeof as>, table: string, id: string) =>
+  const removed = async (s: ActingAs, table: TableName, id: string) =>
     (await s.query(`DELETE FROM "${table}" WHERE id = $1`, [id])).rowCount;
+  /** Inserts `row` as A's Admin and returns its id. */
+  const fresh = async (table: TableName, row: Row) => {
+    expect(await admin().insert(table, row)).toBeNull();
+    return row.id as string;
+  };
 
   beforeAll(async () => {
     ({ client, fixture: fx } = await connectAndSeed());
@@ -29,39 +35,27 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     await client.end();
   });
 
-  /** A stored response of A's Admin; `expiresIn` is a Postgres interval. */
-  async function freshKey(state: "in_flight" | "completed", expiresIn: string) {
+  /** A stored response of A's Admin expiring `hours` from now. */
+  function freshKey(state: "in_flight" | "completed", hours: number) {
     const id = uuidv7();
-    await admin().query(
-      state === "completed"
-        ? `INSERT INTO idempotency_keys (id, organization_id, actor_id, key, operation, request_hash, state, status, response, expires_at, created_by_actor_id) VALUES ($1, $2, $3, $4, 'create-record', $5, 'completed', 200, '{}', now() + interval '${expiresIn}', $3)`
-        : `INSERT INTO idempotency_keys (id, organization_id, actor_id, key, operation, request_hash, expires_at, created_by_actor_id) VALUES ($1, $2, $3, $4, 'create-record', $5, now() + interval '${expiresIn}', $3)`,
-      [id, fx.A.id, fx.A.adminActorId, `key-${id}`, "2".repeat(64)],
-    );
-    return id;
+    return fresh("idempotency_keys", {
+      id,
+      organization_id: fx.A.id,
+      actor_id: fx.A.adminActorId,
+      key: `key-${id}`,
+      operation: "create-record",
+      request_hash: "2".repeat(64),
+      ...(state === "completed" ? { state, status: 200, response: {} } : {}),
+      expires_at: inHours(hours),
+      created_by_actor_id: fx.A.adminActorId,
+    });
   }
 
-  async function freshSession(expiresIn: string) {
-    const id = uuidv7();
-    await admin().query(
-      `INSERT INTO sessions (id, organization_id, actor_id, member_id, token_hash, expires_at, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, now() + interval '${expiresIn}', $3)`,
-      [id, fx.A.id, fx.A.adminActorId, fx.A.adminMemberId, uuidv7()],
-    );
-    return id;
-  }
-
-  async function freshLink(expiresIn: string) {
-    const id = uuidv7();
-    await admin().query(
-      `INSERT INTO magic_links (id, organization_id, project_id, token_hash, actor_id, assignment_id, expires_at, created_by_actor_id) VALUES ($1, $2, $6, $3, $4, $5, now() + interval '${expiresIn}', $4)`,
-      [id, fx.A.id, uuidv7(), fx.A.adminActorId, project().assignmentId, project().id],
-    );
-    return id;
-  }
+  const freshLink = (hours: number) =>
+    fresh("magic_links", rowOf.magicLink(fx.A, project(), { expires_at: inHours(hours) }));
 
   it("completes a stored idempotency response once and never changes it", async () => {
-    const set = (sql: string) =>
-      admin().state(`UPDATE idempotency_keys SET ${sql} WHERE id = $1`, [fx.A.inFlightKeyId]);
+    const set = admin().updater("idempotency_keys", fx.A.inFlightKeyId);
     expect(await set("state = 'completed', status = 200, response = '{}'")).toBeNull();
     expect(await set("status = 500")).toBe(REFUSED);
     expect(await set("state = 'in_flight', status = NULL, response = NULL")).toBe(REFUSED);
@@ -70,9 +64,9 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
   });
 
   it("lets an Organization delete its in-flight and expired responses, and the worker only expired ones", async () => {
-    const inFlight = await freshKey("in_flight", "1 day");
-    const completed = await freshKey("completed", "1 day");
-    const expired = await freshKey("completed", "-2 days");
+    const inFlight = await freshKey("in_flight", 24);
+    const completed = await freshKey("completed", 24);
+    const expired = await freshKey("completed", -48);
     // An unexpired completed row is outside the delete policy, so nothing is deleted and nothing fails.
     expect(await removed(admin(), "idempotency_keys", completed)).toBe(0);
     expect(await removed(worker(), "idempotency_keys", completed)).toBe(0);
@@ -85,8 +79,7 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
   });
 
   it("touches and revokes a session, never un-revokes it, and changes nothing else", async () => {
-    const set = (sql: string) =>
-      admin().state(`UPDATE sessions SET ${sql} WHERE id = $1`, [fx.A.sessionId]);
+    const set = admin().updater("sessions", fx.A.sessionId);
     expect(await set("last_seen_at = now()")).toBeNull();
     expect(await set("last_seen_at = now() - interval '1 day'")).toBe(REFUSED);
     expect(await set("token_hash = 'other'")).toBe(DENIED);
@@ -95,20 +88,8 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await set("revoked_at = NULL")).toBe(REFUSED);
   });
 
-  it("lets only the worker delete a session, and only an expired one", async () => {
-    const live = await freshSession("1 hour");
-    const expired = await freshSession("-2 days");
-    expect(await removed(admin(), "sessions", live)).toBe(0);
-    expect(await removed(worker(), "sessions", live)).toBe(0);
-    expect(await removed(admin(), "sessions", expired)).toBe(0);
-    expect(await count("sessions", live)).toBe(1);
-    expect(await removed(worker(), "sessions", expired)).toBe(1);
-    expect(await count("sessions", expired)).toBe(0);
-  });
-
   it("uses and revokes a link once, and changes nothing else", async () => {
-    const set = (sql: string, id = project().magicLinkId) =>
-      admin().state(`UPDATE magic_links SET ${sql} WHERE id = $1`, [id]);
+    const set = admin().updater("magic_links", project().magicLinkId);
     expect(await set("used_at = now()")).toBeNull();
     expect(await set("used_at = now()")).toBe(REFUSED);
     expect(await set("used_at = NULL")).toBe(REFUSED);
@@ -118,30 +99,42 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await set("revoked_at = now()")).toBeNull();
     expect(await set("revoked_at = NULL")).toBe(REFUSED);
 
-    const revoked = await freshLink("1 hour");
-    expect(await set("revoked_at = now()", revoked)).toBeNull();
-    expect(await set("used_at = now()", revoked)).toBe(REFUSED);
+    const revoked = admin().updater("magic_links", await freshLink(1));
+    expect(await revoked("revoked_at = now()")).toBeNull();
+    expect(await revoked("used_at = now()")).toBe(REFUSED);
 
-    const expired = await freshLink("-2 days");
-    expect(await set("used_at = now()", expired)).toBe(REFUSED);
+    const expired = admin().updater("magic_links", await freshLink(-48));
+    expect(await expired("used_at = now()")).toBe(REFUSED);
   });
 
-  it("lets only the worker delete a link, and only an expired one", async () => {
-    const live = await freshLink("1 hour");
-    const expired = await freshLink("-2 days");
-    // A bound session deletes nothing, and the worker deletes nothing unexpired.
-    expect(await removed(admin(), "magic_links", live)).toBe(0);
-    expect(await removed(worker(), "magic_links", live)).toBe(0);
-    expect(await removed(admin(), "magic_links", expired)).toBe(0);
-    expect(await count("magic_links", live)).toBe(1);
-    expect(await removed(worker(), "magic_links", expired)).toBe(1);
-    expect(await count("magic_links", expired)).toBe(0);
-  });
+  const expiring: Record<"sessions" | "magic_links" | "pending_uploads", (hours: number) => Row> = {
+    sessions: (hours) => rowOf.session(fx.A, { expires_at: inHours(hours) }),
+    magic_links: (hours) => rowOf.magicLink(fx.A, project(), { expires_at: inHours(hours) }),
+    pending_uploads: (hours) =>
+      rowOf.pendingUpload(fx.A, project(), { expires_at: inHours(hours) }),
+  };
+
+  it.each(Object.keys(expiring) as (keyof typeof expiring)[])(
+    "lets only the worker see and delete %s, and only expired ones",
+    async (table) => {
+      const live = await fresh(table, expiring[table](1));
+      const expired = await fresh(table, expiring[table](-48));
+      const seen = await worker().ids(table);
+      expect(seen).toContain(expired);
+      expect(seen).not.toContain(live);
+      // A bound session deletes nothing, and the worker deletes nothing unexpired.
+      expect(await removed(admin(), table, live)).toBe(0);
+      expect(await removed(worker(), table, live)).toBe(0);
+      expect(await removed(admin(), table, expired)).toBe(0);
+      expect(await count(table, live)).toBe(1);
+      expect(await removed(worker(), table, expired)).toBe(1);
+      expect(await count(table, expired)).toBe(0);
+    },
+  );
 
   it("sends or drops a notice once and never deletes it", async () => {
     const id = project().notificationId;
-    const set = (sql: string) =>
-      admin().state(`UPDATE notifications SET ${sql} WHERE id = $1`, [id]);
+    const set = admin().updater("notifications", id);
     expect(await set("sent_at = now(), provider_message_id = 'm'")).toBeNull();
     expect(await set("dropped_at = now(), drop_reason = 'closed'")).toBe(REFUSED);
     expect(await set("sent_at = NULL")).toBe(REFUSED);
@@ -150,43 +143,33 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
   });
 
   it("drops a fresh notice once, and holds the delivery columns together", async () => {
-    const fresh = async () => {
+    const freshNotice = async () => {
       const id = uuidv7();
-      await admin().query(
-        "INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, $6, 'overdue', $7, $6)",
-        [
-          id,
-          fx.A.id,
-          project().id,
-          project().caseId,
-          project().assignmentId,
-          fx.A.adminActorId,
-          `overdue:${id}`,
-        ],
-      );
-      return id;
+      const row = rowOf.notification(fx.A, project(), {
+        id,
+        kind: "overdue",
+        key: `overdue:${id}`,
+      });
+      return admin().updater("notifications", await fresh("notifications", row));
     };
-    const set = (sql: string, id: string) =>
-      admin().state(`UPDATE notifications SET ${sql} WHERE id = $1`, [id]);
 
-    const dropped = await fresh();
-    expect(await set("dropped_at = now(), drop_reason = 'closed'", dropped)).toBeNull();
-    expect(await set("dropped_at = now(), drop_reason = 'case_ended'", dropped)).toBe(REFUSED);
+    const dropped = await freshNotice();
+    expect(await dropped("dropped_at = now(), drop_reason = 'closed'")).toBeNull();
+    expect(await dropped("dropped_at = now(), drop_reason = 'case_ended'")).toBe(REFUSED);
 
-    const other = await fresh();
-    expect(await set("drop_reason = 'closed'", other)).toBe(REFUSED);
-    expect(await set("dropped_at = now()", other)).toBe(REFUSED);
-    expect(await set("provider_message_id = 'm'", other)).toBe(REFUSED);
-    expect(await set("sent_at = now(), dropped_at = now(), drop_reason = 'closed'", other)).toBe(
+    const other = await freshNotice();
+    expect(await other("drop_reason = 'closed'")).toBe(REFUSED);
+    expect(await other("dropped_at = now()")).toBe(REFUSED);
+    expect(await other("provider_message_id = 'm'")).toBe(REFUSED);
+    expect(await other("sent_at = now(), dropped_at = now(), drop_reason = 'closed'")).toBe(
       REFUSED,
     );
     // Each refusal rolled back, so the row can still be sent.
-    expect(await set("sent_at = now(), provider_message_id = 'm'", other)).toBeNull();
+    expect(await other("sent_at = now(), provider_message_id = 'm'")).toBeNull();
   });
 
   it("lets a job change its lease but never its key", async () => {
-    const set = (sql: string) =>
-      admin().state(`UPDATE jobs SET ${sql} WHERE id = $1`, [project().openJobId]);
+    const set = admin().updater("jobs", project().openJobId);
     expect(
       await set("locked_at = now(), locked_by = 'worker-1', attempts = attempts + 1"),
     ).toBeNull();
@@ -195,41 +178,35 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
 
   it("cannot update or delete the case history", async () => {
     const id = project().startHistoryId;
-    expect(
-      await admin().state("UPDATE case_history SET reason = 'edited' WHERE id = $1", [id]),
-    ).toBe(DENIED);
+    expect(await admin().updater("case_history", id)("reason = 'edited'")).toBe(DENIED);
     expect(await admin().state("DELETE FROM case_history WHERE id = $1", [id])).toBe(DENIED);
   });
 
   it("cannot change an attribute value's contents", async () => {
-    expect(
-      await admin().state(`UPDATE attribute_values SET value = '"x"' WHERE id = $1`, [
-        fx.A.partyNameValueId,
-      ]),
-    ).toBe(DENIED);
+    expect(await admin().updater("attribute_values", fx.A.partyNameValueId)(`value = '"x"'`)).toBe(
+      DENIED,
+    );
   });
 
   it("closes an open attribute value once and never reopens one", async () => {
-    const set = (sql: string, id: string) =>
-      admin().state(`UPDATE attribute_values SET ${sql} WHERE id = $1`, [id]);
-    expect(await set("active_until = now()", fx.A.partyNameValueId)).toBeNull();
-    expect(await set("active_until = now()", fx.A.partyNameValueId)).toBe(REFUSED);
-    expect(await set("active_until = NULL", fx.A.closedValueId)).toBe(REFUSED);
+    const open = admin().updater("attribute_values", fx.A.partyNameValueId);
+    expect(await open("active_until = now()")).toBeNull();
+    expect(await open("active_until = now()")).toBe(REFUSED);
+    expect(
+      await admin().updater("attribute_values", fx.A.closedValueId)("active_until = NULL"),
+    ).toBe(REFUSED);
   });
 
   it.each(appendOnlyTables)("cannot update or delete %s", async (table) => {
     const row = fx.rows.find((r) => r.table === table && r.organizationId === fx.A.id);
     if (!row) throw new Error(`no fixture row for ${table}`);
-    expect(
-      await admin().state(`UPDATE "${table}" SET created_at = now() WHERE id = $1`, [row.id]),
-    ).toBe(DENIED);
+    expect(await admin().updater(table, row.id)("created_at = now()")).toBe(DENIED);
     expect(await admin().state(`DELETE FROM "${table}" WHERE id = $1`, [row.id])).toBe(DENIED);
   });
 
   it("supersedes a decision once and changes nothing else on it", async () => {
     const { decisionId, decideHistoryId } = project();
-    const set = (sql: string, values: unknown[] = []) =>
-      admin().state(`UPDATE decisions SET ${sql} WHERE id = $1`, [decisionId, ...values]);
+    const set = admin().updater("decisions", decisionId);
     expect(await set("outcome = 'x'")).toBe(DENIED);
     expect(await set("superseded_by_history_id = $2", [decideHistoryId])).toBeNull();
     expect(await set("superseded_by_history_id = $2", [decideHistoryId])).toBe(REFUSED);
@@ -237,10 +214,7 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
   });
 
   it("moves a document version's status forward only", async () => {
-    const set = (sql: string) =>
-      admin().state(`UPDATE document_versions SET ${sql} WHERE id = $1`, [
-        project().documentVersionId,
-      ]);
+    const set = admin().updater("document_versions", project().documentVersionId);
     expect(await set("note = 'x'")).toBe(DENIED);
     expect(await set("status = 'ready'")).toBe(REFUSED);
     expect(await set("status = 'processed'")).toBeNull();
@@ -251,14 +225,21 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
   });
 
   it("records a change at the source once, and the status still moves forward", async () => {
-    const id = uuidv7();
-    await admin().query(
-      "INSERT INTO document_versions (id, organization_id, project_id, document_id, version_number, file_id, source, source_item_id, channel, created_by_actor_id) VALUES ($1, $2, $3, $4, 2, $5, 'drive', 'item-1', 'system', $6)",
-      [id, fx.A.id, project().id, project().documentId, project().fileId, fx.A.adminActorId],
+    const id = await fresh(
+      "document_versions",
+      rowOf.documentVersion(fx.A, project(), {
+        source: "drive",
+        source_item_id: "item-1",
+        channel: "system",
+      }),
     );
-    const set = (sql: string, versionId = id) =>
-      admin().state(`UPDATE document_versions SET ${sql} WHERE id = $1`, [versionId]);
-    expect(await set("source_changed_at = now()", project().documentVersionId)).toBe(REFUSED);
+    const set = admin().updater("document_versions", id);
+    expect(
+      await admin().updater(
+        "document_versions",
+        project().documentVersionId,
+      )("source_changed_at = now()"),
+    ).toBe(REFUSED);
     expect(await set("status = status")).toBe(REFUSED);
     expect(await set("source_changed_at = NULL")).toBe(REFUSED);
     expect(await set("source_changed_at = now()")).toBeNull();
@@ -270,13 +251,11 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
   });
 
   it("sets ready_at once, in the move to ready", async () => {
-    const id = uuidv7();
-    await admin().query(
-      "INSERT INTO document_versions (id, organization_id, project_id, document_id, version_number, file_id, source, channel, created_by_actor_id) VALUES ($1, $2, $3, $4, 3, $5, 'upload', 'web', $6)",
-      [id, fx.A.id, project().id, project().documentId, project().fileId, fx.A.adminActorId],
+    const id = await fresh(
+      "document_versions",
+      rowOf.documentVersion(fx.A, project(), { version_number: 3 }),
     );
-    const set = (sql: string) =>
-      admin().state(`UPDATE document_versions SET ${sql} WHERE id = $1`, [id]);
+    const set = admin().updater("document_versions", id);
     expect(await set("ready_at = now()")).toBe(REFUSED);
     expect(await set("status = 'processed', ready_at = now()")).toBe(REFUSED);
     expect(await set("status = 'processed'")).toBeNull();
@@ -296,132 +275,95 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
   });
 
   describe("audit packages", () => {
-    async function freshPackage() {
-      const id = uuidv7();
-      await admin().query(
-        "INSERT INTO audit_packages (id, organization_id, project_id, case_id, as_of, formats, generated_by_actor_id, created_by_actor_id) VALUES ($1, $2, $3, $4, now(), '{json}', $5, $5)",
-        [id, fx.A.id, project().id, project().caseId, fx.A.adminActorId],
+    type Set = ReturnType<ActingAs["updater"]>;
+    const freshPackage = async () =>
+      admin().updater(
+        "audit_packages",
+        await fresh("audit_packages", rowOf.auditPackage(fx.A, project())),
       );
-      return id;
-    }
-    const set = (id: string, sql: string, values: unknown[] = []) =>
-      admin().state(`UPDATE audit_packages SET ${sql} WHERE id = $1`, [id, ...values]);
     const results =
-      "package_hash = repeat('a', 64), manifest_hash = repeat('b', 64), generator_version = 'ofrecord-audit-package/1', generated_at = now()";
-    const ready = (id: string) =>
-      set(id, `status = 'ready', file_id = $2, ${results}`, [project().auditPackageFileId]);
-    const failed = (id: string) =>
-      set(id, "status = 'failed', failure_reason = 'The package could not be generated.'");
+      "package_hash = repeat('a', 64), manifest_hash = repeat('b', 64), generator_version = 'ofrecord-audit-package/2', generated_at = now()";
+    const ready = (set: Set) =>
+      set(`status = 'ready', file_id = $2, ${results}`, [project().auditPackageFileId]);
+    const failed = (set: Set) =>
+      set("status = 'failed', failure_reason = 'The package could not be generated.'");
 
     it("finishes once as ready with its results, and changes nothing after", async () => {
-      const id = await freshPackage();
-      expect(await set(id, "status = 'queued'")).toBe(REFUSED);
-      expect(await ready(id)).toBeNull();
-      expect(await failed(id)).toBe(REFUSED);
+      const set = await freshPackage();
+      expect(await set("status = 'queued'")).toBe(REFUSED);
+      expect(await ready(set)).toBeNull();
+      expect(await failed(set)).toBe(REFUSED);
       expect(
         await set(
-          id,
           "status = 'failed', failure_reason = 'x', file_id = NULL, package_hash = NULL, manifest_hash = NULL, generator_version = NULL, generated_at = NULL",
         ),
       ).toBe(REFUSED);
-      expect(await set(id, "package_hash = repeat('c', 64)")).toBe(REFUSED);
+      expect(await set("package_hash = repeat('c', 64)")).toBe(REFUSED);
     });
 
     it("finishes once as failed with a reason, and never becomes ready", async () => {
-      const id = await freshPackage();
-      expect(await failed(id)).toBeNull();
-      expect(await ready(id)).toBe(REFUSED);
+      const set = await freshPackage();
+      expect(await failed(set)).toBeNull();
+      expect(await ready(set)).toBe(REFUSED);
       expect(
-        await set(id, `status = 'ready', failure_reason = NULL, file_id = $2, ${results}`, [
+        await set(`status = 'ready', failure_reason = NULL, file_id = $2, ${results}`, [
           project().auditPackageFileId,
         ]),
       ).toBe(REFUSED);
     });
 
     it("holds the results together with the status", async () => {
-      const id = await freshPackage();
-      expect(await set(id, `status = 'ready', ${results}`)).toBe(REFUSED);
-      expect(await set(id, "status = 'ready', file_id = $2", [project().auditPackageFileId])).toBe(
+      const set = await freshPackage();
+      expect(await set(`status = 'ready', ${results}`)).toBe(REFUSED);
+      expect(await set("status = 'ready', file_id = $2", [project().auditPackageFileId])).toBe(
         REFUSED,
       );
-      expect(await set(id, "status = 'failed'")).toBe(REFUSED);
-      expect(await set(id, `status = 'failed', failure_reason = 'x', ${results}`)).toBe(REFUSED);
+      expect(await set("status = 'failed'")).toBe(REFUSED);
+      expect(await set(`status = 'failed', failure_reason = 'x', ${results}`)).toBe(REFUSED);
       expect(
-        await set(
-          id,
-          `status = 'ready', file_id = $2, ${results.replace("repeat('a', 64)", "'x'")}`,
-          [project().auditPackageFileId],
-        ),
+        await set(`status = 'ready', file_id = $2, ${results.replace("repeat('a', 64)", "'x'")}`, [
+          project().auditPackageFileId,
+        ]),
       ).toBe(REFUSED);
       // Each refusal rolled back, so the row can still finish.
-      expect(await ready(id)).toBeNull();
+      expect(await ready(set)).toBeNull();
     });
 
     it("never changes the request and is never deleted", async () => {
       const id = project().auditPackageId;
-      expect(await set(id, "as_of = now()")).toBe(DENIED);
-      expect(await set(id, "case_id = case_id")).toBe(DENIED);
-      expect(await set(id, "formats = '{pdf}'")).toBe(DENIED);
-      expect(await set(id, "generated_by_actor_id = created_by_actor_id")).toBe(DENIED);
-      expect(await set(id, "job_id = $2", [uuidv7()])).toBe(DENIED);
+      const set = admin().updater("audit_packages", id);
+      expect(await set("as_of = now()")).toBe(DENIED);
+      expect(await set("case_id = case_id")).toBe(DENIED);
+      expect(await set("formats = '{pdf}'")).toBe(DENIED);
+      expect(await set("generated_by_actor_id = created_by_actor_id")).toBe(DENIED);
+      expect(await set("job_id = $2", [uuidv7()])).toBe(DENIED);
       expect(await admin().state("DELETE FROM audit_packages WHERE id = $1", [id])).toBe(DENIED);
     });
 
     it("refuses formats outside the list or none", async () => {
-      const insert = (formats: string) =>
-        admin().state(
-          "INSERT INTO audit_packages (id, organization_id, project_id, case_id, as_of, formats, generated_by_actor_id, created_by_actor_id) VALUES ($1, $2, $3, $4, now(), $5, $6, $6)",
-          [uuidv7(), fx.A.id, project().id, project().caseId, formats, fx.A.adminActorId],
-        );
-      expect(await insert("{}")).toBe(REFUSED);
-      expect(await insert("{json,docx}")).toBe(REFUSED);
-      expect(await insert("{json,pdf,csv}")).toBeNull();
+      const insert = (formats: string[]) =>
+        admin().insert("audit_packages", rowOf.auditPackage(fx.A, project(), { formats }));
+      expect(await insert([])).toBe(REFUSED);
+      expect(await insert(["json", "docx"])).toBe(REFUSED);
+      expect(await insert(["json", "pdf", "csv"])).toBeNull();
     });
   });
 
-  describe("pending uploads", () => {
-    async function freshUpload(expiresIn: string, confirmed = false) {
-      const id = uuidv7();
-      await admin().query(
-        `INSERT INTO pending_uploads (id, organization_id, project_id, document_id, storage_key, content_type, size_bytes, expires_at, confirmed_at, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, 'application/pdf', 12, now() + interval '${expiresIn}', ${confirmed ? "now()" : "NULL"}, $6)`,
-        [id, fx.A.id, project().id, project().documentId, `uploads/${id}`, fx.A.adminActorId],
-      );
-      return id;
-    }
-
-    it("confirms an upload once and changes nothing else", async () => {
-      const set = (sql: string) =>
-        admin().state(`UPDATE pending_uploads SET ${sql} WHERE id = $1`, [
-          project().pendingUploadId,
-        ]);
-      expect(await set("confirmed_at = NULL")).toBe(REFUSED);
-      expect(await set("confirmed_at = now()")).toBeNull();
-      expect(await set("confirmed_at = now()")).toBe(REFUSED);
-      expect(await set("confirmed_at = NULL")).toBe(REFUSED);
-      expect(await set("expires_at = now() + interval '1 year'")).toBe(DENIED);
-      expect(await set("storage_key = 'elsewhere'")).toBe(DENIED);
-      expect(await set("document_id = NULL")).toBe(DENIED);
-      expect(await set("size_bytes = 1")).toBe(DENIED);
-    });
-
-    it("lets only the worker delete an upload, and only an expired one", async () => {
-      const live = await freshUpload("1 hour");
-      const abandoned = await freshUpload("-1 hour");
-      const confirmed = await freshUpload("-1 hour", true);
-      expect(await removed(admin(), "pending_uploads", abandoned)).toBe(0);
-      expect(await removed(worker(), "pending_uploads", live)).toBe(0);
-      // A confirmed row past expiry goes too; its bytes belong to a File, so only the row is removed.
-      expect(await removed(worker(), "pending_uploads", confirmed)).toBe(1);
-      expect(await removed(worker(), "pending_uploads", abandoned)).toBe(1);
-      expect(await count("pending_uploads", live)).toBe(1);
-      expect(await count("pending_uploads", confirmed)).toBe(0);
-      expect(await count("pending_uploads", abandoned)).toBe(0);
-    });
+  it("confirms an upload once and changes nothing else", async () => {
+    const set = admin().updater("pending_uploads", project().pendingUploadId);
+    expect(await set("confirmed_at = NULL")).toBe(REFUSED);
+    expect(await set("confirmed_at = now()")).toBeNull();
+    expect(await set("confirmed_at = now()")).toBe(REFUSED);
+    expect(await set("confirmed_at = NULL")).toBe(REFUSED);
+    expect(await set("expires_at = now() + interval '1 year'")).toBe(DENIED);
+    expect(await set("storage_key = 'elsewhere'")).toBe(DENIED);
+    expect(await set("document_id = NULL")).toBe(DENIED);
+    expect(await set("size_bytes = 1")).toBe(DENIED);
   });
 
   it("deletes a comment once and never edits it", async () => {
     const id = project().commentId;
-    const set = (sql: string) => admin().state(`UPDATE comments SET ${sql} WHERE id = $1`, [id]);
+    const set = admin().updater("comments", id);
     expect(await set("body = 'x'")).toBe(DENIED);
     expect(await set("deleted_at = now()")).toBeNull();
     expect(await set("deleted_at = now()")).toBe(REFUSED);

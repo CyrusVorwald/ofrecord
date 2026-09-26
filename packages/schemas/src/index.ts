@@ -1,3 +1,4 @@
+export * from "./actors.ts";
 export * from "./audit-package.ts";
 export * from "./commands.ts";
 export * from "./difference.ts";

@@ -1,8 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { createDb, type Db } from "@ofrecord/db";
-import type { Clock } from "@ofrecord/ports";
-import { createOrganization, findOrganization } from "@ofrecord/service";
+import { createDb } from "@ofrecord/db";
+import { createService, type Service } from "@ofrecord/service";
 import { loadProfile } from "./profile.ts";
 
 /**
@@ -30,17 +29,16 @@ export const slugOf = (name: string) =>
     .replace(/^-+|-+$/g, "") || "project";
 
 export async function createOrganizationCommand(
-  deps: { db: Db; clock: Clock },
+  service: Pick<Service, "createOrganization" | "findOrganization">,
   args: CreateOrganizationArgs,
 ) {
-  const existing = await findOrganization(deps.db, args.slug);
+  const existing = await service.findOrganization(args.slug);
   if (existing) return { created: false as const, organizationId: existing.id };
-  const created = await createOrganization(deps.db, {
+  const created = await service.createOrganization({
     name: args.name,
     slug: args.slug,
     project: { name: args.project, slug: args.projectSlug ?? slugOf(args.project) },
     admin: { email: args.adminEmail, displayName: args.adminName },
-    now: deps.clock.now(),
   });
   return { created: true as const, ...created };
 }
@@ -64,17 +62,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const profile = await loadProfile();
   const { db, pool } = createDb(profile.databaseUrl);
-  const result = await createOrganizationCommand(
-    { db, clock: profile.ports.clock },
-    {
-      name: values.name,
-      slug: values.slug,
-      project: values.project ?? "Default",
-      ...(values["project-slug"] ? { projectSlug: values["project-slug"] } : {}),
-      adminEmail: values["admin-email"],
-      adminName: values["admin-name"],
-    },
-  );
+  const service = createService({
+    db,
+    ports: profile.ports,
+    clock: profile.ports.clock,
+    defaults: profile.defaults,
+    publicUrl: profile.publicUrl,
+  });
+  const result = await createOrganizationCommand(service, {
+    name: values.name,
+    slug: values.slug,
+    project: values.project ?? "Default",
+    ...(values["project-slug"] ? { projectSlug: values["project-slug"] } : {}),
+    adminEmail: values["admin-email"],
+    adminName: values["admin-name"],
+  });
   console.log(
     result.created
       ? `created organization ${values.slug} (${result.organizationId}); the admin signs in with ${values["admin-email"]}`

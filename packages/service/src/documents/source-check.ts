@@ -1,8 +1,9 @@
 import { isPortError } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
+import { currentEvidence } from "../cases/rows.ts";
 import { emitEvents, type OutboundEvent } from "../events.ts";
-import { enqueue } from "../jobs/queue.ts";
-import type { JobKind } from "../jobs/worker.ts";
+import { defineJobKind } from "../jobs/define.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -14,8 +15,9 @@ import { uuidArray } from "../sql.ts";
  * source for the current version of every item whose Document's current Version came from it and
  * is bound to an open Case. A changed or missing item sets the Version's `source_changed_at` once,
  * which makes the Evidence stale, and each bound Evidence item gets a `document_version.stale`
- * event. The first import seeds the job; each run schedules the next while a source-backed Document
- * is left to check, and stops otherwise; a run that fails for good schedules the next slot too. A
+ * event. An import starts the job, and binding a source-backed Version starts it again; the chain
+ * goes on while a source-backed Version is bound to an open Case, and stops otherwise; a run that
+ * fails for good schedules the next slot too. A
  * run takes at most `SOURCE_CHECK_BATCH` Versions and continues at once from where it stopped when
  * there are more.
  */
@@ -33,15 +35,20 @@ export async function scheduleSourceCheck(
   scope: Scope,
   after?: string,
 ): Promise<string | null> {
-  const runAt = after ? scope.now : nextSourceCheckAt(scope.now);
-  const slot = nextSourceCheckAt(scope.now).toISOString();
-  return enqueue(tx, scope, {
-    kind: SOURCE_CHECK_JOB,
-    payload: after ? { after } : {},
-    runAt,
-    key: `${SOURCE_CHECK_JOB}:${slot}${after ? `:${after}` : ""}`,
+  return checkSourceVersions.enqueue(tx, scope, after ? { after } : {}, {
+    runAt: after ? scope.now : nextSourceCheckAt(scope.now),
   });
 }
+
+/**
+ * A Version the check asks about, under `v` joined as its Document `d`'s current Version: from a
+ * source, not yet changed there, and bound as current Evidence to an open Case. The run selects by
+ * it and the chain goes on only while one is left.
+ */
+const candidate = sql`v.source <> 'upload' AND v.source_changed_at IS NULL
+  AND EXISTS (
+        SELECT 1 FROM evidence e JOIN cases c ON c.id = e.case_id
+         WHERE e.document_version_id = v.id AND c.final_state IS NULL AND ${currentEvidence})`;
 
 interface Candidate {
   id: string;
@@ -59,23 +66,23 @@ interface Candidate {
  * then their Documents, the order processing and binding take, and reads its instant after both
  * locks, since a package holds a share lock on the Documents its Evidence names.
  */
-export const checkSourceVersions: JobKind = {
+export const checkSourceVersions = defineJobKind({
+  name: SOURCE_CHECK_JOB,
+  payload: z.object({ after: z.string().optional() }),
+  /** One per slot, however often it is asked; a continuation is keyed by where it goes on from. */
+  key: (p, scope) =>
+    `${SOURCE_CHECK_JOB}:${nextSourceCheckAt(scope.now).toISOString()}${p.after ? `:${p.after}` : ""}`,
   maxAttempts: 3,
   leaseSeconds: 600,
   async perform(job, worker) {
-    const after = typeof job.payload.after === "string" ? job.payload.after : null;
+    const after = job.payload.after ?? null;
     const { candidates, sources } = await worker.transaction(async (ctx) => ({
       candidates: await rows<Candidate>(
         ctx.tx,
         sql`SELECT v.id, v.document_id, v.source, v.source_item_id, v.source_version, v.source_account
               FROM documents d
               JOIN document_versions v ON v.id = d.current_version_id
-             WHERE v.source <> 'upload' AND v.source_changed_at IS NULL
-               AND (${after}::uuid IS NULL OR v.id > ${after}::uuid)
-               AND EXISTS (
-                     SELECT 1 FROM evidence e JOIN cases c ON c.id = e.case_id
-                      WHERE e.document_version_id = v.id AND c.final_state IS NULL
-                        AND NOT EXISTS (SELECT 1 FROM evidence n WHERE n.supersedes_evidence_id = e.id))
+             WHERE ${candidate} AND (${after}::uuid IS NULL OR v.id > ${after}::uuid)
              ORDER BY v.id
              LIMIT ${SOURCE_CHECK_BATCH}`,
       ),
@@ -109,9 +116,8 @@ export const checkSourceVersions: JobKind = {
       }
       const remaining = await one<{ id: string }>(
         ctx.tx,
-        sql`SELECT d.id FROM documents d JOIN document_versions v ON v.id = d.current_version_id
-             WHERE v.source <> 'upload' AND v.source_changed_at IS NULL AND d.archived_at IS NULL
-             LIMIT 1`,
+        sql`SELECT v.id FROM documents d JOIN document_versions v ON v.id = d.current_version_id
+             WHERE ${candidate} LIMIT 1`,
       );
       if (remaining) await scheduleSourceCheck(ctx.tx, scope);
     });
@@ -129,7 +135,7 @@ export const checkSourceVersions: JobKind = {
       what: "check documents for changes at their source",
     };
   },
-};
+});
 
 /**
  * Records each change once and tells every open Case that binds a changed Version, in one set of
@@ -158,7 +164,7 @@ async function markSourceChanged(ctx: OperationContext, versions: Candidate[]): 
     sql`SELECT e.id, e.case_id, e.document_version_id
           FROM evidence e JOIN cases c ON c.id = e.case_id
          WHERE e.document_version_id = ANY(${ids}) AND c.final_state IS NULL
-           AND NOT EXISTS (SELECT 1 FROM evidence n WHERE n.supersedes_evidence_id = e.id)
+           AND ${currentEvidence}
          ORDER BY e.document_version_id, e.id`,
   );
   const documentOf = new Map(locked.map((v) => [v.id, v.document_id]));

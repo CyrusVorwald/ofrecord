@@ -1,19 +1,24 @@
 import {
+  byCodeUnit,
   formatDate,
   formatDateTime,
   formatInstant,
   type HistoryNames,
   historySentence,
   historyStateSentence,
+  isWorkable,
 } from "@ofrecord/engine";
 import type {
   AuditBundle,
   AuditCase,
   AuditDecision,
   AuditEvidence,
+  HistoryCommand,
   HistoryEntryPublic,
 } from "@ofrecord/schemas";
-import { byCodeUnit, escapeHtml } from "../text.ts";
+import { RequirementCatalog } from "../cases/catalog.ts";
+import { escapeHtml } from "../text.ts";
+import { type BundleIndex, bundleIndex } from "./lookup.ts";
 
 /**
  * The HTML the Audit package PDF is rendered from (docs/audit-package.md, PDF sections). It is the
@@ -105,7 +110,8 @@ function sentenceNames(bundle: AuditBundle, c: AuditCase) {
     bundle.process_versions.map((v) => [v.id, `${v.process.name} version ${v.version_number}`]),
   );
   const definitions = new Map(bundle.process_versions.map((v) => [v.id, v.definition]));
-  const specs = new Map<string, string>();
+  // Called entry by entry in order: an entry is named by the specs added by it or before it.
+  const changes: HistoryEntryPublic["detail"]["changes"] = [];
   const base: Omit<HistoryNames, "requirements" | "milestones"> = {
     actors: Object.fromEntries(bundle.actors.map((a) => [a.id, a.display_name])),
     attributes: Object.fromEntries(c.attributes.map((a) => [a.slug, a.name])),
@@ -117,17 +123,11 @@ function sentenceNames(bundle: AuditBundle, c: AuditCase) {
     processVersions: Object.fromEntries(versionName),
   };
   return (entry: HistoryEntryPublic): HistoryNames => {
-    for (const change of entry.detail.changes) {
-      if ((change.kind === "added" || change.kind === "removed") && change.spec)
-        specs.set(change.requirementId, change.spec.name);
-    }
+    changes.push(...entry.detail.changes);
     const definition = definitions.get(entry.process_version_id);
     return {
       ...base,
-      requirements: {
-        ...Object.fromEntries(specs),
-        ...Object.fromEntries((definition?.requirements ?? []).map((r) => [r.id, r.name])),
-      },
+      requirements: RequirementCatalog.of(definition, changes).names(),
       milestones: Object.fromEntries((definition?.milestones ?? []).map((m) => [m.id, m.name])),
     };
   };
@@ -164,20 +164,58 @@ const table = (headings: string[], rows: string[]): string =>
 const pairs = (items: [string, string][]): string =>
   `<dl>${items.map(([k, v]) => `<dt>${e(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
 
-function caseSections(
+/** What every section of one Case reads: the bundle, the Case, and lookups built once. */
+interface CaseView {
+  bundle: AuditBundle;
+  c: AuditCase;
+  meta: PackageMeta;
+  sentences: Map<string, { sentence: string; state: string }>;
+  index: BundleIndex;
+  /** An Actor's name, "Someone" for one the package does not hold, nothing for no Actor. */
+  actorName(id: string | null): string;
+  evidenceOf(id: string): AuditEvidence | undefined;
+  entryAt(sequence: number): HistoryEntryPublic | undefined;
+}
+
+/** The first of each key, as a linear find would answer. */
+function firstBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T> {
+  const out = new Map<K, T>();
+  for (const item of items) if (!out.has(key(item))) out.set(key(item), item);
+  return out;
+}
+
+function caseView(
   bundle: AuditBundle,
   c: AuditCase,
   meta: PackageMeta,
   sentences: Map<string, { sentence: string; state: string }>,
-): string[] {
-  const actorName = (id: string | null) =>
-    id ? (bundle.actors.find((a) => a.id === id)?.display_name ?? "Someone") : "";
-  const version = bundle.process_versions.find((v) => v.id === c.process_version_id);
-  const open = c.requirements_as_of
-    .filter(
-      (r) => r.status === "open" || r.status === "blocked" || r.status === "needs_reconfirmation",
-    )
-    .map((r) => r.name);
+  index: BundleIndex,
+): CaseView {
+  const evidence = firstBy(c.evidence, (x) => x.id);
+  const entries = firstBy(c.history, (h) => h.sequence);
+  return {
+    bundle,
+    c,
+    meta,
+    sentences,
+    index,
+    actorName: (id) => (id ? (index.actorName(id) ?? "Someone") : ""),
+    evidenceOf: (id) => evidence.get(id),
+    entryAt: (sequence) => entries.get(sequence),
+  };
+}
+
+/** The words the summary uses for each command that changes the Requirements, in this order. */
+const requirementChanges = {
+  add_requirement: "added",
+  remove_requirement: "removed",
+  waive_requirement: "waived",
+  override_veto: "overridden",
+} satisfies Partial<Record<HistoryCommand, string>>;
+
+function coverSection({ bundle, c, meta, index }: CaseView): string {
+  const version = index.version(c.process_version_id);
+  const open = c.requirements_as_of.filter((r) => isWorkable(r.status)).map((r) => r.name);
   const activeStages = c.stages_as_of.filter((s) => s.status === "active").map((s) => s.name);
   const standing = c.final_state
     ? `Ended as ${c.final_state} on ${when(c.ended_at)}.`
@@ -186,8 +224,7 @@ function caseSections(
           ? `Open requirements: ${[...open].sort(byCodeUnit).join(", ")}.`
           : "Nothing open."
       }`;
-
-  const cover = `<section class="cover">
+  return `<section class="cover">
 <h1>Audit package</h1>
 <h2>1. Cover</h2>
 <p class="notice">This package reflects the record as of ${e(instant(bundle.as_of))}.</p>
@@ -203,18 +240,15 @@ ${pairs([
   ["Hash of package.json", `<span class="hash">${e(meta.packageHash)}</span>`],
 ])}
 </section>`;
+}
 
-  const commands = new Set(c.history.map((h) => h.command));
-  const changed = [
-    ["add_requirement", "added"],
-    ["remove_requirement", "removed"],
-    ["waive_requirement", "waived"],
-    ["override_veto", "overridden"],
-  ]
-    .filter(([command]) => commands.has(command as string))
-    .map(([, word]) => word as string);
+function summarySection({ c, actorName }: CaseView): string {
+  const commands = new Set<HistoryCommand>(c.history.map((h) => h.command));
+  const changed = Object.entries(requirementChanges)
+    .filter(([command]) => commands.has(command as HistoryCommand))
+    .map(([, word]) => word);
   const actorsNamed = new Set(c.history.map((h) => h.actor_id));
-  const summary = `<section>
+  return `<section>
 <h2>2. Summary</h2>
 ${pairs([
   ["Started", e(`${when(c.started_at)} by ${actorName(c.started_by_actor_id)}`)],
@@ -235,8 +269,10 @@ ${pairs([
   ],
 ])}
 </section>`;
+}
 
-  const timeline = `<section>
+function timelineSection({ c, sentences }: CaseView): string {
+  return `<section>
 <h2>3. Timeline</h2>
 ${table(
   ["#", "Time", "What happened", "After"],
@@ -251,37 +287,32 @@ ${table(
   }),
 )}
 </section>`;
+}
 
-  const evidenceOf = (id: string) => c.evidence.find((x) => x.id === id);
-  const policyOf = (id: string) => bundle.policy_versions.find((p) => p.id === id);
-  const decisionBlock = (d: AuditDecision): string => {
-    const cited = d.evidence_ids.map((id) => {
-      const x = evidenceOf(id);
-      if (!x) return e("An item not in this package");
-      return x.document
-        ? `${e(evidenceLabel(c, x))} <span class="hash">${e(x.document.file.sha256)}</span>`
-        : e(evidenceLabel(c, x));
-    });
-    const policies = d.policy_version_ids.map((id) => {
-      const p = policyOf(id);
-      return p
-        ? e(
-            `${p.policy.citation ?? p.policy.name}, version ${p.version_number}, effective ${day(p.effective_from)}${p.effective_until ? ` until ${day(p.effective_until)}` : ""}`,
-          )
-        : e("A policy version not in this package");
-    });
-    const superseded =
-      d.superseded_by_sequence === null ? "No" : `Yes, by entry ${d.superseded_by_sequence}`;
-    return `<div class="block">
+function decisionBlock(view: CaseView, d: AuditDecision): string {
+  const { c, index, actorName, evidenceOf } = view;
+  const cited = d.evidence_ids.map((id) => {
+    const x = evidenceOf(id);
+    if (!x) return e("An item not in this package");
+    return x.document
+      ? `${e(evidenceLabel(c, x))} <span class="hash">${e(x.document.file.sha256)}</span>`
+      : e(evidenceLabel(c, x));
+  });
+  const policies = d.policy_version_ids.map((id) => {
+    const p = index.policyVersion(id);
+    return p
+      ? e(
+          `${p.policy.citation ?? p.policy.name}, version ${p.version_number}, effective ${day(p.effective_from)}${p.effective_until ? ` until ${day(p.effective_until)}` : ""}`,
+        )
+      : e("A policy version not in this package");
+  });
+  const superseded =
+    d.superseded_by_sequence === null ? "No" : `Yes, by entry ${d.superseded_by_sequence}`;
+  return `<div class="block">
 <h3>${e(d.requirement_name_snapshot)}: ${e(d.outcome)}</h3>
 ${pairs([
   ["Effect", e(words(d.effect))],
-  [
-    "Decided by",
-    e(
-      `${d.actor_display_name_snapshot} (${bundle.actors.find((a) => a.id === d.actor_id)?.kind ?? "actor"})`,
-    ),
-  ],
+  ["Decided by", e(`${d.actor_display_name_snapshot} (${index.actorKind(d.actor_id) ?? "actor"})`)],
   [
     "Authority",
     e(
@@ -305,54 +336,60 @@ ${pairs([
   ["Superseded", e(superseded)],
 ])}
 </div>`;
-  };
-  const decisions = `<section>
+}
+
+function decisionsSection(view: CaseView): string {
+  const { c } = view;
+  return `<section>
 <h2>4. Decisions</h2>
-${c.decisions.length ? c.decisions.map(decisionBlock).join("\n") : "<p>No decisions by the as-of time.</p>"}
+${c.decisions.length ? c.decisions.map((d) => decisionBlock(view, d)).join("\n") : "<p>No decisions by the as-of time.</p>"}
 </section>`;
+}
 
-  const evidenceBlock = (x: AuditEvidence): string => {
-    const superseded = x.supersedes_evidence_id ? evidenceOf(x.supersedes_evidence_id) : undefined;
-    const common: [string, string][] = [
-      ["Requirement", e(x.requirement_name ?? "The case")],
-      ["Role", e(x.role ?? "None")],
-      ["Kind", e(words(x.kind))],
-      ["Supersedes", e(superseded ? evidenceLabel(c, superseded) : "Nothing")],
-      ["Attached by", e(actorName(x.created_by_actor_id))],
-      ["Channel", e(channel(x.channel))],
-      [
-        "When",
-        e(when(c.history.find((h) => h.sequence === x.sequence)?.occurred_at ?? x.created_at)),
-      ],
-    ];
-    if (x.document) {
-      const d = x.document;
-      return `<div class="block"><h3>${e(evidenceLabel(c, x))}</h3>${pairs([
-        ...common,
-        ["Document", e(d.name)],
-        ["Type", e(d.document_type_name)],
-        ["Version", String(d.version.version_number)],
-        ["Content type", e(d.file.content_type)],
-        ["Size", e(`${d.file.size_bytes} bytes`)],
-        ["SHA-256", `<span class="hash">${e(d.file.sha256)}</span>`],
-        ["File included", "No"],
-      ])}</div>`;
-    }
-    const response = c.form_responses.find((r) => r.id === x.form_response_id);
-    return `<div class="block"><h3>${e(evidenceLabel(c, x))}</h3>${pairs(common)}${
-      response
-        ? `<p class="muted">${e(`${response.form.name} version ${response.form_version.version_number}`)}</p>${table(
-            ["Field", "Value"],
-            response.fields.map((f) => row([e(f.label), e(f.value_text)])),
-          )}`
-        : ""
-    }</div>`;
-  };
-  const evidence = `<section>
+function evidenceBlock({ c, actorName, evidenceOf, entryAt }: CaseView, x: AuditEvidence): string {
+  const superseded = x.supersedes_evidence_id ? evidenceOf(x.supersedes_evidence_id) : undefined;
+  const common: [string, string][] = [
+    ["Requirement", e(x.requirement_name ?? "The case")],
+    ["Role", e(x.role ?? "None")],
+    ["Kind", e(words(x.kind))],
+    ["Supersedes", e(superseded ? evidenceLabel(c, superseded) : "Nothing")],
+    ["Attached by", e(actorName(x.created_by_actor_id))],
+    ["Channel", e(channel(x.channel))],
+    ["When", e(when(entryAt(x.sequence)?.occurred_at ?? x.created_at))],
+  ];
+  if (x.document) {
+    const d = x.document;
+    return `<div class="block"><h3>${e(evidenceLabel(c, x))}</h3>${pairs([
+      ...common,
+      ["Document", e(d.name)],
+      ["Type", e(d.document_type_name)],
+      ["Version", String(d.version.version_number)],
+      ["Content type", e(d.file.content_type)],
+      ["Size", e(`${d.file.size_bytes} bytes`)],
+      ["SHA-256", `<span class="hash">${e(d.file.sha256)}</span>`],
+      ["File included", "No"],
+    ])}</div>`;
+  }
+  const response = c.form_responses.find((r) => r.id === x.form_response_id);
+  return `<div class="block"><h3>${e(evidenceLabel(c, x))}</h3>${pairs(common)}${
+    response
+      ? `<p class="muted">${e(`${response.form.name} version ${response.form_version.version_number}`)}</p>${table(
+          ["Field", "Value"],
+          response.fields.map((f) => row([e(f.label), e(f.value_text)])),
+        )}`
+      : ""
+  }</div>`;
+}
+
+function evidenceSection(view: CaseView): string {
+  const { c } = view;
+  return `<section>
 <h2>5. Evidence</h2>
-${c.evidence.length ? c.evidence.map(evidenceBlock).join("\n") : "<p>No evidence by the as-of time.</p>"}
+${c.evidence.length ? c.evidence.map((x) => evidenceBlock(view, x)).join("\n") : "<p>No evidence by the as-of time.</p>"}
 </section>`;
+}
 
+function attributesSection({ c, actorName }: CaseView): string {
   const byAttribute = new Map<string, typeof c.attribute_history>();
   for (const v of c.attribute_history) {
     const list = byAttribute.get(v.attribute_id) ?? [];
@@ -377,12 +414,14 @@ ${c.evidence.length ? c.evidence.map(evidenceBlock).join("\n") : "<p>No evidence
           ),
         )}`,
     );
-  const attributes = `<section>
+  return `<section>
 <h2>6. Attribute history</h2>
 ${attributeTables.length ? attributeTables.join("\n") : "<p>No attribute held a value by the as-of time.</p>"}
 </section>`;
+}
 
-  const actors = `<section>
+function actorsSection({ bundle }: CaseView): string {
+  return `<section>
 <h2>7. Actors</h2>
 ${table(
   ["Name", "Names recorded", "Kind", "Organization", "Roles at the as-of time"],
@@ -397,8 +436,10 @@ ${table(
   ),
 )}
 </section>`;
+}
 
-  const policies = `<section>
+function policiesSection({ bundle }: CaseView): string {
+  return `<section>
 <h2>8. Policy versions</h2>
 ${
   bundle.policy_versions.length
@@ -422,7 +463,9 @@ ${
     : "<p>No policy version was cited.</p>"
 }
 </section>`;
+}
 
+function requirementsSection({ bundle, c, index, actorName }: CaseView): string {
   const requirementLine = (r: AuditCase["requirements_as_of"][number]): string => {
     const by = r.satisfiedBy.map((s) => `${s.outcome} by ${actorName(s.deciderId)}`);
     const waived = r.waivedBy
@@ -455,12 +498,12 @@ ${
       }`,
   );
   const migrationLines = c.migrations.map((m) => {
-    const from = bundle.process_versions.find((v) => v.id === m.from_process_version_id);
-    const to = bundle.process_versions.find((v) => v.id === m.to_process_version_id);
+    const from = index.version(m.from_process_version_id);
+    const to = index.version(m.to_process_version_id);
     const head = `Entry ${m.sequence}: moved from version ${from?.version_number ?? "?"} to version ${to?.version_number ?? "?"} by ${actorName(m.actor_id)}.`;
     return `<p>${e(head)}</p>${m.sentences.length ? `<ul>${m.sentences.map((s) => `<li>${e(s)}</li>`).join("")}</ul>` : ""}`;
   });
-  const requirements = `<section>
+  return `<section>
 <h2>9. Requirements</h2>
 ${table(
   [
@@ -476,22 +519,26 @@ ${table(
 ${versionTables.join("\n")}
 ${migrationLines.length ? `<h3>Migrations</h3>${migrationLines.join("\n")}` : "<p>The case did not move to another process version.</p>"}
 </section>`;
+}
 
+function collaborationSection({ c, actorName }: CaseView): string {
   const commentLine = (x: AuditCase["comments"][number]): string => {
     const reply = x.parent_comment_id ? "Reply. " : "";
     const text = x.body === null ? `[deleted by author at ${when(x.deleted_at)}]` : x.body;
     return row([e(when(x.created_at)), e(actorName(x.author_actor_id)), e(`${reply}${text}`)]);
   };
-  const collaboration = `<section>
+  return `<section>
 <h2>10. Shares and comments</h2>
 <h3>Shares</h3>
 <p>None. Shares arrive in a later phase.</p>
 <h3>Comments</h3>
 ${c.comments.length ? table(["Time", "Author", "Comment"], c.comments.map(commentLine)) : "<p>No comments by the as-of time.</p>"}
 </section>`;
+}
 
+function integritySection({ c, meta }: CaseView): string {
   const integrity = c.integrity;
-  const integritySection = `<section>
+  return `<section>
 <h2>11. Integrity</h2>
 ${pairs([["Package hash (package.json)", `<span class="hash">${e(meta.packageHash)}</span>`]])}
 ${table(
@@ -507,26 +554,33 @@ ${table(
       : `History sequence numbers for ${c.display_name} are not contiguous. Missing: ${integrity.missing_sequences.join(", ") || "none"}.`,
   )}</p>
 </section>`;
-
-  return [
-    cover,
-    summary,
-    timeline,
-    decisions,
-    evidence,
-    attributes,
-    actors,
-    policies,
-    requirements,
-    collaboration,
-    integritySection,
-  ];
 }
+
+/** Sections 1 to 11, in order. */
+const caseSections = [
+  coverSection,
+  summarySection,
+  timelineSection,
+  decisionsSection,
+  evidenceSection,
+  attributesSection,
+  actorsSection,
+  policiesSection,
+  requirementsSection,
+  collaborationSection,
+  integritySection,
+];
 
 /** The whole document, sections 1 to 11 for the one Case in a Phase 1 package. */
 export function renderPackageHtml(bundle: AuditBundle, meta: PackageMeta): string {
   const sentences = timelineSentences(bundle);
-  const body = bundle.cases.flatMap((c) => caseSections(bundle, c, meta, sentences)).join("\n");
+  const index = bundleIndex(bundle);
+  const body = bundle.cases
+    .flatMap((c) => {
+      const view = caseView(bundle, c, meta, sentences, index);
+      return caseSections.map((section) => section(view));
+    })
+    .join("\n");
   const c = bundle.cases[0];
   return `<!doctype html>
 <html lang="en">

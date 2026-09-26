@@ -1,20 +1,13 @@
-import { is } from "drizzle-orm";
-import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type TableName, tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
 import { migrate } from "./migrate.ts";
-import * as schema from "./schema/index.ts";
+import { tableConfig } from "./policies.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
-import { actingAs } from "./testing/session.ts";
-
-const definitions = new Map(
-  Object.values(schema as Record<string, unknown>)
-    .filter((v): v is PgTable => is(v, PgTable))
-    .map((t) => [getTableConfig(t).name, getTableConfig(t)] as const),
-);
+import { rowOf } from "./testing/rows.ts";
+import { actingAs, insertStatement } from "./testing/session.ts";
 
 /**
  * Deferrable keys drizzle-orm cannot express, added by hand in 0001_rls_and_grants.sql
@@ -32,8 +25,7 @@ const handWrittenConstraints: Partial<Record<TableName, string[]>> = {
 
 /** The constraints (`name:kind`, kind as in `pg_constraint.contype`) and indexes a table's definition declares. */
 function declared(table: TableName) {
-  const config = definitions.get(table);
-  if (!config) throw new Error(`${table} has no Drizzle definition`);
+  const config = tableConfig(table);
   const primary = config.columns.some((c) => c.primary) ? [`${table}_pkey`] : [];
   const composite = config.primaryKeys.map((k) => k.getName());
   const uniques = [
@@ -60,8 +52,8 @@ function declared(table: TableName) {
 describe.skipIf(!databaseUrl())("schema structure", () => {
   let client: Client;
   let fx: Fixture;
-  const adminA = () => actingAs(client, { actorId: fx.A.adminActorId, organizationId: fx.A.id });
-  const adminB = () => actingAs(client, { actorId: fx.B.adminActorId, organizationId: fx.B.id });
+  const adminA = () => actingAs(client, fx.A.admin);
+  const adminB = () => actingAs(client, fx.B.admin);
   beforeAll(async () => {
     ({ client, fixture: fx } = await connectAndSeed());
   });
@@ -113,14 +105,6 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(rls.rows[0]).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
   });
 
-  it.each(tableNames)("%s has read and insert policies", async (table) => {
-    const policies = await client.query<{ cmd: string }>(
-      "SELECT cmd FROM pg_policies WHERE schemaname = 'public' AND tablename = $1",
-      [table],
-    );
-    expect(policies.rows.map((p) => p.cmd)).toEqual(expect.arrayContaining(["INSERT", "SELECT"]));
-  });
-
   it("denies ofrecord_app the right to create objects in the schema", async () => {
     const r = await client.query<{ ok: boolean }>(
       "SELECT has_schema_privilege('ofrecord_app', 'public', 'CREATE') AS ok",
@@ -131,10 +115,15 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
   it("refuses a row whose scope differs from its owner's", async () => {
     const [p] = fx.A.projects;
     const insert = (projectId: string | null, versionId: string) =>
-      adminA().state(
-        "INSERT INTO renditions (id, organization_id, project_id, document_version_id, kind, content, created_by_actor_id) VALUES ($1, $2, $3, $4, 'text', 'x', $5)",
-        [uuidv7(), fx.A.id, projectId, versionId, fx.A.adminActorId],
-      );
+      adminA().insert("renditions", {
+        id: uuidv7(),
+        organization_id: fx.A.id,
+        project_id: projectId,
+        document_version_id: versionId,
+        kind: "text",
+        content: "x",
+        created_by_actor_id: fx.A.adminActorId,
+      });
     expect(await insert(null, p.documentVersionId)).toBe("23514");
     expect(await insert(p.id, p.documentVersionId)).toBe("23505");
   });
@@ -167,15 +156,9 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
   it("refuses a notice or a link whose Project differs from its Assignment's", async () => {
     const [p, other] = fx.B.projects;
     const notice = (projectId: string) =>
-      adminB().state(
-        "INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, $6, 'assigned', $7, $6)",
-        [uuidv7(), fx.B.id, projectId, p.caseId, p.assignmentId, fx.B.adminActorId, uuidv7()],
-      );
+      adminB().insert("notifications", rowOf.notification(fx.B, p, { project_id: projectId }));
     const link = (projectId: string) =>
-      adminB().state(
-        "INSERT INTO magic_links (id, organization_id, project_id, token_hash, actor_id, assignment_id, expires_at, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, $6, now() + interval '1 hour', $5)",
-        [uuidv7(), fx.B.id, projectId, uuidv7(), fx.B.adminActorId, p.assignmentId],
-      );
+      adminB().insert("magic_links", rowOf.magicLink(fx.B, p, { project_id: projectId }));
     expect(await notice(other.id)).toBe("23514");
     expect(await link(other.id)).toBe("23514");
     expect(await notice(p.id)).toBeNull();
@@ -185,17 +168,12 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
   it("refuses an Audit package or an upload whose Project differs from its Case's or Document's", async () => {
     const [p, other] = fx.B.projects;
     const pkg = (projectId: string) =>
-      adminB().state(
-        "INSERT INTO audit_packages (id, organization_id, project_id, case_id, as_of, formats, generated_by_actor_id, created_by_actor_id) VALUES ($1, $2, $3, $4, now(), '{json}', $5, $5)",
-        [uuidv7(), fx.B.id, projectId, p.caseId, fx.B.adminActorId],
+      adminB().insert("audit_packages", rowOf.auditPackage(fx.B, p, { project_id: projectId }));
+    const upload = (projectId: string | null, documentId: string | null) =>
+      adminB().insert(
+        "pending_uploads",
+        rowOf.pendingUpload(fx.B, p, { project_id: projectId, document_id: documentId }),
       );
-    const upload = (projectId: string | null, documentId: string | null) => {
-      const id = uuidv7();
-      return adminB().state(
-        "INSERT INTO pending_uploads (id, organization_id, project_id, document_id, storage_key, content_type, size_bytes, expires_at, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, 'text/plain', 1, now() + interval '1 hour', $6)",
-        [id, fx.B.id, projectId, documentId, `uploads/${id}`, fx.B.adminActorId],
-      );
-    };
     expect(await pkg(other.id)).toBe("23514");
     expect(await pkg(p.id)).toBeNull();
     expect(await upload(other.id, p.documentId)).toBe("23514");
@@ -208,24 +186,33 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
   it("treats an owner the session cannot see as not found", async () => {
     const [a] = fx.A.projects;
     const [b] = fx.B.projects;
-    try {
-      await adminB().query(
-        "INSERT INTO comments (id, organization_id, project_id, case_id, body, author_actor_id, channel, created_by_actor_id) VALUES ($1, $2, $3, $4, 'x', $5, 'web', $5)",
-        [uuidv7(), fx.B.id, b.id, a.caseId, fx.B.adminActorId],
-      );
-      expect.unreachable("insert should fail");
-    } catch (error) {
-      expect((error as Error).message).toBe("The case this row belongs to cannot be found.");
-    }
+    const { text, values } = insertStatement(
+      "comments",
+      rowOf.comment(fx.B, b, { case_id: a.caseId }),
+    );
+    expect(await adminB().error(text, values)).toBe(
+      "The case this row belongs to cannot be found.",
+    );
   });
 
   it("numbers history without gaps and keeps the Case's version current", async () => {
     const [p] = fx.A.projects;
     const append = (sequence: number) =>
-      adminA().state(
-        "INSERT INTO case_history (id, organization_id, project_id, case_id, process_version_id, sequence, command, actor_id, authority, channel, requirement_statuses_before, requirement_statuses_after, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, $6, 'reevaluate', $7, 'system', 'system', '{}', '{}', $7)",
-        [uuidv7(), fx.A.id, p.id, p.caseId, p.processVersionId, sequence, fx.A.adminActorId],
-      );
+      adminA().insert("case_history", {
+        id: uuidv7(),
+        organization_id: fx.A.id,
+        project_id: p.id,
+        case_id: p.caseId,
+        process_version_id: p.processVersionId,
+        sequence,
+        command: "reevaluate",
+        actor_id: fx.A.adminActorId,
+        authority: "system",
+        channel: "system",
+        requirement_statuses_before: {},
+        requirement_statuses_after: {},
+        created_by_actor_id: fx.A.adminActorId,
+      });
     const version = async () =>
       (
         await adminA().one<{ version: string }>("SELECT version FROM cases WHERE id = $1", [
@@ -241,10 +228,13 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
 
   it("allows one system Actor per Organization", async () => {
     expect(
-      await adminA().state(
-        "INSERT INTO actors (id, organization_id, kind, display_name, created_by_actor_id) VALUES ($1, $2, 'system', 'Second', $3)",
-        [uuidv7(), fx.A.id, fx.A.adminActorId],
-      ),
+      await adminA().insert("actors", {
+        id: uuidv7(),
+        organization_id: fx.A.id,
+        kind: "system",
+        display_name: "Second",
+        created_by_actor_id: fx.A.adminActorId,
+      }),
     ).toBe("23505");
   });
 

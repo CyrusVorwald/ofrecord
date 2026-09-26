@@ -6,6 +6,7 @@ import { audit } from "../audit/log.ts";
 import { loadRequirementSpec, requiresSignIn } from "../cases/sign-in.ts";
 import { ServiceError } from "../errors.ts";
 import { activeMembers } from "../members.ts";
+import { systemActorOf } from "../permissions.ts";
 import type { ActingActor, ServiceDefaults } from "../registry/definition.ts";
 import type { Scope } from "../scope.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "../session/index.ts";
@@ -122,14 +123,16 @@ interface LinkRow {
   revoked_at: Date | null;
 }
 
+/** The link stored under a secret's hash, read under a session bound to that hash. */
+export const linkByHash = (tx: Tx, magicLinkHash: string) =>
+  one<LinkRow>(
+    tx,
+    sql`SELECT id, organization_id, actor_id, assignment_id, expires_at, used_at, revoked_at FROM magic_links WHERE token_hash = ${magicLinkHash}`,
+  );
+
 const findByHash = (db: Db, secret: string) => {
   const magicLinkHash = hashSecret(secret);
-  return withSession(db, { magicLinkHash }, (tx) =>
-    one<LinkRow>(
-      tx,
-      sql`SELECT id, organization_id, actor_id, assignment_id, expires_at, used_at, revoked_at FROM magic_links WHERE token_hash = ${magicLinkHash}`,
-    ),
-  );
+  return withSession(db, { magicLinkHash }, (tx) => linkByHash(tx, magicLinkHash));
 };
 
 /**
@@ -182,14 +185,6 @@ export async function resolveMagicLink(db: Db, secret: string, now: Date): Promi
   };
 }
 
-async function systemActorOf(tx: Tx, organizationId: string): Promise<string | null> {
-  const found = await one<{ system_actor_id: string }>(
-    tx,
-    sql`SELECT system_actor_id FROM organizations WHERE id = ${organizationId}`,
-  );
-  return found?.system_actor_id ?? null;
-}
-
 /**
  * Records a link that did not open in the audit log, before any Actor is bound, as a failed
  * sign-in is. Nothing is recorded for a link that names no Organization.
@@ -210,7 +205,7 @@ export async function recordLinkRejection(
     if (!system) return;
     await audit(
       tx,
-      { organizationId: input.organizationId, actorId: system, now: input.now },
+      { organizationId: input.organizationId, actorId: system.id, now: input.now },
       {
         kind: "magic_link.rejected",
         actorId: null,

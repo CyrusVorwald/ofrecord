@@ -1,16 +1,21 @@
 import { permissions } from "../evaluate/actions.ts";
 import { supersedes } from "../evaluate/evidence.ts";
-import { actorName } from "../evaluate/names.ts";
+import { analyze } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { EvidenceItem } from "../state.ts";
-import { type Handler, type Input, isRefusal, reanalyze, requirementOf } from "./context.ts";
+import {
+  type Handler,
+  type Input,
+  isRefusal,
+  requirementOf,
+  requirePermission,
+} from "./context.ts";
 
 /** `add-evidence` is the only path from a Document onto a Case (docs/documents.md). */
 export const addEvidence: Handler<Input<"add-evidence">> = {
   check(ctx) {
-    if (!ctx.actor.permissions.includes(permissions.write)) {
-      return refusals.permission(actorName(ctx.state, ctx.actor.id), "add evidence");
-    }
+    const denied = requirePermission(ctx, permissions.write, "add evidence");
+    if (denied) return denied;
     if (ctx.input.requirementId) {
       const a = requirementOf(ctx, ctx.input.requirementId);
       if (isRefusal(a)) return a;
@@ -37,9 +42,8 @@ export const addEvidence: Handler<Input<"add-evidence">> = {
 
 export const setFact: Handler<Input<"set-fact">> = {
   check(ctx) {
-    if (!ctx.actor.permissions.includes(permissions.write)) {
-      return refusals.permission(actorName(ctx.state, ctx.actor.id), "change this case");
-    }
+    const denied = requirePermission(ctx, permissions.write, "change this case");
+    if (denied) return denied;
     if (!(ctx.input.attribute in ctx.state.names.attributes))
       return refusals.unknownAttribute(ctx.input.attribute);
     return null;
@@ -80,7 +84,7 @@ export const reevaluate: Handler<Input<"reevaluate">> = {
       ],
       lastSequence: ctx.sequence,
     };
-    const after = reanalyze(next, ctx.now);
+    const after = analyze(next, ctx.now);
     const changed = [...after.requirements.values()].some((a) => {
       const before = ctx.analysis.requirements.get(a.id);
       if (!before) return true;

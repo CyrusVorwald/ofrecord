@@ -8,9 +8,15 @@ import { z } from "zod";
  */
 export const requirementKinds = ["review", "approval", "submission", "acknowledgement"] as const;
 export const enforcements = ["mandatory", "standard"] as const;
+export type Enforcement = (typeof enforcements)[number];
 export const outcomeEffects = ["satisfies", "returns", "rejects"] as const;
+export type OutcomeEffect = (typeof outcomeEffects)[number];
 export const impactEffects = ["reconfirm", "keep"] as const;
+export type ImpactEffect = (typeof impactEffects)[number];
 export const comparisons = ["<", "<=", ">", ">="] as const;
+/** How a final Milestone ends a Case; a rejection ends it without one. */
+export const milestoneFinals = ["approved", "closed"] as const;
+export type MilestoneFinal = (typeof milestoneFinals)[number];
 
 export const Literal = z.union([z.number(), z.string(), z.boolean(), z.null()]);
 export type Literal = z.infer<typeof Literal>;
@@ -100,7 +106,7 @@ export const Milestone = z.strictObject({
   id: z.string().min(1),
   name: z.string().min(1),
   requires: z.array(z.string().min(1)),
-  final: z.enum(["approved", "closed"]).optional(),
+  final: z.enum(milestoneFinals).optional(),
 });
 export type Milestone = z.infer<typeof Milestone>;
 

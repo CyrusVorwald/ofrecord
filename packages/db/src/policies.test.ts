@@ -1,13 +1,19 @@
+import { getTableConfig } from "drizzle-orm/pg-core";
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type TableName, tableNames } from "./grants.ts";
 import {
+  type Command,
+  classPolicy,
+  fileReferences,
   grantShape,
   hasUpdatedAt,
   ownerScopes,
+  type PolicySpec,
   policyCommands,
   policyExtras,
   renderPolicy,
+  tableConfig,
   tablePolicies,
 } from "./policies.ts";
 import { connectOwner, databaseUrl } from "./testing/connect.ts";
@@ -162,6 +168,98 @@ describe.skipIf(!databaseUrl())("policies and grants as rendered", () => {
         .filter(hasUpdatedAt)
         .map((t) => `${t}_set_updated_at`)
         .sort(),
+    );
+  });
+});
+
+/** The top-level branches of a condition joined by `joiner`, outer parentheses removed. */
+function split(condition: string, joiner: " OR " | " AND "): string[] {
+  const unwrap = (s: string): string => {
+    let depth = 0;
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === "(") depth++;
+      else if (s[i] === ")") depth--;
+      if (depth === 0 && i < s.length - 1) return s;
+    }
+    return s.startsWith("(") ? unwrap(s.slice(1, -1)) : s;
+  };
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < condition.length; i++) {
+    if (condition[i] === "(") depth++;
+    else if (condition[i] === ")") depth--;
+    else if (depth === 0 && condition.startsWith(joiner, i)) {
+      out.push(unwrap(condition.slice(start, i)));
+      start = i + joiner.length;
+    }
+  }
+  out.push(unwrap(condition.slice(start)));
+  return out;
+}
+
+/** A branch only an unbound session or the worker can satisfy. */
+const unboundOrWorker = (branch: string) =>
+  split(branch, " AND ").some((c) => c === "app_actor_id() IS NULL" || c === "app_is_worker()");
+
+/** Extras that widen access for a bound session, each reviewed. */
+const reviewedWidenings: Record<string, string> = {
+  "role_grants.select":
+    "A session reads its own Member's grants, which its visible Projects come from.",
+  "idempotency_keys.delete":
+    "The settings class deletes nothing; an Organization deletes its in-flight and expired responses.",
+};
+
+describe("policy extras", () => {
+  const extras = Object.entries(policyExtras).flatMap(([table, commands]) =>
+    Object.entries(commands ?? {}).map(
+      ([command, spec]) => [`${table}.${command}`, table as TableName, command, spec] as const,
+    ),
+  );
+
+  it("tells branches apart at the top level only", () => {
+    expect(split("a OR (b OR c) OR (d AND e)", " OR ")).toEqual(["a", "b OR c", "d AND e"]);
+    expect(split("(a) AND (b)", " AND ")).toEqual(["a", "b"]);
+    expect(unboundOrWorker("app_is_worker() AND expires_at < now()")).toBe(true);
+    expect(unboundOrWorker("organization_id = session_organization_id()")).toBe(false);
+  });
+
+  it.each(extras)(
+    "%s narrows its class or adds branches for unbound or worker sessions only",
+    (name, table, command, spec) => {
+      if (name in reviewedWidenings) return;
+      const base: PolicySpec = classPolicy(table)[command as Command] ?? {};
+      for (const key of ["using", "check"] as const) {
+        const extra = spec[key];
+        const original = base[key];
+        if (extra === undefined) continue;
+        if (original !== undefined && extra.endsWith(` AND (${original})`)) continue;
+        const kept = original === undefined ? [] : split(original, " OR ");
+        const added = split(extra, " OR ").filter((b) => !kept.includes(b));
+        expect(
+          added.filter((b) => !unboundOrWorker(b)),
+          `${name} ${key}`,
+        ).toEqual([]);
+      }
+    },
+  );
+
+  it("reviews only widenings that exist", () => {
+    const names = new Set<string>(extras.map(([name]) => name));
+    expect(Object.keys(reviewedWidenings).filter((n) => !names.has(n))).toEqual([]);
+  });
+});
+
+describe("file references", () => {
+  it("names every table with a key to files", () => {
+    const referencing = tableNames.flatMap((table) =>
+      tableConfig(table)
+        .foreignKeys.map((fk) => fk.reference())
+        .filter((r) => getTableConfig(r.foreignTable).name === "files")
+        .map((r) => `${table}.${r.columns.map((c) => c.name).join(",")}`),
+    );
+    expect(referencing.sort()).toEqual(
+      fileReferences.map((t) => `${t}.organization_id,file_id`).sort(),
     );
   });
 });

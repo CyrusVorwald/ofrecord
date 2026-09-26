@@ -1,21 +1,19 @@
-import type { Db } from "@ofrecord/db";
-import type { Clock, Ports } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
-import { audit } from "../audit/log.ts";
 import { purgeExpiredMagicLinks } from "../auth/magic-links.ts";
 import { purgeExpiredSessions } from "../auth/sessions.ts";
-import { purgeAbandonedUploads } from "../documents/index.ts";
+import { purgeAbandonedUploads } from "../documents/files.ts";
 import type { FailedJobSubject } from "../notifications/raise.ts";
-import { systemPermissions } from "../permissions.ts";
-import type { OperationContext, ServiceDefaults } from "../registry/definition.ts";
-import { one, type Tx, withSession } from "../session/index.ts";
-import { type ClaimedJob, claim, complete, enqueue, fail, reclaim, retention } from "./queue.ts";
+import { systemActorOf as systemActorIn, systemPermissions } from "../permissions.ts";
+import { cleanError, runInContext } from "../registry/context.ts";
+import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
+import { one, withSession } from "../session/index.ts";
+import { type ClaimedJob, claim, complete, fail, reclaim, retention } from "./queue.ts";
 import {
   failedJobOf,
   RECORD_JOB_FAILURE_JOB,
-  type RecordJobFailurePayload,
+  RecordJobFailurePayload,
+  recordFailureOnce,
   recordJobFailure,
-  recordJobFailureKey,
 } from "./record-failure.ts";
 
 /**
@@ -28,7 +26,8 @@ import {
  * kind that must not hold a transaction, and the locks in it, across slow work such as rendering a
  * PDF: the worker opens none, and the kind opens each of its own with `worker.transaction`. Either
  * way a transaction's after-commit work runs once it holds, a failure of it audited as
- * `after_commit_failed`, and its rollback work runs when it fails, as `runAs` does for requests.
+ * `after_commit_failed`, and its rollback work runs when it fails, as `runInContext` runs them for
+ * requests too.
  */
 export type JobKind = JobKindCommon &
   (
@@ -59,16 +58,6 @@ interface JobKindCommon {
   onFailed?(ctx: OperationContext, job: ClaimedJob, error: string): Promise<void>;
 }
 
-/**
- * A failure's message as it is stored: without the NUL character, which `text` and `jsonb`
- * refuse, and cut to a length the audit log and the job row can hold.
- */
-export const ERROR_TEXT_LIMIT = 2000;
-export function cleanError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  return message.replaceAll("\u0000", "").slice(0, ERROR_TEXT_LIMIT);
-}
-
 /** What a handler may know of the worker running it. */
 export interface WorkerView {
   kinds: Readonly<Record<string, JobKind>>;
@@ -79,19 +68,7 @@ export interface WorkerView {
   transaction<T>(fn: (ctx: OperationContext) => Promise<T>): Promise<T>;
 }
 
-/** The work a transaction defers: after it commits, or when it rolls back. */
-interface Deferred {
-  afterCommit: (() => Promise<void>)[];
-  onRollback: (() => Promise<void>)[];
-}
-
-export interface WorkerOptions {
-  db: Db;
-  ports: Ports;
-  clock: Clock;
-  defaults: ServiceDefaults;
-  /** The public origin emailed links point at. */
-  publicUrl: string;
+export interface WorkerOptions extends ServiceDeps {
   kinds: Record<string, JobKind>;
   id?: string;
   pollMs?: number;
@@ -144,95 +121,35 @@ export function buildWorker(options: WorkerOptions) {
   let maintenanceTimer: NodeJS.Timeout | undefined;
 
   const systemActorOf = (organizationId: string) =>
-    withSession(options.db, { organizationId }, (tx) =>
-      one<{ system_actor_id: string; display_name: string }>(
-        tx,
-        sql`SELECT o.system_actor_id, a.display_name FROM organizations o JOIN actors a ON a.id = o.system_actor_id WHERE o.id = ${organizationId}`,
-      ),
-    );
+    withSession(options.db, { organizationId }, (tx) => systemActorIn(tx, organizationId));
 
-  type System = { system_actor_id: string; display_name: string };
-
-  /** A handler's context: the job's Organization, as its system Actor, holding every permission. */
-  const contextFor = (
-    tx: Tx,
-    organizationId: string,
-    system: System,
-    now: Date,
-    deferred: Deferred,
-  ) => {
-    const permissions = systemPermissions();
-    const ctx: OperationContext = {
-      session: { organizationId, actorId: system.system_actor_id },
-      actor: { id: system.system_actor_id, kind: "system", displayName: system.display_name },
-      channel: "system",
-      tx,
-      now,
-      clock: options.clock,
-      ports: options.ports,
-      defaults: options.defaults,
-      publicUrl: options.publicUrl,
-      permissions,
-      require: permissions.require,
-      afterCommit: (fn) => deferred.afterCommit.push(fn),
-      onRollback: (fn) => deferred.onRollback.push(fn),
-    };
-    return ctx;
-  };
+  type System = { id: string; displayName: string };
 
   /**
-   * One transaction for a job as its Organization's system Actor. Rollback work runs when it fails
-   * and the error is thrown on; after-commit work runs once it holds, and a failure of that work is
-   * audited as `after_commit_failed` so nothing fails silently (docs/product-principles.md, 2).
+   * One transaction for a job as its Organization's system Actor, holding every permission, with
+   * after-commit and rollback work as `runInContext` runs them and the job named as the subject of
+   * an after-commit failure.
    */
-  async function inTransaction<T>(
+  const inTransaction = <T>(
     job: Pick<ClaimedJob, "id" | "kind" | "organization_id">,
     system: System,
     now: Date,
     fn: (ctx: OperationContext) => Promise<T>,
-  ): Promise<T> {
-    const deferred: Deferred = { afterCommit: [], onRollback: [] };
-    const session = { organizationId: job.organization_id, actorId: system.system_actor_id };
-    let result: T;
-    try {
-      result = await withSession(options.db, session, (tx) =>
-        fn(contextFor(tx, job.organization_id, system, now, deferred)),
-      );
-    } catch (error) {
-      for (const work of deferred.onRollback) await work().catch(() => {});
-      throw error;
-    }
-    for (const work of deferred.afterCommit) {
-      await work().catch((error: unknown) => auditAfterCommit(job, system, error));
-    }
-    return result;
-  }
-
-  async function auditAfterCommit(
-    job: Pick<ClaimedJob, "id" | "kind" | "organization_id">,
-    system: System,
-    error: unknown,
-  ): Promise<void> {
-    const session = { organizationId: job.organization_id, actorId: system.system_actor_id };
-    await withSession(options.db, session, (tx) =>
-      audit(
-        tx,
-        {
-          organizationId: job.organization_id,
-          actorId: system.system_actor_id,
-          now: options.clock.now(),
-        },
-        {
-          kind: "after_commit_failed",
-          actorId: system.system_actor_id,
-          channel: "system",
-          subjectKind: "job",
-          subjectId: job.id,
-          detail: { kind: job.kind, error: cleanError(error) },
-        },
-      ),
-    ).catch(() => {});
-  }
+  ): Promise<T> =>
+    runInContext(
+      options,
+      {
+        session: { organizationId: job.organization_id, actorId: system.id },
+        actor: { id: system.id, kind: "system", displayName: system.displayName },
+        channel: "system",
+      },
+      {
+        permissions: systemPermissions(),
+        auditSubject: { kind: "job", id: job.id, detail: { kind: job.kind } },
+        now,
+      },
+      fn,
+    );
 
   /** The view a job's code has of the worker: the kinds it knows and its own transactions. */
   const viewFor = (job: ClaimedJob, system: System, now: Date): WorkerView => ({
@@ -298,7 +215,7 @@ export function buildWorker(options: WorkerOptions) {
     }
     if (outcome !== "failed" || !system) return;
     if (job.kind === RECORD_JOB_FAILURE_JOB) {
-      const p = job.payload as unknown as RecordJobFailurePayload;
+      const p = RecordJobFailurePayload.parse(job.payload);
       await auditInline(
         system,
         failedJobOf(job, p),
@@ -329,7 +246,7 @@ export function buildWorker(options: WorkerOptions) {
     error: string,
   ) {
     const session = system
-      ? { worker: true, organizationId: job.organization_id, actorId: system.system_actor_id }
+      ? { worker: true, organizationId: job.organization_id, actorId: system.id }
       : { worker: true };
     return withSession(options.db, session, async (tx) => {
       const settled = await fail(tx, {
@@ -340,24 +257,19 @@ export function buildWorker(options: WorkerOptions) {
         maxAttempts,
       });
       if (settled === "failed" && system && job.kind !== RECORD_JOB_FAILURE_JOB) {
-        const payload: RecordJobFailurePayload = {
-          job_id: job.id,
-          job_kind: job.kind,
-          attempts: job.attempts,
-          error,
-          payload: job.payload,
-        };
-        await enqueue(
+        await recordJobFailure.enqueue(
           tx,
           {
             organizationId: job.organization_id,
-            actorId: system.system_actor_id,
+            actorId: system.id,
             now: options.clock.now(),
           },
           {
-            kind: RECORD_JOB_FAILURE_JOB,
-            payload: payload as unknown as Record<string, unknown>,
-            key: recordJobFailureKey(job.id),
+            job_id: job.id,
+            job_kind: job.kind,
+            attempts: job.attempts,
+            error,
+            payload: job.payload,
           },
         );
       }
@@ -378,42 +290,9 @@ export function buildWorker(options: WorkerOptions) {
     detail: Record<string, unknown>,
     error: string,
   ): Promise<void> {
-    const organizationId = failed.organization_id;
-    const jobId = failed.id;
-    const onFailed = known[failed.kind]?.onFailed;
-    await inTransaction(failed, system, options.clock.now(), async (ctx) => {
-      const tx = ctx.tx;
-      // The failed job's row lock, as the follow-up takes it: a commit that held but was reported
-      // failed leaves a follow-up that may run at once, and two inline audits may race too; each
-      // waits here, and the second finds the audit.
-      await tx.execute(sql`SELECT id FROM jobs WHERE id = ${jobId} FOR UPDATE`);
-      const recorded = await one<{ id: string }>(
-        tx,
-        sql`SELECT id FROM audit_events WHERE kind = 'job_failed' AND subject_id = ${jobId} LIMIT 1`,
-      );
-      if (recorded) return;
-      let onFailedError: string | undefined;
-      if (onFailed) {
-        try {
-          await tx.transaction((inner) => onFailed({ ...ctx, tx: inner }, failed, error));
-        } catch (cause) {
-          onFailedError = cleanError(cause);
-        }
-      }
-      await audit(
-        tx,
-        { organizationId, actorId: system.system_actor_id, now: options.clock.now() },
-        {
-          kind: "job_failed",
-          actorId: system.system_actor_id,
-          channel: "system",
-          subjectKind: "job",
-          subjectId: jobId,
-          detail:
-            onFailedError === undefined ? detail : { ...detail, on_failed_error: onFailedError },
-        },
-      );
-    }).catch(() => {});
+    await inTransaction(failed, system, options.clock.now(), (ctx) =>
+      recordFailureOnce(ctx, failed, error, detail, known[failed.kind]?.onFailed),
+    ).catch(() => {});
   }
 
   const runOnce = async (): Promise<number> => {

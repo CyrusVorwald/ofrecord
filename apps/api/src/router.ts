@@ -1,15 +1,8 @@
 import type { OperationDefinition } from "@ofrecord/schemas";
-import type { Service } from "@ofrecord/service";
+import { type Service, unwrapped } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { z } from "zod";
-import {
-  apiErrorOf,
-  type CallerDeps,
-  callerFrom,
-  errorResponse,
-  meta,
-  notSignedIn,
-} from "./caller.ts";
+import { ApiFailure, callerFrom, errorResponse, meta, notSignedIn } from "./caller.ts";
 
 /**
  * Every registry entry becomes one route, mechanically (docs/api-surface.md, One registry, three
@@ -25,14 +18,8 @@ export const honoPath = (path: string) => `${API_BASE}${path.replace(/\{([a-z_]+
 const inputShape = (op: OperationDefinition): Record<string, z.ZodType> =>
   op.input instanceof z.ZodObject ? (op.input.shape as Record<string, z.ZodType>) : {};
 
-/** Whether a field takes a list, once optional and default wrappers are removed. */
-export function takesList(schema: z.ZodType): boolean {
-  let s: z.ZodType = schema;
-  while (s instanceof z.ZodOptional || s instanceof z.ZodDefault || s instanceof z.ZodNullable) {
-    s = (s as z.ZodOptional<z.ZodType>).unwrap();
-  }
-  return s instanceof z.ZodArray;
-}
+/** Whether a field takes a list, once optional, default, and nullable wrappers are removed. */
+export const takesList = (schema: z.ZodType): boolean => unwrapped(schema) instanceof z.ZodArray;
 
 function queryInput(c: Context, op: OperationDefinition): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -53,11 +40,11 @@ async function bodyInput(c: Context): Promise<Record<string, unknown>> {
   const raw = await c.req.text();
   if (raw.trim() === "") return {};
   if (!/^application\/json\b/i.test(type)) {
-    throw {
+    throw new ApiFailure({
       status: 415,
       code: "unsupported_media_type",
       message: "Send the request body as JSON.",
-    };
+    });
   }
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -66,39 +53,38 @@ async function bodyInput(c: Context): Promise<Record<string, unknown>> {
     }
     return parsed as Record<string, unknown>;
   } catch {
-    throw { status: 400, code: "invalid", message: "The request body is not valid JSON." };
+    throw new ApiFailure({
+      status: 400,
+      code: "invalid",
+      message: "The request body is not valid JSON.",
+    });
   }
 }
 
-export function bindRegistry(app: Hono<Env>, service: Service, deps: CallerDeps): void {
+/** Failures thrown here reach `app.onError`, which answers every route in one shape. */
+export function bindRegistry(app: Hono<Env>, service: Service): void {
   for (const op of service.registry.definitions()) {
     app.on(op.method, honoPath(op.path), async (c) => {
-      try {
-        const caller = await callerFrom(c, deps);
-        if (!caller) return errorResponse(c, notSignedIn());
-        const rest = op.method === "GET" ? queryInput(c, op) : await bodyInput(c);
-        const input = { ...rest, ...c.req.param() };
-        const idempotencyKey = c.req.header("idempotency-key");
-        const dryRun = op.kind === "command" && c.req.query("dry_run") === "true";
-        const result = await service.execute(
-          op.name,
-          {
-            ...caller,
-            ...(idempotencyKey ? { idempotencyKey } : {}),
-            ...(dryRun ? { dryRun } : {}),
-          },
-          input,
-        );
-        if (result.replayed) c.header("Idempotent-Replayed", "true");
-        return c.json(
-          { ...(result.body as Record<string, unknown>), meta: meta(c, caller) },
-          result.status as 200,
-        );
-      } catch (error) {
-        const failure = apiErrorOf(error);
-        if (failure.status >= 500) console.error(c.get("requestId"), error);
-        return errorResponse(c, failure);
-      }
+      const caller = await callerFrom(c, { service });
+      if (!caller) return errorResponse(c, notSignedIn());
+      const rest = op.method === "GET" ? queryInput(c, op) : await bodyInput(c);
+      const input = { ...rest, ...c.req.param() };
+      const idempotencyKey = c.req.header("idempotency-key");
+      const dryRun = op.kind === "command" && c.req.query("dry_run") === "true";
+      const result = await service.execute(
+        op.name,
+        {
+          ...caller,
+          ...(idempotencyKey ? { idempotencyKey } : {}),
+          ...(dryRun ? { dryRun } : {}),
+        },
+        input,
+      );
+      if (result.replayed) c.header("Idempotent-Replayed", "true");
+      return c.json(
+        { ...(result.body as Record<string, unknown>), meta: meta(c, caller) },
+        result.status as 200,
+      );
     });
   }
 }

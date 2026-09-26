@@ -1,10 +1,10 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type TableName, tableGrants, tableNames } from "./grants.ts";
-import { type Command, tablePolicies } from "./policies.ts";
+import { type TableName, tableNames } from "./grants.ts";
+import { type Command, grantShape, tablePolicies } from "./policies.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
-import { withRole } from "./testing/session.ts";
+import { actingAs } from "./testing/session.ts";
 
 interface PlanNode {
   "Node Type": string;
@@ -47,19 +47,21 @@ interface Statement {
 
 /** One statement per policy the role may exercise on the table. */
 function statements(table: TableName): Statement[] {
-  const g = tableGrants[table];
+  const shape = grantShape(table);
+  const [col] = shape.updateColumns;
   const list: Statement[] = [
     { sql: `SELECT * FROM "${table}"`, commands: ["select"] },
     { sql: `INSERT INTO "${table}" DEFAULT VALUES`, commands: ["insert"] },
   ];
-  if (g.update === true) {
+  if (shape.updatesAll) {
     list.push({ sql: `UPDATE "${table}" SET updated_at = now()`, commands: ["update"] });
-  } else if (g.update !== false) {
+  } else if (col !== undefined) {
     // Reading the column in SET applies the select policy as well.
-    const col = g.update[0];
     list.push({ sql: `UPDATE "${table}" SET ${col} = ${col}`, commands: ["update", "select"] });
   }
-  if (g.delete) list.push({ sql: `DELETE FROM "${table}"`, commands: ["delete"] });
+  if (shape.table.includes("DELETE")) {
+    list.push({ sql: `DELETE FROM "${table}"`, commands: ["delete"] });
+  }
   return list;
 }
 
@@ -92,10 +94,7 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
   });
 
   it.each(cases)("%s: %s", async (table, sql, commands) => {
-    const plan = await withRole(
-      client,
-      "ofrecord_app",
-      { actorId: fx.A.adminActorId, organizationId: fx.A.id },
+    const plan = await actingAs(client, fx.A.admin).tx(
       async (c) => {
         const r = await c.query<{ "QUERY PLAN": { Plan: PlanNode }[] }>(
           `EXPLAIN (FORMAT JSON, VERBOSE) ${sql}`,

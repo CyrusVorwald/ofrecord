@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { createDb, type Db } from "@ofrecord/db";
-import { uuidv7 } from "@ofrecord/db/ids";
 import { databaseUrl } from "@ofrecord/db/testing";
 import type { OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
+import type { ResolvedLink } from "../auth/magic-links.ts";
 import { builtinRoles, type CreatedOrganization } from "../bootstrap.ts";
 import { createService, type Service, type Worker } from "../index.ts";
 import type { ActingActor, CallerContext, ServiceDefaults } from "../registry/definition.ts";
@@ -35,7 +35,10 @@ export interface Harness {
   ): Promise<T>;
   /** Runs `fn` in a transaction under `person`'s session, for setup no operation covers. */
   sql<T>(person: Person, fn: (tx: Tx) => Promise<T>): Promise<T>;
-  /** Grants a Role by name to a person, Organization-wide when `projectId` is null. */
+  /**
+   * Grants a Role by name to a person, Organization-wide when `projectId` is null, through
+   * `ensureRoleGrants`: open Cases the grant reaches are re-projected.
+   */
   grantRole(person: Person, role: string, projectId?: string | null): Promise<void>;
   /** A Document with one ready Version, for tests that need Evidence before the documents module. */
   seedDocument(input: {
@@ -52,6 +55,34 @@ export interface Harness {
   mailTo(person: Person): Promise<OutboundEmail[]>;
   /** The emailed link's secret in a message's text, or throws. */
   linkIn(message: OutboundEmail): string;
+  /**
+   * The first message to a person whose subject includes `match`, with its link's secret and the
+   * link it opens; throws when there is none or it does not open.
+   */
+  linkFor(
+    person: Person,
+    match: string,
+  ): Promise<{ message: OutboundEmail; secret: string; link: ResolvedLink }>;
+  /** Records a decision as a person in the Organization's Project; `extra` adds to the body. */
+  decide<T = StartedCase>(
+    person: Person,
+    caseId: string,
+    requirementId: string,
+    outcome: string,
+    extra?: Record<string, unknown>,
+  ): Promise<T>;
+  /**
+   * A purchase request of 30000 with its documents bound and submitted by the requester: Budget
+   * review and Legal review open. Jobs are run before the submission, none after.
+   */
+  submittedPurchase(input?: { vendor?: string }): Promise<StartedCase["case"]>;
+  /** Marks a person's membership removed; answers the function that makes it active again. */
+  removeMember(person: Person): Promise<() => Promise<void>>;
+  /**
+   * Revokes a person's grants in force: of one Role when `role` is given, and only the
+   * Organization-wide ones when `projectId` is null.
+   */
+  revokeGrants(person: Person, filter?: { role?: string; projectId?: null }): Promise<void>;
   /** The public origin links point at. */
   publicUrl: string;
   /**
@@ -160,7 +191,6 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       issuer: "https://idp.test",
       subject: "admin",
     },
-    now: clock.now(),
   });
   const session = {
     organizationId: organization.organizationId,
@@ -222,13 +252,16 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     role,
     projectId = organization.projectId,
   ) => {
-    await runSql("admin", async (tx) => {
-      await tx.execute(
-        sql`INSERT INTO role_grants (id, organization_id, member_id, role_id, project_id, created_by_actor_id)
-            SELECT ${uuidv7()}, ${organization.organizationId}, ${people[person].memberId}, r.id, ${projectId}, ${people.admin.id}
-              FROM roles r WHERE r.name = ${role}`,
-      );
-    });
+    // As the Admin would grant it: an identical grant is not added twice, and the open Cases the
+    // grant reaches are re-projected, so the person is eligible at once.
+    const found = await runSql("admin", (tx) =>
+      tx.execute(sql`SELECT id FROM roles WHERE name = ${role}`),
+    );
+    const roleId = found.rows[0]?.id as string | undefined;
+    if (!roleId) throw new Error(`There is no role named ${role}.`);
+    await service.ensureRoleGrants(caller("admin").session, people[person].memberId, [
+      { roleId, projectId },
+    ]);
   };
   const seedDocument: Harness["seedDocument"] = async ({
     name,
@@ -260,7 +293,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       versionIds.push((confirmed.body as { id: string }).id);
     }
     // The processing job makes each Version ready.
-    for (let i = 0; i < 10 && (await worker.runOnce()) > 0; i++) {}
+    await drain();
     return { documentId, versionIds };
   };
   const worker = service.worker({ id: `test-${slug}`, concurrency: 8 });
@@ -330,19 +363,52 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       reason: "New laptops",
     });
     const caseId = started.case.id;
-    const projectId = organization.projectId;
+    const _projectId = organization.projectId;
     await bindQuoteAndJustification(caseId);
-    const decide = (person: Person, requirement_id: string, outcome: string) =>
-      runFull("decide", person, {
-        project_id: projectId,
+    await decide("requester", caseId, "documents", "Submit");
+    await decide("reviewer", caseId, "budget", "Approve");
+    return decide<StartedCase>("reviewer", caseId, "legal", "Approve");
+  };
+  const decide: Harness["decide"] = async (person, caseId, requirementId, outcome, extra = {}) =>
+    (
+      await runFull("decide", person, {
+        project_id: organization.projectId,
         case_id: caseId,
-        requirement_id,
+        requirement_id: requirementId,
         outcome,
-      });
-    await decide("requester", "documents", "Submit");
-    await decide("reviewer", "budget", "Approve");
-    const last = await decide("reviewer", "legal", "Approve");
-    return last.body as StartedCase;
+        ...extra,
+      })
+    ).body as never;
+  const submittedPurchase: Harness["submittedPurchase"] = async ({ vendor = "Northwind" } = {}) => {
+    const started = await startPurchase({ amount: "30000", vendor, reason: "New laptops" });
+    await bindQuoteAndJustification(started.case.id);
+    await drain();
+    await decide("requester", started.case.id, "documents", "Submit");
+    return started.case;
+  };
+  const removeMember: Harness["removeMember"] = async (person) => {
+    const setStatus = (status: string) =>
+      runSql("admin", (tx) =>
+        tx.execute(
+          sql`UPDATE members SET status = ${status} WHERE id = ${people[person].memberId}`,
+        ),
+      );
+    await setStatus("removed");
+    return async () => {
+      await setStatus("active");
+    };
+  };
+  const revokeGrants: Harness["revokeGrants"] = async (person, filter = {}) => {
+    const ofRole = filter.role
+      ? sql`AND role_id = (SELECT id FROM roles WHERE name = ${filter.role})`
+      : sql``;
+    const wide = filter.projectId === null ? sql`AND project_id IS NULL` : sql``;
+    await runSql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE role_grants SET revoked_at = ${clock.now()}
+             WHERE member_id = ${people[person].memberId} AND revoked_at IS NULL ${ofRole} ${wide}`,
+      ),
+    );
   };
   const drain: Harness["drain"] = async () => {
     let ran = 0;
@@ -372,6 +438,14 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     if (!found) throw new Error(`No emailed link in the message "${message.subject}".`);
     return found;
   };
+  const linkFor: Harness["linkFor"] = async (person, match) => {
+    const message = (await mailTo(person)).find((m) => m.subject.includes(match));
+    if (!message) throw new Error(`No message to the ${person} about "${match}".`);
+    const secret = linkIn(message);
+    const resolved = await service.resolveMagicLink(secret);
+    if (!resolved.ok) throw new Error(`The ${person}'s link did not open: ${resolved.reason}.`);
+    return { message, secret, link: resolved.link };
+  };
   return {
     db,
     service,
@@ -380,6 +454,11 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     drain,
     mailTo,
     linkIn,
+    linkFor,
+    decide,
+    submittedPurchase,
+    removeMember,
+    revokeGrants,
     publicUrl,
     organization,
     slug,

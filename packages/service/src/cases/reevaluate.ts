@@ -1,9 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { type Fact, run } from "@ofrecord/engine";
+import { type Fact, historyCommand, run } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
+import { systemActorOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
-import { one, rows } from "../session/index.ts";
-import { historyCommands } from "./history.ts";
+import { rows } from "../session/index.ts";
 import { loadCase } from "./load-state.ts";
 import { entryInstant, persistResult } from "./persist.ts";
 
@@ -24,12 +24,9 @@ export async function afterRecordChange(
     sql`SELECT id FROM cases WHERE record_id = ${recordId} AND final_state IS NULL ORDER BY id FOR UPDATE`,
   );
   if (open.length === 0) return [];
-  const system = await one<{ system_actor_id: string }>(
-    ctx.tx,
-    sql`SELECT system_actor_id FROM organizations WHERE id = ${ctx.session.organizationId}`,
-  );
+  const system = await systemActorOf(ctx.tx, ctx.session.organizationId);
   const systemActor = {
-    id: system?.system_actor_id as string,
+    id: system?.id as string,
     kind: "system" as const,
     permissions: [] as string[],
   };
@@ -70,7 +67,7 @@ export async function afterRecordChange(
       result,
       historyId,
       processVersionId: loaded.row.process_version_id,
-      command: historyCommands.reevaluate,
+      command: historyCommand("reevaluate"),
       now,
     });
     recorded.push(c.id);

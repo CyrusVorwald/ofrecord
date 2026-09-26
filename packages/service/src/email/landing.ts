@@ -1,17 +1,19 @@
-import type { Db } from "@ofrecord/db";
 import { evaluate, isWorkable, preview } from "@ofrecord/engine";
-import type { Ports } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import type { ResolvedLink } from "../auth/magic-links.ts";
+import { actorFor } from "../cases/actor.ts";
 import { loadCase } from "../cases/load-state.ts";
+import { currentEvidence } from "../cases/rows.ts";
 import { loadRequirementSpec, requiresSignIn } from "../cases/sign-in.ts";
 import { caseSummary } from "../cases/summary.ts";
-import { DOWNLOAD_TTL_SECONDS } from "../documents/index.ts";
-import { effectivePermissions } from "../permissions.ts";
-import type { ServiceDefaults } from "../registry/definition.ts";
-import { one, rows, type Tx, withSession } from "../session/index.ts";
+import { signedFile } from "../documents/files.ts";
+import { activeGrants } from "../permissions.ts";
+import { runInContext } from "../registry/context.ts";
+import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
+import { one, rows, type Tx } from "../session/index.ts";
 import { isUuid } from "../text.ts";
 import { EMAIL_UPLOAD_MAX_BYTES } from "./attach.ts";
+import { shortEntries } from "./entries.ts";
 
 /**
  * The read model of the emailed page (docs/product-principles.md, 3 and 5): one screen with the
@@ -47,6 +49,10 @@ export interface LandingView {
     kind: string;
     description?: string;
     whyRequired: string;
+    /**
+     * The engine's explanation without the sentences for missing Evidence, which `missing` lists on
+     * their own; it still says who it waits on and when it is due.
+     */
     explanation: string;
     status: string;
     dueAt?: Date;
@@ -87,20 +93,29 @@ export interface LandingView {
   };
 }
 
+/** The link's own Actor on channel email, reading under the link's session. */
+const readAs = <T>(
+  deps: ServiceDeps,
+  link: ResolvedLink,
+  operation: string,
+  fn: (ctx: OperationContext) => Promise<T>,
+): Promise<T> =>
+  runInContext(
+    deps,
+    { session: link.session, actor: link.actor, channel: "email" },
+    { auditSubject: { kind: "operation", detail: { operation } } },
+    fn,
+  );
+
 export async function emailLanding(
-  deps: { db: Db; defaults: ServiceDefaults },
+  deps: ServiceDeps,
   link: ResolvedLink,
   secret: string,
   signedInAs: string | undefined,
-  now: Date,
 ): Promise<LandingView> {
-  return withSession(deps.db, link.session, async (tx) => {
-    const permissions = await effectivePermissions(tx, link.actor.id);
-    const actor = {
-      id: link.actor.id,
-      kind: link.actor.kind,
-      permissions: [...permissions.project(link.projectId)],
-    };
+  return readAs(deps, link, "email-landing", async (ctx) => {
+    const { tx, now } = ctx;
+    const actor = actorFor(ctx, link.projectId);
     const loaded = await loadCase(tx, { caseId: link.caseId, projectId: link.projectId });
     const evaluation = evaluate(loaded.state, now, actor);
     const requirement = evaluation.requirements.find((r) => r.id === link.requirementId);
@@ -137,7 +152,7 @@ export async function emailLanding(
             LEFT JOIN form_versions fv ON fv.id = fr.form_version_id
             LEFT JOIN forms f ON f.id = fv.form_id
            WHERE e.case_id = ${link.caseId}
-             AND NOT EXISTS (SELECT 1 FROM evidence n WHERE n.supersedes_evidence_id = e.id)
+             AND ${currentEvidence}
            ORDER BY e.id`,
     );
 
@@ -167,16 +182,10 @@ export async function emailLanding(
       [...new Set(slugs)].map((slug) => ({ slug, name: typeName(slug) }));
     const acceptedTypes = unique(entries.map((e) => e.type));
     const missingTypes = unique(
-      entries
-        .filter(
-          (entry) =>
-            toward.filter(
-              (e) =>
-                e.document_type_slug === entry.type &&
-                (entry.role === undefined || e.role === entry.role),
-            ).length < (entry.min ?? 1),
-        )
-        .map((e) => e.type),
+      shortEntries(
+        entries,
+        toward.map((e) => ({ type: e.document_type_slug, role: e.role })),
+      ).map((e) => e.type),
     );
     const upload = {
       allowed:
@@ -214,7 +223,7 @@ export async function emailLanding(
         kind: requirement.kind,
         ...(spec?.description ? { description: spec.description } : {}),
         whyRequired: requirement.whyRequired,
-        explanation: requirement.explanation,
+        explanation: withoutMissing(requirement.explanation, requirement.evidence.missing),
         status: requirement.status,
         ...(requirement.dueAt ? { dueAt: new Date(requirement.dueAt) } : {}),
         overdue: requirement.overdue,
@@ -250,6 +259,17 @@ export async function emailLanding(
 }
 
 /**
+ * The explanation less its missing-Evidence sentences, which the page lists on their own below it.
+ * Each sentence goes wherever it stands, and the spaces left behind collapse to one and trim.
+ */
+export function withoutMissing(explanation: string, missing: readonly string[]): string {
+  return missing
+    .reduce((text, m) => text.replace(m, ""), explanation)
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
  * Why this person may act on the Requirement, from its assignment policy and the person's grants:
  * named on it, holding its Role in the Project or across the Organization, or assigned it directly.
  */
@@ -265,13 +285,10 @@ async function whyMayActSentence(
     const grant = await one<{ project_name: string | null }>(
       tx,
       sql`SELECT p.name AS project_name
-            FROM role_grants rg
-            JOIN roles r ON r.id = rg.role_id
-            JOIN members m ON m.id = rg.member_id
-            LEFT JOIN projects p ON p.id = rg.project_id
-           WHERE m.actor_id = ${link.actor.id} AND rg.revoked_at IS NULL AND r.name = ${policy.role}
-             AND (rg.project_id IS NULL OR rg.project_id = ${link.projectId})
-           ORDER BY rg.project_id NULLS LAST
+            FROM ${activeGrants} LEFT JOIN projects p ON p.id = g.project_id
+           WHERE g.actor_id = ${link.actor.id} AND g.role = ${policy.role}
+             AND (g.project_id IS NULL OR g.project_id = ${link.projectId})
+           ORDER BY g.project_id NULLS LAST
            LIMIT 1`,
     );
     if (grant) {
@@ -312,25 +329,19 @@ function whyNot(
 
 /** A fresh signed download address for one Document Evidence item on the link's Case, or null. */
 export async function emailEvidenceUrl(
-  deps: { db: Db; ports: Ports },
+  deps: ServiceDeps,
   link: ResolvedLink,
   evidenceId: string,
 ): Promise<string | null> {
   if (!isUuid(evidenceId)) return null;
-  const file = await withSession(deps.db, link.session, (tx) =>
-    one<{ storage_key: string; original_name: string }>(
-      tx,
-      sql`SELECT f.storage_key, f.original_name
+  return readAs(deps, link, "email-evidence-url", async (ctx) => {
+    const bound = await one<{ file_id: string }>(
+      ctx.tx,
+      sql`SELECT dv.file_id
             FROM evidence e
             JOIN document_versions dv ON dv.id = e.document_version_id
-            JOIN files f ON f.id = dv.file_id
            WHERE e.id = ${evidenceId} AND e.case_id = ${link.caseId} AND e.kind = 'document'`,
-    ),
-  );
-  if (!file) return null;
-  return deps.ports.storage.signedDownloadUrl({
-    key: file.storage_key,
-    ttlSeconds: DOWNLOAD_TTL_SECONDS,
-    filename: file.original_name,
+    );
+    return bound ? ((await signedFile(ctx, bound.file_id))?.url ?? null) : null;
   });
 }

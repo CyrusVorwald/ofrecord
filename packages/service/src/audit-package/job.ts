@@ -1,18 +1,19 @@
-import { createHash } from "node:crypto";
-import { uuidv7 } from "@ofrecord/db/ids";
 import type { PdfRendererPort } from "@ofrecord/ports";
 import type { AuditBundle, AuditManifest, AuditPackageFormat } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { recordFile } from "../documents/index.ts";
+import { storeFile } from "../documents/files.ts";
 import { emitEvents } from "../events.ts";
-import type { JobKind, WorkerView } from "../jobs/worker.ts";
-import { effectivePermissions } from "../permissions.ts";
+import { sha256Hex } from "../hash.ts";
+import { defineJobKind } from "../jobs/define.ts";
+import type { WorkerView } from "../jobs/worker.ts";
+import { holds } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one } from "../session/index.ts";
 import { buildBundle } from "./bundle.ts";
-import { canonicalJson, sha256Hex, utf8 } from "./canonical.ts";
+import { canonicalJson } from "./canonical.ts";
 import { bundleCsvFiles } from "./csv.ts";
 import {
   packageFooterHtml,
@@ -150,8 +151,13 @@ export async function generateAuditPackageJob(
     const row = await loadForUpdate(ctx, id);
     if (row?.status !== "queued") return null;
     // The job reads as the System Actor, so the requester's own right to the package is checked here.
-    const requester = await effectivePermissions(ctx.tx, row.generated_by_actor_id);
-    if (!requester.project(row.project_id).has("project.audit_package.generate")) {
+    const permitted = await holds(
+      ctx.tx,
+      row.generated_by_actor_id,
+      "project.audit_package.generate",
+      row.project_id,
+    );
+    if (!permitted) {
       await markFailed(ctx, row.id, AUDIT_PACKAGE_REVOKED_REASON);
       return null;
     }
@@ -163,7 +169,6 @@ export async function generateAuditPackageJob(
       caseId: row.case_id,
       projectId: row.project_id,
       asOf: row.as_of,
-      requesterActorId: row.generated_by_actor_id,
     });
     return {
       row,
@@ -183,8 +188,7 @@ export async function generateAuditPackageJob(
     generatedBy: { actor_id: row.generated_by_actor_id, display_name: read.requesterName },
     pdfRenderer: read.pdfRenderer,
   });
-  const zipHash = createHash("sha256").update(assembled.zip).digest("hex");
-  const manifestHash = sha256Hex(utf8(assembled.manifestJson));
+  const manifestHash = sha256Hex(assembled.manifestJson);
   const packageHash = assembled.manifest.package_hash;
   const caseNumber = bundle.cases[0]?.number ?? 0;
 
@@ -193,27 +197,12 @@ export async function generateAuditPackageJob(
     // Another run finished it while this one rendered.
     if (again?.status !== "queued") return;
     // The same package generated again is the same bytes: its File is reused, nothing stored twice.
-    const existing = await one<{ id: string }>(
-      ctx.tx,
-      sql`SELECT id FROM files WHERE sha256 = ${zipHash} ORDER BY id LIMIT 1`,
-    );
-    let recorded = existing?.id;
-    if (!recorded) {
-      const fileId = uuidv7();
-      const key = `${ctx.session.organizationId}/${fileId}`;
-      ctx.onRollback(() => ctx.ports.storage.delete(key));
-      await ctx.ports.storage.put(key, assembled.zip, "application/zip");
-      recorded = await recordFile(ctx, {
-        fileId,
-        key,
-        sha256: zipHash,
-        size: assembled.zip.byteLength,
-        contentType: "application/zip",
-        originalName: packageFileName(caseNumber, row.as_of),
-      });
-    }
+    const stored = await storeFile(ctx, assembled.zip, {
+      contentType: "application/zip",
+      originalName: packageFileName(caseNumber, row.as_of),
+    });
     await ctx.tx.execute(
-      sql`UPDATE audit_packages SET status = 'ready', file_id = ${recorded}, package_hash = ${packageHash}, manifest_hash = ${manifestHash},
+      sql`UPDATE audit_packages SET status = 'ready', file_id = ${stored.id}, package_hash = ${packageHash}, manifest_hash = ${manifestHash},
             generator_version = ${AUDIT_PACKAGE_GENERATOR_VERSION}, generated_at = ${read.now}
            WHERE id = ${row.id}`,
     );
@@ -222,8 +211,8 @@ export async function generateAuditPackageJob(
       case_id: row.case_id,
       as_of: row.as_of.toISOString(),
       formats: row.formats,
-      file_id: recorded,
-      file_sha256: zipHash,
+      file_id: stored.id,
+      file_sha256: stored.sha256,
       package_hash: packageHash,
       manifest_hash: manifestHash,
     };
@@ -241,7 +230,10 @@ export async function generateAuditPackageJob(
   });
 }
 
-export const generateAuditPackage: JobKind = {
+export const generateAuditPackage = defineJobKind({
+  name: AUDIT_PACKAGE_JOB,
+  payload: z.object({ audit_package_id: z.string() }),
+  key: (p) => auditPackageJobKey(p.audit_package_id),
   maxAttempts: 3,
   /**
    * Long enough for the slowest render the renderer allows: renders in one process take turns, and
@@ -251,18 +243,18 @@ export const generateAuditPackage: JobKind = {
    */
   leaseSeconds: 300,
   async perform(job, worker) {
-    await generateAuditPackageJob(worker, job.payload.audit_package_id as string);
+    await generateAuditPackageJob(worker, job.payload.audit_package_id);
   },
   /** A package that ran out of attempts is failed with a plain reason, so it never stays queued. */
   async onFailed(ctx, job) {
-    await markFailed(ctx, job.payload.audit_package_id as string, AUDIT_PACKAGE_FAILED_REASON);
+    await markFailed(ctx, job.payload.audit_package_id, AUDIT_PACKAGE_FAILED_REASON);
   },
   /** Raised to the requester by notice, never as a Requirement on the Case. */
   async failure(ctx, job) {
     const row = await one<{ generated_by_actor_id: string; project_id: string; number: number }>(
       ctx.tx,
       sql`SELECT p.generated_by_actor_id, p.project_id, c.number FROM audit_packages p JOIN cases c ON c.id = p.case_id
-           WHERE p.id = ${job.payload.audit_package_id as string}`,
+           WHERE p.id = ${job.payload.audit_package_id}`,
     );
     if (!row) return null;
     return {
@@ -272,4 +264,4 @@ export const generateAuditPackage: JobKind = {
       projectId: row.project_id,
     };
   },
-};
+});

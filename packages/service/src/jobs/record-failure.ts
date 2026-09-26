@@ -1,10 +1,14 @@
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { raiseFailedJob } from "../notifications/raise.ts";
+import { cleanError } from "../registry/context.ts";
+import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one } from "../session/index.ts";
+import { defineJobKind } from "./define.ts";
 import type { ClaimedJob } from "./queue.ts";
-import { cleanError, type JobKind } from "./worker.ts";
+import type { JobKind } from "./worker.ts";
 
 /**
  * Recording a job that ran out of attempts (DECISIONS.md, recorded and raised) is itself a job,
@@ -20,18 +24,22 @@ import { cleanError, type JobKind } from "./worker.ts";
  */
 export const RECORD_JOB_FAILURE_JOB = "record-job-failure";
 
-export interface RecordJobFailurePayload {
-  job_id: string;
-  job_kind: string;
-  attempts: number;
-  error: string;
-  payload: Record<string, unknown>;
-}
+export const RecordJobFailurePayload = z.object({
+  job_id: z.string(),
+  job_kind: z.string(),
+  attempts: z.number().int(),
+  error: z.string(),
+  payload: z.record(z.string(), z.unknown()),
+});
+export type RecordJobFailurePayload = z.infer<typeof RecordJobFailurePayload>;
 
 export const recordJobFailureKey = (jobId: string) => `${RECORD_JOB_FAILURE_JOB}:${jobId}`;
 
 /** The failed job as its kind's `failure()` hook reads it. */
-export const failedJobOf = (job: ClaimedJob, p: RecordJobFailurePayload): ClaimedJob => ({
+export const failedJobOf = (
+  job: Omit<ClaimedJob, "payload">,
+  p: RecordJobFailurePayload,
+): ClaimedJob => ({
   ...job,
   id: p.job_id,
   kind: p.job_kind,
@@ -40,43 +48,64 @@ export const failedJobOf = (job: ClaimedJob, p: RecordJobFailurePayload): Claime
   key: null,
 });
 
-export const recordJobFailure: JobKind = {
+/**
+ * Writes a failed job's `job_failed` audit once, with its detail: locks the failed job's row, so
+ * two writers take turns and the second finds the audit and answers null; then runs the failed
+ * kind's `onFailed` in a savepoint, so its subject records the failure first and a throw of it
+ * leaves the audit, which names its error as `on_failed_error`. The follow-up below and the
+ * worker's last-resort inline audit both write it here.
+ */
+export async function recordFailureOnce(
+  ctx: OperationContext,
+  failed: ClaimedJob,
+  error: string,
+  detail: Record<string, unknown>,
+  onFailed: JobKind["onFailed"],
+): Promise<{ auditEventId: string; onFailedError: string | undefined } | null> {
+  await ctx.tx.execute(sql`SELECT 1 FROM jobs WHERE id = ${failed.id} FOR UPDATE`);
+  const recorded = await one<{ id: string }>(
+    ctx.tx,
+    sql`SELECT id FROM audit_events WHERE kind = 'job_failed' AND subject_id = ${failed.id} LIMIT 1`,
+  );
+  if (recorded) return null;
+  let onFailedError: string | undefined;
+  if (onFailed) {
+    try {
+      await ctx.tx.transaction((inner) => onFailed({ ...ctx, tx: inner }, failed, error));
+    } catch (cause) {
+      onFailedError = cleanError(cause);
+    }
+  }
+  const auditEventId = await audit(ctx.tx, scopeOf(ctx), {
+    kind: "job_failed",
+    actorId: ctx.actor.id,
+    channel: "system",
+    subjectKind: "job",
+    subjectId: failed.id,
+    detail: onFailedError === undefined ? detail : { ...detail, on_failed_error: onFailedError },
+  });
+  return { auditEventId, onFailedError };
+}
+
+export const recordJobFailure = defineJobKind({
+  name: RECORD_JOB_FAILURE_JOB,
+  payload: RecordJobFailurePayload,
+  key: (p) => recordJobFailureKey(p.job_id),
   maxAttempts: 3,
   leaseSeconds: 120,
   async handler(ctx, job, worker) {
-    const p = job.payload as unknown as RecordJobFailurePayload;
-    // Two runs of a follow-up for one job wait for each other here, so the second sees the audit.
-    await ctx.tx.execute(sql`SELECT 1 FROM jobs WHERE id = ${p.job_id} FOR UPDATE`);
-    const recorded = await one<{ id: string }>(
-      ctx.tx,
-      sql`SELECT id FROM audit_events WHERE kind = 'job_failed' AND subject_id = ${p.job_id} LIMIT 1`,
-    );
-    if (recorded) return;
+    const p = job.payload;
     const failed = failedJobOf(job, p);
     const kind = worker.kinds[p.job_kind];
-    // The job's own subject records the failure first, so the notice reads the state it left.
-    let onFailedError: string | undefined;
-    const onFailed = kind?.onFailed;
-    if (onFailed) {
-      try {
-        await ctx.tx.transaction((inner) => onFailed({ ...ctx, tx: inner }, failed, p.error));
-      } catch (cause) {
-        onFailedError = cleanError(cause);
-      }
-    }
-    const auditEventId = await audit(ctx.tx, scopeOf(ctx), {
-      kind: "job_failed",
-      actorId: ctx.actor.id,
-      channel: "system",
-      subjectKind: "job",
-      subjectId: p.job_id,
-      detail: {
-        kind: p.job_kind,
-        attempts: p.attempts,
-        error: p.error,
-        ...(onFailedError === undefined ? {} : { on_failed_error: onFailedError }),
-      },
-    });
+    const recorded = await recordFailureOnce(
+      ctx,
+      failed,
+      p.error,
+      { kind: p.job_kind, attempts: p.attempts, error: p.error },
+      kind?.onFailed,
+    );
+    if (!recorded) return;
+    const { auditEventId, onFailedError } = recorded;
     const error =
       onFailedError === undefined
         ? p.error
@@ -84,4 +113,4 @@ export const recordJobFailure: JobKind = {
     const subject = await kind?.failure?.(ctx, failed);
     if (subject) await raiseFailedJob(ctx, { job: failed, auditEventId, error, subject });
   },
-};
+});

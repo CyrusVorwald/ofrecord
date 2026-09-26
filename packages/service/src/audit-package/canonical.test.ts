@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { canonicalJson, sha256Hex, utf8 } from "./canonical.ts";
+import { sha256Hex } from "../hash.ts";
+import { canonicalJson, utf8 } from "./canonical.ts";
 
 describe("canonicalJson", () => {
   it("sorts keys by code unit at every depth, indents two spaces, and ends with a newline", () => {

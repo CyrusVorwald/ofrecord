@@ -32,24 +32,16 @@ const status = (e: Evaluation, id: string) => e.requirements.find((r) => r.id ==
 
 describe.skipIf(!hasDatabase())("cases", () => {
   let h: Harness;
+  /** The Admin acting now, as a repair records it. */
+  const adminScope = () => ({
+    organizationId: h.organization.organizationId,
+    actorId: h.people.admin.id,
+    now: h.clock.now(),
+  });
   let projectId: string;
   let processId: string;
   let processVersionId: string;
   let c: CommandResult;
-  const decide = (
-    person: Parameters<Harness["run"]>[1],
-    caseId: string,
-    requirement_id: string,
-    outcome: string,
-    extra: Record<string, unknown> = {},
-  ) =>
-    h.run<CommandResult>("decide", person, {
-      project_id: projectId,
-      case_id: caseId,
-      requirement_id,
-      outcome,
-      ...extra,
-    });
 
   beforeAll(async () => {
     h = await createHarness();
@@ -145,7 +137,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
       project_id: projectId,
       case_id: c.case.id,
     });
-    const submitted = await decide("requester", c.case.id, "documents", "Submit", {
+    const submitted = await h.decide<CommandResult>("requester", c.case.id, "documents", "Submit", {
       evidence_ids: evidence.items.map((e) => e.id),
     });
     expect(status(submitted.evaluation, "documents")).toBe("satisfied");
@@ -196,7 +188,9 @@ describe.skipIf(!hasDatabase())("cases", () => {
   });
 
   it("refuses an ineligible decider with a plain reason and records the refusal in the audit log", async () => {
-    await expect(decide("approver", c.case.id, "budget", "Approve")).rejects.toSatisfy(
+    await expect(
+      h.decide<CommandResult>("approver", c.case.id, "budget", "Approve"),
+    ).rejects.toSatisfy(
       (e) =>
         isServiceError(e, "refused") &&
         (e.details.refusal as { code: string }).code === "not-eligible",
@@ -209,7 +203,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
     );
     expect(audits.map((a) => a.detail.code)).toContain("not-eligible");
     await expect(
-      decide("reviewer", c.case.id, "budget", "Approve", { expected_version: 1 }),
+      h.decide<CommandResult>("reviewer", c.case.id, "budget", "Approve", { expected_version: 1 }),
     ).rejects.toSatisfy(
       (e) =>
         isServiceError(e, "conflict") &&
@@ -220,8 +214,8 @@ describe.skipIf(!hasDatabase())("cases", () => {
   it("serializes racing decisions under the case lock and replays an idempotent repeat", async () => {
     await h.grantRole("approver", "Finance");
     const [a, b] = await Promise.all([
-      decide("reviewer", c.case.id, "budget", "Approve"),
-      decide("approver", c.case.id, "budget", "Approve"),
+      h.decide<CommandResult>("reviewer", c.case.id, "budget", "Approve"),
+      h.decide<CommandResult>("approver", c.case.id, "budget", "Approve"),
     ]);
     expect(new Set([a.case.version, b.case.version]).size).toBe(2);
     expect(status(a.evaluation, "budget")).toBe("satisfied");
@@ -384,10 +378,12 @@ describe.skipIf(!hasDatabase())("cases", () => {
     });
     expect(before.evaluation.milestones.find((m) => m.id === "reviewed")?.reached).toBe(true);
     expect(status(before.evaluation, "approval")).toBe("open");
-    const approved = await decide("approver", c.case.id, "approval", "Approve");
+    const approved = await h.decide<CommandResult>("approver", c.case.id, "approval", "Approve");
     expect(approved.case.final_state).toBe("approved");
     expect(approved.evaluation.ended?.state).toBe("approved");
-    await expect(decide("approver", c.case.id, "approval", "Approve")).rejects.toSatisfy(
+    await expect(
+      h.decide<CommandResult>("approver", c.case.id, "approval", "Approve"),
+    ).rejects.toSatisfy(
       (e) =>
         isServiceError(e, "refused") &&
         (e.details.refusal as { code: string }).code === "case-ended",
@@ -442,9 +438,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
         sql`UPDATE case_requirements SET status = 'open' WHERE case_id = ${c.case.id} AND requirement_id = 'budget'`,
       ),
     );
-    const dirty = await h.sql("admin", (tx) =>
-      repairProjections(tx, { caseId: c.case.id, now: h.clock.now(), by: h.people.admin.id }),
-    );
+    const dirty = await h.sql("admin", (tx) => repairProjections(tx, adminScope(), c.case.id));
     expect(dirty.requirement_statuses).toMatchObject([
       { requirement_id: "budget", stored: "open", expected: "satisfied" },
     ]);

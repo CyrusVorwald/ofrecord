@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import { reprojectOpenCases } from "./cases/projections.ts";
 import { invalid, notFound } from "./errors.ts";
 import { builtinRoles } from "./permissions.ts";
+import type { Scope } from "./scope.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 import { jsonb, textArray } from "./sql.ts";
 
@@ -109,6 +110,7 @@ export async function createOrganization(
         ? { issuer: input.admin.issuer, subject: input.admin.subject, status: "active" as const }
         : { status: "invited" as const }),
       grants: [{ roleId: roles.Admin, projectId: null }],
+      now: input.now,
     });
     return { organizationId, systemActorId, projectId, partyObjectId, admin, roles };
   });
@@ -117,7 +119,8 @@ export async function createOrganization(
 export interface MemberInput {
   email: string;
   displayName: string;
-  now?: Date;
+  /** The clock's time, for the repair that tells an active Member of waiting work. */
+  now: Date;
   issuer?: string;
   subject?: string;
   status?: "invited" | "active";
@@ -130,6 +133,38 @@ export interface MemberInput {
  * Organization and stay non-empty, since the pre-session policy reads settings through NULLIF.
  */
 const placeholder = (email: string) => ({ issuer: "invited", subject: email.toLowerCase() });
+
+/**
+ * An active Member is eligible at once: the open Cases their grants reach learn of them, every
+ * Project's when one grant is Organization-wide. Nothing happens without grants.
+ */
+async function reprojectForGrants(
+  tx: Tx,
+  scope: Scope,
+  grants: { projectId: string | null }[],
+): Promise<void> {
+  if (grants.length === 0) return;
+  await reprojectOpenCases(
+    tx,
+    scope,
+    grants.some((g) => g.projectId === null) ? null : grants.map((g) => g.projectId as string),
+  );
+}
+
+type ClaimedMember = { id: string; actor_id: string; email: string; status: string };
+
+/** The Member holding these claims, read under a session bound to them before any Actor is. */
+const memberByClaims = (
+  db: Db,
+  organizationId: string,
+  claims: { issuer: string; subject: string },
+) =>
+  withSession(db, { organizationId, idpIssuer: claims.issuer, idpSubject: claims.subject }, (tx) =>
+    one<ClaimedMember>(
+      tx,
+      sql`SELECT id, actor_id, email, status FROM members WHERE idp_issuer = ${claims.issuer} AND idp_subject = ${claims.subject}`,
+    ),
+  );
 
 async function insertMember(
   tx: Tx,
@@ -155,15 +190,12 @@ async function insertMember(
           VALUES (${uuidv7()}, ${input.organizationId}, ${memberId}, ${g.roleId}, ${g.projectId}, ${input.by})`,
     );
   }
-  if (input.grants.length && input.status === "active") {
-    const projects = input.grants.some((g) => g.projectId === null)
-      ? null
-      : input.grants.map((g) => g.projectId as string);
-    await reprojectOpenCases(tx, {
-      projectIds: projects,
-      now: input.now ?? new Date(),
-      by: input.by,
-    });
+  if (input.status === "active") {
+    await reprojectForGrants(
+      tx,
+      { organizationId: input.organizationId, actorId: input.by, now: input.now },
+      input.grants,
+    );
   }
   return { actorId, memberId };
 }
@@ -189,7 +221,7 @@ export async function ensureRoleGrants(
   session: BoundSession,
   memberId: string,
   grants: { roleId: string; projectId: string | null }[],
-  now: Date = new Date(),
+  now: Date,
 ): Promise<number> {
   return withSession(db, session, async (tx) => {
     const added: { roleId: string; projectId: string | null }[] = [];
@@ -210,14 +242,12 @@ export async function ensureRoleGrants(
       tx,
       sql`SELECT status FROM members WHERE id = ${memberId}`,
     );
-    if (added.length && member?.status === "active") {
-      await reprojectOpenCases(tx, {
-        projectIds: added.some((g) => g.projectId === null)
-          ? null
-          : added.map((g) => g.projectId as string),
-        now,
-        by: session.actorId,
-      });
+    if (member?.status === "active") {
+      await reprojectForGrants(
+        tx,
+        { organizationId: session.organizationId, actorId: session.actorId, now },
+        added,
+      );
     }
     return added.length;
   });
@@ -255,8 +285,8 @@ export async function signIn(
   input: {
     organizationSlug: string;
     claims: IdentityClaims;
-    /** The clock's time, for the repair that tells an invited Member of waiting work; now when absent. */
-    now?: Date;
+    /** The clock's time, for the repair that tells an invited Member of waiting work. */
+    now: Date;
   },
 ): Promise<SignedIn> {
   const organization = await findOrganization(db, input.organizationSlug);
@@ -264,26 +294,9 @@ export async function signIn(
   const { issuer, subject, emailVerified } = input.claims;
   // Only an address the provider vouches for may take an invitation.
   const email = emailVerified === true ? input.claims.email : undefined;
-  const lookup = { organizationId: organization.id, idpIssuer: issuer, idpSubject: subject };
-  const found = await withSession(db, lookup, (tx) =>
-    one<{ id: string; actor_id: string; email: string; status: string }>(
-      tx,
-      sql`SELECT id, actor_id, email, status FROM members WHERE idp_issuer = ${issuer} AND idp_subject = ${subject}`,
-    ),
-  );
-  let member = found;
+  let member = await memberByClaims(db, organization.id, { issuer, subject });
   if (!member && email) {
-    const invitedLookup = {
-      organizationId: organization.id,
-      idpIssuer: placeholder(email).issuer,
-      idpSubject: placeholder(email).subject,
-    };
-    const invited = await withSession(db, invitedLookup, (tx) =>
-      one<{ id: string; actor_id: string; email: string; status: string }>(
-        tx,
-        sql`SELECT id, actor_id, email, status FROM members WHERE idp_issuer = ${placeholder(email).issuer} AND idp_subject = ${placeholder(email).subject}`,
-      ),
-    );
+    const invited = await memberByClaims(db, organization.id, placeholder(email));
     if (invited) {
       const session: BoundSession = { organizationId: organization.id, actorId: invited.actor_id };
       await withSession(db, session, async (tx) => {
@@ -291,19 +304,15 @@ export async function signIn(
           sql`UPDATE members SET idp_issuer = ${issuer}, idp_subject = ${subject}, status = 'active' WHERE id = ${invited.id}`,
         );
         // An active Member is eligible at once: open Cases learn of them as `insertMember` does.
-        const grants = await rows<{ project_id: string | null }>(
+        const grants = await rows<{ projectId: string | null }>(
           tx,
-          sql`SELECT project_id FROM role_grants WHERE member_id = ${invited.id} AND revoked_at IS NULL`,
+          sql`SELECT project_id AS "projectId" FROM role_grants WHERE member_id = ${invited.id} AND revoked_at IS NULL`,
         );
-        if (grants.length) {
-          await reprojectOpenCases(tx, {
-            projectIds: grants.some((g) => g.project_id === null)
-              ? null
-              : grants.map((g) => g.project_id as string),
-            now: input.now ?? new Date(),
-            by: invited.actor_id,
-          });
-        }
+        await reprojectForGrants(
+          tx,
+          { organizationId: organization.id, actorId: invited.actor_id, now: input.now },
+          grants,
+        );
       });
       member = { ...invited, status: "active" };
     }

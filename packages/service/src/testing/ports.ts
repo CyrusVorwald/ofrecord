@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type {
   Clock,
   DocumentProcessingPort,
@@ -13,7 +12,8 @@ import type {
   StoragePort,
 } from "@ofrecord/ports";
 import { cleanText, isStorageKey, isTextType, mediaType, PortError } from "@ofrecord/ports";
-import { fillPageNumbers, htmlText, textPdf } from "@ofrecord/ports/testing";
+import { layoutTextPdf, minimalPdfLines } from "@ofrecord/ports/testing";
+import { sha256Hex } from "../hash.ts";
 
 /** In-memory ports for service tests; the adapters have their own suites. */
 const streamOf = (bytes: Uint8Array) =>
@@ -144,7 +144,7 @@ export function memorySource(
   folders: Record<string, { name: string; parentId?: string }> = {},
 ): DocumentSourcePort & { files: typeof files; folders: typeof folders } {
   const version = (b: Uint8Array) =>
-    `v-${b.byteLength}-${Array.from(b.slice(0, 4)).join(".")}-${createHash("sha256").update(b).digest("hex").slice(0, 12)}`;
+    `v-${b.byteLength}-${Array.from(b.slice(0, 4)).join(".")}-${sha256Hex(b).slice(0, 12)}`;
   const checked = (itemId: string) => {
     if (!/^[A-Za-z0-9._-]+$/.test(itemId) || itemId === "." || itemId === "..")
       throw new PortError("invalid_item", "That is not an item id.");
@@ -229,27 +229,11 @@ export function fakeDocumentProcessing(): DocumentProcessingPort & {
       if (fake.failing) throw new PortError("provider_error", "The text service is away.");
       if (isTextType(contentType)) return { text: cleanText(bytes.toString("utf8")) };
       if (mediaType(contentType) !== "application/pdf") return { unsupported: true as const };
-      const lines = [...bytes.toString("latin1").matchAll(/\(((?:\\.|[^\\)])*)\) Tj/g)].map((m) =>
-        (m[1] ?? "").replace(/\\(.)/g, "$1"),
-      );
+      const lines = minimalPdfLines(bytes);
       return lines.length ? { text: lines.join("\n") } : { unsupported: true as const };
     },
   };
   return fake;
-}
-
-/** A line broken at spaces into lines of at most `width` characters, as a page would wrap it. */
-function wrap(line: string, width: number): string[] {
-  const out: string[] = [];
-  let current = "";
-  for (const word of line.split(" ")) {
-    if (current && current.length + 1 + word.length > width) {
-      out.push(current);
-      current = word;
-    } else current = current ? `${current} ${word}` : word;
-  }
-  if (current) out.push(current);
-  return out;
 }
 
 /**
@@ -275,17 +259,7 @@ export function staticPdfRenderer(linesPerPage = 45): PdfRendererPort & {
       fake.lastHtml = html;
       if (fake.hold) await fake.hold();
       if (fake.failing) throw new PortError("render_failed", "The PDF could not be rendered.");
-      const body = htmlText(html).flatMap((line) => wrap(line, 90));
-      const chunks: string[][] = [];
-      for (let i = 0; i < body.length; i += linesPerPage)
-        chunks.push(body.slice(i, i + linesPerPage));
-      if (chunks.length === 0) chunks.push([]);
-      const pages = chunks.map((lines, i) => [
-        ...htmlText(fillPageNumbers(options.headerHtml ?? "", i + 1, chunks.length)),
-        ...lines,
-        ...htmlText(fillPageNumbers(options.footerHtml ?? "", i + 1, chunks.length)),
-      ]);
-      return textPdf(pages, options.format);
+      return layoutTextPdf(html, options, { linesPerPage, wrapWidth: 90 });
     },
     async close() {},
   };

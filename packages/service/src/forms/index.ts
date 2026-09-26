@@ -118,6 +118,37 @@ async function insertVersion(
   return loadFormVersion(ctx.tx, id);
 }
 
+async function insertForm(
+  ctx: OperationContext,
+  input: { projectId: string | null; name: string; slug: string },
+): Promise<string> {
+  const id = uuidv7();
+  await ctx.tx.execute(
+    sql`INSERT INTO forms (id, organization_id, project_id, name, slug, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${input.projectId}, ${input.name}, ${input.slug}, ${ctx.actor.id})`,
+  );
+  return id;
+}
+
+/**
+ * The Project's Form with a slug, created with its first version when the Project has none; an
+ * existing Form keeps its versions. Answers its id.
+ */
+export async function ensureForm(
+  ctx: OperationContext,
+  projectId: string,
+  input: { slug: string; name: string; schema: FormSchema },
+): Promise<string> {
+  const existing = await one<{ id: string }>(
+    ctx.tx,
+    sql`SELECT id FROM forms WHERE slug = ${input.slug} AND project_id = ${projectId}`,
+  );
+  if (existing) return existing.id;
+  const id = await insertForm(ctx, { projectId, name: input.name, slug: input.slug });
+  await insertVersion(ctx, await loadForm(ctx.tx, id), input.schema);
+  return id;
+}
+
 export const listForms = defineOperation({
   name: "list-forms",
   group: "forms",
@@ -190,11 +221,7 @@ export const createForm = defineOperation({
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
     ctx.permissions.requireOn(projectId, "definitions");
-    const id = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO forms (id, organization_id, project_id, name, slug, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.name}, ${input.slug}, ${ctx.actor.id})`,
-    );
+    const id = await insertForm(ctx, { projectId, name: input.name, slug: input.slug });
     let form = await loadForm(ctx.tx, id);
     const current_version = input.schema ? await insertVersion(ctx, form, input.schema) : null;
     form = await loadForm(ctx.tx, id);

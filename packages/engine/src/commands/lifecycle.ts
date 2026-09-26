@@ -4,12 +4,14 @@ import { openAdditions } from "../evaluate/actions.ts";
 import type { CaseAnalysis } from "../evaluate/requirements.ts";
 import { refusals } from "../refusals.ts";
 import type { Change } from "../state.ts";
+import { byCodeUnit } from "../text.ts";
 import {
   countedDecisionIds,
   type Handler,
   type Input,
   type Migration,
   route,
+  stamp,
   withChanges,
 } from "./context.ts";
 
@@ -27,9 +29,7 @@ export const closeCase: Handler<Input<"close-case">> = {
       kind: "ended",
       state: "closed",
       reason: ctx.input.reason,
-      by: ctx.actor.id,
-      sequence: ctx.sequence,
-      at: ctx.now,
+      ...stamp(ctx),
     };
     return {
       command: "close-case",
@@ -48,7 +48,7 @@ function canonical(value: unknown): string {
     if (v && typeof v === "object") {
       return Object.fromEntries(
         Object.entries(v as Record<string, unknown>)
-          .sort(([a], [b]) => a.localeCompare(b))
+          .sort(([a], [b]) => byCodeUnit(a, b))
           .map(([k, x]) => [k, sortKeys(x)]),
       );
     }
@@ -60,7 +60,7 @@ function canonical(value: unknown): string {
 const canonicalApplicability = (r: Requirement): string =>
   canonical(
     r.appliesWhen
-      ? { all: [...r.appliesWhen.all].sort((a, b) => a.attribute.localeCompare(b.attribute)) }
+      ? { all: [...r.appliesWhen.all].sort((a, b) => byCodeUnit(a.attribute, b.attribute)) }
       : null,
   );
 
@@ -121,12 +121,7 @@ export const migrateCase: Handler<Input<"migrate-case">> = {
   },
   apply(ctx) {
     const plan = migrationPlan(ctx.state, ctx.analysis, ctx.input.definition);
-    const base = {
-      by: ctx.actor.id,
-      sequence: ctx.sequence,
-      at: ctx.now,
-      byMigration: true as const,
-    };
+    const base = { ...stamp(ctx), byMigration: true as const };
     const snapshot = (id: string): Requirement | undefined => {
       const spec = ctx.analysis.requirements.get(id)?.spec;
       if (!spec) return undefined;

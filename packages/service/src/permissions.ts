@@ -1,7 +1,8 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { notFound, notPermitted } from "./errors.ts";
-import { rows, type Tx } from "./session/index.ts";
-import { uuidArray } from "./sql.ts";
+import { one, rows, type Tx } from "./session/index.ts";
+import { textArray, uuidArray } from "./sql.ts";
 
 /**
  * Operation permission is checked in the service against Role grants (ADR 0008). A grant with a null
@@ -22,7 +23,57 @@ export interface EffectivePermissions {
   requireOn(projectId: string | null, access: RowAccess): void;
   /** The Projects whose rows a list may show: every visible one when a permission is held Organization-wide, else those granted. */
   projectFilter(permission: string, column?: ReturnType<typeof sql>): ReturnType<typeof sql>;
+  /** The permissions granted in each Project by a Project grant, sorted; Organization-wide grants are in `organization`. */
+  projects(): Record<string, string[]>;
 }
+
+/**
+ * The Role with a name, created with `permissions` when the Organization has none; an existing
+ * Role keeps its own. Answers its id.
+ */
+export async function ensureRole(
+  tx: Tx,
+  scope: { organizationId: string; actorId: string },
+  name: string,
+  permissions: readonly string[],
+): Promise<string> {
+  const existing = await one<{ id: string }>(tx, sql`SELECT id FROM roles WHERE name = ${name}`);
+  if (existing) return existing.id;
+  const id = uuidv7();
+  await tx.execute(
+    sql`INSERT INTO roles (id, organization_id, name, permissions, created_by_actor_id)
+        VALUES (${id}, ${scope.organizationId}, ${name}, ${textArray(permissions)}, ${scope.actorId})`,
+  );
+  return id;
+}
+
+/** The Organization's System Actor, which records what no person did; absent when not visible. */
+export async function systemActorOf(
+  tx: Tx,
+  organizationId: string,
+): Promise<{ id: string; displayName: string } | undefined> {
+  const found = await one<{ system_actor_id: string; display_name: string }>(
+    tx,
+    sql`SELECT o.system_actor_id, a.display_name FROM organizations o JOIN actors a ON a.id = o.system_actor_id WHERE o.id = ${organizationId}`,
+  );
+  return found && { id: found.system_actor_id, displayName: found.display_name };
+}
+
+/**
+ * Role grants in force, as a table `g` with the grant's `id`, `project_id` (null when
+ * Organization-wide), and `created_at`, its Role's `role` name and `permissions`, and its Member's
+ * `actor_id` and `member_status`: unrevoked ones, or with `at`, those made by then and not yet
+ * revoked. Callers add the Member's status where they need it.
+ */
+export const grantsInForce = (at?: Date) =>
+  sql`(SELECT rg.id, rg.project_id, rg.created_at, r.name AS role, r.permissions, m.actor_id, m.status AS member_status
+         FROM role_grants rg
+         JOIN roles r ON r.id = rg.role_id AND r.organization_id = rg.organization_id
+         JOIN members m ON m.id = rg.member_id AND m.organization_id = rg.organization_id
+        WHERE ${at ? sql`rg.created_at <= ${at} AND (rg.revoked_at IS NULL OR rg.revoked_at > ${at})` : sql`rg.revoked_at IS NULL`}) g`;
+
+/** The unrevoked Role grants (see `grantsInForce`). */
+export const activeGrants = grantsInForce();
 
 export type RowAccess = "read" | "write" | "definitions";
 
@@ -35,11 +86,8 @@ const permissionFor = (projectId: string | null, access: RowAccess): string | nu
 export async function effectivePermissions(tx: Tx, actorId: string): Promise<EffectivePermissions> {
   const grants = await rows<{ project_id: string | null; permissions: string[] }>(
     tx,
-    sql`SELECT rg.project_id, r.permissions
-          FROM role_grants rg
-          JOIN roles r ON r.id = rg.role_id AND r.organization_id = rg.organization_id
-          JOIN members m ON m.id = rg.member_id AND m.organization_id = rg.organization_id
-         WHERE m.actor_id = ${actorId} AND m.status = 'active' AND rg.revoked_at IS NULL`,
+    sql`SELECT g.project_id, g.permissions FROM ${activeGrants}
+         WHERE g.actor_id = ${actorId} AND g.member_status = 'active'`,
   );
   const organization = new Set<string>();
   const byProject = new Map<string, Set<string>>();
@@ -77,7 +125,24 @@ export async function effectivePermissions(tx: Tx, actorId: string): Promise<Eff
         .map(([id]) => id);
       return ids.length === 0 ? sql`false` : sql`${column} = ANY(${uuidArray(ids)})`;
     },
+    projects: () => Object.fromEntries([...byProject].map(([id, set]) => [id, [...set].sort()])),
   };
+}
+
+/**
+ * Whether the Actor holds `permission` in the Project, or Organization-wide when `projectId` is
+ * null, as `effectivePermissions` reads it; for checking someone other than the caller.
+ */
+export async function holds(
+  tx: Tx,
+  actorId: string,
+  permission: string,
+  projectId: string | null,
+): Promise<boolean> {
+  const permissions = await effectivePermissions(tx, actorId);
+  return (projectId === null ? permissions.organization : permissions.project(projectId)).has(
+    permission,
+  );
 }
 
 /** The built-in Roles every Organization starts with (docs/tenancy-and-authorization.md, Roles). */
@@ -116,5 +181,6 @@ export const systemPermissions = (): EffectivePermissions => {
     require: () => {},
     requireOn: () => {},
     projectFilter: () => sql`true`,
+    projects: () => ({}),
   };
 };

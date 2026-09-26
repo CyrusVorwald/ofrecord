@@ -1,32 +1,21 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
-  check,
   index,
   integer,
   jsonb,
   pgTable,
   text,
-  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { attributes } from "./attributes.ts";
 import { caseHistory, cases } from "./cases.ts";
-import { createdAt, emptyUuidArray, id, oneOf, timestamptz, updatedAt } from "./columns.ts";
+import { createdAt, emptyUuidArray, id, timestamptz, updatedAt } from "./columns.ts";
 import { documentVersions } from "./documents.ts";
 import { formResponses } from "./forms.ts";
 import { records } from "./objects.ts";
-import {
-  actorRef,
-  createdBy,
-  createdByActorId,
-  organizationId,
-  orgKey,
-  orgRef,
-  projectScope,
-  type Scoped,
-} from "./tenancy.ts";
+import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 export const requirementKinds = ["review", "approval", "submission", "acknowledgement"] as const;
 export const enforcements = ["mandatory", "standard", "strict"] as const;
@@ -72,33 +61,22 @@ export const caseRequirements = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("case_requirements", t),
-    createdBy("case_requirements", t),
-    projectScope("case_requirements", t),
-    orgRef("case_requirements", t, t.caseId, (): Scoped => cases, "case_id"),
-    orgRef(
-      "case_requirements",
-      t,
-      t.createdByHistoryId,
-      (): Scoped => caseHistory,
-      "created_by_history_id",
-    ),
-    orgRef(
-      "case_requirements",
-      t,
-      t.closedByHistoryId,
-      (): Scoped => caseHistory,
-      "closed_by_history_id",
-    ),
-    check("case_requirements_kind_check", oneOf(t.kind, requirementKinds)),
-    check("case_requirements_enforcement_check", oneOf(t.enforcement, enforcements)),
-    check("case_requirements_status_check", oneOf(t.status, requirementStatuses)),
-    check("case_requirements_origin_check", oneOf(t.origin, requirementOrigins)),
-    unique("case_requirements_case_id_requirement_id_unique").on(t.caseId, t.requirementId),
-    index("case_requirements_created_by_history_id_idx").on(t.createdByHistoryId),
-    index("case_requirements_closed_by_history_id_idx").on(t.closedByHistoryId),
-  ],
+  (t) => {
+    const c = constraints("case_requirements", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.createdByHistoryId, (): Scoped => caseHistory),
+      c.ref(t.closedByHistoryId, (): Scoped => caseHistory),
+      c.oneOf(t.kind, requirementKinds),
+      c.oneOf(t.enforcement, enforcements),
+      c.oneOf(t.status, requirementStatuses),
+      c.oneOf(t.origin, requirementOrigins),
+      c.unique(t.caseId, t.requirementId),
+      c.index(t.createdByHistoryId),
+      c.index(t.closedByHistoryId),
+    ];
+  },
 );
 
 /** A projection: one per Case Requirement per designated Actor, or one with a null assignee. */
@@ -119,32 +97,21 @@ export const assignments = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("assignments", t),
-    createdBy("assignments", t),
-    projectScope("assignments", t),
-    orgRef("assignments", t, t.caseId, (): Scoped => cases, "case_id"),
-    orgRef(
-      "assignments",
-      t,
-      t.caseRequirementId,
-      (): Scoped => caseRequirements,
-      "case_requirement_id",
-    ),
-    actorRef("assignments", t, t.assigneeActorId, "assignee_actor_id"),
-    orgRef(
-      "assignments",
-      t,
-      t.completedByHistoryId,
-      (): Scoped => caseHistory,
-      "completed_by_history_id",
-    ),
-    check("assignments_status_check", oneOf(t.status, assignmentStatuses)),
-    index("assignments_assignee_actor_id_status_idx").on(t.assigneeActorId, t.status),
-    index("assignments_case_requirement_id_idx").on(t.caseRequirementId),
-    index("assignments_case_id_idx").on(t.caseId),
-    index("assignments_completed_by_history_id_idx").on(t.completedByHistoryId),
-  ],
+  (t) => {
+    const c = constraints("assignments", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.caseRequirementId, (): Scoped => caseRequirements),
+      c.actor(t.assigneeActorId),
+      c.ref(t.completedByHistoryId, (): Scoped => caseHistory),
+      c.oneOf(t.status, assignmentStatuses),
+      c.index(t.assigneeActorId, t.status),
+      c.index(t.caseRequirementId),
+      c.index(t.caseId),
+      c.index(t.completedByHistoryId),
+    ];
+  },
 );
 
 /** Immutable except `superseded_by_history_id`, set once from null. */
@@ -176,43 +143,26 @@ export const decisions = pgTable(
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("decisions", t),
-    createdBy("decisions", t),
-    projectScope("decisions", t),
-    orgRef("decisions", t, t.caseId, (): Scoped => cases, "case_id"),
-    orgRef(
-      "decisions",
-      t,
-      t.caseRequirementId,
-      (): Scoped => caseRequirements,
-      "case_requirement_id",
-    ),
-    orgRef("decisions", t, t.historyId, (): Scoped => caseHistory, "history_id"),
-    actorRef("decisions", t, t.actorId, "actor_id"),
-    actorRef("decisions", t, t.onBehalfOfActorId, "on_behalf_of_actor_id"),
-    orgRef(
-      "decisions",
-      t,
-      t.supersededByHistoryId,
-      (): Scoped => caseHistory,
-      "superseded_by_history_id",
-    ),
-    orgRef(
-      "decisions",
-      t,
-      t.reconfirmsDecisionId,
-      (): Scoped => decisions,
-      "reconfirms_decision_id",
-    ),
-    check("decisions_effect_check", oneOf(t.effect, outcomeEffects)),
-    index("decisions_case_requirement_id_idx").on(t.caseRequirementId),
-    index("decisions_reconfirms_decision_id_idx").on(t.reconfirmsDecisionId),
-    index("decisions_case_id_idx").on(t.caseId),
-    index("decisions_history_id_idx").on(t.historyId),
-    index("decisions_actor_id_idx").on(t.actorId),
-    index("decisions_superseded_by_history_id_idx").on(t.supersededByHistoryId),
-  ],
+  (t) => {
+    const c = constraints("decisions", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.caseRequirementId, (): Scoped => caseRequirements),
+      c.ref(t.historyId, (): Scoped => caseHistory),
+      c.actor(t.actorId),
+      c.actor(t.onBehalfOfActorId),
+      c.ref(t.supersededByHistoryId, (): Scoped => caseHistory),
+      c.ref(t.reconfirmsDecisionId, (): Scoped => decisions),
+      c.oneOf(t.effect, outcomeEffects),
+      c.index(t.caseRequirementId),
+      c.index(t.reconfirmsDecisionId),
+      c.index(t.caseId),
+      c.index(t.historyId),
+      c.index(t.actorId),
+      c.index(t.supersededByHistoryId),
+    ];
+  },
 );
 
 export const evidence = pgTable(
@@ -233,40 +183,29 @@ export const evidence = pgTable(
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("evidence", t),
-    createdBy("evidence", t),
-    projectScope("evidence", t),
-    orgRef("evidence", t, t.caseId, (): Scoped => cases, "case_id"),
-    orgRef(
-      "evidence",
-      t,
-      t.caseRequirementId,
-      (): Scoped => caseRequirements,
-      "case_requirement_id",
-    ),
-    orgRef(
-      "evidence",
-      t,
-      t.documentVersionId,
-      (): Scoped => documentVersions,
-      "document_version_id",
-    ),
-    orgRef("evidence", t, t.formResponseId, (): Scoped => formResponses, "form_response_id"),
-    orgRef("evidence", t, t.supersedesEvidenceId, (): Scoped => evidence, "supersedes_evidence_id"),
-    orgRef("evidence", t, t.historyId, (): Scoped => caseHistory, "history_id"),
-    check("evidence_kind_check", oneOf(t.kind, evidenceKinds)),
-    check(
-      "evidence_payload_check",
-      sql`(${t.kind} = 'document' and ${t.documentVersionId} is not null and ${t.formResponseId} is null) or (${t.kind} = 'form_response' and ${t.formResponseId} is not null and ${t.documentVersionId} is null)`,
-    ),
-    index("evidence_case_id_idx").on(t.caseId),
-    index("evidence_case_requirement_id_idx").on(t.caseRequirementId),
-    index("evidence_document_version_id_idx").on(t.documentVersionId),
-    index("evidence_form_response_id_idx").on(t.formResponseId),
-    index("evidence_supersedes_evidence_id_idx").on(t.supersedesEvidenceId),
-    index("evidence_history_id_idx").on(t.historyId),
-  ],
+  (t) => {
+    const c = constraints("evidence", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.caseRequirementId, (): Scoped => caseRequirements),
+      c.ref(t.documentVersionId, (): Scoped => documentVersions),
+      c.ref(t.formResponseId, (): Scoped => formResponses),
+      c.ref(t.supersedesEvidenceId, (): Scoped => evidence),
+      c.ref(t.historyId, (): Scoped => caseHistory),
+      c.oneOf(t.kind, evidenceKinds),
+      c.check(
+        "payload",
+        sql`(${t.kind} = 'document' and ${t.documentVersionId} is not null and ${t.formResponseId} is null) or (${t.kind} = 'form_response' and ${t.formResponseId} is not null and ${t.documentVersionId} is null)`,
+      ),
+      c.index(t.caseId),
+      c.index(t.caseRequirementId),
+      c.index(t.documentVersionId),
+      c.index(t.formResponseId),
+      c.index(t.supersedesEvidenceId),
+      c.index(t.historyId),
+    ];
+  },
 );
 
 /** Temporal: a new value closes the old one; contents are never updated (ADR 0001). */
@@ -291,33 +230,28 @@ export const attributeValues = pgTable(
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("attribute_values", t),
-    createdBy("attribute_values", t),
-    projectScope("attribute_values", t),
-    orgRef("attribute_values", t, t.attributeId, (): Scoped => attributes, "attribute_id"),
-    orgRef("attribute_values", t, t.recordId, (): Scoped => records, "record_id"),
-    orgRef("attribute_values", t, t.caseId, (): Scoped => cases, "case_id"),
-    orgRef("attribute_values", t, t.historyId, (): Scoped => caseHistory, "history_id"),
-    check(
-      "attribute_values_owner_check",
-      sql`(${t.recordId} is not null) <> (${t.caseId} is not null)`,
-    ),
-    check(
-      "attribute_values_interval_check",
-      sql`${t.activeUntil} is null or ${t.activeUntil} >= ${t.activeFrom}`,
-    ),
-    index("attribute_values_current_record_idx")
-      .on(t.attributeId, t.recordId)
-      .where(sql`${t.activeUntil} is null`),
-    index("attribute_values_current_case_idx")
-      .on(t.attributeId, t.caseId)
-      .where(sql`${t.activeUntil} is null`),
-    uniqueIndex("attribute_values_unique_current_value")
-      .on(t.attributeId, t.value)
-      .where(sql`${t.activeUntil} is null and ${t.enforcedUnique}`),
-    index("attribute_values_record_id_idx").on(t.recordId),
-    index("attribute_values_case_id_idx").on(t.caseId),
-    index("attribute_values_history_id_idx").on(t.historyId),
-  ],
+  (t) => {
+    const c = constraints("attribute_values", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.attributeId, (): Scoped => attributes),
+      c.ref(t.recordId, (): Scoped => records),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.historyId, (): Scoped => caseHistory),
+      c.check("owner", sql`(${t.recordId} is not null) <> (${t.caseId} is not null)`),
+      c.check("interval", sql`${t.activeUntil} is null or ${t.activeUntil} >= ${t.activeFrom}`),
+      index("attribute_values_current_record_idx")
+        .on(t.attributeId, t.recordId)
+        .where(sql`${t.activeUntil} is null`),
+      index("attribute_values_current_case_idx")
+        .on(t.attributeId, t.caseId)
+        .where(sql`${t.activeUntil} is null`),
+      uniqueIndex("attribute_values_unique_current_value")
+        .on(t.attributeId, t.value)
+        .where(sql`${t.activeUntil} is null and ${t.enforcedUnique}`),
+      c.index(t.recordId),
+      c.index(t.caseId),
+      c.index(t.historyId),
+    ];
+  },
 );

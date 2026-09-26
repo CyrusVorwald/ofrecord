@@ -1,7 +1,8 @@
 import { is } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
-import { type PolicyClass, type TableName, tableGrants } from "./grants.ts";
+import { type TableGrant, type TableName, tableGrants, tableNames } from "./grants.ts";
 import * as schema from "./schema/index.ts";
+import { type Session, settingNames } from "./session.ts";
 
 /**
  * The row-level policies, grants, and standard triggers of each table, rendered from grants.ts.
@@ -21,6 +22,37 @@ export interface PolicySpec {
 
 export type TablePolicies = Partial<Record<Command, PolicySpec>>;
 
+const drizzleTables = new Map(
+  Object.values(schema as Record<string, unknown>)
+    .filter((v): v is PgTable => is(v, PgTable))
+    .map((t) => [getTableConfig(t).name, getTableConfig(t)] as const),
+);
+
+/** The Drizzle definition of `table`. */
+export function tableConfig(table: TableName): ReturnType<typeof getTableConfig> {
+  const config = drizzleTables.get(table);
+  if (!config) throw new Error(`${table} has no Drizzle definition`);
+  return config;
+}
+
+export function hasUpdatedAt(table: TableName): boolean {
+  return tableConfig(table).columns.some((c) => c.name === "updated_at");
+}
+
+/** The tables whose `file_id` references `files`; a File they name is visible with them. */
+export const fileReferences: readonly TableName[] = [
+  "document_versions",
+  "renditions",
+  "audit_packages",
+];
+
+const referencedFiles: string = fileReferences
+  .map((table) => {
+    const nullable = !tableConfig(table).columns.some((c) => c.name === "file_id" && c.notNull);
+    return `id IN (SELECT file_id FROM ${table}${nullable ? " WHERE file_id IS NOT NULL" : ""})`;
+  })
+  .join(" OR ");
+
 const HOME = "organization_id = session_organization_id()";
 const WORKER = "app_is_worker()";
 const ORGANIZATIONS = "organization_id = ANY((SELECT visible_organization_ids())::uuid[])";
@@ -28,21 +60,32 @@ const PROJECTS = "project_id = ANY((SELECT visible_project_ids())::uuid[])";
 const NULLABLE_READ = `(project_id IS NULL AND ${ORGANIZATIONS}) OR ${PROJECTS}`;
 const NULLABLE_WRITE = `(project_id IS NULL AND ${HOME}) OR ${PROJECTS}`;
 const CREATOR = `${HOME} AND created_by_actor_id = app_actor_id()`;
-const ABANDONED = `${WORKER} AND expires_at < now()`;
+/** The worker, on a row past its expiry. */
+const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
+
+/** A session setting, unset when empty (a pooled connection returns '' after a reset). */
+const setting = (key: keyof Session) => `NULLIF(current_setting('${settingNames[key]}', true), '')`;
+
+/** A row found by its token hash alone, before any Actor is bound. */
+const byHash = (column: string, key: keyof Session) =>
+  `(app_actor_id() IS NULL AND ${column} = ${setting(key)})`;
 
 const read = (using: string): PolicySpec => ({ using });
 const write = (check: string): PolicySpec => ({ check });
 const both = (using: string, check = using): PolicySpec => ({ using, check });
 
-/** What each class reads and writes (docs/tenancy-and-authorization.md, the class table). */
-const classPolicies: Record<PolicyClass, TablePolicies> = {
+/**
+ * What each class reads and writes (docs/tenancy-and-authorization.md, the class table). A table
+ * names its class in grants.ts; `policyExtras` holds a table's deviations from it.
+ */
+const classPolicies = {
+  /** `organizations`: its own id, or the pre-session slug. */
   self: {
-    select: read(
-      "id = app_organization_id() OR slug = NULLIF(current_setting('app.organization_slug', true), '')",
-    ),
+    select: read(`id = app_organization_id() OR slug = ${setting("organizationSlug")}`),
     insert: write("id = app_organization_id() AND system_actor_id = app_actor_id()"),
     update: both("id = session_organization_id()"),
   },
+  /** `actors`: the raw Organization setting, because the session binding is derived from it. */
   actors: {
     select: read("organization_id = app_organization_id()"),
     insert: write(
@@ -50,57 +93,56 @@ const classPolicies: Record<PolicyClass, TablePolicies> = {
     ),
     update: both(HOME),
   },
+  /** Grant tables, sessions, and idempotency keys: the bound session Organization, never a set function. */
   settings: { select: read(HOME), insert: write(HOME), update: both(HOME) },
   organization: { select: read(ORGANIZATIONS), insert: write(HOME), update: both(HOME) },
-  organization_or_worker: {
-    select: read(`${ORGANIZATIONS} OR ${WORKER}`),
-    insert: write(HOME),
-    update: both(HOME),
-  },
   nullable_project: {
     select: read(NULLABLE_READ),
     insert: write(NULLABLE_WRITE),
     update: both(NULLABLE_READ, NULLABLE_WRITE),
   },
   project: { select: read(PROJECTS), insert: write(PROJECTS), update: both(PROJECTS) },
-  project_or_link: {
-    select: read(
-      `${PROJECTS} OR (app_actor_id() IS NULL AND token_hash = NULLIF(current_setting('app.magic_link_hash', true), '')) OR (${WORKER} AND expires_at < now())`,
-    ),
-    insert: write(PROJECTS),
-    update: both(PROJECTS),
-    delete: read(`${WORKER} AND expires_at < now()`),
-  },
+  /** Project-scoped, and shared or owned by the Actor. */
   views: {
     select: read(`${PROJECTS} AND (is_shared OR owner_actor_id = app_actor_id())`),
     insert: write(`${PROJECTS} AND owner_actor_id = app_actor_id()`),
     update: both(`${PROJECTS} AND owner_actor_id = app_actor_id()`),
   },
+  /** Home Organization, and created by the Actor or referenced by a row the session sees. */
   files: {
-    select: read(
-      `${HOME} AND (created_by_actor_id = app_actor_id() OR id IN (SELECT file_id FROM document_versions) OR id IN (SELECT file_id FROM renditions WHERE file_id IS NOT NULL) OR id IN (SELECT file_id FROM audit_packages WHERE file_id IS NOT NULL))`,
-    ),
+    select: read(`${HOME} AND (created_by_actor_id = app_actor_id() OR ${referencedFiles})`),
     insert: write(HOME),
   },
+  /** Organization or worker session; completed rows may be deleted. */
   jobs: {
     select: read(`${HOME} OR ${WORKER}`),
     insert: write(HOME),
     update: both(`${HOME} OR ${WORKER}`),
     delete: read(`completed_at IS NOT NULL AND (${HOME} OR ${WORKER})`),
   },
+  /**
+   * `pending_uploads`: its creator in its home Organization, inserting only into a visible Project
+   * or none; the worker reads and deletes expired rows, confirmed or not, across Organizations.
+   */
   creator_or_worker: {
-    select: read(`(${CREATOR}) OR (${ABANDONED})`),
+    select: read(`(${CREATOR}) OR (${WORKER_EXPIRED})`),
     insert: write(`${CREATOR} AND (project_id IS NULL OR ${PROJECTS})`),
     update: both(CREATOR),
-    delete: read(ABANDONED),
+    delete: read(WORKER_EXPIRED),
   },
-};
+} satisfies Record<string, TablePolicies>;
 
-/** Tables whose policies deviate from their class; each entry replaces that command's policy. */
+export type PolicyClass = keyof typeof classPolicies;
+
+/**
+ * Tables whose policies deviate from their class; each entry replaces that command's policy. An
+ * extra narrows its class's condition or adds branches for unbound or worker sessions only
+ * (policies.test.ts holds the rule and its two exceptions).
+ */
 export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   members: {
     select: read(
-      `${HOME} OR (app_actor_id() IS NULL AND organization_id = app_organization_id() AND idp_issuer = NULLIF(current_setting('app.idp_issuer', true), '') AND idp_subject = NULLIF(current_setting('app.idp_subject', true), ''))`,
+      `${HOME} OR (app_actor_id() IS NULL AND organization_id = app_organization_id() AND idp_issuer = ${setting("idpIssuer")} AND idp_subject = ${setting("idpSubject")})`,
     ),
   },
   role_grants: {
@@ -109,13 +151,13 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     ),
   },
   sessions: {
-    select: read(
-      `${HOME} OR (app_actor_id() IS NULL AND token_hash = NULLIF(current_setting('app.session_token_hash', true), '')) OR (${WORKER} AND expires_at < now())`,
-    ),
-    delete: read(`${WORKER} AND expires_at < now()`),
+    select: read(`${HOME} OR ${byHash("token_hash", "sessionTokenHash")} OR (${WORKER_EXPIRED})`),
+    delete: read(WORKER_EXPIRED),
   },
   idempotency_keys: {
-    select: read(`${HOME} OR (${WORKER} AND expires_at < now())`),
+    select: read(`${HOME} OR (${WORKER_EXPIRED})`),
+    // The worker branch reads in the migrated order; reordering it to WORKER_EXPIRED would change
+    // the deparsed policy and need a migration.
     delete: read(
       `(${HOME} AND (state = 'in_flight' OR expires_at < now())) OR (expires_at < now() AND ${WORKER})`,
     ),
@@ -125,27 +167,40 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
       `${HOME} OR (app_actor_id() IS NULL AND organization_id = app_organization_id())`,
     ),
   },
+  /** The worker reads events across Organizations. */
+  events: {
+    select: read(`${ORGANIZATIONS} OR ${WORKER}`),
+  },
   comments: {
     update: both(
       `author_actor_id = app_actor_id() AND (${NULLABLE_READ})`,
       `author_actor_id = app_actor_id() AND (${NULLABLE_WRITE})`,
     ),
   },
+  /** An emailed link is redeemed by its hash; only the worker deletes, and only expired rows. */
+  magic_links: {
+    select: read(`${PROJECTS} OR ${byHash("token_hash", "magicLinkHash")} OR (${WORKER_EXPIRED})`),
+    delete: read(WORKER_EXPIRED),
+  },
 };
+
+/** The class of `table` as grants.ts names it, as rendered here. */
+export function classPolicy(table: TableName): TablePolicies {
+  return classPolicies[tableGrants[table].policy];
+}
 
 /** The commands a table carries a policy for: SELECT and INSERT always, UPDATE and DELETE as granted. */
 export function policyCommands(table: TableName): Command[] {
-  const g = tableGrants[table];
   return [
     "select",
     "insert",
-    ...(g.update !== false ? (["update"] as const) : []),
-    ...(g.delete ? (["delete"] as const) : []),
+    ...(grantShape(table).appendOnly ? [] : (["update"] as const)),
+    ...(tableGrants[table].delete ? (["delete"] as const) : []),
   ];
 }
 
 export function tablePolicies(table: TableName): TablePolicies {
-  const base = classPolicies[tableGrants[table].policy];
+  const base = classPolicy(table);
   const extras = policyExtras[table] ?? {};
   const out: TablePolicies = {};
   for (const command of policyCommands(table)) {
@@ -174,20 +229,29 @@ export interface GrantShape {
   table: string[];
   /** Columns `ofrecord_app` may update when UPDATE is column-limited. */
   updateColumns: string[];
+  /** No column may be updated. */
+  appendOnly: boolean;
+  /** UPDATE is granted on the whole table. */
+  updatesAll: boolean;
 }
 
+/** What `TableGrant.update` and `delete` grant; the one reading of `update`. */
 export function grantShape(table: TableName): GrantShape {
-  const g = tableGrants[table];
+  const g: TableGrant = tableGrants[table];
+  const updatesAll = g.update === true;
+  const updateColumns = Array.isArray(g.update) ? [...g.update] : [];
   return {
-    table: [
-      "SELECT",
-      "INSERT",
-      ...(g.update === true ? ["UPDATE"] : []),
-      ...(g.delete ? ["DELETE"] : []),
-    ],
-    updateColumns: Array.isArray(g.update) ? [...g.update] : [],
+    table: ["SELECT", "INSERT", ...(updatesAll ? ["UPDATE"] : []), ...(g.delete ? ["DELETE"] : [])],
+    updateColumns,
+    appendOnly: !updatesAll && updateColumns.length === 0,
+    updatesAll,
   };
 }
+
+/** Tables no row of which may be updated or deleted. */
+export const appendOnlyTables = tableNames.filter(
+  (t) => grantShape(t).appendOnly && !tableGrants[t].delete,
+);
 
 /** Append-only tables also carry the explicit REVOKE an auditor looks for. */
 export function renderGrants(table: TableName): string[] {
@@ -196,7 +260,7 @@ export function renderGrants(table: TableName): string[] {
   if (shape.updateColumns.length > 0) {
     out.push(`GRANT UPDATE (${shape.updateColumns.join(", ")}) ON "${table}" TO ofrecord_app;`);
   }
-  if (tableGrants[table].update === false && !tableGrants[table].delete) {
+  if (appendOnlyTables.includes(table)) {
     out.push(`REVOKE UPDATE, DELETE ON "${table}" FROM ofrecord_app;`);
   }
   return out;
@@ -241,18 +305,6 @@ export const ownerScopes: Partial<
   pending_uploads: [["document_id", "documents", "document"]],
   audit_packages: [["case_id", "cases", "case"]],
 };
-
-const drizzleTables = new Map(
-  Object.values(schema as Record<string, unknown>)
-    .filter((v): v is PgTable => is(v, PgTable))
-    .map((t) => [getTableConfig(t).name, getTableConfig(t)] as const),
-);
-
-export function hasUpdatedAt(table: TableName): boolean {
-  const config = drizzleTables.get(table);
-  if (!config) throw new Error(`${table} has no Drizzle definition`);
-  return config.columns.some((c) => c.name === "updated_at");
-}
 
 /** Standard triggers: the owner scope when the table has an owner, `updated_at` when it has the column. */
 export function renderTriggers(table: TableName): string[] {

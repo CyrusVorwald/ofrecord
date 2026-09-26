@@ -5,6 +5,7 @@ import { z } from "zod";
 import { notFound } from "../errors.ts";
 import { asOf, queryBoolean } from "../inputs.ts";
 import { decodeCursor, page, pagedRows, pageInput, toPage } from "../pagination.ts";
+import { activeGrants } from "../permissions.ts";
 import { defineOperation } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import { actorFor } from "./actor.ts";
@@ -358,8 +359,8 @@ export const listAssignments = defineOperation({
       // An unassigned Assignment is mine when I hold the Role its Requirement names.
       const held = await rows<{ name: string; project_id: string | null }>(
         ctx.tx,
-        sql`SELECT r.name, rg.project_id FROM role_grants rg JOIN roles r ON r.id = rg.role_id JOIN members m ON m.id = rg.member_id
-             WHERE m.actor_id = ${ctx.actor.id} AND m.status = 'active' AND rg.revoked_at IS NULL`,
+        sql`SELECT g.role AS name, g.project_id FROM ${activeGrants}
+             WHERE g.actor_id = ${ctx.actor.id} AND g.member_status = 'active'`,
       );
       const definitions = new Map<string, ProcessDefinition>();
       const mine: typeof found = [];

@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { OutboundEmail } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PROCESS_VERSION_JOB } from "../documents/index.ts";
+import { PROCESS_VERSION_JOB } from "../documents/processing.ts";
 import { deadline, processVersion } from "../jobs/kinds/index.ts";
 import { enqueue } from "../jobs/queue.ts";
 import { RECORD_JOB_FAILURE_JOB } from "../jobs/record-failure.ts";
@@ -104,18 +104,11 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
       ),
     );
 
-  /** A Case with Budget review open, started by the requester. */
+  /** A Case with Budget review open, started by the requester, with its notices sent. */
   const submitted = async () => {
-    const started = await h.startPurchase({ amount: "30000", vendor: "Northwind" });
-    await h.bindQuoteAndJustification(started.case.id);
-    await h.run("decide", "requester", {
-      project_id: h.organization.projectId,
-      case_id: started.case.id,
-      requirement_id: "documents",
-      outcome: "Submit",
-    });
+    const c = await h.submittedPurchase();
     await h.drain();
-    return started.case;
+    return c;
   };
 
   it("raises an acknowledgement on the Case, assigned by email to whoever started it", async () => {
@@ -160,11 +153,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
 
   it("assigns it to those who manage Assignments when the starter is no longer a Member", async () => {
     const c = await submitted();
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`UPDATE members SET status = 'removed' WHERE id = ${h.people.requester.memberId}`,
-      ),
-    );
+    const restore = await h.removeMember("requester");
     try {
       const jobId = await failDeadline(c.id);
       const added = await addedRequirement(c.id, jobId);
@@ -174,11 +163,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
       );
       expect(mail).toHaveLength(1);
     } finally {
-      await h.sql("admin", (tx) =>
-        tx.execute(
-          sql`UPDATE members SET status = 'active' WHERE id = ${h.people.requester.memberId}`,
-        ),
-      );
+      await restore();
     }
   });
 
@@ -366,7 +351,6 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
       subject: "manager",
       status: "active",
       grants: [{ roleId, projectId: h.organization.projectId }],
-      now: h.clock.now(),
     });
     const jobId = await deadlineJob(c.id);
     // The starter and the Admin are gone, so only the manager is left to ask.

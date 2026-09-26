@@ -1,7 +1,11 @@
-import type { Db } from "@ofrecord/db";
 import { type Listener, listen } from "@ofrecord/db/notify";
 import type { Clock } from "@ofrecord/ports";
-import { EVENTS_CHANNEL, EventNotification, eventsAfter, newestEventId } from "@ofrecord/service";
+import {
+  EVENTS_CHANNEL,
+  EventNotification,
+  type Service,
+  type StoredEvent,
+} from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { type CallerDeps, callerFrom, errorResponse, notSignedIn } from "./caller.ts";
@@ -41,16 +45,16 @@ export function createEventHub(input: {
   // The connection opens with the first stream, so a process that serves no stream holds none.
   let listener: Listener | undefined;
   const ensureListening = () => {
-    listener ??= listen(
-      input.databaseUrl,
-      EVENTS_CHANNEL,
-      (payload) => {
+    listener ??= listen({
+      connectionString: input.databaseUrl,
+      channel: EVENTS_CHANNEL,
+      onMessage: (payload) => {
         // A payload this process does not understand wakes no one; the poll covers it.
         const parsed = EventNotification.safeParse(tryJson(payload));
         if (parsed.success) wake(parsed.data.organization_id);
       },
-      input.onError,
-    );
+      onError: input.onError,
+    });
   };
   return {
     wake,
@@ -83,7 +87,12 @@ const tryJson = (text: string): unknown => {
 
 export function bindEventStream(
   app: Hono<Env>,
-  deps: CallerDeps & { db: Db; clock: Clock; hub: EventHub; timing?: Partial<StreamTiming> },
+  deps: CallerDeps & {
+    service: Pick<Service, "sessions" | "events">;
+    clock: Clock;
+    hub: EventHub;
+    timing?: Partial<StreamTiming>;
+  },
 ): void {
   const timing: StreamTiming = {
     heartbeatMs: deps.timing?.heartbeatMs ?? HEARTBEAT_MS,
@@ -99,7 +108,12 @@ export function bindEventStream(
 function streamEvents(
   c: Context,
   session: { organizationId: string; actorId: string },
-  deps: { db: Db; clock: Clock; hub: EventHub; timing: StreamTiming },
+  deps: {
+    service: Pick<Service, "events">;
+    clock: Clock;
+    hub: EventHub;
+    timing: StreamTiming;
+  },
 ) {
   return streamSSE(c, async (stream) => {
     let alive = true;
@@ -115,15 +129,15 @@ function streamEvents(
       wake?.();
     });
     try {
-      let last = await newestEventId(deps.db, session);
+      let last = await deps.service.events.newest(session);
       let ticks = 0;
       while (alive) {
         let sent = 0;
         if (woken || ticks % deps.timing.pollEveryTicks === 0) {
           woken = false;
-          let rows: Awaited<ReturnType<typeof eventsAfter>>;
+          let rows: StoredEvent[];
           do {
-            rows = await eventsAfter(deps.db, session, last, PAGE);
+            rows = await deps.service.events.after(session, last, PAGE);
             for (const row of rows) {
               last = row.id;
               sent += 1;

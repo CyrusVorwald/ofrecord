@@ -2,6 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { Fact, Scalar } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { invalid } from "../errors.ts";
+import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 
@@ -32,17 +33,31 @@ export interface TypedField {
   config: Record<string, unknown>;
 }
 
+/** A select's options, by id and label. */
+export type Options = { id: string; label: string }[];
+
+/** What turning a value into text needs beside the value: a select's options and Actors' names. */
+export interface TextContext {
+  options: Options;
+  actorName(id: string): string;
+}
+
 interface AttributeType {
   /** The stored shape of one element, or throws `invalid` naming the field. */
   check(value: unknown, field: TypedField): unknown;
   /** The literal the engine reads (DECISIONS.md, facts as literals); null when the type has none. */
   literal(value: unknown): Scalar | null;
+  /** One element as a person reads it, in notices, the emailed page, and the Audit package. */
+  text(value: unknown, context: TextContext): string;
 }
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 const bad = (field: TypedField, what: string) => invalid(`${field.name} must be ${what}.`);
 const asString = (v: unknown): string | null => (typeof v === "string" ? v : null);
+/** Text and numbers as they are; anything else as its JSON. */
+const plainText = (v: unknown): string =>
+  typeof v === "string" || typeof v === "number" ? String(v) : JSON.stringify(v);
 
 const text: AttributeType = {
   check(value, field) {
@@ -50,6 +65,7 @@ const text: AttributeType = {
     return value;
   },
   literal: asString,
+  text: plainText,
 };
 
 const select: AttributeType = {
@@ -62,20 +78,31 @@ const select: AttributeType = {
     return { option_id: id };
   },
   literal: (v) => (v as { option_id: string }).option_id,
+  // A form answer holds the option's id as it is; a stored value wraps it.
+  text(v, { options }) {
+    const id = typeof v === "string" ? v : ((v as { option_id?: string }).option_id ?? "");
+    return options.find((o) => o.id === id)?.label ?? id;
+  },
 };
 
-const reference = (key: "record_id" | "actor_id", what: string): AttributeType => ({
+const reference = (
+  key: "record_id" | "actor_id",
+  what: string,
+  text: AttributeType["text"],
+): AttributeType => ({
   check(value, field) {
     const id = (value as Record<string, unknown> | null)?.[key];
     if (typeof id !== "string") throw bad(field, what);
     return { [key]: id };
   },
   literal: (v) => (v as Record<string, string>)[key] ?? null,
+  text,
 });
 
 /**
  * Every Attribute type (docs/data-model.md, Attribute types): how a value is checked before it is
- * stored and how it reduces to a literal for the engine. Adding a type is one entry here.
+ * stored, how it reduces to a literal for the engine, and how a person reads it. Adding a type is
+ * one entry here.
  */
 export const attributeTypes = {
   text,
@@ -93,6 +120,7 @@ export const attributeTypes = {
       throw bad(field, "a phone number");
     },
     literal: (v) => (typeof v === "string" ? v : ((v as { e164?: string }).e164 ?? null)),
+    text: (v) => (typeof v === "string" ? v : ((v as { e164?: string }).e164 ?? "")),
   },
   number: {
     check(value, field) {
@@ -100,6 +128,7 @@ export const attributeTypes = {
       return value;
     },
     literal: (v) => (typeof v === "number" ? v : null),
+    text: plainText,
   },
   rating: {
     check(value, field) {
@@ -110,6 +139,7 @@ export const attributeTypes = {
       return value;
     },
     literal: (v) => (typeof v === "number" ? v : null),
+    text: plainText,
   },
   currency: {
     check(value, field) {
@@ -126,6 +156,10 @@ export const attributeTypes = {
       return { amount: v.amount, currency: v.currency };
     },
     literal: (v) => Number((v as { amount: string }).amount),
+    text(v) {
+      const { amount, currency } = v as { amount?: string; currency?: string };
+      return [amount, currency].filter(Boolean).join(" ");
+    },
   },
   date: {
     check(value, field) {
@@ -133,6 +167,7 @@ export const attributeTypes = {
       return value;
     },
     literal: asString,
+    text: plainText,
   },
   timestamp: {
     check(value, field) {
@@ -140,6 +175,7 @@ export const attributeTypes = {
       return value;
     },
     literal: asString,
+    text: plainText,
   },
   checkbox: {
     check(value, field) {
@@ -147,6 +183,7 @@ export const attributeTypes = {
       return value;
     },
     literal: (v) => (typeof v === "boolean" ? v : null),
+    text: (v) => (v === true ? "Yes" : "No"),
   },
   select,
   multi_select: select,
@@ -157,9 +194,18 @@ export const attributeTypes = {
     },
     // Locations are not facts (DECISIONS.md).
     literal: () => null,
+    text: (v) =>
+      typeof v === "object"
+        ? Object.values(v as Record<string, unknown>)
+            .filter((part) => typeof part === "string" && part !== "")
+            .join(", ")
+        : String(v),
   },
-  record_reference: reference("record_id", "a record"),
-  actor_reference: reference("actor_id", "a person"),
+  record_reference: reference("record_id", "a record", () => "Another record"),
+  actor_reference: reference("actor_id", "a person", (v, { actorName }) => {
+    const id = (v as { actor_id?: string }).actor_id;
+    return id ? actorName(id) : "";
+  }),
 } satisfies Record<string, AttributeType>;
 
 export type AttributeTypeName = keyof typeof attributeTypes;
@@ -205,31 +251,29 @@ export function checkValue(a: AttributeDef, value: unknown): unknown[] {
   return [checkElement(a, value)];
 }
 
-export interface SetValuesInput {
-  organizationId: string;
-  projectId: string | null;
-  owner: { record_id: string } | { case_id: string };
-  attributes: AttributeDef[];
-  values: Record<string, unknown>;
-  actorId: string;
-  channel: string;
-  historyId?: string;
-  now: Date;
-  /** The id of the first row written, when the caller minted it beforehand. */
-  firstValueId?: string;
-}
+/** Who writes the values, where, and at what instant: the scope, the channel, and the Project. */
+export type ValueScope = Scope & { channel: string; projectId: string | null };
 
 /** Applies rules 1, 5, and 6; returns the slugs whose value changed and the new row ids. */
 export async function setValues(
   tx: Tx,
-  input: SetValuesInput,
+  scope: ValueScope,
+  owner: { record_id: string } | { case_id: string },
+  attributes: AttributeDef[],
+  values: Record<string, unknown>,
+  opts: {
+    /** The history entry the values belong to, for a Case's. */
+    historyId?: string;
+    /** The id of the first row written, when the caller minted it beforehand. */
+    firstValueId?: string;
+  } = {},
 ): Promise<{ changed: string[]; valueIds: string[] }> {
-  const bySlug = new Map(input.attributes.map((a) => [a.slug, a]));
+  const bySlug = new Map(attributes.map((a) => [a.slug, a]));
   const changed: string[] = [];
   const valueIds: string[] = [];
-  const ownerColumn = "record_id" in input.owner ? sql`record_id` : sql`case_id`;
-  const ownerId = "record_id" in input.owner ? input.owner.record_id : input.owner.case_id;
-  for (const [slug, raw] of Object.entries(input.values)) {
+  const ownerColumn = "record_id" in owner ? sql`record_id` : sql`case_id`;
+  const ownerId = "record_id" in owner ? owner.record_id : owner.case_id;
+  for (const [slug, raw] of Object.entries(values)) {
     const a = bySlug.get(slug);
     if (!a) throw invalid(`There is no attribute named ${slug}.`);
     if (a.archived_at) throw invalid(`${a.name} is archived.`);
@@ -247,19 +291,17 @@ export async function setValues(
     changed.push(slug);
     if (current.length) {
       await tx.execute(
-        sql`UPDATE attribute_values SET active_until = ${input.now}
+        sql`UPDATE attribute_values SET active_until = ${scope.now}
              WHERE attribute_id = ${a.id} AND ${ownerColumn} = ${ownerId} AND active_until IS NULL`,
       );
     }
     for (const [ordinal, element] of elements.entries()) {
       const id =
-        ordinal === 0 && input.firstValueId && valueIds.length === 0
-          ? input.firstValueId
-          : uuidv7();
+        ordinal === 0 && opts.firstValueId && valueIds.length === 0 ? opts.firstValueId : uuidv7();
       valueIds.push(id);
       await tx.execute(
         sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, ${ownerColumn}, value, ordinal, active_from, channel, history_id, created_by_actor_id)
-            VALUES (${id}, ${input.organizationId}, ${input.projectId}, ${a.id}, ${ownerId}, ${jsonb(element)}, ${ordinal}, ${input.now}, ${input.channel}, ${input.historyId ?? null}, ${input.actorId})`,
+            VALUES (${id}, ${scope.organizationId}, ${scope.projectId}, ${a.id}, ${ownerId}, ${jsonb(element)}, ${ordinal}, ${scope.now}, ${scope.channel}, ${opts.historyId ?? null}, ${scope.actorId})`,
       );
     }
   }
@@ -291,6 +333,49 @@ export async function readValues(
   return out;
 }
 
+/**
+ * The values a Case sees at an instant (or now, for null): each Attribute's Case value unless it is
+ * empty, else the Record's. Process Attributes have only Case values.
+ */
+export async function effectiveValues(
+  tx: Tx,
+  row: { id: string; record_id: string },
+  attributes: AttributeDef[],
+  asOf: Date | null,
+): Promise<Record<string, unknown>> {
+  const recordValues = await readValues(
+    tx,
+    { record_id: row.record_id },
+    attributes.filter((a) => a.process_id === null),
+    asOf,
+  );
+  const caseValues = await readValues(tx, { case_id: row.id }, attributes, asOf);
+  const out: Record<string, unknown> = {};
+  for (const a of attributes) {
+    const own = caseValues[a.slug];
+    out[a.slug] =
+      own === null || own === undefined || (Array.isArray(own) && own.length === 0)
+        ? recordValues[a.slug]
+        : own;
+  }
+  return out;
+}
+
+/** Refuses values that leave a required Attribute that is not archived without a value. */
+export function requireValues(
+  attributes: readonly AttributeDef[],
+  values: Readonly<Record<string, unknown>>,
+): void {
+  for (const a of attributes) {
+    if (
+      a.is_required &&
+      !a.archived_at &&
+      (values[a.slug] === undefined || values[a.slug] === null)
+    )
+      throw invalid(`${a.name} is required.`);
+  }
+}
+
 /** Facts reach the engine as literals (DECISIONS.md); arrays for multi-value Attributes; null when unset. */
 export function toLiteral(a: AttributeDef, value: unknown): Fact {
   const type = (attributeTypes as Record<string, AttributeType>)[a.type];
@@ -300,4 +385,21 @@ export function toLiteral(a: AttributeDef, value: unknown): Fact {
     return (Array.isArray(value) ? value : []).map(element).filter((x): x is Scalar => x !== null);
   }
   return element(value);
+}
+
+/**
+ * A value as a person reads it, the same in notices, the emailed page, and the Audit package: each
+ * element by its type's `text`, a list joined with commas, and nothing for no value. A form field's
+ * type is one of the Attribute types; any other is shown as it is.
+ */
+export function valueText(type: string, value: unknown, context: TextContext): string {
+  if (value === null || value === undefined) return "";
+  if (Array.isArray(value)) {
+    return value
+      .map((v) => valueText(type, v, context))
+      .filter(Boolean)
+      .join(", ");
+  }
+  const t = (attributeTypes as Record<string, AttributeType>)[type];
+  return t ? t.text(value, context) : plainText(value);
 }

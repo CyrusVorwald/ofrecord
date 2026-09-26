@@ -353,3 +353,73 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
     expect(events.map((e) => e.subject_id)).toEqual([imported.alpha]);
   });
 });
+
+describe.skipIf(!hasDatabase())("source change polling with nothing bound", () => {
+  let h: Harness;
+  let looseVersionId: string;
+  beforeAll(async () => {
+    h = await createHarness();
+    await h.installPurchaseRequest();
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  const pendingChecks = () =>
+    h.sql("admin", (tx) =>
+      rows<{ run_at: Date }>(
+        tx,
+        sql`SELECT run_at FROM jobs WHERE kind = ${SOURCE_CHECK_JOB} AND completed_at IS NULL`,
+      ),
+    );
+
+  it("stops the chain when the only source-backed Document is bound to no open Case", async () => {
+    h.ports.source.files.loose = {
+      name: "loose.txt",
+      bytes: new TextEncoder().encode("A quote nobody attached."),
+      contentType: "text/plain",
+    };
+    const document = await h.run<{ id: string }>("create-document", "requester", {
+      project_id: h.organization.projectId,
+      document_type_slug: "quote",
+      name: "Loose quote",
+    });
+    const listed = await h.run<{ items: { id: string; version?: string }[] }>(
+      "list-source-items",
+      "requester",
+      { provider: "memory" },
+    );
+    const imported = await h.run<{ id: string }>("import-source-item", "requester", {
+      document_id: document.id,
+      provider: "memory",
+      item_id: "loose",
+      version: listed.items.find((i) => i.id === "loose")?.version,
+    });
+    looseVersionId = imported.id;
+    await h.drain();
+    expect(await pendingChecks()).toHaveLength(1);
+    h.clock.set(nextSourceCheckAt(h.clock.now()));
+    await h.drain();
+    expect(await pendingChecks()).toEqual([]);
+  });
+
+  it("starts the chain again when a source-backed Version is bound to an open Case", async () => {
+    const started = await h.startPurchase({ amount: "900", vendor: "Late binding vendor" });
+    await h.run("add-evidence", "requester", {
+      project_id: h.organization.projectId,
+      case_id: started.case.id,
+      kind: "document",
+      document_version_id: looseVersionId,
+      requirement_id: "documents",
+    });
+    expect((await pendingChecks()).map((c) => c.run_at)).toEqual([
+      nextSourceCheckAt(h.clock.now()),
+    ]);
+    // The next run finds it bound and keeps the chain going.
+    h.clock.set(nextSourceCheckAt(h.clock.now()));
+    await h.drain();
+    expect((await pendingChecks()).map((c) => c.run_at)).toEqual([
+      nextSourceCheckAt(h.clock.now()),
+    ]);
+  });
+});

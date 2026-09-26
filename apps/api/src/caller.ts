@@ -1,11 +1,10 @@
-import type { Db } from "@ofrecord/db";
-import type { Clock } from "@ofrecord/ports";
 import {
   type CallerContext,
   isServiceError,
   type ResolvedLink,
   type ResolvedSession,
-  resolveSession,
+  reservedOutputKeys,
+  type Service,
 } from "@ofrecord/service";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
@@ -22,8 +21,7 @@ export const WEB_CHANNEL = "web";
 export const EMAIL_CHANNEL = "email";
 
 export interface CallerDeps {
-  db: Db;
-  clock: Clock;
+  service: Pick<Service, "sessions">;
 }
 
 export interface Caller extends CallerContext {
@@ -35,7 +33,7 @@ export interface Caller extends CallerContext {
 export async function callerFrom(c: Context, deps: CallerDeps): Promise<Caller | null> {
   const token = getCookie(c, SESSION_COOKIE);
   if (!token) return null;
-  const resolved = await resolveSession(deps.db, token, deps.clock.now());
+  const resolved = await deps.service.sessions.resolve(token);
   if (!resolved) return null;
   return {
     sessionId: resolved.id,
@@ -96,20 +94,29 @@ export function apiErrorOf(error: unknown): ApiError {
           : error.message || "The request could not be completed.",
     };
   }
-  if (isApiError(error)) return error;
+  if (error instanceof ApiFailure) return error.failure;
   return { status: 500, code: "internal", message: "The request could not be completed." };
 }
 
-export const isApiError = (e: unknown): e is ApiError =>
-  typeof e === "object" &&
-  e !== null &&
-  "status" in e &&
-  "code" in e &&
-  "message" in e &&
-  !(e instanceof Error);
+/** An API error thrown as an Error, which is what Hono hands to `app.onError`. */
+export class ApiFailure extends Error {
+  readonly failure: ApiError;
 
-/** The fields the service may add beside `error` (docs/api-surface.md); anything else stays inside the process. */
-export const errorDetailKeys = ["issues", "refusal", "current", "report"] as const;
+  constructor(failure: ApiError) {
+    super(failure.message);
+    this.name = "ApiFailure";
+    this.failure = failure;
+  }
+}
+
+/**
+ * The fields the service may add beside `error` (docs/api-surface.md): the keys the registry
+ * reserves beside an output, less the envelope's own. Anything else stays inside the process.
+ */
+export type ErrorDetailKey = Exclude<(typeof reservedOutputKeys)[number], "meta" | "error">;
+export const errorDetailKeys = reservedOutputKeys.filter(
+  (k): k is ErrorDetailKey => k !== "meta" && k !== "error",
+);
 
 /** The response body and headers for an error. */
 export function errorResponse(c: Context, error: ApiError): Response {

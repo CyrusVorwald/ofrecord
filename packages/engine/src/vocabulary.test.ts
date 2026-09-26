@@ -1,4 +1,4 @@
-import { bannedPattern, bannedWords } from "@ofrecord/glossary";
+import { bannedPattern, bannedWords, findBannedWord } from "@ofrecord/glossary";
 import { describe, expect, it } from "vitest";
 import { run } from "./commands/run.ts";
 import { evaluate } from "./evaluate/index.ts";
@@ -83,7 +83,7 @@ describe("vocabulary", () => {
       ...verify(withRequirement("documents", { dependsOn: ["budget"] }), references).findings,
     ];
     expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length);
-    for (const f of rendered) expect(f.message).not.toMatch(pattern);
+    for (const f of rendered) expect(findBannedWord(f.message, pattern)).toBeNull();
   });
 
   it("keeps banned words out of every refusal", () => {
@@ -124,7 +124,7 @@ describe("vocabulary", () => {
       refusals.unknownAttribute("colour"),
     ];
     expect(new Set(rendered.map((r) => r.code)).size).toBe(Object.keys(refusals).length);
-    for (const r of rendered) expect(r.message).not.toMatch(pattern);
+    for (const r of rendered) expect(findBannedWord(r.message, pattern)).toBeNull();
   });
 
   it("keeps banned words out of evaluations and previews", () => {
@@ -155,7 +155,9 @@ describe("vocabulary", () => {
     ];
     for (const s of states) {
       for (const actor of Object.values(actors)) {
-        expect(sentencesOf(evaluate(s, at(80), actor)).join("\n")).not.toMatch(pattern);
+        expect(
+          findBannedWord(sentencesOf(evaluate(s, at(80), actor)).join("\n"), pattern),
+        ).toBeNull();
       }
     }
     const r = run(
@@ -165,10 +167,13 @@ describe("vocabulary", () => {
       at(9),
     );
     expect(
-      sentencesOf(r)
-        .filter((x) => x.length > 20)
-        .join("\n"),
-    ).not.toMatch(pattern);
+      findBannedWord(
+        sentencesOf(r)
+          .filter((x) => x.length > 20)
+          .join("\n"),
+        pattern,
+      ),
+    ).toBeNull();
     expect(purchaseRequest.name).toBeDefined();
   });
 
@@ -207,7 +212,7 @@ describe("vocabulary", () => {
       })),
     ];
     const rendered: string[] = [];
-    for (const command of [...sentenceCommands, "override_veto"]) {
+    for (const command of [...sentenceCommands, "override_veto" as const]) {
       for (const channel of ["web", "email", "api", "system", "import"]) {
         for (const variant of [0, 1]) {
           const entry: HistorySentenceEntry = {
@@ -220,9 +225,10 @@ describe("vocabulary", () => {
             on_behalf_of_actor_id: variant ? "ana" : null,
             channel,
             reason: variant ? "Covered by the agreement" : null,
-            requirement_statuses_after: variant ? { legal: "open", budget: "satisfied" } : {},
             milestones_before: ["submitted", "approved"],
             milestones_after: variant ? ["submitted"] : [],
+            open_requirements_after: variant ? ["Legal review"] : [],
+            milestone_names_after: variant ? ["Submitted"] : [],
             evidence_ids: variant ? ["e1"] : [],
             detail: {
               changes,
@@ -237,7 +243,7 @@ describe("vocabulary", () => {
     rendered.push(formatDateTime(at(1)));
     expect(rendered.length).toBe((sentenceCommands.length + 1) * 5 * 2 * 2 + 1);
     for (const sentence of rendered) {
-      expect(sentence).not.toMatch(pattern);
+      expect(findBannedWord(sentence, pattern)).toBeNull();
       expect(sentence).not.toMatch(/\u2014/);
     }
   });

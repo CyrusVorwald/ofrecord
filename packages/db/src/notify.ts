@@ -10,17 +10,22 @@ export interface Listener {
 }
 
 export interface ListenOptions {
+  connectionString: string;
+  channel: string;
+  onMessage: (payload: string) => void;
+  /** Each connection or query failure; the listener reconnects after it. */
+  onError?: ((error: unknown) => void) | undefined;
   /** Names the connection in `pg_stat_activity`, so a test can end it. */
-  applicationName?: string;
+  applicationName?: string | undefined;
 }
 
-export function listen(
-  connectionString: string,
-  channel: string,
-  onMessage: (payload: string) => void,
-  onError: (error: unknown) => void = () => {},
-  options: ListenOptions = {},
-): Listener {
+export function listen({
+  connectionString,
+  channel,
+  onMessage,
+  onError = () => {},
+  applicationName,
+}: ListenOptions): Listener {
   let client: Client | undefined;
   let closed = false;
   let attempt = 0;
@@ -31,7 +36,7 @@ export function listen(
     const next = new Client({
       connectionString,
       keepAlive: true,
-      ...(options.applicationName ? { application_name: options.applicationName } : {}),
+      ...(applicationName ? { application_name: applicationName } : {}),
     });
     client = next;
     // A late signal from a connection already replaced must not tear down its successor.

@@ -1,8 +1,9 @@
 import { crc32, inflateRawSync } from "node:zlib";
+import { byCodeUnit } from "@ofrecord/engine";
 import type { AuditBundle } from "@ofrecord/schemas";
 import { expect } from "vitest";
 import { evidenceLabel, words } from "../audit-package/html.ts";
-import { byCodeUnit, isUuid } from "../text.ts";
+import { isUuid } from "../text.ts";
 import type { Harness, Person, StartedCase } from "./harness.ts";
 
 /**

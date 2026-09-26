@@ -1,9 +1,9 @@
 import type { Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
-import { runCaseCommand } from "../cases/command.ts";
+import { caseCommands, runCaseCommand } from "../cases/command.ts";
 import { isServiceError } from "../errors.ts";
 import { type ActiveMember, activeMembers } from "../members.ts";
-import { effectivePermissions } from "../permissions.ts";
+import { activeGrants, holds } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
@@ -53,13 +53,9 @@ async function caseRecipients(
   if (starter.length) return starter;
   const managers = await rows<{ actor_id: string }>(
     ctx.tx,
-    sql`SELECT DISTINCT m.actor_id
-          FROM role_grants rg
-          JOIN roles r ON r.id = rg.role_id
-          JOIN members m ON m.id = rg.member_id
-         WHERE rg.revoked_at IS NULL
-           AND 'project.assignments.manage' = ANY(r.permissions)
-           AND (rg.project_id IS NULL OR rg.project_id = ${c.project_id})`,
+    sql`SELECT DISTINCT g.actor_id FROM ${activeGrants}
+         WHERE 'project.assignments.manage' = ANY(g.permissions)
+           AND (g.project_id IS NULL OR g.project_id = ${c.project_id})`,
   );
   return activeMembers(
     ctx.tx,
@@ -78,8 +74,7 @@ async function mayComplete(
 ): Promise<ActiveMember[]> {
   const kept: ActiveMember[] = [];
   for (const r of recipients) {
-    const permissions = await effectivePermissions(ctx.tx, r.actor_id);
-    if (permissions.project(projectId).has("project.assignments.complete")) kept.push(r);
+    if (await holds(ctx.tx, r.actor_id, "project.assignments.complete", projectId)) kept.push(r);
   }
   return kept;
 }
@@ -157,15 +152,11 @@ async function raiseOnCase(
   };
   try {
     await ctx.tx.transaction((inner) =>
-      runCaseCommand(
-        { ...ctx, tx: inner },
-        {
-          projectId: c.project_id,
-          caseId: c.id,
-          command: "add-requirement",
-          body: { requirement, reason: failureSentence(subject.what, job.attempts) },
-        },
-      ),
+      runCaseCommand({ ...ctx, tx: inner }, caseCommands["add-requirement"], {
+        projectId: c.project_id,
+        caseId: c.id,
+        body: { requirement, reason: failureSentence(subject.what, job.attempts) },
+      }),
     );
     return true;
   } catch (error) {

@@ -10,10 +10,6 @@ export const updatedAt = () =>
 export const archivedAt = () => timestamp("archived_at", { withTimezone: true });
 export const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
 
-/** `col IN ('a', 'b')` for CHECK constraints; values are trusted literals from this package. */
-export const oneOf = (column: AnyPgColumn, values: readonly string[]) =>
-  sql`${column} in (${sql.raw(values.map((v) => `'${v}'`).join(", "))})`;
-
 /** A `text[]` holding at least one of `values` and nothing else, for CHECK constraints. */
 export const nonEmptySubsetOf = (column: AnyPgColumn, values: readonly string[]) =>
   sql`cardinality(${column}) > 0 and ${column} <@ array[${sql.raw(values.map((v) => `'${v}'`).join(", "))}]::text[]`;

@@ -1,4 +1,5 @@
 import type { Difference, Evaluation } from "@ofrecord/schemas";
+import { milestoneDelta, reachedMilestones } from "./milestones.ts";
 import { isGone, isSettled, isWorkable } from "./status.ts";
 import { capitalize, joinNames } from "./text.ts";
 
@@ -45,14 +46,10 @@ export function difference(before: Evaluation, after: Evaluation): Difference {
       names.set(p.id, p.name);
     }
   }
-  const reachedBefore = new Set(before.milestones.filter((m) => m.reached).map((m) => m.id));
-  const reachedAfter = new Set(after.milestones.filter((m) => m.reached).map((m) => m.id));
-  const milestonesReached = after.milestones
-    .filter((m) => m.reached && !reachedBefore.has(m.id))
-    .map((m) => m.id);
-  const milestonesLost = before.milestones
-    .filter((m) => m.reached && !reachedAfter.has(m.id))
-    .map((m) => m.id);
+  const { reached: milestonesReached, lost: milestonesLost } = milestoneDelta(
+    reachedMilestones(before),
+    reachedMilestones(after),
+  );
   const ended = after.ended && !before.ended ? after.ended.state : undefined;
   const milestoneNames = new Map(
     [...before.milestones, ...after.milestones].map((m) => [m.id, m.name]),

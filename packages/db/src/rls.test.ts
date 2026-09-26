@@ -3,7 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type TableName, tableGrants, tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
-import { expectedVisible, type Fixture } from "./testing/fixture.ts";
+import type { Fixture } from "./testing/fixture.ts";
+import { expectedVisible } from "./testing/oracle.ts";
+import { inHours, rowOf } from "./testing/rows.ts";
 import { actingAs, type Session } from "./testing/session.ts";
 
 describe.skipIf(!databaseUrl())("row-level security", () => {
@@ -17,9 +19,6 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
   });
 
   const as = (session: Session) => actingAs(client, session);
-  const adminA = () => ({ actorId: fx.A.adminActorId, organizationId: fx.A.id });
-  const adminB = () => ({ actorId: fx.B.adminActorId, organizationId: fx.B.id });
-  const limitedB = () => ({ actorId: fx.B.limited.actorId, organizationId: fx.B.id });
   const mismatched = () => ({ actorId: fx.A.adminActorId, organizationId: fx.B.id });
   const signIn = () => ({
     organizationId: fx.A.id,
@@ -28,35 +27,31 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
   });
   const tokenOnly = () => ({ sessionTokenHash: fx.A.sessionTokenHash });
 
-  const fixtureIds = (table: string) =>
+  const fixtureIds = (table: TableName) =>
     new Set(fx.rows.filter((r) => r.table === table).map((r) => r.id));
-  const all = (table: string) => [...fixtureIds(table)].sort();
+  const all = (table: TableName) => [...fixtureIds(table)].sort();
 
-  async function visibleIds(table: string, session: Session) {
+  async function visibleIds(table: TableName, session: Session) {
     const ids = fixtureIds(table);
-    const seen = await as(session).rows<{ id: string }>(`SELECT id FROM "${table}"`);
-    return seen
-      .map((r) => r.id)
-      .filter((id) => ids.has(id))
-      .sort();
+    return (await as(session).ids(table)).filter((id) => ids.has(id)).sort();
   }
 
   const expectedIds = (
     table: TableName,
-    s: { actorId: string; organizationId: string; visibleProjectIds: string[]; worker?: boolean },
+    s: { actorId: string; organizationId: string; visibleProjectIds: string[] },
   ) =>
     expectedVisible(fx.rows, table, s, tableGrants[table].policy)
       .map((r) => r.id)
       .sort();
 
-  const ofB = (table: string, seen: string[]) =>
+  const ofB = (table: TableName, seen: string[]) =>
     fx.rows
       .filter((r) => r.table === table && r.organizationId === fx.B.id)
       .some((r) => seen.includes(r.id));
 
   describe.each(tableNames)("%s", (table) => {
     it("shows A's Admin every A row and nothing of B", async () => {
-      const s = { ...adminA(), visibleProjectIds: fx.A.projects.map((p) => p.id) };
+      const s = { ...fx.A.admin, visibleProjectIds: fx.A.projects.map((p) => p.id) };
       const seen = await visibleIds(table, s);
       expect(seen).toEqual(expectedIds(table, s));
       expect(seen.length, `A rows of ${table}`).toBeGreaterThan(0);
@@ -64,7 +59,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     });
 
     it("shows B's Project-only Member the granted Project and Organization-level rows only", async () => {
-      const s = { ...limitedB(), visibleProjectIds: [fx.B.limited.projectId] };
+      const s = { ...fx.B.limited.session, visibleProjectIds: [fx.B.limited.projectId] };
       expect(await visibleIds(table, s)).toEqual(expectedIds(table, s));
     });
 
@@ -122,7 +117,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       await as(s).state("UPDATE organizations SET name = 'x' WHERE id = $1", [fx.B.id]),
     ).toBeNull();
     expect(
-      await as(adminB()).rows<{ name: string }>("SELECT name FROM organizations WHERE id = $1", [
+      await as(fx.B.admin).rows<{ name: string }>("SELECT name FROM organizations WHERE id = $1", [
         fx.B.id,
       ]),
     ).toEqual([{ name: `Org ${fx.B.slug}` }]);
@@ -131,27 +126,34 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
   it("lets a mismatched pair write nothing", async () => {
     const s = as(mismatched());
     expect(
-      await s.state(
-        "INSERT INTO role_grants (id, organization_id, member_id, role_id, created_by_actor_id) VALUES ($1, $2, $3, $4, $5)",
-        [uuidv7(), fx.B.id, fx.B.adminMemberId, fx.B.adminRoleId, fx.B.adminActorId],
-      ),
+      await s.insert("role_grants", {
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        member_id: fx.B.adminMemberId,
+        role_id: fx.B.adminRoleId,
+        created_by_actor_id: fx.B.adminActorId,
+      }),
     ).toBe("42501");
+    const intruder = uuidv7();
     expect(
-      await s.state(
-        "INSERT INTO actors (id, organization_id, kind, display_name, created_by_actor_id) VALUES ($1, $2, 'member', 'Intruder', $1)",
-        [uuidv7(), fx.B.id],
-      ),
+      await s.insert("actors", {
+        id: intruder,
+        organization_id: fx.B.id,
+        kind: "member",
+        display_name: "Intruder",
+        created_by_actor_id: intruder,
+      }),
     ).toBe("42501");
   });
 
   it("shows a disabled Actor nothing", async () => {
-    const s = limitedB();
-    await as(adminB()).query("UPDATE actors SET disabled_at = now() WHERE id = $1", [s.actorId]);
+    const s = fx.B.limited.session;
+    await as(fx.B.admin).query("UPDATE actors SET disabled_at = now() WHERE id = $1", [s.actorId]);
     try {
       expect(await visibleIds("cases", s)).toEqual([]);
       expect(await visibleIds("members", s)).toEqual([]);
     } finally {
-      await as(adminB()).query("UPDATE actors SET disabled_at = NULL WHERE id = $1", [s.actorId]);
+      await as(fx.B.admin).query("UPDATE actors SET disabled_at = NULL WHERE id = $1", [s.actorId]);
     }
   });
 
@@ -169,10 +171,13 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await visibleIds("members", { organizationId: fx.A.id })).toEqual([]);
     // A failed sign-in is still recorded under the Organization's system Actor.
     expect(
-      await as({ organizationId: fx.A.id }).state(
-        "INSERT INTO audit_events (id, organization_id, kind, channel, created_by_actor_id) VALUES ($1, $2, 'sign_in.failed', 'web', $3)",
-        [uuidv7(), fx.A.id, fx.A.systemActorId],
-      ),
+      await as({ organizationId: fx.A.id }).insert("audit_events", {
+        id: uuidv7(),
+        organization_id: fx.A.id,
+        kind: "sign_in.failed",
+        channel: "web",
+        created_by_actor_id: fx.A.systemActorId,
+      }),
     ).toBeNull();
   });
 
@@ -187,48 +192,22 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
 
   it("shows a Project-only Member its Project's notices and the Organization-level ones", async () => {
     const [mine, other] = fx.B.projects;
-    const seen = await visibleIds("notifications", limitedB());
+    const seen = await visibleIds("notifications", fx.B.limited.session);
     expect(seen).toEqual([mine.notificationId, fx.B.orgNotificationId].sort());
     expect(seen).not.toContain(other.notificationId);
   });
 
   it("shows a Project-only Member its Project's links only", async () => {
-    const s = limitedB();
+    const { session: s, actorId } = fx.B.limited;
     const [mine, other] = fx.B.projects;
     expect(await visibleIds("magic_links", s)).toEqual([mine.magicLinkId]);
     expect(
-      await as(s).state(
-        "INSERT INTO magic_links (id, organization_id, project_id, token_hash, actor_id, assignment_id, expires_at, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, $6, now() + interval '1 hour', $5)",
-        [uuidv7(), fx.B.id, other.id, uuidv7(), s.actorId, other.assignmentId],
+      await as(s).insert(
+        "magic_links",
+        rowOf.magicLink(fx.B, other, { actor_id: actorId, created_by_actor_id: actorId }),
       ),
       // The Assignment is in a Project the Member cannot see, so it is not found.
     ).toBe("23503");
-  });
-
-  it("lets the worker see and delete expired links only", async () => {
-    const [p] = fx.A.projects;
-    const expiredId = uuidv7();
-    await as(adminA()).query(
-      "INSERT INTO magic_links (id, organization_id, project_id, token_hash, actor_id, assignment_id, expires_at, created_by_actor_id) VALUES ($1, $2, $6, $3, $4, $5, now() - interval '1 hour', $4)",
-      [expiredId, fx.A.id, uuidv7(), fx.A.adminActorId, p.assignmentId, p.id],
-    );
-    const worker = as({ worker: true });
-    const seen = (await worker.rows<{ id: string }>("SELECT id FROM magic_links")).map((r) => r.id);
-    expect(seen).toContain(expiredId);
-    expect(seen).not.toContain(p.magicLinkId);
-    const removed = (
-      await worker.query<{ id: string }>(
-        "DELETE FROM magic_links WHERE expires_at < now() RETURNING id",
-      )
-    ).rows.map((x) => x.id);
-    expect(removed).toContain(expiredId);
-    expect(removed).not.toContain(p.magicLinkId);
-    expect(await visibleIds("magic_links", adminA())).toEqual(
-      fx.rows
-        .filter((r) => r.table === "magic_links" && r.organizationId === fx.A.id)
-        .map((r) => r.id)
-        .sort(),
-    );
   });
 
   it("lets a request find its session by the token hash alone, and nothing else", async () => {
@@ -236,13 +215,8 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     // With no Actor bound, the Organization setting alone shows no session.
     expect(await visibleIds("sessions", { organizationId: fx.A.id })).toEqual([]);
     // A bound session sees its Organization's sessions and cannot forge one for another.
-    expect(await visibleIds("sessions", adminA())).toEqual([fx.A.sessionId]);
-    expect(
-      await as(adminA()).state(
-        "INSERT INTO sessions (id, organization_id, actor_id, member_id, token_hash, expires_at, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, now() + interval '1 hour', $3)",
-        [uuidv7(), fx.B.id, fx.B.adminActorId, fx.B.adminMemberId, uuidv7()],
-      ),
-    ).toBe("42501");
+    expect(await visibleIds("sessions", fx.A.admin)).toEqual([fx.A.sessionId]);
+    expect(await as(fx.A.admin).insert("sessions", rowOf.session(fx.B))).toBe("42501");
   });
 
   it("lets a worker session read jobs and events across Organizations and nothing else", async () => {
@@ -259,36 +233,15 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
   });
 
   it("refuses a row that names another Organization's Actor, Record, or File", async () => {
-    const s = as(adminB());
+    const s = as(fx.B.admin);
     const [b] = fx.B.projects;
     const [a] = fx.A.projects;
-    const comment =
-      "INSERT INTO comments (id, organization_id, project_id, case_id, body, author_actor_id, channel, created_by_actor_id) VALUES ($1, $2, $3, $4, 'x', $5, 'web', $6)";
+    const comment = (overrides: Record<string, string>) =>
+      s.insert("comments", rowOf.comment(fx.B, b, overrides));
+    expect(await comment({ author_actor_id: fx.A.adminActorId })).toBe("23503");
+    expect(await comment({ created_by_actor_id: fx.A.adminActorId })).toBe("23503");
     expect(
-      await s.state(comment, [
-        uuidv7(),
-        fx.B.id,
-        b.id,
-        b.caseId,
-        fx.A.adminActorId,
-        fx.B.adminActorId,
-      ]),
-    ).toBe("23503");
-    expect(
-      await s.state(comment, [
-        uuidv7(),
-        fx.B.id,
-        b.id,
-        b.caseId,
-        fx.B.adminActorId,
-        fx.A.adminActorId,
-      ]),
-    ).toBe("23503");
-    expect(
-      await s.state(
-        "INSERT INTO document_versions (id, organization_id, project_id, document_id, version_number, file_id, source, channel, created_by_actor_id) VALUES ($1, $2, $3, $4, 2, $5, 'upload', 'web', $6)",
-        [uuidv7(), fx.B.id, b.id, b.documentId, a.fileId, fx.B.adminActorId],
-      ),
+      await s.insert("document_versions", rowOf.documentVersion(fx.B, b, { file_id: a.fileId })),
     ).toBe("23503");
     expect(
       await s.state("UPDATE decisions SET superseded_by_history_id = $2 WHERE id = $1", [
@@ -299,39 +252,51 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
   });
 
   it("refuses a write into another Organization", async () => {
-    const s = as(adminA());
+    const s = as(fx.A.admin);
     expect(
-      await s.state(
-        "INSERT INTO roles (id, organization_id, name, created_by_actor_id) VALUES ($1, $2, 'Intruder', $3)",
-        [uuidv7(), fx.B.id, fx.A.adminActorId],
-      ),
+      await s.insert("roles", {
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        name: "Intruder",
+        created_by_actor_id: fx.A.adminActorId,
+      }),
     ).toBe("42501");
     const [, p] = fx.B.projects;
     expect(
-      await s.state(
-        "INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, number, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, $6, 99, $7)",
-        [uuidv7(), fx.B.id, p.id, p.processId, p.processVersionId, p.recordId, fx.A.adminActorId],
-      ),
+      await s.insert("cases", {
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: p.id,
+        process_id: p.processId,
+        process_version_id: p.processVersionId,
+        record_id: p.recordId,
+        number: 99,
+        created_by_actor_id: fx.A.adminActorId,
+      }),
       // The Process it names is not visible, so it is not found before the policy is checked.
     ).toBe("23503");
   });
 
   it("refuses a row that names a Project of another Organization", async () => {
-    const s = as(adminB());
-    const object =
-      "INSERT INTO objects (id, organization_id, project_id, name, plural_name, slug, created_by_actor_id) VALUES ($1, $2, $3, 'X', 'Xs', 'x', $4)";
+    const s = as(fx.B.admin);
+    const object = (organizationId: string, projectId: string) =>
+      s.insert("objects", {
+        id: uuidv7(),
+        organization_id: organizationId,
+        project_id: projectId,
+        name: "X",
+        plural_name: "Xs",
+        slug: "x",
+        created_by_actor_id: fx.B.adminActorId,
+      });
     // A visible Project under the wrong Organization passes the policy and fails the composite key.
-    expect(await s.state(object, [uuidv7(), fx.A.id, fx.B.projects[0].id, fx.B.adminActorId])).toBe(
-      "23503",
-    );
+    expect(await object(fx.A.id, fx.B.projects[0].id)).toBe("23503");
     // A Project the session cannot see is refused by the policy.
-    expect(await s.state(object, [uuidv7(), fx.B.id, fx.A.projects[0].id, fx.B.adminActorId])).toBe(
-      "42501",
-    );
+    expect(await object(fx.B.id, fx.A.projects[0].id)).toBe("42501");
   });
 
   it("keeps a Project-only Member out of the other Project's Views and Files", async () => {
-    const s = limitedB();
+    const s = fx.B.limited.session;
     const [mine, other] = fx.B.projects;
     const seenViews = await visibleIds("views", s);
     expect(seenViews).not.toContain(other.sharedViewId);
@@ -346,7 +311,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
   });
 
   it("shows a Project-only Member its Project's Audit packages and their Files only", async () => {
-    const s = limitedB();
+    const { session: s, actorId } = fx.B.limited;
     const [mine, other] = fx.B.projects;
     expect(await visibleIds("audit_packages", s)).toEqual([mine.auditPackageId]);
     const files = await visibleIds("files", s);
@@ -354,55 +319,39 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(files).toContain(mine.auditPackageFileId);
     expect(files).not.toContain(other.auditPackageFileId);
     expect(
-      await as(s).state(
-        "INSERT INTO audit_packages (id, organization_id, project_id, case_id, as_of, formats, generated_by_actor_id, created_by_actor_id) VALUES ($1, $2, $3, $4, now(), '{json}', $5, $5)",
-        [uuidv7(), fx.B.id, other.id, other.caseId, s.actorId],
+      await as(s).insert(
+        "audit_packages",
+        rowOf.auditPackage(fx.B, other, {
+          generated_by_actor_id: actorId,
+          created_by_actor_id: actorId,
+        }),
       ),
       // The Case is in a Project the Member cannot see, so it is not found.
     ).toBe("23503");
   });
 
   describe("pending uploads", () => {
-    const insertUpload = (
-      s: Session,
-      row: { projectId: string | null; documentId: string | null; creator: string },
-      expiresIn = "1 hour",
-    ) => {
-      const id = uuidv7();
-      return as(s)
-        .state(
-          `INSERT INTO pending_uploads (id, organization_id, project_id, document_id, storage_key, content_type, size_bytes, expires_at, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, 'application/pdf', 12, now() + interval '${expiresIn}', $6)`,
-          [id, s.organizationId, row.projectId, row.documentId, `uploads/${id}`, row.creator],
-        )
-        .then((state) => ({ id, state }));
+    const upload = async (s: Session, row: Record<string, unknown>) => {
+      const state = await as(s).insert("pending_uploads", row);
+      return { id: row.id as string, state };
     };
 
     it("shows an upload to its creator only", async () => {
-      const s = limitedB();
+      const { session: s, actorId } = fx.B.limited;
       const [mine] = fx.B.projects;
-      const own = await insertUpload(s, {
-        projectId: mine.id,
-        documentId: mine.documentId,
-        creator: s.actorId,
-      });
-      const emailed = await insertUpload(s, {
-        projectId: null,
-        documentId: null,
-        creator: s.actorId,
-      });
+      const byMember = { created_by_actor_id: actorId };
+      const own = await upload(s, rowOf.pendingUpload(fx.B, mine, byMember));
+      const emailed = await upload(s, rowOf.pendingUpload(fx.B, null, byMember));
       expect([own.state, emailed.state]).toEqual([null, null]);
       expect(await visibleIds("pending_uploads", s)).toEqual([]);
-      const seen = (await as(s).rows<{ id: string }>("SELECT id FROM pending_uploads")).map(
-        (r) => r.id,
+      expect((await as(s).ids("pending_uploads")).sort()).toEqual([own.id, emailed.id].sort());
+      const byAdmin = (await as(fx.B.admin).ids("pending_uploads")).filter(
+        (id) => id === own.id || id === emailed.id,
       );
-      expect(seen.sort()).toEqual([own.id, emailed.id].sort());
-      const byAdmin = (await as(adminB()).rows<{ id: string }>("SELECT id FROM pending_uploads"))
-        .map((r) => r.id)
-        .filter((id) => id === own.id || id === emailed.id);
       expect(byAdmin).toEqual([]);
       expect(
         (
-          await as(adminB()).query(
+          await as(fx.B.admin).query(
             "UPDATE pending_uploads SET confirmed_at = now() WHERE id = $1",
             [own.id],
           )
@@ -411,28 +360,23 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     });
 
     it("refuses an upload for another creator or into a Project the session cannot see", async () => {
-      const s = limitedB();
+      const { session: s, actorId } = fx.B.limited;
       const [mine, other] = fx.B.projects;
+      expect((await upload(s, rowOf.pendingUpload(fx.B, mine))).state).toBe("42501");
       expect(
         (
-          await insertUpload(s, {
-            projectId: mine.id,
-            documentId: mine.documentId,
-            creator: fx.B.adminActorId,
-          })
+          await upload(
+            s,
+            rowOf.pendingUpload(fx.B, other, { document_id: null, created_by_actor_id: actorId }),
+          )
         ).state,
       ).toBe("42501");
       expect(
-        (await insertUpload(s, { projectId: other.id, documentId: null, creator: s.actorId }))
-          .state,
-      ).toBe("42501");
-      expect(
         (
-          await insertUpload(mismatched(), {
-            projectId: null,
-            documentId: null,
-            creator: fx.A.adminActorId,
-          })
+          await upload(
+            mismatched(),
+            rowOf.pendingUpload(fx.B, null, { created_by_actor_id: fx.A.adminActorId }),
+          )
         ).state,
       ).toBe("42501");
     });
@@ -440,28 +384,15 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     it("lets the worker see and delete expired uploads across Organizations, confirmed or not", async () => {
       const [a] = fx.A.projects;
       const [b] = fx.B.projects;
-      const expiredA = await insertUpload(
-        adminA(),
-        { projectId: a.id, documentId: a.documentId, creator: fx.A.adminActorId },
-        "-1 hour",
-      );
-      const expiredB = await insertUpload(
-        adminB(),
-        { projectId: null, documentId: null, creator: fx.B.adminActorId },
-        "-1 hour",
-      );
-      const confirmedB = await insertUpload(
-        adminB(),
-        { projectId: b.id, documentId: b.documentId, creator: fx.B.adminActorId },
-        "-1 hour",
-      );
-      await as(adminB()).query("UPDATE pending_uploads SET confirmed_at = now() WHERE id = $1", [
+      const expired = { expires_at: inHours(-1) };
+      const expiredA = await upload(fx.A.admin, rowOf.pendingUpload(fx.A, a, expired));
+      const expiredB = await upload(fx.B.admin, rowOf.pendingUpload(fx.B, null, expired));
+      const confirmedB = await upload(fx.B.admin, rowOf.pendingUpload(fx.B, b, expired));
+      await as(fx.B.admin).query("UPDATE pending_uploads SET confirmed_at = now() WHERE id = $1", [
         confirmedB.id,
       ]);
       const worker = as({ worker: true });
-      const seen = (await worker.rows<{ id: string }>("SELECT id FROM pending_uploads")).map(
-        (r) => r.id,
-      );
+      const seen = await worker.ids("pending_uploads");
       expect(seen).toEqual(expect.arrayContaining([expiredA.id, expiredB.id, confirmedB.id]));
       expect(seen).not.toContain(a.pendingUploadId);
       const deleted = (
@@ -471,13 +402,14 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       ).rows.map((r) => r.id);
       expect(deleted.sort()).toEqual([expiredA.id, expiredB.id, confirmedB.id].sort());
       expect(
-        await as(adminB()).rows("SELECT id FROM pending_uploads WHERE id = $1", [confirmedB.id]),
+        await as(fx.B.admin).rows("SELECT id FROM pending_uploads WHERE id = $1", [confirmedB.id]),
       ).toHaveLength(0);
     });
   });
 
   it("lets only the owner change a View and only the author delete a Comment", async () => {
-    const s = as(limitedB());
+    const { session, actorId } = fx.B.limited;
+    const s = as(session);
     const [mine] = fx.B.projects;
     const touched = async (text: string, id: string) => (await s.query(text, [id])).rowCount;
     expect(
@@ -487,10 +419,17 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       await touched("UPDATE comments SET deleted_at = now() WHERE id = $1", mine.commentId),
     ).toBe(0);
     expect(
-      await s.state(
-        "INSERT INTO views (id, organization_id, project_id, name, target, definition, definition_schema_version, owner_actor_id, created_by_actor_id) VALUES ($1, $2, $3, 'Theirs', 'cases', '{}', 1, $4, $5)",
-        [uuidv7(), fx.B.id, mine.id, fx.B.adminActorId, fx.B.limited.actorId],
-      ),
+      await s.insert("views", {
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: mine.id,
+        name: "Theirs",
+        target: "cases",
+        definition: {},
+        definition_schema_version: 1,
+        owner_actor_id: fx.B.adminActorId,
+        created_by_actor_id: actorId,
+      }),
     ).toBe("42501");
   });
 });

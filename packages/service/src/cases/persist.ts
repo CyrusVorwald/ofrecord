@@ -8,11 +8,11 @@ import {
   type Started,
   storedStatus,
 } from "@ofrecord/engine";
-import type { Evaluation, Requirement } from "@ofrecord/schemas";
+import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { revokeLinksForAssignments } from "../auth/magic-links.ts";
 import { emitEvents, eventType, type OutboundEvent } from "../events.ts";
-import { enqueue } from "../jobs/queue.ts";
+import { deadline } from "../jobs/kinds/deadline.ts";
 import {
   noticeOpenedAssignments,
   type OpenedAssignment,
@@ -22,7 +22,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray, uuidArray } from "../sql.ts";
-import { historyNameFields, specsOf } from "./history-names.ts";
+import { RequirementCatalog } from "./catalog.ts";
 import type { LoadedCase } from "./load-state.ts";
 
 /**
@@ -218,18 +218,14 @@ async function upsertCaseRequirements(
       )
     ).map((r) => [r.id, r]),
   );
-  const addedSpecs = new Map<string, Requirement>();
-  for (const c of result.state.changes) {
-    if ((c.kind === "added" || c.kind === "removed") && c.spec)
-      addedSpecs.set(c.requirementId, c.spec);
-  }
+  const catalog = RequirementCatalog.of(result.state.definition, result.state.changes);
   const openStatuses = new Set(["open", "not_applicable"]);
   for (const r of after.requirements) {
     const id = requirementRowIds.get(r.id) as string;
     const status = storedStatus(r.status);
     const openedAt = result.state.openedAt[r.id] ?? null;
     const dueAt = r.dueAt ? new Date(r.dueAt) : null;
-    const spec = r.origin === "added" ? (addedSpecs.get(r.id) ?? null) : null;
+    const spec = r.origin === "added" ? (catalog.changedSpec(r.id) ?? null) : null;
     const current = existing.get(id);
     if (!current) {
       await w.tx.execute(
@@ -307,16 +303,12 @@ async function enqueueDeadlines(w: Writer, created: DesiredAssignment[]): Promis
   for (const a of created) {
     if (!a.dueAt) continue;
     const requirementRowId = w.rowIdOf(a.requirementId) as string;
-    await enqueue(w.tx, w.scope, {
-      kind: "deadline",
-      payload: {
-        case_id: w.caseId,
-        case_requirement_id: requirementRowId,
-        due_at: a.dueAt.toISOString(),
-      },
-      runAt: a.dueAt,
-      key: `deadline:${requirementRowId}:${a.dueAt.toISOString()}`,
-    });
+    await deadline.enqueue(
+      w.tx,
+      w.scope,
+      { case_id: w.caseId, case_requirement_id: requirementRowId, due_at: a.dueAt.toISOString() },
+      { runAt: a.dueAt },
+    );
   }
 }
 
@@ -331,15 +323,14 @@ async function emitCaseEvents(
   const entry = out.entry;
   const xid = await currentXid(w.tx, w.historyId);
   // Named as a read of the entry names them: by the version in force and the specs added so far.
-  const names = historyNameFields(
+  const names = RequirementCatalog.of(
     input.result.state.definition,
-    specsOf(input.result.state.changes),
-    {
-      requirement_id: entry.requirementId ?? null,
-      requirement_statuses_after: entry.requirementStatusesAfter,
-      milestones_after: entry.milestonesAfter,
-    },
-  );
+    input.result.state.changes,
+  ).historyNames({
+    requirement_id: entry.requirementId ?? null,
+    requirement_statuses_after: entry.requirementStatusesAfter,
+    milestones_after: entry.milestonesAfter,
+  });
   const events: OutboundEvent[] = [
     {
       type: "case.command_applied",

@@ -1,5 +1,3 @@
-import type { Db } from "@ofrecord/db";
-import type { Clock, Ports } from "@ofrecord/ports";
 import { auditOperations } from "./audit/index.ts";
 import { auditPackageOperations } from "./audit-package/index.ts";
 import {
@@ -9,20 +7,31 @@ import {
   resolveMagicLink,
 } from "./auth/magic-links.ts";
 import {
+  createSession,
+  type ResolvedSession,
+  recordSignInFailure,
+  resolveSession,
+  revokeSession,
+} from "./auth/sessions.ts";
+import {
+  type CreateOrganizationInput,
   createMember,
   createOrganization,
   ensureRoleGrants,
   findMemberByEmail,
   findOrganization,
+  type MemberInput,
+  type SignedIn,
   signIn,
 } from "./bootstrap.ts";
 import { commandOperations } from "./cases/command.ts";
 import { caseReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
 import { commentOperations } from "./comments/index.ts";
-import { documentOperations } from "./documents/index.ts";
+import { documentOperations } from "./documents/operations.ts";
 import { type EmailAttachInput, emailAttachEvidence } from "./email/attach.ts";
 import { emailEvidenceUrl, emailLanding } from "./email/landing.ts";
+import { eventsAfter, newestEventId } from "./events.ts";
 import { formOperations } from "./forms/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
@@ -31,9 +40,10 @@ import { organizationOperations } from "./organization/index.ts";
 import { policyOperations } from "./policies/index.ts";
 import { processOperations } from "./processes/index.ts";
 import { dataOperations } from "./records/index.ts";
-import type { CallerContext } from "./registry/definition.ts";
+import type { CallerContext, ServiceDeps } from "./registry/definition.ts";
 import { execute } from "./registry/execute.ts";
-import { Registry, type ServiceDefaults } from "./registry/index.ts";
+import { Registry } from "./registry/index.ts";
+import type { BoundSession } from "./session/index.ts";
 
 export {
   type LinkRejection,
@@ -42,12 +52,7 @@ export {
 } from "./auth/magic-links.ts";
 export {
   type CreatedSession,
-  createSession,
-  purgeExpiredSessions,
   type ResolvedSession,
-  recordSignInFailure,
-  resolveSession,
-  revokeSession,
   SESSION_TTL_SECONDS,
 } from "./auth/sessions.ts";
 export type {
@@ -56,21 +61,7 @@ export type {
   MemberInput,
   SignedIn,
 } from "./bootstrap.ts";
-export {
-  builtinRoles,
-  createMember,
-  createOrganization,
-  ensureRoleGrants,
-  findMemberByEmail,
-  findOrganization,
-  signIn,
-} from "./bootstrap.ts";
-export {
-  isClean,
-  type ProjectionReport,
-  projectionReport,
-  repairProjections,
-} from "./cases/projections.ts";
+export { builtinRoles } from "./bootstrap.ts";
 export {
   EMAIL_UPLOAD_MAX_BYTES,
   type EmailAttached,
@@ -78,16 +69,8 @@ export {
 } from "./email/attach.ts";
 export type { LandingView } from "./email/landing.ts";
 export { isServiceError, ServiceError, type ServiceErrorCode } from "./errors.ts";
-export {
-  EVENTS_CHANNEL,
-  EventNotification,
-  eventsAfter,
-  newestEventId,
-  type StoredEvent,
-} from "./events.ts";
-export { jobKinds } from "./jobs/kinds/index.ts";
-export * as queue from "./jobs/queue.ts";
-export { createWorker, type JobKind, type Worker, type WorkerOptions } from "./jobs/worker.ts";
+export { EVENTS_CHANNEL, EventNotification, type StoredEvent } from "./events.ts";
+export type { JobKind, Worker, WorkerOptions } from "./jobs/worker.ts";
 export type { Executed } from "./registry/execute.ts";
 export type {
   ActingActor,
@@ -95,6 +78,7 @@ export type {
   Operation,
   OperationContext,
   ServiceDefaults,
+  ServiceDeps,
 } from "./registry/index.ts";
 export { defineOperation, Registry, reservedOutputKeys, unwrapped } from "./registry/index.ts";
 export type { BoundSession, Session, Tx } from "./session/index.ts";
@@ -121,16 +105,7 @@ const defaultRegistry = new Registry(operations);
 /** The definitions the API, OpenAPI, and MCP emitters read. */
 export const listOperations = () => defaultRegistry.definitions();
 
-export interface ServiceOptions {
-  db: Db;
-  ports: Ports;
-  clock: Clock;
-  defaults: ServiceDefaults;
-  /** The public origin emailed links point at (`OFRECORD_PUBLIC_URL`). */
-  publicUrl: string;
-}
-
-export function createService(options: ServiceOptions) {
+export function createService(options: ServiceDeps) {
   const executor = { ...options, registry: defaultRegistry };
   const { db, clock } = options;
   return {
@@ -138,17 +113,46 @@ export function createService(options: ServiceOptions) {
     execute: (name: string, caller: CallerContext, input: unknown) =>
       execute(executor, name, caller, input),
     /** A worker over the Phase 1 job kinds plus any the caller adds; extra kinds join the built-in ones. */
-    worker: (
-      extra: Partial<Omit<WorkerOptions, "db" | "ports" | "clock" | "defaults" | "publicUrl">> = {},
-    ) => createWorker({ ...options, ...extra, kinds: { ...jobKinds, ...(extra.kinds ?? {}) } }),
-    createOrganization: createOrganization.bind(null, db),
-    createMember: createMember.bind(null, db),
-    ensureRoleGrants: ensureRoleGrants.bind(null, db),
-    findOrganization: findOrganization.bind(null, db),
-    findMemberByEmail: findMemberByEmail.bind(null, db),
+    worker: (extra: Partial<Omit<WorkerOptions, keyof ServiceDeps>> = {}) =>
+      createWorker({ ...options, ...extra, kinds: { ...jobKinds, ...(extra.kinds ?? {}) } }),
+    /** Creates an Organization with its System Actor, built-in Roles, Party Object, first Project, and Admin. */
+    createOrganization: (input: Omit<CreateOrganizationInput, "now">) =>
+      createOrganization(db, { ...input, now: clock.now() }),
+    /** Invites a Member; an active one is told of waiting work at the clock's time. */
+    createMember: (session: BoundSession, input: Omit<MemberInput, "now">) =>
+      createMember(db, session, { ...input, now: clock.now() }),
+    /** Adds the Role grants a Member lacks; answers how many were added. */
+    ensureRoleGrants: (
+      session: BoundSession,
+      memberId: string,
+      grants: { roleId: string; projectId: string | null }[],
+    ) => ensureRoleGrants(db, session, memberId, grants, clock.now()),
+    findOrganization: (slug: string) => findOrganization(db, slug),
+    findMemberByEmail: (session: BoundSession, email: string) =>
+      findMemberByEmail(db, session, email),
     /** Resolves sign-in claims to a Member; a first sign-in's repair reads the clock port. */
-    signIn: (input: Parameters<typeof signIn>[1]) =>
-      signIn(db, { ...input, now: input.now ?? clock.now() }),
+    signIn: (input: Omit<Parameters<typeof signIn>[1], "now">) =>
+      signIn(db, { ...input, now: clock.now() }),
+    /** Browser sessions (auth/sessions.ts), each at the clock's time. */
+    sessions: {
+      create: (input: {
+        signedIn: SignedIn;
+        idToken?: string | undefined;
+        channel: string;
+        ttlSeconds?: number;
+      }) => createSession(db, options.ports.kms, { ...input, now: clock.now() }),
+      resolve: (token: string) => resolveSession(db, token, clock.now()),
+      revoke: (input: { resolved: ResolvedSession; channel: string }) =>
+        revokeSession(db, options.ports.kms, { ...input, now: clock.now() }),
+      recordFailure: (input: { organizationSlug: string; reason: string; channel: string }) =>
+        recordSignInFailure(db, { ...input, now: clock.now() }),
+    },
+    /** The event outbox as the stream reads it, under the caller's session. */
+    events: {
+      newest: (session: BoundSession) => newestEventId(db, session),
+      after: (session: BoundSession, after: string | null, limit?: number) =>
+        eventsAfter(db, session, after, limit),
+    },
     /** The link an emailed secret names, or why it does not open. Reads only. */
     resolveMagicLink: (secret: string) => resolveMagicLink(db, secret, clock.now()),
     /** Audits a link that did not open, under its Organization; call it only when the Organization is known. */
@@ -161,10 +165,10 @@ export function createService(options: ServiceOptions) {
     }) => recordLinkRejection(db, { ...input, now: clock.now() }),
     /** The emailed page for a link that opened; `signedInAs` is the Actor of a session cookie, if any. */
     emailLanding: (link: ResolvedLink, secret: string, signedInAs?: string) =>
-      emailLanding({ db, defaults: options.defaults }, link, secret, signedInAs, clock.now()),
+      emailLanding(options, link, secret, signedInAs),
     /** A fresh signed download address for one Document Evidence item on the link's Case, or null. */
     emailEvidenceUrl: (link: ResolvedLink, evidenceId: string) =>
-      emailEvidenceUrl({ db, ports: options.ports }, link, evidenceId),
+      emailEvidenceUrl(options, link, evidenceId),
     /**
      * Attaches a file the link's Requirement asks for as Evidence toward it, on channel email,
      * leaving the link usable for the decision. Refuses as a decision through the link would.

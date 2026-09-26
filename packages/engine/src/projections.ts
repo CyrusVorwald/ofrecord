@@ -1,6 +1,7 @@
 import type { Evaluation } from "@ofrecord/schemas";
 import { askedOf } from "./evaluate/actions.ts";
 import type { CaseAnalysis } from "./evaluate/requirements.ts";
+import { milestoneDelta, reachedMilestones } from "./milestones.ts";
 import type { CaseState } from "./state.ts";
 import { isActive, isGone, isPending } from "./status.ts";
 
@@ -59,10 +60,14 @@ export interface CaseEvent {
 
 const key = (a: Assignment) => `${a.requirementId}:${a.assigneeActorId ?? "*"}`;
 
+/**
+ * `reassigning` is true for a `reassign` command: an Assignment that moves to someone else is then
+ * reassigned rather than closed and created.
+ */
 export function assignmentChanges(
   before: { evaluation: Evaluation; assignments: Assignment[] },
   after: { evaluation: Evaluation; assignments: Assignment[] },
-  command: string,
+  reassigning: boolean,
 ): AssignmentChanges {
   const oldKeys = new Map(before.assignments.map((a) => [key(a), a]));
   const newKeys = new Map(after.assignments.map((a) => [key(a), a]));
@@ -72,13 +77,13 @@ export function assignmentChanges(
   for (const [k, a] of newKeys) {
     if (oldKeys.has(k)) continue;
     const existed = before.assignments.some((b) => b.requirementId === a.requirementId);
-    if (command === "reassign" && existed) reassigned.add(a.requirementId);
+    if (reassigning && existed) reassigned.add(a.requirementId);
     else created.push(a);
   }
   for (const [k, a] of oldKeys) {
     if (newKeys.has(k)) continue;
     const stillAsked = after.assignments.some((n) => n.requirementId === a.requirementId);
-    if (command === "reassign" && stillAsked) {
+    if (reassigning && stillAsked) {
       reassigned.add(a.requirementId);
       continue;
     }
@@ -99,7 +104,7 @@ export function assignmentChanges(
 export function events(
   before: { evaluation: Evaluation; assignments: Assignment[] },
   after: { evaluation: Evaluation; assignments: Assignment[] },
-  command: string,
+  reassigning: boolean,
 ): CaseEvent[] {
   const out: CaseEvent[] = [];
   const prior = new Map(before.evaluation.requirements.map((r) => [r.id, r.status]));
@@ -118,19 +123,25 @@ export function events(
       out.push({ type: "case.stage_changed", payload: { stage_id: s.id, status: s.status } });
     }
   }
-  const reached = new Map(before.evaluation.milestones.map((m) => [m.id, m.reached]));
+  const delta = milestoneDelta(
+    reachedMilestones(before.evaluation),
+    reachedMilestones(after.evaluation),
+  );
+  const reached = new Set(delta.reached);
+  const lost = new Set(delta.lost);
+  // In the order of the Milestones after; one no longer defined is not reported lost.
   for (const m of after.evaluation.milestones) {
-    if (m.reached && !reached.get(m.id)) {
+    if (reached.has(m.id)) {
       out.push({ type: "case.milestone_reached", payload: { milestone_id: m.id } });
     }
-    if (!m.reached && reached.get(m.id)) {
+    if (lost.has(m.id)) {
       out.push({ type: "case.milestone_lost", payload: { milestone_id: m.id } });
     }
   }
   if (after.evaluation.ended && !before.evaluation.ended) {
     out.push({ type: "case.ended", payload: { state: after.evaluation.ended.state } });
   }
-  const changes = assignmentChanges(before, after, command);
+  const changes = assignmentChanges(before, after, reassigning);
   for (const a of changes.created) {
     out.push({
       type: "assignment.created",

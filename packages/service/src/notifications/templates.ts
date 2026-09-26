@@ -48,80 +48,87 @@ export const failureSentence = (what: string, attempts: number): string =>
 const attention = (n: string) =>
   n ? `Something needs your attention on ${n}` : "Something needs your attention";
 
-/**
- * One subject per kind. A raised acknowledgement's name already says what failed, so its notices
- * all read "Something needs your attention on Case 12", as a failure notice with no Requirement does.
- */
-function subjectOf(c: NoticeContent): string {
-  const n = c.case ? `Case ${c.case.number}` : "";
-  const onCase = c.case ? `${n}, ${c.case.processName}` : "";
-  const name = c.requirement?.name ?? "A request";
-  if (c.requirement?.raised && c.kind !== "resent") return attention(n);
-  switch (c.kind) {
-    case "assigned":
-      return `${name} is waiting on you: ${onCase}`;
-    case "reassigned":
-      return `${name} was reassigned to you: ${onCase}`;
-    case "returned":
-      return `${n} was returned to you`;
-    case "overdue":
-      return `${name} on ${n} is overdue`;
-    case "resent":
-      return `A new link for ${name}: ${onCase}`;
-    case "job_failed":
-      return attention(n);
-    default:
-      return unreachable(c.kind);
-  }
+/** "Case 12", or nothing for a notice with no Case. */
+const caseNo = (c: NoticeContent) => (c.case ? `Case ${c.case.number}` : "");
+/** "Case 12, Purchase request", or nothing. */
+const onCase = (c: NoticeContent) => (c.case ? `${caseNo(c)}, ${c.case.processName}` : "");
+/** The Requirement's name; a subject says "A request" when there is none, a lead nothing. */
+const named = (c: NoticeContent, fallback = "") => c.requirement?.name ?? fallback;
+
+/** A kind's words: one subject, and the opening paragraphs, one sentence each. */
+interface NoticeWords {
+  subject(c: NoticeContent): string;
+  lead(c: NoticeContent): string[];
+  /** Keeps these words for a raised acknowledgement too, where others say what failed. */
+  ownWordsWhenRaised?: true;
+  /** Leaves out the Requirement's reason and due date after the lead. */
+  withoutRequirement?: true;
 }
 
-/** A new notice kind fails the build here until it has its words. */
-function unreachable(kind: never): never {
-  throw new Error(`No words for notices of kind ${String(kind)}.`);
-}
-
-/** The opening paragraphs, one sentence each. */
-function lead(c: NoticeContent): string[] {
-  const name = c.requirement?.name ?? "";
-  const n = c.case ? `Case ${c.case.number}` : "";
-  const out: string[] = [];
-  // A raised acknowledgement's name says what failed; its description says what to do.
-  if (c.requirement?.raised && c.kind !== "resent") out.push(`${name} (${n}).`);
-  else
-    switch (c.kind) {
-      case "assigned":
-        out.push(`${name} on ${n} is waiting on you.`);
-        break;
-      case "reassigned":
-        out.push(`${name} on ${n} was reassigned to you.`);
-        break;
-      case "returned":
-        if (c.returned) {
-          out.push(
-            `${c.returned.byName} returned ${n} to you from ${c.returned.fromName}${c.returned.rationale ? `: ${c.returned.rationale}` : "."}`,
-          );
-        }
-        out.push(`${name} is open again.`);
-        break;
-      case "overdue":
-        out.push(`${name} on ${n} is overdue.`);
-        break;
-      case "resent":
-        out.push(`Here is a new link for ${name} on ${n}.`);
-        break;
-      case "job_failed":
-        if (c.failure) {
-          out.push(
+/** Every kind's words; the `Record` makes a new kind fail the build until it has them. */
+const noticeWords: Record<NoticeKind, NoticeWords> = {
+  assigned: {
+    subject: (c) => `${named(c, "A request")} is waiting on you: ${onCase(c)}`,
+    lead: (c) => [`${named(c)} on ${caseNo(c)} is waiting on you.`],
+  },
+  reassigned: {
+    subject: (c) => `${named(c, "A request")} was reassigned to you: ${onCase(c)}`,
+    lead: (c) => [`${named(c)} on ${caseNo(c)} was reassigned to you.`],
+  },
+  returned: {
+    subject: (c) => `${caseNo(c)} was returned to you`,
+    lead: (c) => [
+      ...(c.returned
+        ? [
+            `${c.returned.byName} returned ${caseNo(c)} to you from ${c.returned.fromName}${c.returned.rationale ? `: ${c.returned.rationale}` : "."}`,
+          ]
+        : []),
+      `${named(c)} is open again.`,
+    ],
+  },
+  overdue: {
+    subject: (c) => `${named(c, "A request")} on ${caseNo(c)} is overdue`,
+    lead: (c) => [`${named(c)} on ${caseNo(c)} is overdue.`],
+  },
+  resent: {
+    subject: (c) => `A new link for ${named(c, "A request")}: ${onCase(c)}`,
+    lead: (c) => [`Here is a new link for ${named(c)} on ${caseNo(c)}.`],
+    ownWordsWhenRaised: true,
+  },
+  job_failed: {
+    subject: (c) => attention(caseNo(c)),
+    lead: (c) =>
+      c.failure
+        ? [
             failureSentence(c.failure.what, c.failure.attempts),
             "An administrator can see the error in the audit log.",
-          );
-        }
-        break;
-      default:
-        unreachable(c.kind);
-    }
-  if (c.requirement?.whyRequired && c.kind !== "job_failed") out.push(c.requirement.whyRequired);
-  if (c.requirement?.dueAt && c.kind !== "job_failed") {
+          ]
+        : [],
+    withoutRequirement: true,
+  },
+};
+
+/**
+ * A raised acknowledgement's name already says what failed, and its description what to do, so
+ * its notices read "Something needs your attention on Case 12", as a failure with no Requirement
+ * does, and open with its name.
+ */
+const raisedWords: Pick<NoticeWords, "subject" | "lead"> = {
+  subject: (c) => attention(caseNo(c)),
+  lead: (c) => [`${named(c)} (${caseNo(c)}).`],
+};
+
+function wordsOf(c: NoticeContent): NoticeWords {
+  const words = noticeWords[c.kind];
+  return c.requirement?.raised && !words.ownWordsWhenRaised ? { ...words, ...raisedWords } : words;
+}
+
+/** The opening paragraphs, then why the Requirement applies and when it is due. */
+function lead(c: NoticeContent, words: NoticeWords): string[] {
+  const out = words.lead(c);
+  if (words.withoutRequirement) return out;
+  if (c.requirement?.whyRequired) out.push(c.requirement.whyRequired);
+  if (c.requirement?.dueAt) {
     out.push(
       c.requirement.overdue
         ? `It was due on ${formatDate(c.requirement.dueAt)}.`
@@ -139,8 +146,9 @@ const linkLife = (expiresAt: Date) =>
   `This link records one decision and stops working on ${formatDate(expiresAt)}.`;
 
 export function renderNotice(c: NoticeContent): RenderedNotice {
-  const subject = subjectOf(c);
-  const paragraphs = lead(c);
+  const words = wordsOf(c);
+  const subject = words.subject(c);
+  const paragraphs = lead(c, words);
   const caseLines = c.case
     ? [
         `${c.case.processName}, Case ${c.case.number}${c.case.objectName && c.case.objectName !== c.case.processName ? ` (${c.case.objectName})` : ""}`,

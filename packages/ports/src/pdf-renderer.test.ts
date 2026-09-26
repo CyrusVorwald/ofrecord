@@ -1,34 +1,20 @@
 import { describe, expect, it } from "vitest";
-import type { PdfRendererPort, PdfRenderOptions } from "./pdf-renderer.ts";
-import { minimalPdf } from "./testing/pdf.ts";
+import type { PdfRendererPort } from "./pdf-renderer.ts";
+import { minimalPdf, minimalPdfLines, pageSizes } from "./testing/pdf.ts";
 import {
   fillPageNumbers,
   htmlText,
-  pageSizes,
+  layoutTextPdf,
   pdfRendererContract,
   textPdf,
 } from "./testing/pdf-renderer.ts";
 import { pdfPageSizes, pdfTextOf } from "./testing/pdf-text.ts";
 
-/** A renderer built on `textPdf`, so the contract runs without a browser. */
-function fakeRenderer(linesPerPage = 40): PdfRendererPort {
-  return {
-    async render(html: string, options: PdfRenderOptions) {
-      const body = htmlText(html);
-      const chunks: string[][] = [];
-      for (let i = 0; i < body.length; i += linesPerPage)
-        chunks.push(body.slice(i, i + linesPerPage));
-      if (chunks.length === 0) chunks.push([]);
-      const pages = chunks.map((lines, i) => [
-        ...htmlText(fillPageNumbers(options.headerHtml ?? "", i + 1, chunks.length)),
-        ...lines,
-        ...htmlText(fillPageNumbers(options.footerHtml ?? "", i + 1, chunks.length)),
-      ]);
-      return textPdf(pages, options.format);
-    },
-    async close() {},
-  };
-}
+/** A renderer built on `layoutTextPdf`, so the contract runs without a browser. */
+const fakeRenderer = (linesPerPage = 40): PdfRendererPort => ({
+  render: async (html, options) => layoutTextPdf(html, options, { linesPerPage }),
+  async close() {},
+});
 
 pdfRendererContract("text fake", () => fakeRenderer());
 
@@ -62,6 +48,12 @@ describe("minimalPdf", () => {
       { width: 612, height: 792 },
       { width: 612, height: 792 },
     ]);
+  });
+
+  it("reads back its own lines without a parser, and none of another PDF", () => {
+    const pages = [["Hello (world)", "Back \\ slash"], ["Page two"]];
+    expect(minimalPdfLines(minimalPdf(pages))).toEqual(pages.flat());
+    expect(minimalPdfLines(new TextEncoder().encode("%PDF-1.7\n%%EOF\n"))).toEqual([]);
   });
 
   it("replaces characters outside Latin-1 and refuses no pages", async () => {

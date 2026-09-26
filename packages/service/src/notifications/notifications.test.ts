@@ -7,13 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { repairProjections } from "../cases/projections.ts";
 import { enqueue } from "../jobs/queue.ts";
 import { rows } from "../session/index.ts";
-import {
-  createHarness,
-  type Harness,
-  hasDatabase,
-  noticeIdOf,
-  type Person,
-} from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, noticeIdOf } from "../testing/harness.ts";
 import { createNotice, SEND_NOTIFICATION_JOB } from "./index.ts";
 
 interface NoticeRow {
@@ -30,6 +24,12 @@ interface NoticeRow {
 
 describe.skipIf(!hasDatabase())("notifications", () => {
   let h: Harness;
+  /** The Admin acting now, as a repair records it. */
+  const adminScope = () => ({
+    organizationId: h.organization.organizationId,
+    actorId: h.people.admin.id,
+    now: h.clock.now(),
+  });
   beforeAll(async () => {
     h = await createHarness();
     await h.installPurchaseRequest();
@@ -39,21 +39,6 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   const projectId = () => h.organization.projectId;
-  const decide = (
-    person: Person,
-    caseId: string,
-    requirement_id: string,
-    outcome: string,
-    rationale?: string,
-  ) =>
-    h.run("decide", person, {
-      project_id: projectId(),
-      case_id: caseId,
-      requirement_id,
-      outcome,
-      ...(rationale ? { rationale } : {}),
-    });
-
   const notices = (caseId: string) =>
     h.sql("admin", (tx) =>
       rows<NoticeRow & { requirement_id: string | null }>(
@@ -87,18 +72,9 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     droppedFor.add(reason);
   };
 
-  /** A submitted purchase request: Budget review and Legal review open, nothing sent yet. */
-  const submitted = async (vendor = "Northwind") => {
-    const started = await h.startPurchase({ amount: "30000", vendor, reason: "New laptops" });
-    await h.bindQuoteAndJustification(started.case.id);
-    await h.drain();
-    await decide("requester", started.case.id, "documents", "Submit");
-    return started.case;
-  };
-
   it("sends one notice per eligible person, each with a link that opens, the Case's facts, and threading headers", async () => {
     await h.grantRole("admin", "Finance");
-    const c = await submitted("Northwind Traders");
+    const c = await h.submittedPurchase({ vendor: "Northwind Traders" });
     await h.drain();
     const sent = await notices(c.id);
     const who = sent.map((n) => `${n.requirement_id}:${n.actor_id}:${n.kind}`).sort();
@@ -165,7 +141,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   it("creates no second notice for the same key", async () => {
-    const c = await submitted();
+    const c = await h.submittedPurchase();
     const [first] = await notices(c.id);
     if (!first) throw new Error("No notice.");
     const again = await h.sql("admin", (tx) =>
@@ -195,8 +171,8 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   it("drops a notice as closed when its Assignment closed before the job ran", async () => {
-    const c = await submitted();
-    await decide("reviewer", c.id, "budget", "Approve");
+    const c = await h.submittedPurchase();
+    await h.decide("reviewer", c.id, "budget", "Approve");
     await h.drain();
     const budget = (await notices(c.id)).filter((n) => n.requirement_id === "budget");
     expect(budget.length).toBeGreaterThan(0);
@@ -204,7 +180,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   it("drops a notice as case ended when the Case was closed before the job ran", async () => {
-    const c = await submitted();
+    const c = await h.submittedPurchase();
     await h.run("close-case", "admin", {
       project_id: projectId(),
       case_id: c.id,
@@ -217,7 +193,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   it("drops a notice as no email when its recipient is no longer an active Member", async () => {
-    const c = await submitted();
+    const c = await h.submittedPurchase();
     await h.drain();
     const id = await h.sql("admin", (tx) =>
       createNotice(
@@ -238,33 +214,19 @@ describe.skipIf(!hasDatabase())("notifications", () => {
         },
       ),
     );
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`UPDATE members SET status = 'removed' WHERE id = ${h.people.requester.memberId}`,
-      ),
-    );
+    const restore = await h.removeMember("requester");
     try {
       await h.drain();
     } finally {
-      await h.sql("admin", (tx) =>
-        tx.execute(
-          sql`UPDATE members SET status = 'active' WHERE id = ${h.people.requester.memberId}`,
-        ),
-      );
+      await restore();
     }
     const notice = (await notices(c.id)).find((n) => n.id === id);
     expectDropped(notice as NoticeRow, "no_email");
   });
 
   it("drops a notice as not eligible when the recipient's grant was revoked before it was sent", async () => {
-    const c = await submitted();
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`UPDATE role_grants SET revoked_at = ${h.clock.now()}
-             WHERE member_id = ${h.people.admin.memberId} AND revoked_at IS NULL
-               AND role_id = (SELECT id FROM roles WHERE name = 'Finance')`,
-      ),
-    );
+    const c = await h.submittedPurchase();
+    await h.revokeGrants("admin", { role: "Finance" });
     await h.drain();
     const admin = (await notices(c.id)).filter((n) => n.actor_id === h.people.admin.id);
     expect(admin).toHaveLength(1);
@@ -273,12 +235,9 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(reviewer.every((n) => n.sent_at !== null)).toBe(true);
     // Granted the Role again, they are told after all, once.
     const finance = await roleId("Finance");
-    await h.service.ensureRoleGrants(
-      h.caller("admin").session,
-      h.people.admin.memberId,
-      [{ roleId: finance, projectId: projectId() }],
-      h.clock.now(),
-    );
+    await h.service.ensureRoleGrants(h.caller("admin").session, h.people.admin.memberId, [
+      { roleId: finance, projectId: projectId() },
+    ]);
     await h.drain();
     const again = (await notices(c.id)).filter((n) => n.actor_id === h.people.admin.id);
     expect(again.map((n) => `${n.kind}:${n.requirement_id}:${n.drop_reason}`)).toEqual([
@@ -288,18 +247,15 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(again[1]?.sent_at).toBeTruthy();
     expect(messageOf(again[1] as NoticeRow)).toHaveLength(1);
     // The later tests expect the admin without Finance.
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`UPDATE role_grants SET revoked_at = ${h.clock.now()}
-             WHERE member_id = ${h.people.admin.memberId} AND revoked_at IS NULL AND role_id = ${finance}`,
-      ),
-    );
+    await h.revokeGrants("admin", { role: "Finance" });
   });
 
   it("sends a Return to the requester with who returned it and why", async () => {
     const at = await h.purchaseToApproval();
     await h.drain();
-    await decide("approver", at.case.id, "approval", "Return", "We need a second quote.");
+    await h.decide("approver", at.case.id, "approval", "Return", {
+      rationale: "We need a second quote.",
+    });
     await h.drain();
     const returned = (await notices(at.case.id)).filter((n) => n.kind === "returned");
     expect(returned.map((n) => n.actor_id)).toEqual([h.people.requester.id]);
@@ -341,7 +297,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   it("sends nothing twice when the send job runs again after a send", async () => {
-    const c = await submitted();
+    const c = await h.submittedPurchase();
     await h.drain();
     const [sent] = (await notices(c.id)).filter((n) => n.sent_at !== null);
     if (!sent) throw new Error("Nothing was sent.");
@@ -418,10 +374,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   it("resends one notice per link and answers the same for a link that does not exist", async () => {
     const at = await h.purchaseToApproval();
     await h.drain();
-    const [message] = (await h.mailTo("approver")).filter((m) =>
-      m.subject.includes(`Case ${at.case.number},`),
-    );
-    const secret = h.linkIn(message as OutboundEmail);
+    const { secret } = await h.linkFor("approver", `Case ${at.case.number},`);
     expect(await h.service.resendMagicLink(secret)).toBeUndefined();
     expect(await h.service.resendMagicLink(secret)).toBeUndefined();
     expect(await h.service.resendMagicLink(randomBytes(32).toString("base64url"))).toBeUndefined();
@@ -437,7 +390,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   it("sends an overdue reminder once while the Requirement is open", async () => {
-    const c = await submitted();
+    const c = await h.submittedPurchase();
     await h.drain();
     h.clock.advance(73 * 3_600_000);
     await h.drain();
@@ -463,7 +416,6 @@ describe.skipIf(!hasDatabase())("notifications", () => {
         { organizationId: h.organization.organizationId, actorId: h.people.admin.id },
         h.people.admin.memberId,
         [{ roleId: approverRole[0]?.id as string, projectId: projectId() }],
-        h.clock.now(),
       );
     expect(await grant()).toBe(1);
     await h.drain();
@@ -475,9 +427,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(fresh[0]?.sent_at).toBeTruthy();
     expect(messageOf(fresh[0] as NoticeRow)).toHaveLength(1);
     // Repairing again tells nobody anything new.
-    await h.sql("admin", (tx) =>
-      repairProjections(tx, { caseId: at.case.id, now: h.clock.now(), by: h.people.admin.id }),
-    );
+    await h.sql("admin", (tx) => repairProjections(tx, adminScope(), at.case.id));
     await h.drain();
     expect(await notices(at.case.id)).toHaveLength(after.length);
   });
@@ -488,13 +438,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     const requester = async () =>
       (await notices(started.case.id)).filter((n) => n.actor_id === h.people.requester.id);
     const repair = async () => {
-      await h.sql("admin", (tx) =>
-        repairProjections(tx, {
-          caseId: started.case.id,
-          now: h.clock.now(),
-          by: h.people.admin.id,
-        }),
-      );
+      await h.sql("admin", (tx) => repairProjections(tx, adminScope(), started.case.id));
       await h.drain();
     };
     expect(await requester()).toEqual([]);
@@ -507,22 +451,22 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       ),
     );
     await h.grantRole("requester", "Requester", otherProject);
+    await h.drain();
+    expect(await requester()).toEqual([]);
     await repair();
     expect(await requester()).toEqual([]);
-    // The Role the Requirement asks for, over every Project, does.
+    // The Role the Requirement asks for, over every Project, does: the grant re-projects the open
+    // Cases it reaches, which tells the requester, and a repair after it tells nobody again.
     await h.grantRole("requester", "Requester", null);
     try {
-      await repair();
+      await h.drain();
       const told = await requester();
       expect(told.map((n) => `${n.kind}:${n.requirement_id}`)).toEqual(["assigned:documents"]);
       expect(told[0]?.sent_at).toBeTruthy();
+      await repair();
+      expect(await requester()).toHaveLength(1);
     } finally {
-      await h.sql("admin", (tx) =>
-        tx.execute(
-          sql`UPDATE role_grants SET revoked_at = ${h.clock.now()}
-               WHERE member_id = ${h.people.requester.memberId} AND project_id IS NULL AND revoked_at IS NULL`,
-        ),
-      );
+      await h.revokeGrants("requester", { projectId: null });
     }
   });
 
@@ -547,6 +491,28 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     const told = (await notices(at.case.id)).filter((n) => n.actor_id === invited.actorId);
     expect(told.map((n) => `${n.kind}:${n.requirement_id}`)).toEqual(["assigned:approval"]);
     expect(told[0]?.sent_at).toBeTruthy();
+  });
+
+  it("stamps what an invite's repair records with the service's clock", async () => {
+    const at = await h.purchaseToApproval();
+    await h.drain();
+    const instant = new Date(h.clock.now().getTime() + 90_000);
+    h.clock.set(instant);
+    const joined = await h.service.createMember(h.caller("admin").session, {
+      email: "omar@example.com",
+      displayName: "Omar Onboard",
+      issuer: "https://idp.test",
+      subject: "omar",
+      status: "active",
+      grants: [{ roleId: await roleId("Approver"), projectId: projectId() }],
+    });
+    const told = await h.sql("admin", (tx) =>
+      rows<{ send_after: Date }>(
+        tx,
+        sql`SELECT send_after FROM notifications WHERE case_id = ${at.case.id} AND actor_id = ${joined.actorId}`,
+      ),
+    );
+    expect(told.map((n) => n.send_after)).toEqual([instant]);
   });
 
   it("has a test above for every reason a notice can be dropped", () => {

@@ -1,17 +1,9 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { archivedAt, createdAt, emptyObject, id, oneOf, updatedAt } from "./columns.ts";
+import { boolean, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { archivedAt, createdAt, emptyObject, id, updatedAt } from "./columns.ts";
 import { objects } from "./objects.ts";
 import { processes } from "./processes.ts";
-import {
-  createdBy,
-  createdByActorId,
-  organizationId,
-  orgKey,
-  orgRef,
-  projectScope,
-  type Scoped,
-} from "./tenancy.ts";
+import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 export const attributeOwnerKinds = ["object", "process"] as const;
 export const attributeTypes = [
@@ -55,23 +47,20 @@ export const attributes = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("attributes", t),
-    createdBy("attributes", t),
-    projectScope("attributes", t),
-    orgRef("attributes", t, t.objectId, (): Scoped => objects, "object_id"),
-    orgRef("attributes", t, t.processId, (): Scoped => processes, "process_id"),
-    check("attributes_owner_kind_check", oneOf(t.ownerKind, attributeOwnerKinds)),
-    check("attributes_type_check", oneOf(t.type, attributeTypes)),
-    check(
-      "attributes_owner_check",
-      sql`(${t.ownerKind} = 'object' and ${t.objectId} is not null and ${t.processId} is null) or (${t.ownerKind} = 'process' and ${t.processId} is not null and ${t.objectId} is null)`,
-    ),
-    uniqueIndex("attributes_object_id_slug_unique")
-      .on(t.objectId, t.slug)
-      .where(sql`${t.objectId} is not null`),
-    uniqueIndex("attributes_process_id_slug_unique")
-      .on(t.processId, t.slug)
-      .where(sql`${t.processId} is not null`),
-  ],
+  (t) => {
+    const c = constraints("attributes", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.objectId, (): Scoped => objects),
+      c.ref(t.processId, (): Scoped => processes),
+      c.oneOf(t.ownerKind, attributeOwnerKinds),
+      c.oneOf(t.type, attributeTypes),
+      c.check(
+        "owner",
+        sql`(${t.ownerKind} = 'object' and ${t.objectId} is not null and ${t.processId} is null) or (${t.ownerKind} = 'process' and ${t.processId} is not null and ${t.objectId} is null)`,
+      ),
+      c.uniqueIndex(t.objectId, t.slug).where(sql`${t.objectId} is not null`),
+      c.uniqueIndex(t.processId, t.slug).where(sql`${t.processId} is not null`),
+    ];
+  },
 );

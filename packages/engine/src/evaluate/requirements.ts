@@ -2,10 +2,12 @@ import type { RequirementStatus, Test } from "@ofrecord/schemas";
 import {
   type Normalized,
   type NormalizedRequirement,
+  normalize,
   normalizeRequirement,
 } from "../definition.ts";
 import type { CaseState, Change } from "../state.ts";
 import { isHeld, isPending, isWorkable } from "../status.ts";
+import { byCodeUnit } from "../text.ts";
 import { applies } from "./applicability.ts";
 import { analyzeDecisions, type DecisionAnalysis, decidersOf } from "./decisions.ts";
 import {
@@ -53,22 +55,22 @@ export interface CaseAnalysis {
 /** Sorting every history-derived input once makes the evaluation independent of input order. */
 export function ordered(state: CaseState): CaseState {
   const bySequence = <T extends { sequence: number; id?: string }>(list: T[]) =>
-    [...list].sort((a, b) => a.sequence - b.sequence || (a.id ?? "").localeCompare(b.id ?? ""));
+    [...list].sort((a, b) => a.sequence - b.sequence || byCodeUnit(a.id ?? "", b.id ?? ""));
   const changeKey = (c: Change) => ("requirementId" in c ? c.requirementId : "");
   return {
     ...state,
     evidence: bySequence(state.evidence),
     decisions: bySequence(state.decisions),
     changes: [...state.changes].sort(
-      (a, b) => a.sequence - b.sequence || changeKey(a).localeCompare(changeKey(b)),
+      (a, b) => a.sequence - b.sequence || byCodeUnit(changeKey(a), changeKey(b)),
     ),
     reassignments: [...state.reassignments].sort((a, b) => a.sequence - b.sequence),
     factChanges: [...state.factChanges].sort(
-      (a, b) => a.sequence - b.sequence || a.attribute.localeCompare(b.attribute),
+      (a, b) => a.sequence - b.sequence || byCodeUnit(a.attribute, b.attribute),
     ),
     policies: [...state.policies].sort(
       (a, b) =>
-        a.slug.localeCompare(b.slug) ||
+        byCodeUnit(a.slug, b.slug) ||
         b.effectiveFrom.getTime() - a.effectiveFrom.getTime() ||
         b.versionNumber - a.versionNumber,
     ),
@@ -223,7 +225,7 @@ function pendingReturnsOf(
         c.sequence >= a.decisions.lastReset &&
         !isHeld(requirements.get(c.requirementId)?.baseStatus),
     )
-    .sort((x, y) => x.sequence - y.sequence || x.requirementId.localeCompare(y.requirementId));
+    .sort((x, y) => x.sequence - y.sequence || byCodeUnit(x.requirementId, y.requirementId));
 }
 
 /** Blocked: dependencies, Stage entry, pending Returns. Blocking outranks needing reconfirmation. */
@@ -277,13 +279,17 @@ export function analyzeCase(input: CaseState, now: Date, n: Normalized): CaseAna
   return { normalized: n, evidence, requirements, order, milestones, ...(ended ? { ended } : {}) };
 }
 
+/** The analysis of a Case under its own definition, the one every command and read starts from. */
+export const analyze = (state: CaseState, now: Date): CaseAnalysis =>
+  analyzeCase(state, now, normalize(state.definition));
+
 /**
  * What the `case_requirements.status` column stores: `blocked` and `needs_reconfirmation` are
  * derived, so they store as `open` and `satisfied` (docs/case-model.md, Execution core).
  */
 export function storedStatus(
   status: RequirementStatus,
-): "not_applicable" | "open" | "satisfied" | "waived" | "vetoed" | "withdrawn" {
+): Exclude<RequirementStatus, "blocked" | "needs_reconfirmation"> {
   if (status === "blocked") return "open";
   if (status === "needs_reconfirmation") return "satisfied";
   return status;

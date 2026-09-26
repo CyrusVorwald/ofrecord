@@ -10,9 +10,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { AssignmentRow, DecisionRow, EvidenceRow } from "../cases/rows.ts";
 import { CommentRow } from "../comments/index.ts";
-import { FileInfo } from "../documents/index.ts";
+import { FileInfo } from "../documents/files.ts";
 import { isServiceError } from "../errors.ts";
 import { FormResponseRow } from "../forms/index.ts";
+import { sha256Hex } from "../hash.ts";
 import { PolicyVersionRow } from "../policies/index.ts";
 import { ProcessVersionRow } from "../processes/index.ts";
 import { ValueRow } from "../records/index.ts";
@@ -25,7 +26,6 @@ import {
 } from "../testing/audit-scenario.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { buildBundle } from "./bundle.ts";
-import { sha256Hex } from "./canonical.ts";
 import { AUDIT_PACKAGE_FAILED_REASON, AUDIT_PACKAGE_REVOKED_REASON } from "./job.ts";
 import { AUDIT_PACKAGE_GENERATOR_VERSION } from "./manifest.ts";
 
@@ -317,7 +317,10 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
 
   it("fails a package whose PDF cannot be rendered after three attempts, tells the requester, and adds nothing to the case", async () => {
     const requirementsBefore = await h.sql("admin", (tx) =>
-      rows<{ id: string }>(tx, sql`SELECT id FROM case_requirements WHERE case_id = ${s.caseId}`),
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM case_requirements WHERE case_id = ${s.caseId} ORDER BY id`,
+      ),
     );
     h.ports.staticPdf.failing = true;
     let failing: PackageRow;
@@ -357,7 +360,10 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     );
     expect(notices).toEqual([{ actor_id: h.people.approver.id, kind: "job_failed" }]);
     const requirementsAfter = await h.sql("admin", (tx) =>
-      rows<{ id: string }>(tx, sql`SELECT id FROM case_requirements WHERE case_id = ${s.caseId}`),
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM case_requirements WHERE case_id = ${s.caseId} ORDER BY id`,
+      ),
     );
     expect(requirementsAfter).toEqual(requirementsBefore);
   });
@@ -399,7 +405,6 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
         caseId: s.caseId,
         projectId: s.projectId,
         asOf: s.at.approved,
-        requesterActorId: h.people.admin.id,
       }),
     );
     expect(unresolvedIds(bundle)).toEqual([]);
@@ -435,6 +440,56 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     );
     expect(c.comments.filter((x) => x.body === null)).toHaveLength(1);
   });
+  it("prints a list-valued form answer as its labels joined by commas", async () => {
+    const started = await h.startPurchase({ amount: "900", vendor: "Contoso" });
+    const form = await h.run<{ form: { id: string } }>("create-form", "admin", {
+      project_id: s.projectId,
+      name: "Delivery",
+      slug: "delivery",
+      schema: {
+        schemaVersion: 1,
+        fields: [
+          {
+            slug: "days",
+            label: "Delivery days",
+            type: "multi_select",
+            options: [
+              { id: "mon", label: "Monday" },
+              { id: "wed", label: "Wednesday" },
+              { id: "fri", label: "Friday" },
+            ],
+          },
+        ],
+      },
+    });
+    const response = await h.run<{ id: string }>("submit-form", "requester", {
+      form_id: form.form.id,
+      project_id: s.projectId,
+      values: { days: [{ option_id: "mon" }, { option_id: "fri" }] },
+    });
+    await h.run("add-evidence", "requester", {
+      project_id: s.projectId,
+      case_id: started.case.id,
+      kind: "form_response",
+      form_response_id: response.id,
+    });
+    h.clock.advance(60_000);
+    const queued = await h.runFull("generate-audit-package", "approver", {
+      project_id: s.projectId,
+      case_id: started.case.id,
+      formats: ["json", "csv"],
+    });
+    await settle();
+    const ready = await get((queued.body as PackageRow).id);
+    expect(ready.status).toBe("ready");
+    const files = zipText(await zipOf(ready.file_id as string));
+    const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
+    const answered = bundle.cases[0]?.form_responses.find((r) => r.id === response.id);
+    expect(answered?.fields).toEqual([
+      { slug: "days", label: "Delivery days", value_text: "Monday, Friday" },
+    ]);
+  });
+
   it("holds no lock on the case or its record while the PDF renders", async () => {
     const open = await h.purchaseToApproval({ vendor: "Fabrikam" });
     const asked = (
@@ -515,7 +570,6 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
         caseId: open.case.id,
         projectId: s.projectId,
         asOf: h.clock.now(),
-        requesterActorId: h.people.admin.id,
       }),
     );
     // The package waits on the Record, holding nothing the change still needs.

@@ -94,15 +94,15 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     c.json({ ok: true, profile: profile.name, at: clock.now().toISOString() }),
   );
   bindAuth(app, {
-    db,
+    service,
     clock,
     ports: profile.ports,
     publicUrl: profile.publicUrl,
     defaultOrganizationSlug: profile.defaultOrganizationSlug,
   });
-  bindEmail(app, { db, clock, service, publicUrl: profile.publicUrl });
-  bindEventStream(app, { db, clock, hub, ...(streamTiming ? { timing: streamTiming } : {}) });
-  bindRegistry(app, service, { db, clock });
+  bindEmail(app, { service, publicUrl: profile.publicUrl });
+  bindEventStream(app, { service, clock, hub, ...(streamTiming ? { timing: streamTiming } : {}) });
+  bindRegistry(app, service);
   registerOperations(app, service.registry.definitions());
   app.doc31("/api/v1/openapi.json", documentInfo);
 

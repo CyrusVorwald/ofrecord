@@ -4,6 +4,12 @@ import type { Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
 
 export const q = (name: string): string => `'${name}'`;
 
+/**
+ * Compares strings by UTF-16 code unit: the one order for every tie-break and sorted list, which
+ * never depends on a locale.
+ */
+export const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 export function joinNames(names: string[], conjunction = "and"): string {
   if (names.length === 0) return "";
   if (names.length === 1) return names[0] as string;

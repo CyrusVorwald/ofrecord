@@ -78,6 +78,9 @@ export const EvidenceRow = z.object({
   created_at: z.string(),
   created_by_actor_id: z.string(),
 });
+/** Evidence `e` is current: no later Evidence item supersedes it. */
+export const currentEvidence = sql`NOT EXISTS (SELECT 1 FROM evidence n WHERE n.supersedes_evidence_id = e.id)`;
+
 export const evidenceColumns = sql`e.id, e.case_id, e.case_requirement_id, cr.requirement_id, e.kind, e.document_version_id, e.form_response_id, e.role, e.supersedes_evidence_id, e.channel, e.history_id, e.created_at, e.created_by_actor_id`;
 
 export const historyColumns = sql`h.id, h.case_id, h.sequence::int AS sequence, h.command, h.process_version_id, cr.requirement_id, h.decision_id, h.attribute_value_id, h.actor_id, h.authority, h.on_behalf_of_actor_id, h.channel, h.reason, h.enforcement, h.requirement_statuses_before, h.requirement_statuses_after, h.milestones_before, h.milestones_after, h.evidence_ids, h.policy_version_ids, h.xid, h.occurred_at, h.detail`;

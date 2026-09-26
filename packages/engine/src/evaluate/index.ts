@@ -4,7 +4,7 @@ import type {
   RequirementEvaluation,
   StageEvaluation,
 } from "@ofrecord/schemas";
-import { normalize } from "../definition.ts";
+import { milestoneNode } from "../definition.ts";
 import type { Actor, CaseState, Decision } from "../state.ts";
 import { isActive, isWorkable } from "../status.ts";
 import { actionsFor } from "./actions.ts";
@@ -21,15 +21,14 @@ import {
   waitingOn,
   whyRequired,
 } from "./explain.ts";
-import { analyzeCase, type CaseAnalysis, type RequirementAnalysis } from "./requirements.ts";
+import { analyze, type CaseAnalysis, type RequirementAnalysis } from "./requirements.ts";
 
 export type { CaseAnalysis, RequirementAnalysis };
-export { analyzeCase };
+export { analyze };
 
 /** One pure function over the Case state (docs/case-model.md, Evaluation). */
 export function evaluate(state: CaseState, now: Date, actor?: Actor): Evaluation {
-  const analysis = analyzeCase(state, now, normalize(state.definition));
-  return render(analysis, state, now, actor);
+  return render(analyze(state, now), state, now, actor);
 }
 
 export function render(
@@ -56,7 +55,7 @@ export function render(
       whyRequired: whyRequired(a, state, now),
       blockedBy: [
         ...a.blockedByRequirements,
-        ...a.blockedByMilestones.map((m) => `m:${m}`),
+        ...a.blockedByMilestones.map(milestoneNode),
         ...a.pendingReturns.map((r) => r.requirementId),
       ],
       satisfiedBy: satisfying.map(decisionRef),
@@ -130,7 +129,7 @@ export function render(
       name: s.name,
       status,
       open,
-      explanation: stageExplanation(status, s.name, open, s.entersWhen, analysis),
+      explanation: stageExplanation({ ...s, status, open }, analysis),
     };
   });
 

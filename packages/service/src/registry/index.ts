@@ -27,6 +27,7 @@ export type {
   Operation,
   OperationContext,
   ServiceDefaults,
+  ServiceDeps,
 } from "./definition.ts";
 export { defineOperation } from "./definition.ts";
 

@@ -1,5 +1,5 @@
 import { decideRefusal } from "../evaluate/actions.ts";
-import { currentOf } from "../evaluate/decisions.ts";
+import { currentOf, latestReconfirm } from "../evaluate/decisions.ts";
 import { waitsFor } from "../evaluate/names.ts";
 import { policiesInForce } from "../evaluate/policies.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
@@ -13,6 +13,7 @@ import {
   type Input,
   isRefusal,
   requirementOf,
+  stamp,
 } from "./context.ts";
 
 /** The Policy versions in force today for what the Requirement cites; every Decision records them. */
@@ -91,9 +92,7 @@ export const decide: Handler<Input<"decide">> = {
           requirementId: id,
           byRequirementId: a.id,
           decisionId: decision.id,
-          by: ctx.actor.id,
-          sequence: ctx.sequence,
-          at: ctx.now,
+          ...stamp(ctx),
         });
         supersededDecisionIds.push(...countedDecisionIds(target, ctx.state));
         reopened.push(id);
@@ -136,11 +135,8 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
       (d) => d.id === ctx.input.reconfirmsDecisionId,
     ) as Decision;
     const a = ctx.analysis.requirements.get(original.requirementId) as RequirementAnalysis;
-    const cited = (
-      ctx.state.decisions
-        .filter((d) => d.kind === "reconfirm" && d.reconfirmsDecisionId === original.id)
-        .sort((x, y) => y.sequence - x.sequence)[0] ?? original
-    ).evidenceIds;
+    // What was last affirmed: the latest reconfirmation's Evidence, else the original Decision's.
+    const cited = (latestReconfirm(ctx.state, original.id) ?? original).evidenceIds;
     const decision: Decision = {
       id: ctx.input.decisionId,
       sequence: ctx.sequence,

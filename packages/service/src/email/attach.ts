@@ -2,24 +2,22 @@ import type { ExtractedText } from "@ofrecord/ports";
 import type { Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { checkMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
-import { runCaseCommand } from "../cases/command.ts";
+import { caseCommands, runCaseCommand } from "../cases/command.ts";
+import { currentEvidence } from "../cases/rows.ts";
 import {
   confirmPendingUpload,
-  insertDocument,
-  insertVersion,
-  loadDocument,
-  processDocumentVersion,
+  hashStored,
   recordFile,
   reservePendingUpload,
-  sha256Of,
-  UPLOAD_ROW_GRACE_SECONDS,
-  UPLOAD_TTL_SECONDS,
-} from "../documents/index.ts";
+} from "../documents/files.ts";
+import { insertDocument, insertVersion, loadDocument } from "../documents/operations.ts";
+import { processDocumentVersion } from "../documents/processing.ts";
 import { invalid, refused, ServiceError } from "../errors.ts";
-import type { CallerContext, OperationContext } from "../registry/definition.ts";
-import { type Executor, runAs } from "../registry/execute.ts";
+import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
+import { runAs } from "../registry/execute.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
+import { type DocumentEntry, shortEntries } from "./entries.ts";
 
 /**
  * Attaching a file from the emailed page (docs/api-surface.md, Emailed pages): the link's recipient
@@ -76,7 +74,7 @@ export interface EmailAttached {
   name: string;
 }
 
-type Entry = NonNullable<NonNullable<Requirement["requires"]>["documents"]>[number];
+type Entry = DocumentEntry;
 
 /** The Requirement's entries for this document type, or the refusal naming both. */
 async function entriesFor(
@@ -110,21 +108,26 @@ async function targetFor(
   entries: Entry[],
   slug: string,
 ): Promise<Target> {
-  const bound = await rows<{ document_id: string; role: string | null; archived: boolean }>(
+  const bound = await rows<{
+    document_id: string;
+    type: string;
+    role: string | null;
+    archived: boolean;
+  }>(
     ctx.tx,
-    sql`SELECT d.id AS document_id, e.role, d.archived_at IS NOT NULL AS archived
+    sql`SELECT d.id AS document_id, d.document_type_slug AS type, e.role, d.archived_at IS NOT NULL AS archived
           FROM evidence e
           JOIN case_requirements cr ON cr.id = e.case_requirement_id
           JOIN document_versions v ON v.id = e.document_version_id
           JOIN documents d ON d.id = v.document_id
          WHERE e.case_id = ${link.caseId} AND cr.requirement_id = ${link.requirementId}
            AND e.kind = 'document' AND d.document_type_slug = ${slug}
-           AND NOT EXISTS (SELECT 1 FROM evidence n WHERE n.supersedes_evidence_id = e.id)
+           AND ${currentEvidence}
          ORDER BY e.id DESC`,
   );
   const matching = (entry: Entry) =>
     bound.filter((b) => entry.role === undefined || b.role === entry.role);
-  const short = entries.find((entry) => matching(entry).length < (entry.min ?? 1));
+  const [short] = shortEntries(entries, bound);
   if (short) return { role: short.role, documentId: null };
   const first = entries[0] as Entry;
   const existing = matching(first).find((b) => !b.archived);
@@ -152,22 +155,21 @@ function capped(body: ReadableStream<Uint8Array>, max: number): ReadableStream<U
  * a large or slow file holds no lock.
  */
 async function readStored(
-  executor: Omit<Executor, "registry">,
+  executor: ServiceDeps,
   key: string,
   contentType: string,
 ): Promise<{ sha256: string; size: number; extracted: ExtractedText }> {
   const { storage, documentProcessing } = executor.ports;
-  const forHash = await storage.read(key);
-  if (!forHash) throw new Error("The uploaded bytes are not in storage.");
-  const { sha256, size } = await sha256Of(forHash);
+  const hashed = await hashStored(storage, key);
+  if (!hashed) throw new Error("The uploaded bytes are not in storage.");
   const forText = await storage.read(key);
   if (!forText) throw new Error("The uploaded bytes are not in storage.");
   const extracted = await documentProcessing.extractText({ body: forText, contentType });
-  return { sha256, size, extracted };
+  return { ...hashed, extracted };
 }
 
 export async function emailAttachEvidence(
-  executor: Omit<Executor, "registry">,
+  executor: ServiceDeps,
   link: ResolvedLink,
   input: EmailAttachInput,
 ): Promise<EmailAttached> {
@@ -198,9 +200,6 @@ export async function emailAttachEvidence(
       projectId: link.projectId,
       contentType,
       sizeBytes: file.sizeBytes,
-      expiresAt: new Date(
-        ctx.now.getTime() + (UPLOAD_TTL_SECONDS + UPLOAD_ROW_GRACE_SECONDS) * 1000,
-      ),
     });
   });
 
@@ -234,10 +233,9 @@ export async function emailAttachEvidence(
     const version = await insertVersion(ctx, document, { fileId, source: "upload" });
     // Ready now, so it can be bound; the job enqueued for it finds it ready and does nothing.
     await processDocumentVersion(ctx, version.id, stored.extracted);
-    await runCaseCommand(ctx, {
+    await runCaseCommand(ctx, caseCommands["add-evidence"], {
       projectId: link.projectId,
       caseId: link.caseId,
-      command: "add-evidence",
       body: {
         kind: "document",
         document_version_id: version.id,

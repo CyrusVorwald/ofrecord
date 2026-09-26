@@ -2,14 +2,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import type { PdfRendererPort, PdfRenderOptions } from "../pdf-renderer.ts";
-import { minimalPdf, type PdfPageSize } from "./pdf.ts";
+import { minimalPdf, pageSizes } from "./pdf.ts";
 import { pdfPageSizes, pdfTextOf } from "./pdf-text.ts";
-
-/** Page sizes in points: A4 is 210 by 297 mm, Letter 8.5 by 11 inches. */
-export const pageSizes: Record<PdfRenderOptions["format"], PdfPageSize> = {
-  A4: { width: 595.28, height: 841.89 },
-  Letter: { width: 612, height: 792 },
-};
 
 /** A text-only PDF of the given pages at the given page size, for fakes. */
 export const textPdf = (pages: string[][], format: PdfRenderOptions["format"]): Uint8Array =>
@@ -65,6 +59,46 @@ export function fillPageNumbers(html: string, page: number, total: number): stri
       return whole;
     },
   );
+}
+
+/** A line broken at spaces into lines of at most `width` characters, as a page would wrap it. */
+function wrap(line: string, width: number): string[] {
+  const out: string[] = [];
+  let current = "";
+  for (const word of line.split(" ")) {
+    if (current && current.length + 1 + word.length > width) {
+      out.push(current);
+      current = word;
+    } else current = current ? `${current} ${word}` : word;
+  }
+  if (current) out.push(current);
+  return out;
+}
+
+/**
+ * The PDF a fake renderer makes of `html` without a browser: its visible text, wrapped at
+ * `wrapWidth` characters when given, laid out `linesPerPage` lines to a page, each page with its
+ * header and footer filled in. The same HTML always gives the same bytes. The service's
+ * `staticPdfRenderer` lays out the same way and can call this.
+ */
+export function layoutTextPdf(
+  html: string,
+  options: PdfRenderOptions,
+  layout: { linesPerPage: number; wrapWidth?: number },
+): Uint8Array {
+  const { linesPerPage, wrapWidth } = layout;
+  const body = htmlText(html).flatMap((line) =>
+    wrapWidth === undefined ? [line] : wrap(line, wrapWidth),
+  );
+  const chunks: string[][] = [];
+  for (let i = 0; i < body.length; i += linesPerPage) chunks.push(body.slice(i, i + linesPerPage));
+  if (chunks.length === 0) chunks.push([]);
+  const pages = chunks.map((lines, i) => [
+    ...htmlText(fillPageNumbers(options.headerHtml ?? "", i + 1, chunks.length)),
+    ...lines,
+    ...htmlText(fillPageNumbers(options.footerHtml ?? "", i + 1, chunks.length)),
+  ]);
+  return textPdf(pages, options.format);
 }
 
 const footer =

@@ -41,13 +41,8 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
   const approvalLink = async () => {
     const at = await h.purchaseToApproval();
     await h.drain();
-    const mail = await h.mailTo("approver");
-    const message = mail.find((m) => m.subject.includes(`Case ${at.case.number},`));
-    if (!message) throw new Error("The approver was not emailed.");
-    const secret = h.linkIn(message);
-    const resolved = await h.service.resolveMagicLink(secret);
-    if (!resolved.ok) throw new Error(`The link did not open: ${resolved.reason}`);
-    return { caseId: at.case.id, number: at.case.number, secret, link: resolved.link, message };
+    const { secret, link, message } = await h.linkFor("approver", `Case ${at.case.number},`);
+    return { caseId: at.case.id, number: at.case.number, secret, link, message };
   };
 
   const decideBy = (link: ResolvedLink, outcome: string, extra: Record<string, unknown> = {}) =>
@@ -273,15 +268,8 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     }
     const at = await h.purchaseToApproval();
     await h.drain();
-    const linkOf = async (person: "approver" | "admin") => {
-      const message = (await h.mailTo(person)).find((m) =>
-        m.subject.startsWith(`Approval is waiting on you: Case ${at.case.number},`),
-      );
-      if (!message) throw new Error(`The ${person} was not emailed.`);
-      const resolved = await h.service.resolveMagicLink(h.linkIn(message));
-      if (!resolved.ok) throw new Error(`The ${person}'s link did not open.`);
-      return resolved.link;
-    };
+    const linkOf = async (person: "approver" | "admin") =>
+      (await h.linkFor(person, `Approval is waiting on you: Case ${at.case.number},`)).link;
     return {
       caseId: at.case.id,
       approver: await linkOf("approver"),
@@ -304,12 +292,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       expectOneWinner(
         await Promise.allSettled([
           decideBy(approver, "Approve"),
-          h.run("decide", "admin", {
-            project_id: h.organization.projectId,
-            case_id: caseId,
-            requirement_id: "approval",
-            outcome: "Approve",
-          }),
+          h.decide("admin", caseId, "approval", "Approve"),
         ]),
       );
     }
@@ -331,14 +314,10 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       },
     });
     await h.drain();
-    const message = (await h.mailTo("approver")).find((m) =>
-      m.subject.startsWith(`Contract sign-off is waiting on you: Case ${at.case.number},`),
+    const { secret, link } = await h.linkFor(
+      "approver",
+      `Contract sign-off is waiting on you: Case ${at.case.number},`,
     );
-    if (!message) throw new Error("The sign-off was not emailed.");
-    const secret = h.linkIn(message);
-    const resolved = await h.service.resolveMagicLink(secret);
-    if (!resolved.ok) throw new Error("The link did not open.");
-    const link = resolved.link;
     const page = await h.service.emailLanding(link, secret);
     expect(page.signIn).toMatchObject({ required: true, satisfied: false });
     expect(page.recipient.whyMayAct).toBe("You are named on this requirement.");
@@ -378,14 +357,11 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       },
     });
     await h.drain();
-    const message = (await h.mailTo("approver")).find((m) =>
-      m.subject.startsWith(`Contract review is waiting on you: Case ${at.case.number},`),
+    const { secret, link: reviewLink } = await h.linkFor(
+      "approver",
+      `Contract review is waiting on you: Case ${at.case.number},`,
     );
-    if (!message) throw new Error("The contract review was not emailed.");
-    const secret = h.linkIn(message);
-    const resolved = await h.service.resolveMagicLink(secret);
-    if (!resolved.ok) throw new Error("The link did not open.");
-    const page = await h.service.emailLanding(resolved.link, secret);
+    const page = await h.service.emailLanding(reviewLink, secret);
     expect(page.requirement.missing.length).toBeGreaterThan(0);
     expect(page.requirement.missing.join(" ")).toMatch(/quote/i);
     expect(page.recipient.whyMayAct).toBe("You hold the Approver role in Purchasing.");
@@ -402,12 +378,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       secondApprover = true;
     }
     const { link, secret } = await approvalLink();
-    await h.run("decide", "admin", {
-      project_id: link.projectId,
-      case_id: link.caseId,
-      requirement_id: "approval",
-      outcome: "Approve",
-    });
+    await h.decide("admin", link.caseId, "approval", "Approve");
     expect((await linkRow(link.id))?.revoked_at).toBeTruthy();
     expect(await h.service.resolveMagicLink(secret)).toMatchObject({ reason: "revoked" });
     await expect(decideBy(link, "Approve")).rejects.toSatisfy(
@@ -429,11 +400,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
 
   it("stops working for a removed Member", async () => {
     const { link, secret } = await approvalLink();
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`UPDATE members SET status = 'removed' WHERE id = ${h.people.approver.memberId}`,
-      ),
-    );
+    const restore = await h.removeMember("approver");
     try {
       expect(await h.service.resolveMagicLink(secret)).toMatchObject({
         ok: false,
@@ -446,11 +413,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       );
       expect((await linkRow(link.id))?.used_at).toBeNull();
     } finally {
-      await h.sql("admin", (tx) =>
-        tx.execute(
-          sql`UPDATE members SET status = 'active' WHERE id = ${h.people.approver.memberId}`,
-        ),
-      );
+      await restore();
     }
   });
 
@@ -507,13 +470,7 @@ describe.skipIf(!hasDatabase())("emailed links under a sign-in floor", () => {
   it("refuses a decision without a session when the profile requires sign-in", async () => {
     const at = await h.purchaseToApproval();
     await h.drain();
-    const message = (await h.mailTo("approver")).find((m) =>
-      m.subject.includes(`Case ${at.case.number},`),
-    );
-    if (!message) throw new Error("The approver was not emailed.");
-    const resolved = await h.service.resolveMagicLink(h.linkIn(message));
-    if (!resolved.ok) throw new Error("The link did not open.");
-    const { link } = resolved;
+    const { link } = await h.linkFor("approver", `Case ${at.case.number},`);
     await expect(
       h.service.execute("decide", emailCaller(link), {
         project_id: link.projectId,
@@ -536,15 +493,11 @@ describe.skipIf(!hasDatabase())("emailed links under a sign-in floor", () => {
   it("refuses any operation but decide through an emailed link", async () => {
     const at = await h.purchaseToApproval();
     await h.drain();
-    const message = (await h.mailTo("approver")).find((m) =>
-      m.subject.includes(`Case ${at.case.number},`),
-    );
-    const resolved = await h.service.resolveMagicLink(h.linkIn(message as never));
-    if (!resolved.ok) throw new Error("The link did not open.");
+    const { link } = await h.linkFor("approver", `Case ${at.case.number},`);
     await expect(
-      h.service.execute("get-case", emailCaller(resolved.link), {
-        project_id: resolved.link.projectId,
-        case_id: resolved.link.caseId,
+      h.service.execute("get-case", emailCaller(link), {
+        project_id: link.projectId,
+        case_id: link.caseId,
       }),
     ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
   });

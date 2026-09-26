@@ -22,8 +22,7 @@ describe.skipIf(!databaseUrl())("registry coverage", () => {
       const [op, , code] = run.split(":");
       if (!code) continue;
       const entry = operations.find((o) => o.name === op);
-      if (entry && !(entry.errors ?? []).includes(code) && !["blocking-findings"].includes(code))
-        unlisted.push(run);
+      if (entry && !(entry.errors ?? []).includes(code)) unlisted.push(run);
     }
     expect(unlisted.sort()).toEqual([]);
   });

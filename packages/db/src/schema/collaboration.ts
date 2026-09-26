@@ -1,32 +1,20 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
-  check,
   index,
   integer,
   jsonb,
   pgTable,
   text,
-  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { assignments } from "./case-state.ts";
 import { cases } from "./cases.ts";
-import { createdAt, emptyObject, id, oneOf, timestamptz, updatedAt } from "./columns.ts";
+import { createdAt, emptyObject, id, timestamptz, updatedAt } from "./columns.ts";
 import { objects, records } from "./objects.ts";
 import { processes } from "./processes.ts";
-import {
-  actorRef,
-  createdBy,
-  createdByActorId,
-  members,
-  organizationId,
-  orgKey,
-  orgRef,
-  projectScope,
-  type Scoped,
-} from "./tenancy.ts";
+import { constraints, createdByActorId, members, organizationId, type Scoped } from "./tenancy.ts";
 
 export const viewTargets = ["cases", "records"] as const;
 
@@ -47,19 +35,20 @@ export const comments = pgTable(
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("comments", t),
-    createdBy("comments", t),
-    projectScope("comments", t),
-    orgRef("comments", t, t.caseId, (): Scoped => cases, "case_id"),
-    orgRef("comments", t, t.recordId, (): Scoped => records, "record_id"),
-    orgRef("comments", t, t.parentCommentId, (): Scoped => comments, "parent_comment_id"),
-    actorRef("comments", t, t.authorActorId, "author_actor_id"),
-    check("comments_subject_check", sql`(${t.caseId} is not null) <> (${t.recordId} is not null)`),
-    index("comments_case_id_idx").on(t.caseId),
-    index("comments_record_id_idx").on(t.recordId),
-    index("comments_parent_comment_id_idx").on(t.parentCommentId),
-  ],
+  (t) => {
+    const c = constraints("comments", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.recordId, (): Scoped => records),
+      c.ref(t.parentCommentId, (): Scoped => comments),
+      c.actor(t.authorActorId),
+      c.check("subject", sql`(${t.caseId} is not null) <> (${t.recordId} is not null)`),
+      c.index(t.caseId),
+      c.index(t.recordId),
+      c.index(t.parentCommentId),
+    ];
+  },
 );
 
 export const views = pgTable(
@@ -80,21 +69,22 @@ export const views = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("views", t),
-    createdBy("views", t),
-    projectScope("views", t),
-    orgRef("views", t, t.processId, (): Scoped => processes, "process_id"),
-    orgRef("views", t, t.objectId, (): Scoped => objects, "object_id"),
-    actorRef("views", t, t.ownerActorId, "owner_actor_id"),
-    check("views_target_check", oneOf(t.target, viewTargets)),
-    check(
-      "views_subject_check",
-      sql`(${t.target} = 'cases' and ${t.objectId} is null) or (${t.target} = 'records' and ${t.processId} is null)`,
-    ),
-    index("views_project_id_idx").on(t.projectId),
-    index("views_owner_actor_id_idx").on(t.ownerActorId),
-  ],
+  (t) => {
+    const c = constraints("views", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.processId, (): Scoped => processes),
+      c.ref(t.objectId, (): Scoped => objects),
+      c.actor(t.ownerActorId),
+      c.oneOf(t.target, viewTargets),
+      c.check(
+        "subject",
+        sql`(${t.target} = 'cases' and ${t.objectId} is null) or (${t.target} = 'records' and ${t.processId} is null)`,
+      ),
+      c.index(t.projectId),
+      c.index(t.ownerActorId),
+    ];
+  },
 );
 
 /**
@@ -117,16 +107,17 @@ export const magicLinks = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("magic_links", t),
-    createdBy("magic_links", t),
-    projectScope("magic_links", t),
-    actorRef("magic_links", t, t.actorId, "actor_id"),
-    orgRef("magic_links", t, t.assignmentId, (): Scoped => assignments, "assignment_id"),
-    unique("magic_links_token_hash_unique").on(t.tokenHash),
-    index("magic_links_assignment_id_idx").on(t.assignmentId),
-    index("magic_links_actor_id_idx").on(t.actorId),
-  ],
+  (t) => {
+    const c = constraints("magic_links", t);
+    return [
+      ...c.scoped(),
+      c.actor(t.actorId),
+      c.ref(t.assignmentId, (): Scoped => assignments),
+      c.unique(t.tokenHash),
+      c.index(t.assignmentId),
+      c.index(t.actorId),
+    ];
+  },
 );
 
 export const notificationKinds = [
@@ -171,32 +162,27 @@ export const notifications = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("notifications", t),
-    createdBy("notifications", t),
-    projectScope("notifications", t),
-    orgRef("notifications", t, t.caseId, (): Scoped => cases, "case_id"),
-    orgRef("notifications", t, t.assignmentId, (): Scoped => assignments, "assignment_id"),
-    actorRef("notifications", t, t.actorId, "actor_id"),
-    check("notifications_kind_check", oneOf(t.kind, notificationKinds)),
-    check("notifications_drop_reason_check", oneOf(t.dropReason, notificationDropReasons)),
-    check("notifications_key_check", sql`length(${t.key}) between 1 and 512`),
-    check("notifications_delivery_check", sql`${t.sentAt} is null or ${t.droppedAt} is null`),
-    check("notifications_drop_check", sql`(${t.droppedAt} is null) = (${t.dropReason} is null)`),
-    check(
-      "notifications_provider_check",
-      sql`${t.providerMessageId} is null or ${t.sentAt} is not null`,
-    ),
-    check(
-      "notifications_subject_check",
-      sql`(${t.kind} = 'job_failed') = (${t.assignmentId} is null)`,
-    ),
-    check("notifications_case_check", sql`${t.assignmentId} is null or ${t.caseId} is not null`),
-    unique("notifications_organization_id_key_unique").on(t.organizationId, t.key),
-    index("notifications_assignment_id_idx").on(t.assignmentId),
-    index("notifications_actor_id_idx").on(t.actorId),
-    index("notifications_case_id_idx").on(t.caseId),
-  ],
+  (t) => {
+    const c = constraints("notifications", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.assignmentId, (): Scoped => assignments),
+      c.actor(t.actorId),
+      c.oneOf(t.kind, notificationKinds),
+      c.oneOf(t.dropReason, notificationDropReasons),
+      c.check("key", sql`length(${t.key}) between 1 and 512`),
+      c.check("delivery", sql`${t.sentAt} is null or ${t.droppedAt} is null`),
+      c.check("drop", sql`(${t.droppedAt} is null) = (${t.dropReason} is null)`),
+      c.check("provider", sql`${t.providerMessageId} is null or ${t.sentAt} is not null`),
+      c.check("subject", sql`(${t.kind} = 'job_failed') = (${t.assignmentId} is null)`),
+      c.check("case", sql`${t.assignmentId} is null or ${t.caseId} is not null`),
+      c.unique(t.organizationId, t.key),
+      c.index(t.assignmentId),
+      c.index(t.actorId),
+      c.index(t.caseId),
+    ];
+  },
 );
 
 /**
@@ -222,15 +208,17 @@ export const sessions = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("sessions", t),
-    createdBy("sessions", t),
-    actorRef("sessions", t, t.actorId, "actor_id"),
-    orgRef("sessions", t, t.memberId, (): Scoped => members, "member_id"),
-    unique("sessions_token_hash_unique").on(t.tokenHash),
-    index("sessions_actor_id_idx").on(t.actorId),
-    index("sessions_expires_at_idx").on(t.expiresAt),
-  ],
+  (t) => {
+    const c = constraints("sessions", t);
+    return [
+      ...c.scoped(),
+      c.actor(t.actorId),
+      c.ref(t.memberId, (): Scoped => members),
+      c.unique(t.tokenHash),
+      c.index(t.actorId),
+      c.index(t.expiresAt),
+    ];
+  },
 );
 
 /** Append-only; what the case history does not record (docs/security.md). */
@@ -249,12 +237,10 @@ export const auditEvents = pgTable(
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("audit_events", t),
-    createdBy("audit_events", t),
-    actorRef("audit_events", t, t.actorId, "actor_id"),
-    index("audit_events_organization_id_occurred_at_idx").on(t.organizationId, t.occurredAt),
-  ],
+  (t) => {
+    const c = constraints("audit_events", t);
+    return [...c.scoped(), c.actor(t.actorId), c.index(t.organizationId, t.occurredAt)];
+  },
 );
 
 /** Delivery outbox for the event stream; not a source of truth. */
@@ -271,13 +257,15 @@ export const events = pgTable(
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("events", t),
-    createdBy("events", t),
-    orgRef("events", t, t.caseId, (): Scoped => cases, "case_id"),
-    index("events_organization_id_id_idx").on(t.organizationId, t.id),
-    index("events_case_id_idx").on(t.caseId),
-  ],
+  (t) => {
+    const c = constraints("events", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.index(t.organizationId, t.id),
+      c.index(t.caseId),
+    ];
+  },
 );
 
 /**
@@ -304,20 +292,22 @@ export const jobs = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("jobs", t),
-    createdBy("jobs", t),
-    check("jobs_key_check", sql`${t.key} is null or length(${t.key}) between 1 and 512`),
-    index("jobs_run_at_idx")
-      .on(t.runAt)
-      .where(sql`${t.completedAt} is null and ${t.lockedAt} is null`),
-    index("jobs_locked_at_idx")
-      .on(t.lockedAt)
-      .where(sql`${t.completedAt} is null and ${t.lockedAt} is not null`),
-    uniqueIndex("jobs_organization_id_key_pending_unique")
-      .on(t.organizationId, t.key)
-      .where(sql`${t.completedAt} is null and ${t.key} is not null`),
-  ],
+  (t) => {
+    const c = constraints("jobs", t);
+    return [
+      ...c.scoped(),
+      c.check("key", sql`${t.key} is null or length(${t.key}) between 1 and 512`),
+      index("jobs_run_at_idx")
+        .on(t.runAt)
+        .where(sql`${t.completedAt} is null and ${t.lockedAt} is null`),
+      index("jobs_locked_at_idx")
+        .on(t.lockedAt)
+        .where(sql`${t.completedAt} is null and ${t.lockedAt} is not null`),
+      uniqueIndex("jobs_organization_id_key_pending_unique")
+        .on(t.organizationId, t.key)
+        .where(sql`${t.completedAt} is null and ${t.key} is not null`),
+    ];
+  },
 );
 
 export const idempotencyStates = ["in_flight", "completed"] as const;
@@ -345,21 +335,19 @@ export const idempotencyKeys = pgTable(
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("idempotency_keys", t),
-    createdBy("idempotency_keys", t),
-    actorRef("idempotency_keys", t, t.actorId, "actor_id"),
-    check("idempotency_keys_state_check", oneOf(t.state, idempotencyStates)),
-    check("idempotency_keys_key_check", sql`length(${t.key}) between 1 and 255`),
-    check(
-      "idempotency_keys_completed_check",
-      sql`(${t.state} = 'completed') = (${t.status} is not null and ${t.response} is not null)`,
-    ),
-    unique("idempotency_keys_organization_id_actor_id_key_unique").on(
-      t.organizationId,
-      t.actorId,
-      t.key,
-    ),
-    index("idempotency_keys_expires_at_idx").on(t.expiresAt),
-  ],
+  (t) => {
+    const c = constraints("idempotency_keys", t);
+    return [
+      ...c.scoped(),
+      c.actor(t.actorId),
+      c.oneOf(t.state, idempotencyStates),
+      c.check("key", sql`length(${t.key}) between 1 and 255`),
+      c.check(
+        "completed",
+        sql`(${t.state} = 'completed') = (${t.status} is not null and ${t.response} is not null)`,
+      ),
+      c.unique(t.organizationId, t.actorId, t.key),
+      c.index(t.expiresAt),
+    ];
+  },
 );

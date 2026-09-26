@@ -19,7 +19,6 @@ import {
   emptyObject,
   emptyTextArray,
   id,
-  oneOf,
   timestamptz,
   updatedAt,
 } from "./columns.ts";
@@ -35,27 +34,6 @@ export const actorKinds = [
 export const memberStatuses = ["invited", "active", "removed"] as const;
 
 export type Scoped = { organizationId: AnyPgColumn; id: AnyPgColumn };
-
-/**
- * Every reference between rows is a composite key on the Organization axis, so a row can never
- * name another Organization's Actor, Record, File, or history entry: foreign-key checks bypass
- * row-level security, and a single-column key would accept an invisible parent.
- */
-export const orgKey = (table: string, t: Scoped) =>
-  unique(`${table}_organization_id_id_unique`).on(t.organizationId, t.id);
-
-export const orgRef = (
-  table: string,
-  t: { organizationId: AnyPgColumn },
-  column: AnyPgColumn,
-  parent: () => Scoped,
-  name: string,
-) =>
-  foreignKey({
-    name: `${table}_${name}_fk`,
-    columns: [t.organizationId, column],
-    foreignColumns: [parent().organizationId, parent().id],
-  });
 
 /**
  * `created_by_actor_id` on organizations and actors, and `organizations.system_actor_id`, reference
@@ -93,13 +71,16 @@ export const actors = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: uuid("created_by_actor_id").notNull(),
   },
-  (t) => [
-    orgKey("actors", t),
-    check("actors_kind_check", oneOf(t.kind, actorKinds)),
-    uniqueIndex("actors_one_system_per_organization")
-      .on(t.organizationId)
-      .where(sql`${t.kind} = 'system'`),
-  ],
+  (t) => {
+    const c = constraints("actors", t);
+    return [
+      c.key(),
+      c.oneOf(t.kind, actorKinds),
+      uniqueIndex("actors_one_system_per_organization")
+        .on(t.organizationId)
+        .where(sql`${t.kind} = 'system'`),
+    ];
+  },
 );
 
 /** Every table but organizations carries these two. */
@@ -109,17 +90,68 @@ export const organizationId = () =>
     .references(() => organizations.id);
 export const createdByActorId = () => uuid("created_by_actor_id").notNull();
 
-export const createdBy = (
-  table: string,
-  t: { organizationId: AnyPgColumn; createdByActorId: AnyPgColumn },
-) => orgRef(table, t, t.createdByActorId, () => actors, "created_by_actor_id");
+type Constrained = Scoped & { createdByActorId: AnyPgColumn; projectId?: AnyPgColumn };
 
-export const actorRef = (
-  table: string,
-  t: { organizationId: AnyPgColumn },
-  column: AnyPgColumn,
-  name: string,
-) => orgRef(table, t, column, () => actors, name);
+/** `col IN ('a', 'b')`; values are trusted literals from this package. */
+const inList = (column: AnyPgColumn, values: readonly string[]) =>
+  sql`${column} in (${sql.raw(values.map((v) => `'${v}'`).join(", "))})`;
+
+// Annotated so the tables that call `constraints` can be declared before these two.
+const actorsTable = (): Scoped => actors;
+const projectsTable = (): Scoped => projects;
+
+/**
+ * The constraint builders of one table, named `{table}_{column}_fk`, `{table}_{suffix}_check`,
+ * `{table}_{columns}_idx`, and `{table}_{columns}_unique`; a name outside these is written raw.
+ *
+ * Every reference between rows is a composite key on the Organization axis, so a row can never
+ * name another Organization's Actor, Record, File, or history entry: foreign-key checks bypass
+ * row-level security, and a single-column key would accept an invisible parent. `key()` is the
+ * `(organization_id, id)` key the references target; `scoped()` is that key, the creator
+ * reference, and the Project reference when the table has `project_id`.
+ */
+export function constraints<T extends Constrained>(table: string, t: T) {
+  const names = (cols: AnyPgColumn[]) => cols.map((c) => c.name).join("_");
+  /** Composite reference to `parent`; `target` names a parent column other than `id`. */
+  const ref = <P extends Scoped>(
+    column: AnyPgColumn,
+    parent: () => P,
+    options: { name?: string; target?: (p: P) => AnyPgColumn } = {},
+  ) =>
+    foreignKey({
+      name: `${table}_${options.name ?? column.name}_fk`,
+      columns: [t.organizationId, column],
+      foreignColumns: [
+        parent().organizationId,
+        options.target ? options.target(parent()) : parent().id,
+      ],
+    });
+  const key = () => unique(`${table}_organization_id_id_unique`).on(t.organizationId, t.id);
+  const createdBy = () => ref(t.createdByActorId, actorsTable);
+  /** `project_id` may be nullable. */
+  const project = () => {
+    if (!t.projectId) throw new Error(`${table} has no project_id`);
+    return ref(t.projectId, projectsTable, { name: "project" });
+  };
+  return {
+    key,
+    createdBy,
+    project,
+    ref,
+    actor: (column: AnyPgColumn, name?: string) =>
+      ref(column, actorsTable, name === undefined ? {} : { name }),
+    oneOf: (column: AnyPgColumn, values: readonly string[]) =>
+      check(`${table}_${column.name}_check`, inList(column, values)),
+    check: (suffix: string, expr: SQL) => check(`${table}_${suffix}_check`, expr),
+    index: (...cols: [AnyPgColumn, ...AnyPgColumn[]]) =>
+      index(`${table}_${names(cols)}_idx`).on(...cols),
+    unique: (...cols: [AnyPgColumn, ...AnyPgColumn[]]) =>
+      unique(`${table}_${names(cols)}_unique`).on(...cols),
+    uniqueIndex: (...cols: [AnyPgColumn, ...AnyPgColumn[]]) =>
+      uniqueIndex(`${table}_${names(cols)}_unique`).on(...cols),
+    scoped: () => [key(), createdBy(), ...(t.projectId ? [project()] : [])],
+  };
+}
 
 export const projects = pgTable(
   "projects",
@@ -134,67 +166,11 @@ export const projects = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("projects", t),
-    createdBy("projects", t),
-    unique("projects_organization_id_slug_unique").on(t.organizationId, t.slug),
-  ],
+  (t) => {
+    const c = constraints("projects", t);
+    return [...c.scoped(), c.unique(t.organizationId, t.slug)];
+  },
 );
-
-/** Composite key `(organization_id, project_id)` to projects; `project_id` may be nullable. */
-export const projectScope = (
-  table: string,
-  t: { organizationId: AnyPgColumn; projectId: AnyPgColumn },
-) =>
-  foreignKey({
-    name: `${table}_project_fk`,
-    columns: [t.organizationId, t.projectId],
-    foreignColumns: [projects.organizationId, projects.id],
-  });
-
-type Constrained = Scoped & { createdByActorId: AnyPgColumn; projectId?: AnyPgColumn };
-
-/**
- * The constraint builders of one table, named by the conventions above: `{table}_{column}_fk`,
- * `{table}_{suffix}_check`, `{table}_{columns}_idx`, and `{table}_{columns}_unique`. `scoped()` is the
- * Organization key, the creator reference, and the Project key when the table has `project_id`.
- */
-export function constraints<T extends Constrained>(table: string, t: T) {
-  const names = (cols: AnyPgColumn[]) => cols.map((c) => c.name).join("_");
-  const project = () => {
-    const projectId = t.projectId;
-    if (!projectId) throw new Error(`${table} has no project_id`);
-    return projectScope(table, { organizationId: t.organizationId, projectId });
-  };
-  return {
-    key: () => orgKey(table, t),
-    createdBy: () => createdBy(table, t),
-    project,
-    /** Composite reference to `parent`; `target` names a parent column other than `id`. */
-    ref: <P extends Scoped>(
-      column: AnyPgColumn,
-      parent: () => P,
-      options: { name?: string; target?: (p: P) => AnyPgColumn } = {},
-    ) =>
-      foreignKey({
-        name: `${table}_${options.name ?? column.name}_fk`,
-        columns: [t.organizationId, column],
-        foreignColumns: [
-          parent().organizationId,
-          options.target ? options.target(parent()) : parent().id,
-        ],
-      }),
-    actor: (column: AnyPgColumn, name?: string) => actorRef(table, t, column, name ?? column.name),
-    oneOf: (column: AnyPgColumn, values: readonly string[]) =>
-      check(`${table}_${column.name}_check`, oneOf(column, values)),
-    check: (suffix: string, expr: SQL) => check(`${table}_${suffix}_check`, expr),
-    index: (...cols: [AnyPgColumn, ...AnyPgColumn[]]) =>
-      index(`${table}_${names(cols)}_idx`).on(...cols),
-    unique: (...cols: [AnyPgColumn, ...AnyPgColumn[]]) =>
-      unique(`${table}_${names(cols)}_unique`).on(...cols),
-    scoped: () => [orgKey(table, t), createdBy(table, t), ...(t.projectId ? [project()] : [])],
-  };
-}
 
 export const members = pgTable(
   "members",
@@ -210,14 +186,16 @@ export const members = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("members", t),
-    createdBy("members", t),
-    actorRef("members", t, t.actorId, "actor_id"),
-    check("members_status_check", oneOf(t.status, memberStatuses)),
-    unique("members_actor_id_unique").on(t.actorId),
-    unique("members_organization_id_idp_unique").on(t.organizationId, t.idpIssuer, t.idpSubject),
-  ],
+  (t) => {
+    const c = constraints("members", t);
+    return [
+      ...c.scoped(),
+      c.actor(t.actorId),
+      c.oneOf(t.status, memberStatuses),
+      c.unique(t.actorId),
+      unique("members_organization_id_idp_unique").on(t.organizationId, t.idpIssuer, t.idpSubject),
+    ];
+  },
 );
 
 export const roles = pgTable(
@@ -232,11 +210,10 @@ export const roles = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("roles", t),
-    createdBy("roles", t),
-    unique("roles_organization_id_name_unique").on(t.organizationId, t.name),
-  ],
+  (t) => {
+    const c = constraints("roles", t);
+    return [...c.scoped(), c.unique(t.organizationId, t.name)];
+  },
 );
 
 export const roleGrants = pgTable(
@@ -254,13 +231,14 @@ export const roleGrants = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("role_grants", t),
-    createdBy("role_grants", t),
-    orgRef("role_grants", t, t.memberId, (): Scoped => members, "member_id"),
-    orgRef("role_grants", t, t.roleId, (): Scoped => roles, "role_id"),
-    projectScope("role_grants", t),
-    index("role_grants_member_id_idx").on(t.memberId).where(sql`${t.revokedAt} is null`),
-    index("role_grants_role_id_idx").on(t.roleId),
-  ],
+  (t) => {
+    const c = constraints("role_grants", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.memberId, (): Scoped => members),
+      c.ref(t.roleId, (): Scoped => roles),
+      c.index(t.memberId).where(sql`${t.revokedAt} is null`),
+      c.index(t.roleId),
+    ];
+  },
 );

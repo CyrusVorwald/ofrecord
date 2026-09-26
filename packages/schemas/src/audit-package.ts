@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { MilestoneEvaluation, RequirementEvaluation, StageEvaluation } from "./evaluation.ts";
+import { actorKinds } from "./actors.ts";
+import { evidenceKinds } from "./commands.ts";
+import {
+  finalStates,
+  MilestoneEvaluation,
+  RequirementEvaluation,
+  StageEvaluation,
+} from "./evaluation.ts";
 import { HistoryEntryPublic } from "./history.ts";
 import { ProcessDefinition } from "./process-definition.ts";
 import { VerificationReport } from "./verification.ts";
@@ -77,7 +84,7 @@ export const AuditEvidence = z.strictObject({
   case_id: z.string(),
   case_requirement_id: z.string().nullable(),
   requirement_id: z.string().nullable(),
-  kind: z.enum(["document", "form_response"]),
+  kind: z.enum(evidenceKinds),
   document_version_id: z.string().nullable(),
   form_response_id: z.string().nullable(),
   role: z.string().nullable(),
@@ -194,7 +201,7 @@ export const AuditCase = z.strictObject({
   started_at: z.string(),
   started_by_actor_id: z.string(),
   ended_at: z.string().nullable(),
-  final_state: z.enum(["approved", "closed", "rejected"]).nullable(),
+  final_state: z.enum(finalStates).nullable(),
   requirements_as_of: z.array(AuditRequirement),
   milestones_as_of: z.array(MilestoneEvaluation),
   stages_as_of: z.array(StageEvaluation),
@@ -216,7 +223,7 @@ export type AuditCase = z.infer<typeof AuditCase>;
 export const AuditActor = z.strictObject({
   id: z.string(),
   display_name: z.string(),
-  kind: z.string(),
+  kind: z.enum(actorKinds),
   /** The names this Actor's Decisions recorded, when they differ from today's. */
   display_name_snapshots: z.array(z.string()),
   organization: IdName,

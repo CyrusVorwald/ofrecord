@@ -16,7 +16,8 @@ export interface CollectionDefinition<T extends Row> {
   parse: (input: unknown) => T;
 }
 
-interface Page<T> {
+/** One page of a list endpoint. */
+export interface Page<T> {
   items: T[];
   next_cursor: string | null;
 }

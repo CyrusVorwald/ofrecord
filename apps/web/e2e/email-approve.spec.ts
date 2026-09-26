@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
+import type { HistoryEntryPublic } from "@ofrecord/schemas";
 import { type APIRequestContext, expect, test } from "@playwright/test";
+import type { Page } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { organizationSlug, requireService } from "./support/env.ts";
 import {
@@ -9,8 +11,9 @@ import {
   message,
   search,
 } from "./support/mailpit.ts";
+import { pollOptions } from "./support/poll.ts";
 import { type CaseRead, driveToApproval } from "./support/purchase.ts";
-import { signIn } from "./support/session.ts";
+import { signer } from "./support/session.ts";
 
 /**
  * Acceptance criterion 3 (docs/phase-1-plan.md, package 7): an approver decides from the emailed
@@ -18,13 +21,10 @@ import { signIn } from "./support/session.ts";
  * the phone-no-js project only. The inbox is never cleared; the run's marker finds its own message.
  */
 
-interface HistoryEntry {
-  command: string;
-  requirement_id: string | null;
-  channel: string;
-  actor_id: string;
-  milestones_after: string[];
-}
+type HistoryEntry = Pick<
+  HistoryEntryPublic,
+  "command" | "requirement_id" | "channel" | "actor_id" | "milestones_after"
+>;
 
 const approverAddress = "approver@example.com";
 const approverName = "Ada Approver";
@@ -53,13 +53,14 @@ test("an approver approves from the emailed link at phone width with JavaScript 
   try {
     const { requester, reviewer, approverId } =
       await test.step("sign in the three people", async () => {
-        const requester = await signIn(playwright, origin, organization, "requester");
+        const signInAs = signer(playwright, origin, organization);
+        const requester = await signInAs("requester");
         contexts.push(requester.ctx);
-        const reviewer = await signIn(playwright, origin, organization, "reviewer");
+        const reviewer = await signInAs("reviewer");
         contexts.push(reviewer.ctx);
         // One sign-in makes the invited approver an active Member who can be assigned. The session
         // is then dropped, so the phone below carries no cookie of theirs.
-        const approver = await signIn(playwright, origin, organization, "approver");
+        const approver = await signInAs("approver");
         expect(approver.memberEmail).toBe(approverAddress);
         await approver.ctx.dispose();
         return { requester, reviewer, approverId: approver.actorId };
@@ -75,9 +76,9 @@ test("an approver approves from the emailed link at phone width with JavaScript 
     const casePath = `/api/v1/projects/${driven.projectId}/cases/${driven.caseId}`;
     const requesterApi = api(requester.ctx);
     const approvalDecides = async () =>
-      (
-        await requesterApi.get<{ items: HistoryEntry[] }>(`${casePath}/history?limit=200`)
-      ).items.filter((h) => h.command === "decide" && h.requirement_id === "approval");
+      (await requesterApi.get<Page<HistoryEntry>>(`${casePath}/history?limit=200`)).items.filter(
+        (h) => h.command === "decide" && h.requirement_id === "approval",
+      );
 
     const { mail, link } = await test.step("find the approver's email in Mailpit", async () => {
       let hits: MailpitSummary[] = [];
@@ -87,11 +88,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
             hits = await search(inbox, `to:${approverAddress} ${marker}`);
             return hits.length;
           },
-          {
-            message: "one email to the approver for this run",
-            timeout: 30_000,
-            intervals: [500, 1000, 2000],
-          },
+          { message: "one email to the approver for this run", ...pollOptions },
         )
         .toBe(1);
       const mail: MailpitMessage = await message(inbox, (hits[0] as MailpitSummary).ID);

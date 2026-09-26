@@ -1,13 +1,7 @@
 import { pathToFileURL } from "node:url";
-import { createDb, type Db } from "@ofrecord/db";
-import {
-  createMember,
-  createOrganization,
-  createService,
-  findMemberByEmail,
-  findOrganization,
-} from "@ofrecord/service";
-import { loadProfile, type Profile } from "./profile.ts";
+import { createDb } from "@ofrecord/db";
+import { createService, type Service } from "@ofrecord/service";
+import { loadProfile } from "./profile.ts";
 
 /**
  * The development Organization, matching the compose Keycloak realm (dev/keycloak): `example`,
@@ -23,31 +17,20 @@ export const realmUsers = [
   ["approver@example.com", "Ada Approver", ["Approver"]],
 ] as const;
 
-export async function seedDevelopment(deps: { db: Db; profile: Profile }) {
-  const { db, profile } = deps;
-  const slug = profile.defaultOrganizationSlug ?? "example";
-  const now = profile.ports.clock.now();
-  const existing = await findOrganization(db, slug);
+export async function seedDevelopment(service: Service, slug = "example") {
+  const existing = await service.findOrganization(slug);
   const created = existing
     ? null
-    : await createOrganization(db, {
+    : await service.createOrganization({
         name: "Example",
         slug,
         project: { name: "Purchasing", slug: "purchasing" },
         admin: { email: "admin@example.com", displayName: "Avery Admin" },
-        now,
       });
   const organizationId = created?.organizationId ?? (existing as { id: string }).id;
   const systemActorId =
     created?.systemActorId ?? (existing as { systemActorId: string }).systemActorId;
   const session = { organizationId, actorId: systemActorId };
-  const service = createService({
-    db,
-    ports: profile.ports,
-    clock: profile.ports.clock,
-    defaults: profile.defaults,
-    publicUrl: profile.publicUrl,
-  });
   const caller = {
     session,
     actor: { id: systemActorId, kind: "system" as const, displayName: "System" },
@@ -77,12 +60,12 @@ export async function seedDevelopment(deps: { db: Db; profile: Profile }) {
       roleId: roleId(name),
       projectId: project.id,
     }));
-    const member = await findMemberByEmail(db, session, email);
+    const member = await service.findMemberByEmail(session, email);
     if (member) {
-      granted += await service.ensureRoleGrants(session, member.id, grants, now);
+      granted += await service.ensureRoleGrants(session, member.id, grants);
       continue;
     }
-    await createMember(db, session, { email, displayName, grants, now });
+    await service.createMember(session, { email, displayName, grants });
     invited += 1;
     granted += grants.length;
   }
@@ -93,7 +76,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const profile = await loadProfile();
   const { db, pool } = createDb(profile.databaseUrl);
   try {
-    const result = await seedDevelopment({ db, profile });
+    const service = createService({
+      db,
+      ports: profile.ports,
+      clock: profile.ports.clock,
+      defaults: profile.defaults,
+      publicUrl: profile.publicUrl,
+    });
+    const result = await seedDevelopment(service, profile.defaultOrganizationSlug);
     console.log(
       result.created
         ? `seeded organization ${result.slug} (${result.organizationId}); sign in as admin@example.com with password "password"`

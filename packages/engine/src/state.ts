@@ -1,4 +1,10 @@
-import type { HistoryChange, ProcessDefinition } from "@ofrecord/schemas";
+import type {
+  ActorKind,
+  EvidenceKind,
+  HistoryChange,
+  OutcomeEffect,
+  ProcessDefinition,
+} from "@ofrecord/schemas";
 
 /**
  * Everything the engine reads about one Case (docs/case-model.md, Evaluation). The service assembles
@@ -12,7 +18,7 @@ export interface EvidenceItem {
   id: string;
   sequence: number;
   at: Date;
-  kind: "document" | "form_response";
+  kind: EvidenceKind;
   requirementId?: string;
   role?: string;
   documentId?: string;
@@ -36,7 +42,7 @@ export interface Decision {
   /** The Actor acted for when acting on behalf; otherwise the Actor. */
   deciderId: string;
   outcome: string;
-  effect: "satisfies" | "returns" | "rejects";
+  effect: OutcomeEffect;
   rationale?: string;
   evidenceIds: string[];
   policyVersionIds: string[];
@@ -97,7 +103,7 @@ export interface CaseState {
 
 export interface Actor {
   id: string;
-  kind: "member" | "external_participant" | "agent" | "automation" | "api_token" | "system";
+  kind: ActorKind;
   permissions: string[];
 }
 

@@ -5,14 +5,19 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { builtinRoles } from "../bootstrap.ts";
+import { ensureDocumentType } from "../documents/operations.ts";
 import { invalid, notFound, ServiceError } from "../errors.ts";
 import { emitEvents } from "../events.ts";
+import { ensureForm } from "../forms/index.ts";
 import { slug } from "../inputs.ts";
 import { page, pagedRows, pageInput } from "../pagination.ts";
+import { ensureRole } from "../permissions.ts";
+import { ensurePolicy } from "../policies/index.ts";
+import { ensureObject } from "../records/index.ts";
 import { defineOperation, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, type Tx } from "../session/index.ts";
-import { jsonb, textArray } from "../sql.ts";
+import { jsonb } from "../sql.ts";
 import { type Template, templates } from "../templates/purchase-request.ts";
 import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
 import { resolveReferences } from "./references.ts";
@@ -283,11 +288,11 @@ export const createProcess = defineOperation({
     if (!object) throw notFound("That object was not found.");
     if (object.project_id !== null && object.project_id !== input.project_id)
       throw invalid("The object belongs to another project.");
-    const id = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO processes (id, organization_id, project_id, object_id, name, slug, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${input.object_id}, ${input.name}, ${input.slug}, ${ctx.actor.id})`,
-    );
+    const id = await insertProcess(ctx, input.project_id, {
+      objectId: input.object_id,
+      name: input.name,
+      slug: input.slug,
+    });
     return loadProcess(ctx.tx, input.project_id, id);
   },
 });
@@ -344,6 +349,7 @@ export const enableTemplate = defineOperation({
   permissions: ["project.definitions.manage", "org.definitions.manage"],
   confirmation:
     "Install the {template} template: its process, forms, policies, roles, and document types.",
+  errors: ["blocking-findings"],
   phase: 1,
   description:
     "Installs a template's process, forms, policies, roles, object, and document types in a project.",
@@ -354,109 +360,44 @@ export const enableTemplate = defineOperation({
   },
 });
 
+async function insertProcess(
+  ctx: OperationContext,
+  projectId: string,
+  input: { objectId: string; name: string; slug: string },
+): Promise<string> {
+  const id = uuidv7();
+  await ctx.tx.execute(
+    sql`INSERT INTO processes (id, organization_id, project_id, object_id, name, slug, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.objectId}, ${input.name}, ${input.slug}, ${ctx.actor.id})`,
+  );
+  return id;
+}
+
+/**
+ * Installs a Template: each part through the module that owns it, reusing a part the Project or
+ * the Organization already has, then the Process and its first version.
+ */
 async function installTemplate(ctx: OperationContext, projectId: string, t: Template) {
-  const org = ctx.session.organizationId;
-  const by = ctx.actor.id;
   // Roles the template names exist as eligibility groups with Contributor permissions (docs/tenancy-and-authorization.md).
   const role_ids: Record<string, string> = {};
-  for (const name of t.roles) {
-    const existing = await one<{ id: string }>(
-      ctx.tx,
-      sql`SELECT id FROM roles WHERE name = ${name}`,
-    );
-    if (existing) {
-      role_ids[name] = existing.id;
-      continue;
-    }
-    const id = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO roles (id, organization_id, name, permissions, created_by_actor_id)
-          VALUES (${id}, ${org}, ${name}, ${textArray(builtinRoles.Contributor)}, ${by})`,
-    );
-    role_ids[name] = id;
-  }
+  for (const name of t.roles)
+    role_ids[name] = await ensureRole(ctx.tx, scopeOf(ctx), name, builtinRoles.Contributor);
   const document_type_slugs: string[] = [];
-  for (const d of t.documentTypes) {
-    const existing = await one<{ id: string }>(
-      ctx.tx,
-      sql`SELECT id FROM document_types WHERE slug = ${d.slug}`,
-    );
-    if (!existing) {
-      await ctx.tx.execute(
-        sql`INSERT INTO document_types (id, organization_id, slug, name, created_by_actor_id) VALUES (${uuidv7()}, ${org}, ${d.slug}, ${d.name}, ${by})`,
-      );
-    }
-    document_type_slugs.push(d.slug);
-  }
+  for (const d of t.documentTypes) document_type_slugs.push(await ensureDocumentType(ctx, d));
   const policy_ids: Record<string, string> = {};
-  for (const p of t.policies) {
-    let policy = await one<{ id: string }>(
-      ctx.tx,
-      sql`SELECT id FROM policies WHERE slug = ${p.slug} AND project_id IS NULL`,
-    );
-    if (!policy) {
-      const id = uuidv7();
-      await ctx.tx.execute(
-        sql`INSERT INTO policies (id, organization_id, project_id, name, slug, citation, created_by_actor_id)
-            VALUES (${id}, ${org}, NULL, ${p.name}, ${p.slug}, ${p.citation ?? null}, ${by})`,
-      );
-      const versionId = uuidv7();
-      await ctx.tx.execute(
-        sql`INSERT INTO policy_versions (id, organization_id, project_id, policy_id, version_number, text, effective_from, saved_by_actor_id, created_by_actor_id)
-            VALUES (${versionId}, ${org}, NULL, ${id}, 1, ${p.text}, ${p.effectiveFrom}::date, ${by}, ${by})`,
-      );
-      await ctx.tx.execute(
-        sql`UPDATE policies SET current_version_id = ${versionId} WHERE id = ${id}`,
-      );
-      policy = { id };
-    }
-    policy_ids[p.slug] = policy.id;
-  }
-  let object = await one<{ id: string }>(
-    ctx.tx,
-    sql`SELECT id FROM objects WHERE slug = ${t.object.slug} AND project_id = ${projectId}`,
-  );
-  if (!object) {
-    const id = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO objects (id, organization_id, project_id, name, plural_name, slug, created_by_actor_id)
-          VALUES (${id}, ${org}, ${projectId}, ${t.object.name}, ${t.object.pluralName}, ${t.object.slug}, ${by})`,
-    );
-    for (const a of t.object.attributes) {
-      await ctx.tx.execute(
-        sql`INSERT INTO attributes (id, organization_id, project_id, owner_kind, object_id, name, slug, type, is_required, config, created_by_actor_id)
-            VALUES (${uuidv7()}, ${org}, ${projectId}, 'object', ${id}, ${a.name}, ${a.slug}, ${a.type}, ${a.required ?? false}, ${jsonb(a.config ?? {})}, ${by})`,
-      );
-    }
-    object = { id };
-  }
-  let form = await one<{ id: string }>(
-    ctx.tx,
-    sql`SELECT id FROM forms WHERE slug = ${t.form.slug} AND project_id = ${projectId}`,
-  );
-  if (!form) {
-    const id = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO forms (id, organization_id, project_id, name, slug, created_by_actor_id) VALUES (${id}, ${org}, ${projectId}, ${t.form.name}, ${t.form.slug}, ${by})`,
-    );
-    const versionId = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO form_versions (id, organization_id, project_id, form_id, version_number, schema, schema_version, saved_by_actor_id, created_by_actor_id)
-          VALUES (${versionId}, ${org}, ${projectId}, ${id}, 1, ${jsonb(t.form.schema)}, 1, ${by}, ${by})`,
-    );
-    await ctx.tx.execute(sql`UPDATE forms SET current_version_id = ${versionId} WHERE id = ${id}`);
-    form = { id };
-  }
+  for (const p of t.policies) policy_ids[p.slug] = await ensurePolicy(ctx, p);
+  const object = { id: await ensureObject(ctx, projectId, t.object) };
+  const form = { id: await ensureForm(ctx, projectId, t.form) };
   let process = await one<z.input<typeof ProcessRow>>(
     ctx.tx,
     sql`SELECT ${processColumns} FROM processes WHERE slug = ${t.process.slug} AND project_id = ${projectId}`,
   );
   if (!process) {
-    const id = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO processes (id, organization_id, project_id, object_id, name, slug, created_by_actor_id)
-          VALUES (${id}, ${org}, ${projectId}, ${object.id}, ${t.process.name}, ${t.process.slug}, ${by})`,
-    );
+    const id = await insertProcess(ctx, projectId, {
+      objectId: object.id,
+      name: t.process.name,
+      slug: t.process.slug,
+    });
     process = await loadProcess(ctx.tx, projectId, id);
   }
   const process_version = process.current_version_id

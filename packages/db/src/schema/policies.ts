@@ -1,15 +1,6 @@
 import { date, integer, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, id, updatedAt } from "./columns.ts";
-import {
-  actorRef,
-  createdBy,
-  createdByActorId,
-  organizationId,
-  orgKey,
-  orgRef,
-  projectScope,
-  type Scoped,
-} from "./tenancy.ts";
+import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 export const policies = pgTable(
   "policies",
@@ -26,15 +17,16 @@ export const policies = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("policies", t),
-    createdBy("policies", t),
-    projectScope("policies", t),
-    orgRef("policies", t, t.currentVersionId, (): Scoped => policyVersions, "current_version_id"),
-    unique("policies_scope_slug_unique")
-      .on(t.organizationId, t.projectId, t.slug)
-      .nullsNotDistinct(),
-  ],
+  (t) => {
+    const c = constraints("policies", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.currentVersionId, (): Scoped => policyVersions),
+      unique("policies_scope_slug_unique")
+        .on(t.organizationId, t.projectId, t.slug)
+        .nullsNotDistinct(),
+    ];
+  },
 );
 
 export const policyVersions = pgTable(
@@ -53,12 +45,13 @@ export const policyVersions = pgTable(
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("policy_versions", t),
-    createdBy("policy_versions", t),
-    projectScope("policy_versions", t),
-    orgRef("policy_versions", t, t.policyId, (): Scoped => policies, "policy_id"),
-    actorRef("policy_versions", t, t.savedByActorId, "saved_by_actor_id"),
-    unique("policy_versions_policy_id_version_number_unique").on(t.policyId, t.versionNumber),
-  ],
+  (t) => {
+    const c = constraints("policy_versions", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.policyId, (): Scoped => policies),
+      c.actor(t.savedByActorId),
+      c.unique(t.policyId, t.versionNumber),
+    ];
+  },
 );

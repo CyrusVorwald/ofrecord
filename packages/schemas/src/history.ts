@@ -1,5 +1,32 @@
 import { z } from "zod";
+import { authorities } from "./actors.ts";
+import { requirementStatuses } from "./evaluation.ts";
 import { HistoryDetail } from "./history-detail.ts";
+import { enforcements } from "./process-definition.ts";
+
+/**
+ * `case_history.command`: the registry's command names spelled with underscores (docs/data-model.md),
+ * including the Phase 2 ones the table already accepts. The db package keeps its own copy for the
+ * column's check, since it imports no workspace package.
+ */
+export const historyCommands = [
+  "start_case",
+  "decide",
+  "reconfirm",
+  "add_evidence",
+  "set_fact",
+  "reevaluate",
+  "add_requirement",
+  "remove_requirement",
+  "waive_requirement",
+  "override_veto",
+  "reassign",
+  "reopen_requirement",
+  "close_case",
+  "reopen_case",
+  "migrate_case",
+] as const;
+export type HistoryCommand = (typeof historyCommands)[number];
 
 /**
  * A case history entry as the API returns it and the Audit package reproduces it (docs/data-model.md,
@@ -11,7 +38,7 @@ export const HistoryEntryPublic = z.object({
   id: z.string(),
   case_id: z.string(),
   sequence: z.number().int(),
-  command: z.string(),
+  command: z.enum(historyCommands),
   process_version_id: z.string(),
   requirement_id: z.string().nullable(),
   /** The Requirement's name as the version in force at the entry named it. */
@@ -19,13 +46,13 @@ export const HistoryEntryPublic = z.object({
   decision_id: z.string().nullable(),
   attribute_value_id: z.string().nullable(),
   actor_id: z.string(),
-  authority: z.string(),
+  authority: z.enum(authorities),
   on_behalf_of_actor_id: z.string().nullable(),
   channel: z.string(),
   reason: z.string().nullable(),
-  enforcement: z.string().nullable(),
-  requirement_statuses_before: z.record(z.string(), z.string()),
-  requirement_statuses_after: z.record(z.string(), z.string()),
+  enforcement: z.enum(enforcements).nullable(),
+  requirement_statuses_before: z.record(z.string(), z.enum(requirementStatuses)),
+  requirement_statuses_after: z.record(z.string(), z.enum(requirementStatuses)),
   milestones_before: z.array(z.string()),
   milestones_after: z.array(z.string()),
   /** Names of the Requirements someone could act on after the entry, sorted by code unit. */

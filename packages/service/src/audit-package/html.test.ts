@@ -55,7 +55,7 @@ const definition = (extra: { id: string; name: string }[] = []) => ({
 const entry = (
   sequence: number,
   historyId: string,
-  command: string,
+  command: HistoryEntryPublic["command"],
   version: string,
   extra: Partial<HistoryEntryPublic> = {},
 ): HistoryEntryPublic => ({

@@ -412,12 +412,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     await h.installPurchaseRequest();
     const started = await h.startPurchase({ amount: "10", vendor: "Pens", reason: "Pens" });
     await h.bindQuoteAndJustification(started.case.id);
-    await h.run("decide", "requester", {
-      project_id: h.organization.projectId,
-      case_id: started.case.id,
-      requirement_id: "documents",
-      outcome: "Submit",
-    });
+    await h.decide("requester", started.case.id, "documents", "Submit");
     // Nothing fires before the deadline.
     await h.worker.runOnce();
     const none = await h.sql("admin", (tx) =>
@@ -426,12 +421,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     expect(none.rowCount).toBe(0);
     h.clock.advance(73 * 3_600_000);
     // Drain: earlier tests left due jobs of other kinds behind.
-    let ran = 0;
-    for (let i = 0; i < 10; i++) {
-      const n = await h.worker.runOnce();
-      ran += n;
-      if (n === 0) break;
-    }
+    const ran = await h.drain();
     expect(ran).toBeGreaterThanOrEqual(1);
     const overdue = await h.sql("admin", (tx) =>
       tx.execute(sql`SELECT payload FROM events WHERE type = 'assignment.overdue'`),

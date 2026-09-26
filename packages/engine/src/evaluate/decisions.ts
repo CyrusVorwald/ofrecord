@@ -57,9 +57,6 @@ export function latestReconfirm(state: CaseState, decisionId: string): Decision 
   return latest;
 }
 
-export const lastReconfirm = (state: CaseState, decisionId: string): number =>
-  latestReconfirm(state, decisionId)?.sequence ?? 0;
-
 /** The item that currently stands in for a superseded one, following the chain; a loop stops at its first repeat. */
 export function currentOf(id: string, evidence: EvidenceAnalysis): string {
   const seen = new Set<string>();

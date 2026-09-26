@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { enforcements, requirementKinds } from "./process-definition.ts";
+import { authorities } from "./actors.ts";
+import { enforcements, milestoneFinals, requirementKinds } from "./process-definition.ts";
 
 /** The evaluation of one Case (docs/case-model.md, Evaluation); what `get-case` returns. */
 export const requirementStatuses = [
@@ -17,6 +18,7 @@ export type RequirementStatus = (typeof requirementStatuses)[number];
 export const requirementOrigins = ["definition", "added", "condition"] as const;
 export const stageStatuses = ["not_entered", "active", "complete"] as const;
 export const finalStates = ["approved", "closed", "rejected"] as const;
+export type FinalState = (typeof finalStates)[number];
 
 export const DecisionRef = z.object({
   id: z.string(),
@@ -88,7 +90,7 @@ export const MilestoneEvaluation = z.object({
   name: z.string(),
   reached: z.boolean(),
   blockedBy: z.array(z.string()),
-  final: z.enum(["approved", "closed"]).optional(),
+  final: z.enum(milestoneFinals).optional(),
   explanation: z.string(),
 });
 export type MilestoneEvaluation = z.infer<typeof MilestoneEvaluation>;
@@ -98,7 +100,7 @@ export const Action = z.object({
   requirementId: z.string().optional(),
   decisionId: z.string().optional(),
   outcomes: z.array(z.string()).optional(),
-  authority: z.string().optional(),
+  authority: z.enum(authorities).optional(),
 });
 export type Action = z.infer<typeof Action>;
 

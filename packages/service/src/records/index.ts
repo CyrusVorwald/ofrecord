@@ -15,6 +15,7 @@ import {
   attributesOfObject,
   attributeTypeNames,
   readValues,
+  requireValues,
   setValues,
   toLiteral,
 } from "./values.ts";
@@ -235,11 +236,12 @@ export const createObject = defineOperation({
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
     ctx.permissions.requireOn(projectId, "definitions");
-    const id = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO objects (id, organization_id, project_id, name, plural_name, slug, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.name}, ${input.plural_name}, ${input.slug}, ${ctx.actor.id})`,
-    );
+    const id = await insertObject(ctx, {
+      projectId,
+      name: input.name,
+      pluralName: input.plural_name,
+      slug: input.slug,
+    });
     return loadObject(ctx, id);
   },
 });
@@ -324,16 +326,92 @@ export const createAttribute = defineOperation({
       if (clash) throw invalid(`The object already has an attribute named ${input.slug}.`);
     }
     ctx.permissions.requireOn(projectId, "definitions");
-    const id = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO attributes (id, organization_id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, default_value, config, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.object_id ? "object" : "process"}, ${input.object_id ?? null}, ${input.process_id ?? null},
-                  ${input.name}, ${input.slug}, ${input.type}, ${input.is_required ?? false}, ${input.is_unique ?? false}, ${input.is_multi_value ?? false},
-                  ${input.default_value === undefined ? null : jsonb(input.default_value)}, ${jsonb(input.config ?? {})}, ${ctx.actor.id})`,
-    );
+    const id = await insertAttribute(ctx, projectId, {
+      ...(input.object_id ? { objectId: input.object_id } : {}),
+      ...(input.process_id ? { processId: input.process_id } : {}),
+      ...input,
+    });
     return loadAttributeRow(ctx, id);
   },
 });
+
+async function insertObject(
+  ctx: OperationContext,
+  input: { projectId: string | null; name: string; pluralName: string; slug: string },
+): Promise<string> {
+  const id = uuidv7();
+  await ctx.tx.execute(
+    sql`INSERT INTO objects (id, organization_id, project_id, name, plural_name, slug, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${input.projectId}, ${input.name}, ${input.pluralName}, ${input.slug}, ${ctx.actor.id})`,
+  );
+  return id;
+}
+
+/** An Attribute of an Object or a Process, in a Project or the Organization. */
+async function insertAttribute(
+  ctx: OperationContext,
+  projectId: string | null,
+  input: {
+    objectId?: string;
+    processId?: string;
+    name: string;
+    slug: string;
+    type: string;
+    is_required?: boolean | undefined;
+    is_unique?: boolean | undefined;
+    is_multi_value?: boolean | undefined;
+    default_value?: unknown;
+    config?: Record<string, unknown> | undefined;
+  },
+): Promise<string> {
+  const id = uuidv7();
+  await ctx.tx.execute(
+    sql`INSERT INTO attributes (id, organization_id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, default_value, config, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.objectId ? "object" : "process"}, ${input.objectId ?? null}, ${input.processId ?? null},
+                ${input.name}, ${input.slug}, ${input.type}, ${input.is_required ?? false}, ${input.is_unique ?? false}, ${input.is_multi_value ?? false},
+                ${input.default_value === undefined ? null : jsonb(input.default_value)}, ${jsonb(input.config ?? {})}, ${ctx.actor.id})`,
+  );
+  return id;
+}
+
+/**
+ * The Project's Object with a slug, created with its Attributes when the Project has none; an
+ * existing Object keeps the Attributes it has. Answers its id.
+ */
+export async function ensureObject(
+  ctx: OperationContext,
+  projectId: string,
+  object: {
+    name: string;
+    pluralName: string;
+    slug: string;
+    attributes: {
+      slug: string;
+      name: string;
+      type: string;
+      required?: boolean;
+      config?: Record<string, unknown>;
+    }[];
+  },
+): Promise<string> {
+  const existing = await one<{ id: string }>(
+    ctx.tx,
+    sql`SELECT id FROM objects WHERE slug = ${object.slug} AND project_id = ${projectId}`,
+  );
+  if (existing) return existing.id;
+  const id = await insertObject(ctx, { projectId, ...object });
+  for (const a of object.attributes) {
+    await insertAttribute(ctx, projectId, {
+      objectId: id,
+      name: a.name,
+      slug: a.slug,
+      type: a.type,
+      is_required: a.required ?? false,
+      ...(a.config ? { config: a.config } : {}),
+    });
+  }
+  return id;
+}
 
 async function loadAttributeRow(ctx: OperationContext, id: string) {
   const row = await one<z.input<typeof AttributeRow>>(
@@ -524,30 +602,19 @@ export const createRecord = defineOperation({
     // A Record of an Organization-level Object needs `project.write` held Organization-wide.
     ctx.require("project.write", projectId);
     const attributes = await attributesOfObject(ctx.tx, object.id);
-    for (const a of attributes) {
-      if (
-        a.is_required &&
-        !a.archived_at &&
-        (input.values[a.slug] === undefined || input.values[a.slug] === null)
-      ) {
-        throw invalid(`${a.name} is required.`);
-      }
-    }
+    requireValues(attributes, input.values);
     const id = uuidv7();
     await ctx.tx.execute(
       sql`INSERT INTO records (id, organization_id, project_id, object_id, created_by_actor_id)
           VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${object.id}, ${ctx.actor.id})`,
     );
-    await setValues(ctx.tx, {
-      organizationId: ctx.session.organizationId,
-      projectId,
-      owner: { record_id: id },
+    await setValues(
+      ctx.tx,
+      { ...scopeOf(ctx), channel: ctx.channel, projectId },
+      { record_id: id },
       attributes,
-      values: input.values,
-      actorId: ctx.actor.id,
-      channel: ctx.channel,
-      now: ctx.now,
-    });
+      input.values,
+    );
     const [row] = await withValues(ctx, [await loadRecord(ctx, id)], null);
     return row as z.input<typeof RecordRow>;
   },
@@ -578,16 +645,13 @@ export const updateRecord = defineOperation({
     const now = ctx.clock.now();
     const attributes = await attributesOfObject(ctx.tx, record.object_id);
     const before = await readValues(ctx.tx, { record_id: record.id }, attributes, null);
-    const { changed } = await setValues(ctx.tx, {
-      organizationId: ctx.session.organizationId,
-      projectId: record.project_id,
-      owner: { record_id: record.id },
+    const { changed } = await setValues(
+      ctx.tx,
+      { ...scopeOf(ctx), now, channel: ctx.channel, projectId: record.project_id },
+      { record_id: record.id },
       attributes,
-      values: input.values,
-      actorId: ctx.actor.id,
-      channel: ctx.channel,
-      now,
-    });
+      input.values,
+    );
     if (changed.length) {
       const previous = Object.fromEntries(
         changed.map((slug) => {

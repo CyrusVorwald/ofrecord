@@ -1,4 +1,6 @@
 import type {
+  Enforcement,
+  ImpactEffect,
   ImpactPolicy,
   Milestone,
   Outcome,
@@ -9,9 +11,9 @@ import type {
 
 /** Defaults from docs/process-definition.md applied at verification and evaluation; the saved definition is as authored. */
 export interface ImpactTriggers {
-  onEvidenceSuperseded: "reconfirm" | "keep";
-  onFactChange: "reconfirm" | "keep";
-  onDependencyReopen: "reconfirm" | "keep";
+  onEvidenceSuperseded: ImpactEffect;
+  onFactChange: ImpactEffect;
+  onDependencyReopen: ImpactEffect;
 }
 
 export interface NormalizedOutcome extends Outcome {
@@ -19,7 +21,7 @@ export interface NormalizedOutcome extends Outcome {
 }
 
 export interface NormalizedRequirement extends Requirement {
-  enforcement: "mandatory" | "standard";
+  enforcement: Enforcement;
   outcomes: NormalizedOutcome[];
   reassignableByAssignee: boolean;
   impact: ImpactTriggers;

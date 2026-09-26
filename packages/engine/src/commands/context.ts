@@ -1,12 +1,13 @@
-import type { ProcessDefinition, Refusal, Requirement } from "@ofrecord/schemas";
-import { normalize } from "../definition.ts";
-import { permissions } from "../evaluate/actions.ts";
+import type {
+  Authority,
+  Enforcement,
+  ProcessDefinition,
+  Refusal,
+  Requirement,
+} from "@ofrecord/schemas";
+import { type Permission, permissions } from "../evaluate/actions.ts";
 import { actorName } from "../evaluate/names.ts";
-import {
-  analyzeCase,
-  type CaseAnalysis,
-  type RequirementAnalysis,
-} from "../evaluate/requirements.ts";
+import type { CaseAnalysis, RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals } from "../refusals.ts";
 import type {
   Actor,
@@ -62,10 +63,10 @@ export interface Context<I extends CommandInput = CommandInput> {
 /** What every `apply` hands back for the service to persist, besides the new state. */
 interface AppliedBase {
   state: CaseState;
-  authority: string;
+  authority: Authority;
   requirementId?: string;
   reason?: string;
-  enforcement?: string;
+  enforcement?: Enforcement;
   /** Changes this command recorded; empty when absent. */
   changes?: Change[];
   /** Decisions a reset or removal superseded; empty when absent. */
@@ -110,11 +111,26 @@ export interface Handler<I extends CommandInput = CommandInput> {
   apply(ctx: Context<I>): AppliedFor<I["command"]>;
 }
 
+/** Who recorded a change, in which entry, and when: the stamp every change a command records carries. */
+export const stamp = (ctx: Context): { by: string; sequence: number; at: Date } => ({
+  by: ctx.actor.id,
+  sequence: ctx.sequence,
+  at: ctx.now,
+});
+
+/** The refusal when the Actor lacks `permission`, or null; `verb` completes "does not have permission to". */
+export const requirePermission = (
+  ctx: Context,
+  permission: Permission,
+  verb: string,
+): Refusal | null =>
+  ctx.actor.permissions.includes(permission)
+    ? null
+    : refusals.permission(actorName(ctx.state.names.actors, ctx.actor.id), verb);
+
 /** The refusal when the Actor lacks `project.route`, or null. */
 export const route = (ctx: Context, verb: string): Refusal | null =>
-  ctx.actor.permissions.includes(permissions.route)
-    ? null
-    : refusals.permission(actorName(ctx.state, ctx.actor.id), verb);
+  requirePermission(ctx, permissions.route, verb);
 
 /** The Requirement on the Case, or the refusal that explains why it is not there. */
 export function requirementOf(ctx: Context, id: string): RequirementAnalysis | Refusal {
@@ -130,10 +146,6 @@ export function requirementOf(ctx: Context, id: string): RequirementAnalysis | R
 
 export const isRefusal = (x: unknown): x is Refusal =>
   typeof x === "object" && x !== null && "code" in x && "message" in x && !("spec" in x);
-
-export function reanalyze(state: CaseState, now: Date): CaseAnalysis {
-  return analyzeCase(state, now, normalize(state.definition));
-}
 
 /** Counted Decision ids on a Requirement (with their reconfirmations), which a reset supersedes. */
 export function countedDecisionIds(a: RequirementAnalysis, state: CaseState): string[] {

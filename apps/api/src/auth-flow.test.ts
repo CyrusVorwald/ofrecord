@@ -2,7 +2,16 @@ import { createDb } from "@ofrecord/db";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import { type Pending, SIGN_IN_COOKIE, safeReturnTo, seal } from "./auth.ts";
+import { pagePolicy } from "./pages.ts";
 import { loadProfile } from "./profile.ts";
+
+const pageHeaderNames = [
+  "cache-control",
+  "x-content-type-options",
+  "referrer-policy",
+  "x-robots-tag",
+  "content-security-policy",
+];
 
 /** The parts of sign-in that need no provider and no database. */
 describe("sign-in flow", async () => {
@@ -28,6 +37,14 @@ describe("sign-in flow", async () => {
     });
     expect(tampered.status).toBe(400);
     expect(await tampered.text()).toContain("Sign-in did not complete");
+    // A sign-in failure page is sent with every header the emailed pages carry.
+    expect(Object.fromEntries(pageHeaderNames.map((n) => [n, tampered.headers.get(n)]))).toEqual({
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "same-origin",
+      "x-robots-tag": "noindex",
+      "content-security-policy": pagePolicy,
+    });
     const stale: Pending = {
       state: "s",
       nonce: "n",

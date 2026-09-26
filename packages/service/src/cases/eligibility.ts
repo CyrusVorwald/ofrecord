@@ -1,5 +1,7 @@
-import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import { memberKey } from "@ofrecord/engine";
+import type { Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { activeGrants } from "../permissions.ts";
 import { rows, type Tx } from "../session/index.ts";
 
 /**
@@ -14,13 +16,10 @@ export async function resolveEligibility(
 ): Promise<Record<string, string[]>> {
   const grants = await rows<{ role: string; project_id: string | null; actor_id: string }>(
     tx,
-    sql`SELECT r.name AS role, rg.project_id, m.actor_id
-          FROM role_grants rg
-          JOIN roles r ON r.id = rg.role_id
-          JOIN members m ON m.id = rg.member_id
-          JOIN actors a ON a.id = m.actor_id
-         WHERE rg.revoked_at IS NULL AND m.status = 'active' AND a.disabled_at IS NULL
-           AND (rg.project_id IS NULL OR rg.project_id = ${projectId})`,
+    sql`SELECT g.role, g.project_id, g.actor_id
+          FROM ${activeGrants} JOIN actors a ON a.id = g.actor_id
+         WHERE g.member_status = 'active' AND a.disabled_at IS NULL
+           AND (g.project_id IS NULL OR g.project_id = ${projectId})`,
   );
   const members = await rows<{ email: string; actor_id: string }>(
     tx,
@@ -37,19 +36,10 @@ export async function resolveEligibility(
       ].sort();
     } else {
       out[r.id] = policy.members
-        .map((e) => byEmail.get(e.toLowerCase()))
+        .map((e) => byEmail.get(memberKey(e)))
         .filter((id): id is string => id !== undefined)
         .sort();
     }
   }
   return out;
-}
-
-/** The Requirements a Case can have: the definition's plus those added by command with an inline spec. */
-export function allRequirements(
-  definition: ProcessDefinition,
-  added: Requirement[],
-): Requirement[] {
-  const ids = new Set(definition.requirements.map((r) => r.id));
-  return [...definition.requirements, ...added.filter((r) => !ids.has(r.id))];
 }

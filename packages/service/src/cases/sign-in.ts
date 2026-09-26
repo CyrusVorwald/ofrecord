@@ -2,6 +2,7 @@ import { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { ServiceDefaults } from "../registry/definition.ts";
 import { one, type Tx } from "../session/index.ts";
+import { RequirementCatalog } from "./catalog.ts";
 
 /**
  * Whether deciding a Requirement from an emailed link needs a signed-in session as well
@@ -22,10 +23,11 @@ export function requirementSpec(
   addedSpec: unknown,
   id: string,
 ): Requirement | undefined {
-  const fromDefinition = definition.requirements.find((r) => r.id === id);
-  if (fromDefinition) return fromDefinition;
   const parsed = Requirement.safeParse(addedSpec);
-  return parsed.success && parsed.data.id === id ? parsed.data : undefined;
+  const added = parsed.success
+    ? [{ kind: "added", requirementId: parsed.data.id, spec: parsed.data }]
+    : [];
+  return RequirementCatalog.of(definition, added).spec(id);
 }
 
 /**

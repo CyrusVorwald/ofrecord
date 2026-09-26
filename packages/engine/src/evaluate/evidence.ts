@@ -75,7 +75,9 @@ export function evidenceLabel(item: EvidenceItem, names: Names): { text: string;
 }
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-const the = (label: { text: string; named: boolean }) =>
+
+/** A label at the start of a sentence: a Document's own name as is, else "The quote". */
+export const the = (label: { text: string; named: boolean }): string =>
   label.named ? label.text : `The ${label.text}`;
 
 export function requirementEvidence(

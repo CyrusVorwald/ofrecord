@@ -7,6 +7,7 @@ import type {
   PolicyVersion,
   Reassignment,
 } from "@ofrecord/engine";
+import { historyCommand } from "@ofrecord/engine";
 import { HistoryDetail, ProcessDefinition, type Requirement } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
@@ -14,14 +15,14 @@ import {
   type AttributeDef,
   attributesOfObject,
   attributesOfProcess,
-  readValues,
+  effectiveValues,
   toLiteral,
 } from "../records/values.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { caseRowAsOf } from "./as-of.ts";
-import { allRequirements, resolveEligibility } from "./eligibility.ts";
-import { historyCommands } from "./history.ts";
+import { RequirementCatalog } from "./catalog.ts";
+import { resolveEligibility } from "./eligibility.ts";
 import { type CaseRow, caseColumns } from "./rows.ts";
 
 /**
@@ -113,154 +114,21 @@ export async function loadCase(
   const requirementRowIds = new Map(requirementRows.map((r) => [r.requirement_id, r.id]));
   const definitionIdOf = new Map(requirementRows.map((r) => [r.id, r.requirement_id]));
 
-  const changes: Change[] = [];
-  const openedAt: Record<string, Date> = {};
-  const reassignments: Reassignment[] = [];
-  const factChanges: CaseState["factChanges"] = [];
-  for (const h of history) {
-    const detail = HistoryDetail.parse(h.detail);
-    for (const c of detail.changes) changes.push({ ...c, at: new Date(c.at) });
-    for (const o of detail.opened ?? []) openedAt[o.requirement_id] = new Date(o.at);
-    if (h.command === historyCommands.reassign && detail.reassignment && h.case_requirement_id) {
-      reassignments.push({
-        requirementId: definitionIdOf.get(h.case_requirement_id) as string,
-        actorIds: detail.reassignment.actor_ids,
-        sequence: h.sequence,
-        at: h.occurred_at,
-      });
-    }
-    if (h.command === historyCommands.setFact && h.attribute_slug) {
-      factChanges.push({ attribute: h.attribute_slug, sequence: h.sequence, at: h.occurred_at });
-    }
-    for (const slug of detail.changed_attributes ?? []) {
-      factChanges.push({ attribute: slug, sequence: h.sequence, at: h.occurred_at });
-    }
-  }
-
-  const decisionRows = await rows<{
-    id: string;
-    sequence: number;
-    occurred_at: Date;
-    requirement_id: string;
-    actor_id: string;
-    on_behalf_of_actor_id: string | null;
-    outcome: string;
-    effect: string;
-    rationale: string | null;
-    evidence_ids: string[];
-    policy_version_ids: string[];
-    due_at_snapshot: Date | null;
-    authority: string;
-    reconfirms_decision_id: string | null;
-  }>(
-    tx,
-    sql`SELECT d.id, h.sequence::int AS sequence, h.occurred_at, cr.requirement_id, d.actor_id, d.on_behalf_of_actor_id, d.outcome, d.effect, d.rationale,
-               d.evidence_ids, d.policy_version_ids, d.due_at_snapshot, d.authority, d.reconfirms_decision_id
-          FROM decisions d
-          JOIN case_history h ON h.id = d.history_id
-          JOIN case_requirements cr ON cr.id = d.case_requirement_id
-         WHERE d.case_id = ${row.id} AND h.sequence <= ${lastSequence} ORDER BY h.sequence`,
+  const { changes, openedAt, reassignments, factChanges } = readHistory(history, definitionIdOf);
+  const decisions = await readDecisions(tx, row.id, lastSequence);
+  const { evidence, documentNames } = await readEvidence(tx, row.id, lastSequence, asOf);
+  const values = await effectiveValues(tx, row, attributes, asOf);
+  const facts: CaseState["facts"] = Object.fromEntries(
+    attributes.map((a) => [a.slug, toLiteral(a, values[a.slug] ?? null)]),
   );
-  const decisions: Decision[] = decisionRows.map((d) => ({
-    id: d.id,
-    sequence: d.sequence,
-    at: d.occurred_at,
-    kind: d.reconfirms_decision_id ? "reconfirm" : "decide",
-    requirementId: d.requirement_id,
-    actorId: d.actor_id,
-    deciderId: d.on_behalf_of_actor_id ?? d.actor_id,
-    outcome: d.outcome,
-    effect: d.effect as Decision["effect"],
-    ...(d.rationale ? { rationale: d.rationale } : {}),
-    evidenceIds: d.evidence_ids,
-    policyVersionIds: d.policy_version_ids,
-    ...(d.due_at_snapshot ? { dueAt: d.due_at_snapshot } : {}),
-    authority: d.authority,
-    ...(d.reconfirms_decision_id ? { reconfirmsDecisionId: d.reconfirms_decision_id } : {}),
-  }));
-
-  const evidenceRows = await rows<{
-    id: string;
-    sequence: number;
-    occurred_at: Date;
-    kind: "document" | "form_response";
-    requirement_id: string | null;
-    role: string | null;
-    document_version_id: string | null;
-    document_id: string | null;
-    document_type_slug: string | null;
-    document_current_version_id: string | null;
-    document_name: string | null;
-    source_changed_at: Date | null;
-    form_response_id: string | null;
-    form_id: string | null;
-  }>(
+  const { policies, eligibility, names } = await engineContext(
     tx,
-    sql`SELECT e.id, h.sequence::int AS sequence, h.occurred_at, e.kind, cr.requirement_id, e.role, e.document_version_id, dv.document_id,
-               d.document_type_slug, ${currentVersionAt(sql`d`, asOf)} AS document_current_version_id, d.name AS document_name,
-               dv.source_changed_at, e.form_response_id, fv.form_id
-          FROM evidence e
-          JOIN case_history h ON h.id = e.history_id
-          LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
-          LEFT JOIN document_versions dv ON dv.id = e.document_version_id
-          LEFT JOIN documents d ON d.id = dv.document_id
-          LEFT JOIN form_responses fr ON fr.id = e.form_response_id
-          LEFT JOIN form_versions fv ON fv.id = fr.form_version_id
-         WHERE e.case_id = ${row.id} AND h.sequence <= ${lastSequence} ORDER BY h.sequence`,
+    row.project_id,
+    definition,
+    attributes,
+    changes,
+    documentNames,
   );
-  const documentNames: Record<string, string> = {};
-  const evidence: EvidenceItem[] = evidenceRows.map((e) => {
-    if (e.document_id && e.document_name) documentNames[e.document_id] = e.document_name;
-    // A change at the source counts from when the poll saw it, so a read as of earlier ignores it.
-    const sourceChanged =
-      e.source_changed_at !== null && (asOf === null || e.source_changed_at <= asOf);
-    return {
-      id: e.id,
-      sequence: e.sequence,
-      at: e.occurred_at,
-      kind: e.kind,
-      ...(e.requirement_id ? { requirementId: e.requirement_id } : {}),
-      ...(e.role ? { role: e.role } : {}),
-      ...(e.document_id ? { documentId: e.document_id } : {}),
-      ...(e.document_version_id ? { documentVersionId: e.document_version_id } : {}),
-      ...(e.document_type_slug ? { documentTypeSlug: e.document_type_slug } : {}),
-      ...(e.document_current_version_id
-        ? { documentCurrentVersionId: e.document_current_version_id }
-        : {}),
-      ...(sourceChanged ? { sourceChanged: true as const } : {}),
-      ...(e.form_id ? { formId: e.form_id } : {}),
-      ...(e.form_response_id ? { formResponseId: e.form_response_id } : {}),
-    };
-  });
-
-  const added = changes
-    .filter(
-      (c): c is Change & { kind: "added"; spec: Requirement } =>
-        c.kind === "added" && c.spec !== undefined,
-    )
-    .map((c) => c.spec);
-  const requirements = allRequirements(definition, added);
-  const facts: CaseState["facts"] = {};
-  const recordValues = await readValues(
-    tx,
-    { record_id: row.record_id },
-    attributes.filter((a) => a.process_id === null),
-    asOf,
-  );
-  const caseValues = await readValues(tx, { case_id: row.id }, attributes, asOf);
-  for (const a of attributes) {
-    const value =
-      a.slug in caseValues &&
-      caseValues[a.slug] !== null &&
-      !(Array.isArray(caseValues[a.slug]) && (caseValues[a.slug] as unknown[]).length === 0)
-        ? caseValues[a.slug]
-        : recordValues[a.slug];
-    facts[a.slug] = toLiteral(a, value ?? null);
-  }
-
-  const policies = await loadPolicies(tx, row.project_id, requirements);
-  const eligibility = await resolveEligibility(tx, row.project_id, requirements);
-  const names = await loadNames(tx, { attributes, documentNames, policies, requirements });
 
   const ended = changes.findLast(
     (c): c is Extract<Change, { kind: "ended" }> => c.kind === "ended",
@@ -296,6 +164,170 @@ export async function loadCase(
     state,
     requirementRowIds,
   };
+}
+
+/**
+ * What the history says beyond its rows, folded in order: every change and opening from the detail,
+ * each reassignment, and each fact change with the entry that made it.
+ */
+export function readHistory(
+  history: readonly HistoryRow[],
+  definitionIdOf: ReadonlyMap<string, string>,
+): Pick<CaseState, "changes" | "openedAt" | "reassignments" | "factChanges"> {
+  const changes: Change[] = [];
+  const openedAt: Record<string, Date> = {};
+  const reassignments: Reassignment[] = [];
+  const factChanges: CaseState["factChanges"] = [];
+  for (const h of history) {
+    const detail = HistoryDetail.parse(h.detail);
+    for (const c of detail.changes) changes.push({ ...c, at: new Date(c.at) });
+    for (const o of detail.opened ?? []) openedAt[o.requirement_id] = new Date(o.at);
+    if (h.command === historyCommand("reassign") && detail.reassignment && h.case_requirement_id) {
+      reassignments.push({
+        requirementId: definitionIdOf.get(h.case_requirement_id) as string,
+        actorIds: detail.reassignment.actor_ids,
+        sequence: h.sequence,
+        at: h.occurred_at,
+      });
+    }
+    if (h.command === historyCommand("set-fact") && h.attribute_slug) {
+      factChanges.push({ attribute: h.attribute_slug, sequence: h.sequence, at: h.occurred_at });
+    }
+    for (const slug of detail.changed_attributes ?? []) {
+      factChanges.push({ attribute: slug, sequence: h.sequence, at: h.occurred_at });
+    }
+  }
+  return { changes, openedAt, reassignments, factChanges };
+}
+
+/** The Case's Decisions through an entry, in entry order, as the engine reads them. */
+async function readDecisions(tx: Tx, caseId: string, lastSequence: number): Promise<Decision[]> {
+  const decisionRows = await rows<{
+    id: string;
+    sequence: number;
+    occurred_at: Date;
+    requirement_id: string;
+    actor_id: string;
+    on_behalf_of_actor_id: string | null;
+    outcome: string;
+    effect: string;
+    rationale: string | null;
+    evidence_ids: string[];
+    policy_version_ids: string[];
+    due_at_snapshot: Date | null;
+    authority: string;
+    reconfirms_decision_id: string | null;
+  }>(
+    tx,
+    sql`SELECT d.id, h.sequence::int AS sequence, h.occurred_at, cr.requirement_id, d.actor_id, d.on_behalf_of_actor_id, d.outcome, d.effect, d.rationale,
+               d.evidence_ids, d.policy_version_ids, d.due_at_snapshot, d.authority, d.reconfirms_decision_id
+          FROM decisions d
+          JOIN case_history h ON h.id = d.history_id
+          JOIN case_requirements cr ON cr.id = d.case_requirement_id
+         WHERE d.case_id = ${caseId} AND h.sequence <= ${lastSequence} ORDER BY h.sequence`,
+  );
+  return decisionRows.map((d) => ({
+    id: d.id,
+    sequence: d.sequence,
+    at: d.occurred_at,
+    kind: d.reconfirms_decision_id ? ("reconfirm" as const) : ("decide" as const),
+    requirementId: d.requirement_id,
+    actorId: d.actor_id,
+    deciderId: d.on_behalf_of_actor_id ?? d.actor_id,
+    outcome: d.outcome,
+    effect: d.effect as Decision["effect"],
+    ...(d.rationale ? { rationale: d.rationale } : {}),
+    evidenceIds: d.evidence_ids,
+    policyVersionIds: d.policy_version_ids,
+    ...(d.due_at_snapshot ? { dueAt: d.due_at_snapshot } : {}),
+    authority: d.authority,
+    ...(d.reconfirms_decision_id ? { reconfirmsDecisionId: d.reconfirms_decision_id } : {}),
+  }));
+}
+
+/**
+ * The Case's Evidence through an entry, in entry order, with each Document's current Version as of
+ * the instant; and the names of the Documents it binds, for the engine's sentences.
+ */
+async function readEvidence(
+  tx: Tx,
+  caseId: string,
+  lastSequence: number,
+  asOf: Date | null,
+): Promise<{ evidence: EvidenceItem[]; documentNames: Record<string, string> }> {
+  const evidenceRows = await rows<{
+    id: string;
+    sequence: number;
+    occurred_at: Date;
+    kind: "document" | "form_response";
+    requirement_id: string | null;
+    role: string | null;
+    document_version_id: string | null;
+    document_id: string | null;
+    document_type_slug: string | null;
+    document_current_version_id: string | null;
+    document_name: string | null;
+    source_changed_at: Date | null;
+    form_response_id: string | null;
+    form_id: string | null;
+  }>(
+    tx,
+    sql`SELECT e.id, h.sequence::int AS sequence, h.occurred_at, e.kind, cr.requirement_id, e.role, e.document_version_id, dv.document_id,
+               d.document_type_slug, ${currentVersionAt(sql`d`, asOf)} AS document_current_version_id, d.name AS document_name,
+               dv.source_changed_at, e.form_response_id, fv.form_id
+          FROM evidence e
+          JOIN case_history h ON h.id = e.history_id
+          LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
+          LEFT JOIN document_versions dv ON dv.id = e.document_version_id
+          LEFT JOIN documents d ON d.id = dv.document_id
+          LEFT JOIN form_responses fr ON fr.id = e.form_response_id
+          LEFT JOIN form_versions fv ON fv.id = fr.form_version_id
+         WHERE e.case_id = ${caseId} AND h.sequence <= ${lastSequence} ORDER BY h.sequence`,
+  );
+  const documentNames: Record<string, string> = {};
+  const evidence: EvidenceItem[] = evidenceRows.map((e) => {
+    if (e.document_id && e.document_name) documentNames[e.document_id] = e.document_name;
+    // A change at the source counts from when the poll saw it, so a read as of earlier ignores it.
+    const sourceChanged =
+      e.source_changed_at !== null && (asOf === null || e.source_changed_at <= asOf);
+    return {
+      id: e.id,
+      sequence: e.sequence,
+      at: e.occurred_at,
+      kind: e.kind,
+      ...(e.requirement_id ? { requirementId: e.requirement_id } : {}),
+      ...(e.role ? { role: e.role } : {}),
+      ...(e.document_id ? { documentId: e.document_id } : {}),
+      ...(e.document_version_id ? { documentVersionId: e.document_version_id } : {}),
+      ...(e.document_type_slug ? { documentTypeSlug: e.document_type_slug } : {}),
+      ...(e.document_current_version_id
+        ? { documentCurrentVersionId: e.document_current_version_id }
+        : {}),
+      ...(sourceChanged ? { sourceChanged: true as const } : {}),
+      ...(e.form_id ? { formId: e.form_id } : {}),
+      ...(e.form_response_id ? { formResponseId: e.form_response_id } : {}),
+    };
+  });
+  return { evidence, documentNames };
+}
+
+/**
+ * What the engine reads beside a Case's own rows: the Requirements of the definition with those
+ * added to it, the Policies they cite, who is eligible for each, and the names its sentences use.
+ */
+export async function engineContext(
+  tx: Tx,
+  projectId: string,
+  definition: ProcessDefinition,
+  attributes: AttributeDef[],
+  added: readonly Change[],
+  documentNames: Record<string, string> = {},
+) {
+  const requirements = RequirementCatalog.of(definition, added).all();
+  const policies = await loadPolicies(tx, projectId, requirements);
+  const eligibility = await resolveEligibility(tx, projectId, requirements);
+  const names = await loadNames(tx, { attributes, documentNames, policies, requirements });
+  return { requirements, policies, eligibility, names };
 }
 
 /**

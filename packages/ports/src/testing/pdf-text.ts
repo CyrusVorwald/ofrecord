@@ -5,6 +5,7 @@
  */
 import "pdfjs-dist/legacy/build/pdf.worker.mjs";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import type { PdfPageSize } from "./pdf.ts";
 
 type Loaded = Awaited<ReturnType<typeof getDocument>["promise"]>;
 
@@ -45,9 +46,9 @@ export function pdfTextOf(bytes: Uint8Array): Promise<string[]> {
 }
 
 /** Each page's size in points, from its view box. */
-export function pdfPageSizes(bytes: Uint8Array): Promise<{ width: number; height: number }[]> {
+export function pdfPageSizes(bytes: Uint8Array): Promise<PdfPageSize[]> {
   return withDocument(bytes, async (doc) => {
-    const sizes: { width: number; height: number }[] = [];
+    const sizes: PdfPageSize[] = [];
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
       const [x0, y0, x1, y1] = page.view as [number, number, number, number];

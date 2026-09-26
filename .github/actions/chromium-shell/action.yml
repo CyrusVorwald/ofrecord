@@ -1,0 +1,19 @@
+name: Chromium
+description: >-
+  Chromium for the browser tests and its headless shell for Audit package PDFs, under one cache
+  key so both jobs restore the same browsers, and CHROMIUM_PATH set to the headless shell.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: ms-playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+    # playwright-core and @playwright/test share one catalog version, so these are the builds both use.
+    - shell: bash
+      run: pnpm --filter @ofrecord/adapter-chromium exec playwright-core install --with-deps chromium chromium-headless-shell
+    - shell: bash
+      run: |
+        p=$(ls -d ~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell | sort -V | tail -1)
+        test -x "$p"
+        echo "CHROMIUM_PATH=$p" >> "$GITHUB_ENV"

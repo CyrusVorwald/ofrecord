@@ -1,19 +1,11 @@
-import type { Db } from "@ofrecord/db";
-import type { Clock, Ports } from "@ofrecord/ports";
+import { isPerson } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
-import { audit } from "../audit/log.ts";
 import { consumeMagicLink } from "../auth/magic-links.ts";
 import { invalid, isServiceError, notFound, notPermitted, ServiceError } from "../errors.ts";
-import { effectivePermissions, systemPermissions } from "../permissions.ts";
 import { scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
-import { withSession } from "../session/index.ts";
-import {
-  type CallerContext,
-  isHuman,
-  type OperationContext,
-  type ServiceDefaults,
-} from "./definition.ts";
+import { runInContext } from "./context.ts";
+import type { CallerContext, OperationContext, ServiceDeps } from "./definition.ts";
 import { claimKey, completeKey, releaseKey, requestHash } from "./idempotency.ts";
 import type { Registry } from "./index.ts";
 
@@ -24,12 +16,7 @@ export interface Executed {
   replayed: boolean;
 }
 
-export interface Executor {
-  db: Db;
-  ports: Ports;
-  clock: Clock;
-  defaults: ServiceDefaults;
-  publicUrl: string;
+export interface Executor extends ServiceDeps {
   registry: Registry;
 }
 
@@ -49,7 +36,7 @@ export async function execute(
   if (!parsed.success) throw invalid("The request is not valid.", parsed.error.issues);
   const input = parsed.data as Record<string, unknown>;
   if (caller.dryRun && op.kind !== "command") throw invalid("Only a command can be previewed.");
-  if (op.tier === 4 && !op.tierByRequirementKind && !isHuman(caller.actor.kind)) {
+  if (op.tier === 4 && !op.tierByRequirementKind && !isPerson(caller.actor.kind)) {
     throw notPermitted("Only a person can do that.");
   }
   // An emailed link authorizes deciding its one Assignment through the registry and nothing else.
@@ -127,99 +114,29 @@ export async function execute(
 }
 
 /**
- * Runs `fn` in one transaction as the caller, with the context a handler receives: resolved
- * permissions, the ports, and after-commit and rollback work. After-commit work runs once the
- * transaction holds and a failure of it is audited; on a failure the rollback work runs, then the
- * error's own after-rollback work, and the error is thrown. `execute` runs every registry
- * operation through it, and a service method outside the registry, such as attaching a file from
- * the emailed page, runs its transactions through it too.
+ * Runs `fn` in one transaction as the caller, as `runInContext` does, with a unique violation
+ * translated to a conflict and a ServiceError's own after-rollback work run. `execute` runs every
+ * registry operation through it, and a service method outside the registry, such as attaching a
+ * file from the emailed page, runs its transactions through it too.
  */
-export async function runAs<T>(
-  executor: Omit<Executor, "registry">,
+export function runAs<T>(
+  deps: ServiceDeps,
   caller: CallerContext,
   operation: string,
   fn: (ctx: OperationContext) => Promise<T>,
-  now: Date = executor.clock.now(),
+  now: Date = deps.clock.now(),
 ): Promise<T> {
-  const afterCommit: (() => Promise<void>)[] = [];
-  const onRollback: (() => Promise<void>)[] = [];
-  try {
-    const result = await withSession(executor.db, caller.session, async (tx) => {
-      const permissions =
-        caller.actor.kind === "system"
-          ? systemPermissions()
-          : await effectivePermissions(tx, caller.actor.id);
-      const ctx: OperationContext = {
-        ...caller,
-        tx,
-        now,
-        clock: executor.clock,
-        ports: executor.ports,
-        defaults: executor.defaults,
-        publicUrl: executor.publicUrl,
-        permissions,
-        require: permissions.require,
-        afterCommit: (fn) => afterCommit.push(fn),
-        onRollback: (fn) => onRollback.push(fn),
-      };
-      return fn(ctx);
-    }).catch((error: unknown) => {
-      throw translateDatabaseError(error);
-    });
-    for (const work of afterCommit) {
-      await work().catch((error: unknown) =>
-        recordAfterCommitFailure(executor, caller, operation, error),
-      );
-    }
-    return result;
-  } catch (error) {
-    for (const work of onRollback) await work().catch(() => {});
-    if (isServiceError(error) && error.afterRollback) {
-      await error.afterRollback((session, fn) => withSession(executor.db, session, fn));
-    }
-    throw error;
-  }
-}
-
-/**
- * After-commit work that fails, such as deleting duplicate bytes from storage, is written to the
- * audit log where an Admin sees it: nothing fails silently (docs/product-principles.md, 2).
- */
-async function recordAfterCommitFailure(
-  executor: Omit<Executor, "registry">,
-  caller: CallerContext,
-  operation: string,
-  error: unknown,
-): Promise<void> {
-  const message = error instanceof Error ? error.message : String(error);
-  await withSession(executor.db, caller.session, (tx) =>
-    audit(
-      tx,
-      {
-        organizationId: caller.session.organizationId,
-        actorId: caller.actor.id,
-        now: executor.clock.now(),
-      },
-      {
-        kind: "after_commit_failed",
-        actorId: caller.actor.id,
-        channel: caller.channel,
-        subjectKind: "operation",
-        detail: { operation, error: message },
-      },
-    ),
-  ).catch(() => {});
-}
-
-/** A unique violation the handler did not foresee is a conflict, not a crash. */
-function translateDatabaseError(error: unknown): unknown {
-  const code =
-    (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code;
-  if (code === "23505")
-    return new ServiceError("conflict", "That already exists.", {
-      cause: String((error as { cause?: { detail?: string } })?.cause?.detail ?? ""),
-    });
-  return error;
+  return runInContext(
+    deps,
+    caller,
+    {
+      auditSubject: { kind: "operation", detail: { operation } },
+      translateErrors: true,
+      afterRollback: true,
+      now,
+    },
+    fn,
+  );
 }
 
 const toStored = (error: ServiceError) => ({

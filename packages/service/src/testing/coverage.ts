@@ -1,7 +1,7 @@
-import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sha256Hex } from "../hash.ts";
 
 /**
  * Every registry operation has a test (CLAUDE.md). The harness records each operation it runs in a
@@ -9,10 +9,7 @@ import { join } from "node:path";
  * the registry.
  */
 export const coverageFile = (databaseUrl: string) =>
-  join(
-    tmpdir(),
-    `ofrecord-covered-${createHash("sha256").update(databaseUrl).digest("hex").slice(0, 12)}.txt`,
-  );
+  join(tmpdir(), `ofrecord-covered-${sha256Hex(databaseUrl).slice(0, 12)}.txt`);
 
 export function recordCovered(databaseUrl: string, operation: string): void {
   appendFileSync(coverageFile(databaseUrl), `${operation}\n`);

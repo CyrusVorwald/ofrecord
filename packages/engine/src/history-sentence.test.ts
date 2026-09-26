@@ -1,8 +1,15 @@
-import type { HistoryChange } from "@ofrecord/schemas";
+import type {
+  HistoryChange,
+  HistoryEntryPublic,
+  ProcessDefinition,
+  Requirement,
+} from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
+import { purchaseRequest } from "./fixtures/purchase-request.ts";
 import {
   type HistoryNames,
   type HistorySentenceEntry,
+  historyNameFields,
   historySentence,
   historyStateSentence,
 } from "./history-sentence.ts";
@@ -43,9 +50,10 @@ function sentenceEntry(patch: Partial<HistorySentenceEntry> = {}): HistorySenten
     on_behalf_of_actor_id: null,
     channel: "web",
     reason: null,
-    requirement_statuses_after: {},
     milestones_before: [],
     milestones_after: [],
+    open_requirements_after: [],
+    milestone_names_after: [],
     evidence_ids: [],
     detail: { changes: [] },
     ...patch,
@@ -335,9 +343,77 @@ describe("historySentence change clauses", () => {
   });
 });
 
+/** The purchase request with a Submitted Milestone, and Security clearance added to the Case by its own spec. */
+const definition: ProcessDefinition = {
+  ...purchaseRequest,
+  milestones: [
+    { id: "submitted", name: "Submitted", requires: ["documents"] },
+    ...purchaseRequest.milestones,
+  ],
+};
+const addedSpecs = new Map<string, Requirement>([
+  [
+    "security",
+    {
+      ...(purchaseRequest.requirements[0] as Requirement),
+      id: "security",
+      name: "Security clearance",
+    },
+  ],
+]);
+
+describe("historyNameFields", () => {
+  const fields = (patch: Partial<Parameters<typeof historyNameFields>[2]>) =>
+    historyNameFields(definition, addedSpecs, {
+      requirement_id: null,
+      requirement_statuses_after: {},
+      milestones_after: [],
+      ...patch,
+    });
+
+  it("names the Requirement from the definition, then from the spec it was added with, then by id", () => {
+    expect(fields({}).requirement_name).toBeNull();
+    expect(fields({ requirement_id: "legal" }).requirement_name).toBe("Legal review");
+    expect(fields({ requirement_id: "security" }).requirement_name).toBe("Security clearance");
+    expect(fields({ requirement_id: "custom" }).requirement_name).toBe("custom");
+  });
+
+  it("names the workable Requirements sorted by code unit, and the Milestones reached in order", () => {
+    expect(
+      fields({
+        requirement_statuses_after: {
+          legal: "open",
+          security: "blocked",
+          documents: "satisfied",
+          approval: "needs_reconfirmation",
+          budget: "waived",
+          custom: "open",
+        },
+        milestones_after: ["reviewed", "submitted", "custom"],
+      }),
+    ).toEqual({
+      requirement_name: null,
+      open_requirements_after: ["Approval", "Legal review", "Security clearance", "custom"],
+      milestone_names_after: ["Reviewed", "Submitted", "custom"],
+    });
+  });
+});
+
 describe("historyStateSentence", () => {
-  const state = (patch: Partial<HistorySentenceEntry>) =>
-    historyStateSentence(sentenceEntry(patch), historyNames);
+  /** An entry named as the service names it, from the statuses and Milestones after it. */
+  const state = ({
+    requirement_statuses_after = {},
+    ...patch
+  }: Partial<HistorySentenceEntry> &
+    Partial<Pick<HistoryEntryPublic, "requirement_statuses_after">>) => {
+    const entry = sentenceEntry(patch);
+    const names = historyNameFields(definition, addedSpecs, {
+      requirement_id: entry.requirement_id,
+      requirement_statuses_after,
+      milestones_after: entry.milestones_after,
+    });
+    return historyStateSentence({ ...entry, ...names }, historyNames);
+  };
 
   it("lists the open Requirements by name and the Milestones reached", () => {
     expect(

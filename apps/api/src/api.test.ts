@@ -1,7 +1,6 @@
-import { findOrganization, withSession } from "@ofrecord/service";
+import { withSession } from "@ofrecord/service";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createOrganizationCommand, slugOf } from "./create-organization.ts";
-import { loadProfile } from "./profile.ts";
 import { seedDevelopment } from "./seed.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
@@ -239,14 +238,10 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
 
   it("seeds the development organization once and completes a partial seed on the next run", async () => {
     const slug = `seed-${t.harness.slug}`;
-    const profile = await loadProfile({
-      name: "dev",
-      env: { OFRECORD_ORGANIZATION: slug, OFRECORD_DATA_DIR: t.profile.ports.kms.keyId },
-    });
-    const first = await seedDevelopment({ db: t.harness.db, profile });
+    const first = await seedDevelopment(t.service, slug);
     // Contributor for each of the three, plus Requester, Finance and Legal, and Approver.
     expect(first).toMatchObject({ created: true, slug, invited: 3, granted: 7 });
-    const again = await seedDevelopment({ db: t.harness.db, profile });
+    const again = await seedDevelopment(t.service, slug);
     expect(again).toMatchObject({
       created: false,
       organizationId: first.organizationId,
@@ -254,7 +249,7 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
       granted: 0,
     });
     // The approver holds Approver on the Purchasing Project under the realm's name for them.
-    const seeded = await findOrganization(t.harness.db, slug);
+    const seeded = await t.service.findOrganization(slug);
     if (!seeded) throw new Error("The seeded organization is missing.");
     const held = await withSession(
       t.harness.db,
@@ -271,27 +266,21 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
       { display_name: "Ada Approver", role: "Approver", project: "purchasing" },
       { display_name: "Ada Approver", role: "Contributor", project: "purchasing" },
     ]);
-    const created = await createOrganizationCommand(
-      { db: t.harness.db, clock: t.profile.ports.clock },
-      {
-        name: "Acme",
-        slug: `acme-${t.harness.slug}`,
-        project: "Purchasing and Contracts",
-        adminEmail: "admin@acme.example",
-        adminName: "Avery Admin",
-      },
-    );
+    const created = await createOrganizationCommand(t.service, {
+      name: "Acme",
+      slug: `acme-${t.harness.slug}`,
+      project: "Purchasing and Contracts",
+      adminEmail: "admin@acme.example",
+      adminName: "Avery Admin",
+    });
     expect(created.created).toBe(true);
-    const twice = await createOrganizationCommand(
-      { db: t.harness.db, clock: t.profile.ports.clock },
-      {
-        name: "Acme",
-        slug: `acme-${t.harness.slug}`,
-        project: "Purchasing",
-        adminEmail: "admin@acme.example",
-        adminName: "Avery Admin",
-      },
-    );
+    const twice = await createOrganizationCommand(t.service, {
+      name: "Acme",
+      slug: `acme-${t.harness.slug}`,
+      project: "Purchasing",
+      adminEmail: "admin@acme.example",
+      adminName: "Avery Admin",
+    });
     expect(twice.created).toBe(false);
     expect(slugOf("Purchasing and Contracts")).toBe("purchasing-and-contracts");
     expect(slugOf("  ")).toBe("project");

@@ -4,7 +4,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AUDIT_PACKAGE_JOB } from "../../audit-package/job.ts";
-import { PROCESS_VERSION_JOB } from "../../documents/index.ts";
+import { PROCESS_VERSION_JOB } from "../../documents/processing.ts";
 import { SOURCE_CHECK_JOB } from "../../documents/source-check.ts";
 import { SEND_NOTIFICATION_JOB } from "../../notifications/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../../testing/harness.ts";
@@ -21,7 +21,7 @@ const sources = (dir: string): string[] =>
     return name.endsWith(".ts") && !name.endsWith(".test.ts") ? [path] : [];
   });
 
-/** The constants a `kind:` in an `enqueue` call may name instead of a string. */
+/** The constants a kind's `name:` may use instead of a string. */
 const constants: Record<string, string> = {
   PROCESS_VERSION_JOB,
   SEND_NOTIFICATION_JOB,
@@ -38,27 +38,29 @@ describe("job kinds", () => {
     }
   });
 
-  it("include every kind the service enqueues", () => {
-    const enqueued = new Set<string>();
+  it("register every kind the service declares, and recording a failure only in the worker", () => {
+    const declared = new Set<string>();
     for (const file of sources(src)) {
       const text = readFileSync(file, "utf8");
-      // A call to the job queue's `enqueue`, not a stream controller's or the definition itself.
-      for (const call of text.matchAll(/(?<![.\w]|function )enqueue\(([\s\S]*?)\);/g)) {
-        const kind = /kind:\s*([^,\s}]+)/.exec(call[1] ?? "");
-        expect(kind, `${file}: an enqueue without a kind`).not.toBeNull();
-        const value = kind?.[1] ?? "";
+      // Every kind is declared with `defineJobKind({ name: ... })`, which also gives its enqueue.
+      for (const call of text.matchAll(/defineJobKind\(\{\s*name:\s*([^,\s}]+)/g)) {
+        const value = call[1] ?? "";
         const literal = /^"([^"]+)"$/.exec(value)?.[1];
         const constant = /^[A-Z][A-Z0-9_]*$/.test(value) ? constants[value] : undefined;
         const name = literal ?? constant;
         // A kind that is neither a string nor a known constant would otherwise go unchecked.
-        expect(name, `${file}: kind: ${value}`).toBeDefined();
-        enqueued.add(name as string);
+        expect(name, `${file}: name: ${value}`).toBeDefined();
+        declared.add(name as string);
       }
     }
-    expect(enqueued.size).toBeGreaterThanOrEqual(5);
-    expect(enqueued).toContain(SOURCE_CHECK_JOB);
-    expect(enqueued).toContain(AUDIT_PACKAGE_JOB);
-    expect([...enqueued].filter((k) => !(k in jobKinds))).toEqual([]);
+    expect(declared.size).toBeGreaterThanOrEqual(7);
+    expect(declared).toContain(SOURCE_CHECK_JOB);
+    expect(declared).toContain(AUDIT_PACKAGE_JOB);
+    // Every worker knows recording a failure without being told, so the list leaves it out.
+    expect(RECORD_JOB_FAILURE_JOB in jobKinds).toBe(false);
+    expect([...declared].filter((k) => !(k in jobKinds) && k !== RECORD_JOB_FAILURE_JOB)).toEqual(
+      [],
+    );
   });
 
   it("register the source check and fail a Version that could not be processed", () => {

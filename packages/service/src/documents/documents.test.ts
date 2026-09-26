@@ -3,13 +3,13 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { documentProcessingContract, minimalPdf } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { runCaseCommand } from "../cases/command.ts";
+import { caseCommands, runCaseCommand } from "../cases/command.ts";
 import { isServiceError } from "../errors.ts";
 import { runAs } from "../registry/execute.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { fakeDocumentProcessing } from "../testing/ports.ts";
-import { PROCESSING_FAILED_REASON, processDocumentVersion } from "./index.ts";
+import { PROCESSING_FAILED_REASON, processDocumentVersion } from "./processing.ts";
 
 // The fake the service tests extract text with meets the port's contract too.
 documentProcessingContract("fake", async () => fakeDocumentProcessing());
@@ -286,6 +286,68 @@ describe.skipIf(!hasDatabase())("document operations", () => {
     await expect(h.run("list-source-items", "requester", { provider: "nope" })).rejects.toSatisfy(
       (e) => isServiceError(e, "not_found"),
     );
+  });
+
+  it("streams an imported file to storage and hashes it from the stored bytes", async () => {
+    // Four MiB in 64 KiB chunks, each a different byte, so a reordered or dropped chunk shows.
+    const chunk = 64 * 1024;
+    const bytes = new Uint8Array(4 * 1024 * 1024).map((_, i) => Math.floor(i / chunk) % 251);
+    h.ports.source.files.large = {
+      name: "large.bin",
+      bytes,
+      contentType: "application/octet-stream",
+    };
+    const items = await h.run<{ items: { id: string; version?: string }[] }>(
+      "list-source-items",
+      "requester",
+      { provider: "memory" },
+    );
+    const version = items.items.find((i) => i.id === "large")?.version;
+    const source = h.ports.source;
+    const fetch = source.fetch;
+    const put = h.ports.storage.put;
+    const bodies: string[] = [];
+    source.fetch = async (input) => {
+      const fetched = await fetch(input);
+      const chunked = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (let at = 0; at < bytes.byteLength; at += chunk)
+            controller.enqueue(bytes.slice(at, at + chunk));
+          controller.close();
+        },
+      });
+      // A body read whole into memory would call this; a streamed one never does.
+      (chunked as unknown as { arrayBuffer: () => never }).arrayBuffer = () => {
+        throw new Error("The import read the whole file into memory.");
+      };
+      return { ...fetched, body: chunked };
+    };
+    h.ports.storage.put = async (key, body, contentType) => {
+      bodies.push(body instanceof Uint8Array ? "bytes" : "stream");
+      return put(key, body, contentType);
+    };
+    try {
+      const imported = await h.run<{ id: string }>("import-source-item", "requester", {
+        document_id: documentId,
+        provider: "memory",
+        item_id: "large",
+        version,
+      });
+      expect(bodies).toEqual(["stream"]);
+      const got = await h.run<{ file: { sha256: string; size_bytes: number } }>(
+        "get-document-version",
+        "requester",
+        { document_version_id: imported.id },
+      );
+      expect(got.file).toMatchObject({
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+        size_bytes: bytes.byteLength,
+      });
+    } finally {
+      source.fetch = fetch;
+      h.ports.storage.put = put;
+      delete h.ports.source.files.large;
+    }
   });
 
   it("renames, lists, and archives a document; an archived one takes no new versions", async () => {
@@ -630,10 +692,9 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
       release = resolve;
     });
     const binding = runAs(executor, h.caller("requester"), "test-bind", async (ctx) => {
-      await runCaseCommand(ctx, {
+      await runCaseCommand(ctx, caseCommands["add-evidence"], {
         projectId: h.organization.projectId,
         caseId: open.case.id,
-        command: "add-evidence",
         body: { kind: "document", document_version_id: first.id, requirement_id: "documents" },
       });
       bound();

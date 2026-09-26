@@ -196,7 +196,6 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
         caseId,
         projectId: s.projectId,
         asOf: h.clock.now(),
-        requesterActorId: h.people.admin.id,
       }),
     );
     expect(unresolvedIds(bundle)).toEqual([]);

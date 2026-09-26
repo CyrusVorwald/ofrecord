@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { byCodeUnit } from "../text.ts";
+import { byCodeUnit } from "@ofrecord/engine";
 
 /**
  * Canonical JSON for the Audit package (docs/audit-package.md, Determinism): object keys sorted by
@@ -56,10 +55,3 @@ function write(value: unknown, path: string, indent: string): string {
 }
 
 export const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
-
-/** The lowercase hex SHA-256 of bytes, or of a string's UTF-8 encoding. */
-export function sha256Hex(input: Uint8Array | string): string {
-  return createHash("sha256")
-    .update(typeof input === "string" ? utf8(input) : input)
-    .digest("hex");
-}

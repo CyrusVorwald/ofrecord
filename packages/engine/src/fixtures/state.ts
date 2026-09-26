@@ -5,7 +5,6 @@ import type {
   Change,
   Decision,
   EvidenceItem,
-  Fact,
   PolicyVersion,
   Reassignment,
 } from "../state.ts";
@@ -176,5 +175,3 @@ export const actors = {
   },
   system: { id: "system", kind: "system", permissions: [] },
 } satisfies Record<string, Actor>;
-
-export const facts = (f: Record<string, Fact>): Record<string, Fact> => f;

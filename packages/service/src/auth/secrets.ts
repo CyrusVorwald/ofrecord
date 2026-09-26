@@ -1,4 +1,5 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { sha256Hex } from "../hash.ts";
 
 /**
  * Random secrets handed out once and stored only as their SHA-256 hash (docs/security.md, Encryption
@@ -6,5 +7,4 @@ import { createHash, randomBytes } from "node:crypto";
  */
 export const newSecret = (): string => randomBytes(32).toString("base64url");
 
-export const hashSecret = (secret: string): string =>
-  createHash("sha256").update(secret).digest("hex");
+export const hashSecret = (secret: string): string => sha256Hex(secret);

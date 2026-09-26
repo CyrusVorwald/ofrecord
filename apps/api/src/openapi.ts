@@ -3,7 +3,7 @@ import type { OperationDefinition } from "@ofrecord/schemas";
 import { Evaluation, pathFields, Refusal } from "@ofrecord/schemas";
 import { unwrapped } from "@ofrecord/service";
 import { z } from "zod";
-import { SESSION_COOKIE } from "./caller.ts";
+import { type ErrorDetailKey, SESSION_COOKIE } from "./caller.ts";
 import { API_BASE } from "./router.ts";
 
 /**
@@ -24,11 +24,21 @@ const ErrorBody = z.object({
 
 const Issue = z.object({ path: z.array(z.union([z.string(), z.number()])), message: z.string() });
 
+/** What each field the service may add beside `error` holds; one entry per key the registry reserves. */
+const details: Record<ErrorDetailKey, z.ZodType> = {
+  issues: z.array(Issue).optional(),
+  refusal: Refusal.optional(),
+  current: z.object({ case: z.unknown(), evaluation: Evaluation }).optional(),
+  report: z.unknown().optional(),
+};
+const detailsOf = (...keys: ErrorDetailKey[]): z.ZodRawShape =>
+  Object.fromEntries(keys.map((k) => [k, details[k]]));
+
 /** Every status the API answers with, its meaning, and what sits beside `error`. */
 const errorResponses: Record<number, { description: string; extra?: z.ZodRawShape }> = {
   400: {
     description: "The request is not valid; `issues` names each problem.",
-    extra: { issues: z.array(Issue).optional() },
+    extra: detailsOf("issues"),
   },
   401: { description: "No one is signed in." },
   403: { description: "The caller may not do this, or a form post came from another site." },
@@ -36,13 +46,13 @@ const errorResponses: Record<number, { description: string; extra?: z.ZodRawShap
   409: {
     description:
       "The case changed since the caller last saw it, with `current` as it now stands; or a row already exists; or an idempotent request is still in flight.",
-    extra: { current: z.object({ case: z.unknown(), evaluation: Evaluation }).optional() },
+    extra: detailsOf("current"),
   },
   415: { description: "The body is not JSON." },
   422: {
     description:
       "The command was refused, with `refusal` saying why in plain language; or the idempotency key was reused with a different body.",
-    extra: { refusal: Refusal.optional(), report: z.unknown().optional() },
+    extra: detailsOf("refusal", "report"),
   },
 };
 

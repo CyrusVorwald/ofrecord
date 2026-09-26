@@ -36,7 +36,6 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
       slug,
       project: { name: "Purchasing", slug: "purchasing" },
       admin: { email: "approver@example.com", displayName: "Ada Approver" },
-      now: t.profile.ports.clock.now(),
     });
   });
   afterAll(async () => {

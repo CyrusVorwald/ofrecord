@@ -1,6 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { assignments as desiredAssignments, evaluate, storedStatus } from "@ofrecord/engine";
-import type { Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { revokeLinksForAssignments } from "../auth/magic-links.ts";
 import {
@@ -9,9 +8,11 @@ import {
   type OpenedAssignment,
   replaceableDrops,
 } from "../notifications/index.ts";
+import { activeGrants } from "../permissions.ts";
+import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
-import { allRequirements } from "./eligibility.ts";
+import { RequirementCatalog } from "./catalog.ts";
 import { type LoadedCase, loadCase } from "./load-state.ts";
 
 /**
@@ -126,11 +127,12 @@ async function reportFor(tx: Tx, loaded: LoadedCase, now: Date): Promise<Project
  */
 export async function repairProjections(
   tx: Tx,
-  input: { caseId: string; now: Date; by: string },
+  scope: Scope,
+  caseId: string,
 ): Promise<ProjectionReport> {
-  const loaded = await loadCase(tx, { caseId: input.caseId, forUpdate: true });
-  const report = await reportFor(tx, loaded, input.now);
-  const organizationId = await organizationOf(tx, loaded.row.id);
+  const loaded = await loadCase(tx, { caseId, forUpdate: true });
+  const report = await reportFor(tx, loaded, scope.now);
+  const { organizationId } = scope;
   const opened: OpenedAssignment[] = [];
   for (const r of report.requirement_statuses) {
     if (r.row_id) {
@@ -145,7 +147,7 @@ export async function repairProjections(
       await tx.execute(
         sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_actor_id, due_at, status, created_by_actor_id)
             VALUES (${id}, ${organizationId}, ${loaded.row.project_id}, ${loaded.row.id},
-                    ${loaded.requirementRowIds.get(a.requirementId)}, ${a.assigneeActorId}, ${a.dueAt ?? null}, 'open', ${input.by})`,
+                    ${loaded.requirementRowIds.get(a.requirementId)}, ${a.assigneeActorId}, ${a.dueAt ?? null}, 'open', ${scope.actorId})`,
       );
       opened.push({
         id,
@@ -167,7 +169,7 @@ export async function repairProjections(
     }
     await revokeLinksForAssignments(
       tx,
-      input.now,
+      scope.now,
       report.assignments.extra.map((a) => a.id),
     );
   }
@@ -190,52 +192,37 @@ export async function repairProjections(
       })
       .map((a) => [a.id, a.created_by_actor_id]),
   );
-  await noticeOpenedAssignments(
-    tx,
-    { organizationId, actorId: input.by, now: input.now },
-    {
-      projectId: loaded.row.project_id,
-      caseId: loaded.row.id,
-      opened: [
-        ...opened,
-        ...pool.map((a) => ({
-          id: a.id,
-          requirementId: a.requirement_id,
-          assigneeActorId: null,
-          via: "created" as const,
-        })),
-      ],
-      after: evaluate(loaded.state, input.now),
-      skipRecipient: (assignmentId, actorId) =>
-        earlier.get(`${assignmentId}:${actorId}`)?.told === true ||
-        quiet.get(assignmentId) === actorId,
-      keyOf: (kind, assignmentId, actorId) =>
-        noticeKey.repaired(
-          kind,
-          assignmentId,
-          actorId,
-          earlier.get(`${assignmentId}:${actorId}`)?.count ?? 0,
-        ),
-    },
-  );
+  await noticeOpenedAssignments(tx, scope, {
+    projectId: loaded.row.project_id,
+    caseId: loaded.row.id,
+    opened: [
+      ...opened,
+      ...pool.map((a) => ({
+        id: a.id,
+        requirementId: a.requirement_id,
+        assigneeActorId: null,
+        via: "created" as const,
+      })),
+    ],
+    after: evaluate(loaded.state, scope.now),
+    skipRecipient: (assignmentId, actorId) =>
+      earlier.get(`${assignmentId}:${actorId}`)?.told === true ||
+      quiet.get(assignmentId) === actorId,
+    keyOf: (kind, assignmentId, actorId) =>
+      noticeKey.repaired(
+        kind,
+        assignmentId,
+        actorId,
+        earlier.get(`${assignmentId}:${actorId}`)?.count ?? 0,
+      ),
+  });
   return report;
-}
-
-async function organizationOf(tx: Tx, caseId: string): Promise<string> {
-  const found = await rows<{ organization_id: string }>(
-    tx,
-    sql`SELECT organization_id FROM cases WHERE id = ${caseId}`,
-  );
-  return found[0]?.organization_id as string;
 }
 
 /** The Role each Requirement's assignment policy names, where it names one. */
 function assignedRoles(loaded: LoadedCase): Map<string, string> {
-  const added = loaded.state.changes.flatMap((c) =>
-    c.kind === "added" && "spec" in c && c.spec ? [c.spec as Requirement] : [],
-  );
   const roles = new Map<string, string>();
-  for (const r of allRequirements(loaded.definition, added)) {
+  for (const r of RequirementCatalog.of(loaded.definition, loaded.state.changes).all()) {
     if ("role" in r.assignment) roles.set(r.id, r.assignment.role);
   }
   return roles;
@@ -254,12 +241,9 @@ function openPoolAssignments(tx: Tx, caseId: string) {
   }>(
     tx,
     sql`SELECT a.id, cr.requirement_id, a.created_by_actor_id,
-               ARRAY(SELECT r.name FROM role_grants rg
-                       JOIN members m ON m.id = rg.member_id
-                       JOIN roles r ON r.id = rg.role_id
-                      WHERE m.actor_id = a.created_by_actor_id AND rg.revoked_at IS NULL
-                        AND rg.created_at > a.created_at
-                        AND (rg.project_id IS NULL OR rg.project_id = a.project_id)) AS creator_roles_since
+               ARRAY(SELECT g.role FROM ${activeGrants}
+                      WHERE g.actor_id = a.created_by_actor_id AND g.created_at > a.created_at
+                        AND (g.project_id IS NULL OR g.project_id = a.project_id)) AS creator_roles_since
           FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
          WHERE a.case_id = ${caseId} AND a.status = 'open' AND a.assignee_actor_id IS NULL
          ORDER BY a.id`,
@@ -300,18 +284,19 @@ async function earlierNotices(
  */
 export async function reprojectOpenCases(
   tx: Tx,
-  input: { projectIds: string[] | null; now: Date; by: string },
+  scope: Scope,
+  projectIds: string[] | null,
 ): Promise<number> {
   const open = await rows<{ id: string }>(
     tx,
-    input.projectIds === null
+    projectIds === null
       ? sql`SELECT id FROM cases WHERE final_state IS NULL ORDER BY id FOR UPDATE`
       : sql`SELECT id FROM cases WHERE final_state IS NULL AND project_id IN (${sql.join(
-          input.projectIds.map((p) => sql`${p}::uuid`),
+          projectIds.map((p) => sql`${p}::uuid`),
           sql`, `,
         )}) ORDER BY id FOR UPDATE`,
   );
-  for (const c of open) await repairProjections(tx, { caseId: c.id, now: input.now, by: input.by });
+  for (const c of open) await repairProjections(tx, scope, c.id);
   return open.length;
 }
 

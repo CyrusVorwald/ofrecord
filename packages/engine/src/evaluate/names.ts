@@ -1,12 +1,17 @@
-import type { CaseState } from "../state.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 
-/** Display names for ids, with the id as the fallback; the one place a sentence looks a name up. */
-export const actorName = (state: CaseState, id: string): string =>
-  state.names.actors[id] ?? "Someone";
+/**
+ * Display names for ids, with a fallback; the one place a sentence looks a name up. The maps come
+ * from the Case state (`state.names`) or, for a history entry, from the caller's `HistoryNames`.
+ */
+export const actorName = (actors: Record<string, string>, id: string): string =>
+  actors[id] ?? "Someone";
 
-export const attributeName = (state: CaseState, slug: string): string =>
-  state.names.attributes[slug] ?? slug;
+/** A name from a map by id, or the id itself when the map does not name it. */
+export const nameOrId = (names: Record<string, string>, id: string): string => names[id] ?? id;
+
+export const attributeName = (attributes: Record<string, string>, slug: string): string =>
+  nameOrId(attributes, slug);
 
 export const requirementName = (analysis: CaseAnalysis, id: string): string =>
   analysis.requirements.get(id)?.spec.name ?? analysis.normalized.requirements.get(id)?.name ?? id;

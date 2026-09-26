@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
  * removed before matching; a CSS class such as `transition-all` does not match because the word
  * must stand alone.
  */
-export const glossaryPath = new URL("../../../docs/glossary.md", import.meta.url);
+const glossaryPath = new URL("../../../docs/glossary.md", import.meta.url);
 
 export function bannedWords(text = readFileSync(glossaryPath, "utf8")): string[] {
   const section = text.split("## Words that never appear on a user-facing surface")[1] ?? "";
@@ -23,7 +23,7 @@ export function bannedWords(text = readFileSync(glossaryPath, "utf8")): string[]
 }
 
 /** Compounds that carry a banned word legitimately. */
-export const exemptCompounds = /\b(api|access|bearer|refresh|id|csrf|session)\s+tokens?\b/gi;
+const exemptCompounds = /\b(api|access|bearer|refresh|id|csrf|session)\s+tokens?\b/gi;
 
 export const stripExempt = (text: string): string => text.replace(exemptCompounds, " ");
 

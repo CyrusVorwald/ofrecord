@@ -1,4 +1,4 @@
-import type { Action, Refusal } from "@ofrecord/schemas";
+import type { Action, ActorKind, Authority, Refusal } from "@ofrecord/schemas";
 import { refusals } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
 import { isActive, isHeld, isPending, isSettled, isWorkable } from "../status.ts";
@@ -14,8 +14,15 @@ export const permissions = {
   waive: "project.waive",
   write: "project.write",
 } as const;
+export type Permission = (typeof permissions)[keyof typeof permissions];
 
-const humanKinds = new Set(["member", "external_participant"]);
+/** Only a person may make a judgement (docs/tenancy-and-authorization.md, Actors). */
+export const isPerson = (kind: ActorKind): boolean =>
+  kind === "member" || kind === "external_participant";
+
+/** The authority a reassignment rests on: managing assignments, or being asked when the Requirement allows it. */
+export const reassignAuthority = (actor: Actor): Authority =>
+  actor.permissions.includes(permissions.manageAssignments) ? "assignments.manage" : "assignee";
 
 /** Actor ids currently asked: reassignment first, else the eligible set. */
 export function askedOf(a: RequirementAnalysis, state: CaseState): string[] {
@@ -42,8 +49,8 @@ export function decideRefusal(
   state: CaseState,
   analysis: CaseAnalysis,
 ): Refusal | null {
-  const name = actorName(state, actor.id);
-  if (!humanKinds.has(actor.kind) && isJudgement(a.spec.kind)) {
+  const name = actorName(state.names.actors, actor.id);
+  if (!isPerson(actor.kind) && isJudgement(a.spec.kind)) {
     return refusals.notHuman(name, a.spec.name);
   }
   if (!actor.permissions.includes(permissions.complete)) {
@@ -96,11 +103,7 @@ export function actionsFor(
     if (isWorkable(a.status) && !("all" in a.spec.satisfiedBy)) {
       const assignee = a.spec.reassignableByAssignee && askedOf(a, state).includes(actor.id);
       if (has(permissions.manageAssignments) || assignee) {
-        out.push({
-          command: "reassign",
-          requirementId: id,
-          authority: has(permissions.manageAssignments) ? "assignments.manage" : "assignee",
-        });
+        out.push({ command: "reassign", requirementId: id, authority: reassignAuthority(actor) });
       }
     }
     if (isSettled(a.status) && has(permissions.route)) {

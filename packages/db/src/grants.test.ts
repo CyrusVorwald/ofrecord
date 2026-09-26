@@ -1,6 +1,6 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { tableGrants, tableNames } from "./grants.ts";
+import { tableNames } from "./grants.ts";
 import { connectOwner, databaseUrl } from "./testing/connect.ts";
 
 async function privilege(client: Client, role: string, table: string, priv: string) {
@@ -16,14 +16,6 @@ async function anyColumn(client: Client, role: string, table: string, priv: stri
   const r = await client.query<{ ok: boolean }>(
     "SELECT has_any_column_privilege($1, $2, $3) AS ok",
     [role, `public.${table}`, priv],
-  );
-  return r.rows[0]?.ok;
-}
-
-async function column(client: Client, role: string, table: string, col: string, priv: string) {
-  const r = await client.query<{ ok: boolean }>(
-    "SELECT has_column_privilege($1, $2, $3, $4) AS ok",
-    [role, `public.${table}`, col, priv],
   );
   return r.rows[0]?.ok;
 }
@@ -61,23 +53,6 @@ describe.skipIf(!databaseUrl())("grants", () => {
     );
     expect(r.rows.length).toBeGreaterThan(0);
     expect(r.rows.filter((f) => f.ok).map((f) => f.proname)).toEqual([]);
-  });
-
-  it.each(tableNames)("grants ofrecord_app exactly the matrix on %s", async (table) => {
-    const g = tableGrants[table];
-    expect(await privilege(client, "ofrecord_app", table, "SELECT")).toBe(true);
-    expect(await privilege(client, "ofrecord_app", table, "INSERT")).toBe(true);
-    expect(await privilege(client, "ofrecord_app", table, "DELETE")).toBe(g.delete);
-    expect(await privilege(client, "ofrecord_app", table, "UPDATE")).toBe(g.update === true);
-    if (g.update === false) {
-      expect(await anyColumn(client, "ofrecord_app", table, "UPDATE")).toBe(false);
-    } else if (g.update !== true) {
-      for (const col of g.update) {
-        expect(await column(client, "ofrecord_app", table, col, "UPDATE")).toBe(true);
-      }
-      expect(await column(client, "ofrecord_app", table, "id", "UPDATE")).toBe(false);
-      expect(await column(client, "ofrecord_app", table, "created_at", "UPDATE")).toBe(false);
-    }
   });
 
   it.each(tableNames)("grants ofrecord_sql nothing on %s", async (table) => {

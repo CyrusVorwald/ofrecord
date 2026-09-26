@@ -1,10 +1,11 @@
+import { byCodeUnit } from "@ofrecord/engine";
 import {
   AUDIT_BUNDLE_SCHEMA_VERSION,
   type AuditManifest,
   type AuditPackageFormat,
 } from "@ofrecord/schemas";
-import { byCodeUnit } from "../text.ts";
-import { canonicalJson, sha256Hex, utf8 } from "./canonical.ts";
+import { sha256Hex } from "../hash.ts";
+import { canonicalJson, utf8 } from "./canonical.ts";
 import type { ZipEntry } from "./zip.ts";
 
 /**
@@ -13,7 +14,7 @@ import type { ZipEntry } from "./zip.ts";
  * `package.json` (the package hash), and every other file with its hash. Entries go in a fixed
  * order, so the same files always give the same archive.
  */
-export const AUDIT_PACKAGE_GENERATOR_VERSION = "ofrecord-audit-package/1";
+export const AUDIT_PACKAGE_GENERATOR_VERSION = "ofrecord-audit-package/2";
 
 /** `case-12-audit-2026-05-03.zip`: the Case number and the UTC day of `as_of`. */
 export const packageFileName = (caseNumber: number, asOf: Date): string =>

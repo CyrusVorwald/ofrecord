@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { ServiceError } from "../errors.ts";
+import { sha256Hex } from "../hash.ts";
 import { type BoundSession, one, rows, withSession } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 
@@ -17,9 +17,7 @@ export const IN_FLIGHT_TAKEOVER_MS = 5 * 60 * 1000;
 export type Stored = { status: number; body: unknown };
 
 export const requestHash = (operation: string, input: unknown): string =>
-  createHash("sha256")
-    .update(JSON.stringify([operation, canonical(input)]))
-    .digest("hex");
+  sha256Hex(JSON.stringify([operation, canonical(input)]));
 
 function canonical(value: unknown): unknown {
   if (value instanceof Date) return value.toISOString();

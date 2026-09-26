@@ -3,7 +3,7 @@ import { z } from "zod";
 import { notFound } from "../errors.ts";
 import { page, pagedRows, pageInput } from "../pagination.ts";
 import { defineOperation } from "../registry/definition.ts";
-import { one, rows } from "../session/index.ts";
+import { one } from "../session/index.ts";
 
 /** Organization group (docs/api-surface.md, Organization). Row shapes are table rows in wire casing. */
 export const MemberRow = z.object({
@@ -64,23 +64,15 @@ export const whoami = defineOperation({
       ctx.tx,
       sql`SELECT id, email FROM members WHERE actor_id = ${ctx.actor.id}`,
     );
-    const grants = await rows<{ project_id: string | null; permissions: string[] }>(
-      ctx.tx,
-      sql`SELECT rg.project_id, r.permissions FROM role_grants rg
-           JOIN roles r ON r.id = rg.role_id JOIN members m ON m.id = rg.member_id
-          WHERE m.actor_id = ${ctx.actor.id} AND m.status = 'active' AND rg.revoked_at IS NULL AND rg.project_id IS NOT NULL`,
-    );
-    const projects: Record<string, string[]> = {};
-    for (const g of grants) {
-      const id = g.project_id as string;
-      projects[id] = [...new Set([...(projects[id] ?? []), ...g.permissions])].sort();
-    }
     return {
       actor: { id: ctx.actor.id, kind: ctx.actor.kind, display_name: ctx.actor.displayName },
       organization,
       member: member ?? null,
       channel: ctx.channel,
-      permissions: { organization: [...ctx.permissions.organization].sort(), projects },
+      permissions: {
+        organization: [...ctx.permissions.organization].sort(),
+        projects: ctx.permissions.projects(),
+      },
     };
   },
 });

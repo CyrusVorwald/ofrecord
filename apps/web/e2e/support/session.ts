@@ -61,3 +61,12 @@ export async function signIn(
     throw error;
   }
 }
+
+/** Signs realm users in to `organization` at `baseURL`, one request context each. */
+export function signer(
+  playwright: { request: APIRequest },
+  baseURL: string,
+  organization: string,
+): (username: string) => Promise<SignedIn> {
+  return (username) => signIn(playwright, baseURL, organization, username);
+}

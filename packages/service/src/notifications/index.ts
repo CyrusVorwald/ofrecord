@@ -4,14 +4,14 @@ import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/sc
 import { evaluate } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
-import { issueMagicLink } from "../auth/magic-links.ts";
+import { z } from "zod";
+import { issueMagicLink, linkByHash } from "../auth/magic-links.ts";
 import { hashSecret } from "../auth/secrets.ts";
 import { loadCase } from "../cases/load-state.ts";
 import { caseSummary } from "../cases/summary.ts";
-import { enqueue } from "../jobs/queue.ts";
-import type { JobKind } from "../jobs/worker.ts";
+import { defineJobKind } from "../jobs/define.ts";
 import { activeMembers } from "../members.ts";
-import { effectivePermissions } from "../permissions.ts";
+import { holds, systemActorOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
@@ -79,12 +79,7 @@ export async function createNotice(
         RETURNING id`,
   );
   if (!inserted[0]) return null;
-  await enqueue(tx, scope, {
-    kind: SEND_NOTIFICATION_JOB,
-    payload: { notification_id: id },
-    key: `notification:${id}`,
-    runAt: sendAfter,
-  });
+  await sendNotification.enqueue(tx, scope, { notification_id: id }, { runAt: sendAfter });
   return id;
 }
 
@@ -200,21 +195,13 @@ export async function noticeOverdue(
  */
 export async function resendMagicLink(db: Db, secret: string, now: Date): Promise<void> {
   const magicLinkHash = hashSecret(secret);
-  const link = await withSession(db, { magicLinkHash }, (tx) =>
-    one<{ id: string; organization_id: string; actor_id: string; assignment_id: string }>(
-      tx,
-      sql`SELECT id, organization_id, actor_id, assignment_id FROM magic_links WHERE token_hash = ${magicLinkHash}`,
-    ),
-  );
+  const link = await withSession(db, { magicLinkHash }, (tx) => linkByHash(tx, magicLinkHash));
   if (!link) return;
-  const organization = await withSession(db, { organizationId: link.organization_id }, (tx) =>
-    one<{ system_actor_id: string }>(
-      tx,
-      sql`SELECT system_actor_id FROM organizations WHERE id = ${link.organization_id}`,
-    ),
+  const system = await withSession(db, { organizationId: link.organization_id }, (tx) =>
+    systemActorOf(tx, link.organization_id),
   );
-  if (!organization) return;
-  const session = { organizationId: link.organization_id, actorId: organization.system_actor_id };
+  if (!system) return;
+  const session = { organizationId: link.organization_id, actorId: system.id };
   await withSession(db, session, async (tx) => {
     const assignment = await one<{ project_id: string; case_id: string }>(
       tx,
@@ -223,7 +210,7 @@ export async function resendMagicLink(db: Db, secret: string, now: Date): Promis
     if (!assignment) return;
     await createNotice(
       tx,
-      { organizationId: link.organization_id, actorId: organization.system_actor_id, now },
+      { organizationId: link.organization_id, actorId: system.id, now },
       {
         kind: "resent",
         key: noticeKey.resent(link.id),
@@ -281,10 +268,12 @@ async function assignmentDrop(
     (r) => r.id === assignment.requirement_id,
   );
   const asked = recipientsOf(assignment.assignee_actor_id, requirement).includes(notice.actor_id);
-  const permissions = await effectivePermissions(ctx.tx, notice.actor_id);
-  const mayComplete = permissions
-    .project(assignment.project_id)
-    .has("project.assignments.complete");
+  const mayComplete = await holds(
+    ctx.tx,
+    notice.actor_id,
+    "project.assignments.complete",
+    assignment.project_id,
+  );
   if (!requirement || !asked || !mayComplete) return { drop: "not_eligible" };
   const summary = await caseSummary(ctx.tx, loaded);
   return {
@@ -337,14 +326,17 @@ async function returnedContent(
  * retry mints another. A client that dedupes on `Message-ID` would otherwise show the first copy,
  * whose link answers not found; with a fresh id it shows the repeat, whose link works.
  */
-export const sendNotification: JobKind = {
+export const sendNotification = defineJobKind({
+  name: SEND_NOTIFICATION_JOB,
+  payload: z.object({ notification_id: z.string() }),
+  key: (p) => `notification:${p.notification_id}`,
   maxAttempts: 5,
   leaseSeconds: 60,
   async handler(ctx, job) {
     const notice = await one<NoticeRow>(
       ctx.tx,
       sql`SELECT id, project_id, case_id, assignment_id, actor_id, kind, sent_at, dropped_at, detail
-            FROM notifications WHERE id = ${job.payload.notification_id as string} FOR UPDATE`,
+            FROM notifications WHERE id = ${job.payload.notification_id} FOR UPDATE`,
     );
     if (!notice || notice.sent_at || notice.dropped_at) return;
     const drop = async (reason: DropReason) => {
@@ -406,4 +398,4 @@ export const sendNotification: JobKind = {
       sql`UPDATE notifications SET sent_at = ${ctx.now}, provider_message_id = ${sent.providerMessageId} WHERE id = ${notice.id}`,
     );
   },
-};
+});

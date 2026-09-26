@@ -1,13 +1,13 @@
+import type { RequirementEvaluation } from "@ofrecord/schemas";
 import { type APIRequestContext, expect } from "@playwright/test";
+import type { Page } from "../../src/lib/collections.ts";
 import { api } from "./api.ts";
+import { pollOptions } from "./poll.ts";
 
-interface Page<T> {
-  items: T[];
-}
-
+/** The parts of `get-case` the tests read; the case and decision rows are the service's shape. */
 export interface CaseRead {
   case: { id: string; number: number; final_state: string | null };
-  evaluation: { requirements: { id: string; status: string }[] };
+  evaluation: { requirements: Pick<RequirementEvaluation, "id" | "status">[] };
   decisions: {
     requirement_id: string;
     outcome: string;
@@ -91,7 +91,7 @@ export async function driveToApproval(options: {
       `/api/v1/documents/${document.id}/versions/confirm`,
       { file_id: pending.file_id, original_name: `${doc.type}-${marker}.txt` },
     );
-    // The worker processes each upload; it polls for jobs every two seconds.
+    // The worker processes each upload.
     await expect
       .poll(
         async () =>
@@ -100,7 +100,7 @@ export async function driveToApproval(options: {
               `/api/v1/document-versions/${version.id}`,
             )
           ).version.status,
-        { message: `${doc.name} is ready`, timeout: 30_000, intervals: [500, 1000, 2000] },
+        { message: `${doc.name} is ready`, ...pollOptions },
       )
       .toBe("ready");
     await requester.post(`${casePath}/add-evidence`, {

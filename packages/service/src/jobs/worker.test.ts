@@ -1,8 +1,11 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { defineJobKind } from "./define.ts";
 import { enqueue, jobById } from "./queue.ts";
+import { recordJobFailureKey } from "./record-failure.ts";
 import { buildWorker, createWorker, type JobKind } from "./worker.ts";
 
 /**
@@ -166,6 +169,50 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
       ),
     );
     expect(notices).toEqual([{ actor_id: h.people.requester.id, kind: "job_failed" }]);
+  });
+
+  it("audits a job whose payload does not parse once, with the parse error, without running its failure hooks", async () => {
+    const ran: string[] = [];
+    const kind = defineJobKind({
+      name: "test-bad-payload",
+      payload: z.object({ count: z.number() }),
+      maxAttempts: 1,
+      leaseSeconds: 60,
+      async handler() {
+        ran.push("handler");
+      },
+      async onFailed() {
+        ran.push("onFailed");
+      },
+      async failure() {
+        ran.push("failure");
+        return { title: "Test failed", what: "run the test job" };
+      },
+    });
+    const worker = workerFor("bad-payload", { [kind.name]: kind });
+    // Written past the kind's enqueue, as a row from an older release might be.
+    const id = await add(kind.name);
+    await worker.runOnce();
+    h.clock.advance(120_000);
+    await worker.runOnce();
+    const audits = await h.sql("admin", (tx) =>
+      rows<{ detail: Record<string, unknown> }>(
+        tx,
+        sql`SELECT detail FROM audit_events WHERE kind = 'job_failed' AND subject_id = ${id}`,
+      ),
+    );
+    expect(audits.map((a) => a.detail)).toEqual([
+      { kind: kind.name, attempts: 1, error: expect.stringMatching(/expected number/) },
+    ]);
+    expect(ran).toEqual([]);
+    const followUps = await h.sql("admin", (tx) =>
+      rows<{ attempts: number; last_error: string | null; completed_at: Date | null }>(
+        tx,
+        sql`SELECT attempts, last_error, completed_at FROM jobs WHERE key = ${recordJobFailureKey(id)}`,
+      ),
+    );
+    // The follow-up ran once and held: nothing in it threw.
+    expect(followUps).toEqual([{ attempts: 1, last_error: null, completed_at: expect.any(Date) }]);
   });
 
   it("writes one job_failed audit and runs onFailed once when two inline audits race for one job", async () => {

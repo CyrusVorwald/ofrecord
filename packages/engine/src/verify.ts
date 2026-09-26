@@ -22,7 +22,13 @@ import {
 import { literalsOf, matchesTests } from "./evaluate/applicability.ts";
 import { findings } from "./findings.ts";
 import type { Fact, References, Scalar } from "./state.ts";
-import { count, describeApplicability, literalType } from "./text.ts";
+import { byCodeUnit, count, describeApplicability, literalType } from "./text.ts";
+
+/**
+ * How a member email is matched: without regard to case. `verify` checks named members this way and
+ * the service's eligibility resolver matches them this way.
+ */
+export const memberKey = (email: string): string => email.toLowerCase();
 
 /** Attribute types that hold numbers; ordered comparisons apply to these only (DECISIONS.md). */
 const numericTypes = new Set(["number", "currency", "rating"]);
@@ -64,6 +70,7 @@ function referenceFindings(n: Normalized, references: References): Finding[] {
   const documentTypeSlugs = references.documentTypes.map((d) => d.slug);
   const requirementIds = new Set(n.order);
   const milestoneIds = new Set(n.milestones.keys());
+  const knownMembers = new Set(references.members.map(memberKey));
   const d = n.definition;
   if (!references.forms.includes(d.intake)) out.push(findings.unknownReference(d.name, d.intake));
   for (const r of n.requirements.values()) {
@@ -73,9 +80,7 @@ function referenceFindings(n: Normalized, references: References): Finding[] {
     if ("role" in r.assignment && !references.roles.includes(r.assignment.role))
       miss(r.assignment.role);
     if ("members" in r.assignment) {
-      // Emails match without regard to case, as the eligibility resolver matches them.
-      const known = new Set(references.members.map((m) => m.toLowerCase()));
-      for (const m of r.assignment.members) if (!known.has(m.toLowerCase())) miss(m);
+      for (const m of r.assignment.members) if (!knownMembers.has(memberKey(m))) miss(m);
     }
     for (const p of r.cites ?? []) if (!policySlugs.includes(p)) miss(p);
     for (const doc of r.requires?.documents ?? [])
@@ -179,24 +184,33 @@ function requirementFindings(
   return out;
 }
 
+/** The other Requirements a separation-of-duties rule names, leaving out itself and unknown ids. */
+const sodPartners = (r: NormalizedRequirement, n: Normalized): NormalizedRequirement[] =>
+  (r.distinctFrom ?? []).flatMap((otherId) => {
+    const other = otherId === r.id ? undefined : n.requirements.get(otherId);
+    return other ? [other] : [];
+  });
+
+/** Each separation-of-duties partner that the dependencies do not order before `r`. */
+function sodOrderFindings(
+  r: NormalizedRequirement,
+  n: Normalized,
+  edges: ReturnType<typeof graph>,
+): Finding[] {
+  const before = ancestors(edges, requirementNode(r.id));
+  return sodPartners(r, n)
+    .filter((other) => !before.has(requirementNode(other.id)))
+    .map((other) => findings.sodUnordered({ requirement: r, other }));
+}
+
 function structureFindings(n: Normalized, references: References): Finding[] {
   const out: Finding[] = [];
   const edges = graph(n);
   const cycle = findCycle(edges);
   if (cycle) out.push(cycleFinding(cycle, n));
-  let anySod = false;
-  for (const r of n.requirements.values()) {
-    for (const otherId of r.distinctFrom ?? []) {
-      if (otherId === r.id) continue;
-      const other = n.requirements.get(otherId);
-      if (!other) continue;
-      anySod = true;
-      if (!ancestors(edges, requirementNode(r.id)).has(requirementNode(otherId))) {
-        out.push(findings.sodUnordered({ requirement: r, other }));
-      }
-    }
-  }
-  if (anySod) out.push(findings.sodUnverified());
+  const requirements = [...n.requirements.values()];
+  out.push(...requirements.flatMap((r) => sodOrderFindings(r, n, edges)));
+  if (requirements.some((r) => sodPartners(r, n).length > 0)) out.push(findings.sodUnverified());
   for (const m of n.milestones.values()) {
     for (const id of m.requires) {
       const r = n.requirements.get(id);
@@ -277,7 +291,7 @@ function report(list: Finding[]): VerificationReport {
     return true;
   });
   const sorted = [...distinct].sort(
-    (a, b) => levelRank[a.level] - levelRank[b.level] || a.code.localeCompare(b.code),
+    (a, b) => levelRank[a.level] - levelRank[b.level] || byCodeUnit(a.code, b.code),
   );
   return { findings: sorted, blocking: sorted.some((f) => f.level === "blocking") };
 }
@@ -308,16 +322,7 @@ export function verifyRequirement(
   const cycle = findCycle(edges);
   const structural: Finding[] = [];
   if (cycle?.includes(requirementNode(requirement.id))) structural.push(cycleFinding(cycle, n));
-  for (const otherId of r.distinctFrom ?? []) {
-    const other = n.requirements.get(otherId);
-    if (
-      other &&
-      otherId !== r.id &&
-      !ancestors(edges, requirementNode(r.id)).has(requirementNode(otherId))
-    ) {
-      structural.push(findings.sodUnordered({ requirement: r, other }));
-    }
-  }
+  structural.push(...sodOrderFindings(r, n, edges));
   return report([
     ...referenceFindings(n, references).filter((f) => f.requirementIds?.includes(requirement.id)),
     ...requirementFindings(r, n, references),

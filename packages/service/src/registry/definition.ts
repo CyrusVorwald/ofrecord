@@ -1,5 +1,6 @@
+import type { Db } from "@ofrecord/db";
 import type { Clock, Ports } from "@ofrecord/ports";
-import type { OperationDefinition } from "@ofrecord/schemas";
+import type { ActorKind, OperationDefinition } from "@ofrecord/schemas";
 import type { z } from "zod";
 import type { EffectivePermissions } from "../permissions.ts";
 import type { BoundSession, Tx } from "../session/index.ts";
@@ -7,18 +8,24 @@ import type { BoundSession, Tx } from "../session/index.ts";
 /** The Actor a request or job acts as. Permissions are resolved per call; see permissions.ts. */
 export interface ActingActor {
   id: string;
-  kind: "member" | "external_participant" | "agent" | "automation" | "api_token" | "system";
+  kind: ActorKind;
   displayName: string;
 }
-
-/** Only a person may make a judgement (docs/api-surface.md, Safety tiers; docs/tenancy-and-authorization.md, Actors). */
-export const isHuman = (kind: ActingActor["kind"]): boolean =>
-  kind === "member" || kind === "external_participant";
 
 /** What every profile hands the service (docs/deployment-profiles.md, defaults). */
 export interface ServiceDefaults {
   require_sign_in_for_decisions: boolean;
   mcp_tier4_enabled: boolean;
+}
+
+/** What the service runs on: the database, the ports, the clock, the profile's defaults, and its public origin. */
+export interface ServiceDeps {
+  db: Db;
+  ports: Ports;
+  clock: Clock;
+  defaults: ServiceDefaults;
+  /** The public origin emailed links point at (`OFRECORD_PUBLIC_URL`). */
+  publicUrl: string;
 }
 
 /** What a caller (the API, a job, a test) supplies for one operation. */

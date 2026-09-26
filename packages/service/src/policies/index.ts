@@ -4,7 +4,7 @@ import { z } from "zod";
 import { invalid, notFound } from "../errors.ts";
 import { isoDate, nullableProject, slug } from "../inputs.ts";
 import { page, pagedRows, pageInput } from "../pagination.ts";
-import { defineOperation } from "../registry/definition.ts";
+import { defineOperation, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
 
@@ -133,11 +133,7 @@ export const createPolicy = defineOperation({
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
     ctx.permissions.requireOn(projectId, "definitions");
-    const id = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO policies (id, organization_id, project_id, name, slug, citation, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.name}, ${input.slug}, ${input.citation ?? null}, ${ctx.actor.id})`,
-    );
+    const id = await insertPolicy(ctx, { projectId, ...input });
     return loadPolicy(ctx.tx, id);
   },
 });
@@ -169,17 +165,7 @@ export const savePolicyVersion = defineOperation({
     if (input.effective_until && input.effective_until <= input.effective_from) {
       throw invalid("The version must end after it starts.");
     }
-    const parent = { table: sql`policies`, id: policy.id };
-    const versionNumber = await nextVersionNumber(ctx.tx, parent, {
-      table: sql`policy_versions`,
-      parentColumn: sql`policy_id`,
-    });
-    const id = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO policy_versions (id, organization_id, project_id, policy_id, version_number, text, effective_from, effective_until, source_url, saved_by_actor_id, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${policy.project_id}, ${policy.id}, ${versionNumber}, ${input.text}, ${input.effective_from}::date, ${input.effective_until ?? null}::date, ${input.source_url ?? null}, ${ctx.actor.id}, ${ctx.actor.id})`,
-    );
-    await setCurrentVersion(ctx.tx, parent, id);
+    const id = await insertPolicyVersion(ctx, policy, input);
     return exactlyOne<z.input<typeof PolicyVersionRow>>(
       ctx.tx,
       sql`SELECT ${policyVersionColumns} FROM policy_versions WHERE id = ${id}`,
@@ -187,5 +173,67 @@ export const savePolicyVersion = defineOperation({
     );
   },
 });
+
+async function insertPolicy(
+  ctx: OperationContext,
+  input: { projectId: string | null; name: string; slug: string; citation?: string | undefined },
+): Promise<string> {
+  const id = uuidv7();
+  await ctx.tx.execute(
+    sql`INSERT INTO policies (id, organization_id, project_id, name, slug, citation, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${input.projectId}, ${input.name}, ${input.slug}, ${input.citation ?? null}, ${ctx.actor.id})`,
+  );
+  return id;
+}
+
+/** Saves the next version of a Policy and makes it current; answers its id. */
+async function insertPolicyVersion(
+  ctx: OperationContext,
+  policy: { id: string; project_id: string | null },
+  input: {
+    text: string;
+    effective_from: string;
+    effective_until?: string | null | undefined;
+    source_url?: string | undefined;
+  },
+): Promise<string> {
+  const parent = { table: sql`policies`, id: policy.id };
+  const versionNumber = await nextVersionNumber(ctx.tx, parent, {
+    table: sql`policy_versions`,
+    parentColumn: sql`policy_id`,
+  });
+  const id = uuidv7();
+  await ctx.tx.execute(
+    sql`INSERT INTO policy_versions (id, organization_id, project_id, policy_id, version_number, text, effective_from, effective_until, source_url, saved_by_actor_id, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${policy.project_id}, ${policy.id}, ${versionNumber}, ${input.text}, ${input.effective_from}::date, ${input.effective_until ?? null}::date, ${input.source_url ?? null}, ${ctx.actor.id}, ${ctx.actor.id})`,
+  );
+  await setCurrentVersion(ctx.tx, parent, id);
+  return id;
+}
+
+/**
+ * The Organization-level Policy with a slug, created with its first version when there is none;
+ * an existing Policy keeps its versions. Answers its id.
+ */
+export async function ensurePolicy(
+  ctx: OperationContext,
+  input: { slug: string; name: string; citation?: string; text: string; effectiveFrom: string },
+): Promise<string> {
+  const existing = await one<{ id: string }>(
+    ctx.tx,
+    sql`SELECT id FROM policies WHERE slug = ${input.slug} AND project_id IS NULL`,
+  );
+  if (existing) return existing.id;
+  const id = await insertPolicy(ctx, { projectId: null, ...input });
+  await insertPolicyVersion(
+    ctx,
+    { id, project_id: null },
+    {
+      text: input.text,
+      effective_from: input.effectiveFrom,
+    },
+  );
+  return id;
+}
 
 export const policyOperations = [listPolicies, getPolicy, createPolicy, savePolicyVersion];

@@ -1,6 +1,15 @@
-import type { HistoryChange, HistoryEntryPublic, RequirementStatus } from "@ofrecord/schemas";
+import type {
+  FinalState,
+  HistoryChange,
+  HistoryCommand,
+  HistoryEntryPublic,
+  ProcessDefinition,
+  Requirement,
+} from "@ofrecord/schemas";
+import { actorName, attributeName, nameOrId } from "./evaluate/names.ts";
+import { milestoneDelta } from "./milestones.ts";
 import { isWorkable } from "./status.ts";
-import { capitalize, joinNames } from "./text.ts";
+import { byCodeUnit, capitalize, joinNames } from "./text.ts";
 
 /**
  * One line of the timeline for a history entry (docs/audit-package.md, PDF section 3): what was done,
@@ -18,9 +27,10 @@ export type HistorySentenceEntry = Pick<
   | "on_behalf_of_actor_id"
   | "channel"
   | "reason"
-  | "requirement_statuses_after"
   | "milestones_before"
   | "milestones_after"
+  | "open_requirements_after"
+  | "milestone_names_after"
   | "evidence_ids"
   | "detail"
 >;
@@ -44,22 +54,38 @@ export interface HistoryNames {
   processVersions: Record<string, string>;
 }
 
-/** The commands with their own sentence; anything else gets the fallback. */
-export const sentenceCommands = [
-  "start_case",
-  "decide",
-  "reconfirm",
-  "add_evidence",
-  "set_fact",
-  "reevaluate",
-  "add_requirement",
-  "remove_requirement",
-  "waive_requirement",
-  "reopen_requirement",
-  "close_case",
-  "reassign",
-  "migrate_case",
-] as const;
+/** The name fields a history entry carries beside its ids (docs/audit-package.md, JSON). */
+export type HistoryNameFields = Pick<
+  HistoryEntryPublic,
+  "requirement_name" | "open_requirements_after" | "milestone_names_after"
+>;
+
+/**
+ * The name fields of one entry, as the version in force at it named them: the Requirement's name, the
+ * Requirements someone could act on after it (sorted by code unit), and the Milestones reached after
+ * it. A Requirement the definition does not know is named by the spec the Case added it with.
+ */
+export function historyNameFields(
+  definition: ProcessDefinition,
+  addedSpecs: ReadonlyMap<string, Requirement>,
+  entry: Pick<
+    HistoryEntryPublic,
+    "requirement_id" | "requirement_statuses_after" | "milestones_after"
+  >,
+): HistoryNameFields {
+  const requirementName = (id: string): string =>
+    definition.requirements.find((r) => r.id === id)?.name ?? addedSpecs.get(id)?.name ?? id;
+  const milestoneName = (id: string): string =>
+    definition.milestones.find((m) => m.id === id)?.name ?? id;
+  return {
+    requirement_name: entry.requirement_id === null ? null : requirementName(entry.requirement_id),
+    open_requirements_after: Object.entries(entry.requirement_statuses_after)
+      .filter(([, status]) => isWorkable(status))
+      .map(([id]) => requirementName(id))
+      .sort(byCodeUnit),
+    milestone_names_after: entry.milestones_after.map(milestoneName),
+  };
+}
 
 const channels: Record<string, string> = {
   web: " via web",
@@ -73,19 +99,15 @@ const via = (channel: string): string => channels[channel] ?? ` via ${channel}`;
 /** Ends a sentence with a full stop unless it already ends with punctuation. */
 const stop = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
 
-const actor = (names: HistoryNames, id: string): string => names.actors[id] ?? "Someone";
-
 const requirement = (names: HistoryNames, id: string | null): string =>
-  id === null ? "A requirement" : (names.requirements[id] ?? id);
-
-const attribute = (names: HistoryNames, slug: string): string => names.attributes[slug] ?? slug;
+  id === null ? "A requirement" : nameOrId(names.requirements, id);
 
 /** "Sam Lee", or "Lee Park on behalf of Sam Lee", then the channel. */
 function by(entry: HistorySentenceEntry, names: HistoryNames): string {
-  const who = actor(names, entry.actor_id);
+  const who = actorName(names.actors, entry.actor_id);
   const behalf =
     entry.on_behalf_of_actor_id && entry.on_behalf_of_actor_id !== entry.actor_id
-      ? ` on behalf of ${actor(names, entry.on_behalf_of_actor_id)}`
+      ? ` on behalf of ${actorName(names.actors, entry.on_behalf_of_actor_id)}`
       : "";
   return `${who}${behalf}${via(entry.channel)}`;
 }
@@ -93,66 +115,77 @@ function by(entry: HistorySentenceEntry, names: HistoryNames): string {
 const withReason = (entry: HistorySentenceEntry): string =>
   entry.reason?.trim() ? `, reason: ${entry.reason.trim()}` : "";
 
+const changedAttributes = (entry: HistorySentenceEntry, names: HistoryNames): string[] =>
+  (entry.detail.changed_attributes ?? []).map((a) => attributeName(names.attributes, a));
+
+type Sentence = (entry: HistorySentenceEntry, names: HistoryNames, who: string) => string;
+
+/** The sentence of each command that has one; `who` is the Actor, on whose behalf, and the channel. */
+const sentences: Partial<Record<HistoryCommand, Sentence>> = {
+  start_case: (_entry, _names, who) => `Case started by ${who}`,
+  decide: (entry, names, who) => {
+    const req = requirement(names, entry.requirement_id);
+    const outcome = entry.decision_id ? names.outcomes[entry.decision_id] : undefined;
+    return outcome ? `${req}: ${outcome}, by ${who}` : `${req} decided by ${who}`;
+  },
+  reconfirm: (entry, names, who) =>
+    `${requirement(names, entry.requirement_id)} reconfirmed by ${who}`,
+  add_evidence: (entry, names, who) => {
+    const id = entry.evidence_ids[0];
+    const label = (id && names.evidence[id]) || "Evidence";
+    const target =
+      entry.requirement_id === null ? "the case" : requirement(names, entry.requirement_id);
+    return `${label} added to ${target} by ${who}`;
+  },
+  set_fact: (entry, names, who) => {
+    const value = entry.attribute_value_id ? names.values[entry.attribute_value_id] : undefined;
+    if (value) {
+      const name = attributeName(names.attributes, value.attribute);
+      return value.value === null
+        ? `${name} cleared by ${who}`
+        : `${name} set to ${value.value} by ${who}`;
+    }
+    const changed = changedAttributes(entry, names);
+    return `${changed.length ? joinNames(changed) : "Case details"} changed by ${who}`;
+  },
+  reevaluate: (entry, names) => {
+    const changed = changedAttributes(entry, names);
+    return changed.length
+      ? `Requirements rechecked after ${joinNames(changed)} changed`
+      : "Requirements rechecked after a change to the record";
+  },
+  add_requirement: (entry, names, who) =>
+    `${requirement(names, entry.requirement_id)} added by ${who}${withReason(entry)}`,
+  remove_requirement: (entry, names, who) =>
+    `${requirement(names, entry.requirement_id)} removed by ${who}${withReason(entry)}`,
+  waive_requirement: (entry, names, who) =>
+    `${requirement(names, entry.requirement_id)} waived by ${who}${withReason(entry)}`,
+  reopen_requirement: (entry, names, who) =>
+    `${requirement(names, entry.requirement_id)} reopened by ${who}${withReason(entry)}`,
+  close_case: (entry, _names, who) => `Case closed by ${who}${withReason(entry)}`,
+  reassign: (entry, names, who) => {
+    const ids = entry.detail.reassignment?.actor_ids;
+    const to = ids ? joinNames(ids.map((id) => actorName(names.actors, id))) : "everyone eligible";
+    return `${requirement(names, entry.requirement_id)} reassigned to ${to} by ${who}`;
+  },
+  migrate_case: (entry, names) => {
+    const version = names.processVersions[entry.process_version_id] ?? "a new process version";
+    return `Case moved to ${version} by ${actorName(names.actors, entry.actor_id)}`;
+  },
+};
+
+/** The commands with their own sentence; anything else gets the fallback. */
+export const sentenceCommands = Object.keys(sentences) as HistoryCommand[];
+
 function command(entry: HistorySentenceEntry, names: HistoryNames): string {
-  const req = requirement(names, entry.requirement_id);
   const who = by(entry, names);
-  switch (entry.command) {
-    case "start_case":
-      return `Case started by ${who}`;
-    case "decide": {
-      const outcome = entry.decision_id ? names.outcomes[entry.decision_id] : undefined;
-      return outcome ? `${req}: ${outcome}, by ${who}` : `${req} decided by ${who}`;
-    }
-    case "reconfirm":
-      return `${req} reconfirmed by ${who}`;
-    case "add_evidence": {
-      const id = entry.evidence_ids[0];
-      const label = (id && names.evidence[id]) || "Evidence";
-      const target = entry.requirement_id === null ? "the case" : req;
-      return `${label} added to ${target} by ${who}`;
-    }
-    case "set_fact": {
-      const value = entry.attribute_value_id ? names.values[entry.attribute_value_id] : undefined;
-      if (value) {
-        const name = attribute(names, value.attribute);
-        return value.value === null
-          ? `${name} cleared by ${who}`
-          : `${name} set to ${value.value} by ${who}`;
-      }
-      const changed = (entry.detail.changed_attributes ?? []).map((a) => attribute(names, a));
-      return `${changed.length ? joinNames(changed) : "Case details"} changed by ${who}`;
-    }
-    case "reevaluate": {
-      const changed = (entry.detail.changed_attributes ?? []).map((a) => attribute(names, a));
-      return changed.length
-        ? `Requirements rechecked after ${joinNames(changed)} changed`
-        : "Requirements rechecked after a change to the record";
-    }
-    case "add_requirement":
-      return `${req} added by ${who}${withReason(entry)}`;
-    case "remove_requirement":
-      return `${req} removed by ${who}${withReason(entry)}`;
-    case "waive_requirement":
-      return `${req} waived by ${who}${withReason(entry)}`;
-    case "reopen_requirement":
-      return `${req} reopened by ${who}${withReason(entry)}`;
-    case "close_case":
-      return `Case closed by ${who}${withReason(entry)}`;
-    case "reassign": {
-      const ids = entry.detail.reassignment?.actor_ids;
-      const to = ids ? joinNames(ids.map((id) => actor(names, id))) : "everyone eligible";
-      return `${req} reassigned to ${to} by ${who}`;
-    }
-    case "migrate_case": {
-      const version = names.processVersions[entry.process_version_id] ?? "a new process version";
-      return `Case moved to ${version} by ${actor(names, entry.actor_id)}`;
-    }
-    default:
-      return `${capitalize(entry.command.replaceAll("_", " "))} recorded by ${who}`;
-  }
+  const sentence = sentences[entry.command];
+  return sentence
+    ? sentence(entry, names, who)
+    : `${capitalize(entry.command.replaceAll("_", " "))} recorded by ${who}`;
 }
 
-const ended: Record<string, string> = {
+const ended: Record<FinalState, string> = {
   approved: "Case approved.",
   rejected: "Case rejected.",
   closed: "Case closed.",
@@ -185,7 +218,7 @@ function changeClauses(entry: HistorySentenceEntry, names: HistoryNames): string
     );
   }
   const end = changes.find((c) => c.kind === "ended");
-  if (end && entry.command !== "close_case") clauses.push(ended[end.state] ?? "Case ended.");
+  if (end && entry.command !== "close_case") clauses.push(ended[end.state]);
   return clauses;
 }
 
@@ -194,21 +227,17 @@ export function historySentence(entry: HistorySentenceEntry, names: HistoryNames
   return [stop(command(entry, names)), ...changeClauses(entry, names)].join(" ");
 }
 
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
 /**
  * Where the Case stood after the entry: "Open: Budget review and Legal review. Milestone reached:
- * Submitted. Milestone lost: Approved."
+ * Submitted. Milestone lost: Approved." The open Requirements and the Milestones reached are the
+ * entry's own name fields; a lost Milestone is named from `names`.
  */
 export function historyStateSentence(entry: HistorySentenceEntry, names: HistoryNames): string {
-  const open = Object.entries(entry.requirement_statuses_after)
-    .filter(([, status]) => isWorkable(status as RequirementStatus))
-    .map(([id]) => requirement(names, id))
-    .sort(byCodeUnit);
-  const milestone = (id: string) => names.milestones[id] ?? id;
-  const reached = entry.milestones_after.map(milestone);
-  const after = new Set(entry.milestones_after);
-  const lost = entry.milestones_before.filter((id) => !after.has(id)).map(milestone);
+  const open = entry.open_requirements_after;
+  const reached = entry.milestone_names_after;
+  const lost = milestoneDelta(entry.milestones_before, entry.milestones_after).lost.map((id) =>
+    nameOrId(names.milestones, id),
+  );
   const parts = [open.length ? `Open: ${joinNames(open)}.` : "Nothing open."];
   if (reached.length)
     parts.push(

@@ -40,17 +40,12 @@ jobs:
       - uses: actions/checkout@v7
       # Keycloak needs a command the service-container syntax cannot give it, so both come from compose.
       - run: docker compose up -d --wait keycloak mailpit
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - uses: actions/cache@v6
         with:
           path: .turbo
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
-      - run: pnpm install --frozen-lockfile
       # Enforcement first, so a boundary or vocabulary violation is never hidden behind a test failure.
       - run: pnpm check
       - run: pnpm typecheck:tools
@@ -64,16 +59,9 @@ jobs:
       # The generated DDL must match the table definitions: no migration missing, none edited by hand.
       - run: pnpm --filter @ofrecord/db exec drizzle-kit generate && git diff --exit-code -- packages/db/migrations && test -z "$(git status --porcelain packages/db/migrations)"
       # The Audit package PDF renders in Chromium's headless shell; its tests fail without it.
-      - uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: chromium-headless-shell-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm --filter @ofrecord/adapter-chromium exec playwright-core install --with-deps chromium-headless-shell
-      - run: |
-          p=$(ls -d ~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell | sort -V | tail -1)
-          test -x "$p"
-          echo "CHROMIUM_PATH=$p" >> "$GITHUB_ENV"
-      - run: pnpm turbo run typecheck lint test build --cache-dir=.turbo --continue=dependencies-successful
+      - uses: ./.github/actions/chromium-shell
+      # `pnpm check` above already ran Biome over the whole repository, so lint is not run again.
+      - run: pnpm turbo run typecheck test build --cache-dir=.turbo --continue=dependencies-successful
       - run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
       - run: pnpm tree:report
       - if: failure()
@@ -101,23 +89,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker compose up -d --wait keycloak mailpit
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm --filter @ofrecord/web exec playwright install --with-deps chromium
-      # The production process renders Audit package PDFs in the headless shell.
-      - run: pnpm --filter @ofrecord/adapter-chromium exec playwright-core install chromium-headless-shell
-      - run: |
-          p=$(ls -d ~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell | sort -V | tail -1)
-          test -x "$p"
-          echo "CHROMIUM_PATH=$p" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+      # Chromium runs the browser tests; the production process renders Audit package PDFs in the headless shell.
+      - uses: ./.github/actions/chromium-shell
       - run: pnpm --filter @ofrecord/web build
       # The production process needs its schema and a first Organization before it serves anyone.
       - run: pnpm --filter @ofrecord/db migrate

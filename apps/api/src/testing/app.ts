@@ -2,7 +2,6 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { databaseUrl } from "@ofrecord/db/testing";
-import { createSession } from "@ofrecord/service";
 import { createHarness, type Harness, type Person } from "@ofrecord/service/testing";
 import { type App, type AppOptions, createApp } from "../app.ts";
 import { SESSION_COOKIE } from "../caller.ts";
@@ -19,6 +18,12 @@ export interface TestApp extends App {
   cookieFor(person: Person): Promise<string>;
   /** Headers for a JSON request as `person`, with any extras. */
   headersFor(person: Person, extra?: Record<string, string>): Promise<Record<string, string>>;
+  /** Posts a form from the app's own origin, as a browser on its pages does. */
+  postForm(
+    path: string,
+    fields?: [string, string][],
+    extra?: Record<string, string>,
+  ): Response | Promise<Response>;
   close(): Promise<void>;
 }
 
@@ -70,11 +75,10 @@ export async function testApp({
       organizationSlug: harness.slug,
       claims: { issuer: "https://idp.test", subject: person },
     });
-    const created = await createSession(harness.db, profile.ports.kms, {
+    const created = await app.service.sessions.create({
       signedIn,
       idToken: `id-token-${person}`,
       channel: "web",
-      now: profile.ports.clock.now(),
     });
     const cookie = `${SESSION_COOKIE}=${created.token}`;
     cookies.set(person, cookie);
@@ -85,6 +89,16 @@ export async function testApp({
     harness,
     profile,
     cookieFor,
+    postForm: (path, fields = [], extra = {}) =>
+      app.app.request(path, {
+        method: "POST",
+        headers: {
+          origin: new URL(profile.publicUrl).origin,
+          "content-type": "application/x-www-form-urlencoded",
+          ...extra,
+        },
+        body: new URLSearchParams(fields).toString(),
+      }),
     headersFor: async (person, extra = {}) => ({
       cookie: await cookieFor(person),
       "content-type": "application/json",

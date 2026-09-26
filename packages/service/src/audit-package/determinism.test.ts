@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadCase } from "../cases/load-state.ts";
 import { rows } from "../session/index.ts";
 import { type AuditScenario, auditScenario, readZip } from "../testing/audit-scenario.ts";
-import { createHarness, type Harness, hasDatabase, type StartedCase } from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { buildBundle } from "./bundle.ts";
 import { canonicalJson } from "./canonical.ts";
 import { assemblePackage } from "./job.ts";
@@ -23,9 +23,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
   let s: AuditScenario;
 
   const bundleAt = (caseId: string, asOf: Date, projectId = s.projectId) =>
-    h.sql("admin", (tx) =>
-      buildBundle(tx, { caseId, projectId, asOf, requesterActorId: h.people.admin.id }),
-    );
+    h.sql("admin", (tx) => buildBundle(tx, { caseId, projectId, asOf }));
   const assemble = (bundle: AuditBundle, generatedAt: Date) =>
     assemblePackage({
       bundle,
@@ -119,11 +117,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
       values: { vendor: "Contoso Ltd" },
     });
     h.clock.advance(MINUTE);
-    const returned = await h.run<StartedCase>("decide", "approver", {
-      project_id: projectId,
-      case_id: caseId,
-      requirement_id: "approval",
-      outcome: "Return",
+    const returned = await h.decide("approver", caseId, "approval", "Return", {
       rationale: "Needs a second quote.",
     });
     expect(returned.evaluation.requirements.find((r) => r.id === "documents")?.status).toBe("open");
@@ -272,11 +266,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
       project_id: s.projectId,
       case_id: caseId,
     });
-    await h.run("decide", "requester", {
-      project_id: s.projectId,
-      case_id: caseId,
-      requirement_id: "documents",
-      outcome: "Submit",
+    await h.decide("requester", caseId, "documents", "Submit", {
       evidence_ids: bound.evidence.map((x) => x.id),
     });
     h.clock.advance(MINUTE);

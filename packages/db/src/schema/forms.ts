@@ -1,15 +1,6 @@
-import { index, integer, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { integer, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, id, timestamptz, updatedAt } from "./columns.ts";
-import {
-  actorRef,
-  createdBy,
-  createdByActorId,
-  organizationId,
-  orgKey,
-  orgRef,
-  projectScope,
-  type Scoped,
-} from "./tenancy.ts";
+import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 export const forms = pgTable(
   "forms",
@@ -25,13 +16,16 @@ export const forms = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("forms", t),
-    createdBy("forms", t),
-    projectScope("forms", t),
-    orgRef("forms", t, t.currentVersionId, (): Scoped => formVersions, "current_version_id"),
-    unique("forms_scope_slug_unique").on(t.organizationId, t.projectId, t.slug).nullsNotDistinct(),
-  ],
+  (t) => {
+    const c = constraints("forms", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.currentVersionId, (): Scoped => formVersions),
+      unique("forms_scope_slug_unique")
+        .on(t.organizationId, t.projectId, t.slug)
+        .nullsNotDistinct(),
+    ];
+  },
 );
 
 export const formVersions = pgTable(
@@ -48,14 +42,15 @@ export const formVersions = pgTable(
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("form_versions", t),
-    createdBy("form_versions", t),
-    projectScope("form_versions", t),
-    orgRef("form_versions", t, t.formId, (): Scoped => forms, "form_id"),
-    actorRef("form_versions", t, t.savedByActorId, "saved_by_actor_id"),
-    unique("form_versions_form_id_version_number_unique").on(t.formId, t.versionNumber),
-  ],
+  (t) => {
+    const c = constraints("form_versions", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.formId, (): Scoped => forms),
+      c.actor(t.savedByActorId),
+      c.unique(t.formId, t.versionNumber),
+    ];
+  },
 );
 
 export const formResponses = pgTable(
@@ -72,12 +67,13 @@ export const formResponses = pgTable(
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("form_responses", t),
-    createdBy("form_responses", t),
-    projectScope("form_responses", t),
-    orgRef("form_responses", t, t.formVersionId, (): Scoped => formVersions, "form_version_id"),
-    actorRef("form_responses", t, t.submittedByActorId, "submitted_by_actor_id"),
-    index("form_responses_form_version_id_idx").on(t.formVersionId),
-  ],
+  (t) => {
+    const c = constraints("form_responses", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.formVersionId, (): Scoped => formVersions),
+      c.actor(t.submittedByActorId),
+      c.index(t.formVersionId),
+    ];
+  },
 );

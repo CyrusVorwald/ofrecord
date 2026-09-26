@@ -2,16 +2,15 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { auditPackageFormats, auditPackageStatuses } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { DOWNLOAD_TTL_SECONDS, FileInfo } from "../documents/index.ts";
+import { FileInfo, signedFile } from "../documents/files.ts";
 import { invalid, notFound } from "../errors.ts";
 import { asOf } from "../inputs.ts";
-import { enqueue } from "../jobs/queue.ts";
 import { page, pagedRows, pageInput } from "../pagination.ts";
 import { defineOperation, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one } from "../session/index.ts";
 import { textArray } from "../sql.ts";
-import { AUDIT_PACKAGE_JOB, auditPackageJobKey } from "./job.ts";
+import { generateAuditPackage } from "./job.ts";
 import { packageFileName } from "./manifest.ts";
 
 /**
@@ -92,10 +91,8 @@ export const generateAuditPackageOperation = defineOperation({
     if (at.getTime() < c.started_at.getTime())
       throw invalid("The as-of time is before the case started.");
     const id = uuidv7();
-    const jobId = await enqueue(ctx.tx, scopeOf(ctx), {
-      kind: AUDIT_PACKAGE_JOB,
-      payload: { audit_package_id: id },
-      key: auditPackageJobKey(id),
+    const jobId = await generateAuditPackage.enqueue(ctx.tx, scopeOf(ctx), {
+      audit_package_id: id,
     });
     await ctx.tx.execute(
       sql`INSERT INTO audit_packages (id, organization_id, project_id, case_id, as_of, formats, generated_by_actor_id, job_id, created_by_actor_id)
@@ -132,22 +129,17 @@ export const getAuditPackage = defineOperation({
     const row = await loadPackage(ctx, input.audit_package_id, input.project_id);
     if (!row) throw notFound("That audit package was not found.");
     if (!row.file_id) return { ...row, file: null, download_url: null };
-    const file = await one<z.input<typeof FileInfo> & { storage_key: string }>(
-      ctx.tx,
-      sql`SELECT id, sha256, size_bytes::float8 AS size_bytes, content_type, original_name, storage_key FROM files WHERE id = ${row.file_id}`,
-    );
-    if (!file) throw notFound("That audit package was not found.");
-    const { storage_key, ...info } = file;
     const c = await one<{ number: number }>(
       ctx.tx,
       sql`SELECT number FROM cases WHERE id = ${row.case_id}`,
     );
-    const download_url = await ctx.ports.storage.signedDownloadUrl({
-      key: storage_key,
-      ttlSeconds: DOWNLOAD_TTL_SECONDS,
-      filename: packageFileName(c?.number ?? 0, new Date(row.as_of)),
-    });
-    return { ...row, file: info, download_url };
+    const signed = await signedFile(
+      ctx,
+      row.file_id,
+      packageFileName(c?.number ?? 0, new Date(row.as_of)),
+    );
+    if (!signed) throw notFound("That audit package was not found.");
+    return { ...row, file: signed.file, download_url: signed.url };
   },
 });
 

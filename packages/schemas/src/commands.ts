@@ -2,6 +2,9 @@ import { z } from "zod";
 import { ProcessDefinition, Requirement } from "./process-definition.ts";
 
 /** Request bodies for the Phase 1 commands (docs/api-surface.md). Field names are the wire names. */
+export const evidenceKinds = ["document", "form_response"] as const;
+export type EvidenceKind = (typeof evidenceKinds)[number];
+
 const reason = z.string().min(1);
 const evidenceIds = z.array(z.string()).optional();
 
@@ -28,7 +31,7 @@ export const Reconfirm = z.object({
 });
 
 export const AddEvidence = z.object({
-  kind: z.enum(["document", "form_response"]),
+  kind: z.enum(evidenceKinds),
   document_version_id: z.string().optional(),
   form_response_id: z.string().optional(),
   requirement_id: z.string().optional(),
