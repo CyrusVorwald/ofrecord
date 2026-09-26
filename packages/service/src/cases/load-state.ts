@@ -8,7 +8,7 @@ import type {
   Reassignment,
 } from "@ofrecord/engine";
 import { HistoryDetail, ProcessDefinition, type Requirement } from "@ofrecord/schemas";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
 import {
   type AttributeDef,
@@ -19,6 +19,7 @@ import {
 } from "../records/values.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
+import { caseRowAsOf } from "./as-of.ts";
 import { allRequirements, resolveEligibility } from "./eligibility.ts";
 import { historyCommands } from "./history.ts";
 import { type CaseRow, caseColumns } from "./rows.ts";
@@ -44,6 +45,7 @@ interface HistoryRow {
   id: string;
   sequence: number;
   command: string;
+  process_version_id: string;
   case_requirement_id: string | null;
   occurred_at: Date;
   detail: unknown;
@@ -63,9 +65,34 @@ export async function loadCase(
   if (!row || (input.projectId && row.project_id !== input.projectId)) {
     throw notFound("That case was not found.");
   }
+  const asOf = input.asOf ?? null;
+  // As of an instant, the history is the prefix up to the last entry recorded by then: a cut by
+  // sequence, so the entries, Decisions, and Evidence read below always agree with one another.
+  const cut = asOf
+    ? ((
+        await one<{ last: number }>(
+          tx,
+          sql`SELECT COALESCE(max(sequence), 0)::int AS last FROM case_history WHERE case_id = ${row.id} AND occurred_at <= ${asOf}`,
+        )
+      )?.last ?? 0)
+    : null;
+  const history = await rows<HistoryRow>(
+    tx,
+    sql`SELECT h.id, h.sequence::int AS sequence, h.command, h.process_version_id, h.case_requirement_id, h.occurred_at, h.detail, a.slug AS attribute_slug
+          FROM case_history h
+          LEFT JOIN attribute_values v ON v.id = h.attribute_value_id
+          LEFT JOIN attributes a ON a.id = v.attribute_id
+         WHERE h.case_id = ${row.id} AND (${cut}::int IS NULL OR h.sequence <= ${cut}::int)
+         ORDER BY h.sequence`,
+  );
+  const lastEntry = history[history.length - 1];
+  // As of an instant, the definition is the one in force at the last entry by then, not today's
+  // pointer, so a Case read as of before a migration shows the version it ran under.
+  const processVersionId =
+    asOf && lastEntry ? lastEntry.process_version_id : row.process_version_id;
   const version = await one<{ definition: unknown; version_number: number }>(
     tx,
-    sql`SELECT definition, version_number FROM process_versions WHERE id = ${row.process_version_id}`,
+    sql`SELECT definition, version_number FROM process_versions WHERE id = ${processVersionId}`,
   );
   const process = await one<{ object_id: string }>(
     tx,
@@ -77,18 +104,8 @@ export async function loadCase(
     ...(await attributesOfObject(tx, process.object_id)),
     ...(await attributesOfProcess(tx, row.process_id)),
   ];
-  const asOf = input.asOf ?? null;
 
-  const history = await rows<HistoryRow>(
-    tx,
-    sql`SELECT h.id, h.sequence::int AS sequence, h.command, h.case_requirement_id, h.occurred_at, h.detail, a.slug AS attribute_slug
-          FROM case_history h
-          LEFT JOIN attribute_values v ON v.id = h.attribute_value_id
-          LEFT JOIN attributes a ON a.id = v.attribute_id
-         WHERE h.case_id = ${row.id} AND (${asOf}::timestamptz IS NULL OR h.occurred_at <= ${asOf}::timestamptz)
-         ORDER BY h.sequence`,
-  );
-  const lastSequence = history.length ? (history[history.length - 1] as HistoryRow).sequence : 0;
+  const lastSequence = lastEntry?.sequence ?? 0;
   const requirementRows = await rows<{ id: string; requirement_id: string }>(
     tx,
     sql`SELECT id, requirement_id FROM case_requirements WHERE case_id = ${row.id}`,
@@ -174,13 +191,14 @@ export async function loadCase(
     document_type_slug: string | null;
     document_current_version_id: string | null;
     document_name: string | null;
+    source_changed_at: Date | null;
     form_response_id: string | null;
     form_id: string | null;
   }>(
     tx,
     sql`SELECT e.id, h.sequence::int AS sequence, h.occurred_at, e.kind, cr.requirement_id, e.role, e.document_version_id, dv.document_id,
-               d.document_type_slug, d.current_version_id AS document_current_version_id, d.name AS document_name,
-               e.form_response_id, fv.form_id
+               d.document_type_slug, ${currentVersionAt(sql`d`, asOf)} AS document_current_version_id, d.name AS document_name,
+               dv.source_changed_at, e.form_response_id, fv.form_id
           FROM evidence e
           JOIN case_history h ON h.id = e.history_id
           LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
@@ -193,6 +211,9 @@ export async function loadCase(
   const documentNames: Record<string, string> = {};
   const evidence: EvidenceItem[] = evidenceRows.map((e) => {
     if (e.document_id && e.document_name) documentNames[e.document_id] = e.document_name;
+    // A change at the source counts from when the poll saw it, so a read as of earlier ignores it.
+    const sourceChanged =
+      e.source_changed_at !== null && (asOf === null || e.source_changed_at <= asOf);
     return {
       id: e.id,
       sequence: e.sequence,
@@ -206,6 +227,7 @@ export async function loadCase(
       ...(e.document_current_version_id
         ? { documentCurrentVersionId: e.document_current_version_id }
         : {}),
+      ...(sourceChanged ? { sourceChanged: true as const } : {}),
       ...(e.form_id ? { formId: e.form_id } : {}),
       ...(e.form_response_id ? { formResponseId: e.form_response_id } : {}),
     };
@@ -240,6 +262,9 @@ export async function loadCase(
   const eligibility = await resolveEligibility(tx, row.project_id, requirements);
   const names = await loadNames(tx, { attributes, documentNames, policies, requirements });
 
+  const ended = changes.findLast(
+    (c): c is Extract<Change, { kind: "ended" }> => c.kind === "ended",
+  );
   const state: CaseState = {
     definition,
     facts,
@@ -255,7 +280,14 @@ export async function loadCase(
     lastSequence,
   };
   return {
-    row,
+    row: asOf
+      ? caseRowAsOf(row, {
+          lastSequence,
+          lastAt: lastEntry?.occurred_at ?? null,
+          processVersionId,
+          ended,
+        })
+      : row,
     projectId: row.project_id,
     definition,
     versionNumber: version.version_number,
@@ -265,6 +297,17 @@ export async function loadCase(
     requirementRowIds,
   };
 }
+
+/**
+ * A Document's current Version as of an instant: the highest version number made ready by then, as
+ * the processing job moves the pointer only forward; without an instant, the pointer itself.
+ */
+export const currentVersionAt = (document: SQL, asOf: Date | null): SQL =>
+  asOf
+    ? sql`(SELECT cv.id FROM document_versions cv
+            WHERE cv.document_id = ${document}.id AND cv.ready_at IS NOT NULL AND cv.ready_at <= ${asOf}
+            ORDER BY cv.version_number DESC LIMIT 1)`
+    : sql`${document}.current_version_id`;
 
 export async function loadPolicies(
   tx: Tx,

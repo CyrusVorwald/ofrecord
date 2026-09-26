@@ -1,0 +1,222 @@
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { rows, withSession } from "../session/index.ts";
+import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { enqueue, jobById } from "./queue.ts";
+import { buildWorker, createWorker, type JobKind } from "./worker.ts";
+
+/**
+ * The worker's transactions (jobs/worker.ts): after-commit and rollback work run as they do for a
+ * request, a kind may open several transactions of its own, and a failure to record a failure on
+ * the job's own subject still leaves the audit and the notice.
+ */
+describe.skipIf(!hasDatabase())("the worker's transactions", () => {
+  let h: Harness;
+  const scope = () => ({
+    organizationId: h.organization.organizationId,
+    actorId: h.people.admin.id,
+    now: h.clock.now(),
+  });
+  const add = (kind: string) =>
+    h.sql("admin", (tx) => enqueue(tx, scope(), { kind, payload: {} })) as Promise<string>;
+  const workerFor = (id: string, kinds: Record<string, JobKind>) =>
+    createWorker({
+      db: h.db,
+      ports: h.ports.ports,
+      clock: h.clock,
+      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
+      publicUrl: h.publicUrl,
+      kinds,
+      id,
+    });
+  const key = (name: string) => `${h.organization.organizationId}/${name}`;
+
+  beforeAll(async () => {
+    h = await createHarness();
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("runs after-commit work once a handler's transaction holds, and rollback work when it fails", async () => {
+    await h.ports.storage.put(key("kept-then-removed"), new Uint8Array([1]), "text/plain");
+    const worker = workerFor("deferred", {
+      "test-after-commit": {
+        maxAttempts: 1,
+        leaseSeconds: 60,
+        async handler(ctx) {
+          ctx.afterCommit(() => ctx.ports.storage.delete(key("kept-then-removed")));
+        },
+      },
+      "test-rollback": {
+        maxAttempts: 1,
+        leaseSeconds: 60,
+        async handler(ctx) {
+          await ctx.ports.storage.put(key("rolled-back"), new Uint8Array([2]), "text/plain");
+          ctx.onRollback(() => ctx.ports.storage.delete(key("rolled-back")));
+          throw new Error("The write after the put failed.");
+        },
+      },
+    });
+    await add("test-after-commit");
+    await add("test-rollback");
+    await worker.runOnce();
+    expect(h.ports.storage.objects.has(key("kept-then-removed"))).toBe(false);
+    expect(h.ports.storage.objects.has(key("rolled-back"))).toBe(false);
+  });
+
+  it("audits after-commit work that fails", async () => {
+    const worker = workerFor("deferred-failure", {
+      "test-after-commit-fails": {
+        maxAttempts: 1,
+        leaseSeconds: 60,
+        async handler(ctx) {
+          ctx.afterCommit(async () => {
+            throw new Error("The bytes could not be removed.");
+          });
+        },
+      },
+    });
+    const id = await add("test-after-commit-fails");
+    await worker.runOnce();
+    const audits = await h.sql("admin", (tx) =>
+      rows<{ detail: Record<string, unknown> }>(
+        tx,
+        sql`SELECT detail FROM audit_events WHERE kind = 'after_commit_failed' AND subject_id = ${id}`,
+      ),
+    );
+    expect(audits.map((a) => a.detail)).toEqual([
+      { kind: "test-after-commit-fails", error: "The bytes could not be removed." },
+    ]);
+  });
+
+  it("lets a kind open its own transactions, each committed or rolled back alone", async () => {
+    const seen: string[] = [];
+    const worker = workerFor("perform", {
+      "test-perform": {
+        maxAttempts: 1,
+        leaseSeconds: 60,
+        async perform(_job, view) {
+          await view.transaction(async (ctx) => {
+            ctx.afterCommit(async () => {
+              seen.push("first committed");
+            });
+          });
+          seen.push("between");
+          await view
+            .transaction(async (ctx) => {
+              ctx.onRollback(async () => {
+                seen.push("second rolled back");
+              });
+              throw new Error("second");
+            })
+            .catch(() => seen.push("caught"));
+        },
+      },
+    });
+    await add("test-perform");
+    await worker.runOnce();
+    expect(seen).toEqual(["first committed", "between", "second rolled back", "caught"]);
+  });
+
+  it("still audits and raises a failure whose own subject could not record it", async () => {
+    const worker = workerFor("on-failed", {
+      "test-on-failed-throws": {
+        maxAttempts: 1,
+        leaseSeconds: 60,
+        async handler() {
+          throw new Error("always");
+        },
+        async onFailed(ctx) {
+          // A failed statement: without its savepoint the whole transaction would be lost.
+          await ctx.tx.execute(sql`SELECT 1 / 0`);
+        },
+        async failure() {
+          return {
+            title: "Test failed",
+            what: "run the test job",
+            ownerActorId: h.people.requester.id,
+            projectId: h.organization.projectId,
+          };
+        },
+      },
+    });
+    const id = await add("test-on-failed-throws");
+    await worker.runOnce();
+    h.clock.advance(120_000);
+    await worker.runOnce();
+    const audits = await h.sql("admin", (tx) =>
+      rows<{ detail: Record<string, unknown> }>(
+        tx,
+        sql`SELECT detail FROM audit_events WHERE kind = 'job_failed' AND subject_id = ${id}`,
+      ),
+    );
+    expect(audits.map((a) => a.detail)).toEqual([
+      {
+        kind: "test-on-failed-throws",
+        attempts: 1,
+        error: "always",
+        on_failed_error: expect.stringContaining("SELECT 1 / 0"),
+      },
+    ]);
+    const notices = await h.sql("admin", (tx) =>
+      rows<{ actor_id: string; kind: string }>(
+        tx,
+        sql`SELECT actor_id, kind FROM notifications WHERE key = ${`job_failed:${id}:${h.people.requester.id}`}`,
+      ),
+    );
+    expect(notices).toEqual([{ actor_id: h.people.requester.id, kind: "job_failed" }]);
+  });
+
+  it("writes one job_failed audit and runs onFailed once when two inline audits race for one job", async () => {
+    let onFailedRuns = 0;
+    let entered: () => void = () => {};
+    const inside = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { auditInline, systemActorOf } = buildWorker({
+      db: h.db,
+      ports: h.ports.ports,
+      clock: h.clock,
+      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
+      publicUrl: h.publicUrl,
+      kinds: {
+        "test-inline-race": {
+          maxAttempts: 1,
+          leaseSeconds: 60,
+          async handler() {},
+          async onFailed() {
+            onFailedRuns++;
+            entered();
+            await released;
+          },
+        },
+      },
+      id: "inline-race",
+    });
+    const id = await add("test-inline-race");
+    const job = await withSession(h.db, { worker: true }, (tx) => jobById(tx, id));
+    const system = await systemActorOf(h.organization.organizationId);
+    if (!job || !system) throw new Error("The job or the system actor is missing.");
+    const detail = { kind: job.kind, attempts: 1, error: "always" };
+    const first = auditInline(system, job, detail, "always");
+    await inside;
+    const second = auditInline(system, job, detail, "always");
+    // The second waits on the job's row while the first is inside onFailed.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await Promise.all([first, second]);
+    const audits = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM audit_events WHERE kind = 'job_failed' AND subject_id = ${id}`,
+      ),
+    );
+    expect(audits).toHaveLength(1);
+    expect(onFailedRuns).toBe(1);
+  });
+});

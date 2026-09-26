@@ -10,8 +10,38 @@ import { jsonb } from "./sql.ts";
  * The delivery outbox (docs/api-surface.md, Events): rows written in the same transaction as the
  * change, payloads in public API shapes, and a notification on commit for the stream to wake on.
  */
+export const eventTypes = [
+  "case.command_applied",
+  "case.requirement_changed",
+  "case.stage_changed",
+  "case.milestone_reached",
+  "case.milestone_lost",
+  "case.ended",
+  "assignment.created",
+  "assignment.reassigned",
+  "assignment.closed",
+  "assignment.overdue",
+  "document_version.ready",
+  "document_version.failed",
+  "document_version.stale",
+  "evidence.added",
+  "record.updated",
+  "comment.created",
+  "process_version.saved",
+  "audit_package.generated",
+] as const;
+export type EventType = (typeof eventTypes)[number];
+
+const known = new Set<string>(eventTypes);
+
+/** An event type named elsewhere, such as by the engine's derived events, checked against the list. */
+export function eventType(type: string): EventType {
+  if (!known.has(type)) throw new Error(`${type} is not a known event type.`);
+  return type as EventType;
+}
+
 export interface OutboundEvent {
-  type: string;
+  type: EventType;
   subjectId: string;
   caseId?: string;
   payload: Record<string, unknown>;
@@ -23,7 +53,11 @@ export const EVENTS_CHANNEL = "ofrecord_events";
 export const EventNotification = z.object({ organization_id: z.string(), last_id: z.string() });
 export type EventNotification = z.infer<typeof EventNotification>;
 
-export async function emitEvents(tx: Tx, scope: Scope, events: OutboundEvent[]): Promise<string[]> {
+export async function emitEvents(
+  tx: Tx,
+  scope: Scope,
+  events: readonly OutboundEvent[],
+): Promise<string[]> {
   if (events.length === 0) return [];
   // Ids are minted in commit order per Organization: emitters of one Organization take a
   // transaction lock before minting, so a stream that has read id N has read everything below it.

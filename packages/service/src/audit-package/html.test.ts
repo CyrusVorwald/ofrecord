@@ -1,0 +1,363 @@
+import { bannedPattern, findBannedWord } from "@ofrecord/glossary";
+import { htmlText } from "@ofrecord/ports/testing";
+import { AuditBundle, type HistoryEntryPublic } from "@ofrecord/schemas";
+import { describe, expect, it } from "vitest";
+import { unresolvedIds } from "../testing/audit-scenario.ts";
+import { escapeHtml } from "../text.ts";
+import { sequenceIntegrity } from "./bundle.ts";
+import {
+  packageFooterHtml,
+  packageHeaderHtml,
+  renderPackageHtml,
+  timelineSentences,
+} from "./html.ts";
+
+/** A small bundle written by hand: a Case that moved to a second version and lost an entry. */
+const id = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const ORG = id(1);
+const PROJECT = id(2);
+const CASE = id(3);
+const RECORD = id(4);
+const OBJECT = id(5);
+const PROCESS = id(6);
+const V1 = id(7);
+const V2 = id(8);
+const ANA = id(9);
+const SAM = id(10);
+const COMMENT = id(11);
+const REPLY = id(12);
+const H1 = id(21);
+const H2 = id(22);
+const H4 = id(24);
+
+const definition = (extra: { id: string; name: string }[] = []) => ({
+  schemaVersion: 2 as const,
+  name: "Purchase request",
+  intake: "purchase-request",
+  requirements: [
+    {
+      id: "budget",
+      name: "Budget <review> & sign-off",
+      kind: "review" as const,
+      satisfiedBy: { any: true as const },
+      assignment: { role: "Finance" },
+    },
+    ...extra.map((r) => ({
+      ...r,
+      kind: "review" as const,
+      satisfiedBy: { any: true as const },
+      assignment: { role: "Finance" },
+    })),
+  ],
+  milestones: [{ id: "done", name: "Done", requires: ["budget"] }],
+});
+
+const entry = (
+  sequence: number,
+  historyId: string,
+  command: string,
+  version: string,
+  extra: Partial<HistoryEntryPublic> = {},
+): HistoryEntryPublic => ({
+  id: historyId,
+  case_id: CASE,
+  sequence,
+  command,
+  process_version_id: version,
+  requirement_id: null,
+  requirement_name: null,
+  decision_id: null,
+  attribute_value_id: null,
+  actor_id: ANA,
+  authority: "project.write",
+  on_behalf_of_actor_id: null,
+  channel: "web",
+  reason: null,
+  enforcement: null,
+  requirement_statuses_before: {},
+  requirement_statuses_after: { budget: "open" },
+  milestones_before: [],
+  milestones_after: [],
+  open_requirements_after: ["Budget <review> & sign-off"],
+  milestone_names_after: [],
+  evidence_ids: [],
+  policy_version_ids: [],
+  xid: "100",
+  occurred_at: `2026-05-0${sequence}T14:05:00.000Z`,
+  detail: { changes: [] },
+  ...extra,
+});
+
+const versionRow = (versionId: string, n: number, extra: { id: string; name: string }[] = []) => ({
+  id: versionId,
+  process_id: PROCESS,
+  version_number: n,
+  definition: definition(extra),
+  definition_schema_version: 2,
+  verification_report: {
+    findings: [{ code: "ok", level: "ok" as const, message: `Version ${n} checks out.` }],
+    blocking: false,
+  },
+  source: null,
+  saved_by_actor_id: ANA,
+  created_at: "2026-04-01T00:00:00.000Z",
+  process: { id: PROCESS, name: "Purchase request" },
+});
+
+const difference = {
+  introduced: ["inventory"],
+  withdrawn: [],
+  needsReconfirmation: [],
+  remainsValid: [],
+  reopened: [],
+  milestonesReached: [],
+  milestonesLost: [],
+  sentences: ["Inventory check is now required."],
+};
+
+const syntheticBundle = (): AuditBundle =>
+  AuditBundle.parse({
+    schema_version: 1,
+    as_of: "2026-05-09T12:00:00.000Z",
+    organization: { id: ORG, name: "Town of Example" },
+    project: { id: PROJECT, name: "Purchasing" },
+    filter: { case_ids: [CASE] },
+    cases: [
+      {
+        id: CASE,
+        number: 42,
+        display_name: "Case 42",
+        record: {
+          id: RECORD,
+          object: { id: OBJECT, name: "Purchase request" },
+          display_name: "Pens <and> paper",
+        },
+        process: { id: PROCESS, name: "Purchase request" },
+        process_version_id: V2,
+        started_at: "2026-05-01T14:05:00.000Z",
+        started_by_actor_id: ANA,
+        ended_at: null,
+        final_state: null,
+        requirements_as_of: [],
+        milestones_as_of: [],
+        stages_as_of: [],
+        history: [
+          entry(1, H1, "start_case", V1),
+          entry(2, H2, "waive_requirement", V1, {
+            requirement_id: "budget",
+            requirement_name: "Budget <review> & sign-off",
+            reason: "Covered by the <annual> contract & more",
+            actor_id: SAM,
+          }),
+          entry(4, H4, "migrate_case", V2, {
+            detail: {
+              changes: [
+                {
+                  kind: "added",
+                  requirementId: "inventory",
+                  byMigration: true,
+                  sequence: 4,
+                  at: "2026-05-04T14:05:00.000Z",
+                  by: ANA,
+                },
+              ],
+              migration: {
+                added: ["inventory"],
+                removed: [],
+                migrated: [],
+                notReAdded: [],
+                difference,
+              },
+            },
+          }),
+        ],
+        decisions: [],
+        evidence: [],
+        form_responses: [],
+        attributes: [],
+        attribute_history: [],
+        assignments: [],
+        comments: [
+          {
+            id: COMMENT,
+            project_id: PROJECT,
+            case_id: CASE,
+            record_id: null,
+            parent_comment_id: null,
+            body: "Looks fine <b>to me</b>",
+            author_actor_id: SAM,
+            channel: "web",
+            deleted_at: null,
+            created_at: "2026-05-02T10:00:00.000Z",
+          },
+          {
+            id: REPLY,
+            project_id: PROJECT,
+            case_id: CASE,
+            record_id: null,
+            parent_comment_id: COMMENT,
+            body: null,
+            author_actor_id: ANA,
+            channel: "web",
+            deleted_at: "2026-05-03T09:30:00.000Z",
+            created_at: "2026-05-03T09:00:00.000Z",
+          },
+        ],
+        shares: [],
+        migrations: [
+          {
+            history_id: H4,
+            sequence: 4,
+            occurred_at: "2026-05-04T14:05:00.000Z",
+            actor_id: ANA,
+            from_process_version_id: V1,
+            to_process_version_id: V2,
+            added: ["inventory"],
+            removed: [],
+            migrated: [],
+            not_re_added: [],
+            sentences: ["Inventory check is now required."],
+          },
+        ],
+        integrity: sequenceIntegrity([1, 2, 4]),
+      },
+    ],
+    actors: [
+      {
+        id: ANA,
+        display_name: "Ana Ruiz",
+        kind: "member",
+        display_name_snapshots: [],
+        organization: { id: ORG, name: "Town of Example" },
+        roles_as_of: ["Admin"],
+      },
+      {
+        id: SAM,
+        display_name: "Sam Lee",
+        kind: "member",
+        display_name_snapshots: ["Samuel Lee"],
+        organization: { id: ORG, name: "Town of Example" },
+        roles_as_of: [],
+      },
+    ],
+    policy_versions: [],
+    process_versions: [
+      versionRow(V1, 1),
+      versionRow(V2, 2, [{ id: "inventory", name: "Inventory check" }]),
+    ],
+  });
+
+const meta = {
+  generatedAt: "2026-05-09T12:30:00.000Z",
+  generatedBy: "Ana Ruiz",
+  packageHash: "a".repeat(64),
+  files: [{ path: "package.json", sha256: "b".repeat(64), size_bytes: 1234 }],
+};
+
+describe("the package HTML", () => {
+  const bundle = syntheticBundle();
+  const html = renderPackageHtml(bundle, meta);
+  const lines = htmlText(html);
+  const text = lines.join("\n");
+
+  it("has sections 1 to 11 in order, each after the first on a new page", () => {
+    const titles = lines.filter((l) => /^\d+\. /.test(l));
+    expect(titles).toEqual([
+      "1. Cover",
+      "2. Summary",
+      "3. Timeline",
+      "4. Decisions",
+      "5. Evidence",
+      "6. Attribute history",
+      "7. Actors",
+      "8. Policy versions",
+      "9. Requirements",
+      "10. Shares and comments",
+      "11. Integrity",
+    ]);
+    expect(html.match(/<section>/g)).toHaveLength(10);
+    expect(html).toContain('<section class="cover">');
+    expect(text).toContain("This package reflects the record as of 9 May 2026, 12:00:00 UTC.");
+    expect(text).toContain("Generated\n9 May 2026, 12:30 UTC by Ana Ruiz");
+    expect(text).toContain("Case number\n42");
+    expect(text).not.toContain("Case\nCase 42");
+  });
+
+  it("escapes every value and runs nothing", () => {
+    expect(html).not.toContain("<review>");
+    expect(html).not.toContain("<b>to me</b>");
+    expect(html).toContain("Budget &lt;review&gt; &amp; sign-off");
+    expect(text).toContain("Pens <and> paper");
+    expect(text).toContain(
+      "Budget <review> & sign-off waived by Sam Lee via web, reason: Covered by the <annual> contract & more.",
+    );
+    expect(html).not.toMatch(/<script|<link|<img|src=|href=|url\(/i);
+    expect(html).toContain(
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">`,
+    );
+    expect(escapeHtml(`<a href="x">'&'</a>`)).toBe(
+      "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;",
+    );
+  });
+
+  it("prints for paper with the design system's tokens and no animation", () => {
+    const style = /<style>([\s\S]*)<\/style>/.exec(html)?.[1] ?? "";
+    expect(style).toContain("break-before: page");
+    expect(style).toContain("thead { display: table-header-group; }");
+    expect(style).toContain("tr { break-inside: avoid; }");
+    expect(style).toContain('"Liberation Sans", "DejaVu Sans", Arial, Helvetica');
+    for (const token of [
+      "--background",
+      "--foreground",
+      "--muted-foreground",
+      "--border",
+      "--radius",
+    ])
+      expect(style).toContain(`${token}:`);
+    expect(style).not.toMatch(/\btransition\b|animation/);
+  });
+
+  it("shows a deleted comment, the versions the case ran under, the migration, and a sequence gap", () => {
+    expect(text).toContain("Looks fine <b>to me</b>");
+    expect(text).toContain("Reply. [deleted by author at 3 May 2026, 09:30 UTC]");
+    expect(text).toContain("Purchase request version 1");
+    expect(text).toContain("Purchase request version 2");
+    expect(text).toContain("Inventory check Review Standard");
+    expect(text).toContain("Entry 4: moved from version 1 to version 2 by Ana Ruiz.");
+    expect(text).toContain("Inventory check is now required.");
+    expect(text).toContain(
+      "Case moved to Purchase request version 2 by Ana Ruiz. Inventory check added by the new version.",
+    );
+    expect(text).toContain("History sequence numbers for Case 42 are not contiguous. Missing: 3.");
+    expect(html).toContain('class="gap"');
+    expect(text).toContain("Samuel Lee");
+  });
+
+  it("repeats the case and as-of time at the top of each page and the package hash at the bottom", () => {
+    expect(htmlText(packageHeaderHtml(bundle))).toEqual([
+      "Case 42 · As of 9 May 2026, 12:00:00 UTC",
+    ]);
+    expect(packageFooterHtml(meta.packageHash)).toContain('<span class="pageNumber"></span>');
+    expect(htmlText(packageFooterHtml(meta.packageHash))).toEqual([
+      `Package ${"a".repeat(64)} · Page of`,
+    ]);
+  });
+
+  it("uses no banned word and leaves no id unnamed", () => {
+    expect(findBannedWord(html, bannedPattern())).toBeNull();
+    expect(unresolvedIds(bundle)).toEqual([]);
+    expect(timelineSentences(bundle).get(H1)?.sentence).toBe("Case started by Ana Ruiz via web.");
+  });
+
+  it("finds a gap, a repeat, and a history that does not start at 1", () => {
+    expect(sequenceIntegrity([1, 2, 3])).toEqual({
+      first_sequence: 1,
+      last_sequence: 3,
+      contiguous: true,
+      missing_sequences: [],
+    });
+    expect(sequenceIntegrity([]).contiguous).toBe(true);
+    expect(sequenceIntegrity([1, 1, 2]).contiguous).toBe(false);
+    expect(sequenceIntegrity([2, 3]).missing_sequences).toEqual([1]);
+  });
+});

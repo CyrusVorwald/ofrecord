@@ -1,32 +1,71 @@
 /**
  * Every adapter that implements a port with a contract suite runs that suite (ADR 0006: ports are
  * designed to the least-capable provider, and the suite is what says an adapter meets the port).
- * A source file under packages/adapters/<name>/src that returns StoragePort, KmsPort, or
- * DocumentSourcePort must have a test in the same package calling the matching contract.
+ * A function under packages/adapters/<name>/src, or a fake under packages/<name>/src/testing, whose
+ * return type is StoragePort, KmsPort, DocumentSourcePort, DocumentProcessingPort, or
+ * PdfRendererPort (or a Promise of one, or one joined with more fields) must run the
+ * matching contract in a test in the same package: one test file calls both.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { files } from "./lib/files.ts";
 
 const contracts: Record<string, string> = {
-  StoragePort: "storageContract(",
-  KmsPort: "kmsContract(",
-  DocumentSourcePort: "documentSourceContract(",
+  StoragePort: "storageContract",
+  KmsPort: "kmsContract",
+  DocumentSourcePort: "documentSourceContract",
+  DocumentProcessingPort: "documentProcessingContract",
+  PdfRendererPort: "pdfRendererContract",
 };
 
+/**
+ * Fakes that stand in for a port without claiming to meet it. Each is named, so a new fake is
+ * checked by default.
+ */
+const exempt: Record<string, string> = {
+  memoryKms: "encrypts to the plaintext, so the service tests can read what they stored",
+};
+
+const ports = Object.keys(contracts).join("|");
+/** `function name(...): Port`, `: Promise<Port>`, or `: Port & {...}`, never across another function. */
+const signature = new RegExp(
+  `function\\s+(\\w+)\\s*(?:<[^>]*>)?\\s*\\(((?!\\bfunction\\b)[\\s\\S])*?\\)\\s*:\\s*(?:Promise<\\s*)?(${ports})\\b`,
+  "g",
+);
+
+type Package = { root: string; sources: string[] };
+
+function* packages(): Generator<Package> {
+  for (const adapter of readdirSync("packages/adapters")) {
+    const src = join("packages/adapters", adapter, "src");
+    if (!isDir(src)) continue;
+    yield { root: src, sources: [...files(src, { match: /\.ts$/ })] };
+  }
+  for (const name of readdirSync("packages")) {
+    const testing = join("packages", name, "src", "testing");
+    if (!isDir(testing)) continue;
+    yield { root: join("packages", name, "src"), sources: [...files(testing, { match: /\.ts$/ })] };
+  }
+}
+
+function isDir(path: string): boolean {
+  return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+}
+
 const failures: string[] = [];
-let checked = 0;
-for (const adapter of readdirSync("packages/adapters")) {
-  const src = join("packages/adapters", adapter, "src");
-  if (!statSync(src, { throwIfNoEntry: false })?.isDirectory()) continue;
-  const all = [...files(src, { match: /\.ts$/ })];
-  const tests = all.filter((f) => f.endsWith(".test.ts")).map((f) => readFileSync(f, "utf8"));
-  for (const file of all.filter((f) => !f.endsWith(".test.ts"))) {
-    const text = readFileSync(file, "utf8");
-    for (const [port, call] of Object.entries(contracts)) {
-      if (!new RegExp(`\\): ${port}\\b`).test(text)) continue;
-      checked++;
-      if (!tests.some((t) => t.includes(call))) failures.push(`${file}: ${port} without ${call})`);
+const covered: string[] = [];
+for (const { root, sources } of packages()) {
+  const tests = [...files(root, { match: /\.test\.tsx?$/ })].map((f) => readFileSync(f, "utf8"));
+  for (const file of sources.filter((f) => !/\.test\.tsx?$/.test(f))) {
+    for (const match of readFileSync(file, "utf8").matchAll(signature)) {
+      const name = match[1] as string;
+      const port = match[3] as string;
+      if (name in exempt) continue;
+      const contract = contracts[port] as string;
+      // One test file both runs the contract and builds this function's port.
+      const runs = (t: string) => t.includes(`${contract}(`) && new RegExp(`\\b${name}\\(`).test(t);
+      if (tests.some(runs)) covered.push(name);
+      else failures.push(`${file}: ${name} returns ${port} but no test runs ${contract}(...)`);
     }
   }
 }
@@ -34,4 +73,6 @@ if (failures.length) {
   console.error(`Adapters without their contract suite:\n  ${failures.join("\n  ")}`);
   process.exit(1);
 }
-console.log(`adapter-contracts: ${checked} adapters run their contract suites`);
+console.log(
+  `adapter-contracts: ${covered.length} adapters and fakes run their contract suites: ${covered.sort().join(", ")}`,
+);

@@ -18,6 +18,7 @@
     "lint": "biome check .",
     "test": "vitest run",
     "migrate": "node src/migrate.ts",
+    "render": "node src/render.ts",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

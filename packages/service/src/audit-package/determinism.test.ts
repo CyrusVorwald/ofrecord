@@ -1,0 +1,520 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import { pdfTextOf } from "@ofrecord/ports/testing";
+import type { AuditBundle } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadCase } from "../cases/load-state.ts";
+import { rows } from "../session/index.ts";
+import { type AuditScenario, auditScenario, readZip } from "../testing/audit-scenario.ts";
+import { createHarness, type Harness, hasDatabase, type StartedCase } from "../testing/harness.ts";
+import { buildBundle } from "./bundle.ts";
+import { canonicalJson } from "./canonical.ts";
+import { assemblePackage } from "./job.ts";
+
+/**
+ * Determinism (docs/audit-package.md): the same inputs give the same `package.json`, CSVs, HTML, ZIP
+ * bytes, and PDF text layer; a later generation of the same inputs changes only what records the
+ * generation; and a package as of an instant shows nothing recorded after it.
+ */
+const MINUTE = 60_000;
+
+describe.skipIf(!hasDatabase())("audit package determinism", () => {
+  let h: Harness;
+  let s: AuditScenario;
+
+  const bundleAt = (caseId: string, asOf: Date, projectId = s.projectId) =>
+    h.sql("admin", (tx) =>
+      buildBundle(tx, { caseId, projectId, asOf, requesterActorId: h.people.admin.id }),
+    );
+  const assemble = (bundle: AuditBundle, generatedAt: Date) =>
+    assemblePackage({
+      bundle,
+      formats: ["json", "pdf", "csv"],
+      generatedAt,
+      generatedBy: { actor_id: h.people.admin.id, display_name: "Avery Admin" },
+      pdfRenderer: h.ports.staticPdf,
+    });
+
+  beforeAll(async () => {
+    h = await createHarness();
+    s = await auditScenario(h);
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("gives identical files for the same inputs at the same instant", async () => {
+    const at = h.clock.now();
+    const first = await assemble(await bundleAt(s.caseId, s.at.approved), at);
+    const second = await assemble(await bundleAt(s.caseId, s.at.approved), at);
+    expect(second.packageJson).toBe(first.packageJson);
+    expect(second.csv).toEqual(first.csv);
+    expect(second.html).toBe(first.html);
+    expect(second.manifestJson).toBe(first.manifestJson);
+    expect(Buffer.from(second.zip).equals(Buffer.from(first.zip))).toBe(true);
+    expect(await pdfTextOf(second.pdf as Uint8Array)).toEqual(
+      await pdfTextOf(first.pdf as Uint8Array),
+    );
+    expect(first.packageJson).toBe(canonicalJson(JSON.parse(first.packageJson)));
+  });
+
+  it("changes only the generation record at a later instant", async () => {
+    const bundle = await bundleAt(s.caseId, s.at.approved);
+    const first = await assemble(bundle, h.clock.now());
+    const later = await assemble(bundle, new Date(h.clock.now().getTime() + 90 * MINUTE));
+    expect(later.packageJson).toBe(first.packageJson);
+    expect(later.csv).toEqual(first.csv);
+    // The HTML differs only in the cover's generation line.
+    const withoutGeneration = (html: string | null) =>
+      (html ?? "").replace(/<dt>Generated<\/dt><dd>[^<]*<\/dd>/, "");
+    expect(later.html).not.toBe(first.html);
+    expect(withoutGeneration(later.html)).toBe(withoutGeneration(first.html));
+    const { generated_at: a, files: fa, ...restFirst } = first.manifest;
+    const { generated_at: b, files: fb, ...restLater } = later.manifest;
+    expect(a).not.toBe(b);
+    expect(restLater).toEqual(restFirst);
+    // package.json and the CSVs keep their hashes; only the PDF, whose cover says when, differs.
+    const differing = fb.filter((f, i) => f.sha256 !== fa[i]?.sha256).map((f) => f.path);
+    expect(differing).toEqual(["package.pdf"]);
+    expect(later.manifest.package_hash).toBe(first.manifest.package_hash);
+    expect(Buffer.from(later.zip).equals(Buffer.from(first.zip))).toBe(false);
+    expect(readZip(later.zip).map((e) => e.path)).toEqual(readZip(first.zip).map((e) => e.path));
+  });
+
+  it("generates two requests at one instant into the same bytes and one File", async () => {
+    const ask = () =>
+      h.run<{ id: string }>("generate-audit-package", "admin", {
+        project_id: s.projectId,
+        case_id: s.caseId,
+        as_of: s.at.approved.toISOString(),
+      });
+    const first = await ask();
+    const second = await ask();
+    await h.drain();
+    const read = (id: string) =>
+      h.run<{ status: string; package_hash: string; file_id: string }>(
+        "get-audit-package",
+        "admin",
+        { project_id: s.projectId, audit_package_id: id },
+      );
+    const [a, b] = [await read(first.id), await read(second.id)];
+    expect(a.status).toBe("ready");
+    expect(b.package_hash).toBe(a.package_hash);
+    expect(b.file_id).toBe(a.file_id);
+  });
+
+  it("shows nothing after the as-of time: later commands, closes, supersessions, deletions, and the end", async () => {
+    const started = await h.purchaseToApproval({ vendor: "Contoso" });
+    const caseId = started.case.id;
+    const projectId = s.projectId;
+    const comment = await h.run<{ id: string }>("create-comment", "requester", {
+      case_id: caseId,
+      body: "Waiting on the approver.",
+    });
+    h.clock.advance(MINUTE);
+    const before = h.clock.now();
+    h.clock.advance(MINUTE);
+    await h.run("update-record", "requester", {
+      record_id: started.case.record_id,
+      values: { vendor: "Contoso Ltd" },
+    });
+    h.clock.advance(MINUTE);
+    const returned = await h.run<StartedCase>("decide", "approver", {
+      project_id: projectId,
+      case_id: caseId,
+      requirement_id: "approval",
+      outcome: "Return",
+      rationale: "Needs a second quote.",
+    });
+    expect(returned.evaluation.requirements.find((r) => r.id === "documents")?.status).toBe("open");
+    h.clock.advance(MINUTE);
+    await h.run("delete-comment", "requester", { comment_id: comment.id });
+    h.clock.advance(MINUTE);
+    await h.run("close-case", "admin", {
+      project_id: projectId,
+      case_id: caseId,
+      reason: "Withdrawn by the requester.",
+    });
+    h.clock.advance(MINUTE);
+
+    const then = (await bundleAt(caseId, before)).cases[0];
+    const now = (await bundleAt(caseId, h.clock.now())).cases[0];
+    if (!then || !now) throw new Error("no case");
+    // History and Decisions stop at the as-of time.
+    expect(now.history.length).toBeGreaterThan(then.history.length);
+    expect(then.history.every((e) => new Date(e.occurred_at) <= before)).toBe(true);
+    expect(then.decisions.some((d) => d.outcome === "Return")).toBe(false);
+    // The end.
+    expect(now.final_state).toBe("closed");
+    expect(now.ended_at).not.toBeNull();
+    expect(then.final_state).toBeNull();
+    expect(then.ended_at).toBeNull();
+    // Supersession by the Return.
+    const submitted = (c: typeof then) =>
+      c.decisions.find((d) => d.requirement_id === "documents" && d.outcome === "Submit");
+    expect(submitted(now)?.superseded_by_history_id).not.toBeNull();
+    expect(submitted(now)?.superseded_by_sequence).not.toBeNull();
+    expect(submitted(then)?.superseded_by_history_id).toBeNull();
+    expect(submitted(then)?.superseded_by_sequence).toBeNull();
+    // The value changed later reads as still active.
+    const vendor = (c: typeof then) =>
+      c.attribute_history
+        .filter((v) => v.attribute === "vendor")
+        .map((v) => [v.value_text, v.active_until]);
+    expect(vendor(then)).toEqual([["Contoso", null]]);
+    expect(vendor(now)).toEqual([
+      ["Contoso", expect.any(String)],
+      ["Contoso Ltd", null],
+    ]);
+    // The Comment deleted later reads as it was.
+    expect(then.comments.map((c) => [c.body, c.deleted_at])).toEqual([
+      ["Waiting on the approver.", null],
+    ]);
+    expect(now.comments.map((c) => c.body)).toEqual([null]);
+    // Assignments closed later read as open then.
+    const approval = (c: typeof then) =>
+      c.assignments.filter((a) => a.requirement_id === "approval").map((a) => a.status);
+    expect(approval(then)).toEqual(["open"]);
+    expect(approval(now)).not.toContain("open");
+    // The Requirements at the time.
+    expect(then.requirements_as_of.find((r) => r.id === "documents")?.status).toBe("satisfied");
+  });
+
+  it("shows a migrated case as of before its migration under the first version only", async () => {
+    const started = await h.startPurchase({ amount: "1000", vendor: "Pens" });
+    const caseId = started.case.id;
+    h.clock.advance(MINUTE);
+    const before = h.clock.now();
+    h.clock.advance(MINUTE);
+    const { case: row } = await h.run<{ case: { process_id: string } }>("get-case", "admin", {
+      project_id: s.projectId,
+      case_id: caseId,
+    });
+    const processId = row.process_id;
+    const current = await h.run<{
+      current_version: { definition: { requirements: unknown[]; milestones: unknown[] } };
+    }>("get-process", "admin", { project_id: s.projectId, process_id: processId });
+    const definition = current.current_version.definition;
+    const v2 = await h.run<{ id: string }>("save-process-version", "admin", {
+      project_id: s.projectId,
+      process_id: processId,
+      definition: {
+        ...definition,
+        requirements: [
+          ...definition.requirements,
+          {
+            id: "inventory",
+            name: "Inventory check",
+            kind: "review",
+            dependsOn: ["documents"],
+            satisfiedBy: { any: true },
+            assignment: { role: "Finance" },
+          },
+        ],
+      },
+    });
+    await h.run("migrate-case", "admin", {
+      project_id: s.projectId,
+      case_id: caseId,
+      process_version_id: v2.id,
+    });
+    h.clock.advance(MINUTE);
+    const then = await bundleAt(caseId, before);
+    const now = await bundleAt(caseId, h.clock.now());
+    expect(then.process_versions.map((v) => v.version_number)).toEqual([1]);
+    expect(then.cases[0]?.process_version_id).toBe(started.case.process_version_id);
+    expect(then.cases[0]?.requirements_as_of.map((r) => r.id)).not.toContain("inventory");
+    expect(then.cases[0]?.migrations).toEqual([]);
+    expect(now.process_versions.map((v) => v.id)).toEqual([started.case.process_version_id, v2.id]);
+    expect(now.cases[0]?.requirements_as_of.map((r) => r.id)).toContain("inventory");
+    expect(now.cases[0]?.migrations).toEqual([
+      expect.objectContaining({
+        from_process_version_id: started.case.process_version_id,
+        to_process_version_id: v2.id,
+        added: ["inventory"],
+      }),
+    ]);
+    const read = await h.run<{ case: { process_version_id: string; version: number } }>(
+      "get-case",
+      "admin",
+      { project_id: s.projectId, case_id: caseId, as_of: before.toISOString() },
+    );
+    expect(read.case.process_version_id).toBe(started.case.process_version_id);
+    expect(read.case.version).toBe(1);
+  });
+  /** A new Version of an existing Document, uploaded and processed, as `seedDocument` makes one. */
+  const addVersion = async (documentId: string, text: string) => {
+    const bytes = new TextEncoder().encode(text);
+    const started = await h.run<{ file_id: string }>("create-document-version", "admin", {
+      document_id: documentId,
+      content_type: "text/plain",
+      size_bytes: bytes.byteLength,
+    });
+    await h.ports.storage.put(
+      `${h.organization.organizationId}/${started.file_id}`,
+      bytes,
+      "text/plain",
+    );
+    const confirmed = await h.run<{ id: string }>("confirm-document-version", "admin", {
+      document_id: documentId,
+      file_id: started.file_id,
+      original_name: "Quote-revised.txt",
+    });
+    await h.drain();
+    return confirmed.id;
+  };
+
+  it("reads each document's current version as of the instant, so a later version changes nothing before it", async () => {
+    const started = await h.startPurchase({ amount: "30000", vendor: "Tailspin" });
+    const caseId = started.case.id;
+    const { quote } = await h.bindQuoteAndJustification(caseId);
+    const bound = await h.run<{ evidence: { id: string }[] }>("get-case", "requester", {
+      project_id: s.projectId,
+      case_id: caseId,
+    });
+    await h.run("decide", "requester", {
+      project_id: s.projectId,
+      case_id: caseId,
+      requirement_id: "documents",
+      outcome: "Submit",
+      evidence_ids: bound.evidence.map((x) => x.id),
+    });
+    h.clock.advance(MINUTE);
+    const at = h.clock.now();
+    const before = canonicalJson(await bundleAt(caseId, at));
+    h.clock.advance(MINUTE);
+    await addVersion(quote.documentId, "Quote version 2, revised");
+    h.clock.advance(MINUTE);
+    expect(canonicalJson(await bundleAt(caseId, at))).toBe(before);
+    // Read now, the newer version marks the bound quote stale; as of before it, nothing is.
+    const stale = (b: AuditBundle) =>
+      b.cases[0]?.requirements_as_of.find((r) => r.id === "documents")?.evidence.stale;
+    expect(stale(await bundleAt(caseId, at))).toEqual([]);
+    expect(stale(await bundleAt(caseId, h.clock.now()))).toHaveLength(1);
+  });
+
+  it("leaves out an attribute added after the as-of time", async () => {
+    const started = await h.startPurchase({ amount: "500", vendor: "Litware" });
+    const caseId = started.case.id;
+    h.clock.advance(MINUTE);
+    const at = h.clock.now();
+    const objectId = (await bundleAt(caseId, at)).cases[0]?.record.object.id;
+    h.clock.advance(MINUTE);
+    const added = await h.run<{ id: string }>("create-attribute", "admin", {
+      object_id: objectId,
+      name: "Cost centre",
+      slug: `centre${Math.floor(Math.random() * 1e6)}`,
+      type: "text",
+    });
+    // A later entry, so a package read now reaches past the new Attribute.
+    await h.bindQuoteAndJustification(caseId);
+    h.clock.advance(MINUTE);
+    const then = await bundleAt(caseId, at);
+    expect(then.cases[0]?.attributes.map((a) => a.id)).not.toContain(added.id);
+    expect(JSON.stringify(then)).not.toContain(added.id);
+    const now = await bundleAt(caseId, h.clock.now());
+    expect(now.cases[0]?.attributes.map((a) => a.id)).toContain(added.id);
+  });
+
+  it("cuts the history as a prefix even when entry times run backwards", async () => {
+    const started = await h.startPurchase({ amount: "700", vendor: "Adatum" });
+    const caseId = started.case.id;
+    const base = h.clock.now();
+    const after = (minutes: number) => new Date(base.getTime() + minutes * MINUTE);
+    // Two entries written directly, the third recorded a minute before the second; each marks
+    // an Attribute changed, so the state shows which entries it read.
+    await h.sql("admin", async (tx) => {
+      for (const [sequence, when] of [
+        [2, after(2)],
+        [3, after(1)],
+      ] as const) {
+        await tx.execute(
+          sql`INSERT INTO case_history (id, organization_id, project_id, case_id, process_version_id, sequence, command, actor_id, authority, channel,
+                requirement_statuses_before, requirement_statuses_after, milestones_before, milestones_after, occurred_at, detail, created_by_actor_id)
+              SELECT ${uuidv7()}, organization_id, project_id, case_id, process_version_id, ${sequence}, 'reevaluate', actor_id, 'system', 'system',
+                     requirement_statuses_after, requirement_statuses_after, milestones_after, milestones_after, ${when},
+                     ${JSON.stringify({ changes: [], changed_attributes: [`seen${sequence}`] })}::jsonb, ${h.people.admin.id}
+                FROM case_history WHERE case_id = ${caseId} AND sequence = 1`,
+        );
+      }
+    });
+    h.clock.advance(5 * MINUTE);
+    const asOf = new Date(base.getTime() + 90_000);
+    const loaded = await h.sql("admin", (tx) =>
+      loadCase(tx, { caseId, projectId: s.projectId, asOf }),
+    );
+    expect(loaded.state.lastSequence).toBe(3);
+    // The state holds the second entry too, though it was recorded after the instant.
+    expect(loaded.state.factChanges.map((f) => f.sequence)).toEqual([2, 3]);
+    const bundle = await bundleAt(caseId, asOf);
+    const c = bundle.cases[0];
+    expect(c?.history.map((e) => e.sequence)).toEqual([1, 2, 3]);
+    expect(c?.integrity).toMatchObject({ last_sequence: 3, contiguous: true });
+    const history = await h.run<{ items: { sequence: number }[] }>("get-case-history", "admin", {
+      project_id: s.projectId,
+      case_id: caseId,
+      as_of: asOf.toISOString(),
+    });
+    expect(history.items.map((e) => e.sequence)).toEqual([1, 2, 3]);
+    const read = await h.run<{
+      case: { version: number };
+      evaluation: { requirements: { id: string; status: string }[] };
+    }>("get-case", "admin", {
+      project_id: s.projectId,
+      case_id: caseId,
+      as_of: asOf.toISOString(),
+    });
+    expect(read.case.version).toBe(3);
+    expect(read.evaluation.requirements.map((r) => [r.id, r.status])).toEqual(
+      c?.requirements_as_of.map((r) => [r.id, r.status]),
+    );
+  });
+
+  it("gives one package for an instant while a Version whose processing began before it is still processing", async () => {
+    const started = await h.startPurchase({ amount: "30000", vendor: "Interleaved" });
+    const caseId = started.case.id;
+    const { quote } = await h.bindQuoteAndJustification(caseId);
+    const bytes = new TextEncoder().encode("Quote version 2, interleaved");
+    const upload = await h.run<{ file_id: string }>("create-document-version", "admin", {
+      document_id: quote.documentId,
+      content_type: "text/plain",
+      size_bytes: bytes.byteLength,
+    });
+    await h.ports.storage.put(
+      `${h.organization.organizationId}/${upload.file_id}`,
+      bytes,
+      "text/plain",
+    );
+    await h.run("confirm-document-version", "admin", {
+      document_id: quote.documentId,
+      file_id: upload.file_id,
+      original_name: "Quote-interleaved.txt",
+    });
+    // Processing starts at T0 and waits in its extraction.
+    let extracting: () => void = () => {};
+    const entered = new Promise<void>((resolve) => {
+      extracting = resolve;
+    });
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let first = true;
+    h.ports.documentProcessing.hold = async () => {
+      if (!first) return;
+      first = false;
+      extracting();
+      await released;
+    };
+    const ask = (asOf: Date) =>
+      h.run<{ id: string }>("generate-audit-package", "admin", {
+        project_id: s.projectId,
+        case_id: caseId,
+        as_of: asOf.toISOString(),
+      });
+    const hashOf = async (id: string) =>
+      (
+        await h.run<{ status: string; package_hash: string | null }>("get-audit-package", "admin", {
+          project_id: s.projectId,
+          audit_package_id: id,
+        })
+      ).package_hash;
+    let draining: Promise<number> = Promise.resolve(0);
+    let asOf = h.clock.now();
+    let before: string | null = null;
+    try {
+      draining = h.drain();
+      await entered;
+      // At T0 + 1 s a package is asked for and generated by another worker meanwhile.
+      h.clock.advance(1000);
+      asOf = h.clock.now();
+      const asked = await ask(asOf);
+      const other = h.service.worker({ id: `other-${h.slug}`, concurrency: 8 });
+      for (let i = 0; i < 5 && before === null; i++) {
+        await other.runOnce();
+        before = await hashOf(asked.id);
+      }
+      // The processing finishes later.
+      h.clock.advance(1000);
+    } finally {
+      h.ports.documentProcessing.hold = null;
+      release();
+      await draining;
+    }
+    expect(before).toMatch(/^[0-9a-f]{64}$/);
+    const again = await ask(asOf);
+    await h.drain();
+    expect(await hashOf(again.id)).toBe(before);
+    // The new Version did become current, after the instant.
+    const stale = (b: AuditBundle) =>
+      b.cases[0]?.requirements_as_of.find((r) => r.id === "documents")?.evidence.stale;
+    expect(stale(await bundleAt(caseId, asOf))).toEqual([]);
+    expect(stale(await bundleAt(caseId, h.clock.now()))).toHaveLength(1);
+  });
+
+  it("records one instant per entry: the end, the entry, its events, and a read as of now agree", async () => {
+    const started = await h.startPurchase({ amount: "800", vendor: "Stepped" });
+    const first = h.clock.now();
+    // The clock steps back an hour before the close.
+    h.clock.set(new Date(first.getTime() - 60 * MINUTE));
+    try {
+      await h.run("close-case", "admin", {
+        project_id: s.projectId,
+        case_id: started.case.id,
+        reason: "Stepped back.",
+      });
+    } finally {
+      h.clock.set(new Date(first.getTime() + MINUTE));
+    }
+    const read = (asOf?: Date) =>
+      h.run<{ case: { ended_at: string | null } }>("get-case", "admin", {
+        project_id: s.projectId,
+        case_id: started.case.id,
+        ...(asOf ? { as_of: asOf.toISOString() } : {}),
+      });
+    const history = await h.run<{ items: { sequence: number; occurred_at: string }[] }>(
+      "get-case-history",
+      "admin",
+      { project_id: s.projectId, case_id: started.case.id },
+    );
+    const events = await h.sql("admin", (tx) =>
+      rows<{ type: string; occurred_at: Date; payload: { occurred_at?: string } }>(
+        tx,
+        sql`SELECT type, occurred_at, payload FROM events
+             WHERE case_id = ${started.case.id} AND type IN ('case.command_applied', 'case.ended')
+             ORDER BY id`,
+      ),
+    );
+    const instant = first.toISOString();
+    expect(history.items.at(-1)?.occurred_at).toBe(instant);
+    expect((await read()).case.ended_at).toBe(instant);
+    expect((await read(h.clock.now())).case.ended_at).toBe(instant);
+    const closing = events.slice(-2);
+    expect(closing.map((e) => e.type).sort()).toEqual(["case.command_applied", "case.ended"]);
+    expect(closing.map((e) => e.occurred_at.toISOString())).toEqual([instant, instant]);
+    expect(closing.find((e) => e.type === "case.command_applied")?.payload.occurred_at).toBe(
+      instant,
+    );
+  });
+
+  it("never records an entry earlier than the one before it", async () => {
+    const started = await h.startPurchase({ amount: "900", vendor: "Proseware" });
+    const first = h.clock.now();
+    // The clock steps back an hour before the next command.
+    h.clock.set(new Date(first.getTime() - 60 * MINUTE));
+    try {
+      await h.bindQuoteAndJustification(started.case.id);
+    } finally {
+      h.clock.set(new Date(first.getTime() + MINUTE));
+    }
+    const history = await h.run<{ items: { sequence: number; occurred_at: string }[] }>(
+      "get-case-history",
+      "admin",
+      { project_id: s.projectId, case_id: started.case.id },
+    );
+    const times = history.items.map((e) => new Date(e.occurred_at).getTime());
+    expect(times.length).toBeGreaterThan(1);
+    expect(times.every((t, i) => i === 0 || t >= (times[i - 1] as number))).toBe(true);
+    expect(times[1]).toBe(first.getTime());
+  });
+});

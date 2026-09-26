@@ -1,5 +1,5 @@
 import type { Db } from "@ofrecord/db";
-import { evaluate, preview } from "@ofrecord/engine";
+import { evaluate, isWorkable, preview } from "@ofrecord/engine";
 import type { Ports } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import type { ResolvedLink } from "../auth/magic-links.ts";
@@ -10,6 +10,8 @@ import { DOWNLOAD_TTL_SECONDS } from "../documents/index.ts";
 import { effectivePermissions } from "../permissions.ts";
 import type { ServiceDefaults } from "../registry/definition.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
+import { isUuid } from "../text.ts";
+import { EMAIL_UPLOAD_MAX_BYTES } from "./attach.ts";
 
 /**
  * The read model of the emailed page (docs/product-principles.md, 3 and 5): one screen with the
@@ -63,6 +65,17 @@ export interface LandingView {
     downloadable: boolean;
   }[];
   outcomes: { name: string; effect: string; rationaleRequired: boolean }[];
+  /**
+   * Attaching a file the Requirement asks for: `allowed` when it asks for documents, is still to be
+   * worked, and this person may add Evidence here now. `missingTypes` are the types still short;
+   * `acceptedTypes` every type it asks for.
+   */
+  upload: {
+    allowed: boolean;
+    missingTypes: { slug: string; name: string }[];
+    acceptedTypes: { slug: string; name: string }[];
+    maxBytes: number;
+  };
   /** Why this person cannot decide now, in the engine's words; absent when they can. */
   cannotDecide?: string;
   signIn: {
@@ -108,12 +121,14 @@ export async function emailLanding(
       id: string;
       kind: "document" | "form_response";
       requirement_id: string | null;
+      role: string | null;
       document_name: string | null;
+      document_type_slug: string | null;
       version_number: number | null;
       form_name: string | null;
     }>(
       tx,
-      sql`SELECT e.id, e.kind, cr.requirement_id, d.name AS document_name, dv.version_number, f.name AS form_name
+      sql`SELECT e.id, e.kind, cr.requirement_id, e.role, d.name AS document_name, d.document_type_slug, dv.version_number, f.name AS form_name
             FROM evidence e
             LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
             LEFT JOIN document_versions dv ON dv.id = e.document_version_id
@@ -140,6 +155,39 @@ export async function emailLanding(
 
     const required = requiresSignIn(deps.defaults, spec);
     const wrong = signedInAs !== undefined && signedInAs !== link.actor.id;
+    const signInSatisfied = !required || signedInAs === link.actor.id;
+
+    // What the Requirement asks for by type, and what is still short, counted as the engine does.
+    const typeName = (slug: string) => loaded.state.names.documentTypes[slug] ?? slug;
+    const entries = spec?.requires?.documents ?? [];
+    const toward = evidence.filter(
+      (e) => e.kind === "document" && e.requirement_id === link.requirementId,
+    );
+    const unique = (slugs: string[]) =>
+      [...new Set(slugs)].map((slug) => ({ slug, name: typeName(slug) }));
+    const acceptedTypes = unique(entries.map((e) => e.type));
+    const missingTypes = unique(
+      entries
+        .filter(
+          (entry) =>
+            toward.filter(
+              (e) =>
+                e.document_type_slug === entry.type &&
+                (entry.role === undefined || e.role === entry.role),
+            ).length < (entry.min ?? 1),
+        )
+        .map((e) => e.type),
+    );
+    const upload = {
+      allowed:
+        acceptedTypes.length > 0 &&
+        signInSatisfied &&
+        isWorkable(requirement.status) &&
+        evaluation.actions.some((a) => a.command === "add-evidence"),
+      missingTypes,
+      acceptedTypes,
+      maxBytes: EMAIL_UPLOAD_MAX_BYTES,
+    };
     const params = new URLSearchParams({
       organization: link.organization.slug,
       return_to: `/email/${secret}`,
@@ -189,10 +237,11 @@ export async function emailLanding(
         };
       }),
       outcomes,
+      upload,
       ...(cannotDecide ? { cannotDecide } : {}),
       signIn: {
         required,
-        satisfied: !required || signedInAs === link.actor.id,
+        satisfied: signInSatisfied,
         ...(wrong && signedInAs ? { wrongActorName: names[signedInAs] ?? "someone else" } : {}),
         href: `/auth/sign-in?${params.toString()}`,
       },
@@ -261,15 +310,13 @@ function whyNot(
   return tried.ok ? "You cannot record a decision on this now." : tried.refusal.message;
 }
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** A fresh signed download address for one Document Evidence item on the link's Case, or null. */
 export async function emailEvidenceUrl(
   deps: { db: Db; ports: Ports },
   link: ResolvedLink,
   evidenceId: string,
 ): Promise<string | null> {
-  if (!uuid.test(evidenceId)) return null;
+  if (!isUuid(evidenceId)) return null;
   const file = await withSession(deps.db, link.session, (tx) =>
     one<{ storage_key: string; original_name: string }>(
       tx,

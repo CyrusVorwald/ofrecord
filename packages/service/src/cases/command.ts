@@ -45,7 +45,7 @@ import { confirmationText } from "./confirmation.ts";
 import { resolveEligibility } from "./eligibility.ts";
 import { historyCommand } from "./history.ts";
 import { type LoadedCase, loadCase, withDocumentName } from "./load-state.ts";
-import { currentXid, persistResult } from "./persist.ts";
+import { currentXid, entryInstant, persistResult } from "./persist.ts";
 import { type CaseRow, CommandOutput, caseColumns } from "./rows.ts";
 
 /**
@@ -99,6 +99,12 @@ const requirementWithReason =
     };
   };
 
+const versionNotReady = () =>
+  refused({
+    code: "version-not-ready",
+    message: "Only a ready version can be added as evidence.",
+  });
+
 async function mapDocumentEvidence(
   ctx: OperationContext,
   loaded: LoadedCase,
@@ -106,17 +112,29 @@ async function mapDocumentEvidence(
   vars: ConfirmationVars,
 ): Promise<Mapped> {
   if (!b.document_version_id) throw invalid("Name the document version to add.");
-  const v = await one<{ id: string; status: string; document_id: string }>(
+  // A Version still being processed is refused at once, before any lock: processing locks the
+  // Version only once its text is extracted, and this command holds the Case lock meanwhile.
+  const seen = await one<{ status: string }>(
     ctx.tx,
-    sql`SELECT id, status, document_id FROM document_versions WHERE id = ${b.document_version_id}`,
+    sql`SELECT status FROM document_versions WHERE id = ${b.document_version_id}`,
+  );
+  if (!seen) throw notFound("That document version was not found.");
+  if (seen.status !== "ready") throw versionNotReady();
+  // Both rows are read under a share lock, in the order Case, Version, Document, so processing
+  // that moves the Document's current Version either waits for this binding to commit and then
+  // sees it among the Evidence it marks stale, or commits first and this binding reads the new
+  // current Version (docs/documents.md, Versions on Cases). A ready Version stays ready.
+  const v = await one<{
+    id: string;
+    status: string;
+    document_id: string;
+    source_changed_at: Date | null;
+  }>(
+    ctx.tx,
+    sql`SELECT id, status, document_id, source_changed_at FROM document_versions WHERE id = ${b.document_version_id} FOR SHARE`,
   );
   if (!v) throw notFound("That document version was not found.");
-  if (v.status !== "ready") {
-    throw refused({
-      code: "version-not-ready",
-      message: "Only a ready version can be added as evidence.",
-    });
-  }
+  if (v.status !== "ready") throw versionNotReady();
   const d = await one<{
     id: string;
     name: string;
@@ -125,7 +143,7 @@ async function mapDocumentEvidence(
     archived_at: Date | null;
   }>(
     ctx.tx,
-    sql`SELECT id, name, document_type_slug, current_version_id, archived_at FROM documents WHERE id = ${v.document_id}`,
+    sql`SELECT id, name, document_type_slug, current_version_id, archived_at FROM documents WHERE id = ${v.document_id} FOR SHARE`,
   );
   if (!d) throw notFound("That document was not found.");
   if (d.archived_at) {
@@ -146,6 +164,8 @@ async function mapDocumentEvidence(
       documentVersionId: v.id,
       documentTypeSlug: d.document_type_slug,
       ...(d.current_version_id ? { documentCurrentVersionId: d.current_version_id } : {}),
+      // Bound after its source changed: stale from the start (docs/documents.md, Sources).
+      ...(v.source_changed_at ? { sourceChanged: true as const } : {}),
     },
     state: withDocumentName(loaded.state, d.id, d.name),
     confirmationVars: vars,
@@ -351,11 +371,12 @@ const unchangedAnswer = (
   row: CaseRow,
   state: CaseState,
   ctx: OperationContext,
+  now: Date,
   projectId: string,
   difference: Difference,
 ): Output => ({
   case: row,
-  evaluation: evaluate(state, ctx.now, actorFor(ctx, projectId)),
+  evaluation: evaluate(state, now, actorFor(ctx, projectId)),
   history_id: null,
   xid: null,
   difference,
@@ -408,20 +429,21 @@ async function emptyMigration(
   loaded: LoadedCase,
   mapped: Mapped,
   request: CommandRequest,
+  now: Date,
 ): Promise<Output | null> {
   if (!mapped.migration) return null;
-  const plan = migrationPlan(loaded.state, mapped.migration.definition, ctx.now);
+  const plan = migrationPlan(loaded.state, mapped.migration.definition, now);
   if (plan.added.length || plan.removed.length || plan.migrated.length) return null;
   const difference = noDifference();
   if (ctx.dryRun) {
-    const evaluation = evaluate(loaded.state, ctx.now, actorFor(ctx, request.projectId));
+    const evaluation = evaluate(loaded.state, now, actorFor(ctx, request.projectId));
     return previewAnswer(evaluation, evaluation, difference, request, mapped.confirmationVars);
   }
   await ctx.tx.execute(
     sql`UPDATE cases SET process_version_id = ${mapped.migration.versionId} WHERE id = ${loaded.row.id}`,
   );
   const row = await loadRow(ctx, loaded.row.id);
-  return unchangedAnswer(row, loaded.state, ctx, request.projectId, difference);
+  return unchangedAnswer(row, loaded.state, ctx, now, request.projectId, difference);
 }
 
 export async function runCaseCommand(
@@ -435,10 +457,13 @@ export async function runCaseCommand(
     projectId: request.projectId,
     forUpdate: true,
   });
+  // The entry's one instant, read once the Case is locked (persist.ts, `entryInstant`): the engine
+  // runs with it and every row and event the command writes records it.
+  const now = await entryInstant(ctx.tx, loaded.row.id, ctx.clock.now());
   const actor = actorFor(ctx, request.projectId);
   if (request.expectedVersion !== undefined && request.expectedVersion !== loaded.row.version) {
     throw new ServiceError("conflict", "The case changed since you last saw it.", {
-      current: { case: loaded.row, evaluation: evaluate(loaded.state, ctx.now, actor) },
+      current: { case: loaded.row, evaluation: evaluate(loaded.state, now, actor) },
     });
   }
   const mapped = await mapper(ctx, loaded, request.body, { case: `Case ${loaded.row.number}` });
@@ -446,16 +471,16 @@ export async function runCaseCommand(
   if (
     request.tierByRequirementKind &&
     !isHuman(ctx.actor.kind) &&
-    targetsJudgement(state, mapped.input, ctx.now)
+    targetsJudgement(state, mapped.input, now)
   ) {
     throw notPermitted("Only a person can decide a review or an approval.");
   }
 
-  const migrated = await emptyMigration(ctx, loaded, mapped, request);
+  const migrated = await emptyMigration(ctx, loaded, mapped, request, now);
   if (migrated) return migrated;
 
   if (ctx.dryRun) {
-    const result = preview(state, mapped.input, actor, ctx.now);
+    const result = preview(state, mapped.input, actor, now);
     if (!result.ok) throw refused(result.refusal);
     return previewAnswer(
       result.before,
@@ -466,13 +491,13 @@ export async function runCaseCommand(
     );
   }
   if (mapped.unchanged) {
-    return unchangedAnswer(loaded.row, state, ctx, request.projectId, noDifference());
+    return unchangedAnswer(loaded.row, state, ctx, now, request.projectId, noDifference());
   }
 
-  const result = run(state, mapped.input, actor, ctx.now);
+  const result = run(state, mapped.input, actor, now);
   if (!result.ok) throw refusedWithAudit(ctx, loaded.row.id, request.command, result.refusal);
   if (!result.changed) {
-    return unchangedAnswer(loaded.row, state, ctx, request.projectId, result.difference);
+    return unchangedAnswer(loaded.row, state, ctx, now, request.projectId, result.difference);
   }
   const historyId = uuidv7();
   await persistResult({
@@ -484,6 +509,7 @@ export async function runCaseCommand(
     processVersionId: mapped.migration?.versionId ?? loaded.row.process_version_id,
     command: historyCommand(request.command),
     ...(ctx.idempotencyKey ? { idempotencyKey: ctx.idempotencyKey } : {}),
+    now,
   });
   if (mapped.input.command === "set-fact" && mapped.attributeValueId) {
     const slug = mapped.input.attribute;
@@ -498,14 +524,14 @@ export async function runCaseCommand(
         actorId: ctx.actor.id,
         channel: ctx.channel,
         historyId,
-        now: ctx.now,
+        now,
         firstValueId: mapped.attributeValueId,
       });
     }
   }
   return {
     case: await loadRow(ctx, loaded.row.id),
-    evaluation: evaluate(result.state, ctx.now, actor),
+    evaluation: evaluate(result.state, now, actor),
     history_id: historyId,
     xid: await currentXid(ctx.tx, historyId),
     difference: result.difference,

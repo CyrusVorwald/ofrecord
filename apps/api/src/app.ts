@@ -1,6 +1,8 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Db } from "@ofrecord/db";
 import { createService, type Service } from "@ofrecord/service";
+import type { Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { csrf } from "hono/csrf";
 import { requestId } from "hono/request-id";
 import { bindAuth } from "./auth.ts";
@@ -14,6 +16,14 @@ import { bindRegistry } from "./router.ts";
 /** One lower-case segment; the API, health check, and web app own the rest. */
 const surfacePath = /^\/[a-z][a-z0-9-]*$/;
 const reservedPaths = new Set(["/api", "/healthz", "/auth", "/email", "/assets"]);
+
+/**
+ * Request bodies are limited per surface (docs/security.md). Files never pass through `/api`: they
+ * go to storage by signed URL, so a JSON body over 4 MB is a mistake or an attack. Sign-in takes
+ * small forms. The emailed pages set their own limits per form.
+ */
+export const API_BODY_LIMIT = 4 * 1024 * 1024;
+export const FORM_BODY_LIMIT = 64 * 1024;
 
 export interface AppOptions {
   profile: Profile;
@@ -56,6 +66,15 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   const sameSite = csrf({ origin: new URL(profile.publicUrl).origin });
   app.use("/api/*", sameSite);
   app.use("/auth/*", sameSite);
+  // After the origin check, so a cross-site post is refused as that whatever its size.
+  const tooLarge = (limit: string) => (c: Context) =>
+    errorResponse(c, {
+      status: 413,
+      code: "too_large",
+      message: `The request is larger than ${limit}.`,
+    });
+  app.use("/api/*", bodyLimit({ maxSize: API_BODY_LIMIT, onError: tooLarge("4 MB") }));
+  app.use("/auth/*", bodyLimit({ maxSize: FORM_BODY_LIMIT, onError: tooLarge("64 KB") }));
   app.onError((error, c) => {
     const failure = apiErrorOf(error);
     if (failure.status >= 500) console.error(c.get("requestId"), error);

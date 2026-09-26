@@ -11,7 +11,7 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 - **Version tables.** Processes, Forms, Policies, and Documents are a header row plus an immutable version table.
 - **JSON columns** hold only user-defined shapes (definitions, Form schemas, View layouts, Share scopes) and immutable snapshots. Each has a zod schema and a stored schema version.
 - **Phase.** Tables marked 2 or 3 are named so Phase 1 migrations do not block them; no code is written for them in Phase 1.
-- **Denormalized scope.** Version tables, Renditions, Attributes, and every row that belongs to a Case, Record, or Process carries the `organization_id` and `project_id` of its owner, so every row-level policy is a local predicate. A trigger refuses a row whose scope differs from its owner's, and an owner the session cannot see counts as not found. `sessions` is an Organization-scoped credential and carries no Project.
+- **Denormalized scope.** Version tables, Renditions, Attributes, and every row that belongs to a Case, Record, or Process carries the `organization_id` and `project_id` of its owner, so every row-level policy is a local predicate. A pending upload carries its Document's scope, and an Audit package its Case's. A trigger refuses a row whose scope differs from its owner's, and an owner the session cannot see counts as not found. `sessions` is an Organization-scoped credential and carries no Project.
 - **References.** Every reference between rows is a composite key on `(organization_id, id)`, so a row can never name another Organization's Actor, Record, File, or history entry; foreign-key checks bypass row-level security, and a single-column key would accept an invisible parent. `updated_at` is maintained by trigger.
 - **Constraints.** Value lists are `CHECK` constraints and are complete from the start, Phase 2 values included; a list is data, not behavior. `case_history.idempotency_key` is unique per Actor and Organization. A Case is ended exactly when it has a final state; a Version has a failure reason exactly when it failed.
 
@@ -105,9 +105,10 @@ attribute_values
 |---|---|---|
 | `document_types` | `slug`, `name`, `content_types[]` (2), `archived_at` | 1 |
 | `documents` | `project_id` (null = Organization-level), `document_type_slug`, `name`, `current_version_id` (moves only when a Version is `ready`), `archived_at` | 1 |
-| `document_versions` | `document_id`, `version_number`, `file_id`, `status` (`received` \| `processed` \| `ready` \| `failed`; forward-only), `failure_reason`, `source` (`upload` or a provider), `source_item_id`, `source_version`, `source_account`, `channel`, `note` | 1 |
+| `document_versions` | `document_id`, `version_number`, `file_id`, `status` (`received` \| `processed` \| `ready` \| `failed`; forward-only), `failure_reason`, `source` (`upload` or a provider), `source_item_id`, `source_version`, `source_account`, `source_changed_at` (set once when the source reports a change after this Version; never on an upload), `ready_at` (set once, in the update that moves `status` to `ready`; the current Version at an instant is the highest `version_number` whose `ready_at` is at or before it), `channel`, `note` | 1 |
 | `renditions` | `document_version_id`, `kind` (`text`; `pdf`, `thumbnail`, `accessible`, `embedding`, `summary` are 3), `file_id` or `content`, `run_id` (3) | 1 |
 | `files` | `storage_key`, `sha256`, `size_bytes`, `content_type`, `original_name`, `channel` | 1 |
+| `pending_uploads` | `id` (the File id in the storage key), `project_id` (nullable), `document_id` (null for an emailed upload, whose Document is created when it is attached), `storage_key` (unique), `content_type`, `size_bytes`, `expires_at`, `confirmed_at`; an upload reserved before its bytes arrive, confirmed once, read by its creator; the worker deletes expired rows, and the objects of those never confirmed | 1 |
 | `forms` | `project_id` (nullable), `name`, `slug`, `current_version_id`, `archived_at` | 1 |
 | `form_versions` | `form_id`, `version_number`, `schema` (jsonb: typed fields by slug, each optionally naming the Attribute an intake response seeds), `saved_by_actor_id` | 1 |
 | `form_responses` | `project_id`, `form_version_id`, `values` (jsonb), `submitted_by_actor_id`, `channel`, `submitted_at` | 1 |
@@ -183,6 +184,14 @@ decisions                     -- immutable except the supersession pointer
 
 `audit_events` records what the case history does not: sign-ins, magic-link use, Role changes, rejected completions, exports. It has the same grants as the case history. `events` is a delivery outbox for the SSE stream and, later, webhooks; it is not a source of truth and is not consulted for audit.
 
+## Audit packages
+
+| Table | Key fields | Phase |
+|---|---|---|
+| `audit_packages` | `project_id`, `case_id`, `as_of`, `formats` (a non-empty subset of `pdf` \| `json` \| `csv`), `status` (`queued` \| `ready` \| `failed`), `failure_reason` (exactly when failed), `file_id` (the ZIP, exactly when ready), `package_hash` (the SHA-256 of `package.json`, which the manifest and the PDF cover print; the ZIP's own hash is the File's `sha256`) and `manifest_hash` (SHA-256), `generator_version`, `generated_at` (all four exactly when ready), `generated_by_actor_id` (the requester), `job_id` | 1 |
+
+A row is a request for one Case's package as of an instant. It is queued, then finished once as ready or failed; the request never changes and the row is never deleted. Its File is visible to everyone who can see the package ([Audit package](audit-package.md)).
+
 ## Grants for the application role
 
 The application connects as a login role granted `ofrecord_app` and sets that role at the start of every transaction, so the login role gains nothing by itself. Migrations run as the owner role.
@@ -190,7 +199,7 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | Table | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
 | `case_history`, `audit_events`, `evidence`, `form_responses`, `renditions`, `files`, `events`, `*_versions` except `document_versions` | yes | yes | no | no |
-| `document_versions` | yes | yes | `status`, `failure_reason`, forward only, by trigger | no |
+| `document_versions` | yes | yes | `status`, `failure_reason`, forward only, `ready_at` once with the move to `ready`, and `source_changed_at` once, by trigger | no |
 | `decisions` | yes | yes | `superseded_by_history_id`, from null only | no |
 | `attribute_values` | yes | yes | `active_until` only | no |
 | `comments` | yes | yes | `deleted_at` only | no |
@@ -199,6 +208,8 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `notifications` | yes | yes | `sent_at`, `dropped_at`, `drop_reason`, `provider_message_id`, once, by trigger | no |
 | `jobs` | yes | yes | yes | completed rows |
 | `idempotency_keys` | yes | yes | `state`, `status`, `response`, in flight to completed once | own in-flight rows and expired rows |
+| `pending_uploads` | its creator, or the worker for expired rows | its creator, into a visible Project or none | `confirmed_at` once, by trigger | expired rows, by the worker |
+| `audit_packages` | yes | yes | `status`, `failure_reason`, `file_id`, `package_hash`, `manifest_hash`, `generator_version`, `generated_at`, queued to ready or failed once, by trigger | no |
 | everything else | yes | yes | yes | no |
 
 The schema test suite connects as `ofrecord_app` and asserts each forbidden statement fails.

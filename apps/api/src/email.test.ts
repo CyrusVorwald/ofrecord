@@ -492,3 +492,189 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
     expect(body).not.toContain("<script");
   });
 });
+
+/**
+ * Attaching a file from the emailed page (docs/api-surface.md, Emailed pages): the requester's
+ * link toward the document submission shows an upload form, and a file posted there becomes
+ * Evidence on channel email while the link stays usable for the decision.
+ */
+describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => {
+  let t: TestApp;
+  let origin: string;
+  let secret: string;
+  let caseId: string;
+
+  const query = async <T>(text: string) =>
+    (await t.harness.sql("admin", (tx) => tx.execute(text))).rows as T[];
+  const uuid = (id: string) => {
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error(`not an id: ${id}`);
+    return id;
+  };
+  const upload = (
+    fields: { file?: File; document_type_slug?: string; name?: string },
+    extra: Record<string, string> = {},
+  ) => {
+    const body = new FormData();
+    if (fields.file) body.set("file", fields.file);
+    if (fields.document_type_slug) body.set("document_type_slug", fields.document_type_slug);
+    if (fields.name) body.set("name", fields.name);
+    return t.app.request(`/email/${secret}/evidence`, {
+      method: "POST",
+      headers: { origin, ...extra },
+      body,
+    });
+  };
+  const documentEvidence = () =>
+    query<{ id: string; document_version_id: string; name: string; channel: string }>(
+      `SELECT e.id, e.document_version_id, d.name, h.channel FROM evidence e
+         JOIN case_history h ON h.id = e.history_id
+         JOIN document_versions v ON v.id = e.document_version_id
+         JOIN documents d ON d.id = v.document_id
+        WHERE e.case_id = '${uuid(caseId)}' ORDER BY e.id`,
+    );
+
+  beforeAll(async () => {
+    t = await testApp({ harnessClock: true });
+    origin = new URL(t.profile.publicUrl).origin;
+    const purchase = await t.harness.installPurchaseRequest();
+    // Started by the Admin, so the requester is asked for the documents by email.
+    const started = await t.harness.run<{ case: { id: string; number: number } }>(
+      "start-case",
+      "admin",
+      {
+        project_id: purchase.projectId,
+        process_id: purchase.processId,
+        intake_values: {
+          amount: { amount: "800", currency: "USD" },
+          vendor: "Upload Mail",
+          reason: "Monitors",
+        },
+      },
+    );
+    caseId = started.case.id;
+    await t.harness.drain();
+    const message = (await t.harness.mailTo("requester")).find((m) =>
+      m.text.includes("Upload Mail"),
+    );
+    if (!message) throw new Error("The requester was not emailed.");
+    secret = t.harness.linkIn(message);
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it("shows the upload form above the decision, listing what is still needed", async () => {
+    const page = await (await t.app.request(`/email/${secret}`)).text();
+    const form =
+      /<form method="post" action="([^"]+)" enctype="multipart\/form-data">([\s\S]*?)<\/form>/.exec(
+        page,
+      );
+    expect(form?.[1]).toBe(`/email/${secret}/evidence`);
+    expect(form?.[2]).toContain("Attach what is still needed: Quote, Justification.");
+    expect([...(form?.[2] ?? "").matchAll(/<option value="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "quote",
+      "justification",
+    ]);
+    expect(form?.[2]).toContain('type="file" name="file" required');
+    expect(form?.[2]).toContain("File, up to 32 MB");
+    expect(page.indexOf("enctype=")).toBeLessThan(page.indexOf('name="outcome"'));
+    expect(page).not.toContain("<script");
+  });
+
+  it("refuses a post from another site and one with no file, attaching nothing", async () => {
+    const file = new File(["Quote."], "quote.txt", { type: "text/plain" });
+    const cross = await upload(
+      { file, document_type_slug: "quote" },
+      { origin: "https://evil.example" },
+    );
+    expect(cross.status).toBe(403);
+    expect(await cross.text()).toContain("sent from another site");
+    const none = await upload({ document_type_slug: "quote" });
+    expect(none.status).toBe(400);
+    const page = await none.text();
+    expect(page).toContain(
+      '<p class="alert" role="alert">Choose a file to attach. Nothing was attached.</p>',
+    );
+    expect(page).toContain('enctype="multipart/form-data"');
+    expect(await documentEvidence()).toEqual([]);
+  });
+
+  it("refuses a type the Requirement does not ask for on the page itself", async () => {
+    const response = await upload({
+      file: new File(["Budget."], "budget.txt", { type: "text/plain" }),
+      document_type_slug: "budget",
+    });
+    expect(response.status).toBe(422);
+    const page = await response.text();
+    expect(page).toContain(
+      '<p class="alert" role="alert">Quote and justification does not ask for Budget.</p>',
+    );
+    expect(page).toContain('enctype="multipart/form-data"');
+    expect(await documentEvidence()).toEqual([]);
+  });
+
+  const tooLarge =
+    '<p class="alert" role="alert">The file is larger than 32 MB. Nothing was attached.</p>';
+
+  it("answers a request over the size limit with the page and its form, attaching nothing", async () => {
+    const response = await upload(
+      {
+        file: new File(["x"], "big.pdf", { type: "application/pdf" }),
+        document_type_slug: "quote",
+      },
+      { "content-length": String(33 * 1024 * 1024) },
+    );
+    expect(response.status).toBe(413);
+    expect(response.headers.get("content-type")).toMatch(/^text\/html/);
+    const page = await response.text();
+    expect(page).toContain(tooLarge);
+    expect(page).toContain('enctype="multipart/form-data"');
+    expect(page).toContain('name="outcome"');
+    expect(await documentEvidence()).toEqual([]);
+  });
+
+  it("answers a file over the limit in a request under it with the page and its form", async () => {
+    const response = await upload({
+      file: new File([new Uint8Array(32 * 1024 * 1024 + 1)], "big.pdf", {
+        type: "application/pdf",
+      }),
+      document_type_slug: "quote",
+    });
+    expect(response.status).toBe(413);
+    const page = await response.text();
+    expect(page).toContain(tooLarge);
+    expect(page).toContain('enctype="multipart/form-data"');
+    expect(await documentEvidence()).toEqual([]);
+  });
+
+  it("attaches the file on channel email, shows it, keeps the link, and serves its text", async () => {
+    const response = await upload({
+      file: new File(["Four monitors at 200 each."], "monitors.txt", { type: "text/plain" }),
+      document_type_slug: "quote",
+      name: "Monitor quote",
+    });
+    expect(response.status).toBe(200);
+    const page = await response.text();
+    expect(page).toContain('<p class="done" role="status">Attached Monitor quote.</p>');
+    expect(page).toContain("Monitor quote, version 1");
+    expect(page).not.toContain("The quote is missing.");
+    expect(page).toContain("The justification is missing.");
+    expect(page).toContain("Attach what is still needed: Justification.");
+    const evidence = await documentEvidence();
+    expect(evidence.map((e) => [e.name, e.channel])).toEqual([["Monitor quote", "email"]]);
+    const link = await query<{ used_at: string | null }>(
+      `SELECT used_at FROM magic_links WHERE actor_id = '${uuid(t.harness.people.requester.id)}'
+         AND assignment_id IN (SELECT id FROM assignments WHERE case_id = '${uuid(caseId)}')`,
+    );
+    expect(link.map((l) => l.used_at)).toEqual([null]);
+    const text = await t.harness.run<{ content: string }>("get-rendition", "reviewer", {
+      document_version_id: evidence[0]?.document_version_id,
+      kind: "text",
+    });
+    expect(text.content).toBe("Four monitors at 200 each.");
+    // The Outcome forms are still there.
+    expect(
+      (await (await t.app.request(`/email/${secret}`)).text()).match(/name="outcome"/g),
+    ).toBeTruthy();
+  });
+});

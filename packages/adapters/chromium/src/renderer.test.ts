@@ -1,0 +1,221 @@
+import { isPortError } from "@ofrecord/ports";
+import { pdfRendererContract, pdfTextOf, requireService } from "@ofrecord/ports/testing";
+import type { Browser, LaunchOptions } from "playwright-core";
+import { describe, expect, it } from "vitest";
+import { chromiumPdfRenderer, HARDENING_ARGS, PAGE_MARGINS } from "./renderer.ts";
+
+const executablePath = requireService("CHROMIUM_PATH");
+const TIMEOUT = 60_000;
+
+const page = (body: string) =>
+  `<!doctype html><html><head><meta charset="utf-8"><title>T</title></head><body>${body}</body></html>`;
+
+describe.skipIf(!executablePath)("chromium PDF renderer", () => {
+  pdfRendererContract("chromium", () =>
+    chromiumPdfRenderer({ executablePath: executablePath as string }),
+  );
+
+  it(
+    "answers render_failed when a render takes longer than its limit",
+    async () => {
+      const renderer = chromiumPdfRenderer({
+        executablePath: executablePath as string,
+        timeoutMs: 1,
+      });
+      try {
+        const lines = Array.from({ length: 3000 }, (_, i) => `<p>Line ${i}</p>`).join("");
+        await expect(renderer.render(page(lines), { format: "Letter" })).rejects.toSatisfy((e) =>
+          isPortError(e, "render_failed"),
+        );
+      } finally {
+        await renderer.close();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "renders concurrent calls one at a time, each with its own content",
+    async () => {
+      const renderer = chromiumPdfRenderer({ executablePath: executablePath as string });
+      try {
+        const results = await Promise.all(
+          ["One", "Two", "Three", "Four"].map((word) =>
+            renderer.render(page(`<p>Body ${word}</p>`), { format: "A4" }),
+          ),
+        );
+        const texts = await Promise.all(results.map(async (b) => (await pdfTextOf(b)).join(" ")));
+        expect(texts.map((t) => /Body (\w+)/.exec(t)?.[1])).toEqual([
+          "One",
+          "Two",
+          "Three",
+          "Four",
+        ]);
+      } finally {
+        await renderer.close();
+      }
+    },
+    TIMEOUT,
+  );
+});
+
+describe("chromium PDF renderer without a browser", () => {
+  it(
+    "answers unavailable when the browser cannot start, and again on the next call",
+    async () => {
+      const renderer = chromiumPdfRenderer({ executablePath: "/nonexistent/chrome" });
+      await expect(renderer.render(page("<p>x</p>"), { format: "Letter" })).rejects.toSatisfy((e) =>
+        isPortError(e, "unavailable"),
+      );
+      await expect(renderer.render(page("<p>x</p>"), { format: "Letter" })).rejects.toSatisfy((e) =>
+        isPortError(e, "unavailable"),
+      );
+      await renderer.close();
+    },
+    TIMEOUT,
+  );
+});
+
+/** A stand-in browser: `pdf` answers `answer`, and closing a context or the browser answers `closed`. */
+function fakeBrowser(answer: () => Promise<Buffer>, closed: () => Promise<void>) {
+  const calls: { pdf: unknown[]; contexts: number; closes: number } = {
+    pdf: [],
+    contexts: 0,
+    closes: 0,
+  };
+  const page = {
+    setContent: async () => undefined,
+    emulateMedia: async () => undefined,
+    pdf: (options: unknown) => {
+      calls.pdf.push(options);
+      return answer();
+    },
+  };
+  const context = { route: async () => undefined, newPage: async () => page, close: closed };
+  const browser = {
+    on: () => browser,
+    newContext: async () => {
+      calls.contexts++;
+      return context;
+    },
+    close: () => {
+      calls.closes++;
+      return closed();
+    },
+  };
+  return { browser: browser as unknown as Browser, calls };
+}
+
+const never = <T>() => new Promise<T>(() => undefined);
+
+describe("chromium PDF renderer with a stand-in browser", () => {
+  it("launches with the hardening flags and prints with the page margins", async () => {
+    const launched: LaunchOptions[] = [];
+    const fake = fakeBrowser(
+      async () => Buffer.from("%PDF-1.7"),
+      async () => undefined,
+    );
+    const renderer = chromiumPdfRenderer({
+      launch: async (options) => {
+        launched.push(options);
+        return fake.browser;
+      },
+    });
+    const bytes = await renderer.render(page("<p>x</p>"), { format: "A4" });
+    expect(new TextDecoder().decode(bytes)).toBe("%PDF-1.7");
+    await renderer.close();
+    const args = launched[0]?.args ?? [];
+    expect(args).toEqual([...HARDENING_ARGS]);
+    expect(args).toContain("--proxy-server=127.0.0.1:9");
+    expect(args).toContain("--disable-background-networking");
+    expect(fake.calls.pdf).toEqual([expect.objectContaining({ margin: PAGE_MARGINS })]);
+  });
+
+  it("drops a browser that stops answering, so the next render is not held up by it", async () => {
+    const timeoutMs = 150;
+    let launches = 0;
+    const renderer = chromiumPdfRenderer({
+      timeoutMs,
+      closeTimeoutMs: timeoutMs,
+      // Long enough that the second render waits out the first rather than giving up.
+      queueTimeoutMs: 10 * timeoutMs,
+      launch: async () => {
+        launches++;
+        return fakeBrowser(never, never).browser;
+      },
+    });
+    const began = Date.now();
+    const first = renderer.render(page("<p>One</p>"), { format: "A4" });
+    const second = renderer.render(page("<p>Two</p>"), { format: "A4" });
+    await expect(first).rejects.toSatisfy((e) => isPortError(e, "render_failed"));
+    await expect(second).rejects.toSatisfy((e) => isPortError(e, "render_failed"));
+    // Each render waits out its own time and no more; the wedged close is not waited on.
+    expect(Date.now() - began).toBeLessThan(2 * timeoutMs + 200);
+    expect(launches).toBe(2);
+    const closing = Date.now();
+    await renderer.close();
+    expect(Date.now() - closing).toBeLessThan(timeoutMs + 200);
+  });
+
+  it("closes a dropped browser once without waiting, and leaves ending the process to playwright", async () => {
+    const closeTimeoutMs = 50;
+    const fake = fakeBrowser(never, never);
+    const renderer = chromiumPdfRenderer({
+      timeoutMs: 100,
+      closeTimeoutMs,
+      launch: async () => fake.browser,
+    });
+    await expect(renderer.render(page("<p>One</p>"), { format: "A4" })).rejects.toSatisfy((e) =>
+      isPortError(e, "render_failed"),
+    );
+    // The first close never settles; well past the close limit, nothing asks it again.
+    await new Promise((resolve) => setTimeout(resolve, 3 * closeTimeoutMs));
+    expect(fake.calls.closes).toBe(1);
+    await renderer.close();
+  });
+
+  it("answers render_failed to a render that waits too long for its turn, and never starts it", async () => {
+    let release: (bytes: Buffer) => void = () => {};
+    const held = new Promise<Buffer>((resolve) => {
+      release = resolve;
+    });
+    const fake = fakeBrowser(
+      () => held,
+      async () => undefined,
+    );
+    const renderer = chromiumPdfRenderer({
+      timeoutMs: 10_000,
+      queueTimeoutMs: 100,
+      launch: async () => fake.browser,
+    });
+    const first = renderer.render(page("<p>One</p>"), { format: "A4" });
+    const began = Date.now();
+    await expect(renderer.render(page("<p>Two</p>"), { format: "A4" })).rejects.toSatisfy((e) =>
+      isPortError(e, "render_failed"),
+    );
+    expect(Date.now() - began).toBeLessThan(1000);
+    release(Buffer.from("%PDF-1.7"));
+    expect(new TextDecoder().decode(await first)).toBe("%PDF-1.7");
+    // The abandoned render's turn passed straight on: one context, one page printed.
+    expect(fake.calls.contexts).toBe(1);
+    expect(fake.calls.pdf).toHaveLength(1);
+    const third = await renderer.render(page("<p>Three</p>"), { format: "A4" });
+    expect(new TextDecoder().decode(third)).toBe("%PDF-1.7");
+    await renderer.close();
+  });
+
+  it("drops the browser when a finished render's context does not close in time", async () => {
+    let launches = 0;
+    const renderer = chromiumPdfRenderer({
+      closeTimeoutMs: 50,
+      launch: async () => {
+        launches++;
+        return fakeBrowser(async () => Buffer.from("%PDF-1.7"), never).browser;
+      },
+    });
+    await renderer.render(page("<p>One</p>"), { format: "A4" });
+    await renderer.render(page("<p>Two</p>"), { format: "A4" });
+    expect(launches).toBe(2);
+    await renderer.close();
+  });
+});

@@ -6,40 +6,48 @@ The bundle an auditor receives for one Case or a set of Cases. It joins the case
 
 | Input | |
 |---|---|
-| `case_ids[]` | one Case; a `list-cases` filter is 2 |
-| `as_of` | default now; everything after it is excluded. Policy versions shown are those in force at each Decision's instant |
+| `case_ids[]` | one Case, named by the path of `generate-audit-package`; a `list-cases` filter is 2 |
+| `as_of` | default now; never later than now and never before the Case started. Everything after it is excluded. Policy versions shown are those in force at each Decision's instant |
 | `include_file_content` | 2; Phase 1 packages reference files by hash and name |
-| `formats[]` | `pdf`, `json`, `csv`; default all |
+| `formats[]` | `pdf`, `json`, `csv`; default all. `json` is always included, since the others are rendered from it, and the formats are kept in the order `json`, `pdf`, `csv` |
 
-Generation is a job in a worker. The result is one ZIP in object storage, referenced by hash, retained with the Case, and logged as `audit_package.generated`.
+`generate-audit-package` records the request as an `audit_packages` row, `queued`, with the requester as `generated_by_actor_id`, and answers 202. Generation is a job in the worker, up to three attempts. It first checks that the requester still holds `project.audit_package.generate` in the Project; if not, the package fails at once with "The person who asked for this package can no longer generate it." Otherwise it reads the bundle under a share lock on the Case and its Record and commits, so no lock is held while the files are written and the PDF renders. A second transaction locks the row again, checks it is still `queued`, stores the ZIP in object storage as a File (`application/zip`, named `case-{number}-audit-{yyyy-mm-dd}.zip` from `as_of`; the stored bytes are removed if that transaction rolls back), and marks the row `ready` with its hashes, once. A package generated again with the same bytes reuses the same File. The package is retained with the Case and logged as `audit_package.generated` in the audit log and as an event. A package that runs out of attempts is `failed` with "The package could not be generated. An administrator can see the error in the audit log."; the error is in the `job_failed` audit event and the requester gets a notice. Nothing is added to the Case. `get-audit-package` answers the row, and once it is ready the File and a download link valid five minutes; the File is visible to the requester and to every Member who reads the Project.
 
 ## ZIP
 
 ```
-manifest.json      inputs, as_of, generated_at, generated_by, generator version, hash of every other file
-package.pdf
+manifest.json      inputs, as_of, generated_at, generated_by, generator version, package hash, hash of every other file
 package.json
-csv/               cases, decisions, history, evidence, attribute_history, actors, policy_versions, comments, shares
+package.pdf
+csv/               actors, assignments, attribute_history, cases, comments, decisions, evidence, history, policy_versions, requirements, shares
 files/             only with include_file_content: <sha256>-<original_name>
 ```
 
-Generation metadata lives only in `manifest.json`.
+Entries are written in that order: `manifest.json`, `package.json`, `package.pdf` when asked, then the CSV files sorted by name. Every entry carries `generated_at` as its time, so the same files at the same instant give the same ZIP bytes.
+
+Generation metadata lives in `manifest.json` and in the cover's generated line of the PDF, nowhere else. The hashes:
+
+- **Package hash**: SHA-256 of `package.json`. It is `manifest.json`'s `package_hash`, on the cover, in every page footer, in the integrity section, on the `audit_packages` row and in `get-audit-package` as `package_hash`, and in the `audit_package.generated` audit event and event as `package_hash`. Regenerating the same inputs keeps it.
+- **Manifest hash**: SHA-256 of `manifest.json`, on the row as `manifest_hash`.
+- **ZIP hash**: SHA-256 of the ZIP, on its File as `sha256` and in the audit event and event as `file_sha256`. It changes with `generated_at`.
+
+`manifest.json` lists every other file with its SHA-256 and size; the PDF's own hash is there and nowhere in the PDF.
 
 ## PDF sections
 
-Multi-Case packages (2) repeat 2 through 9 per Case after a combined cover and index. Headers carry the Case number and `as_of`; footers the package hash and page.
+Multi-Case packages (2) repeat 2 through 9 per Case after a combined cover and index. Headers carry the Case number and `as_of`, printed to the second ("3 May 2026, 14:05:07 UTC", the engine's `formatInstant`), as the cover and the timeline print instants; other times are to the minute (`formatDateTime`), as notices print them; footers the package hash and "Page n of m". Pages are Letter. The PDF is rendered from an HTML document that is self-contained: no script, nothing fetched, a content security policy that forbids both, the design system's colour tokens declared in its own style, and fonts a print host has.
 
-1. **Cover.** Organization, Project, Case number, Record display name, Process and version, final state or active Stage and open Requirements, `as_of`, generated at and by, hash of `package.json`. "This package reflects the record as of {as_of}."
+1. **Cover.** Organization, Project, Case number, Record display name, Process and version, final state or active Stage and open Requirements, `as_of`, generated at and by, hash of `package.json`. "This package reflects the record as of {as_of}." The Record display name is the value at `as_of` of the first `text` Attribute of the Record's Object, in creation order, that has one; otherwise "Case {number}".
 2. **Summary.** Started when and by whom, ended when and how, counts of Decisions, Evidence, and distinct Actors, whether any Requirement was added, removed, waived, or overridden.
-3. **Timeline.** One line per history entry in order: time, plain-language description ("Legal clearance: Approve, by Ana Ruiz via web"; "Security clearance added by Sam Lee, reason: ..."), open Requirements and Milestones after, including Milestones lost.
-4. **Decisions.** One block each: Requirement name as named in the version in force, Outcome and effect, Actor and kind, authority exercised and on whose behalf, channel, time, deadline and whether met, rationale, Evidence cited (Document, Version, hash), Policy versions cited (name, citation, version, effective dates), Conditions created, and whether a later command superseded it.
-5. **Evidence.** Every item once: Requirement and role, kind, what it superseded, attached by, channel, when. Documents show name, type, Version number, content type, size, SHA-256, and whether bytes are included; Form responses render their values as a table with the Form version; facts show the Attribute, value, and interval; references show the URL or identifier.
+3. **Timeline.** One row per history entry in order: its sequence, the time, a plain-language description ("Legal clearance: Approve, by Ana Ruiz via web."; "Security clearance added by Sam Lee, reason: ..."), and where the Case stood after it: the Requirements still to be worked, the Milestones reached, and any Milestones lost. Names come from the version in force at the entry.
+4. **Decisions.** One block each: Requirement name as named in the version in force, Outcome and effect, Actor and kind, authority exercised and on whose behalf, channel, time, deadline and whether met, rationale, Evidence cited (Document, Version, hash), Policy versions cited (citation, version, effective dates), Conditions created (none in Phase 1), and whether a later command by `as_of` superseded it.
+5. **Evidence.** Every item once: Requirement and role, kind, what it superseded, attached by, channel, when. Documents show name, type, Version number, content type, size, SHA-256, and whether bytes are included; Form responses render their values as a table with the Form version. Facts (the Attribute, value, and interval) and references (the URL or identifier) are Evidence kinds of Phase 2.
 6. **Attribute history.** One table per Attribute that ever held a value on the Record or Case: `active_from`, `active_until`, value, set by, channel, history entry.
-7. **Actors.** Every Actor named above: the display name snapshot from their Decisions, current display name, kind, Organization, Roles held at `as_of`. External Participants show their Party.
+7. **Actors.** Every Actor named above: the display name snapshots from their Decisions, current display name, kind, Organization, Roles held at `as_of`. External Participants show their Party (2).
 8. **Policy versions.** Full text of every version cited, once each, with citation, version, effective dates, source.
-9. **Requirements.** Each Requirement the Case ever had: origin (definition, added, or Condition), enforcement, status at `as_of`, what satisfied or waived it, and the reason for any addition, removal, waiver, or override. Then the Process version's Requirement table and verification report; if the Case migrated, both versions and the difference applied.
-10. **Shares and Comments.** Shares active before `as_of` with scope and lifecycle. Comments in thread order; deleted Comments show "[deleted by author at {time}]".
-11. **Integrity.** Package hash, every file with its hash, and confirmation that history sequence numbers for each Case are contiguous from 1.
+9. **Requirements.** Each Requirement the Case had at `as_of`: origin (definition, added, or Condition), enforcement, status at `as_of`, what satisfied or waived it, and the reason for any addition, removal, waiver, or override. Then each Process version the Case ran under: its Requirement table and verification report findings; if the Case migrated, each migration with the versions it moved between and the difference applied.
+10. **Shares and Comments.** Shares active before `as_of` with scope and lifecycle (none in Phase 1). Comments in thread order (by creation time, then id); a Comment deleted by `as_of` shows "[deleted by author at {time}]".
+11. **Integrity.** Package hash, every file rendered before the PDF with its hash and size, and confirmation that history sequence numbers for each Case are contiguous from 1, or the missing numbers when they are not.
 
 ## JSON
 
@@ -47,28 +55,33 @@ Multi-Case packages (2) repeat 2 through 9 per Case after a combined cover and i
 {
   "schema_version": 1,
   "as_of": "...",
-  "organization": { "id", "name" }, "project": { "id", "name" }, "filter": {},
-  "cases": [ { "id", "number", "record", "process", "process_version_id", "started_at", "started_by_actor_id",
-               "ended_at", "final_state", "requirements_as_of", "milestones_as_of", "history", "decisions", "evidence",
-               "attribute_history", "assignments", "comments", "shares" } ],
+  "organization": { "id", "name" }, "project": { "id", "name" }, "filter": { "case_ids": [] },
+  "cases": [ { "id", "number", "display_name", "record": { "id", "object": { "id", "name" }, "display_name" },
+               "process": { "id", "name" }, "process_version_id", "started_at", "started_by_actor_id",
+               "ended_at", "final_state", "requirements_as_of", "milestones_as_of", "stages_as_of", "history",
+               "decisions", "evidence", "form_responses", "attributes", "attribute_history", "assignments",
+               "comments", "shares", "migrations", "integrity" } ],
   "actors": [], "policy_versions": [], "process_versions": []
 }
 ```
 
-Record shapes are the public API shapes for `get-case-history`, `get-evidence`, and `get-record-history`, so an API consumer reads the bundle with no second parser. History entries carry `requirement_name`, `open_requirements_after`, and `milestones_after` as names. Every id in the bundle resolves to a display name in the same bundle.
+Record shapes are the public API shapes for `get-case-history`, `get-evidence`, `get-record-history`, and the other row reads, with fields added beside them, so an API consumer reads the bundle with no second parser; a test proves each public row schema parses its bundle items. Decisions add `sequence`, `superseded_by_sequence`, and `deadline_met`; Evidence adds `sequence`, `requirement_name`, and its `document` (Document, type, Version, and File, `bytes_included: false`); Attribute values add `case_id`, `attribute_name`, `value_text`, and `history_sequence`; a Comment deleted by `as_of` has a null `body`; Requirements at `as_of` are the evaluation without what today's grants decide (`eligible`, `barred`, `waitingOn`) and with their `case_requirement_id`. History entries carry `requirement_name`, `open_requirements_after`, and `milestone_names_after` as names. Every id in the bundle resolves to a display name in the same bundle, and a test checks it.
 
 ## CSV
 
-One file per array, flattened; nested arrays become semicolon-separated ids; ISO 8601 UTC dates; header row. `history.csv` and `decisions.csv` carry `case_number` and `sequence`.
+One file per array, flattened, with a header row: RFC 4180 with CRLF line ends and a UTF-8 byte order mark; nested arrays become semicolon-separated values; ISO 8601 UTC dates; null is an empty cell; text a spreadsheet would run as a formula starts with an apostrophe. `history.csv` and `decisions.csv` carry `case_number` and `sequence`, and `history.csv` carries the timeline sentence. Every id column that names something outside its own row has a name column beside it: each Actor id its `*_name` (`actor_name`, `on_behalf_of_name`, `created_by_name`, `assignee_name`, `author_name`, `waived_by_name`, `changed_by_name`, `started_by_name`), a Requirement id its `requirement_name`, a Process version id its `process_version_name`, and `satisfied_by_decision_ids` its `satisfied_by` ("Approve by Rowan Reviewer"); an id that names a row of another file of the package (a history entry, Decision, Evidence item, value, Policy version, or Comment) is that row's `id` there. A test checks both over the acceptance package.
 
 ## Determinism
 
-- Order is `occurred_at`, then `sequence`, then `id` for stability.
-- `as_of` filters both stores, and Comments and Shares by timestamp.
-- Requirement, Outcome, and Attribute names come from the snapshots on `decisions` and from the version in force at each entry, never from the current version.
-- Regenerating with the same inputs produces an identical `package.json`.
+- History, Decisions, and Evidence are ordered by `sequence`, then `id`; Attribute values by `active_from`, then history sequence, then `id`; Comments by `created_at`, then `id`; Actors by display name, then `id`; Policy versions by Policy name, version, then `id`; Process versions by version; Requirements in evaluation order. Strings compare by UTF-16 code unit, never by locale.
+- `as_of` cuts the history at the last entry recorded by then and reads it as that prefix, by `sequence`: the state, the entries, Decisions, and Evidence always agree. An entry's `occurred_at` never falls below the one before it (a command that finds the clock behind the latest entry records that entry's instant), so the prefix is also everything recorded by `as_of`.
+- A Document's current Version as of an instant is its highest `version_number` made ready (`ready_at`) by then, so a Version processed later marks no earlier Evidence stale in a package for an earlier instant.
+- The Attributes in a package are those created by the last entry by `as_of` (judged by the database's clock, which `attributes.created_at` and the entry's `created_at` share) and any that held a value by then; one added later is left out.
+- `as_of` filters both stores, and Comments and Shares by timestamp. A value closed after `as_of` reads as still active, a Decision superseded after it as not superseded, a Comment deleted after it as not deleted, an Assignment closed after it as open, and a Case ended after it as not ended; the definition is the one in force at the last entry by `as_of`, so a Case read as of before a migration shows its first version only.
+- Requirement and Outcome names come from the snapshots on `decisions` and from the version in force at each entry, never from the current version. Where no snapshot exists, a package uses current names: Actors (beside the names their Decisions recorded), Attributes, Documents, document types, the Organization, Project, Process, Object, Forms, and Policies. Renaming one of them changes a regenerated package's `package.json` for the same `as_of`.
+- `package.json` is canonical JSON: keys sorted by code unit at every depth, two-space indent, a trailing newline. Regenerating with the same inputs produces an identical `package.json` and identical CSV files; at the same instant, identical HTML and ZIP bytes too. At a later instant only `generated_at`, the manifest, the PDF's cover line, and the hashes that cover them change.
 - The PDF is rendered from the JSON. A test renders the same bundle twice and diffs the text layer.
 
 ## Never in a package
 
-Data outside the requester's access (a Share recipient's package covers only their scope, and the cover says so); anything after `as_of`; an id without a name beside it. The banned-word check runs over the PDF text layer and the JSON in CI.
+Data outside the requester's access (a Share recipient's package covers only their scope, and the cover says so); anything after `as_of`; an id without a name beside it. The acceptance test scans the HTML and the PDF text for any UUID and finds none (the integrity section prints paths and hashes, not ids), and scans every CSV cell outside an id column the same way. The banned-word check runs in CI over every string of `package.json`, every CSV, the HTML, and the PDF text layer of the acceptance package, and over the PDF of a package rendered by Chromium.

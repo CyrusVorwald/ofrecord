@@ -18,8 +18,8 @@ export interface SeededRow {
   ownerActorId?: string;
   isShared?: boolean;
   completed?: boolean;
-  /** For files: the Projects of the Versions or Renditions that reference it. */
-  documentVersionProjectIds?: string[];
+  /** For files: the Projects of the Versions, Renditions, or Audit packages that reference it. */
+  referencingProjectIds?: string[];
 }
 
 export interface ProjectFixture {
@@ -54,9 +54,21 @@ export interface ProjectFixture {
   eventId: string;
   openJobId: string;
   completedJobId: string;
+  /** A ready Audit package of the Case and its ZIP. */
+  auditPackageId: string;
+  auditPackageFileId: string;
+  /** An unexpired, unconfirmed upload into the Document, reserved by the Admin. */
+  pendingUploadId: string;
 }
 
-export interface OrgFixture {
+/** B's Member whose only grant is Project-level on B's first Project. */
+export interface Limited {
+  actorId: string;
+  memberId: string;
+  projectId: string;
+}
+
+export interface OrgFixture<P extends ProjectFixture[] = ProjectFixture[]> {
   id: string;
   slug: string;
   systemActorId: string;
@@ -80,14 +92,13 @@ export interface OrgFixture {
   sessionTokenHash: string;
   /** A job-failure notice with no Project, read through the Organization. */
   orgNotificationId: string;
-  projects: ProjectFixture[];
-  limited: { actorId: string; memberId: string; projectId: string } | undefined;
+  projects: P;
 }
 
 export interface Fixture {
   rows: SeededRow[];
-  A: OrgFixture;
-  B: OrgFixture;
+  A: OrgFixture<[ProjectFixture]>;
+  B: OrgFixture<[ProjectFixture, ProjectFixture]> & { limited: Limited };
 }
 
 const q = (name: string) => `"${name}"`;
@@ -132,9 +143,16 @@ class Seeder {
 export async function seed(client: Queryable): Promise<Fixture> {
   const suffix = randomBytes(3).toString("hex");
   const rows: SeededRow[] = [];
-  const A = await seedOrganization(client, `a-${suffix}`, 1, false, rows);
-  const B = await seedOrganization(client, `b-${suffix}`, 2, true, rows);
-  return { rows, A, B };
+  const { limited: _, ...a } = await seedOrganization(client, `a-${suffix}`, 1, false, rows);
+  const { limited, ...b } = await seedOrganization(client, `b-${suffix}`, 2, true, rows);
+  const [a1] = a.projects;
+  const [b1, b2] = b.projects;
+  if (!a1 || !b1 || !b2 || !limited) throw new Error("The fixture was not seeded in full.");
+  return {
+    rows,
+    A: { ...a, projects: [a1] },
+    B: { ...b, projects: [b1, b2], limited },
+  };
 }
 
 async function seedOrganization(
@@ -143,7 +161,7 @@ async function seedOrganization(
   projectCount: number,
   withLimitedMember: boolean,
   rows: SeededRow[],
-): Promise<OrgFixture> {
+): Promise<OrgFixture & { limited: Limited | undefined }> {
   const organizationId = uuidv7();
   const systemActorId = uuidv7();
   const adminActorId = uuidv7();
@@ -446,7 +464,7 @@ async function seedOrganization(
                 projectId: projectIds[0] as string,
               }
             : undefined,
-        } satisfies OrgFixture,
+        } satisfies OrgFixture & { limited: Limited | undefined },
       };
     },
   );
@@ -602,7 +620,7 @@ async function seedProject(
       channel: "web",
       created_by_actor_id: adminActorId,
     },
-    { documentVersionProjectIds: [projectId] },
+    { referencingProjectIds: [projectId] },
   );
   const documentId = uuidv7();
   const documentVersionId = uuidv7();
@@ -635,7 +653,7 @@ async function seedProject(
       channel: "system",
       created_by_actor_id: adminActorId,
     },
-    { documentVersionProjectIds: [projectId] },
+    { referencingProjectIds: [projectId] },
   );
   const renditionId = await s.insert("renditions", {
     id: uuidv7(),
@@ -773,6 +791,45 @@ async function seedProject(
     },
     { completed: true },
   );
+  const auditPackageFileId = await s.insert(
+    "files",
+    {
+      id: uuidv7(),
+      organization_id: organizationId,
+      storage_key: `files/${uuidv7()}`,
+      sha256: "2".repeat(64),
+      size_bytes: 2048,
+      content_type: "application/zip",
+      original_name: "case-1-audit-2026-05-03.zip",
+      channel: "system",
+      created_by_actor_id: adminActorId,
+    },
+    { referencingProjectIds: [projectId] },
+  );
+  const auditPackageId = await s.insert("audit_packages", {
+    id: uuidv7(),
+    case_id: caseId,
+    as_of: new Date(),
+    formats: ["json", "pdf", "csv"],
+    status: "ready",
+    file_id: auditPackageFileId,
+    package_hash: "2".repeat(64),
+    manifest_hash: "3".repeat(64),
+    generator_version: "ofrecord-audit-package/1",
+    generated_at: new Date(),
+    generated_by_actor_id: adminActorId,
+    ...base,
+  });
+  const pendingUploadId = uuidv7();
+  await s.insert("pending_uploads", {
+    id: pendingUploadId,
+    document_id: documentId,
+    storage_key: `uploads/${pendingUploadId}`,
+    content_type: "application/pdf",
+    size_bytes: 12,
+    expires_at: new Date(Date.now() + 3_600_000),
+    ...base,
+  });
   return {
     id: projectId,
     objectId,
@@ -805,6 +862,9 @@ async function seedProject(
     eventId,
     openJobId,
     completedJobId,
+    auditPackageId,
+    auditPackageFileId,
+    pendingUploadId,
   };
 }
 
@@ -847,10 +907,14 @@ export function expectedVisible(
         return (
           home(r) &&
           (r.createdByActorId === session.actorId ||
-            (r.documentVersionProjectIds ?? []).some((p) => session.visibleProjectIds.includes(p)))
+            (r.referencingProjectIds ?? []).some((p) => session.visibleProjectIds.includes(p)))
         );
       case "jobs":
         return home(r) || session.worker === true;
+      case "creator_or_worker":
+        // The worker branch sees only expired unconfirmed rows and the fixture rows are unexpired,
+        // so it is tested on its own in rls.test.ts.
+        return home(r) && r.createdByActorId === session.actorId;
       default:
         throw new Error(`unknown policy class ${policy satisfies never}`);
     }

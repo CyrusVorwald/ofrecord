@@ -1,0 +1,199 @@
+import { isPortError } from "@ofrecord/ports";
+import { sql } from "drizzle-orm";
+import { emitEvents, type OutboundEvent } from "../events.ts";
+import { enqueue } from "../jobs/queue.ts";
+import type { JobKind } from "../jobs/worker.ts";
+import type { OperationContext } from "../registry/definition.ts";
+import { type Scope, scopeOf } from "../scope.ts";
+import { one, rows, type Tx } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
+
+/**
+ * Polling sources for changes (docs/documents.md, Sources: a polled etag where a provider offers no
+ * notifications marks bound Versions stale). Every six hours, per Organization, the job asks each
+ * source for the current version of every item whose Document's current Version came from it and
+ * is bound to an open Case. A changed or missing item sets the Version's `source_changed_at` once,
+ * which makes the Evidence stale, and each bound Evidence item gets a `document_version.stale`
+ * event. The first import seeds the job; each run schedules the next while a source-backed Document
+ * is left to check, and stops otherwise; a run that fails for good schedules the next slot too. A
+ * run takes at most `SOURCE_CHECK_BATCH` Versions and continues at once from where it stopped when
+ * there are more.
+ */
+export const SOURCE_CHECK_JOB = "check-source-versions";
+export const SOURCE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+export const SOURCE_CHECK_BATCH = 500;
+
+/** The start of the next six-hour slot after `now`, in UTC. */
+export const nextSourceCheckAt = (now: Date): Date =>
+  new Date((Math.floor(now.getTime() / SOURCE_CHECK_INTERVAL_MS) + 1) * SOURCE_CHECK_INTERVAL_MS);
+
+/** Enqueues the next check for the scope's Organization; one per slot, however often it is asked. */
+export async function scheduleSourceCheck(
+  tx: Tx,
+  scope: Scope,
+  after?: string,
+): Promise<string | null> {
+  const runAt = after ? scope.now : nextSourceCheckAt(scope.now);
+  const slot = nextSourceCheckAt(scope.now).toISOString();
+  return enqueue(tx, scope, {
+    kind: SOURCE_CHECK_JOB,
+    payload: after ? { after } : {},
+    runAt,
+    key: `${SOURCE_CHECK_JOB}:${slot}${after ? `:${after}` : ""}`,
+  });
+}
+
+interface Candidate {
+  id: string;
+  document_id: string;
+  source: string;
+  source_item_id: string;
+  source_version: string;
+  source_account: string;
+}
+
+/**
+ * The job asks every source outside any transaction, so no lock and no transaction is held across
+ * a network call: one transaction reads the candidates, the sources are asked, and one more marks
+ * the changed Versions and emits their events together at its end. The marking locks the Versions,
+ * then their Documents, the order processing and binding take, and reads its instant after both
+ * locks, since a package holds a share lock on the Documents its Evidence names.
+ */
+export const checkSourceVersions: JobKind = {
+  maxAttempts: 3,
+  leaseSeconds: 600,
+  async perform(job, worker) {
+    const after = typeof job.payload.after === "string" ? job.payload.after : null;
+    const { candidates, sources } = await worker.transaction(async (ctx) => ({
+      candidates: await rows<Candidate>(
+        ctx.tx,
+        sql`SELECT v.id, v.document_id, v.source, v.source_item_id, v.source_version, v.source_account
+              FROM documents d
+              JOIN document_versions v ON v.id = d.current_version_id
+             WHERE v.source <> 'upload' AND v.source_changed_at IS NULL
+               AND (${after}::uuid IS NULL OR v.id > ${after}::uuid)
+               AND EXISTS (
+                     SELECT 1 FROM evidence e JOIN cases c ON c.id = e.case_id
+                      WHERE e.document_version_id = v.id AND c.final_state IS NULL
+                        AND NOT EXISTS (SELECT 1 FROM evidence n WHERE n.supersedes_evidence_id = e.id))
+             ORDER BY v.id
+             LIMIT ${SOURCE_CHECK_BATCH}`,
+      ),
+      sources: ctx.ports.documentSources,
+    }));
+    const changed: Candidate[] = [];
+    for (const version of candidates) {
+      const source = sources[version.source];
+      // A source this deployment no longer has cannot be asked; the Version is left as it is.
+      if (!source) continue;
+      let head: { version: string } | null;
+      try {
+        head = await source.head({
+          account: version.source_account,
+          itemId: version.source_item_id,
+        });
+      } catch (error) {
+        // A source that is away is asked again at the next run.
+        if (isPortError(error)) continue;
+        throw error;
+      }
+      if (head?.version !== version.source_version) changed.push(version);
+    }
+    await worker.transaction(async (ctx) => {
+      await markSourceChanged(ctx, changed);
+      const scope = scopeOf(ctx);
+      const last = candidates.at(-1);
+      if (candidates.length === SOURCE_CHECK_BATCH && last) {
+        await scheduleSourceCheck(ctx.tx, scope, last.id);
+        return;
+      }
+      const remaining = await one<{ id: string }>(
+        ctx.tx,
+        sql`SELECT d.id FROM documents d JOIN document_versions v ON v.id = d.current_version_id
+             WHERE v.source <> 'upload' AND v.source_changed_at IS NULL AND d.archived_at IS NULL
+             LIMIT 1`,
+      );
+      if (remaining) await scheduleSourceCheck(ctx.tx, scope);
+    });
+  },
+  /**
+   * A run that ran out of attempts still schedules the next slot, so one bad run never ends the
+   * polling for good; the next run stops the chain itself when nothing is left to check.
+   */
+  async onFailed(ctx) {
+    await scheduleSourceCheck(ctx.tx, scopeOf(ctx));
+  },
+  async failure() {
+    return {
+      title: "Source check failed",
+      what: "check documents for changes at their source",
+    };
+  },
+};
+
+/**
+ * Records each change once and tells every open Case that binds a changed Version, in one set of
+ * events. A Version another run marked meanwhile is left alone.
+ */
+async function markSourceChanged(ctx: OperationContext, versions: Candidate[]): Promise<void> {
+  if (versions.length === 0) return;
+  const locked = await rows<{ id: string; document_id: string }>(
+    ctx.tx,
+    sql`SELECT id, document_id FROM document_versions
+         WHERE id = ANY(${uuidArray(versions.map((v) => v.id))}) AND source_changed_at IS NULL
+         ORDER BY id FOR UPDATE`,
+  );
+  if (locked.length === 0) return;
+  await ctx.tx.execute(
+    sql`SELECT id FROM documents WHERE id = ANY(${uuidArray([...new Set(locked.map((v) => v.document_id))])})
+         ORDER BY id FOR UPDATE`,
+  );
+  const changedAt = ctx.clock.now();
+  const ids = uuidArray(locked.map((v) => v.id));
+  await ctx.tx.execute(
+    sql`UPDATE document_versions SET source_changed_at = ${changedAt} WHERE id = ANY(${ids})`,
+  );
+  const bound = await rows<{ id: string; case_id: string; document_version_id: string }>(
+    ctx.tx,
+    sql`SELECT e.id, e.case_id, e.document_version_id
+          FROM evidence e JOIN cases c ON c.id = e.case_id
+         WHERE e.document_version_id = ANY(${ids}) AND c.final_state IS NULL
+           AND NOT EXISTS (SELECT 1 FROM evidence n WHERE n.supersedes_evidence_id = e.id)
+         ORDER BY e.document_version_id, e.id`,
+  );
+  const documentOf = new Map(locked.map((v) => [v.id, v.document_id]));
+  await emitEvents(
+    ctx.tx,
+    { ...scopeOf(ctx), now: changedAt },
+    bound.map((e) =>
+      staleEvent(
+        e,
+        documentOf.get(e.document_version_id) as string,
+        e.document_version_id,
+        "source_changed",
+      ),
+    ),
+  );
+}
+
+/** One bound Evidence item that became stale, as its event says it. */
+export function staleEvent(
+  evidence: { id: string; case_id: string; document_version_id: string },
+  documentId: string,
+  currentVersionId: string,
+  reason: "newer_version" | "source_changed",
+): OutboundEvent {
+  return {
+    type: "document_version.stale",
+    subjectId: evidence.document_version_id,
+    caseId: evidence.case_id,
+    payload: {
+      evidence_id: evidence.id,
+      case_id: evidence.case_id,
+      document_id: documentId,
+      document_version_id: evidence.document_version_id,
+      current_version_id: currentVersionId,
+      reason,
+    },
+  };
+}

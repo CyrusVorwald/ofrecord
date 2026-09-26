@@ -10,7 +10,15 @@ import {
   withRequirement,
 } from "./fixtures/purchase-request.ts";
 import { actors, at, caseWith, change, decision, document } from "./fixtures/state.ts";
+import {
+  type HistoryNames,
+  type HistorySentenceEntry,
+  historySentence,
+  historyStateSentence,
+  sentenceCommands,
+} from "./history-sentence.ts";
 import { refusals } from "./refusals.ts";
+import { formatDateTime } from "./text.ts";
 import { verify } from "./verify.ts";
 
 /** Every sentence the engine can produce is user-facing (docs/glossary.md). */
@@ -162,5 +170,75 @@ describe("vocabulary", () => {
         .join("\n"),
     ).not.toMatch(pattern);
     expect(purchaseRequest.name).toBeDefined();
+  });
+
+  it("keeps banned words out of every history sentence", () => {
+    const names: HistoryNames = {
+      actors: { ana: "Ana Ruiz", kim: "Kim Chen", system: "System" },
+      requirements: { legal: "Legal review", budget: "Budget review", security: "Security" },
+      milestones: { submitted: "Submitted", approved: "Approved" },
+      attributes: { amount: "Amount" },
+      outcomes: { d1: "Approve" },
+      evidence: { e1: "Quote version 2" },
+      values: {
+        v1: { attribute: "amount", value: "25,000" },
+        v2: { attribute: "amount", value: null },
+      },
+      processVersions: { pv2: "Purchase request version 2" },
+    };
+    const base = { sequence: 2, at: "2026-05-01T09:00:00.000Z", by: "kim" };
+    const changes: HistorySentenceEntry["detail"]["changes"] = [
+      {
+        kind: "returned",
+        requirementId: "budget",
+        byRequirementId: "legal",
+        decisionId: "d1",
+        ...base,
+      },
+      { kind: "added", requirementId: "security", byMigration: true, ...base },
+      { kind: "removed", requirementId: "budget", byMigration: true, ...base },
+      { kind: "migrated", requirementIds: ["legal"], byMigration: true, ...base },
+      { kind: "waived", requirementId: "legal", reason: "Covered.", ...base },
+      { kind: "reopened", requirementId: "legal", reason: "New figures.", ...base },
+      ...(["approved", "rejected", "closed"] as const).map((state) => ({
+        kind: "ended" as const,
+        state,
+        ...base,
+      })),
+    ];
+    const rendered: string[] = [];
+    for (const command of [...sentenceCommands, "override_veto"]) {
+      for (const channel of ["web", "email", "api", "system", "import"]) {
+        for (const variant of [0, 1]) {
+          const entry: HistorySentenceEntry = {
+            command,
+            process_version_id: variant ? "pv2" : "pv9",
+            requirement_id: variant ? "legal" : null,
+            decision_id: variant ? "d1" : null,
+            attribute_value_id: variant ? "v1" : "v2",
+            actor_id: variant ? "kim" : "ghost",
+            on_behalf_of_actor_id: variant ? "ana" : null,
+            channel,
+            reason: variant ? "Covered by the agreement" : null,
+            requirement_statuses_after: variant ? { legal: "open", budget: "satisfied" } : {},
+            milestones_before: ["submitted", "approved"],
+            milestones_after: variant ? ["submitted"] : [],
+            evidence_ids: variant ? ["e1"] : [],
+            detail: {
+              changes,
+              changed_attributes: variant ? ["amount"] : [],
+              reassignment: { actor_ids: variant ? ["ana", "kim"] : null },
+            },
+          };
+          rendered.push(historySentence(entry, names), historyStateSentence(entry, names));
+        }
+      }
+    }
+    rendered.push(formatDateTime(at(1)));
+    expect(rendered.length).toBe((sentenceCommands.length + 1) * 5 * 2 * 2 + 1);
+    for (const sentence of rendered) {
+      expect(sentence).not.toMatch(pattern);
+      expect(sentence).not.toMatch(/\u2014/);
+    }
   });
 });

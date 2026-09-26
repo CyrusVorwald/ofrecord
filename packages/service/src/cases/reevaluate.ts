@@ -5,7 +5,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import { historyCommands } from "./history.ts";
 import { loadCase } from "./load-state.ts";
-import { persistResult } from "./persist.ts";
+import { entryInstant, persistResult } from "./persist.ts";
 
 /**
  * After a Record's Attribute values change, every open Case about the Record is re-evaluated under
@@ -36,6 +36,8 @@ export async function afterRecordChange(
   const recorded: string[] = [];
   for (const c of open) {
     const loaded = await loadCase(ctx.tx, { caseId: c.id });
+    // Each Case's entry has its own instant, read with its row locked (persist.ts, `entryInstant`).
+    const now = await entryInstant(ctx.tx, c.id, ctx.clock.now());
     const relevant = changedSlugs.filter((s) => s in loaded.state.facts);
     if (relevant.length === 0) continue;
     // The state carries the facts before the change; the command brings the facts after it.
@@ -50,7 +52,7 @@ export async function afterRecordChange(
       before,
       { command: "reevaluate", facts: loaded.state.facts, changedAttributes: relevant },
       systemActor,
-      ctx.now,
+      now,
     );
     if (!result.ok || !result.changed) continue;
     const historyId = uuidv7();
@@ -69,6 +71,7 @@ export async function afterRecordChange(
       historyId,
       processVersionId: loaded.row.process_version_id,
       command: historyCommands.reevaluate,
+      now,
     });
     recorded.push(c.id);
   }

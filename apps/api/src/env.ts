@@ -36,6 +36,11 @@ export const envSchema = z.object({
   OIDC_ISSUER: z.url(),
   OIDC_CLIENT_ID: z.string().min(1),
   MAILPIT_URL: z.url(),
+  /**
+   * The Chromium headless shell the PDF renderer runs. Unset means the one `playwright-core install`
+   * placed in its cache; playwright-core never downloads a browser itself.
+   */
+  CHROMIUM_PATH: z.string().min(1).optional(),
   EMAIL_FROM: z.string().refine((v) => z.email().safeParse(parseEmailAddress(v).address).success, {
     message: "must be an address, or a name followed by an address in angle brackets",
   }),

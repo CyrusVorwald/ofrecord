@@ -10,6 +10,7 @@ const fixtures: Record<string, string> = {
   "packages/service/src/zz_selftest_helpers.ts": 'import "@ofrecord/db/testing";\n',
   "packages/service/src/zz_selftest_vitest.ts": 'import "vitest";\n',
   "packages/service/src/zz_selftest_fixtures.ts": 'import "@ofrecord/engine/fixtures";\n',
+  "packages/service/src/zz_selftest_glossary.ts": 'import "@ofrecord/glossary";\n',
   "apps/api/src/zz_selftest_profile_helpers.ts": 'import "@ofrecord/service/testing";\n',
   "packages/adapters/local/src/zz_selftest_helpers.ts": 'import "@ofrecord/ports/testing";\n',
   "packages/engine/src/zz_selftest_api_test.test.ts": 'import "@ofrecord/adapter-local";\n',

@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
-import { localFolderSource, localKms, localStorage, mailpitEmail } from "@ofrecord/adapter-local";
+import { chromiumPdfRenderer } from "@ofrecord/adapter-chromium";
+import {
+  localDocumentProcessing,
+  localFolderSource,
+  localKms,
+  localStorage,
+  mailpitEmail,
+} from "@ofrecord/adapter-local";
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
 import type { Clock, HttpSurface, KmsPort, Ports } from "@ofrecord/ports";
 import { type Env, parseEmailAddress, parseEnv } from "./env.ts";
@@ -114,6 +121,21 @@ async function buildDocumentSources(l: Loading): Promise<Ports["documentSources"
   return sources;
 }
 
+/** Extend is the planned hosted choice (DECISIONS.md); no build includes it yet. */
+const buildDocumentProcessing = (l: Loading) =>
+  build("document_processing", l.spec.adapters.document_processing, {
+    local: () => localDocumentProcessing(),
+  });
+
+/** The Audit package PDF; the browser starts on the first render, in the worker. */
+const buildPdfRenderer = (l: Loading) =>
+  build("pdf_renderer", l.spec.adapters.pdf_renderer, {
+    chromium: () =>
+      chromiumPdfRenderer(
+        l.settings.CHROMIUM_PATH ? { executablePath: l.settings.CHROMIUM_PATH } : {},
+      ),
+  });
+
 /** Ports that select nothing in Phase 1 still refuse a name this build does not know. */
 const nothingBuilt = (port: string, adapter: string, known: string[]) =>
   build<undefined>(port, adapter, Object.fromEntries(known.map((k) => [k, () => undefined])));
@@ -153,6 +175,8 @@ export async function loadProfile({
   const email = await buildEmail(l);
   const storage = await buildStorage(l, kms);
   const documentSources = await buildDocumentSources(l);
+  const documentProcessing = await buildDocumentProcessing(l);
+  const pdfRenderer = await buildPdfRenderer(l);
   const model = await build("model_gateway", spec.adapters.model_gateway, {
     none: () => undefined,
   });
@@ -169,6 +193,8 @@ export async function loadProfile({
     storage,
     kms,
     documentSources,
+    documentProcessing,
+    pdfRenderer,
     ...(model ? { model } : {}),
   };
   return {

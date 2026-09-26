@@ -6,14 +6,20 @@ import { count, joinNames } from "../text.ts";
 export interface EvidenceAnalysis {
   /** Superseded item id to the item that superseded it. */
   superseded: Map<string, EvidenceItem>;
-  stale: Set<string>;
+  /**
+   * Stale item id to why (docs/documents.md, Versions on Cases): the Document has a newer current
+   * Version, or the item changed at its source after the bound Version was fetched.
+   */
+  stale: Map<string, StaleReason>;
   byId: Map<string, EvidenceItem>;
 }
+
+export type StaleReason = "newer_version" | "source_changed";
 
 /** Expects the state in sequence order, which `ordered()` guarantees before analysis. */
 export function analyzeEvidence(state: CaseState): EvidenceAnalysis {
   const superseded = new Map<string, EvidenceItem>();
-  const stale = new Set<string>();
+  const stale = new Map<string, StaleReason>();
   const byId = new Map<string, EvidenceItem>();
   const items = state.evidence;
   for (const item of items) byId.set(item.id, item);
@@ -23,7 +29,9 @@ export function analyzeEvidence(state: CaseState): EvidenceAnalysis {
       earlier.documentCurrentVersionId &&
       earlier.documentVersionId !== earlier.documentCurrentVersionId
     ) {
-      stale.add(earlier.id);
+      stale.set(earlier.id, "newer_version");
+    } else if (earlier.sourceChanged) {
+      stale.set(earlier.id, "source_changed");
     }
     for (let j = i + 1; j < items.length; j++) {
       const later = items[j] as EvidenceItem;
@@ -111,10 +119,12 @@ export function requirementEvidence(
   }
   const stale = current
     .filter((e) => analysis.stale.has(e.id))
-    .map(
-      (e) =>
-        `${the(evidenceLabel(e, state.names))} changed after it was attached to ${requirement.name}.`,
-    );
+    .map((e) => {
+      const label = the(evidenceLabel(e, state.names));
+      return analysis.stale.get(e.id) === "source_changed"
+        ? `${label} changed at its source after it was attached to ${requirement.name}.`
+        : `${label} changed after it was attached to ${requirement.name}.`;
+    });
   const superseded = toward
     .filter((e) => analysis.superseded.has(e.id))
     .map((e) => `${the(evidenceLabel(e, state.names))} was replaced by a newer version.`);

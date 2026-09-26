@@ -19,6 +19,7 @@ export const auditKinds = [
   "process_version.saved",
   "job_failed",
   "after_commit_failed",
+  "audit_package.generated",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

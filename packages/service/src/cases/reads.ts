@@ -8,6 +8,8 @@ import { decodeCursor, page, pagedRows, pageInput, toPage } from "../pagination.
 import { defineOperation } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import { actorFor } from "./actor.ts";
+import { allDecisions, assignmentsAsOf, decisionsAsOf, openAssignments } from "./as-of.ts";
+import { type HistoryNameFields, withHistoryNames } from "./history-names.ts";
 import { loadCase } from "./load-state.ts";
 import {
   AssignmentRow,
@@ -15,7 +17,6 @@ import {
   CaseRow,
   caseColumnsOf,
   DecisionRow,
-  decisionColumns,
   Evaluation,
   EvidenceRow,
   evidenceColumns,
@@ -155,23 +156,19 @@ export const getCase = defineOperation({
     });
     const at = input.as_of ?? ctx.now;
     const evaluation = evaluate(loaded.state, at, actorFor(ctx, input.project_id));
-    const assignments = await rows<z.input<typeof AssignmentRow>>(
-      ctx.tx,
-      sql`SELECT ${assignmentColumns} FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
-           WHERE a.case_id = ${loaded.row.id} AND a.status = 'open' ORDER BY a.id`,
-    );
+    // As of an instant, Assignments and supersessions read back to what they were then.
+    const assignments = input.as_of
+      ? await assignmentsAsOf(ctx.tx, loaded.row.id, input.as_of, { onlyOpen: true })
+      : await openAssignments(ctx.tx, loaded.row.id);
     const evidence = await rows<z.input<typeof EvidenceRow>>(
       ctx.tx,
       sql`SELECT ${evidenceColumns} FROM evidence e LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
            JOIN case_history h ON h.id = e.history_id
            WHERE e.case_id = ${loaded.row.id} AND h.sequence <= ${loaded.state.lastSequence} ORDER BY e.id`,
     );
-    const decisions = await rows<z.input<typeof DecisionRow>>(
-      ctx.tx,
-      sql`SELECT ${decisionColumns} FROM decisions d JOIN case_requirements cr ON cr.id = d.case_requirement_id
-           JOIN case_history h ON h.id = d.history_id
-           WHERE d.case_id = ${loaded.row.id} AND h.sequence <= ${loaded.state.lastSequence} ORDER BY d.id`,
-    );
+    const decisions = input.as_of
+      ? await decisionsAsOf(ctx.tx, loaded.row.id, loaded.state.lastSequence)
+      : await allDecisions(ctx.tx, loaded.row.id);
     return { case: loaded.row, evaluation, assignments, evidence, decisions };
   },
 });
@@ -242,7 +239,9 @@ export const getCaseHistory = defineOperation({
       sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
     );
     if (!c) throw notFound("That case was not found.");
-    return pagedRows<z.input<typeof HistoryEntryPublic>>(
+    const found = await pagedRows<
+      Omit<z.input<typeof HistoryEntryPublic>, keyof HistoryNameFields>
+    >(
       ctx.tx,
       input,
       sql`h.id`,
@@ -250,9 +249,11 @@ export const getCaseHistory = defineOperation({
         p,
       ) => sql`SELECT ${historyColumns} FROM case_history h LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id
            WHERE h.case_id = ${c.id}
-             AND (${input.as_of ?? null}::timestamptz IS NULL OR h.occurred_at <= ${input.as_of ?? null}::timestamptz)
+             AND (${input.as_of ?? null}::timestamptz IS NULL OR h.sequence <= (
+                   SELECT max(l.sequence) FROM case_history l WHERE l.case_id = h.case_id AND l.occurred_at <= ${input.as_of ?? null}::timestamptz))
              AND ${p.after} ${p.tail}`,
     );
+    return { ...found, items: await withHistoryNames(ctx.tx, c.id, found.items) };
   },
 });
 

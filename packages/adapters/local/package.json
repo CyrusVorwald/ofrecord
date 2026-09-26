@@ -13,7 +13,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@ofrecord/ports": "workspace:*"
+    "@ofrecord/ports": "workspace:*",
+    "pdfjs-dist": "catalog:"
   },
   "devDependencies": {
     "@ofrecord/typescript-config": "workspace:*",

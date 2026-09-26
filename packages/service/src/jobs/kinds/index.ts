@@ -1,7 +1,13 @@
 import { sql } from "drizzle-orm";
+import { AUDIT_PACKAGE_JOB, generateAuditPackage } from "../../audit-package/job.ts";
 import { repairProjections } from "../../cases/projections.ts";
 import { loadRequirementSpec } from "../../cases/sign-in.ts";
-import { PROCESS_VERSION_JOB, processDocumentVersion } from "../../documents/index.ts";
+import {
+  failDocumentVersion,
+  PROCESS_VERSION_JOB,
+  processDocumentVersion,
+} from "../../documents/index.ts";
+import { checkSourceVersions, SOURCE_CHECK_JOB } from "../../documents/source-check.ts";
 import { emitEvents } from "../../events.ts";
 import {
   noticeOverdue,
@@ -15,8 +21,8 @@ import type { JobKind } from "../worker.ts";
 /**
  * The Phase 1 job kinds. A deadline re-checks at fire time (docs/case-model.md: deadlines are
  * durable jobs; docs/product-principles.md: nothing is silently overdue); projections rebuild on
- * request; a document version is processed after its bytes are confirmed; a notice is sent; a
- * failure is recorded. Each but the last two says what it was for, so a job that runs out of
+ * request; a document version is processed after its bytes are confirmed; sources are polled for
+ * changes; a notice is sent; a failure is recorded. Each but the last two says what it was for, so a job that runs out of
  * attempts is raised to a person.
  */
 export const deadline: JobKind = {
@@ -114,6 +120,10 @@ export const processVersion: JobKind = {
   async handler(ctx, job) {
     await processDocumentVersion(ctx, job.payload.document_version_id as string);
   },
+  /** A Version that could not be processed is failed, so it is never left half done. */
+  async onFailed(ctx, job) {
+    await failDocumentVersion(ctx, job.payload.document_version_id as string);
+  },
   async failure(ctx, job) {
     const version = await one<{
       created_by_actor_id: string;
@@ -143,6 +153,8 @@ export const jobKinds: Record<string, JobKind> = {
   deadline,
   "rebuild-projections": rebuildProjections,
   [PROCESS_VERSION_JOB]: processVersion,
+  [SOURCE_CHECK_JOB]: checkSourceVersions,
+  [AUDIT_PACKAGE_JOB]: generateAuditPackage,
   [SEND_NOTIFICATION_JOB]: sendNotification,
   [RECORD_JOB_FAILURE_JOB]: recordJobFailure,
 };

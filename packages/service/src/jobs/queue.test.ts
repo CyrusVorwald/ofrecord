@@ -405,6 +405,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     );
     expect((kept.rows[0] as { n: number }).n).toBeGreaterThan(0);
     expect(report?.keys).toBeGreaterThanOrEqual(0);
+    expect(report?.uploads).toBeGreaterThanOrEqual(0);
   });
 
   it("fires a deadline once while the requirement is still open, and not after it closed", async () => {

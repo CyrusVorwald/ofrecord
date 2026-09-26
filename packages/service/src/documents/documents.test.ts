@@ -1,9 +1,21 @@
 import { createHash } from "node:crypto";
+import { uuidv7 } from "@ofrecord/db/ids";
+import { documentProcessingContract, minimalPdf } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runCaseCommand } from "../cases/command.ts";
 import { isServiceError } from "../errors.ts";
+import { runAs } from "../registry/execute.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { fakeDocumentProcessing } from "../testing/ports.ts";
+import { PROCESSING_FAILED_REASON, processDocumentVersion } from "./index.ts";
+
+// The fake the service tests extract text with meets the port's contract too.
+documentProcessingContract("fake", async () => fakeDocumentProcessing());
+
+const refusedWith = (code: string) => (e: unknown) =>
+  isServiceError(e, "refused") && (e.details.refusal as { code: string }).code === code;
 
 describe.skipIf(!hasDatabase())("document operations", () => {
   let h: Harness;
@@ -31,15 +43,17 @@ describe.skipIf(!hasDatabase())("document operations", () => {
       bytes,
       contentType,
     );
-    return h.run<{ id: string; status: string; version_number: number; file_id: string }>(
-      "confirm-document-version",
-      "requester",
-      {
-        document_id: documentId,
-        file_id: started.file_id,
-        original_name: name,
-      },
-    );
+    return h.run<{
+      id: string;
+      status: string;
+      version_number: number;
+      file_id: string;
+      ready_at: string | null;
+    }>("confirm-document-version", "requester", {
+      document_id: documentId,
+      file_id: started.file_id,
+      original_name: name,
+    });
   };
 
   it("creates types and documents, uploads a version, and processes it to ready", async () => {
@@ -80,6 +94,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
     const bytes = new TextEncoder().encode("Six laptops at 1200 each.");
     const version = await upload(bytes);
     expect(version.status).toBe("processed");
+    expect(version.ready_at).toBeNull();
     expect(version.version_number).toBe(1);
     const stillNotCurrent = await h.run<{ document: { current_version_id: string | null } }>(
       "get-document",
@@ -90,12 +105,14 @@ describe.skipIf(!hasDatabase())("document operations", () => {
     expect(await h.worker.runOnce()).toBe(1);
     const ready = await h.run<{
       document: { current_version_id: string | null };
-      current_version: { status: string };
+      current_version: { status: string; ready_at: string | null };
     }>("get-document", "requester", {
       document_id: documentId,
     });
     expect(ready.document.current_version_id).toBe(version.id);
     expect(ready.current_version?.status).toBe("ready");
+    // The as-of reads take the current Version at an instant from when each became ready.
+    expect(new Date(ready.current_version?.ready_at ?? 0).getTime()).toBe(h.clock.now().getTime());
     const got = await h.run<{
       version: { id: string };
       file: { sha256: string; size_bytes: number; original_name: string };
@@ -105,6 +122,23 @@ describe.skipIf(!hasDatabase())("document operations", () => {
     expect(got.file.size_bytes).toBe(bytes.byteLength);
     expect(got.file.original_name).toBe("quote.txt");
     expect(got.download_url).toContain("memory://download/");
+    const rendition = await h.run<{
+      rendition: { id: string; kind: string; created_at: string };
+      content: string | null;
+      download_url: string | null;
+    }>("get-rendition", "reviewer", { document_version_id: version.id, kind: "text" });
+    expect(rendition.rendition.kind).toBe("text");
+    expect(rendition.content).toBe("Six laptops at 1200 each.");
+    expect(rendition.download_url).toBeNull();
+    const stored = await h.sql("admin", (tx) =>
+      rows<{ kind: string; content: string; project_id: string }>(
+        tx,
+        sql`SELECT kind, content, project_id FROM renditions WHERE document_version_id = ${version.id}`,
+      ),
+    );
+    expect(stored).toEqual([
+      { kind: "text", content: "Six laptops at 1200 each.", project_id: h.organization.projectId },
+    ]);
     const events = await h.sql("admin", (tx) =>
       rows<{ type: string }>(
         tx,
@@ -126,11 +160,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
         file_id: started.file_id,
         original_name: "x.txt",
       }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "refused") &&
-        (e.details.refusal as { code: string }).code === "upload-missing",
-    );
+    ).rejects.toSatisfy(refusedWith("upload-missing"));
 
     const bytes = new TextEncoder().encode("Six laptops at 1200 each.");
     const again = await upload(bytes, "text/plain", "quote-copy.txt");
@@ -284,5 +314,487 @@ describe.skipIf(!hasDatabase())("document operations", () => {
       project_id: h.organization.projectId,
     });
     expect(hidden.items.map((d) => d.id)).not.toContain(documentId);
+  });
+});
+
+describe.skipIf(!hasDatabase())("document processing and uploads", () => {
+  let h: Harness;
+  let other: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+    await h.installPurchaseRequest();
+    other = await createHarness();
+  });
+  afterAll(async () => {
+    await h.close();
+    await other.close();
+  });
+
+  const newDocument = async (name: string, type = "quote") =>
+    (
+      await h.run<{ id: string }>("create-document", "requester", {
+        project_id: h.organization.projectId,
+        document_type_slug: type,
+        name,
+      })
+    ).id;
+
+  /** Starts an upload and stores its bytes, as the browser would; answers the file id. */
+  const start = async (documentId: string, bytes: Uint8Array, contentType: string) => {
+    const started = await h.run<{ file_id: string }>("create-document-version", "requester", {
+      document_id: documentId,
+      content_type: contentType,
+      size_bytes: bytes.byteLength,
+    });
+    await h.ports.storage.put(
+      `${h.organization.organizationId}/${started.file_id}`,
+      bytes,
+      contentType,
+    );
+    return started.file_id;
+  };
+
+  const confirm = (documentId: string, fileId: string, name = "file.bin") =>
+    h.run<{ id: string; status: string; version_number: number }>(
+      "confirm-document-version",
+      "requester",
+      { document_id: documentId, file_id: fileId, original_name: name },
+    );
+
+  const upload = async (documentId: string, bytes: Uint8Array, contentType: string) =>
+    confirm(documentId, await start(documentId, bytes, contentType));
+
+  const versionRow = (id: string) =>
+    h.sql(
+      "admin",
+      async (tx) =>
+        (
+          await rows<{ status: string; failure_reason: string | null }>(
+            tx,
+            sql`SELECT status, failure_reason FROM document_versions WHERE id = ${id}`,
+          )
+        )[0],
+    );
+
+  const pendingRow = (id: string) =>
+    h.sql(
+      "requester",
+      async (tx) =>
+        (
+          await rows<{
+            document_id: string | null;
+            project_id: string | null;
+            storage_key: string;
+            content_type: string;
+            size_bytes: string;
+            expires_at: Date;
+            confirmed_at: Date | null;
+          }>(tx, sql`SELECT * FROM pending_uploads WHERE id = ${id}`)
+        )[0],
+    );
+
+  it("extracts a PDF's text into a text Rendition", async () => {
+    const documentId = await newDocument("Scanned quote");
+    const version = await upload(
+      documentId,
+      minimalPdf([["Quote for six laptops", "Total 7200 USD"]]),
+      "application/pdf",
+    );
+    await h.drain();
+    expect((await versionRow(version.id))?.status).toBe("ready");
+    const text = await h.run<{ content: string }>("get-rendition", "requester", {
+      document_version_id: version.id,
+      kind: "text",
+    });
+    expect(text.content).toBe("Quote for six laptops\nTotal 7200 USD");
+  });
+
+  it("makes a format with no text ready with no Rendition", async () => {
+    const documentId = await newDocument("Signed contract");
+    const version = await upload(
+      documentId,
+      new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]),
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    );
+    await h.drain();
+    expect((await versionRow(version.id))?.status).toBe("ready");
+    const document = await h.run<{ document: { current_version_id: string } }>(
+      "get-document",
+      "requester",
+      { document_id: documentId },
+    );
+    expect(document.document.current_version_id).toBe(version.id);
+    const renditions = await h.sql("admin", (tx) =>
+      rows(tx, sql`SELECT id FROM renditions WHERE document_version_id = ${version.id}`),
+    );
+    expect(renditions).toEqual([]);
+    await expect(
+      h.run("get-rendition", "requester", { document_version_id: version.id, kind: "text" }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+  });
+
+  it("answers a Rendition only to someone who can see its Version", async () => {
+    const documentId = await newDocument("Private quote");
+    const version = await upload(documentId, new TextEncoder().encode("Private."), "text/plain");
+    await h.drain();
+    for (const person of ["admin", "reviewer"] as const) {
+      await expect(
+        other.run("get-rendition", person, { document_version_id: version.id, kind: "text" }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    }
+    await expect(
+      h.run("get-rendition", "reviewer", { document_version_id: version.id, kind: "summary" }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    await expect(
+      h.run("get-rendition", "reviewer", { document_version_id: version.id, kind: "nope" }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+  });
+
+  it("fails a Version whose processing runs out of attempts, and tells its uploader", async () => {
+    const documentId = await newDocument("Unreadable quote");
+    h.ports.documentProcessing.failing = true;
+    let version: { id: string };
+    try {
+      version = await upload(documentId, new TextEncoder().encode("Bytes."), "text/plain");
+      // Five attempts with a backoff between them, then the follow-up that records the failure.
+      for (let i = 0; i < 8; i++) {
+        h.clock.advance(2 * 3_600_000);
+        await h.drain();
+      }
+    } finally {
+      h.ports.documentProcessing.failing = false;
+    }
+    expect(await versionRow(version.id)).toEqual({
+      status: "failed",
+      failure_reason: PROCESSING_FAILED_REASON,
+    });
+    const document = await h.run<{ document: { current_version_id: string | null } }>(
+      "get-document",
+      "requester",
+      { document_id: documentId },
+    );
+    expect(document.document.current_version_id).toBeNull();
+    const events = await h.sql("admin", (tx) =>
+      rows<{ payload: { document_version_id: string; reason: string } }>(
+        tx,
+        sql`SELECT payload FROM events WHERE type = 'document_version.failed' AND subject_id = ${version.id}`,
+      ),
+    );
+    expect(events.map((e) => e.payload)).toEqual([
+      {
+        document_version_id: version.id,
+        document_id: documentId,
+        reason: PROCESSING_FAILED_REASON,
+      },
+    ]);
+    const audits = await h.sql("admin", (tx) =>
+      rows<{ detail: { kind: string; attempts: number } }>(
+        tx,
+        sql`SELECT a.detail FROM audit_events a JOIN jobs j ON j.id = a.subject_id
+             WHERE a.kind = 'job_failed' AND j.payload->>'document_version_id' = ${version.id}`,
+      ),
+    );
+    expect(audits.map((a) => [a.detail.kind, a.detail.attempts])).toEqual([
+      ["process-document-version", 5],
+    ]);
+    const notices = await h.sql("admin", (tx) =>
+      rows<{ actor_id: string; kind: string }>(
+        tx,
+        sql`SELECT n.actor_id, n.kind FROM notifications n
+             JOIN jobs j ON n.key = 'job_failed:' || j.id || ':' || n.actor_id
+             WHERE j.payload->>'document_version_id' = ${version.id}`,
+      ),
+    );
+    expect(notices).toEqual([{ actor_id: h.people.requester.id, kind: "job_failed" }]);
+  });
+
+  it("never moves the current Version back when an older one finishes last", async () => {
+    const documentId = await newDocument("Quote in two drafts");
+    const first = await upload(documentId, new TextEncoder().encode("Draft one."), "text/plain");
+    const second = await upload(documentId, new TextEncoder().encode("Draft two."), "text/plain");
+    // The newer Version is processed first, outside the worker.
+    const executor = {
+      db: h.db,
+      ports: h.ports.ports,
+      clock: h.clock,
+      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
+      publicUrl: h.publicUrl,
+    };
+    expect(
+      await runAs(executor, h.caller("admin"), "test", (ctx) =>
+        processDocumentVersion(ctx, second.id),
+      ),
+    ).toBe("ready");
+    await h.drain();
+    expect((await versionRow(first.id))?.status).toBe("ready");
+    const document = await h.run<{ document: { current_version_id: string } }>(
+      "get-document",
+      "requester",
+      { document_id: documentId },
+    );
+    expect(document.document.current_version_id).toBe(second.id);
+  });
+
+  it("marks Evidence bound to an earlier Version stale on open Cases only, once per item", async () => {
+    const open = await h.startPurchase({ amount: "500", vendor: "Open vendor" });
+    const closed = await h.startPurchase({ amount: "500", vendor: "Closed vendor" });
+    const quote = await h.seedDocument({
+      name: "Shared quote",
+      typeSlug: "quote",
+      projectId: h.organization.projectId,
+    });
+    const v1 = quote.versionIds[0] as string;
+    for (const c of [open, closed]) {
+      await h.run("add-evidence", "requester", {
+        project_id: h.organization.projectId,
+        case_id: c.case.id,
+        kind: "document",
+        document_version_id: v1,
+        requirement_id: "documents",
+      });
+    }
+    await h.run("close-case", "admin", {
+      project_id: h.organization.projectId,
+      case_id: closed.case.id,
+      reason: "No longer needed",
+    });
+    const started = await h.run<{ file_id: string }>("create-document-version", "admin", {
+      document_id: quote.documentId,
+      content_type: "text/plain",
+      size_bytes: 9,
+    });
+    await h.ports.storage.put(
+      `${h.organization.organizationId}/${started.file_id}`,
+      new TextEncoder().encode("Version 2"),
+      "text/plain",
+    );
+    const v2 = await h.run<{ id: string }>("confirm-document-version", "admin", {
+      document_id: quote.documentId,
+      file_id: started.file_id,
+      original_name: "quote-2.txt",
+    });
+    await h.drain();
+    const stale = await h.sql("admin", (tx) =>
+      rows<{ case_id: string; payload: Record<string, string> }>(
+        tx,
+        sql`SELECT case_id, payload FROM events WHERE type = 'document_version.stale' AND payload->>'document_id' = ${quote.documentId}`,
+      ),
+    );
+    const bound = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM evidence WHERE case_id = ${open.case.id} AND document_version_id = ${v1}`,
+      ),
+    );
+    expect(stale).toEqual([
+      {
+        case_id: open.case.id,
+        payload: {
+          evidence_id: bound[0]?.id,
+          case_id: open.case.id,
+          document_id: quote.documentId,
+          document_version_id: v1,
+          current_version_id: v2.id,
+          reason: "newer_version",
+        },
+      },
+    ]);
+    const read = await h.run<{
+      evaluation: { requirements: { id: string; evidence: { stale: string[] } }[] };
+    }>("get-case", "reviewer", { project_id: h.organization.projectId, case_id: open.case.id });
+    expect(read.evaluation.requirements.find((r) => r.id === "documents")?.evidence.stale).toEqual([
+      "Shared quote changed after it was attached to Quote and justification.",
+    ]);
+  });
+
+  it("tells Evidence bound while a newer Version is processed that it is stale, exactly once", async () => {
+    const open = await h.startPurchase({ amount: "500", vendor: "Raced vendor" });
+    const documentId = await newDocument("Raced quote");
+    const first = await upload(documentId, new TextEncoder().encode("Raced one."), "text/plain");
+    await h.drain();
+    const second = await upload(documentId, new TextEncoder().encode("Raced two."), "text/plain");
+    const executor = {
+      db: h.db,
+      ports: h.ports.ports,
+      clock: h.clock,
+      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
+      publicUrl: h.publicUrl,
+    };
+    // The binding runs and holds its transaction open; processing the newer Version starts then.
+    let bound!: () => void;
+    const isBound = new Promise<void>((resolve) => {
+      bound = resolve;
+    });
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const binding = runAs(executor, h.caller("requester"), "test-bind", async (ctx) => {
+      await runCaseCommand(ctx, {
+        projectId: h.organization.projectId,
+        caseId: open.case.id,
+        command: "add-evidence",
+        body: { kind: "document", document_version_id: first.id, requirement_id: "documents" },
+      });
+      bound();
+      await released;
+    });
+    await isBound;
+    const processing = runAs(executor, h.caller("admin"), "test-process", (ctx) =>
+      processDocumentVersion(ctx, second.id),
+    );
+    // Processing waits on the Document the binding read, rather than looking for stale Evidence
+    // before the binding is committed.
+    const early = await Promise.race([
+      processing.then(() => "finished"),
+      new Promise((resolve) => setTimeout(() => resolve("waiting"), 500)),
+    ]);
+    release();
+    await binding;
+    expect(await processing).toBe("ready");
+    expect(early).toBe("waiting");
+    const evidence = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM evidence WHERE case_id = ${open.case.id} AND document_version_id = ${first.id}`,
+      ),
+    );
+    expect(evidence).toHaveLength(1);
+    const stale = await h.sql("admin", (tx) =>
+      rows<{ payload: Record<string, string> }>(
+        tx,
+        sql`SELECT payload FROM events WHERE type = 'document_version.stale' AND payload->>'evidence_id' = ${evidence[0]?.id ?? ""}`,
+      ),
+    );
+    expect(stale.map((e) => e.payload.current_version_id)).toEqual([second.id]);
+  });
+
+  it("refuses a Version still being processed at once, without waiting for its extraction", async () => {
+    const open = await h.startPurchase({ amount: "500", vendor: "Patient vendor" });
+    const documentId = await newDocument("Slow quote");
+    const version = await upload(documentId, new TextEncoder().encode("Slow."), "text/plain");
+    let extracting: () => void = () => {};
+    const entered = new Promise<void>((resolve) => {
+      extracting = resolve;
+    });
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    h.ports.documentProcessing.hold = async () => {
+      extracting();
+      await released;
+    };
+    let draining: Promise<number> = Promise.resolve(0);
+    let answered = Number.POSITIVE_INFINITY;
+    try {
+      draining = h.drain();
+      await entered;
+      const began = Date.now();
+      let timer: NodeJS.Timeout | undefined;
+      const binding = h.run("add-evidence", "requester", {
+        project_id: h.organization.projectId,
+        case_id: open.case.id,
+        kind: "document",
+        document_version_id: version.id,
+        requirement_id: "documents",
+      });
+      // Settled either way before the extraction is released below.
+      binding.catch(() => undefined);
+      await expect(
+        Promise.race([
+          binding,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new Error("The binding waited for the extraction.")),
+              5000,
+            );
+          }),
+        ]).finally(() => clearTimeout(timer)),
+      ).rejects.toSatisfy(refusedWith("version-not-ready"));
+      answered = Date.now() - began;
+    } finally {
+      h.ports.documentProcessing.hold = null;
+      release();
+      await draining;
+    }
+    expect(answered).toBeLessThan(1000);
+    expect((await versionRow(version.id))?.status).toBe("ready");
+  });
+
+  it("refuses to confirm an upload whose reservation has expired", async () => {
+    const documentId = await newDocument("Late quote");
+    const fileId = await start(documentId, new TextEncoder().encode("Late."), "text/plain");
+    // Fifteen minutes for the link and an hour of grace, then a minute more.
+    h.clock.advance(76 * 60_000);
+    await expect(confirm(documentId, fileId, "late.txt")).rejects.toSatisfy(
+      refusedWith("upload-missing"),
+    );
+    expect((await pendingRow(fileId))?.confirmed_at).toBeNull();
+  });
+
+  it("reserves an upload, confirms it once, and refuses another person's", async () => {
+    const documentId = await newDocument("Reserved quote");
+    const bytes = new TextEncoder().encode("Reserved.");
+    const fileId = await start(documentId, bytes, "text/plain");
+    const reserved = await pendingRow(fileId);
+    expect(reserved).toMatchObject({
+      document_id: documentId,
+      project_id: h.organization.projectId,
+      storage_key: `${h.organization.organizationId}/${fileId}`,
+      content_type: "text/plain",
+      size_bytes: String(bytes.byteLength),
+      confirmed_at: null,
+    });
+    // Fifteen minutes for the signed URL and an hour of grace.
+    expect(reserved?.expires_at.getTime()).toBe(h.clock.now().getTime() + 75 * 60_000);
+    await expect(
+      h.run("confirm-document-version", "reviewer", {
+        document_id: documentId,
+        file_id: fileId,
+        original_name: "theirs.txt",
+      }),
+    ).rejects.toSatisfy(refusedWith("upload-missing"));
+    const otherDocument = await newDocument("Another quote");
+    await expect(confirm(otherDocument, fileId)).rejects.toSatisfy(refusedWith("upload-missing"));
+    const version = await confirm(documentId, fileId, "reserved.txt");
+    expect(version.version_number).toBe(1);
+    expect((await pendingRow(fileId))?.confirmed_at).toEqual(h.clock.now());
+    await expect(confirm(documentId, fileId)).rejects.toSatisfy(refusedWith("upload-confirmed"));
+    const versions = await h.sql("admin", (tx) =>
+      rows(tx, sql`SELECT id FROM document_versions WHERE document_id = ${documentId}`),
+    );
+    expect(versions).toHaveLength(1);
+  });
+
+  it("purges expired uploads by their rows: unconfirmed bytes go, confirmed and live ones stay", async () => {
+    const documentId = await newDocument("Purged quote");
+    const abandoned = await start(documentId, new TextEncoder().encode("Abandoned."), "text/plain");
+    const kept = await start(documentId, new TextEncoder().encode("Kept."), "text/plain");
+    await confirm(documentId, kept, "kept.txt");
+    // Expiry is judged by the database's clock, so a live row is placed against it.
+    const live = uuidv7();
+    const liveKey = `${h.organization.organizationId}/${live}`;
+    await h.sql("requester", (tx) =>
+      tx.execute(
+        sql`INSERT INTO pending_uploads (id, organization_id, project_id, document_id, storage_key, content_type, size_bytes, expires_at, created_by_actor_id)
+            VALUES (${live}, ${h.organization.organizationId}, ${h.organization.projectId}, ${documentId}, ${liveKey}, 'text/plain', 4, now() + interval '1 day', ${h.people.requester.id})`,
+      ),
+    );
+    await h.ports.storage.put(liveKey, new TextEncoder().encode("Live"), "text/plain");
+    const report = await h.worker.maintenance();
+    expect(report?.uploads).toBeGreaterThanOrEqual(2);
+    expect(await pendingRow(abandoned)).toBeUndefined();
+    expect(await pendingRow(kept)).toBeUndefined();
+    expect(await pendingRow(live)).toBeDefined();
+    const key = (id: string) => `${h.organization.organizationId}/${id}`;
+    expect(h.ports.storage.objects.has(key(abandoned))).toBe(false);
+    expect(h.ports.storage.objects.has(key(kept))).toBe(true);
+    expect(h.ports.storage.objects.has(liveKey)).toBe(true);
+    // The confirmed upload's Version still reads its bytes.
+    const files = await h.sql("admin", (tx) =>
+      rows<{ storage_key: string }>(tx, sql`SELECT storage_key FROM files WHERE id = ${kept}`),
+    );
+    expect(files).toEqual([{ storage_key: key(kept) }]);
   });
 });

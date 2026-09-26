@@ -213,6 +213,33 @@ describe("evaluate", () => {
     ]);
   });
 
+  it("reports Evidence that changed at its source as stale and leaves its Decision untouched", () => {
+    const quote = document(2, "documents", "doc-quote", "v1", { sourceChanged: true });
+    const s = caseWith({
+      evidence: [quote],
+      decisions: [
+        decision(2, "documents", "ana"),
+        decision(3, "budget", "sam", { evidenceIds: [quote.id] }),
+      ],
+    });
+    expect(status(s, "budget")).toBe("satisfied");
+    expect(req(s, "documents")?.evidence.stale).toEqual([
+      "The quote changed at its source after it was attached to Quote and justification.",
+    ]);
+    // A newer current Version is the reason given when both apply.
+    const both = caseWith({
+      evidence: [{ ...quote, documentCurrentVersionId: "v2" }],
+    });
+    expect(req(both, "documents")?.evidence.stale).toEqual([
+      "The quote changed after it was attached to Quote and justification.",
+    ]);
+    // Once a Version fetched after the change is bound, nothing is stale.
+    const rebound = caseWith({
+      evidence: [quote, document(4, "documents", "doc-quote", "v2")],
+    });
+    expect(req(rebound, "documents")?.evidence.stale).toEqual([]);
+  });
+
   it("needs reconfirmation after a fact change under reconfirm and not under keep", () => {
     const base = caseWith({
       decisions: [decision(2, "documents", "ana"), decision(3, "legal", "lee")],

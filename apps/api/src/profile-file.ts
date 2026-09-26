@@ -12,6 +12,8 @@ export const adapterNames = {
   storage: ["local", "gcs"],
   kms: ["local", "cloud-kms"],
   document_sources: ["local", "graph", "drive", "box"],
+  document_processing: ["local", "extend"],
+  pdf_renderer: ["chromium"],
   model_gateway: ["none", "vertex", "endpoint"],
   logs: ["stdout", "otel"],
 } as const;
@@ -29,6 +31,8 @@ export const profileFileSchema = z.strictObject({
     storage: named(adapterNames.storage),
     kms: named(adapterNames.kms),
     document_sources: z.array(named(adapterNames.document_sources)).min(0),
+    document_processing: named(adapterNames.document_processing),
+    pdf_renderer: named(adapterNames.pdf_renderer),
     model_gateway: named(adapterNames.model_gateway),
     logs: named(adapterNames.logs),
   }),

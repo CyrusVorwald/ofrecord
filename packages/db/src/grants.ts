@@ -1,7 +1,9 @@
 /**
  * What `ofrecord_app` may do to each table (docs/data-model.md, "Grants for the application role")
- * and which row-level policy shape each table carries (docs/tenancy-and-authorization.md). The
- * custom migration is written from this file and the schema suite asserts the database matches it.
+ * and which row-level policy shape each table carries (docs/tenancy-and-authorization.md). A custom
+ * migration pastes the statements `pnpm --filter @ofrecord/db render <table>...` prints from this
+ * file through policies.ts, plus hand-written guards; policies.test.ts asserts the database equals
+ * that rendering for every table.
  */
 
 export type PolicyClass =
@@ -30,10 +32,18 @@ export type PolicyClass =
   | "project_or_link"
   /** Project-scoped, and shared or owned by the Actor. */
   | "views"
-  /** Home Organization, and created by the Actor or referenced by a visible Version. */
+  /**
+   * Home Organization, and created by the Actor or referenced by a visible Version, Rendition, or
+   * Audit package.
+   */
   | "files"
   /** Organization or worker session; completed rows may be deleted. */
-  | "jobs";
+  | "jobs"
+  /**
+   * `pending_uploads`: its creator in its home Organization, inserting only into a visible Project
+   * or none; the worker reads and deletes expired rows, confirmed or not, across Organizations.
+   */
+  | "creator_or_worker";
 
 export interface TableGrant {
   policy: PolicyClass;
@@ -62,11 +72,12 @@ export const tableGrants = {
   documents: { policy: "nullable_project", update: true, delete: false },
   document_versions: {
     policy: "nullable_project",
-    update: ["status", "failure_reason"],
+    update: ["status", "failure_reason", "source_changed_at", "ready_at"],
     delete: false,
   },
   renditions: { policy: "nullable_project", update: false, delete: false },
   files: { policy: "files", update: false, delete: false },
+  pending_uploads: { policy: "creator_or_worker", update: ["confirmed_at"], delete: true },
   forms: { policy: "nullable_project", update: true, delete: false },
   form_versions: { policy: "nullable_project", update: false, delete: false },
   form_responses: { policy: "project", update: false, delete: false },
@@ -75,6 +86,19 @@ export const tableGrants = {
   policy_versions: { policy: "nullable_project", update: false, delete: false },
   case_history: { policy: "project", update: false, delete: false },
   decisions: { policy: "project", update: ["superseded_by_history_id"], delete: false },
+  audit_packages: {
+    policy: "project",
+    update: [
+      "status",
+      "failure_reason",
+      "file_id",
+      "package_hash",
+      "manifest_hash",
+      "generator_version",
+      "generated_at",
+    ],
+    delete: false,
+  },
   comments: { policy: "nullable_project", update: ["deleted_at"], delete: false },
   views: { policy: "views", update: true, delete: false },
   magic_links: { policy: "project_or_link", update: ["used_at", "revoked_at"], delete: true },
@@ -98,21 +122,3 @@ export type TableName = keyof typeof tableGrants;
 export const tableNames = Object.keys(tableGrants) as TableName[];
 
 export const appendOnlyTables = tableNames.filter((t) => tableGrants[t].update === false);
-
-/**
- * Which set functions a policy of each class calls; the EXPLAIN test expects each as an InitPlan.
- * `session_organization_id()` is scalar and cheap; only the set functions are listed.
- */
-export const policyFunctions: Record<PolicyClass, readonly string[]> = {
-  self: [],
-  actors: [],
-  settings: [],
-  organization: ["visible_organization_ids"],
-  organization_or_worker: ["visible_organization_ids"],
-  nullable_project: ["visible_organization_ids", "visible_project_ids"],
-  project: ["visible_project_ids"],
-  project_or_link: ["visible_project_ids"],
-  views: ["visible_project_ids"],
-  files: [],
-  jobs: [],
-};

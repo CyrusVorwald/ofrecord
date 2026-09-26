@@ -3,7 +3,9 @@ import { HistoryDetail } from "./history-detail.ts";
 
 /**
  * A case history entry as the API returns it and the Audit package reproduces it (docs/data-model.md,
- * case_history). `requirement_id` is the Requirement's id in the Process definition.
+ * case_history). `requirement_id` is the Requirement's id in the Process definition. The three name
+ * fields are read from the version in force at the entry (docs/audit-package.md, JSON), so an id
+ * never appears without its name beside it.
  */
 export const HistoryEntryPublic = z.object({
   id: z.string(),
@@ -12,6 +14,8 @@ export const HistoryEntryPublic = z.object({
   command: z.string(),
   process_version_id: z.string(),
   requirement_id: z.string().nullable(),
+  /** The Requirement's name as the version in force at the entry named it. */
+  requirement_name: z.string().nullable(),
   decision_id: z.string().nullable(),
   attribute_value_id: z.string().nullable(),
   actor_id: z.string(),
@@ -24,6 +28,10 @@ export const HistoryEntryPublic = z.object({
   requirement_statuses_after: z.record(z.string(), z.string()),
   milestones_before: z.array(z.string()),
   milestones_after: z.array(z.string()),
+  /** Names of the Requirements someone could act on after the entry, sorted by code unit. */
+  open_requirements_after: z.array(z.string()),
+  /** Names of `milestones_after`, in the same order. */
+  milestone_names_after: z.array(z.string()),
   evidence_ids: z.array(z.string()),
   policy_version_ids: z.array(z.string()),
   xid: z.string(),

@@ -30,16 +30,32 @@ export interface TestAppOptions extends Pick<AppOptions, "streamTiming"> {
    * harness's worker mints are read at the same time they were issued and have not expired.
    */
   harnessClock?: true;
+  /**
+   * Generates Audit package PDFs with the profile's Chromium renderer, at `CHROMIUM_PATH`, instead
+   * of the harness's static one. Close the app to stop the browser.
+   */
+  realPdf?: true;
 }
 
-export async function testApp({ harnessClock, ...options }: TestAppOptions = {}): Promise<TestApp> {
+export async function testApp({
+  harnessClock,
+  realPdf,
+  ...options
+}: TestAppOptions = {}): Promise<TestApp> {
   const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-api-"));
   const loaded = await loadProfile({
     name: "dev",
-    env: { OFRECORD_DATA_DIR: dataDir, OFRECORD_DOCUMENTS_DIR: dataDir },
+    env: {
+      OFRECORD_DATA_DIR: dataDir,
+      OFRECORD_DOCUMENTS_DIR: dataDir,
+      CHROMIUM_PATH: process.env.CHROMIUM_PATH,
+    },
   });
   // Emailed links carry the app's own origin, the one its csrf check accepts.
-  const harness = await createHarness({ publicUrl: loaded.publicUrl });
+  const harness = await createHarness({
+    publicUrl: loaded.publicUrl,
+    ...(realPdf ? { pdfRenderer: loaded.ports.pdfRenderer } : {}),
+  });
   const profile: Profile = harnessClock
     ? { ...loaded, ports: { ...loaded.ports, clock: harness.clock } }
     : loaded;
@@ -77,6 +93,7 @@ export async function testApp({ harnessClock, ...options }: TestAppOptions = {})
     close: async () => {
       await app.close();
       await harness.close();
+      await loaded.ports.pdfRenderer.close();
     },
   };
 }

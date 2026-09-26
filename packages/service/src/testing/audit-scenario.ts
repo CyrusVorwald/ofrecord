@@ -1,0 +1,438 @@
+import { crc32, inflateRawSync } from "node:zlib";
+import type { AuditBundle } from "@ofrecord/schemas";
+import { expect } from "vitest";
+import { evidenceLabel, words } from "../audit-package/html.ts";
+import { byCodeUnit, isUuid } from "../text.ts";
+import type { Harness, Person, StartedCase } from "./harness.ts";
+
+/**
+ * Acceptance criterion 2 as a Case (docs/phase-1-plan.md): a purchase request that gains a
+ * Requirement midway, has its cited quote replaced by a newer version and the submission
+ * reconfirmed, and has every Requirement decided, with a comment and a reply its author deleted.
+ * Each command runs a minute after the last, and `at` keeps the instant after each, so a test can
+ * read the Case as of any point between them.
+ */
+export interface AuditScenario {
+  caseId: string;
+  caseNumber: number;
+  projectId: string;
+  quote: { documentId: string; versionIds: string[] };
+  justification: { documentId: string; versionIds: string[] };
+  /** The instant after each named point, oldest first. */
+  at: {
+    started: Date;
+    submitted: Date;
+    requirementAdded: Date;
+    quoteReplaced: Date;
+    reconfirmed: Date;
+    reviewed: Date;
+    commented: Date;
+    replyDeleted: Date;
+    approved: Date;
+  };
+}
+
+const MINUTE = 60_000;
+
+export async function auditScenario(h: Harness): Promise<AuditScenario> {
+  const installed = await h.installPurchaseRequest();
+  const projectId = installed.projectId;
+  const tick = () => {
+    h.clock.advance(MINUTE);
+    return h.clock.now();
+  };
+  const started = await h.startPurchase({
+    amount: "30000",
+    vendor: "Northwind Traders",
+    reason: "Laptops for the new team",
+  });
+  const caseId = started.case.id;
+  const at = { started: h.clock.now() } as AuditScenario["at"];
+  const command = (operation: string, person: Person, input: Record<string, unknown>) =>
+    h.run<StartedCase>(operation, person, { project_id: projectId, case_id: caseId, ...input });
+  const decide = (person: Person, requirement_id: string, outcome: string, rationale?: string) =>
+    command("decide", person, { requirement_id, outcome, ...(rationale ? { rationale } : {}) });
+
+  tick();
+  const quote = await h.seedDocument({ name: "Quote", typeSlug: "quote", projectId, versions: 2 });
+  const justification = await h.seedDocument({
+    name: "Justification",
+    typeSlug: "justification",
+    projectId,
+  });
+  for (const versionId of [quote.versionIds[0], justification.versionIds[0]]) {
+    tick();
+    await command("add-evidence", "requester", {
+      kind: "document",
+      document_version_id: versionId,
+      requirement_id: "documents",
+    });
+  }
+  tick();
+  // The submission cites what it submits, so a newer quote asks for it to be reconfirmed.
+  const bound = await h.run<{ evidence: { id: string }[] }>("get-case", "requester", {
+    project_id: projectId,
+    case_id: caseId,
+  });
+  await command("decide", "requester", {
+    requirement_id: "documents",
+    outcome: "Submit",
+    rationale: "Quote and justification attached.",
+    evidence_ids: bound.evidence.map((x) => x.id),
+  });
+  at.submitted = h.clock.now();
+
+  tick();
+  await command("add-requirement", "admin", {
+    reason: "Security review needed for laptops.",
+    requirement: {
+      id: "security",
+      name: "Security review",
+      kind: "review",
+      dependsOn: ["documents"],
+      satisfiedBy: { any: true },
+      assignment: { role: "Legal" },
+    },
+  });
+  at.requirementAdded = h.clock.now();
+
+  tick();
+  await command("add-evidence", "requester", {
+    kind: "document",
+    document_version_id: quote.versionIds[1],
+    requirement_id: "documents",
+  });
+  at.quoteReplaced = h.clock.now();
+
+  tick();
+  const read = await h.run<{ decisions: { id: string; requirement_id: string }[] }>(
+    "get-case",
+    "requester",
+    { project_id: projectId, case_id: caseId },
+  );
+  const submission = read.decisions.find((d) => d.requirement_id === "documents");
+  await command("reconfirm", "requester", { decision_id: submission?.id });
+  at.reconfirmed = h.clock.now();
+
+  tick();
+  await decide("reviewer", "budget", "Approve", "Within the quarter's budget.");
+  tick();
+  await decide("reviewer", "legal", "Approve");
+  tick();
+  await decide("reviewer", "security", "Approve", "Standard laptop image.");
+  at.reviewed = h.clock.now();
+
+  tick();
+  const comment = await h.run<{ id: string }>("create-comment", "requester", {
+    case_id: caseId,
+    body: "Delivery is expected next month.",
+  });
+  tick();
+  const reply = await h.run<{ id: string }>("create-comment", "reviewer", {
+    case_id: caseId,
+    parent_comment_id: comment.id,
+    body: "Please confirm the delivery address.",
+  });
+  at.commented = h.clock.now();
+  tick();
+  await h.run("delete-comment", "reviewer", { comment_id: reply.id });
+  at.replyDeleted = h.clock.now();
+
+  tick();
+  await decide("approver", "approval", "Approve", "Approved within delegated limits.");
+  at.approved = h.clock.now();
+  tick();
+  return {
+    caseId,
+    caseNumber: started.case.number,
+    projectId,
+    quote,
+    justification,
+    at,
+  };
+}
+
+/** One entry as `readZip` found it, with the header fields the ZIP tests check. */
+export interface ReadEntry {
+  path: string;
+  data: Uint8Array;
+  method: number;
+  flags: number;
+  time: number;
+  date: number;
+  versionMadeBy: number;
+  versionNeeded: number;
+  externalAttributes: number;
+  internalAttributes: number;
+  compressedSize: number;
+}
+
+/**
+ * A strict reader for what `writeZip` produces: the end record at the very end (no comment), every
+ * central directory record matched against its local header, no extra fields, sizes and CRC checked.
+ */
+export function readZip(zip: Uint8Array): ReadEntry[] {
+  const buf = Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength);
+  const end = buf.byteLength - 22;
+  expect(buf.readUInt32LE(end)).toBe(0x06054b50);
+  expect(buf.readUInt16LE(end + 4)).toBe(0);
+  expect(buf.readUInt16LE(end + 6)).toBe(0);
+  const count = buf.readUInt16LE(end + 8);
+  expect(buf.readUInt16LE(end + 10)).toBe(count);
+  const directorySize = buf.readUInt32LE(end + 12);
+  const directoryStart = buf.readUInt32LE(end + 16);
+  expect(buf.readUInt16LE(end + 20)).toBe(0);
+  expect(directoryStart + directorySize).toBe(end);
+
+  const entries: ReadEntry[] = [];
+  let at = directoryStart;
+  let expectedLocal = 0;
+  for (let i = 0; i < count; i++) {
+    expect(buf.readUInt32LE(at)).toBe(0x02014b50);
+    const nameLength = buf.readUInt16LE(at + 28);
+    expect(buf.readUInt16LE(at + 30)).toBe(0);
+    expect(buf.readUInt16LE(at + 32)).toBe(0);
+    expect(buf.readUInt16LE(at + 34)).toBe(0);
+    const central = {
+      versionMadeBy: buf.readUInt16LE(at + 4),
+      versionNeeded: buf.readUInt16LE(at + 6),
+      flags: buf.readUInt16LE(at + 8),
+      method: buf.readUInt16LE(at + 10),
+      time: buf.readUInt16LE(at + 12),
+      date: buf.readUInt16LE(at + 14),
+      crc: buf.readUInt32LE(at + 16),
+      compressedSize: buf.readUInt32LE(at + 20),
+      size: buf.readUInt32LE(at + 24),
+      internalAttributes: buf.readUInt16LE(at + 36),
+      externalAttributes: buf.readUInt32LE(at + 38),
+      offset: buf.readUInt32LE(at + 42),
+      name: buf.subarray(at + 46, at + 46 + nameLength),
+    };
+    at += 46 + nameLength;
+
+    // Local entries are contiguous and in central directory order.
+    expect(central.offset).toBe(expectedLocal);
+    const local = central.offset;
+    expect(buf.readUInt32LE(local)).toBe(0x04034b50);
+    expect(buf.readUInt16LE(local + 4)).toBe(central.versionNeeded);
+    expect(buf.readUInt16LE(local + 6)).toBe(central.flags);
+    expect(buf.readUInt16LE(local + 8)).toBe(central.method);
+    expect(buf.readUInt16LE(local + 10)).toBe(central.time);
+    expect(buf.readUInt16LE(local + 12)).toBe(central.date);
+    expect(buf.readUInt32LE(local + 14)).toBe(central.crc);
+    expect(buf.readUInt32LE(local + 18)).toBe(central.compressedSize);
+    expect(buf.readUInt32LE(local + 22)).toBe(central.size);
+    expect(buf.readUInt16LE(local + 26)).toBe(nameLength);
+    expect(buf.readUInt16LE(local + 28)).toBe(0);
+    expect(buf.subarray(local + 30, local + 30 + nameLength)).toEqual(central.name);
+    const start = local + 30 + nameLength;
+    const raw = buf.subarray(start, start + central.compressedSize);
+    expectedLocal = start + central.compressedSize;
+
+    expect([0, 8]).toContain(central.method);
+    const data = central.method === 8 ? inflateRawSync(raw) : raw;
+    expect(data.byteLength).toBe(central.size);
+    expect(crc32(data)).toBe(central.crc);
+    entries.push({
+      path: new TextDecoder("utf-8", { fatal: true }).decode(central.name),
+      data: new Uint8Array(data),
+      method: central.method,
+      flags: central.flags,
+      time: central.time,
+      date: central.date,
+      versionMadeBy: central.versionMadeBy,
+      versionNeeded: central.versionNeeded,
+      externalAttributes: central.externalAttributes,
+      internalAttributes: central.internalAttributes,
+      compressedSize: central.compressedSize,
+    });
+  }
+  expect(expectedLocal).toBe(directoryStart);
+  return entries;
+}
+
+/** The entries of a ZIP by path, as text. */
+export const zipText = (zip: Uint8Array): Record<string, string> =>
+  Object.fromEntries(readZip(zip).map((e) => [e.path, new TextDecoder().decode(e.data)]));
+
+/** The eleven PDF section titles, in order. */
+export const SECTION_TITLES = [
+  "Cover",
+  "Summary",
+  "Timeline",
+  "Decisions",
+  "Evidence",
+  "Attribute history",
+  "Actors",
+  "Policy versions",
+  "Requirements",
+  "Shares and comments",
+  "Integrity",
+] as const;
+
+/**
+ * The document's text cut into its sections by the "n. Title" headings, found in order, keyed by
+ * section number. Whitespace is collapsed first, so a PDF text layer and the HTML's text cut alike.
+ */
+export function sectionsOf(text: string): Map<number, string> {
+  const flat = text.replace(/\s+/g, " ");
+  const starts: number[] = [];
+  let from = 0;
+  SECTION_TITLES.forEach((title, i) => {
+    const at = flat.indexOf(`${i + 1}. ${title}`, from);
+    expect(at, `section ${i + 1}. ${title}`).toBeGreaterThanOrEqual(0);
+    starts.push(at);
+    from = at + 1;
+  });
+  return new Map(
+    starts.map((start, i) => [i + 1, flat.slice(start, starts[i + 1] ?? flat.length)]),
+  );
+}
+
+/** Cuts a section into blocks, one per heading, each heading found after the one before. */
+function blocksOf(section: string, headings: string[]): string[] {
+  const starts: number[] = [];
+  let from = 0;
+  for (const heading of headings) {
+    const at = section.indexOf(heading, from);
+    expect(at, heading).toBeGreaterThanOrEqual(0);
+    starts.push(at);
+    from = at + heading.length;
+  }
+  return starts.map((start, i) => section.slice(start, starts[i + 1] ?? section.length));
+}
+
+const noSpace = (s: string) => s.replace(/\s+/g, "");
+
+/**
+ * Acceptance criterion 2 (docs/phase-1-plan.md) against a package's text, the static renderer's or
+ * Chromium's: inside section 4, per Decision, its Requirement and Outcome, the name the Decision
+ * recorded for its actor, the authority in words, and each cited Policy version's citation and
+ * version line; inside section 5, per Evidence item, its label and SHA-256 (compared without
+ * whitespace, since a hash may wrap). And in the JSON, every Decision names its authority, every
+ * Decision on a Requirement that asks for Evidence names the Evidence it cites, and every Decision
+ * on a Requirement that cites a Policy names its version.
+ */
+export function expectCriterionTwo(bundle: AuditBundle, text: string): void {
+  const c = bundle.cases[0];
+  if (!c) throw new Error("The package holds no case.");
+  const sections = sectionsOf(text);
+  const decisions = sections.get(4) ?? "";
+  const evidence = sections.get(5) ?? "";
+  expect(c.decisions.length).toBeGreaterThan(0);
+  const decisionBlocks = blocksOf(
+    decisions,
+    c.decisions.map((d) => `${d.requirement_name_snapshot}: ${d.outcome}`),
+  );
+  c.decisions.forEach((d, i) => {
+    const block = decisionBlocks[i] ?? "";
+    expect(block).toContain(d.actor_display_name_snapshot);
+    expect(block).toContain(`Authority ${words(d.authority)}`);
+    for (const id of d.policy_version_ids) {
+      const p = bundle.policy_versions.find((v) => v.id === id);
+      expect(p, `policy version ${id}`).toBeDefined();
+      if (p)
+        expect(block).toContain(
+          `${p.policy.citation ?? p.policy.name}, version ${p.version_number}, effective`,
+        );
+    }
+  });
+  expect(c.evidence.length).toBeGreaterThan(0);
+  const evidenceBlocks = blocksOf(
+    evidence,
+    c.evidence.map((x) => evidenceLabel(c, x)),
+  );
+  c.evidence.forEach((x, i) => {
+    const block = evidenceBlocks[i] ?? "";
+    expect(block).toContain(evidenceLabel(c, x));
+    if (x.document) expect(noSpace(block)).toContain(`SHA-256${x.document.file.sha256}`);
+  });
+
+  const specs = bundle.process_versions.flatMap((v) => v.definition.requirements);
+  const cites = (requirementId: string) =>
+    specs.some((r) => r.id === requirementId && (r.cites ?? []).length > 0);
+  const needsEvidence = (requirementId: string) =>
+    specs.some((r) => r.id === requirementId && r.requires !== undefined);
+  expect(c.decisions.some((d) => needsEvidence(d.requirement_id))).toBe(true);
+  for (const d of c.decisions) {
+    expect(d.authority, d.id).not.toBe("");
+    if (needsEvidence(d.requirement_id))
+      expect(d.evidence_ids.length, `evidence cited by ${d.requirement_id}`).toBeGreaterThan(0);
+    if (cites(d.requirement_id))
+      expect(d.policy_version_ids.length, `policies cited by ${d.requirement_id}`).toBeGreaterThan(
+        0,
+      );
+  }
+}
+
+/** UUIDs anywhere in a text, in either case, not only whole values. */
+export const uuidsIn = (text: string): string[] =>
+  text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) ?? [];
+
+/**
+ * Ids in the bundle with nothing in the same bundle to name them (docs/audit-package.md, Never in
+ * a package: an id without a name beside it). An id is resolved when some object in the bundle has
+ * it as its `id`, or a Requirement at the instant has it as its `case_requirement_id`.
+ */
+export function unresolvedIds(bundle: AuditBundle): string[] {
+  const defined = new Set<string>();
+  const used = new Set<string>();
+  const visit = (value: unknown): void => {
+    if (typeof value === "string") {
+      if (isUuid(value)) used.add(value);
+      return;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item);
+      return;
+    }
+    if (value && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      if (typeof record.id === "string") defined.add(record.id);
+      for (const v of Object.values(record)) visit(v);
+    }
+  };
+  visit(bundle);
+  for (const c of bundle.cases) {
+    for (const r of c.requirements_as_of)
+      if (r.case_requirement_id) defined.add(r.case_requirement_id);
+  }
+  return [...used].filter((id) => !defined.has(id)).sort(byCodeUnit);
+}
+
+/** RFC 4180: fields separated by commas, records by CRLF, quoted fields double their quotes. */
+export function parseCsv(text: string): string[][] {
+  const records: string[][] = [];
+  let fields: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    let field = "";
+    if (text[i] === '"') {
+      i++;
+      for (;;) {
+        const next = text.indexOf('"', i);
+        if (next < 0) throw new Error("unterminated quote");
+        field += text.slice(i, next);
+        i = next + 1;
+        if (text[i] === '"') {
+          field += '"';
+          i++;
+        } else break;
+      }
+    } else {
+      while (i < text.length && text[i] !== "," && text[i] !== "\r") {
+        if (text[i] === '"' || text[i] === "\n") throw new Error("bare quote or line feed");
+        field += text[i++];
+      }
+    }
+    fields.push(field);
+    if (text[i] === ",") i++;
+    else if (text.startsWith("\r\n", i)) {
+      records.push(fields);
+      fields = [];
+      i += 2;
+    } else throw new Error(`unexpected character at ${i}`);
+  }
+  if (fields.length) throw new Error("the last record has no CRLF");
+  return records;
+}

@@ -1,6 +1,7 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { policyFunctions, tableGrants, tableNames } from "./grants.ts";
+import { type TableName, tableGrants, tableNames } from "./grants.ts";
+import { type Command, tablePolicies } from "./policies.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { withRole } from "./testing/session.ts";
@@ -8,6 +9,7 @@ import { withRole } from "./testing/session.ts";
 interface PlanNode {
   "Node Type": string;
   "Parent Relationship"?: string;
+  "Subplan Name"?: string;
   Output?: string[];
   Filter?: string;
   "Index Cond"?: string;
@@ -22,10 +24,50 @@ function* walk(node: PlanNode): Generator<PlanNode> {
   for (const child of node.Plans ?? []) yield* walk(child);
 }
 
+/** The set functions a policy wraps in a scalar subquery. `session_organization_id()` is scalar and cheap. */
+const SET_FUNCTION = /\b(visible_organization_ids|visible_project_ids)\(\)/g;
+
+/** The set functions the policy text of `commands` calls, read from policies.ts so this cannot drift. */
+function setFunctions(table: TableName, commands: Command[]): string[] {
+  const policies = tablePolicies(table);
+  const text = commands
+    .map((c) => `${policies[c]?.using ?? ""} ${policies[c]?.check ?? ""}`)
+    .join(" ");
+  return [...new Set([...text.matchAll(SET_FUNCTION)].map((m) => m[1] as string))].sort();
+}
+
+/** A subquery run per row: any SubPlan in a condition that is not hashed. */
+const PER_ROW_SUBPLAN = /(?<!hashed )SubPlan \d+/;
+
+interface Statement {
+  sql: string;
+  /** The policies the statement exercises. */
+  commands: Command[];
+}
+
+/** One statement per policy the role may exercise on the table. */
+function statements(table: TableName): Statement[] {
+  const g = tableGrants[table];
+  const list: Statement[] = [
+    { sql: `SELECT * FROM "${table}"`, commands: ["select"] },
+    { sql: `INSERT INTO "${table}" DEFAULT VALUES`, commands: ["insert"] },
+  ];
+  if (g.update === true) {
+    list.push({ sql: `UPDATE "${table}" SET updated_at = now()`, commands: ["update"] });
+  } else if (g.update !== false) {
+    // Reading the column in SET applies the select policy as well.
+    const col = g.update[0];
+    list.push({ sql: `UPDATE "${table}" SET ${col} = ${col}`, commands: ["update", "select"] });
+  }
+  if (g.delete) list.push({ sql: `DELETE FROM "${table}"`, commands: ["delete"] });
+  return list;
+}
+
 /**
  * Policies wrap each set function in a scalar subquery so it is evaluated once per statement
- * (docs/tenancy-and-authorization.md). The plan must show each function as an InitPlan and never
- * inside a per-row condition.
+ * (docs/tenancy-and-authorization.md). The plan must show each set function the exercised policies
+ * call as an InitPlan, never a set function inside a per-row condition, and no subquery in a
+ * condition that runs per row: a membership test must plan as a hashed subplan or a join.
  */
 describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
   let client: Client;
@@ -37,24 +79,19 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
     await client.end();
   });
 
-  /** One statement per policy the role may exercise on the table. */
-  function statements(table: (typeof tableNames)[number]): string[] {
-    const g = tableGrants[table];
-    const list = [`SELECT * FROM "${table}"`];
-    if (g.update === true) list.push(`UPDATE "${table}" SET updated_at = now()`);
-    else if (g.update !== false) {
-      const col = g.update[0];
-      list.push(`UPDATE "${table}" SET ${col} = ${col}`);
-    }
-    if (g.delete) list.push(`DELETE FROM "${table}"`);
-    return list;
-  }
-
   const cases = tableNames.flatMap((table) =>
-    statements(table).map((sql) => [table, sql] as const),
+    statements(table).map((s) => [table, s.sql, s.commands] as const),
   );
 
-  it.each(cases)("%s: %s", async (table, sql) => {
+  it("tells a per-row subquery from a hashed one", () => {
+    expect("(id = ANY (SubPlan 1))").toMatch(PER_ROW_SUBPLAN);
+    expect("(created_by_actor_id = app_actor_id()) OR (hashed SubPlan 3)").not.toMatch(
+      PER_ROW_SUBPLAN,
+    );
+    expect("(ANY (files.id = (hashed SubPlan 3).col1))").not.toMatch(PER_ROW_SUBPLAN);
+  });
+
+  it.each(cases)("%s: %s", async (table, sql, commands) => {
     const plan = await withRole(
       client,
       "ofrecord_app",
@@ -72,14 +109,7 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
       .filter((n) => n["Parent Relationship"] === "InitPlan")
       .flatMap((n) => n.Output ?? [])
       .join(" ");
-    // Reads use the set functions; updates on Organization-scoped tables key on the home Organization
-    // alone; deletes key on the worker or on completed rows and call no set function.
-    const expected = sql.startsWith("SELECT")
-      ? policyFunctions[tableGrants[table].policy]
-      : sql.startsWith("DELETE")
-        ? []
-        : policyFunctions[tableGrants[table].policy].filter((f) => f === "visible_project_ids");
-    for (const fn of expected) {
+    for (const fn of setFunctions(table, [...commands])) {
       expect(initPlanOutput, `${fn} as an InitPlan on ${table}`).toContain(`${fn}()`);
     }
     for (const n of nodes) {
@@ -91,7 +121,9 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
         "One-Time Filter",
       ] as const) {
         const text = n[key];
-        if (text) expect(text, `${key} on ${table}`).not.toMatch(/visible_/);
+        if (!text) continue;
+        expect(text, `${key} on ${table}`).not.toMatch(/visible_/);
+        expect(text, `${key} on ${table}`).not.toMatch(PER_ROW_SUBPLAN);
       }
     }
   });

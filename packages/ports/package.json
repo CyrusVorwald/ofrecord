@@ -16,6 +16,7 @@
   "devDependencies": {
     "@ofrecord/typescript-config": "workspace:*",
     "@types/node": "catalog:",
+    "pdfjs-dist": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

@@ -1,5 +1,6 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
+import type { Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { loadRequirementSpec, requiresSignIn } from "../cases/sign-in.ts";
@@ -15,7 +16,8 @@ import { hashSecret, newSecret } from "./secrets.ts";
  * Emailed links (docs/security.md, magic links; DECISIONS.md, link lifetime): 32 random bytes in
  * the URL, only the SHA-256 hash stored, bound to one Actor and one Assignment, valid while the
  * Assignment is open and at most thirty days, used once by the decision it records. Reading the
- * page never uses a link, so a mail scanner that follows it changes nothing.
+ * page or attaching a file from it never uses a link, so a mail scanner that follows it changes
+ * nothing.
  */
 export const EMAIL_LINK_TTL_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -253,20 +255,28 @@ function rejected(
   return error;
 }
 
+/** A link that passed every check under the Case lock, with the Requirement it is toward. */
+export interface CheckedLink {
+  id: string;
+  actorId: string;
+  assignmentId: string;
+  caseRequirementId: string;
+  spec: Requirement | undefined;
+}
+
 /**
- * Uses the link inside the decision's transaction, before the command runs: locks the Case and then
- * the link row, checks the link is unused, unrevoked, unexpired, the caller's own, held by an active
- * Member with an enabled Actor, and toward an open Assignment on this Case and Requirement, applies
- * the sign-in rule, then marks it used and revokes the same person's other links for the
- * Assignment. A refusal later in the transaction rolls all of this back, so a refused decision
- * leaves the link usable; a second use waits on the lock and answers a conflict.
+ * Checks the link inside the caller's transaction without using it: locks the Case and then the
+ * link row, checks the link is unused, unrevoked, unexpired, the caller's own, held by an active
+ * Member with an enabled Actor, and toward an open Assignment on this Case and Requirement, and
+ * applies the sign-in rule. Attaching a file from the emailed page checks the link this way and
+ * leaves it usable for the decision.
  *
  * The Case is locked first because every other command locks the Case and then revokes links for
- * the Assignments it closed; taking the two locks in the same order everywhere means two decisions
+ * the Assignments it closed; taking the two locks in the same order everywhere means two requests
  * racing on one Assignment wait for each other instead of deadlocking. `loadCase` locking the same
  * Case again later in this transaction is a no-op.
  */
-export async function consumeMagicLink(
+export async function checkMagicLink(
   tx: Tx,
   scope: Scope,
   input: {
@@ -277,7 +287,7 @@ export async function consumeMagicLink(
     defaults: ServiceDefaults;
     channel: string;
   },
-): Promise<void> {
+): Promise<CheckedLink> {
   await tx.execute(sql`SELECT 1 FROM cases WHERE id = ${input.caseId} FOR UPDATE`);
   const row = await one<LinkRow>(
     tx,
@@ -315,10 +325,31 @@ export async function consumeMagicLink(
     if (input.signedInAs === undefined) throw reject("sign_in_required");
     if (input.signedInAs !== row.actor_id) throw reject("wrong_actor");
   }
+  return {
+    id: row.id,
+    actorId: row.actor_id,
+    assignmentId: row.assignment_id,
+    caseRequirementId: target.case_requirement_id,
+    spec,
+  };
+}
+
+/**
+ * Uses the link inside the decision's transaction, before the command runs: every check of
+ * `checkMagicLink`, then marks it used and revokes the same person's other links for the
+ * Assignment. A refusal later in the transaction rolls all of this back, so a refused decision
+ * leaves the link usable; a second use waits on the lock and answers a conflict.
+ */
+export async function consumeMagicLink(
+  tx: Tx,
+  scope: Scope,
+  input: Parameters<typeof checkMagicLink>[2],
+): Promise<void> {
+  const row = await checkMagicLink(tx, scope, input);
   await tx.execute(sql`UPDATE magic_links SET used_at = ${scope.now} WHERE id = ${row.id}`);
   await tx.execute(
     sql`UPDATE magic_links SET revoked_at = ${scope.now}
-         WHERE actor_id = ${row.actor_id} AND assignment_id = ${row.assignment_id} AND id <> ${row.id}
+         WHERE actor_id = ${row.actorId} AND assignment_id = ${row.assignmentId} AND id <> ${row.id}
            AND used_at IS NULL AND revoked_at IS NULL AND ${revocable(scope.now)}`,
   );
   await audit(tx, scope, {
@@ -327,7 +358,7 @@ export async function consumeMagicLink(
     channel: input.channel,
     subjectKind: "magic_link",
     subjectId: row.id,
-    detail: { assignment_id: row.assignment_id, case_id: input.caseId },
+    detail: { assignment_id: row.assignmentId, case_id: input.caseId },
   });
 }
 

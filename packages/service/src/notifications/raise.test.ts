@@ -14,6 +14,7 @@ import { SEND_NOTIFICATION_JOB, sendNotification } from "./index.ts";
 const broken = (kind: JobKind): JobKind => ({
   ...kind,
   maxAttempts: 1,
+  perform: undefined,
   async handler() {
     throw new Error("The disk is full.");
   },

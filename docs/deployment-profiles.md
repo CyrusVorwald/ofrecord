@@ -23,12 +23,16 @@ One codebase; installations differ only by configuration. A profile selects an a
 | Storage | local | GCS | GCS, CMEK | in-boundary GCS, CMEK | IL5 storage |
 | KMS | local key | Cloud KMS | Cloud KMS, customer-managed | agency KMS | component KMS |
 | Document sources | local folder | Graph, Drive, Box | Graph (customer tenant) | Graph (agency tenant) | Graph (component tenant) |
+| Document processing | local | local, Extend later | local | local | local |
+| PDF renderer | Chromium headless shell | Chromium headless shell | Chromium headless shell | Chromium headless shell | Chromium headless shell |
 | Model gateway | none | Vertex, US multi-region, zero retention | Vertex or none | agency-authorized endpoint or none | component endpoint or none |
 | Logs | stdout | Cloud Logging via OTel | customer sink | agency SIEM via OTel | component SIEM |
 
-Every AI feature reports "unavailable in this deployment" when the gateway is absent. The application consumes OIDC only: one relying-party adapter (`packages/adapters/oidc`, on `oauth4webapi`) serves every profile, and Keycloak is the provider behind it in development. The remaining development adapters (`packages/adapters/local`) are Mailpit over its HTTP API, files on the local disk, one AES-256-GCM key on the local disk with secrets from the environment, and a folder on the local disk as the document source. Magic links, inbound mail, and logs select no adapter in Phase 1: magic links are built in the service, inbound mail is Phase 2, and logs go to stdout.
+Every AI feature reports "unavailable in this deployment" when the gateway is absent. The application consumes OIDC only: one relying-party adapter (`packages/adapters/oidc`, on `oauth4webapi`) serves every profile, and Keycloak is the provider behind it in development. The remaining development adapters (`packages/adapters/local`) are Mailpit over its HTTP API, files on the local disk, one AES-256-GCM key on the local disk with secrets from the environment, a folder on the local disk as the document source, and text extraction on the local machine (text formats as they are, PDF through pdfjs-dist in a worker thread with memory, time, byte, and page limits). The PDF renderer (`packages/adapters/chromium`, on `playwright-core`) prints the Audit package's HTML in Chromium's headless shell, in the worker, for every profile: the browser starts on the first render, runs one render at a time in a fresh context with JavaScript off, offline, and every request aborted, and is started with flags that turn off background traffic, extensions, and updates. The worker image carries the headless shell (`playwright-core install --with-deps chromium-headless-shell`) and sets `CHROMIUM_PATH`; a deployment without it still starts, and its packages with a PDF fail with a plain reason while JSON and CSV packages generate.
 
-Ports are written to the core's needs, not to a provider: identity begins and completes a sign-in and returns the validated issuer and subject; email sends one message; storage stores, describes, reads, and deletes an object and signs upload and download URLs; keys encrypt and decrypt with a bound context and hand out secrets; a document source lists items, reports an item's current version, and fetches one exact version. Storage, keys, and document sources have contract suites in `packages/ports/src/testing` that every adapter runs, checked by `pnpm adapter-contracts`. Identity is proven against a fake provider in the adapter's tests and against Keycloak; email against Mailpit. The clock is a port for testability and lives in the loader.
+The PDF renderer runs in a worker image on a slim glibc base with fontconfig and the Liberation and DejaVu fonts, which is not distroless; the API image stays distroless (ADR 0004). Chromium opens no network connection: every request is refused, and a proxy to a closed port catches any that slip past, so its TLS module is never used and the FIPS posture rests on the API image and the database driver. The choice of image base is Phase 4 packaging. The local text extraction serves every profile in Phase 1; Extend's parse API is the planned SaaS adapter (Phase 2), offered with a VPC option but no FedRAMP path, so it is never selected in a boundary profile. Magic links, inbound mail, and logs select no adapter in Phase 1: magic links are built in the service, inbound mail is Phase 2, and logs go to stdout.
+
+Ports are written to the core's needs, not to a provider: identity begins and completes a sign-in and returns the validated issuer and subject; email sends one message; storage stores, describes, reads, and deletes an object and signs upload and download URLs; keys encrypt and decrypt with a bound context and hand out secrets; a document source lists items, reports an item's current version, and fetches one exact version; document processing extracts a file's text or answers unsupported; the PDF renderer prints one self-contained HTML document to a PDF of a given page size, with a header and footer on every page, and fetches nothing. Storage, keys, document sources, document processing, and the PDF renderer have contract suites in `packages/ports/src/testing` that every adapter runs, checked by `pnpm adapter-contracts`. Identity is proven against a fake provider in the adapter's tests and against Keycloak; email against Mailpit. The clock is a port for testability and lives in the loader.
 
 ## Allowed services
 
@@ -60,6 +64,8 @@ A profile is a committed JSON file under `apps/api/profiles`, selected by `OFREC
     "storage": "gcs",
     "kms": "cloud-kms",
     "document_sources": ["graph"],
+    "document_processing": "local",
+    "pdf_renderer": "chromium",
     "model_gateway": "none",
     "logs": "otel"
   },
@@ -72,7 +78,7 @@ A profile is a committed JSON file under `apps/api/profiles`, selected by `OFREC
 }
 ```
 
-Adapter names, per port: identity `oidc`, `workos`; identity_external `magic-link`, `none`; email_out `mailpit`, `postmark`, `ses`, `graph`, `smtp`; email_in `mailpit`, `graph`, `none`; storage `local`, `gcs`; kms `local`, `cloud-kms`; document_sources `local`, `graph`, `drive`, `box`; model_gateway `none`, `vertex`, `endpoint`; logs `stdout`, `otel`. A name the file may use but the build does not include refuses to start. Phase 1 ships the loader and the `dev` profile; other profiles arrive with their adapters (roadmap; Phase 4 for the boundary shapes). Unselected adapters are excluded from the image at build time (Phase 4).
+Adapter names, per port: identity `oidc`, `workos`; identity_external `magic-link`, `none`; email_out `mailpit`, `postmark`, `ses`, `graph`, `smtp`; email_in `mailpit`, `graph`, `none`; storage `local`, `gcs`; kms `local`, `cloud-kms`; document_sources `local`, `graph`, `drive`, `box`; document_processing `local`, `extend`; pdf_renderer `chromium`; model_gateway `none`, `vertex`, `endpoint`; logs `stdout`, `otel`. A name the file may use but the build does not include refuses to start. Phase 1 ships the loader and the `dev` profile; other profiles arrive with their adapters (roadmap; Phase 4 for the boundary shapes). Unselected adapters are excluded from the image at build time (Phase 4).
 
 ### Environment
 
@@ -89,6 +95,7 @@ Defaults apply to the `dev` profile only; every other profile must set each valu
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | the dev Keycloak realm, `ofrecord-web` | the OIDC adapter |
 | `OFRECORD_SECRET_<NAME>` | dev defaults for `oidc-client-secret` and `storage-signing` | secrets through the KMS port |
 | `MAILPIT_URL`, `EMAIL_FROM` | `http://localhost:8025`, `OfRecord <no-reply@ofrecord.local>` | the Mailpit adapter |
+| `CHROMIUM_PATH` | unset: the headless shell `playwright-core install` placed in its cache (playwright-core never downloads a browser itself) | the Chromium PDF renderer; points at the image's headless shell |
 
 ### Signed URLs in the local adapter
 

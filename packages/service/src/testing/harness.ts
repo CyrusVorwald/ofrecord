@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createDb, type Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { databaseUrl } from "@ofrecord/db/testing";
-import type { OutboundEmail } from "@ofrecord/ports";
+import type { OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { builtinRoles, type CreatedOrganization } from "../bootstrap.ts";
 import { createService, type Service, type Worker } from "../index.ts";
@@ -121,6 +121,8 @@ export const hasDatabase = () => databaseUrl() !== undefined;
 export interface HarnessOptions {
   defaults?: Partial<ServiceDefaults>;
   publicUrl?: string;
+  /** A real PDF renderer in place of the static fake; the caller closes it. */
+  pdfRenderer?: PdfRendererPort;
 }
 
 const linkPattern = /\/email\/([A-Za-z0-9_-]{43})/;
@@ -134,7 +136,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   if (!url) throw new Error("DATABASE_URL is not set");
   const { db, pool } = createDb(url);
   const clock = fakeClock();
-  const ports = fakePorts(clock);
+  const ports = fakePorts(clock, options.pdfRenderer ? { pdfRenderer: options.pdfRenderer } : {});
   const publicUrl = options.publicUrl ?? "http://localhost:3000";
   const service = createService({
     db,

@@ -45,10 +45,34 @@ describe.skipIf(!hasDatabase())("comments and the audit log", () => {
     await expect(h.run("delete-comment", "reviewer", { comment_id: top.id })).rejects.toSatisfy(
       (e) => isServiceError(e, "not_found"),
     );
-    const deleted = await h.run<{ deleted_at: string | null }>("delete-comment", "requester", {
+    const beforeDeletion = h.clock.now();
+    h.clock.advance(60_000);
+    const deleted = await h.run<{ deleted_at: string | null; body: string | null }>(
+      "delete-comment",
+      "requester",
+      { comment_id: top.id },
+    );
+    expect(deleted.deleted_at).not.toBeNull();
+    expect(deleted.body).toBeNull();
+    // A deleted Comment has no body in any read, as the Audit package shows it.
+    type Listed = { items: { id: string; body: string | null; deleted_at: string | null }[] };
+    const after = await h.run<Listed>("list-comments", "reviewer", { record_id: record.id });
+    expect(after.items.map((c) => [c.id, c.body])).toEqual([[top.id, null]]);
+    const then = await h.run<Listed>("list-comments", "reviewer", {
+      record_id: record.id,
+      as_of: beforeDeletion.toISOString(),
+    });
+    expect(then.items.map((c) => [c.body, c.deleted_at])).toEqual([["Preferred vendor.", null]]);
+    await h.run("delete-comment", "reviewer", { comment_id: reply.id });
+    const replied = await h.run<Listed>("list-comment-replies", "requester", {
       comment_id: top.id,
     });
-    expect(deleted.deleted_at).not.toBeNull();
+    expect(replied.items.map((c) => c.body)).toEqual([null]);
+    const repliedThen = await h.run<Listed>("list-comment-replies", "requester", {
+      comment_id: top.id,
+      as_of: beforeDeletion.toISOString(),
+    });
+    expect(repliedThen.items.map((c) => c.body)).toEqual(["Agreed."]);
     await expect(h.run("create-comment", "requester", { body: "no subject" })).rejects.toSatisfy(
       (e) => isServiceError(e, "invalid"),
     );

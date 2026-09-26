@@ -1,5 +1,9 @@
 /** Development adapters: the local profile's ports (docs/deployment-profiles.md). */
 export {
+  type LocalDocumentProcessingOptions,
+  localDocumentProcessing,
+} from "./document-processing.ts";
+export {
   contentTypeFor,
   type LocalFolderSourceOptions,
   localFolderSource,

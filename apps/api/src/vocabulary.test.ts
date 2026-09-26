@@ -41,6 +41,63 @@ describe("vocabulary", () => {
     }
   });
 
+  it.skipIf(!hasDatabase())(
+    "keeps banned words out of the emailed page with the upload form, its refusals, and its success",
+    async () => {
+      const t = await testApp({ harnessClock: true });
+      try {
+        const purchase = await t.harness.installPurchaseRequest();
+        // Started by the Admin, so the requester is asked for the documents by email.
+        await t.harness.run("start-case", "admin", {
+          project_id: purchase.projectId,
+          process_id: purchase.processId,
+          intake_values: {
+            amount: { amount: "800", currency: "USD" },
+            vendor: "Vocabulary vendor",
+            reason: "Chairs",
+          },
+        });
+        await t.harness.drain();
+        const message = (await t.harness.mailTo("requester")).find((m) =>
+          m.text.includes("Vocabulary vendor"),
+        );
+        if (!message) throw new Error("No message to the requester.");
+        const secret = t.harness.linkIn(message);
+        const pattern = bannedPattern(bannedWords());
+        const origin = new URL(t.profile.publicUrl).origin;
+        const upload = (slug: string, file?: File) => {
+          const body = new FormData();
+          if (file) body.set("file", file);
+          body.set("document_type_slug", slug);
+          return t.app.request(`/email/${secret}/evidence`, {
+            method: "POST",
+            headers: { origin },
+            body,
+          });
+        };
+        const landing = await (await t.app.request(`/email/${secret}`)).text();
+        expect(landing).toContain('enctype="multipart/form-data"');
+        expect(findBannedWord(landing, pattern)).toBeNull();
+        const pages = [
+          [
+            422,
+            await upload("budget", new File(["Budget."], "budget.txt", { type: "text/plain" })),
+          ],
+          [400, await upload("quote")],
+          [200, await upload("quote", new File(["Quote."], "quote.txt", { type: "text/plain" }))],
+        ] as const;
+        for (const [status, response] of pages) {
+          expect(response.status).toBe(status);
+          const text = await response.text();
+          expect(text).toContain('enctype="multipart/form-data"');
+          expect(findBannedWord(text, pattern), `${status}`).toBeNull();
+        }
+      } finally {
+        await t.close();
+      }
+    },
+  );
+
   it.skipIf(!hasDatabase())("keeps banned words out of every email sent", async () => {
     const t = await testApp({ harnessClock: true });
     try {

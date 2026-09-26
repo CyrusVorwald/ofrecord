@@ -2,6 +2,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "@ofrecord/db";
+import { isPortError } from "@ofrecord/ports";
 import { clockContract } from "@ofrecord/ports/testing";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
@@ -31,10 +32,12 @@ describe("profile loader", () => {
     });
     expect(Object.keys(profile.ports).sort()).toEqual([
       "clock",
+      "documentProcessing",
       "documentSources",
       "email",
       "identity",
       "kms",
+      "pdfRenderer",
       "storage",
     ]);
     expect(Object.keys(profile.ports.documentSources)).toEqual(["local"]);
@@ -46,6 +49,11 @@ describe("profile loader", () => {
     );
     const listing = await profile.ports.documentSources.local?.list({ account: "local" });
     expect(listing?.items.map((i) => i.id)).toEqual(["quote.txt"]);
+    const text = await profile.ports.documentProcessing.extractText({
+      body: new Blob(["Six laptops."]).stream(),
+      contentType: "text/plain",
+    });
+    expect(text).toEqual({ text: "Six laptops." });
   });
 
   it("prefers environment secrets and settings over the dev defaults", async () => {
@@ -89,6 +97,8 @@ describe("profile loader", () => {
           storage: "local",
           kms: "local",
           document_sources: [],
+          document_processing: "local",
+          pdf_renderer: "chromium",
           model_gateway: "none",
           logs: "stdout",
         },
@@ -124,6 +134,8 @@ describe("profile loader", () => {
           storage: "gcs",
           kms: "cloud-kms",
           document_sources: ["graph"],
+          document_processing: "local",
+          pdf_renderer: "chromium",
           model_gateway: "none",
           logs: "otel",
         },
@@ -158,6 +170,58 @@ describe("profile loader", () => {
     await expect(loadProfile({ name: join(dir, "federal-civilian.json"), env })).rejects.toThrow(
       /OIDC_ISSUER/,
     );
+  });
+
+  it("refuses Extend for document processing until a build includes it", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ofrecord-profiles-"));
+    const dev = JSON.parse(
+      await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
+    );
+    const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-profile-"));
+    await writeFile(
+      join(dir, "dev.json"),
+      JSON.stringify({ ...dev, adapters: { ...dev.adapters, document_processing: "extend" } }),
+    );
+    await expect(
+      loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir }, profilesDir: dir }),
+    ).rejects.toThrow(/Adapter extend for document_processing is not included in this build/);
+    await writeFile(
+      join(dir, "dev.json"),
+      JSON.stringify({ ...dev, adapters: { ...dev.adapters, document_processing: "tika" } }),
+    );
+    await expect(
+      loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir }, profilesDir: dir }),
+    ).rejects.toThrow(/adapters\.document_processing/);
+  });
+
+  it("builds the Chromium PDF renderer without starting it, at the path the environment names", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ofrecord-profiles-"));
+    const dev = JSON.parse(
+      await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
+    );
+    expect(dev.adapters.pdf_renderer).toBe("chromium");
+    const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-profile-"));
+    // Loading starts no browser; the first render does, and a path with none answers unavailable.
+    const profile = await loadProfile({
+      name: "dev",
+      env: { OFRECORD_DATA_DIR: dataDir, CHROMIUM_PATH: "/nonexistent/chrome-headless-shell" },
+    });
+    await expect(
+      profile.ports.pdfRenderer.render("<p>x</p>", { format: "Letter" }),
+    ).rejects.toSatisfy((e) => isPortError(e, "unavailable"));
+    await profile.ports.pdfRenderer.close();
+    await writeFile(
+      join(dir, "dev.json"),
+      JSON.stringify({ ...dev, adapters: { ...dev.adapters, pdf_renderer: "wkhtmltopdf" } }),
+    );
+    await expect(
+      loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir }, profilesDir: dir }),
+    ).rejects.toThrow(/adapters\.pdf_renderer/);
+    const { pdf_renderer: _p, ...withoutRenderer } = dev.adapters;
+    await writeFile(join(dir, "dev.json"), JSON.stringify({ ...dev, adapters: withoutRenderer }));
+    await expect(
+      loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir }, profilesDir: dir }),
+    ).rejects.toThrow(/adapters\.pdf_renderer/);
   });
 
   it("refuses settings that are not valid", async () => {

@@ -35,6 +35,21 @@ export function formatDate(date: Date): string {
   return `${date.getUTCDate()} ${months[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 
+const two = (n: number): string => String(n).padStart(2, "0");
+
+/** "3 May 2026, 14:05 UTC": the date, then the 24-hour time in UTC, seconds dropped. */
+export function formatDateTime(date: Date): string {
+  return `${formatDate(date)}, ${two(date.getUTCHours())}:${two(date.getUTCMinutes())} UTC`;
+}
+
+/**
+ * "3 May 2026, 14:05:07 UTC": the date, then the 24-hour time in UTC to the second, for an instant
+ * a reader may need to match exactly, such as an Audit package's `as_of` and its timeline.
+ */
+export function formatInstant(date: Date): string {
+  return `${formatDate(date)}, ${two(date.getUTCHours())}:${two(date.getUTCMinutes())}:${two(date.getUTCSeconds())} UTC`;
+}
+
 export function daysBetween(from: Date, to: Date): number {
   return Math.floor((to.getTime() - from.getTime()) / 86_400_000);
 }

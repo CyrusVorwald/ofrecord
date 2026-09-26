@@ -3,6 +3,7 @@ import { formatDate } from "@ofrecord/engine";
 import type { Clock } from "@ofrecord/ports";
 import { Evaluation } from "@ofrecord/schemas";
 import {
+  EMAIL_UPLOAD_MAX_BYTES,
   isServiceError,
   type LandingView,
   type LinkRejection,
@@ -11,6 +12,7 @@ import {
   type Service,
 } from "@ofrecord/service";
 import { type Context, type Env, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { csrf } from "hono/csrf";
 import { html } from "hono/html";
 import { HTTPException } from "hono/http-exception";
@@ -20,9 +22,10 @@ import { type Caller, callerFrom, emailCaller } from "./caller.ts";
 /**
  * The emailed pages (docs/product-principles.md, 5 and Surfaces; docs/api-surface.md, Emailed
  * pages): one server-rendered screen per link with the Case summary, the Evidence, and one form
- * per Outcome. No script; every action is a form post; every failure is a page, never JSON. The
- * link names one Actor and one Assignment, so the Project, the Case, and the Requirement come from
- * the link and never from the form.
+ * per Outcome, and a form to attach a file when the Requirement asks for documents. No script;
+ * every action is a form post; every failure is a page, never JSON. The link names one Actor and
+ * one Assignment, so the Project, the Case, and the Requirement come from the link and never from
+ * the form.
  */
 export interface EmailDeps {
   db: Db;
@@ -31,7 +34,11 @@ export interface EmailDeps {
   publicUrl: string;
 }
 
-type Status = 200 | 202 | 400 | 403 | 404 | 409 | 410 | 422 | 500;
+type Status = 200 | 202 | 400 | 403 | 404 | 409 | 410 | 413 | 422 | 500;
+
+/** A decision or resend form is small; an upload is its file plus the form around it. */
+export const EMAIL_FORM_LIMIT = 64 * 1024;
+export const EMAIL_UPLOAD_LIMIT = EMAIL_UPLOAD_MAX_BYTES + EMAIL_FORM_LIMIT;
 type Markup = ReturnType<typeof html>;
 
 /**
@@ -60,10 +67,13 @@ li{overflow-wrap:anywhere}
 form{margin:.75rem 0;padding:.75rem;border:1px solid #ccc;border-radius:.5rem}
 label{display:block;font-size:.95rem;margin-bottom:.25rem}
 textarea{display:block;width:100%;min-height:3rem;font:inherit;padding:.5rem;border:1px solid #999;border-radius:.375rem}
+input[type=text],select{display:block;width:100%;font:inherit;padding:.5rem;border:1px solid #999;border-radius:.375rem;margin-bottom:.5rem;background:#fff}
+input[type=file]{display:block;width:100%;font:inherit;margin-bottom:.5rem}
 button{display:block;width:100%;margin-top:.5rem;padding:.75rem;font:inherit;font-weight:600;border:0;border-radius:.375rem;background:#333;color:#fff}
 button.primary{background:#1f4fd6}
 .overdue{color:#a40000;font-weight:600}
 .alert{margin:.75rem 0;padding:.75rem;border-left:4px solid #a40000;background:#fdf0f0}
+.done{margin:.75rem 0;padding:.75rem;border-left:4px solid #1a7f37;background:#effaf1}
 footer{margin-top:1.5rem;font-size:.9rem;color:#555}
 `;
 
@@ -132,6 +142,49 @@ interface Typed {
   outcome?: string;
   rationale?: string;
   refusal?: string;
+  /** Why the file was not attached. */
+  uploadRefusal?: string;
+  /** What was just done: "Attached Laptop quote." */
+  done?: string;
+}
+
+const megabytes = (bytes: number) => `${Math.floor(bytes / (1024 * 1024))} MB`;
+const fileTooLarge = `The file is larger than ${megabytes(EMAIL_UPLOAD_MAX_BYTES)}. Nothing was attached.`;
+
+/**
+ * The form to attach a file the Requirement asks for, shown above the Outcome forms. The types
+ * still missing come first in the list, and the first of them is chosen.
+ */
+function uploadForm(secret: string, view: LandingView, typed: Typed) {
+  const { upload } = view;
+  if (!upload.allowed) {
+    // Nothing more can be attached now, but the reason the last file was not still shows.
+    return typed.uploadRefusal
+      ? html`<p class="alert" role="alert">${typed.uploadRefusal}</p>`
+      : "";
+  }
+  const missing = new Set(upload.missingTypes.map((t) => t.slug));
+  const types = [
+    ...upload.missingTypes,
+    ...upload.acceptedTypes.filter((t) => !missing.has(t.slug)),
+  ];
+  return html`<form method="post" action="${base(secret)}/evidence" enctype="multipart/form-data">
+${
+  upload.missingTypes.length
+    ? html`<p>Attach what is still needed: ${upload.missingTypes.map((t) => t.name).join(", ")}.</p>`
+    : html`<p>Attach a newer file if something changed.</p>`
+}
+${typed.uploadRefusal ? html`<p class="alert" role="alert">${typed.uploadRefusal}</p>` : ""}
+<label for="upload-type">What is it?</label>
+<select id="upload-type" name="document_type_slug">${types.map(
+    (t, i) => html`<option value="${t.slug}"${i === 0 ? html` selected` : ""}>${t.name}</option>`,
+  )}</select>
+<label for="upload-file">File, up to ${megabytes(upload.maxBytes)}</label>
+<input id="upload-file" type="file" name="file" required>
+<label for="upload-name">Name. Optional; the file's name otherwise.</label>
+<input id="upload-name" type="text" name="name" maxlength="200">
+<button type="submit">Attach file</button>
+</form>`;
 }
 
 function outcomeForm(
@@ -162,10 +215,13 @@ function actions(secret: string, view: LandingView, typed: Typed, signedInName?:
       : html`<p>This decision needs you to sign in first.</p>
 <p><a href="${view.signIn.href}">Sign in to decide</a></p>`;
   }
+  const done = typed.done ? html`<p class="done" role="status">${typed.done}</p>` : "";
   if (view.cannotDecide || view.outcomes.length === 0) {
-    return html`<p class="alert">${view.cannotDecide ?? "You cannot record a decision on this now."}</p>`;
+    return html`${done}${uploadForm(secret, view, typed)}
+<p class="alert">${view.cannotDecide ?? "You cannot record a decision on this now."}</p>`;
   }
-  return html`${typed.refusal ? html`<p class="alert" role="alert">${typed.refusal}</p>` : ""}
+  return html`${done}${uploadForm(secret, view, typed)}
+${typed.refusal ? html`<p class="alert" role="alert">${typed.refusal}</p>` : ""}
 ${view.outcomes.map((o, i) => outcomeForm(secret, view, o, i, typed))}`;
 }
 
@@ -286,6 +342,17 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     return notice(c, 500, "Something went wrong", "Something went wrong. Nothing was recorded.");
   });
 
+  const formLimit = bodyLimit({
+    maxSize: EMAIL_FORM_LIMIT,
+    onError: (c) =>
+      notice(c, 413, "The form is too large", "Nothing was recorded. It can be up to 64 KB."),
+  });
+  // A file too large for the request is refused on the page itself, which the link still opens.
+  const uploadLimit = bodyLimit({
+    maxSize: EMAIL_UPLOAD_LIMIT,
+    onError: (c) => uploadRefused(c, 413, fileTooLarge),
+  });
+
   /** The link, or the page saying why it does not open, with the rejection audited. */
   const open = async (
     c: Context,
@@ -309,6 +376,36 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   const signedInName = (link: ResolvedLink, signedIn: Caller | null) =>
     signedIn && signedIn.actor.id !== link.actor.id ? signedIn.actor.displayName : undefined;
 
+  /**
+   * The emailed page again, with why the file was not attached above the upload form
+   * (docs/product-principles.md, 5: one screen). The link is opened from the path, so this also
+   * answers a request refused before its body was read.
+   */
+  async function uploadRefused(
+    c: Context,
+    status: Status,
+    reason: string,
+    opened?: { link: ResolvedLink; signedIn: Caller | null },
+  ): Promise<Response> {
+    const secret = c.req.param("link") ?? "";
+    let link = opened?.link;
+    if (!link) {
+      const found = await open(c, secret, 409);
+      if ("page" in found) return found.page;
+      link = found.link;
+    }
+    const signedIn = opened ? opened.signedIn : await callerFrom(c, deps);
+    const view = await service.emailLanding(link, secret, signedIn?.actor.id);
+    return landingPage(
+      c,
+      status,
+      secret,
+      view,
+      { uploadRefusal: reason },
+      signedInName(link, signedIn),
+    );
+  }
+
   email.get("/:link", async (c) => {
     const secret = c.req.param("link");
     const opened = await open(c, secret);
@@ -327,7 +424,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     return landingPage(c, 200, secret, view, {}, signedInName(link, signedIn));
   });
 
-  email.post("/:link/decide", async (c) => {
+  email.post("/:link/decide", formLimit, async (c) => {
     const secret = c.req.param("link");
     const opened = await open(c, secret, 409);
     if ("page" in opened) return opened.page;
@@ -396,7 +493,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     }
   });
 
-  email.post("/:link/resend", async (c) => {
+  email.post("/:link/resend", formLimit, async (c) => {
     await service.resendMagicLink(c.req.param("link"));
     return notice(
       c,
@@ -404,6 +501,83 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       "Check your email",
       "If this still needs you, a new link is on its way to the address we have for you.",
     );
+  });
+
+  /**
+   * Attaches a file the Requirement asks for (docs/api-surface.md, Emailed pages). The link stays
+   * unused, so the page comes back with the file listed and the Outcome forms still there.
+   */
+  email.post("/:link/evidence", uploadLimit, async (c) => {
+    const secret = c.req.param("link");
+    const opened = await open(c, secret, 409);
+    if ("page" in opened) return opened.page;
+    const { link } = opened;
+    const body = await c.req.parseBody();
+    const file = body.file;
+    const signedIn = await callerFrom(c, deps);
+    if (!(file instanceof File) || file.size === 0) {
+      return uploadRefused(c, 400, "Choose a file to attach. Nothing was attached.", {
+        link,
+        signedIn,
+      });
+    }
+    if (file.size > EMAIL_UPLOAD_MAX_BYTES) {
+      return uploadRefused(c, 413, fileTooLarge, { link, signedIn });
+    }
+    const slug = typeof body.document_type_slug === "string" ? body.document_type_slug : "";
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    try {
+      const attached = await service.emailAttachEvidence(link, {
+        ...(signedIn ? { signedInAs: signedIn.actor.id } : {}),
+        file: {
+          body: file.stream(),
+          contentType: file.type,
+          sizeBytes: file.size,
+          originalName: file.name,
+        },
+        documentTypeSlug: slug,
+        ...(name ? { name } : {}),
+      });
+      const view = await service.emailLanding(link, secret, signedIn?.actor.id);
+      return landingPage(
+        c,
+        200,
+        secret,
+        view,
+        { done: `Attached ${attached.name}.` },
+        signedInName(link, signedIn),
+      );
+    } catch (error) {
+      if (!isServiceError(error)) throw error;
+      const rejection = error.details.link_rejection as LinkRejection | undefined;
+      if (error.code === "conflict") {
+        return notice(c, 409, linkRejectionMessages.used, "Nothing was attached.");
+      }
+      if (rejection === "sign_in_required" || rejection === "wrong_actor") {
+        const view = await service.emailLanding(link, secret, signedIn?.actor.id);
+        return signInPage(c, 403, {
+          recipient: link.actor.displayName,
+          ...(rejection === "wrong_actor"
+            ? { signedInAs: signedIn?.actor.displayName ?? "someone else" }
+            : {}),
+          href: view.signIn.href,
+        });
+      }
+      if (rejection) return rejectionPage(c, secret, rejection);
+      if (error.code === "refused") {
+        return uploadRefused(c, 422, error.message, { link, signedIn });
+      }
+      if (error.code === "invalid") {
+        const status = error.details.too_large ? 413 : 400;
+        return uploadRefused(c, status, `${error.message} Nothing was attached.`, {
+          link,
+          signedIn,
+        });
+      }
+      const status = ([403, 404] as const).find((s) => s === error.status) ?? 500;
+      if (status === 500) throw error;
+      return notice(c, status, "Nothing was attached", error.message);
+    }
   });
 
   email.get("/:link/evidence/:evidence", async (c) => {

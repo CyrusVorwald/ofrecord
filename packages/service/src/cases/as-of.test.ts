@@ -1,0 +1,207 @@
+import { HistoryEntryPublic } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildBundle } from "../audit-package/bundle.ts";
+import { timelineSentences } from "../audit-package/html.ts";
+import { rows } from "../session/index.ts";
+import { type AuditScenario, auditScenario, unresolvedIds } from "../testing/audit-scenario.ts";
+import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+
+/**
+ * The shared reads as of an instant (docs/api-surface.md, `as_of`): what the Audit package reads is
+ * what the API answers, and nothing recorded or changed later shows.
+ */
+type Entry = HistoryEntryPublic;
+
+describe.skipIf(!hasDatabase())("reads as of an instant", () => {
+  let h: Harness;
+  let s: AuditScenario;
+
+  beforeAll(async () => {
+    h = await createHarness();
+    s = await auditScenario(h);
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  const history = (asOf?: Date) =>
+    h.run<{ items: Entry[] }>("get-case-history", "reviewer", {
+      project_id: s.projectId,
+      case_id: s.caseId,
+      limit: 200,
+      ...(asOf ? { as_of: asOf.toISOString() } : {}),
+    });
+
+  it("names each history entry by the version in force, and the event payload is the same entry", async () => {
+    const { items } = await history();
+    expect(items).toHaveLength(11);
+    const added = items.find((e) => e.command === "add_requirement");
+    expect(added).toMatchObject({
+      requirement_id: "security",
+      requirement_name: "Security review",
+      open_requirements_after: ["Approval", "Budget review", "Legal review", "Security review"],
+    });
+    expect(items[0]?.requirement_name).toBeNull();
+    expect(items.at(-1)?.milestone_names_after).toEqual(["Reviewed", "Approved"]);
+    const payloads = await h.sql("admin", (tx) =>
+      rows<{ payload: unknown }>(
+        tx,
+        sql`SELECT payload FROM events WHERE type = 'case.command_applied' AND case_id = ${s.caseId} ORDER BY id`,
+      ),
+    );
+    expect(payloads.map((p) => HistoryEntryPublic.parse(p.payload))).toEqual(items);
+  });
+
+  it("cuts get-case-history and get-case at the instant, with the case, assignments, and decisions as they stood", async () => {
+    const then = await history(s.at.requirementAdded);
+    expect(then.items.map((e) => e.sequence)).toEqual([1, 2, 3, 4, 5]);
+    const read = await h.run<{
+      case: {
+        version: number;
+        final_state: string | null;
+        ended_at: string | null;
+        updated_at: string;
+      };
+      evaluation: { requirements: { id: string; status: string }[] };
+      assignments: {
+        requirement_id: string;
+        status: string;
+        completed_by_history_id: string | null;
+      }[];
+      decisions: { requirement_id: string }[];
+      evidence: { id: string }[];
+    }>("get-case", "reviewer", {
+      project_id: s.projectId,
+      case_id: s.caseId,
+      as_of: s.at.requirementAdded.toISOString(),
+    });
+    expect(read.case).toMatchObject({ version: 5, final_state: null, ended_at: null });
+    expect(read.case.updated_at).toBe(s.at.requirementAdded.toISOString());
+    expect(read.decisions.map((d) => d.requirement_id)).toEqual(["documents"]);
+    expect(read.evidence).toHaveLength(3);
+    expect(read.evaluation.requirements.find((r) => r.id === "security")?.status).toBe("open");
+    expect(read.assignments.map((a) => a.requirement_id).sort()).toEqual([
+      "budget",
+      "legal",
+      "security",
+    ]);
+    expect(
+      read.assignments.every((a) => a.status === "open" && a.completed_by_history_id === null),
+    ).toBe(true);
+    const now = await h.run<{
+      case: { version: number; final_state: string | null };
+      assignments: unknown[];
+    }>("get-case", "reviewer", { project_id: s.projectId, case_id: s.caseId });
+    expect(now.case).toMatchObject({ version: 11, final_state: "approved" });
+    expect(now.assignments).toEqual([]);
+  });
+
+  it("reads comments and replies as they stood, a later deletion undone and a later post left out", async () => {
+    const top = await h.run<{ items: { id: string; body: string; deleted_at: string | null }[] }>(
+      "list-comments",
+      "reviewer",
+      { case_id: s.caseId, as_of: s.at.commented.toISOString() },
+    );
+    expect(top.items.map((c) => c.body)).toEqual(["Delivery is expected next month."]);
+    const parent = top.items[0]?.id as string;
+    const replies = (asOf: Date) =>
+      h.run<{ items: { body: string; deleted_at: string | null }[] }>(
+        "list-comment-replies",
+        "reviewer",
+        { comment_id: parent, as_of: asOf.toISOString() },
+      );
+    expect((await replies(s.at.commented)).items.map((c) => c.deleted_at)).toEqual([null]);
+    expect((await replies(s.at.replyDeleted)).items[0]?.deleted_at).toBe(
+      s.at.replyDeleted.toISOString(),
+    );
+    expect((await replies(s.at.reviewed)).items).toEqual([]);
+    const before = await h.run<{ items: unknown[] }>("list-comments", "reviewer", {
+      case_id: s.caseId,
+      as_of: s.at.reviewed.toISOString(),
+    });
+    expect(before.items).toEqual([]);
+  });
+
+  it("includes a case's own values in the record's history and reads a later close as still active", async () => {
+    const processId = (
+      await h.run<{ case: { process_id: string; record_id: string } }>("get-case", "admin", {
+        project_id: s.projectId,
+        case_id: s.caseId,
+      })
+    ).case.process_id;
+    await h.run("create-attribute", "admin", {
+      process_id: processId,
+      name: "Priority",
+      slug: "priority",
+      type: "select",
+      config: {
+        options: [
+          { id: "high", label: "High" },
+          { id: "low", label: "Low" },
+        ],
+      },
+    });
+    const started = await h.startPurchase({ amount: "500", vendor: "Paper Co" });
+    const caseId = started.case.id;
+    h.clock.advance(60_000);
+    await h.run("set-fact", "requester", {
+      project_id: s.projectId,
+      case_id: caseId,
+      attribute: "priority",
+      value: { option_id: "high" },
+    });
+    h.clock.advance(60_000);
+    const between = h.clock.now();
+    h.clock.advance(60_000);
+    await h.run("set-fact", "requester", {
+      project_id: s.projectId,
+      case_id: caseId,
+      attribute: "priority",
+      value: { option_id: "low" },
+    });
+    h.clock.advance(60_000);
+    const read = (asOf?: Date) =>
+      h.run<{
+        items: {
+          attribute: string;
+          value: unknown;
+          case_id: string | null;
+          active_until: string | null;
+        }[];
+      }>("get-record-history", "reviewer", {
+        record_id: started.case.record_id,
+        limit: 200,
+        ...(asOf ? { as_of: asOf.toISOString() } : {}),
+      });
+    const priority = (items: Awaited<ReturnType<typeof read>>["items"]) =>
+      items
+        .filter((v) => v.attribute === "priority")
+        .map((v) => [v.value, v.case_id, v.active_until]);
+    expect(priority((await read()).items)).toEqual([
+      [{ option_id: "high" }, caseId, expect.any(String)],
+      [{ option_id: "low" }, caseId, null],
+    ]);
+    expect(priority((await read(between)).items)).toEqual([[{ option_id: "high" }, caseId, null]]);
+    expect(
+      (await read(between)).items
+        .filter((v) => v.case_id === null)
+        .map((v) => v.attribute)
+        .sort(),
+    ).toEqual(["amount", "vendor"]);
+
+    // The package names the fact's values by label and resolves every id it holds.
+    const bundle = await h.sql("admin", (tx) =>
+      buildBundle(tx, {
+        caseId,
+        projectId: s.projectId,
+        asOf: h.clock.now(),
+        requesterActorId: h.people.admin.id,
+      }),
+    );
+    expect(unresolvedIds(bundle)).toEqual([]);
+    const sentences = [...timelineSentences(bundle).values()].map((x) => x.sentence);
+    expect(sentences).toContain("Priority set to High by Riley Requester via test.");
+    expect(sentences).toContain("Priority set to Low by Riley Requester via test.");
+  });
+});

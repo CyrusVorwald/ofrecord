@@ -1,28 +1,17 @@
 import { sql } from "drizzle-orm";
-import {
-  bigint,
-  check,
-  foreignKey,
-  index,
-  integer,
-  pgTable,
-  text,
-  unique,
-  uuid,
-} from "drizzle-orm/pg-core";
-import { archivedAt, createdAt, id, oneOf, updatedAt } from "./columns.ts";
-import {
-  createdBy,
-  createdByActorId,
-  organizationId,
-  orgKey,
-  orgRef,
-  projectScope,
-  type Scoped,
-} from "./tenancy.ts";
+import { bigint, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { archivedAt, createdAt, id, timestamptz, updatedAt } from "./columns.ts";
+import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 export const documentVersionStatuses = ["received", "processed", "ready", "failed"] as const;
-export const renditionKinds = ["text"] as const;
+export const renditionKinds = [
+  "text",
+  "pdf",
+  "thumbnail",
+  "accessible",
+  "embedding",
+  "summary",
+] as const;
 
 export const files = pgTable(
   "files",
@@ -38,13 +27,15 @@ export const files = pgTable(
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("files", t),
-    createdBy("files", t),
-    unique("files_storage_key_unique").on(t.storageKey),
-    /** Deduplication is a lookup, not a constraint (docs/data-model.md). */
-    index("files_organization_id_sha256_idx").on(t.organizationId, t.sha256),
-  ],
+  (t) => {
+    const c = constraints("files", t);
+    return [
+      ...c.scoped(),
+      c.unique(t.storageKey),
+      /** Deduplication is a lookup, not a constraint (docs/data-model.md). */
+      c.index(t.organizationId, t.sha256),
+    ];
+  },
 );
 
 export const documentTypes = pgTable(
@@ -59,11 +50,10 @@ export const documentTypes = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("document_types", t),
-    createdBy("document_types", t),
-    unique("document_types_organization_id_slug_unique").on(t.organizationId, t.slug),
-  ],
+  (t) => {
+    const c = constraints("document_types", t);
+    return [...c.scoped(), c.unique(t.organizationId, t.slug)];
+  },
 );
 
 export const documents = pgTable(
@@ -82,23 +72,17 @@ export const documents = pgTable(
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("documents", t),
-    createdBy("documents", t),
-    projectScope("documents", t),
-    orgRef(
-      "documents",
-      t,
-      t.currentVersionId,
-      (): Scoped => documentVersions,
-      "current_version_id",
-    ),
-    foreignKey({
-      name: "documents_document_type_fk",
-      columns: [t.organizationId, t.documentTypeSlug],
-      foreignColumns: [documentTypes.organizationId, documentTypes.slug],
-    }),
-  ],
+  (t) => {
+    const c = constraints("documents", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.currentVersionId, (): Scoped => documentVersions),
+      c.ref(t.documentTypeSlug, () => documentTypes, {
+        name: "document_type",
+        target: (p) => p.slug,
+      }),
+    ];
+  },
 );
 
 export const documentVersions = pgTable(
@@ -117,25 +101,31 @@ export const documentVersions = pgTable(
     sourceItemId: text("source_item_id"),
     sourceVersion: text("source_version"),
     sourceAccount: text("source_account"),
+    /** When the source reported a change after this Version; set once, never on an upload. */
+    sourceChangedAt: timestamptz("source_changed_at"),
+    /**
+     * Set once, in the update that moves `status` to `ready`. The current Version at an instant is
+     * the highest `version_number` whose `ready_at` is at or before it.
+     */
+    readyAt: timestamptz("ready_at"),
     channel: text("channel").notNull(),
     note: text("note"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("document_versions", t),
-    createdBy("document_versions", t),
-    projectScope("document_versions", t),
-    orgRef("document_versions", t, t.documentId, (): Scoped => documents, "document_id"),
-    orgRef("document_versions", t, t.fileId, (): Scoped => files, "file_id"),
-    check("document_versions_status_check", oneOf(t.status, documentVersionStatuses)),
-    check(
-      "document_versions_failure_reason_check",
-      sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`,
-    ),
-    unique("document_versions_document_id_version_number_unique").on(t.documentId, t.versionNumber),
-    index("document_versions_file_id_idx").on(t.fileId),
-  ],
+  (t) => {
+    const c = constraints("document_versions", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.documentId, (): Scoped => documents),
+      c.ref(t.fileId, (): Scoped => files),
+      c.oneOf(t.status, documentVersionStatuses),
+      c.check("failure_reason", sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`),
+      c.check("source_changed", sql`${t.sourceChangedAt} is null or ${t.source} <> 'upload'`),
+      c.unique(t.documentId, t.versionNumber),
+      c.index(t.fileId),
+    ];
+  },
 );
 
 export const renditions = pgTable(
@@ -151,21 +141,50 @@ export const renditions = pgTable(
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
-  (t) => [
-    orgKey("renditions", t),
-    createdBy("renditions", t),
-    projectScope("renditions", t),
-    orgRef(
-      "renditions",
-      t,
-      t.documentVersionId,
-      (): Scoped => documentVersions,
-      "document_version_id",
-    ),
-    orgRef("renditions", t, t.fileId, (): Scoped => files, "file_id"),
-    check("renditions_kind_check", oneOf(t.kind, renditionKinds)),
-    check("renditions_payload_check", sql`(${t.fileId} is not null) <> (${t.content} is not null)`),
-    unique("renditions_document_version_id_kind_unique").on(t.documentVersionId, t.kind),
-    index("renditions_file_id_idx").on(t.fileId),
-  ],
+  (t) => {
+    const c = constraints("renditions", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.documentVersionId, (): Scoped => documentVersions),
+      c.ref(t.fileId, (): Scoped => files),
+      c.oneOf(t.kind, renditionKinds),
+      c.check("payload", sql`(${t.fileId} is not null) <> (${t.content} is not null)`),
+      c.unique(t.documentVersionId, t.kind),
+      c.index(t.fileId),
+    ];
+  },
+);
+
+/**
+ * An upload reserved before its bytes arrive, so an abandoned one can be found and its object
+ * deleted. `id` is the File id in the storage key. `document_id` is null for an emailed upload,
+ * whose Document is created when it is attached. Confirmed once; read by its creator only.
+ */
+export const pendingUploads = pgTable(
+  "pending_uploads",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id"),
+    documentId: uuid("document_id"),
+    storageKey: text("storage_key").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    expiresAt: timestamptz("expires_at").notNull(),
+    confirmedAt: timestamptz("confirmed_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("pending_uploads", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.documentId, (): Scoped => documents),
+      c.unique(t.storageKey),
+      c.index(t.documentId),
+      /** The purge deletes every expired row, confirmed or not. */
+      c.index(t.expiresAt),
+    ];
+  },
 );

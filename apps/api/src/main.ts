@@ -34,6 +34,7 @@ const server = serve({ fetch: app.fetch, port }, () => {
 const shutdown = async () => {
   server.close();
   await worker.stop();
+  await profile.ports.pdfRenderer.close();
   await close();
   await pool.end();
   process.exit(0);

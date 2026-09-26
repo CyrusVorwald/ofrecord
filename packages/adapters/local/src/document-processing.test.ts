@@ -1,0 +1,82 @@
+import { documentProcessingContract, minimalPdf, streamOf } from "@ofrecord/ports/testing";
+import { describe, expect, it, vi } from "vitest";
+import { localDocumentProcessing } from "./document-processing.ts";
+
+/** Every PDF thread this file starts, counted while it is alive. */
+const threads = vi.hoisted(() => ({ alive: 0, peak: 0, started: 0 }));
+vi.mock("node:worker_threads", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:worker_threads")>();
+  class CountedWorker extends actual.Worker {
+    constructor(...args: ConstructorParameters<typeof actual.Worker>) {
+      super(...args);
+      threads.started++;
+      threads.alive++;
+      threads.peak = Math.max(threads.peak, threads.alive);
+      this.once("exit", () => {
+        threads.alive--;
+      });
+    }
+  }
+  return { ...actual, Worker: CountedWorker };
+});
+
+documentProcessingContract("local", async () => localDocumentProcessing());
+
+const pdf = (pages: string[][]) => ({
+  body: streamOf(minimalPdf(pages), 4096),
+  contentType: "application/pdf",
+});
+
+describe("local document processing", () => {
+  it("answers unsupported when a PDF takes longer than its time", async () => {
+    const processing = localDocumentProcessing({ timeoutMs: 1 });
+    expect(await processing.extractText(pdf([["Slow"]]))).toEqual({ unsupported: true });
+  });
+
+  it("answers unsupported for a PDF over the byte limit without parsing it", async () => {
+    const processing = localDocumentProcessing({ maxPdfBytes: 200 });
+    expect(await processing.extractText(pdf([["Too big for the limit"]]))).toEqual({
+      unsupported: true,
+    });
+  });
+
+  it("answers unsupported for a PDF over the page limit and reads one at the limit", async () => {
+    const processing = localDocumentProcessing({ maxPages: 2 });
+    expect(await processing.extractText(pdf([["One"], ["Two"], ["Three"]]))).toEqual({
+      unsupported: true,
+    });
+    expect(await processing.extractText(pdf([["One"], ["Two"]]))).toEqual({
+      text: "One\n\nTwo",
+    });
+  });
+
+  it("answers unsupported for bytes that are not a PDF at all", async () => {
+    const processing = localDocumentProcessing();
+    expect(
+      await processing.extractText({
+        body: streamOf(new TextEncoder().encode("hello")),
+        contentType: "application/pdf",
+      }),
+    ).toEqual({ unsupported: true });
+  });
+
+  it("parses at most two PDFs at once and answers every one", async () => {
+    const processing = localDocumentProcessing();
+    threads.peak = 0;
+    const before = threads.started;
+    const answers = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => processing.extractText(pdf([[`Page ${i}`]]))),
+    );
+    expect(answers).toEqual(Array.from({ length: 6 }, (_, i) => ({ text: `Page ${i}` })));
+    expect(threads.started - before).toBe(6);
+    expect(threads.peak).toBeLessThanOrEqual(2);
+    expect(threads.peak).toBeGreaterThan(0);
+  });
+
+  it("takes the limit as an option", async () => {
+    const processing = localDocumentProcessing({ maxConcurrentPdfs: 1 });
+    threads.peak = 0;
+    await Promise.all([1, 2, 3].map((i) => processing.extractText(pdf([[`One ${i}`]]))));
+    expect(threads.peak).toBe(1);
+  });
+});

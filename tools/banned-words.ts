@@ -20,6 +20,7 @@ const targets = [
   "packages/service/src",
   "packages/engine/src",
   "packages/ports/src",
+  "packages/adapters/chromium/src",
   "packages/adapters/local/src",
   "packages/adapters/oidc/src",
 ];

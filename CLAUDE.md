@@ -20,8 +20,8 @@ dev/           Keycloak realm import and the sample documents the local folder s
 packages/
   schemas/     zod definitions and the operation registry types; the single source for OpenAPI, MCP, and client types.
   engine/      pure; no I/O; depends only on schemas. Definition, evaluate, commands with preview, verify.
-  ports/       interfaces: identity, email, storage, kms, document source, model, clock; contract suites in src/testing.
-  adapters/*   implement ports; never imported by core. oidc serves every profile; local is the dev set.
+  ports/       interfaces: identity, email, storage, kms, document source, document processing, PDF renderer, model, clock; contract suites in src/testing.
+  adapters/*   implement ports; never imported by core. oidc serves every profile; chromium renders PDFs in every profile; local is the dev set.
   db/          Drizzle schema, migrations, roles, grants, RLS, schema tests.
   service/     operation registry with handlers and services; owns transactions, projections, idempotency, the job queue, notifications and emailed links, and the read model of the emailed pages.
   ui/          shadcn components, copied in. No product code.
@@ -37,7 +37,7 @@ Toolchain: Node 24, pnpm 11 (versions in the `pnpm-workspace.yaml` catalog), Typ
 
 - Banned engine words (list in `docs/glossary.md`) never appear in UI strings, registry descriptions, OpenAPI output, error messages, or generated documents. `pnpm banned-words` scans the user-facing packages; the vocabulary tests match with the same pattern from `packages/glossary`.
 - Every runtime import cites one of the four reasons in ADR 0007 in `DECISIONS.md`. MIT, Apache-2.0, or BSD only, checked by `pnpm licenses:check`. Pinned in the catalog. `pnpm tree:report` prints the runtime tree size per app.
-- Adapters implementing storage, keys, or a document source run the port's contract suite; `pnpm adapter-contracts` checks it.
+- Adapters implementing storage, keys, a document source, document processing, or the PDF renderer run the port's contract suite; `pnpm adapter-contracts` checks it.
 - Every write is classified soft or command. Commands go through the engine under the Case row lock and are never optimistic.
 - Every new table carries `organization_id` (and `project_id` if Project-owned), an RLS policy, and an RLS test.
 - Append-only tables get `REVOKE UPDATE, DELETE` for `ofrecord_app` and a line in the immutability test.

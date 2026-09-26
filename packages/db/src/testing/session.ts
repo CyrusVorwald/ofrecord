@@ -65,3 +65,32 @@ export async function rows<T extends QueryResultRow>(
   );
   return result.rows;
 }
+
+export interface ActingAs {
+  /** One statement in its own committed transaction. */
+  query<T extends QueryResultRow = QueryResultRow>(
+    text: string,
+    values?: unknown[],
+  ): Promise<QueryResult<T>>;
+  rows<T extends QueryResultRow = QueryResultRow>(text: string, values?: unknown[]): Promise<T[]>;
+  /** The single row a statement returns; fails when it returns none or several. */
+  one<T extends QueryResultRow = QueryResultRow>(text: string, values?: unknown[]): Promise<T>;
+  /** The SQLSTATE the statement failed with, or null. */
+  state(text: string, values?: unknown[]): Promise<string | null>;
+  tx<T>(fn: (client: Queryable) => Promise<T>, options?: { commit?: boolean }): Promise<T>;
+}
+
+/** The helpers above bound to one client, session, and role. */
+export function actingAs(client: Queryable, session: Session, role = "ofrecord_app"): ActingAs {
+  return {
+    query: (text, values = []) => withRole(client, role, session, (c) => c.query(text, values)),
+    rows: (text, values = []) => rows(client, role, session, text, values),
+    async one<T extends QueryResultRow>(text: string, values: unknown[] = []) {
+      const found = await rows<T>(client, role, session, text, values);
+      if (found.length !== 1) throw new Error(`expected one row, got ${found.length}: ${text}`);
+      return found[0] as T;
+    },
+    state: (text, values = []) => sqlState(client, role, session, text, values),
+    tx: (fn, options) => withRole(client, role, session, fn, options),
+  };
+}

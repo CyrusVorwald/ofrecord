@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   boolean,
@@ -151,6 +151,50 @@ export const projectScope = (
     columns: [t.organizationId, t.projectId],
     foreignColumns: [projects.organizationId, projects.id],
   });
+
+type Constrained = Scoped & { createdByActorId: AnyPgColumn; projectId?: AnyPgColumn };
+
+/**
+ * The constraint builders of one table, named by the conventions above: `{table}_{column}_fk`,
+ * `{table}_{suffix}_check`, `{table}_{columns}_idx`, and `{table}_{columns}_unique`. `scoped()` is the
+ * Organization key, the creator reference, and the Project key when the table has `project_id`.
+ */
+export function constraints<T extends Constrained>(table: string, t: T) {
+  const names = (cols: AnyPgColumn[]) => cols.map((c) => c.name).join("_");
+  const project = () => {
+    const projectId = t.projectId;
+    if (!projectId) throw new Error(`${table} has no project_id`);
+    return projectScope(table, { organizationId: t.organizationId, projectId });
+  };
+  return {
+    key: () => orgKey(table, t),
+    createdBy: () => createdBy(table, t),
+    project,
+    /** Composite reference to `parent`; `target` names a parent column other than `id`. */
+    ref: <P extends Scoped>(
+      column: AnyPgColumn,
+      parent: () => P,
+      options: { name?: string; target?: (p: P) => AnyPgColumn } = {},
+    ) =>
+      foreignKey({
+        name: `${table}_${options.name ?? column.name}_fk`,
+        columns: [t.organizationId, column],
+        foreignColumns: [
+          parent().organizationId,
+          options.target ? options.target(parent()) : parent().id,
+        ],
+      }),
+    actor: (column: AnyPgColumn, name?: string) => actorRef(table, t, column, name ?? column.name),
+    oneOf: (column: AnyPgColumn, values: readonly string[]) =>
+      check(`${table}_${column.name}_check`, oneOf(column, values)),
+    check: (suffix: string, expr: SQL) => check(`${table}_${suffix}_check`, expr),
+    index: (...cols: [AnyPgColumn, ...AnyPgColumn[]]) =>
+      index(`${table}_${names(cols)}_idx`).on(...cols),
+    unique: (...cols: [AnyPgColumn, ...AnyPgColumn[]]) =>
+      unique(`${table}_${names(cols)}_unique`).on(...cols),
+    scoped: () => [orgKey(table, t), createdBy(table, t), ...(t.projectId ? [project()] : [])],
+  };
+}
 
 export const members = pgTable(
   "members",

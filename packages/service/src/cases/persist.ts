@@ -11,7 +11,7 @@ import {
 import type { Evaluation, Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { revokeLinksForAssignments } from "../auth/magic-links.ts";
-import { emitEvents, type OutboundEvent } from "../events.ts";
+import { emitEvents, eventType, type OutboundEvent } from "../events.ts";
 import { enqueue } from "../jobs/queue.ts";
 import {
   noticeOpenedAssignments,
@@ -22,6 +22,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray, uuidArray } from "../sql.ts";
+import { historyNameFields, specsOf } from "./history-names.ts";
 import type { LoadedCase } from "./load-state.ts";
 
 /**
@@ -42,6 +43,12 @@ export interface PersistInput {
   /** `case_history.command`: the registry name with underscores. */
   command: string;
   idempotencyKey?: string;
+  /**
+   * The entry's instant, from `entryInstant` once the Case is locked, and the one the engine ran
+   * with: the history row, the Decision, the Case's end, the rows' timestamps, and the events all
+   * record it, so a live read and a read as of it agree.
+   */
+  now: Date;
 }
 
 /** The ids of the rows a command's persistence created or learned. */
@@ -90,6 +97,8 @@ interface Writer {
   caseId: string;
   projectId: string;
   historyId: string;
+  /** The entry's `occurred_at`, the instant the engine ran with (`PersistInput.now`). */
+  occurredAt: Date;
   rowIdOf(requirementId: string | undefined): string | null;
 }
 
@@ -104,11 +113,12 @@ export async function persistResult(input: PersistInput): Promise<Persisted> {
   }
   const w: Writer = {
     tx: ctx.tx,
-    scope: scopeOf(ctx),
+    scope: { ...scopeOf(ctx), now: input.now },
     channel: ctx.channel,
     caseId: loaded.row.id,
     projectId: loaded.projectId,
     historyId: input.historyId,
+    occurredAt: input.now,
     rowIdOf: (requirementId) =>
       requirementId ? (requirementRowIds.get(requirementId) ?? null) : null,
   };
@@ -138,6 +148,22 @@ export async function persistResult(input: PersistInput): Promise<Persisted> {
   await enqueueDeadlines(w, result.assignmentChanges.created);
   const eventIds = await emitCaseEvents(w, input, out, sequence, result.events, applied.ids);
   return { eventIds, requirementRowIds };
+}
+
+/**
+ * The instant a new entry records, read once the Case row is locked: `now`, unless the Case's
+ * latest entry is later (a clock that stepped back, or two hosts whose clocks disagree), then that
+ * entry's instant, so `occurred_at` never falls as `sequence` rises and a cut by time is a prefix
+ * of the history. The caller passes a fresh clock reading taken after the lock, since a package
+ * holds a share lock on the Case: an entry written after a package was read then records a later
+ * instant than any `as_of` asked for before, and a package read twice is the same.
+ */
+export async function entryInstant(tx: Tx, caseId: string, now: Date): Promise<Date> {
+  const latest = await one<{ at: Date | null }>(
+    tx,
+    sql`SELECT max(occurred_at) AS at FROM case_history WHERE case_id = ${caseId}`,
+  );
+  return latest?.at && latest.at.getTime() > now.getTime() ? latest.at : now;
 }
 
 /** The Return a Decision recorded: who, why, from which Requirement, and what it reopened. */
@@ -173,7 +199,7 @@ async function insertHistory(
           ${w.scope.actorId}, ${entry.authority}, NULL, ${w.channel}, ${entry.reason ?? null}, ${entry.enforcement ?? null},
           ${jsonb(entry.requirementStatusesBefore)}, ${jsonb(entry.requirementStatusesAfter)},
           ${textArray(entry.milestonesBefore)}, ${textArray(entry.milestonesAfter)}, ${uuidArray(entry.evidenceIds)}, ${uuidArray(entry.policyVersionIds)},
-          ${w.scope.now}, ${input.idempotencyKey ?? null}, ${jsonb(entry.detail)}, ${w.scope.actorId})`,
+          ${w.occurredAt}, ${input.idempotencyKey ?? null}, ${jsonb(entry.detail)}, ${w.scope.actorId})`,
   );
 }
 
@@ -242,7 +268,7 @@ async function insertDecision(
           reconfirms_decision_id, occurred_at, created_by_actor_id)
         VALUES (${d.id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${w.rowIdOf(d.requirementId)}, ${w.historyId}, ${requirement?.name ?? d.requirementId}, ${d.outcome}, ${d.effect},
           ${d.actorId}, ${actorNames[d.actorId] ?? actorDisplayName}, ${d.authority}, ${d.deciderId === d.actorId ? null : d.deciderId}, ${w.channel},
-          ${d.rationale ?? null}, ${uuidArray(d.evidenceIds)}, ${uuidArray(d.policyVersionIds)}, ${d.dueAt ?? null}, ${d.reconfirmsDecisionId ?? null}, ${w.scope.now}, ${w.scope.actorId})`,
+          ${d.rationale ?? null}, ${uuidArray(d.evidenceIds)}, ${uuidArray(d.policyVersionIds)}, ${d.dueAt ?? null}, ${d.reconfirmsDecisionId ?? null}, ${w.occurredAt}, ${w.scope.actorId})`,
   );
 }
 
@@ -271,7 +297,7 @@ async function updateCaseRow(
   }
   if (ended) {
     await w.tx.execute(
-      sql`UPDATE cases SET final_state = ${ended.state}, ended_at = ${w.scope.now} WHERE id = ${w.caseId} AND final_state IS NULL`,
+      sql`UPDATE cases SET final_state = ${ended.state}, ended_at = ${w.occurredAt} WHERE id = ${w.caseId} AND final_state IS NULL`,
     );
   }
 }
@@ -304,6 +330,16 @@ async function emitCaseEvents(
 ): Promise<string[]> {
   const entry = out.entry;
   const xid = await currentXid(w.tx, w.historyId);
+  // Named as a read of the entry names them: by the version in force and the specs added so far.
+  const names = historyNameFields(
+    input.result.state.definition,
+    specsOf(input.result.state.changes),
+    {
+      requirement_id: entry.requirementId ?? null,
+      requirement_statuses_after: entry.requirementStatusesAfter,
+      milestones_after: entry.milestonesAfter,
+    },
+  );
   const events: OutboundEvent[] = [
     {
       type: "case.command_applied",
@@ -316,6 +352,7 @@ async function emitCaseEvents(
         command: input.command,
         process_version_id: input.processVersionId,
         requirement_id: entry.requirementId ?? null,
+        requirement_name: names.requirement_name,
         decision_id: entry.decisionId ?? null,
         attribute_value_id: input.attributeValueId ?? null,
         actor_id: w.scope.actorId,
@@ -328,10 +365,12 @@ async function emitCaseEvents(
         requirement_statuses_after: entry.requirementStatusesAfter,
         milestones_before: entry.milestonesBefore,
         milestones_after: entry.milestonesAfter,
+        open_requirements_after: names.open_requirements_after,
+        milestone_names_after: names.milestone_names_after,
         evidence_ids: entry.evidenceIds,
         policy_version_ids: entry.policyVersionIds,
         xid: xid ?? "",
-        occurred_at: w.scope.now.toISOString(),
+        occurred_at: w.occurredAt.toISOString(),
         detail: entry.detail,
       },
     },
@@ -351,7 +390,7 @@ async function emitCaseEvents(
   }
   for (const e of derived) {
     events.push({
-      type: e.type,
+      type: eventType(e.type),
       subjectId: subjectOf(e.type, e.payload, w.caseId, w.rowIdOf, assignmentIds),
       caseId: w.caseId,
       payload: e.payload,

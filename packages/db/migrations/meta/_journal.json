@@ -64,6 +64,20 @@
       "when": 1790432731691,
       "tag": "0008_notifications_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1790451468080,
+      "tag": "0009_audit_packages_uploads",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1790451468932,
+      "tag": "0010_audit_packages_uploads_rls",
+      "breakpoints": true
     }
   ]
 }

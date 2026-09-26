@@ -1,6 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import type { Clock, Ports } from "@ofrecord/ports";
 import { auditOperations } from "./audit/index.ts";
+import { auditPackageOperations } from "./audit-package/index.ts";
 import {
   type LinkRejection,
   type ResolvedLink,
@@ -20,6 +21,7 @@ import { caseReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
 import { commentOperations } from "./comments/index.ts";
 import { documentOperations } from "./documents/index.ts";
+import { type EmailAttachInput, emailAttachEvidence } from "./email/attach.ts";
 import { emailEvidenceUrl, emailLanding } from "./email/landing.ts";
 import { formOperations } from "./forms/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
@@ -69,6 +71,11 @@ export {
   projectionReport,
   repairProjections,
 } from "./cases/projections.ts";
+export {
+  EMAIL_UPLOAD_MAX_BYTES,
+  type EmailAttached,
+  type EmailAttachInput,
+} from "./email/attach.ts";
 export type { LandingView } from "./email/landing.ts";
 export { isServiceError, ServiceError, type ServiceErrorCode } from "./errors.ts";
 export {
@@ -106,6 +113,7 @@ export const operations = [
   ...documentOperations,
   ...commentOperations,
   ...auditOperations,
+  ...auditPackageOperations,
 ];
 
 const defaultRegistry = new Registry(operations);
@@ -157,6 +165,12 @@ export function createService(options: ServiceOptions) {
     /** A fresh signed download address for one Document Evidence item on the link's Case, or null. */
     emailEvidenceUrl: (link: ResolvedLink, evidenceId: string) =>
       emailEvidenceUrl({ db, ports: options.ports }, link, evidenceId),
+    /**
+     * Attaches a file the link's Requirement asks for as Evidence toward it, on channel email,
+     * leaving the link usable for the decision. Refuses as a decision through the link would.
+     */
+    emailAttachEvidence: (link: ResolvedLink, input: EmailAttachInput) =>
+      emailAttachEvidence(executor, link, input),
     /** One new link by email to the link's own recipient; answers the same whatever the link's state. */
     resendMagicLink: (secret: string) => resendMagicLink(db, secret, clock.now()),
   };

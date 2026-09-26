@@ -19,13 +19,19 @@ export type SourceErrorCode =
   | "invalid_item"
   | "invalid_input"
   | "provider_error";
+/** Only a failure worth retrying; a file that cannot be read answers unsupported instead. */
+export type DocumentProcessingErrorCode = "provider_error";
+/** `unavailable` when the renderer cannot start; `render_failed` when one document could not be rendered. */
+export type PdfRendererErrorCode = "render_failed" | "unavailable";
 
 export type PortErrorCode =
   | IdentityErrorCode
   | EmailErrorCode
   | StorageErrorCode
   | KmsErrorCode
-  | SourceErrorCode;
+  | SourceErrorCode
+  | DocumentProcessingErrorCode
+  | PdfRendererErrorCode;
 
 export class PortError<C extends PortErrorCode = PortErrorCode> extends Error {
   readonly code: C;

@@ -9,6 +9,8 @@
     "storage": "local",
     "kms": "local",
     "document_sources": ["local"],
+    "document_processing": "local",
+    "pdf_renderer": "chromium",
     "model_gateway": "none",
     "logs": "stdout"
   },

@@ -20,6 +20,8 @@ export interface EvidenceItem {
   documentTypeSlug?: string;
   /** The Document's current Version; differs from `documentVersionId` when the bound Version is stale. */
   documentCurrentVersionId?: string;
+  /** Set when the bound Version's item changed at its source provider after it was fetched. */
+  sourceChanged?: true;
   formId?: string;
   formResponseId?: string;
 }

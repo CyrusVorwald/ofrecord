@@ -227,6 +227,8 @@ async function start(
     processVersionId: row.process_version_id,
     command: historyCommands.startCase,
     ...(ctx.idempotencyKey ? { idempotencyKey: ctx.idempotencyKey } : {}),
+    // A new Case has no earlier entry and no reader until this commits: the request's instant.
+    now: ctx.now,
   });
   const evaluation = evaluate(started.state, ctx.now, actor);
   return {

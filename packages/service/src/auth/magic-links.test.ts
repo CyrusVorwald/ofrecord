@@ -4,9 +4,12 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import type { CallerContext } from "../registry/definition.ts";
+import { runAs } from "../registry/execute.ts";
+import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import {
+  checkMagicLink,
   EMAIL_LINK_TTL_DAYS,
   type ResolvedLink,
   recordLinkRejection,
@@ -120,6 +123,44 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     const resolved = await h.service.resolveMagicLink(randomBytes(32).toString("base64url"));
     expect(resolved).toEqual({ ok: false, reason: "unknown" });
     expect((await audits("magic_link.rejected")).length).toBe(before);
+  });
+
+  it("checks a link without using it, so a decision can use it after", async () => {
+    const { link } = await approvalLink();
+    const executor = {
+      db: h.db,
+      ports: h.ports.ports,
+      clock: h.clock,
+      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
+      publicUrl: h.publicUrl,
+    };
+    const caller = { session: link.session, actor: link.actor, channel: "email" };
+    const check = () =>
+      runAs(executor, caller, "test", (ctx) =>
+        checkMagicLink(ctx.tx, scopeOf(ctx), {
+          linkId: link.id,
+          signedInAs: undefined,
+          caseId: link.caseId,
+          requirementId: link.requirementId,
+          defaults: executor.defaults,
+          channel: "email",
+        }),
+      );
+    const checked = await check();
+    expect(checked).toMatchObject({
+      id: link.id,
+      actorId: h.people.approver.id,
+      assignmentId: link.assignmentId,
+    });
+    expect(checked.spec?.id).toBe("approval");
+    expect(await check()).toMatchObject({ id: link.id });
+    expect((await linkRow(link.id))?.used_at).toBeNull();
+    expect((await audits("magic_link.used")).map((a) => a.subject_id)).not.toContain(link.id);
+    await decideBy(link, "Approve");
+    expect((await linkRow(link.id))?.used_at).toBeTruthy();
+    await expect(check()).rejects.toSatisfy(
+      (e) => isServiceError(e, "conflict") && e.details.link_rejection === "used",
+    );
   });
 
   it("is used once by a decision, which revokes the same person's other links for the Assignment", async () => {

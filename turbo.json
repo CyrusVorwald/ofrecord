@@ -20,7 +20,8 @@
         "OIDC_CLIENT_ID",
         "OFRECORD_SECRET_*",
         "MAILPIT_URL",
-        "EMAIL_FROM"
+        "EMAIL_FROM",
+        "CHROMIUM_PATH"
       ]
     },
     "test:e2e": {
@@ -41,7 +42,8 @@
         "OIDC_CLIENT_ID",
         "OFRECORD_SECRET_*",
         "MAILPIT_URL",
-        "EMAIL_FROM"
+        "EMAIL_FROM",
+        "CHROMIUM_PATH"
       ]
     },
     "dev": {
@@ -60,7 +62,8 @@
         "OIDC_CLIENT_ID",
         "OFRECORD_SECRET_*",
         "MAILPIT_URL",
-        "EMAIL_FROM"
+        "EMAIL_FROM",
+        "CHROMIUM_PATH"
       ]
     }
   },
