@@ -95,6 +95,19 @@ describe("verify", () => {
     expect(level(withRequirement("budget", { cites: ["missing"] }), "unknown-reference")).toBe(
       "blocking",
     );
+    // A Member's email is matched without regard to case, as the service resolves eligibility.
+    expect(
+      messages(
+        withRequirement("budget", { assignment: { members: ["Ana@Example.org"] } }),
+        "unknown-reference",
+      ),
+    ).toEqual([]);
+    expect(
+      messages(
+        withRequirement("budget", { assignment: { members: ["nobody@example.org"] } }),
+        "unknown-reference",
+      ),
+    ).toEqual(["'Budget review' refers to 'nobody@example.org', which does not exist."]);
   });
 
   it("unsatisfiable", () => {

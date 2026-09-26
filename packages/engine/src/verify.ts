@@ -73,7 +73,9 @@ function referenceFindings(n: Normalized, references: References): Finding[] {
     if ("role" in r.assignment && !references.roles.includes(r.assignment.role))
       miss(r.assignment.role);
     if ("members" in r.assignment) {
-      for (const m of r.assignment.members) if (!references.members.includes(m)) miss(m);
+      // Emails match without regard to case, as the eligibility resolver matches them.
+      const known = new Set(references.members.map((m) => m.toLowerCase()));
+      for (const m of r.assignment.members) if (!known.has(m.toLowerCase())) miss(m);
     }
     for (const p of r.cites ?? []) if (!policySlugs.includes(p)) miss(p);
     for (const doc of r.requires?.documents ?? [])

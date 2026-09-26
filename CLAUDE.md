@@ -23,7 +23,7 @@ packages/
   ports/       interfaces: identity, email, storage, kms, document source, model, clock; contract suites in src/testing.
   adapters/*   implement ports; never imported by core. oidc serves every profile; local is the dev set.
   db/          Drizzle schema, migrations, roles, grants, RLS, schema tests.
-  service/     operation registry with handlers and services; owns transactions, projections, idempotency, and the job queue.
+  service/     operation registry with handlers and services; owns transactions, projections, idempotency, the job queue, notifications and emailed links, and the read model of the emailed pages.
   ui/          shadcn components, copied in. No product code.
   glossary/    the banned-word list read from docs/glossary.md and the one definition of a match; tests and tools only.
   typescript-config/

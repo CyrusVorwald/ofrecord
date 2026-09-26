@@ -10,7 +10,8 @@ const profile = await loadProfile();
 const { db, pool } = createDb(profile.databaseUrl);
 const { app, service, close } = createApp({ profile, db });
 // One production process (docs/client-architecture.md, Server): the API, the event stream, the
-// jobs worker, and the built web app.
+// jobs worker (whose built-in kinds include sending the emailed notices), the emailed pages, and
+// the built web app.
 const worker = service.worker();
 worker.start();
 

@@ -2,8 +2,10 @@ import type { Db } from "@ofrecord/db";
 import type { Clock, Ports } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
+import { consumeMagicLink } from "../auth/magic-links.ts";
 import { invalid, isServiceError, notFound, notPermitted, ServiceError } from "../errors.ts";
 import { effectivePermissions, systemPermissions } from "../permissions.ts";
+import { scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
 import { withSession } from "../session/index.ts";
 import {
@@ -27,6 +29,7 @@ export interface Executor {
   ports: Ports;
   clock: Clock;
   defaults: ServiceDefaults;
+  publicUrl: string;
   registry: Registry;
 }
 
@@ -48,6 +51,10 @@ export async function execute(
   if (caller.dryRun && op.kind !== "command") throw invalid("Only a command can be previewed.");
   if (op.tier === 4 && !op.tierByRequirementKind && !isHuman(caller.actor.kind)) {
     throw notPermitted("Only a person can do that.");
+  }
+  // An emailed link authorizes deciding its one Assignment and nothing else (package 8 adds evidence).
+  if (caller.magicLink && (op.name !== "decide" || caller.dryRun)) {
+    throw notPermitted("An emailed link can only record a decision.");
   }
   const now = executor.clock.now();
   const key = op.kind !== "read" && !caller.dryRun ? caller.idempotencyKey : undefined;
@@ -79,6 +86,7 @@ export async function execute(
         clock: executor.clock,
         ports: executor.ports,
         defaults: executor.defaults,
+        publicUrl: executor.publicUrl,
         permissions,
         require: permissions.require,
         afterCommit: (fn) => afterCommit.push(fn),
@@ -96,6 +104,17 @@ export async function execute(
         } else if (op.scope === "organization") {
           for (const p of op.permissions) ctx.require(p, null);
         }
+      }
+      if (caller.magicLink) {
+        // Used before the command runs, in its transaction: a refusal rolls the use back too.
+        await consumeMagicLink(tx, scopeOf(ctx), {
+          linkId: caller.magicLink.id,
+          signedInAs: caller.magicLink.signedInAs,
+          caseId: String(input.case_id),
+          requirementId: String(input.requirement_id),
+          defaults: executor.defaults,
+          channel: caller.channel,
+        });
       }
       const result = await op.handler(ctx, input);
       return op.output.parse(serialize(result));

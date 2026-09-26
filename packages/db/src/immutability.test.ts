@@ -1,6 +1,7 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appendOnlyTables } from "./grants.ts";
+import { uuidv7 } from "./ids.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { rows, sqlState, withRole } from "./testing/session.ts";
@@ -94,6 +95,135 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(
       await rows(client, APP, session(), "SELECT id FROM sessions WHERE id = $1", [id]),
     ).toHaveLength(1);
+  });
+
+  it("uses and revokes a link once, and only the worker deletes an expired one", async () => {
+    const id = project().magicLinkId;
+    const set = (sql: string, linkId = id) =>
+      sqlState(client, APP, session(), `UPDATE magic_links SET ${sql} WHERE id = $1`, [linkId]);
+    const count = (linkId: string) =>
+      rows(client, APP, session(), "SELECT id FROM magic_links WHERE id = $1", [linkId]).then(
+        (r) => r.length,
+      );
+    const remove = (s: Parameters<typeof withRole>[2], linkId: string) =>
+      withRole(client, APP, s, async (c) => {
+        const r = await c.query("DELETE FROM magic_links WHERE id = $1", [linkId]);
+        return r.rowCount;
+      });
+    const insertLink = async (expiresIn: string) => {
+      const linkId = uuidv7();
+      await withRole(client, APP, session(), (c) =>
+        c.query(
+          `INSERT INTO magic_links (id, organization_id, project_id, token_hash, actor_id, assignment_id, expires_at, created_by_actor_id) VALUES ($1, $2, $6, $3, $4, $5, now() + interval '${expiresIn}', $4)`,
+          [linkId, fx.A.id, uuidv7(), fx.A.adminActorId, project().assignmentId, project().id],
+        ),
+      );
+      return linkId;
+    };
+
+    expect(await set("used_at = now()")).toBeNull();
+    expect(await set("used_at = now()")).toBe(REFUSED);
+    expect(await set("used_at = NULL")).toBe(REFUSED);
+    expect(await set("token_hash = 'x'")).toBe(DENIED);
+    expect(await set("expires_at = now() + interval '1 year'")).toBe(DENIED);
+    expect(await set("assignment_id = NULL")).toBe(DENIED);
+    expect(await set("revoked_at = now()")).toBeNull();
+    expect(await set("revoked_at = NULL")).toBe(REFUSED);
+
+    const revoked = await insertLink("1 hour");
+    expect(await set("revoked_at = now()", revoked)).toBeNull();
+    expect(await set("used_at = now()", revoked)).toBe(REFUSED);
+
+    // A bound session deletes nothing, and the worker deletes nothing unexpired.
+    expect(await remove(session(), id)).toBe(0);
+    expect(await remove({ worker: true }, id)).toBe(0);
+    expect(await count(id)).toBe(1);
+
+    const expired = await insertLink("-2 days");
+    expect(await set("used_at = now()", expired)).toBe(REFUSED);
+    expect(await remove(session(), expired)).toBe(0);
+    expect(await remove({ worker: true }, expired)).toBe(1);
+    expect(await count(expired)).toBe(0);
+  });
+
+  it("sends or drops a notice once and never deletes it", async () => {
+    const id = project().notificationId;
+    const set = (sql: string) =>
+      sqlState(client, APP, session(), `UPDATE notifications SET ${sql} WHERE id = $1`, [id]);
+    expect(await set("sent_at = now(), provider_message_id = 'm'")).toBeNull();
+    expect(await set("dropped_at = now(), drop_reason = 'closed'")).toBe(REFUSED);
+    expect(await set("sent_at = NULL")).toBe(REFUSED);
+    expect(await set("key = 'x'")).toBe(DENIED);
+    expect(
+      await sqlState(client, APP, session(), "DELETE FROM notifications WHERE id = $1", [id]),
+    ).toBe(DENIED);
+  });
+
+  it("drops a fresh notice once, and holds the delivery columns together", async () => {
+    const fresh = async () => {
+      const id = uuidv7();
+      await withRole(client, APP, session(), (c) =>
+        c.query(
+          "INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, $6, 'overdue', $7, $6)",
+          [
+            id,
+            fx.A.id,
+            project().id,
+            project().caseId,
+            project().assignmentId,
+            fx.A.adminActorId,
+            `overdue:${id}`,
+          ],
+        ),
+      );
+      return id;
+    };
+    const set = (sql: string, id: string) =>
+      sqlState(client, APP, session(), `UPDATE notifications SET ${sql} WHERE id = $1`, [id]);
+
+    const dropped = await fresh();
+    expect(await set("dropped_at = now(), drop_reason = 'closed'", dropped)).toBeNull();
+    expect(await set("dropped_at = now(), drop_reason = 'case_ended'", dropped)).toBe(REFUSED);
+
+    const other = await fresh();
+    expect(await set("drop_reason = 'closed'", other)).toBe(REFUSED);
+    expect(await set("dropped_at = now()", other)).toBe(REFUSED);
+    expect(await set("provider_message_id = 'm'", other)).toBe(REFUSED);
+    expect(await set("sent_at = now(), dropped_at = now(), drop_reason = 'closed'", other)).toBe(
+      REFUSED,
+    );
+    // Each refusal rolled back, so the row can still be sent.
+    expect(await set("sent_at = now(), provider_message_id = 'm'", other)).toBeNull();
+  });
+
+  it("lets the worker purge expired sessions and stored responses", async () => {
+    const sessionId = uuidv7();
+    const keyId = uuidv7();
+    await withRole(client, APP, session(), async (c) => {
+      await c.query(
+        "INSERT INTO sessions (id, organization_id, actor_id, member_id, token_hash, expires_at, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, now() - interval '2 days', $3)",
+        [sessionId, fx.A.id, fx.A.adminActorId, fx.A.adminMemberId, uuidv7()],
+      );
+      await c.query(
+        "INSERT INTO idempotency_keys (id, organization_id, actor_id, key, operation, request_hash, state, status, response, expires_at, created_by_actor_id) VALUES ($1, $2, $3, $4, 'create-record', $5, 'completed', 200, '{}', now() - interval '2 days', $3)",
+        [keyId, fx.A.id, fx.A.adminActorId, `key-${keyId}`, "2".repeat(64)],
+      );
+    });
+    const purge = (table: string, id: string) =>
+      withRole(client, APP, { worker: true }, async (c) => {
+        const r = await c.query(`DELETE FROM "${table}" WHERE id = $1 AND expires_at < now()`, [
+          id,
+        ]);
+        return r.rowCount;
+      });
+    expect(await purge("sessions", sessionId)).toBe(1);
+    expect(await purge("idempotency_keys", keyId)).toBe(1);
+    expect(
+      await rows(client, APP, session(), "SELECT id FROM sessions WHERE id = $1", [sessionId]),
+    ).toHaveLength(0);
+    expect(
+      await rows(client, APP, session(), "SELECT id FROM idempotency_keys WHERE id = $1", [keyId]),
+    ).toHaveLength(0);
   });
 
   it("lets a job change its lease but never its key", async () => {

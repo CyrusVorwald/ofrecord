@@ -2,10 +2,11 @@ import { randomBytes } from "node:crypto";
 import { createDb, type Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { databaseUrl } from "@ofrecord/db/testing";
+import type { OutboundEmail } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { builtinRoles, type CreatedOrganization } from "../bootstrap.ts";
 import { createService, type Service, type Worker } from "../index.ts";
-import type { ActingActor, CallerContext } from "../registry/definition.ts";
+import type { ActingActor, CallerContext, ServiceDefaults } from "../registry/definition.ts";
 import { type Tx, withSession } from "../session/index.ts";
 import { recordCovered } from "./coverage.ts";
 import { fakeClock, fakePorts } from "./ports.ts";
@@ -45,6 +46,14 @@ export interface Harness {
   }): Promise<{ documentId: string; versionIds: string[] }>;
   /** The service's worker over the test database; `runOnce` drains due jobs. */
   worker: Worker;
+  /** Runs due jobs until none is left (at most twenty rounds); returns how many ran. */
+  drain(): Promise<number>;
+  /** The messages sent to a person for this Organization's notices, oldest first. */
+  mailTo(person: Person): Promise<OutboundEmail[]>;
+  /** The emailed link's secret in a message's text, or throws. */
+  linkIn(message: OutboundEmail): string;
+  /** The public origin links point at. */
+  publicUrl: string;
   /**
    * Installs the purchase request template in the Organization's Project and grants its Roles:
    * the requester holds Requester, the reviewer Finance and Legal, the approver Approver.
@@ -56,6 +65,12 @@ export interface Harness {
   bindQuoteAndJustification(
     caseId: string,
   ): Promise<{ quote: SeededDocument; justification: SeededDocument }>;
+  /**
+   * Starts a purchase request of 30000 (so Legal review applies), binds its documents, submits
+   * them as the requester, and approves Budget and Legal review as the reviewer, leaving Approval
+   * open and waiting on the approver.
+   */
+  purchaseToApproval(input?: { vendor?: string }): Promise<StartedCase>;
   /** As `run`, returning the status and the replay flag too. */
   runFull(
     operation: string,
@@ -103,17 +118,34 @@ export interface StartedCase {
 
 export const hasDatabase = () => databaseUrl() !== undefined;
 
-export async function createHarness(): Promise<Harness> {
+export interface HarnessOptions {
+  defaults?: Partial<ServiceDefaults>;
+  publicUrl?: string;
+}
+
+const linkPattern = /\/email\/([A-Za-z0-9_-]{43})/;
+
+/** The notice a sent message carries, from its `Message-ID` of `<notice>.<attempt>@host`. */
+export const noticeIdOf = (message: OutboundEmail): string | undefined =>
+  /^<([^.@]+)\.\d+@/.exec(message.headers?.["Message-ID"] ?? "")?.[1];
+
+export async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
   const url = databaseUrl();
   if (!url) throw new Error("DATABASE_URL is not set");
   const { db, pool } = createDb(url);
   const clock = fakeClock();
   const ports = fakePorts(clock);
+  const publicUrl = options.publicUrl ?? "http://localhost:3000";
   const service = createService({
     db,
     ports: ports.ports,
     clock,
-    defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
+    defaults: {
+      require_sign_in_for_decisions: false,
+      mcp_tier4_enabled: true,
+      ...options.defaults,
+    },
+    publicUrl,
   });
   const slug = `org-${randomBytes(3).toString("hex")}`;
   const organization = await service.createOrganization({
@@ -289,11 +321,64 @@ export async function createHarness(): Promise<Harness> {
     }
     return { quote, justification };
   };
+  const purchaseToApproval: Harness["purchaseToApproval"] = async (input = {}) => {
+    const started = await startPurchase({
+      amount: "30000",
+      vendor: input.vendor ?? "Northwind",
+      reason: "New laptops",
+    });
+    const caseId = started.case.id;
+    const projectId = organization.projectId;
+    await bindQuoteAndJustification(caseId);
+    const decide = (person: Person, requirement_id: string, outcome: string) =>
+      runFull("decide", person, {
+        project_id: projectId,
+        case_id: caseId,
+        requirement_id,
+        outcome,
+      });
+    await decide("requester", "documents", "Submit");
+    await decide("reviewer", "budget", "Approve");
+    const last = await decide("reviewer", "legal", "Approve");
+    return last.body as StartedCase;
+  };
+  const drain: Harness["drain"] = async () => {
+    let ran = 0;
+    for (let i = 0; i < 20; i++) {
+      const n = await worker.runOnce();
+      ran += n;
+      if (n === 0) break;
+    }
+    return ran;
+  };
+  // The worker serves every Organization in the shared database, so a message counts as this
+  // Organization's only when its Message-ID (`<notice>.<attempt>@host`) names one of its notices.
+  const mailTo: Harness["mailTo"] = async (person) => {
+    const mine = await runSql("admin", (tx) =>
+      tx.execute(sql`SELECT id FROM notifications WHERE actor_id = ${people[person].id}`),
+    );
+    const ids = new Set(mine.rows.map((r) => r.id as string));
+    return ports.email.sent.filter((m) => {
+      const id = noticeIdOf(m);
+      return (
+        id !== undefined && ids.has(id) && m.to.some((t) => t.address === people[person].email)
+      );
+    });
+  };
+  const linkIn: Harness["linkIn"] = (message) => {
+    const found = linkPattern.exec(message.text)?.[1];
+    if (!found) throw new Error(`No emailed link in the message "${message.subject}".`);
+    return found;
+  };
   return {
     db,
     service,
     clock,
     ports,
+    drain,
+    mailTo,
+    linkIn,
+    publicUrl,
     organization,
     slug,
     people,
@@ -305,6 +390,7 @@ export async function createHarness(): Promise<Harness> {
     installPurchaseRequest,
     startPurchase,
     bindQuoteAndJustification,
+    purchaseToApproval,
     runFull,
     run: async (operation, person, input, extra) =>
       (await runFull(operation, person, input, extra)).body as never,

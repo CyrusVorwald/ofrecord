@@ -1,9 +1,26 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { withSession } from "../session/index.ts";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { claim, complete, enqueue, fail, jobById, reclaim } from "./queue.ts";
 import { createWorker, type JobKind } from "./worker.ts";
+
+/** How many more times enqueuing a `record-job-failure` follow-up throws, to test the fallback. */
+const faults = vi.hoisted(() => ({ followUp: 0 }));
+vi.mock("./queue.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./queue.ts")>();
+  return {
+    ...actual,
+    enqueue: async (...args: Parameters<typeof actual.enqueue>) => {
+      if (args[2].kind === "record-job-failure" && faults.followUp > 0) {
+        faults.followUp--;
+        throw new Error("The follow-up could not be written.");
+      }
+      return actual.enqueue(...args);
+    },
+  };
+});
 
 /** The queue, with the behaviours pg-boss and graphile-worker prove in their suites (DECISIONS.md). */
 describe.skipIf(!hasDatabase())("job queue", () => {
@@ -192,6 +209,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
       ports: h.ports.ports,
       clock: h.clock,
       defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
+      publicUrl: h.publicUrl,
       kinds,
       id: "effects",
     });
@@ -200,7 +218,8 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     expect(await worker.runOnce()).toBe(2);
     expect(effects).toEqual(["system:7"]);
     h.clock.advance(120_000);
-    expect(await worker.runOnce()).toBe(1);
+    // The retry, and the follow-up that records the dead job's failure.
+    expect(await worker.runOnce()).toBe(2);
     expect(effects).toEqual(["system:7", "system:7"]);
     const audits = await h.sql("admin", (tx) =>
       tx.execute(sql`SELECT detail FROM audit_events WHERE kind = 'job_failed'`),
@@ -211,6 +230,136 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     );
     expect(dead.rows[0]?.completed_at).toBeTruthy();
     expect(dead.rows[0]?.last_error).toBe("always");
+  });
+
+  /** A worker over test kinds, and the `job_failed` audits of one job. */
+  const workerFor = (id: string, kinds: Record<string, JobKind>) =>
+    createWorker({
+      db: h.db,
+      ports: h.ports.ports,
+      clock: h.clock,
+      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
+      publicUrl: h.publicUrl,
+      kinds,
+      id,
+    });
+  const failedAudits = (jobId: string) =>
+    h.sql("admin", (tx) =>
+      rows<{ detail: Record<string, unknown> }>(
+        tx,
+        sql`SELECT detail FROM audit_events WHERE kind = 'job_failed' AND subject_id = ${jobId}`,
+      ),
+    );
+  const jobsOfKind = (kind: string) =>
+    h.sql("admin", (tx) =>
+      rows<{ id: string; completed_at: Date | null; last_error: string | null }>(
+        tx,
+        sql`SELECT id, completed_at, last_error FROM jobs WHERE kind = ${kind}`,
+      ),
+    );
+
+  it("stores an error with a NUL character without it, completes the job, and records it once", async () => {
+    const worker = workerFor("nul", {
+      "test-nul": {
+        maxAttempts: 1,
+        leaseSeconds: 60,
+        async handler() {
+          throw new Error("bad\u0000byte");
+        },
+      },
+    });
+    const id = (await add("test-nul")) as string;
+    await worker.runOnce();
+    h.clock.advance(120_000);
+    await worker.runOnce();
+    const [job] = await jobsOfKind("test-nul");
+    expect(job?.completed_at).toBeTruthy();
+    expect(job?.last_error).toBe("badbyte");
+    const audits = await failedAudits(id);
+    expect(audits).toHaveLength(1);
+    expect(audits[0]?.detail.error).toBe("badbyte");
+  });
+
+  it("settles the job alone and audits it inline when the follow-up cannot be written", async () => {
+    const worker = workerFor("no-follow-up", {
+      "test-no-follow-up": {
+        maxAttempts: 1,
+        leaseSeconds: 60,
+        async handler() {
+          throw new Error("always");
+        },
+      },
+    });
+    const id = (await add("test-no-follow-up")) as string;
+    faults.followUp = 1;
+    try {
+      await worker.runOnce();
+    } finally {
+      faults.followUp = 0;
+    }
+    const [job] = await jobsOfKind("test-no-follow-up");
+    expect(job?.completed_at).toBeTruthy();
+    expect(job?.last_error).toBe("always");
+    const followUps = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM jobs WHERE kind = 'record-job-failure' AND payload->>'job_id' = ${id}`,
+      ),
+    );
+    expect(followUps).toEqual([]);
+    const audits = await failedAudits(id);
+    expect(audits.map((a) => a.detail)).toEqual([
+      {
+        kind: "test-no-follow-up",
+        attempts: 1,
+        error: "always",
+        record_error: "The follow-up could not be written.",
+      },
+    ]);
+    h.clock.advance(120_000);
+    await worker.runOnce();
+    expect(await failedAudits(id)).toHaveLength(1);
+  });
+
+  it("audits the failure itself when the follow-up that records it runs out of attempts", async () => {
+    const worker = workerFor("bad-follow-up", {
+      "test-bad-failure": {
+        maxAttempts: 1,
+        leaseSeconds: 60,
+        async handler() {
+          throw new Error("always");
+        },
+        async failure() {
+          throw new Error("The subject could not be read.");
+        },
+      },
+    });
+    const id = (await add("test-bad-failure")) as string;
+    await worker.runOnce();
+    // The follow-up's three attempts, each after its backoff.
+    for (let round = 0; round < 3; round++) {
+      h.clock.advance(10 * 60_000);
+      await worker.runOnce();
+    }
+    const followUp = await h.sql("admin", (tx) =>
+      rows<{ id: string; completed_at: Date | null; attempts: number }>(
+        tx,
+        sql`SELECT id, completed_at, attempts FROM jobs WHERE kind = 'record-job-failure' AND payload->>'job_id' = ${id}`,
+      ),
+    );
+    expect(followUp).toHaveLength(1);
+    expect(followUp[0]?.attempts).toBe(3);
+    expect(followUp[0]?.completed_at).toBeTruthy();
+    const audits = await failedAudits(id);
+    expect(audits.map((a) => a.detail)).toEqual([
+      {
+        kind: "test-bad-failure",
+        attempts: 1,
+        error: "always",
+        record_job_id: followUp[0]?.id,
+        record_error: "The subject could not be read.",
+      },
+    ]);
   });
 
   it("stops gracefully after in-flight work, and its maintenance keeps failed jobs while deleting old successes and expired keys", async () => {
@@ -230,6 +379,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
       ports: h.ports.ports,
       clock: h.clock,
       defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
+      publicUrl: h.publicUrl,
       kinds,
       id: "slow",
       pollMs: 50,
@@ -301,5 +451,38 @@ describe.skipIf(!hasDatabase())("job queue", () => {
       { mine: true, overdue: true },
     );
     expect(mine.items.map((a) => a.requirement_id)).toContain("budget");
+  });
+
+  it("really deletes an expired idempotency key in maintenance by the database clock and keeps a live one", async () => {
+    const worker = createWorker({
+      db: h.db,
+      ports: h.ports.ports,
+      clock: h.clock,
+      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
+      publicUrl: h.publicUrl,
+      kinds: {},
+      id: "keys",
+    });
+    // Expiry is judged by the database's clock, so the rows are placed against it, not the fake one.
+    const insert = (name: string, expires: ReturnType<typeof sql>) =>
+      h.sql("admin", (tx) =>
+        tx.execute(
+          sql`INSERT INTO idempotency_keys (id, organization_id, actor_id, key, operation, request_hash, expires_at, created_by_actor_id)
+              VALUES (${uuidv7()}, ${h.organization.organizationId}, ${h.people.admin.id}, ${`purge-${name}-${h.slug}`},
+                      'create-document', 'hash', ${expires}, ${h.people.admin.id})`,
+        ),
+      );
+    await insert("expired", sql`now() - interval '1 hour'`);
+    await insert("fresh", sql`now() + interval '1 day'`);
+    const stored = () =>
+      h.sql("admin", (tx) =>
+        tx.execute(
+          sql`SELECT key FROM idempotency_keys WHERE key LIKE ${`purge-%-${h.slug}`} ORDER BY key`,
+        ),
+      );
+    expect((await stored()).rowCount).toBe(2);
+    const report = await worker.maintenance();
+    expect(report?.keys).toBeGreaterThanOrEqual(1);
+    expect((await stored()).rows.map((r) => r.key)).toEqual([`purge-fresh-${h.slug}`]);
   });
 });

@@ -4,9 +4,28 @@ import type { Scope } from "../scope.ts";
 import type { Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 
+/**
+ * Every kind the service writes to the application audit log. Each is named in docs/security.md,
+ * Application audit log, and a test holds the two together.
+ */
+export const auditKinds = [
+  "sign_in.succeeded",
+  "sign_in.failed",
+  "sign_out",
+  "magic_link.issued",
+  "magic_link.used",
+  "magic_link.rejected",
+  "command_refused",
+  "process_version.saved",
+  "job_failed",
+  "after_commit_failed",
+] as const;
+
+export type AuditKind = (typeof auditKinds)[number];
+
 /** The application audit log (docs/security.md): what the case history does not record. */
 export interface AuditEntry {
-  kind: string;
+  kind: AuditKind;
   actorId: string | null;
   channel: string;
   subjectKind?: string;

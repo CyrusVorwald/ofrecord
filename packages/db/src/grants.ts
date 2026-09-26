@@ -9,7 +9,11 @@ export type PolicyClass =
   | "self"
   /** `actors`: the raw Organization setting, because the session binding is derived from it. */
   | "actors"
-  /** Grant tables, magic links, and idempotency keys: keyed on the bound session Organization, never on a set function. */
+  /**
+   * Grant tables, sessions, and idempotency keys: keyed on the bound session Organization, never on
+   * a set function. The select policies of `sessions` and `idempotency_keys` also have a branch for
+   * the token hash before a session is bound (sessions) or for the worker on expired rows (both).
+   */
   | "settings"
   /** `organization_id = ANY(visible_organization_ids())`. */
   | "organization"
@@ -19,6 +23,11 @@ export type PolicyClass =
   | "nullable_project"
   /** `project_id = ANY(visible_project_ids())`. */
   | "project"
+  /**
+   * `magic_links`: as `project`, or its own hash before any Actor is bound, or the worker on an
+   * expired row. Only the worker deletes, and only expired rows.
+   */
+  | "project_or_link"
   /** Project-scoped, and shared or owned by the Actor. */
   | "views"
   /** Home Organization, and created by the Actor or referenced by a visible Version. */
@@ -68,7 +77,12 @@ export const tableGrants = {
   decisions: { policy: "project", update: ["superseded_by_history_id"], delete: false },
   comments: { policy: "nullable_project", update: ["deleted_at"], delete: false },
   views: { policy: "views", update: true, delete: false },
-  magic_links: { policy: "settings", update: true, delete: false },
+  magic_links: { policy: "project_or_link", update: ["used_at", "revoked_at"], delete: true },
+  notifications: {
+    policy: "nullable_project",
+    update: ["sent_at", "dropped_at", "drop_reason", "provider_message_id"],
+    delete: false,
+  },
   sessions: { policy: "settings", update: ["last_seen_at", "revoked_at"], delete: true },
   audit_events: { policy: "organization", update: false, delete: false },
   events: { policy: "organization_or_worker", update: false, delete: false },
@@ -97,6 +111,7 @@ export const policyFunctions: Record<PolicyClass, readonly string[]> = {
   organization_or_worker: ["visible_organization_ids"],
   nullable_project: ["visible_organization_ids", "visible_project_ids"],
   project: ["visible_project_ids"],
+  project_or_link: ["visible_project_ids"],
   views: ["visible_project_ids"],
   files: [],
   jobs: [],

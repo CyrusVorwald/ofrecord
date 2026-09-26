@@ -30,4 +30,4 @@ Phase 3 adds read-path replication (ADR 0003). These rules, in force from Phase 
 
 ## Server
 
-One Node process in production: Hono owns the port, serves the built web app's static assets, mounts the TanStack Start server entry for page requests, and exposes the API, the event stream, and the server-rendered email pages. In development the web app runs under Vite and proxies `/api`, `/auth`, and `/storage` to Hono.
+One Node process in production: Hono owns the port, serves the built web app's static assets, mounts the TanStack Start server entry for page requests, and exposes the API, the event stream, and the server-rendered email pages. In development the web app runs under Vite and proxies `/api`, `/auth`, `/email`, and `/storage` to Hono.

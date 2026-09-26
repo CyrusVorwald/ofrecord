@@ -29,6 +29,12 @@ export interface CallerContext {
   channel: string;
   idempotencyKey?: string;
   dryRun?: boolean;
+  /**
+   * Set when the request came through an emailed link (docs/security.md, magic links): the link is
+   * used inside the operation's transaction, and `signedInAs` is the Actor of a signed-in session
+   * on the same browser, if any, for Requirements that need sign-in.
+   */
+  magicLink?: { id: string; signedInAs?: string };
 }
 
 /** What a handler receives: the caller's context inside an open transaction. */
@@ -38,6 +44,8 @@ export interface OperationContext extends CallerContext {
   clock: Clock;
   ports: Ports;
   defaults: ServiceDefaults;
+  /** The public origin emailed links point at (`OFRECORD_PUBLIC_URL`). */
+  publicUrl: string;
   /** Effective permissions of the acting Actor; see permissions.ts. */
   permissions: EffectivePermissions;
   /**

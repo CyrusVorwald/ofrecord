@@ -11,7 +11,7 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 - **Version tables.** Processes, Forms, Policies, and Documents are a header row plus an immutable version table.
 - **JSON columns** hold only user-defined shapes (definitions, Form schemas, View layouts, Share scopes) and immutable snapshots. Each has a zod schema and a stored schema version.
 - **Phase.** Tables marked 2 or 3 are named so Phase 1 migrations do not block them; no code is written for them in Phase 1.
-- **Denormalized scope.** Version tables, Renditions, Attributes, and every row that belongs to a Case, Record, or Process carries the `organization_id` and `project_id` of its owner, so every row-level policy is a local predicate. A trigger refuses a row whose scope differs from its owner's, and an owner the session cannot see counts as not found.
+- **Denormalized scope.** Version tables, Renditions, Attributes, and every row that belongs to a Case, Record, or Process carries the `organization_id` and `project_id` of its owner, so every row-level policy is a local predicate. A trigger refuses a row whose scope differs from its owner's, and an owner the session cannot see counts as not found. `sessions` is an Organization-scoped credential and carries no Project.
 - **References.** Every reference between rows is a composite key on `(organization_id, id)`, so a row can never name another Organization's Actor, Record, File, or history entry; foreign-key checks bypass row-level security, and a single-column key would accept an invisible parent. `updated_at` is maintained by trigger.
 - **Constraints.** Value lists are `CHECK` constraints and are complete from the start, Phase 2 values included; a list is data, not behavior. `case_history.idempotency_key` is unique per Actor and Organization. A Case is ended exactly when it has a final state; a Version has a failure reason exactly when it failed.
 
@@ -169,9 +169,9 @@ decisions                     -- immutable except the supersession pointer
 |---|---|---|
 | `comments` | `case_id` or `record_id`, `parent_comment_id`, `body`, `author_actor_id`, `channel`, `deleted_at` | 1 |
 | `views` | `project_id`, `name`, `target` (`cases` \| `records`), `process_id` or `object_id`, `definition` (jsonb), `owner_actor_id`, `is_shared` | 1 |
-| `magic_links` | `token_hash`, `actor_id`, `assignment_id`, `expires_at`, `used_at`, `revoked_at` | 1 |
+| `magic_links` | `project_id`, `token_hash`, `actor_id`, `assignment_id`, `expires_at`, `used_at`, `revoked_at`; bound to one Actor and one Assignment; purged by the worker a day past `expires_at` | 1 |
 | `sessions` | `token_hash`, `actor_id`, `member_id`, `id_token_encrypted` (the provider's ID token through the KMS port, for the sign-out hint), `channel`, `last_seen_at`, `expires_at`, `revoked_at`; a signed-in browser | 1 |
-| `notifications` | `actor_id`, `assignment_id`, `kind`, `send_after`, `sent_at`, `dropped_at`, `provider_message_id`; a record per notice, delivered by a job through the email port (package 7) | 1 |
+| `notifications` | `project_id` (null only for a job-failure notice about an Organization-level Document), `case_id`, `assignment_id`, `actor_id` (the recipient), `kind`, `key` (unique per Organization: `<kind>:<assignment>:<actor>`, `resent:<link>`, or `job_failed:<job>:<actor>`), `send_after`, `sent_at`, `dropped_at`, `drop_reason`, `provider_message_id`, `detail` (jsonb); a record per notice, delivered by a job through the email port (package 7) | 1 |
 | `audit_events` | `kind`, `actor_id`, `channel`, `subject_kind`, `subject_id`, `detail` (jsonb), `occurred_at` | 1 |
 | `events` | `type`, `subject_id`, `case_id`, `payload` (jsonb), `occurred_at` | 1 |
 | `jobs` | `kind`, `payload`, `key` (dedupes identical pending work per Organization), `run_at`, `locked_at`, `locked_by` (the lease holder; every settle is guarded by it), `attempts`, `last_error`, `completed_at`; a job that ran out of attempts is completed with its error | 1 |
@@ -194,7 +194,9 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `decisions` | yes | yes | `superseded_by_history_id`, from null only | no |
 | `attribute_values` | yes | yes | `active_until` only | no |
 | `comments` | yes | yes | `deleted_at` only | no |
+| `magic_links` | its Project, or its own hash before a session, or the worker for expired rows | yes | `used_at` and `revoked_at` once, by trigger | expired rows, by the worker |
 | `sessions` | yes | yes | `last_seen_at` forward and `revoked_at` once, by trigger | expired rows, by the worker |
+| `notifications` | yes | yes | `sent_at`, `dropped_at`, `drop_reason`, `provider_message_id`, once, by trigger | no |
 | `jobs` | yes | yes | yes | completed rows |
 | `idempotency_keys` | yes | yes | `state`, `status`, `response`, in flight to completed once | own in-flight rows and expired rows |
 | everything else | yes | yes | yes | no |

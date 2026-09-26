@@ -2,8 +2,15 @@ import type { Db } from "@ofrecord/db";
 import type { Clock, Ports } from "@ofrecord/ports";
 import { auditOperations } from "./audit/index.ts";
 import {
+  type LinkRejection,
+  type ResolvedLink,
+  recordLinkRejection,
+  resolveMagicLink,
+} from "./auth/magic-links.ts";
+import {
   createMember,
   createOrganization,
+  ensureRoleGrants,
   findMemberByEmail,
   findOrganization,
   signIn,
@@ -13,9 +20,11 @@ import { caseReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
 import { commentOperations } from "./comments/index.ts";
 import { documentOperations } from "./documents/index.ts";
+import { emailEvidenceUrl, emailLanding } from "./email/landing.ts";
 import { formOperations } from "./forms/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
+import { resendMagicLink } from "./notifications/index.ts";
 import { organizationOperations } from "./organization/index.ts";
 import { policyOperations } from "./policies/index.ts";
 import { processOperations } from "./processes/index.ts";
@@ -24,6 +33,11 @@ import type { CallerContext } from "./registry/definition.ts";
 import { execute } from "./registry/execute.ts";
 import { Registry, type ServiceDefaults } from "./registry/index.ts";
 
+export {
+  type LinkRejection,
+  linkRejectionMessages,
+  type ResolvedLink,
+} from "./auth/magic-links.ts";
 export {
   type CreatedSession,
   createSession,
@@ -44,6 +58,7 @@ export {
   builtinRoles,
   createMember,
   createOrganization,
+  ensureRoleGrants,
   findMemberByEmail,
   findOrganization,
   signIn,
@@ -54,6 +69,7 @@ export {
   projectionReport,
   repairProjections,
 } from "./cases/projections.ts";
+export type { LandingView } from "./email/landing.ts";
 export { isServiceError, ServiceError, type ServiceErrorCode } from "./errors.ts";
 export {
   EVENTS_CHANNEL,
@@ -102,22 +118,47 @@ export interface ServiceOptions {
   ports: Ports;
   clock: Clock;
   defaults: ServiceDefaults;
+  /** The public origin emailed links point at (`OFRECORD_PUBLIC_URL`). */
+  publicUrl: string;
 }
 
 export function createService(options: ServiceOptions) {
   const executor = { ...options, registry: defaultRegistry };
+  const { db, clock } = options;
   return {
     registry: defaultRegistry,
     execute: (name: string, caller: CallerContext, input: unknown) =>
       execute(executor, name, caller, input),
-    /** A worker over the Phase 1 job kinds plus any the caller adds (package 7 and 8 register theirs). */
-    worker: (extra: Partial<Omit<WorkerOptions, "db" | "ports" | "clock" | "defaults">> = {}) =>
-      createWorker({ ...options, kinds: { ...jobKinds, ...(extra.kinds ?? {}) }, ...extra }),
-    createOrganization: createOrganization.bind(null, options.db),
-    createMember: createMember.bind(null, options.db),
-    findOrganization: findOrganization.bind(null, options.db),
-    findMemberByEmail: findMemberByEmail.bind(null, options.db),
-    signIn: signIn.bind(null, options.db),
+    /** A worker over the Phase 1 job kinds plus any the caller adds; extra kinds join the built-in ones. */
+    worker: (
+      extra: Partial<Omit<WorkerOptions, "db" | "ports" | "clock" | "defaults" | "publicUrl">> = {},
+    ) => createWorker({ ...options, ...extra, kinds: { ...jobKinds, ...(extra.kinds ?? {}) } }),
+    createOrganization: createOrganization.bind(null, db),
+    createMember: createMember.bind(null, db),
+    ensureRoleGrants: ensureRoleGrants.bind(null, db),
+    findOrganization: findOrganization.bind(null, db),
+    findMemberByEmail: findMemberByEmail.bind(null, db),
+    /** Resolves sign-in claims to a Member; a first sign-in's repair reads the clock port. */
+    signIn: (input: Parameters<typeof signIn>[1]) =>
+      signIn(db, { ...input, now: input.now ?? clock.now() }),
+    /** The link an emailed secret names, or why it does not open. Reads only. */
+    resolveMagicLink: (secret: string) => resolveMagicLink(db, secret, clock.now()),
+    /** Audits a link that did not open, under its Organization; call it only when the Organization is known. */
+    recordLinkRejection: (input: {
+      organizationId: string;
+      reason: LinkRejection;
+      linkId?: string;
+      actorId?: string;
+      channel?: string;
+    }) => recordLinkRejection(db, { ...input, now: clock.now() }),
+    /** The emailed page for a link that opened; `signedInAs` is the Actor of a session cookie, if any. */
+    emailLanding: (link: ResolvedLink, secret: string, signedInAs?: string) =>
+      emailLanding({ db, defaults: options.defaults }, link, secret, signedInAs, clock.now()),
+    /** A fresh signed download address for one Document Evidence item on the link's Case, or null. */
+    emailEvidenceUrl: (link: ResolvedLink, evidenceId: string) =>
+      emailEvidenceUrl({ db, ports: options.ports }, link, evidenceId),
+    /** One new link by email to the link's own recipient; answers the same whatever the link's state. */
+    resendMagicLink: (secret: string) => resendMagicLink(db, secret, clock.now()),
   };
 }
 

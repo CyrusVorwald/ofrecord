@@ -3,6 +3,7 @@ import type { Clock } from "@ofrecord/ports";
 import {
   type CallerContext,
   isServiceError,
+  type ResolvedLink,
   type ResolvedSession,
   resolveSession,
 } from "@ofrecord/service";
@@ -12,11 +13,13 @@ import { HTTPException } from "hono/http-exception";
 
 /**
  * Who is calling (docs/api-surface.md, REST conventions): the session cookie names a Member, and
- * every response carries the Actor, the Organization, and the channel. API tokens, OAuth for MCP,
- * and magic links are later packages and phases.
+ * every response carries the Actor, the Organization, and the channel. On the `/email` pages only,
+ * an emailed link stands for its one Actor and one Assignment instead (see `emailCaller`); it never
+ * reaches `/api`. API tokens and OAuth for MCP are later phases.
  */
 export const SESSION_COOKIE = "ofrecord_session";
 export const WEB_CHANNEL = "web";
+export const EMAIL_CHANNEL = "email";
 
 export interface CallerDeps {
   db: Db;
@@ -40,6 +43,20 @@ export async function callerFrom(c: Context, deps: CallerDeps): Promise<Caller |
     actor: resolved.actor,
     member: resolved.member,
     channel: WEB_CHANNEL,
+  };
+}
+
+/**
+ * The caller behind an emailed link: the link's own Actor on channel `email`, with the link used
+ * inside the decision's transaction. A session cookie on the same browser only says who is signed
+ * in, for a Requirement that needs sign-in; it never changes who decides.
+ */
+export function emailCaller(link: ResolvedLink, signedIn: Caller | null): CallerContext {
+  return {
+    session: link.session,
+    actor: link.actor,
+    channel: EMAIL_CHANNEL,
+    magicLink: { id: link.id, ...(signedIn ? { signedInAs: signedIn.actor.id } : {}) },
   };
 }
 

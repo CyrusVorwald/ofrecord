@@ -1,4 +1,10 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
+
+// The repository's .env, as `pnpm dev` reads it, so MAILPIT_URL reaches the email test locally.
+const envFile = fileURLToPath(new URL("../../.env", import.meta.url));
+if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
@@ -10,19 +16,38 @@ export default defineConfig({
   ...(process.env.E2E_BASE_URL
     ? {}
     : {
-        webServer: {
-          command: "pnpm dev",
-          url: baseURL,
-          reuseExistingServer: !process.env.CI,
-          timeout: 120_000,
-        },
+        // The API first, then the web app whose dev server proxies to it.
+        webServer: [
+          {
+            command: "pnpm --filter @ofrecord/api dev",
+            url: "http://localhost:3001/healthz",
+            reuseExistingServer: !process.env.CI,
+            timeout: 120_000,
+          },
+          {
+            command: "pnpm dev",
+            url: baseURL,
+            reuseExistingServer: !process.env.CI,
+            timeout: 120_000,
+          },
+        ],
       }),
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     {
-      // The emailed approval page and the portal must work here: a phone with no JavaScript. Chromium only in CI.
+      name: "desktop",
+      use: { ...devices["Desktop Chrome"] },
+      // The emailed page is judged on the phone only.
+      testIgnore: /email-approve\.spec\.ts$/,
+    },
+    {
+      // The emailed approval page and the portal must work here: a phone with no JavaScript.
+      // 390 px is the acceptance width. Chromium only in CI.
       name: "phone-no-js",
-      use: { ...devices["Pixel 7"], javaScriptEnabled: false },
+      use: {
+        ...devices["Pixel 7"],
+        viewport: { width: 390, height: 844 },
+        javaScriptEnabled: false,
+      },
     },
   ],
 });

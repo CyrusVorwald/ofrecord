@@ -97,12 +97,16 @@ export const views = pgTable(
   ],
 );
 
-/** Single use, bound to one Assignment, stored hashed (docs/security.md). */
+/**
+ * Single use, bound to one Actor and one Assignment, stored hashed (docs/security.md). Carries its
+ * Assignment's Project, so a Member sees only the links of the Projects it can see.
+ */
 export const magicLinks = pgTable(
   "magic_links",
   {
     id: id(),
     organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
     tokenHash: text("token_hash").notNull(),
     actorId: uuid("actor_id").notNull(),
     assignmentId: uuid("assignment_id").notNull(),
@@ -116,11 +120,82 @@ export const magicLinks = pgTable(
   (t) => [
     orgKey("magic_links", t),
     createdBy("magic_links", t),
+    projectScope("magic_links", t),
     actorRef("magic_links", t, t.actorId, "actor_id"),
     orgRef("magic_links", t, t.assignmentId, (): Scoped => assignments, "assignment_id"),
     unique("magic_links_token_hash_unique").on(t.tokenHash),
     index("magic_links_assignment_id_idx").on(t.assignmentId),
     index("magic_links_actor_id_idx").on(t.actorId),
+  ],
+);
+
+export const notificationKinds = [
+  "assigned",
+  "reassigned",
+  "returned",
+  "overdue",
+  "resent",
+  "job_failed",
+] as const;
+export const notificationDropReasons = [
+  "closed",
+  "not_eligible",
+  "no_email",
+  "case_ended",
+] as const;
+
+/**
+ * A record per notice, sent by a job through the email port (DECISIONS.md, notifications). The key
+ * dedupes one notice per recipient per kind per Assignment. A notice is sent or dropped once.
+ */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    /** Null only for a job-failure notice about an Organization-level Document. */
+    projectId: uuid("project_id"),
+    caseId: uuid("case_id"),
+    assignmentId: uuid("assignment_id"),
+    /** The recipient. */
+    actorId: uuid("actor_id").notNull(),
+    kind: text("kind", { enum: notificationKinds }).notNull(),
+    key: text("key").notNull(),
+    sendAfter: timestamptz("send_after").notNull().defaultNow(),
+    sentAt: timestamptz("sent_at"),
+    droppedAt: timestamptz("dropped_at"),
+    dropReason: text("drop_reason", { enum: notificationDropReasons }),
+    providerMessageId: text("provider_message_id"),
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default(emptyObject),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => [
+    orgKey("notifications", t),
+    createdBy("notifications", t),
+    projectScope("notifications", t),
+    orgRef("notifications", t, t.caseId, (): Scoped => cases, "case_id"),
+    orgRef("notifications", t, t.assignmentId, (): Scoped => assignments, "assignment_id"),
+    actorRef("notifications", t, t.actorId, "actor_id"),
+    check("notifications_kind_check", oneOf(t.kind, notificationKinds)),
+    check("notifications_drop_reason_check", oneOf(t.dropReason, notificationDropReasons)),
+    check("notifications_key_check", sql`length(${t.key}) between 1 and 512`),
+    check("notifications_delivery_check", sql`${t.sentAt} is null or ${t.droppedAt} is null`),
+    check("notifications_drop_check", sql`(${t.droppedAt} is null) = (${t.dropReason} is null)`),
+    check(
+      "notifications_provider_check",
+      sql`${t.providerMessageId} is null or ${t.sentAt} is not null`,
+    ),
+    check(
+      "notifications_subject_check",
+      sql`(${t.kind} = 'job_failed') = (${t.assignmentId} is null)`,
+    ),
+    check("notifications_case_check", sql`${t.assignmentId} is null or ${t.caseId} is not null`),
+    unique("notifications_organization_id_key_unique").on(t.organizationId, t.key),
+    index("notifications_assignment_id_idx").on(t.assignmentId),
+    index("notifications_actor_id_idx").on(t.actorId),
+    index("notifications_case_id_idx").on(t.caseId),
   ],
 );
 

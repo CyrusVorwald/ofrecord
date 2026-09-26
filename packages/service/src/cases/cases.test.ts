@@ -729,4 +729,42 @@ describe.skipIf(!hasDatabase())("cases", () => {
     );
     expect(early.evaluation.ended).toBeUndefined();
   });
+
+  it("gives an inline Requirement with a members policy a named Assignment", async () => {
+    const started = await h.run<CommandResult>("start-case", "requester", {
+      project_id: projectId,
+      process_id: processId,
+      intake_values: {
+        amount: { amount: "50.00", currency: "USD" },
+        vendor: "Paper Co",
+        reason: "Paper",
+      },
+    });
+    const added = await h.run<CommandResult>("add-requirement", "admin", {
+      project_id: projectId,
+      case_id: started.case.id,
+      reason: "The office manager confirms delivery.",
+      requirement: {
+        id: "delivery",
+        name: "Delivery confirmed",
+        kind: "acknowledgement",
+        satisfiedBy: { any: true },
+        assignment: { members: ["approver@example.com"] },
+      },
+    });
+    const delivery = added.evaluation.requirements.find((r) => r.id === "delivery");
+    expect(delivery?.eligible).toEqual([h.people.approver.id]);
+    const assignments = await h.sql("admin", (tx) =>
+      rows<{ assignee_actor_id: string | null; status: string }>(
+        tx,
+        sql`SELECT a.assignee_actor_id, a.status FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+             WHERE a.case_id = ${started.case.id} AND cr.requirement_id = 'delivery'`,
+      ),
+    );
+    expect(assignments).toEqual([{ assignee_actor_id: h.people.approver.id, status: "open" }]);
+    const report = await h.sql("admin", (tx) =>
+      projectionReport(tx, { caseId: started.case.id, now: h.clock.now() }),
+    );
+    expect(isClean(report)).toBe(true);
+  });
 });

@@ -4,32 +4,16 @@ import type { IdentityClaims } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { reprojectOpenCases } from "./cases/projections.ts";
 import { invalid, notFound } from "./errors.ts";
+import { builtinRoles } from "./permissions.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 import { jsonb, textArray } from "./sql.ts";
 
 /**
  * Creating an Organization and provisioning Members are not registry operations: the first happens
  * before any session exists and the second from sign-in claims (docs/tenancy-and-authorization.md).
+ * The built-in Roles live in permissions.ts, where the System's permissions read them.
  */
-export const builtinRoles = {
-  Admin: [
-    "org.manage",
-    "org.members.manage",
-    "org.definitions.manage",
-    "org.audit.read",
-    "project.manage",
-    "project.definitions.manage",
-    "project.read",
-    "project.write",
-    "project.assignments.complete",
-    "project.assignments.manage",
-    "project.route",
-    "project.waive",
-    "project.audit_package.generate",
-  ],
-  Contributor: ["project.read", "project.write", "project.assignments.complete"],
-  Viewer: ["project.read", "project.audit_package.generate"],
-} as const;
+export { builtinRoles };
 
 /** The built-in Party Object (docs/data-model.md). */
 const partyAttributes: {
@@ -195,6 +179,50 @@ export async function createMember(
   );
 }
 
+/**
+ * Grants Roles to an existing Member where no unrevoked identical grant exists, and re-projects the
+ * open Cases the new grants reach when the Member is active, as inviting one does. Returns how many
+ * grants were added; running it again adds none. The seed uses it on a Member already invited.
+ */
+export async function ensureRoleGrants(
+  db: Db,
+  session: BoundSession,
+  memberId: string,
+  grants: { roleId: string; projectId: string | null }[],
+  now: Date = new Date(),
+): Promise<number> {
+  return withSession(db, session, async (tx) => {
+    const added: { roleId: string; projectId: string | null }[] = [];
+    for (const g of grants) {
+      const inserted = await rows<{ id: string }>(
+        tx,
+        sql`INSERT INTO role_grants (id, organization_id, member_id, role_id, project_id, created_by_actor_id)
+            SELECT ${uuidv7()}, ${session.organizationId}, ${memberId}, ${g.roleId}, ${g.projectId}, ${session.actorId}
+             WHERE NOT EXISTS (
+               SELECT 1 FROM role_grants
+                WHERE member_id = ${memberId} AND role_id = ${g.roleId}
+                  AND project_id IS NOT DISTINCT FROM ${g.projectId}::uuid AND revoked_at IS NULL)
+            RETURNING id`,
+      );
+      if (inserted.length) added.push(g);
+    }
+    const member = await one<{ status: string }>(
+      tx,
+      sql`SELECT status FROM members WHERE id = ${memberId}`,
+    );
+    if (added.length && member?.status === "active") {
+      await reprojectOpenCases(tx, {
+        projectIds: added.some((g) => g.projectId === null)
+          ? null
+          : added.map((g) => g.projectId as string),
+        now,
+        by: session.actorId,
+      });
+    }
+    return added.length;
+  });
+}
+
 export interface SignedIn {
   session: BoundSession;
   actor: { id: string; kind: "member"; displayName: string };
@@ -224,7 +252,12 @@ export async function findOrganization(
  */
 export async function signIn(
   db: Db,
-  input: { organizationSlug: string; claims: IdentityClaims },
+  input: {
+    organizationSlug: string;
+    claims: IdentityClaims;
+    /** The clock's time, for the repair that tells an invited Member of waiting work; now when absent. */
+    now?: Date;
+  },
 ): Promise<SignedIn> {
   const organization = await findOrganization(db, input.organizationSlug);
   if (!organization) throw notFound("That organization was not found.");
@@ -267,7 +300,7 @@ export async function signIn(
             projectIds: grants.some((g) => g.project_id === null)
               ? null
               : grants.map((g) => g.project_id as string),
-            now: new Date(),
+            now: input.now ?? new Date(),
             by: invited.actor_id,
           });
         }

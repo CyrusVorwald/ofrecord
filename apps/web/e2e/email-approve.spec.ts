@@ -1,0 +1,217 @@
+import { randomBytes } from "node:crypto";
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import { api } from "./support/api.ts";
+import { organizationSlug, requireService } from "./support/env.ts";
+import {
+  headers,
+  type MailpitMessage,
+  type MailpitSummary,
+  message,
+  search,
+} from "./support/mailpit.ts";
+import { type CaseRead, driveToApproval } from "./support/purchase.ts";
+import { signIn } from "./support/session.ts";
+
+/**
+ * Acceptance criterion 3 (docs/phase-1-plan.md, package 7): an approver decides from the emailed
+ * link on a phone with JavaScript off, and the decision is recorded on the email channel. Runs in
+ * the phone-no-js project only. The inbox is never cleared; the run's marker finds its own message.
+ */
+
+interface HistoryEntry {
+  command: string;
+  requirement_id: string | null;
+  channel: string;
+  actor_id: string;
+  milestones_after: string[];
+}
+
+const approverAddress = "approver@example.com";
+const approverName = "Ada Approver";
+const outcomes = ["Approve", "Return", "Reject"] as const;
+/** The sender the API is configured with; the default matches apps/api/src/env.ts. */
+const senderAddress = () =>
+  /<([^<>]+)>\s*$/.exec(process.env.EMAIL_FROM ?? "")?.[1] ??
+  process.env.EMAIL_FROM ??
+  "no-reply@ofrecord.local";
+
+test("an approver approves from the emailed link at phone width with JavaScript off", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const mailpitUrl = requireService("MAILPIT_URL");
+  test.skip(!mailpitUrl, "MAILPIT_URL is not set, so there is no inbox to read the email from.");
+  const inbox = mailpitUrl as string;
+  const origin = new URL(baseURL as string).origin;
+  const organization = organizationSlug();
+  const marker = `e2e${randomBytes(4).toString("hex")}`;
+  const rationale = `Approved from phone ${marker}`;
+  const contexts: APIRequestContext[] = [];
+
+  try {
+    const { requester, reviewer, approverId } =
+      await test.step("sign in the three people", async () => {
+        const requester = await signIn(playwright, origin, organization, "requester");
+        contexts.push(requester.ctx);
+        const reviewer = await signIn(playwright, origin, organization, "reviewer");
+        contexts.push(reviewer.ctx);
+        // One sign-in makes the invited approver an active Member who can be assigned. The session
+        // is then dropped, so the phone below carries no cookie of theirs.
+        const approver = await signIn(playwright, origin, organization, "approver");
+        expect(approver.memberEmail).toBe(approverAddress);
+        await approver.ctx.dispose();
+        return { requester, reviewer, approverId: approver.actorId };
+      });
+
+    const driven = await test.step("drive a purchase request to its Approval", () =>
+      driveToApproval({
+        requester: requester.ctx,
+        reviewer: reviewer.ctx,
+        marker,
+        baseURL: origin,
+      }));
+    const casePath = `/api/v1/projects/${driven.projectId}/cases/${driven.caseId}`;
+    const requesterApi = api(requester.ctx);
+    const approvalDecides = async () =>
+      (
+        await requesterApi.get<{ items: HistoryEntry[] }>(`${casePath}/history?limit=200`)
+      ).items.filter((h) => h.command === "decide" && h.requirement_id === "approval");
+
+    const { mail, link } = await test.step("find the approver's email in Mailpit", async () => {
+      let hits: MailpitSummary[] = [];
+      await expect
+        .poll(
+          async () => {
+            hits = await search(inbox, `to:${approverAddress} ${marker}`);
+            return hits.length;
+          },
+          {
+            message: "one email to the approver for this run",
+            timeout: 30_000,
+            intervals: [500, 1000, 2000],
+          },
+        )
+        .toBe(1);
+      const mail: MailpitMessage = await message(inbox, (hits[0] as MailpitSummary).ID);
+      expect(mail.To.map((to) => to.Address)).toEqual([approverAddress]);
+      expect(mail.To[0]?.Name).toBe(approverName);
+      expect(mail.From.Address).toBe(senderAddress());
+      expect(mail.Subject).toContain(`Case ${driven.caseNumber}`);
+      expect(mail.Text).toContain(`Northwind ${marker}`);
+      const sent = await headers(inbox, mail.ID);
+      const messageId = Object.entries(sent).find(
+        ([name]) => name.toLowerCase() === "message-id",
+      )?.[1];
+      expect(messageId?.[0], "the email carries a Message-ID").toBeTruthy();
+
+      const link = /(https?:\/\/[^\s<>"]+?\/email\/[A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/.exec(
+        mail.Text,
+      )?.[1];
+      expect(link, "the email text carries the magic link").toBeTruthy();
+      expect(new URL(link as string).origin).toBe(origin);
+      expect(mail.HTML).toContain(`href="${link}"`);
+      return { mail, link: link as string };
+    });
+    const secretPath = new URL(link).pathname;
+
+    await test.step("open the link on a phone with no session and no JavaScript", async () => {
+      const cookies = await page.context().cookies();
+      expect(cookies.map((c) => c.name)).not.toContain("ofrecord_session");
+      // 390 px is the acceptance width (docs/phase-1-plan.md, acceptance criterion 3).
+      expect(page.viewportSize()?.width).toBe(390);
+
+      const landing = await page.goto(link);
+      expect(landing?.status(), `the landing page for ${mail.Subject}`).toBe(200);
+      await expect(page.getByText(approverName).first()).toBeVisible();
+      await expect(
+        page.getByText(new RegExp(`Case ${driven.caseNumber}\\b`)).first(),
+      ).toBeVisible();
+      await expect(page.getByText("Purchase request").first()).toBeVisible();
+      await expect(page.getByText(`Northwind ${marker}`).first()).toBeVisible();
+      await expect(page.getByText(/30,?000/).first()).toBeVisible();
+      await expect(page.getByText(`Quote ${marker}`).first()).toBeVisible();
+      await expect(page.getByText(`Justification ${marker}`).first()).toBeVisible();
+      await expect(page.getByText(`Not ${approverName}?`).first()).toBeVisible();
+
+      for (const outcome of outcomes) {
+        const button = page.getByRole("button", { name: outcome, exact: true });
+        await expect(button).toHaveCount(1);
+        const form = page.locator("form", { has: button });
+        await expect(form).toHaveAttribute("method", /^post$/i);
+        await expect(form).toHaveAttribute("action", `${secretPath}/decide`);
+        await expect(form.locator('input[type="hidden"][name="outcome"]')).toHaveValue(outcome);
+        const why = form.locator('textarea[name="rationale"]');
+        await expect(why).toHaveCount(1);
+        await expect(form.locator("label", { hasText: "Why?" }).first()).toBeVisible();
+        if (outcome === "Approve") await expect(why).not.toHaveAttribute("required");
+        else await expect(why).toHaveAttribute("required");
+      }
+
+      // Locators measure without page scripts, so this holds with JavaScript off.
+      const box = await page.getByRole("button", { name: "Approve", exact: true }).boundingBox();
+      expect(box, "the Approve button is laid out").not.toBeNull();
+      const edge = (box as { x: number; width: number }).x + (box as { width: number }).width;
+      expect(edge).toBeLessThanOrEqual(390);
+    });
+
+    await test.step("approve with a reason", async () => {
+      const approve = page.getByRole("button", { name: "Approve", exact: true });
+      await page
+        .locator("form", { has: approve })
+        .locator('textarea[name="rationale"]')
+        .fill(rationale);
+      const [answer] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            r.request().method() === "POST" && new URL(r.url()).pathname === `${secretPath}/decide`,
+        ),
+        approve.click(),
+      ]);
+      expect(answer.status()).toBe(200);
+      await expect(page.getByRole("heading", { name: /^Recorded:/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+    });
+
+    await test.step("the decision is on the record, made by email", async () => {
+      const decides = await approvalDecides();
+      expect(decides).toHaveLength(1);
+      const entry = decides[0] as HistoryEntry;
+      expect(entry.channel).toBe("email");
+      expect(entry.actor_id).toBe(approverId);
+      expect(entry.milestones_after).toContain("approved");
+
+      const now = await requesterApi.get<CaseRead>(casePath);
+      expect(now.case.final_state).toBe("approved");
+      const decision = now.decisions.find((d) => d.requirement_id === "approval");
+      expect(decision).toMatchObject({
+        outcome: "Approve",
+        actor_id: approverId,
+        channel: "email",
+        rationale,
+      });
+    });
+
+    await test.step("a used link decides nothing more", async () => {
+      const used = await page.goto(link);
+      expect(used?.status()).toBe(410);
+      await expect(page.getByText(/already used/).first()).toBeVisible();
+      for (const outcome of outcomes) {
+        await expect(page.getByRole("button", { name: outcome, exact: true })).toHaveCount(0);
+      }
+
+      // A replayed form post from the same site, as a second tap or a resubmitted page would send.
+      const replay = await page.request.post(`${link}/decide`, {
+        form: { outcome: "Reject" },
+        headers: { origin },
+        maxRedirects: 0,
+      });
+      expect(replay.status()).toBe(409);
+      expect(await replay.text()).toContain("already used");
+      expect(await approvalDecides()).toHaveLength(1);
+    });
+  } finally {
+    for (const ctx of contexts) await ctx.dispose();
+  }
+});

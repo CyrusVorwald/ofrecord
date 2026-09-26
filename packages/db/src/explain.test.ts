@@ -72,10 +72,13 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
       .filter((n) => n["Parent Relationship"] === "InitPlan")
       .flatMap((n) => n.Output ?? [])
       .join(" ");
-    // Reads use the set functions; writes on Organization-scoped tables key on the home Organization alone.
+    // Reads use the set functions; updates on Organization-scoped tables key on the home Organization
+    // alone; deletes key on the worker or on completed rows and call no set function.
     const expected = sql.startsWith("SELECT")
       ? policyFunctions[tableGrants[table].policy]
-      : policyFunctions[tableGrants[table].policy].filter((f) => f === "visible_project_ids");
+      : sql.startsWith("DELETE")
+        ? []
+        : policyFunctions[tableGrants[table].policy].filter((f) => f === "visible_project_ids");
     for (const fn of expected) {
       expect(initPlanOutput, `${fn} as an InitPlan on ${table}`).toContain(`${fn}()`);
     }

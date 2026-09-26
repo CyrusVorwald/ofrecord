@@ -50,6 +50,7 @@ export interface ProjectFixture {
   ownViewId: string;
   magicLinkId: string;
   magicLinkHash: string;
+  notificationId: string;
   eventId: string;
   openJobId: string;
   completedJobId: string;
@@ -77,6 +78,8 @@ export interface OrgFixture {
   completedKeyId: string;
   sessionId: string;
   sessionTokenHash: string;
+  /** A job-failure notice with no Project, read through the Organization. */
+  orgNotificationId: string;
   projects: ProjectFixture[];
   limited: { actorId: string; memberId: string; projectId: string } | undefined;
 }
@@ -385,6 +388,17 @@ async function seedOrganization(
         expires_at: new Date(Date.now() + 12 * 3_600_000),
         ...base,
       });
+      const orgNotificationId = await s.insert("notifications", {
+        id: uuidv7(),
+        project_id: null,
+        case_id: null,
+        assignment_id: null,
+        actor_id: adminActorId,
+        kind: "job_failed",
+        key: `job_failed:${uuidv7()}:${adminActorId}`,
+        detail: {},
+        ...base,
+      });
 
       const projects: ProjectFixture[] = [];
       for (const projectId of projectIds) {
@@ -423,6 +437,7 @@ async function seedOrganization(
           completedKeyId,
           sessionId,
           sessionTokenHash,
+          orgNotificationId,
           projects,
           limited: withLimitedMember
             ? {
@@ -710,12 +725,20 @@ async function seedProject(
   const magicLinkHash = uuidv7();
   const magicLinkId = await s.insert("magic_links", {
     id: uuidv7(),
-    organization_id: organizationId,
     token_hash: magicLinkHash,
     actor_id: adminActorId,
     assignment_id: assignmentId,
     expires_at: new Date(Date.now() + 3_600_000),
-    created_by_actor_id: adminActorId,
+    ...base,
+  });
+  const notificationId = await s.insert("notifications", {
+    id: uuidv7(),
+    case_id: caseId,
+    assignment_id: assignmentId,
+    actor_id: adminActorId,
+    kind: "assigned",
+    key: `assigned:${assignmentId}:${adminActorId}`,
+    ...base,
   });
   const eventId = await s.insert("events", {
     id: uuidv7(),
@@ -778,6 +801,7 @@ async function seedProject(
     ownViewId,
     magicLinkId,
     magicLinkHash,
+    notificationId,
     eventId,
     openJobId,
     completedJobId,
@@ -812,6 +836,10 @@ export function expectedVisible(
       case "nullable_project":
         return (r.projectId === null && home(r)) || inProject(r);
       case "project":
+        return inProject(r);
+      case "project_or_link":
+        // The hash branch needs no bound Actor and the worker branch only expired rows; the fixture
+        // link is unexpired and these sessions are bound, so each is tested on its own in rls.test.ts.
         return inProject(r);
       case "views":
         return inProject(r) && (r.isShared === true || r.ownerActorId === session.actorId);

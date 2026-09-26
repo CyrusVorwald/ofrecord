@@ -1,3 +1,4 @@
+import { findOrganization, withSession } from "@ofrecord/service";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createOrganizationCommand, slugOf } from "./create-organization.ts";
 import { loadProfile } from "./profile.ts";
@@ -243,13 +244,33 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
       env: { OFRECORD_ORGANIZATION: slug, OFRECORD_DATA_DIR: t.profile.ports.kms.keyId },
     });
     const first = await seedDevelopment({ db: t.harness.db, profile });
-    expect(first).toMatchObject({ created: true, slug, invited: 3 });
+    // Contributor for each of the three, plus Requester, Finance and Legal, and Approver.
+    expect(first).toMatchObject({ created: true, slug, invited: 3, granted: 7 });
     const again = await seedDevelopment({ db: t.harness.db, profile });
     expect(again).toMatchObject({
       created: false,
       organizationId: first.organizationId,
       invited: 0,
+      granted: 0,
     });
+    // The approver holds Approver on the Purchasing Project under the realm's name for them.
+    const seeded = await findOrganization(t.harness.db, slug);
+    if (!seeded) throw new Error("The seeded organization is missing.");
+    const held = await withSession(
+      t.harness.db,
+      { organizationId: seeded.id, actorId: seeded.systemActorId },
+      (tx) =>
+        tx.execute(
+          `SELECT a.display_name, r.name AS role, p.slug AS project FROM role_grants g
+             JOIN members m ON m.id = g.member_id JOIN actors a ON a.id = m.actor_id
+             JOIN roles r ON r.id = g.role_id JOIN projects p ON p.id = g.project_id
+            WHERE m.email = 'approver@example.com' AND g.revoked_at IS NULL ORDER BY r.name`,
+        ),
+    );
+    expect(held.rows).toEqual([
+      { display_name: "Ada Approver", role: "Approver", project: "purchasing" },
+      { display_name: "Ada Approver", role: "Contributor", project: "purchasing" },
+    ]);
     const created = await createOrganizationCommand(
       { db: t.harness.db, clock: t.profile.ports.clock },
       {

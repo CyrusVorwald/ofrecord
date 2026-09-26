@@ -1,14 +1,23 @@
 import { sql } from "drizzle-orm";
 import { repairProjections } from "../../cases/projections.ts";
+import { loadRequirementSpec } from "../../cases/sign-in.ts";
 import { PROCESS_VERSION_JOB, processDocumentVersion } from "../../documents/index.ts";
 import { emitEvents } from "../../events.ts";
+import {
+  noticeOverdue,
+  SEND_NOTIFICATION_JOB,
+  sendNotification,
+} from "../../notifications/index.ts";
 import { one, rows } from "../../session/index.ts";
+import { RECORD_JOB_FAILURE_JOB, recordJobFailure } from "../record-failure.ts";
 import type { JobKind } from "../worker.ts";
 
 /**
  * The Phase 1 job kinds. A deadline re-checks at fire time (docs/case-model.md: deadlines are
  * durable jobs; docs/product-principles.md: nothing is silently overdue); projections rebuild on
- * request; a document version is processed after its bytes are confirmed.
+ * request; a document version is processed after its bytes are confirmed; a notice is sent; a
+ * failure is recorded. Each but the last two says what it was for, so a job that runs out of
+ * attempts is raised to a person.
  */
 export const deadline: JobKind = {
   maxAttempts: 3,
@@ -61,6 +70,20 @@ export const deadline: JobKind = {
         },
       ],
     );
+    await noticeOverdue(ctx, {
+      caseId: requirement.case_id,
+      requirementId: requirement.requirement_id,
+      assignments: open,
+    });
+  },
+  async failure(ctx, job) {
+    const spec = await loadRequirementSpec(ctx.tx, job.payload.case_requirement_id as string);
+    const name = spec?.name ?? "a requirement";
+    return {
+      title: `Deadline check failed: ${name}`,
+      what: `check the deadline for ${name}`,
+      caseId: job.payload.case_id as string,
+    };
   },
 };
 
@@ -74,6 +97,15 @@ export const rebuildProjections: JobKind = {
       by: ctx.actor.id,
     });
   },
+  async failure(ctx, job) {
+    const caseId = job.payload.case_id as string;
+    const found = await one<{ number: number }>(
+      ctx.tx,
+      sql`SELECT number FROM cases WHERE id = ${caseId}`,
+    );
+    const n = found ? `Case ${found.number}` : "a Case";
+    return { title: `Status refresh failed: ${n}`, what: `refresh the status of ${n}`, caseId };
+  },
 };
 
 export const processVersion: JobKind = {
@@ -82,10 +114,35 @@ export const processVersion: JobKind = {
   async handler(ctx, job) {
     await processDocumentVersion(ctx, job.payload.document_version_id as string);
   },
+  async failure(ctx, job) {
+    const version = await one<{
+      created_by_actor_id: string;
+      project_id: string | null;
+      name: string;
+    }>(
+      ctx.tx,
+      sql`SELECT v.created_by_actor_id, v.project_id, d.name FROM document_versions v JOIN documents d ON d.id = v.document_id
+           WHERE v.id = ${job.payload.document_version_id as string}`,
+    );
+    if (!version) return null;
+    return {
+      title: `Processing failed: ${version.name}`,
+      what: `process ${version.name}`,
+      ownerActorId: version.created_by_actor_id,
+      projectId: version.project_id,
+    };
+  },
 };
 
+/**
+ * A failing mailer is only audited, never raised, so it cannot cause more mail; a failing record of
+ * a failure is audited by the worker itself. Every worker also knows `record-job-failure` without
+ * being told.
+ */
 export const jobKinds: Record<string, JobKind> = {
   deadline,
   "rebuild-projections": rebuildProjections,
   [PROCESS_VERSION_JOB]: processVersion,
+  [SEND_NOTIFICATION_JOB]: sendNotification,
+  [RECORD_JOB_FAILURE_JOB]: recordJobFailure,
 };

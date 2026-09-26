@@ -24,13 +24,25 @@ export interface TestApp extends App {
 
 export const hasDatabase = () => databaseUrl() !== undefined;
 
-export async function testApp(options: Pick<AppOptions, "streamTiming"> = {}): Promise<TestApp> {
-  const harness = await createHarness();
+export interface TestAppOptions extends Pick<AppOptions, "streamTiming"> {
+  /**
+   * Runs the app on the harness's fixed clock instead of the system's, so emailed links the
+   * harness's worker mints are read at the same time they were issued and have not expired.
+   */
+  harnessClock?: true;
+}
+
+export async function testApp({ harnessClock, ...options }: TestAppOptions = {}): Promise<TestApp> {
   const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-api-"));
-  const profile = await loadProfile({
+  const loaded = await loadProfile({
     name: "dev",
     env: { OFRECORD_DATA_DIR: dataDir, OFRECORD_DOCUMENTS_DIR: dataDir },
   });
+  // Emailed links carry the app's own origin, the one its csrf check accepts.
+  const harness = await createHarness({ publicUrl: loaded.publicUrl });
+  const profile: Profile = harnessClock
+    ? { ...loaded, ports: { ...loaded.ports, clock: harness.clock } }
+    : loaded;
   const url = databaseUrl();
   if (!url) throw new Error("DATABASE_URL is not set");
   const app = createApp({ profile, db: harness.db, databaseUrl: url, ...options });

@@ -80,9 +80,36 @@ export async function effectivePermissions(tx: Tx, actorId: string): Promise<Eff
   };
 }
 
-/** The system Actor holds every permission in its Organization. */
+/** The built-in Roles every Organization starts with (docs/tenancy-and-authorization.md, Roles). */
+export const builtinRoles = {
+  Admin: [
+    "org.manage",
+    "org.members.manage",
+    "org.definitions.manage",
+    "org.audit.read",
+    "project.manage",
+    "project.definitions.manage",
+    "project.read",
+    "project.write",
+    "project.assignments.complete",
+    "project.assignments.manage",
+    "project.route",
+    "project.waive",
+    "project.audit_package.generate",
+  ],
+  Contributor: ["project.read", "project.write", "project.assignments.complete"],
+  Viewer: ["project.read", "project.audit_package.generate"],
+} as const;
+
+/** Every named permission: the Admin Role holds them all. */
+export const allPermissions: readonly string[] = builtinRoles.Admin;
+
+/**
+ * The system Actor holds every named permission in its Organization, so a check that looks for one
+ * by name, such as the engine's `project.route`, passes for it as the service's own checks do.
+ */
 export const systemPermissions = (): EffectivePermissions => {
-  const all = new Set(["*"]);
+  const all: ReadonlySet<string> = new Set(allPermissions);
   return {
     organization: all,
     project: () => all,

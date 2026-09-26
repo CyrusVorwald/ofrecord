@@ -351,6 +351,9 @@ importers:
       '@ofrecord/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@ofrecord/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@ofrecord/ports':
         specifier: workspace:*
         version: link:../../packages/ports

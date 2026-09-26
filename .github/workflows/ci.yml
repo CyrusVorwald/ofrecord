@@ -106,11 +106,21 @@ jobs:
       - run: pnpm dev:seed
       # The tests run against the production process: the API serving the built web app.
       - run: |
-          cd apps/api && NODE_ENV=production PORT=3100 OFRECORD_PUBLIC_URL=http://localhost:3100 node src/main.ts &
+          cd apps/api && NODE_ENV=production PORT=3100 OFRECORD_PUBLIC_URL=http://localhost:3100 node src/main.ts > api.log 2>&1 &
           for i in $(seq 1 30); do curl -sf localhost:3100/healthz && break; sleep 1; done
       - run: pnpm --filter @ofrecord/web exec playwright test
         env:
           E2E_BASE_URL: http://localhost:3100
+      - if: failure()
+        run: cat apps/api/api.log || echo "The server never started."
+      - if: failure()
+        run: docker compose logs keycloak mailpit
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-results
+          path: apps/web/test-results
+          retention-days: 7
 
   oracle:
     runs-on: ubuntu-latest

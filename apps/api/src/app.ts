@@ -5,6 +5,7 @@ import { csrf } from "hono/csrf";
 import { requestId } from "hono/request-id";
 import { bindAuth } from "./auth.ts";
 import { apiErrorOf, errorResponse } from "./caller.ts";
+import { bindEmail } from "./email.ts";
 import { bindEventStream, createEventHub, type EventHub, type StreamTiming } from "./events.ts";
 import { documentInfo, registerOperations } from "./openapi.ts";
 import type { Profile } from "./profile.ts";
@@ -12,7 +13,7 @@ import { bindRegistry } from "./router.ts";
 
 /** One lower-case segment; the API, health check, and web app own the rest. */
 const surfacePath = /^\/[a-z][a-z0-9-]*$/;
-const reservedPaths = new Set(["/api", "/healthz", "/auth", "/assets"]);
+const reservedPaths = new Set(["/api", "/healthz", "/auth", "/email", "/assets"]);
 
 export interface AppOptions {
   profile: Profile;
@@ -34,14 +35,21 @@ export interface App {
 export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions): App {
   const app = new OpenAPIHono();
   const clock = profile.ports.clock;
-  const service = createService({ db, ports: profile.ports, clock, defaults: profile.defaults });
+  const service = createService({
+    db,
+    ports: profile.ports,
+    clock,
+    defaults: profile.defaults,
+    publicUrl: profile.publicUrl,
+  });
   const hub = createEventHub({
     databaseUrl: databaseUrl ?? profile.databaseUrl,
     onError: (error) => console.error("events: listener", error),
   });
 
   app.use(requestId());
-  // Form posts from another site are refused on the API and the sign-in routes; JSON calls cannot
+  // Form posts from another site are refused on the API, the sign-in routes, and the emailed pages
+  // (which apply the same rule in their own sub-app, so the refusal is a page); JSON calls cannot
   // be made cross-site without CORS, which this app does not grant (docs/api-surface.md, REST
   // conventions). The browser reaches the app at the public URL, so that origin is the one allowed.
   // Adapter surfaces are left out: a signed URL is its own authorization.
@@ -73,6 +81,7 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     publicUrl: profile.publicUrl,
     defaultOrganizationSlug: profile.defaultOrganizationSlug,
   });
+  bindEmail(app, { db, clock, service, publicUrl: profile.publicUrl });
   bindEventStream(app, { db, clock, hub, ...(streamTiming ? { timing: streamTiming } : {}) });
   bindRegistry(app, service, { db, clock });
   registerOperations(app, service.registry.definitions());

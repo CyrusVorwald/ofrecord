@@ -75,6 +75,59 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await insert(p.id, p.documentVersionId)).toBe("23505");
   });
 
+  it("has an owner-scope trigger on every Project-scoped table that names a Case, Assignment, Record, or Document", async () => {
+    const owners = ["case_id", "assignment_id", "record_id", "document_id", "document_version_id"];
+    const scoped = await client.query<{ table_name: string }>(
+      `SELECT c.table_name FROM information_schema.columns c
+         JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+        WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.column_name = 'project_id'
+          AND EXISTS (
+            SELECT 1 FROM information_schema.columns o
+             WHERE o.table_schema = 'public' AND o.table_name = c.table_name AND o.column_name = ANY($1)
+          )
+        ORDER BY c.table_name`,
+      [owners],
+    );
+    const triggered = await client.query<{ tgname: string }>(
+      `SELECT t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND NOT t.tgisinternal
+          AND t.tgfoid = 'public.enforce_owner_scope'::regproc`,
+    );
+    const have = new Set(triggered.rows.map((r) => r.tgname));
+    const tables = scoped.rows.map((r) => r.table_name);
+    expect(tables).toEqual(expect.arrayContaining(["assignments", "magic_links", "notifications"]));
+    expect(tables.filter((t) => !have.has(`${t}_owner_scope`))).toEqual([]);
+  });
+
+  it("refuses a notice or a link whose Project differs from its Assignment's", async () => {
+    const [p, other] = fx.B.projects as [
+      Fixture["B"]["projects"][number],
+      Fixture["B"]["projects"][number],
+    ];
+    const s = { actorId: fx.B.adminActorId, organizationId: fx.B.id };
+    const notice = (projectId: string) =>
+      sqlState(
+        client,
+        "ofrecord_app",
+        s,
+        "INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, $6, 'assigned', $7, $6)",
+        [uuidv7(), fx.B.id, projectId, p.caseId, p.assignmentId, fx.B.adminActorId, uuidv7()],
+      );
+    const link = (projectId: string) =>
+      sqlState(
+        client,
+        "ofrecord_app",
+        s,
+        "INSERT INTO magic_links (id, organization_id, project_id, token_hash, actor_id, assignment_id, expires_at, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, $6, now() + interval '1 hour', $5)",
+        [uuidv7(), fx.B.id, projectId, uuidv7(), fx.B.adminActorId, p.assignmentId],
+      );
+    expect(await notice(other.id)).toBe("23514");
+    expect(await link(other.id)).toBe("23514");
+    expect(await notice(p.id)).toBeNull();
+    expect(await link(p.id)).toBeNull();
+  });
+
   it("treats an owner the session cannot see as not found", async () => {
     const a = fx.A.projects[0] as Fixture["A"]["projects"][number];
     const b = fx.B.projects[0] as Fixture["B"]["projects"][number];

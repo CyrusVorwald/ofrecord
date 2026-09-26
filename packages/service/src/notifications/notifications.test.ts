@@ -1,0 +1,555 @@
+import { randomBytes } from "node:crypto";
+import { uuidv7 } from "@ofrecord/db/ids";
+import { notificationDropReasons } from "@ofrecord/db/schema";
+import type { OutboundEmail } from "@ofrecord/ports";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { repairProjections } from "../cases/projections.ts";
+import { enqueue } from "../jobs/queue.ts";
+import { rows } from "../session/index.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  noticeIdOf,
+  type Person,
+} from "../testing/harness.ts";
+import { createNotice, SEND_NOTIFICATION_JOB } from "./index.ts";
+
+interface NoticeRow {
+  id: string;
+  kind: string;
+  actor_id: string;
+  assignment_id: string | null;
+  sent_at: Date | null;
+  dropped_at: Date | null;
+  drop_reason: string | null;
+  provider_message_id: string | null;
+  detail: Record<string, unknown>;
+}
+
+describe.skipIf(!hasDatabase())("notifications", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+    await h.installPurchaseRequest();
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  const projectId = () => h.organization.projectId;
+  const decide = (
+    person: Person,
+    caseId: string,
+    requirement_id: string,
+    outcome: string,
+    rationale?: string,
+  ) =>
+    h.run("decide", person, {
+      project_id: projectId(),
+      case_id: caseId,
+      requirement_id,
+      outcome,
+      ...(rationale ? { rationale } : {}),
+    });
+
+  const notices = (caseId: string) =>
+    h.sql("admin", (tx) =>
+      rows<NoticeRow & { requirement_id: string | null }>(
+        tx,
+        sql`SELECT n.id, n.kind, n.actor_id, n.assignment_id, n.sent_at, n.dropped_at, n.drop_reason, n.provider_message_id, n.detail, cr.requirement_id
+              FROM notifications n
+              LEFT JOIN assignments a ON a.id = n.assignment_id
+              LEFT JOIN case_requirements cr ON cr.id = a.case_requirement_id
+             WHERE n.case_id = ${caseId} ORDER BY n.id`,
+      ),
+    );
+
+  const roleId = async (name: string) => {
+    const [role] = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(tx, sql`SELECT id FROM roles WHERE name = ${name}`),
+    );
+    if (!role) throw new Error(`No ${name} role.`);
+    return role.id;
+  };
+
+  const messageOf = (notice: { id: string }): OutboundEmail[] =>
+    h.ports.email.sent.filter((m) => noticeIdOf(m) === notice.id);
+
+  /** Every drop reason some test below saw; the last test checks none was left out. */
+  const droppedFor = new Set<string>();
+  const expectDropped = (n: NoticeRow, reason: (typeof notificationDropReasons)[number]) => {
+    expect(n.drop_reason).toBe(reason);
+    expect(n.dropped_at).toBeTruthy();
+    expect(n.sent_at).toBeNull();
+    expect(messageOf(n)).toEqual([]);
+    droppedFor.add(reason);
+  };
+
+  /** A submitted purchase request: Budget review and Legal review open, nothing sent yet. */
+  const submitted = async (vendor = "Northwind") => {
+    const started = await h.startPurchase({ amount: "30000", vendor, reason: "New laptops" });
+    await h.bindQuoteAndJustification(started.case.id);
+    await h.drain();
+    await decide("requester", started.case.id, "documents", "Submit");
+    return started.case;
+  };
+
+  it("sends one notice per eligible person, each with a link that opens, the Case's facts, and threading headers", async () => {
+    await h.grantRole("admin", "Finance");
+    const c = await submitted("Northwind Traders");
+    await h.drain();
+    const sent = await notices(c.id);
+    const who = sent.map((n) => `${n.requirement_id}:${n.actor_id}:${n.kind}`).sort();
+    expect(who).toEqual(
+      [
+        `budget:${h.people.admin.id}:assigned`,
+        `budget:${h.people.reviewer.id}:assigned`,
+        `legal:${h.people.reviewer.id}:assigned`,
+      ].sort(),
+    );
+    for (const n of sent) {
+      expect(n.sent_at).toBeTruthy();
+      expect(n.provider_message_id).toBeTruthy();
+      const [message] = messageOf(n);
+      if (!message) throw new Error("A notice was not sent.");
+      const resolved = await h.service.resolveMagicLink(h.linkIn(message));
+      expect(resolved.ok && resolved.link.assignmentId).toBe(n.assignment_id);
+      expect(message.headers?.References).toBe(`<case-${c.id}@localhost:3000>`);
+      expect(message.headers?.["In-Reply-To"]).toBe(`<case-${c.id}@localhost:3000>`);
+    }
+    const budget = messageOf(
+      sent.find((n) => n.requirement_id === "budget" && n.actor_id === h.people.reviewer.id) as {
+        id: string;
+      },
+    )[0] as OutboundEmail;
+    expect(budget.to).toEqual([{ address: "reviewer@example.com", name: "Rowan Reviewer" }]);
+    expect(budget.subject).toBe(
+      `Budget review is waiting on you: Case ${c.number}, Purchase request`,
+    );
+    expect(budget.text).toContain("Vendor: Northwind Traders");
+    expect(budget.text).toContain("Amount: 30000 USD");
+    expect(budget.text).toContain("Why is this needed?: New laptops");
+    expect(budget.text).toContain("It is due on 4 June 2026.");
+    expect(budget.text).toContain(
+      "This link records one decision and stops working on 1 July 2026.",
+    );
+    expect(budget.text).toContain("Open this link to see the Case and record your decision:");
+    expect(budget.html).toContain(">Open the Case</a>");
+    expect(budget.text).toContain("Not you? Ignore this message.");
+    expect(budget.html).toContain("Northwind Traders");
+    expect(budget.text).not.toContain("—");
+  });
+
+  it("does not tell the acting Actor about an Assignment their own command opened", async () => {
+    const started = await h.startPurchase({ amount: "10", vendor: "Pens", reason: "Pens" });
+    await h.drain();
+    const own = await notices(started.case.id);
+    expect(own.filter((n) => n.actor_id === h.people.requester.id)).toEqual([]);
+    await h.run("add-requirement", "admin", {
+      project_id: projectId(),
+      case_id: started.case.id,
+      reason: "Admin checks the pens.",
+      requirement: {
+        id: "pen-check",
+        name: "Pen check",
+        kind: "acknowledgement",
+        satisfiedBy: { any: true },
+        assignment: { members: ["admin@example.com", "approver@example.com"] },
+      },
+    });
+    await h.drain();
+    const added = (await notices(started.case.id)).filter((n) => n.requirement_id === "pen-check");
+    expect(added.map((n) => n.actor_id)).toEqual([h.people.approver.id]);
+  });
+
+  it("creates no second notice for the same key", async () => {
+    const c = await submitted();
+    const [first] = await notices(c.id);
+    if (!first) throw new Error("No notice.");
+    const again = await h.sql("admin", (tx) =>
+      createNotice(
+        tx,
+        {
+          organizationId: h.organization.organizationId,
+          actorId: h.people.admin.id,
+          now: h.clock.now(),
+        },
+        {
+          kind: first.kind as "assigned",
+          key: `${first.kind}:${first.assignment_id}:${first.actor_id}`,
+          actorId: first.actor_id,
+          projectId: projectId(),
+          caseId: c.id,
+          assignmentId: first.assignment_id,
+        },
+      ),
+    );
+    expect(again).toBeNull();
+    const same = (await notices(c.id)).filter(
+      (n) => n.assignment_id === first.assignment_id && n.actor_id === first.actor_id,
+    );
+    expect(same).toHaveLength(1);
+    await h.drain();
+  });
+
+  it("drops a notice as closed when its Assignment closed before the job ran", async () => {
+    const c = await submitted();
+    await decide("reviewer", c.id, "budget", "Approve");
+    await h.drain();
+    const budget = (await notices(c.id)).filter((n) => n.requirement_id === "budget");
+    expect(budget.length).toBeGreaterThan(0);
+    for (const n of budget) expectDropped(n, "closed");
+  });
+
+  it("drops a notice as case ended when the Case was closed before the job ran", async () => {
+    const c = await submitted();
+    await h.run("close-case", "admin", {
+      project_id: projectId(),
+      case_id: c.id,
+      reason: "Bought elsewhere.",
+    });
+    await h.drain();
+    const open = (await notices(c.id)).filter((n) => n.kind === "assigned");
+    expect(open.length).toBeGreaterThan(0);
+    for (const n of open) expectDropped(n, "case_ended");
+  });
+
+  it("drops a notice as no email when its recipient is no longer an active Member", async () => {
+    const c = await submitted();
+    await h.drain();
+    const id = await h.sql("admin", (tx) =>
+      createNotice(
+        tx,
+        {
+          organizationId: h.organization.organizationId,
+          actorId: h.people.admin.id,
+          now: h.clock.now(),
+        },
+        {
+          kind: "job_failed",
+          key: `job_failed:${randomBytes(8).toString("hex")}:${h.people.requester.id}`,
+          actorId: h.people.requester.id,
+          projectId: projectId(),
+          caseId: c.id,
+          assignmentId: null,
+          detail: { what: "check the deadline for Budget review", attempts: 3 },
+        },
+      ),
+    );
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE members SET status = 'removed' WHERE id = ${h.people.requester.memberId}`,
+      ),
+    );
+    try {
+      await h.drain();
+    } finally {
+      await h.sql("admin", (tx) =>
+        tx.execute(
+          sql`UPDATE members SET status = 'active' WHERE id = ${h.people.requester.memberId}`,
+        ),
+      );
+    }
+    const notice = (await notices(c.id)).find((n) => n.id === id);
+    expectDropped(notice as NoticeRow, "no_email");
+  });
+
+  it("drops a notice as not eligible when the recipient's grant was revoked before it was sent", async () => {
+    const c = await submitted();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE role_grants SET revoked_at = ${h.clock.now()}
+             WHERE member_id = ${h.people.admin.memberId} AND revoked_at IS NULL
+               AND role_id = (SELECT id FROM roles WHERE name = 'Finance')`,
+      ),
+    );
+    await h.drain();
+    const admin = (await notices(c.id)).filter((n) => n.actor_id === h.people.admin.id);
+    expect(admin).toHaveLength(1);
+    expectDropped(admin[0] as NoticeRow, "not_eligible");
+    const reviewer = (await notices(c.id)).filter((n) => n.actor_id === h.people.reviewer.id);
+    expect(reviewer.every((n) => n.sent_at !== null)).toBe(true);
+    // Granted the Role again, they are told after all, once.
+    const finance = await roleId("Finance");
+    await h.service.ensureRoleGrants(
+      h.caller("admin").session,
+      h.people.admin.memberId,
+      [{ roleId: finance, projectId: projectId() }],
+      h.clock.now(),
+    );
+    await h.drain();
+    const again = (await notices(c.id)).filter((n) => n.actor_id === h.people.admin.id);
+    expect(again.map((n) => `${n.kind}:${n.requirement_id}:${n.drop_reason}`)).toEqual([
+      "assigned:budget:not_eligible",
+      "assigned:budget:null",
+    ]);
+    expect(again[1]?.sent_at).toBeTruthy();
+    expect(messageOf(again[1] as NoticeRow)).toHaveLength(1);
+    // The later tests expect the admin without Finance.
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE role_grants SET revoked_at = ${h.clock.now()}
+             WHERE member_id = ${h.people.admin.memberId} AND revoked_at IS NULL AND role_id = ${finance}`,
+      ),
+    );
+  });
+
+  it("sends a Return to the requester with who returned it and why", async () => {
+    const at = await h.purchaseToApproval();
+    await h.drain();
+    await decide("approver", at.case.id, "approval", "Return", "We need a second quote.");
+    await h.drain();
+    const returned = (await notices(at.case.id)).filter((n) => n.kind === "returned");
+    expect(returned.map((n) => n.actor_id)).toEqual([h.people.requester.id]);
+    expect(returned[0]?.detail).toEqual({
+      by_actor_id: h.people.approver.id,
+      rationale: "We need a second quote.",
+      from_requirement_id: "approval",
+    });
+    const [message] = messageOf(returned[0] as NoticeRow);
+    expect(message?.subject).toBe(`Case ${at.case.number} was returned to you`);
+    expect(message?.text).toContain(
+      `Ada Approver returned Case ${at.case.number} to you from Approval: We need a second quote.`,
+    );
+    expect(message?.text).toContain("Quote and justification is open again.");
+    h.linkIn(message as OutboundEmail);
+  });
+
+  it("tells only the new assignee about a reassignment", async () => {
+    await h.grantRole("reviewer", "Approver");
+    const at = await h.purchaseToApproval();
+    await h.drain();
+    const before = (await notices(at.case.id)).length;
+    await h.run("reassign", "admin", {
+      project_id: projectId(),
+      case_id: at.case.id,
+      requirement_id: "approval",
+      assignee_actor_ids: [h.people.reviewer.id],
+    });
+    await h.drain();
+    const after = await notices(at.case.id);
+    const fresh = after.slice(before);
+    expect(fresh.map((n) => `${n.kind}:${n.actor_id}`)).toEqual([
+      `reassigned:${h.people.reviewer.id}`,
+    ]);
+    const [message] = messageOf(fresh[0] as NoticeRow);
+    expect(message?.subject).toBe(
+      `Approval was reassigned to you: Case ${at.case.number}, Purchase request`,
+    );
+  });
+
+  it("sends nothing twice when the send job runs again after a send", async () => {
+    const c = await submitted();
+    await h.drain();
+    const [sent] = (await notices(c.id)).filter((n) => n.sent_at !== null);
+    if (!sent) throw new Error("Nothing was sent.");
+    await h.sql("admin", (tx) =>
+      enqueue(
+        tx,
+        {
+          organizationId: h.organization.organizationId,
+          actorId: h.people.admin.id,
+          now: h.clock.now(),
+        },
+        {
+          kind: SEND_NOTIFICATION_JOB,
+          payload: { notification_id: sent.id },
+          key: `again:${sent.id}`,
+        },
+      ),
+    );
+    await h.drain();
+    expect(messageOf(sent)).toHaveLength(1);
+    const reread = (await notices(c.id)).find((n) => n.id === sent.id);
+    expect(reread?.sent_at?.getTime()).toBe(sent.sent_at?.getTime());
+  });
+
+  it("retries a send that failed once and delivers it once with one valid link", async () => {
+    const email = h.ports.email;
+    const original = email.send.bind(email);
+    let failed = 0;
+    let lostMessageId: string | undefined;
+    // The provider sees the first attempt and the commit is lost: its Message-ID never recurs.
+    email.send = async (message) => {
+      if (failed === 0 && message.to[0]?.address === "approver@example.com") {
+        failed++;
+        lostMessageId = message.headers?.["Message-ID"];
+        throw new Error("The mail server is down.");
+      }
+      return original(message);
+    };
+    try {
+      const at = await h.purchaseToApproval();
+      await h.drain();
+      expect(failed).toBe(1);
+      const pending = (await notices(at.case.id)).filter(
+        (n) => n.actor_id === h.people.approver.id,
+      );
+      expect(pending.map((n) => n.sent_at)).toEqual([null]);
+      h.clock.advance(60_000);
+      await h.drain();
+      const [notice] = (await notices(at.case.id)).filter(
+        (n) => n.actor_id === h.people.approver.id,
+      );
+      expect(notice?.sent_at).toBeTruthy();
+      expect(messageOf(notice as NoticeRow)).toHaveLength(1);
+      const delivered = messageOf(notice as NoticeRow)[0]?.headers?.["Message-ID"];
+      expect(lostMessageId).toMatch(new RegExp(`^<${notice?.id}\\.1@`));
+      expect(delivered).toMatch(new RegExp(`^<${notice?.id}\\.2@`));
+      expect(delivered).not.toBe(lostMessageId);
+      const links = await h.sql("admin", (tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`SELECT id FROM magic_links WHERE assignment_id = ${notice?.assignment_id} AND actor_id = ${h.people.approver.id}`,
+        ),
+      );
+      expect(links).toHaveLength(1);
+      const resolved = await h.service.resolveMagicLink(
+        h.linkIn(messageOf(notice as NoticeRow)[0] as OutboundEmail),
+      );
+      expect(resolved.ok && resolved.link.id).toBe(links[0]?.id);
+    } finally {
+      email.send = original;
+    }
+  });
+
+  it("resends one notice per link and answers the same for a link that does not exist", async () => {
+    const at = await h.purchaseToApproval();
+    await h.drain();
+    const [message] = (await h.mailTo("approver")).filter((m) =>
+      m.subject.includes(`Case ${at.case.number},`),
+    );
+    const secret = h.linkIn(message as OutboundEmail);
+    expect(await h.service.resendMagicLink(secret)).toBeUndefined();
+    expect(await h.service.resendMagicLink(secret)).toBeUndefined();
+    expect(await h.service.resendMagicLink(randomBytes(32).toString("base64url"))).toBeUndefined();
+    await h.drain();
+    const resent = (await notices(at.case.id)).filter((n) => n.kind === "resent");
+    expect(resent).toHaveLength(1);
+    expect(resent[0]?.sent_at).toBeTruthy();
+    const [again] = messageOf(resent[0] as NoticeRow);
+    expect(again?.subject).toBe(
+      `A new link for Approval: Case ${at.case.number}, Purchase request`,
+    );
+    expect(h.linkIn(again as OutboundEmail)).not.toBe(secret);
+  });
+
+  it("sends an overdue reminder once while the Requirement is open", async () => {
+    const c = await submitted();
+    await h.drain();
+    h.clock.advance(73 * 3_600_000);
+    await h.drain();
+    await h.drain();
+    const overdue = (await notices(c.id)).filter((n) => n.kind === "overdue");
+    expect(overdue.map((n) => `${n.requirement_id}:${n.actor_id}`)).toEqual([
+      `budget:${h.people.reviewer.id}`,
+    ]);
+    const [message] = messageOf(overdue[0] as NoticeRow);
+    expect(message?.subject).toBe(`Budget review on Case ${c.number} is overdue`);
+    expect(message?.text).toContain("It was due on 4 June 2026.");
+  });
+  it("tells a person who became eligible for an open pool Assignment later, once, and nobody else again", async () => {
+    const at = await h.purchaseToApproval();
+    await h.drain();
+    const before = await notices(at.case.id);
+    const approverRole = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(tx, sql`SELECT id FROM roles WHERE name = 'Approver'`),
+    );
+    // A new grant re-projects the open Cases it reaches, as the seed and grant changes do.
+    const grant = () =>
+      h.service.ensureRoleGrants(
+        { organizationId: h.organization.organizationId, actorId: h.people.admin.id },
+        h.people.admin.memberId,
+        [{ roleId: approverRole[0]?.id as string, projectId: projectId() }],
+        h.clock.now(),
+      );
+    expect(await grant()).toBe(1);
+    await h.drain();
+    const after = await notices(at.case.id);
+    const fresh = after.filter((n) => !before.some((b) => b.id === n.id));
+    expect(fresh.map((n) => `${n.kind}:${n.requirement_id}:${n.actor_id}`)).toEqual([
+      `assigned:approval:${h.people.admin.id}`,
+    ]);
+    expect(fresh[0]?.sent_at).toBeTruthy();
+    expect(messageOf(fresh[0] as NoticeRow)).toHaveLength(1);
+    // Repairing again tells nobody anything new.
+    await h.sql("admin", (tx) =>
+      repairProjections(tx, { caseId: at.case.id, now: h.clock.now(), by: h.people.admin.id }),
+    );
+    await h.drain();
+    expect(await notices(at.case.id)).toHaveLength(after.length);
+  });
+
+  it("tells whoever opened a pool Assignment only after a grant of its Role over its Project", async () => {
+    const started = await h.startPurchase({ amount: "10", vendor: "Clips", reason: "Clips" });
+    await h.drain();
+    const requester = async () =>
+      (await notices(started.case.id)).filter((n) => n.actor_id === h.people.requester.id);
+    const repair = async () => {
+      await h.sql("admin", (tx) =>
+        repairProjections(tx, {
+          caseId: started.case.id,
+          now: h.clock.now(),
+          by: h.people.admin.id,
+        }),
+      );
+      await h.drain();
+    };
+    expect(await requester()).toEqual([]);
+    // A grant in another Project says nothing about this one.
+    const otherProject = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id)
+            VALUES (${otherProject}, ${h.organization.organizationId}, 'Travel', 'travel', ${h.people.admin.id})`,
+      ),
+    );
+    await h.grantRole("requester", "Requester", otherProject);
+    await repair();
+    expect(await requester()).toEqual([]);
+    // The Role the Requirement asks for, over every Project, does.
+    await h.grantRole("requester", "Requester", null);
+    try {
+      await repair();
+      const told = await requester();
+      expect(told.map((n) => `${n.kind}:${n.requirement_id}`)).toEqual(["assigned:documents"]);
+      expect(told[0]?.sent_at).toBeTruthy();
+    } finally {
+      await h.sql("admin", (tx) =>
+        tx.execute(
+          sql`UPDATE role_grants SET revoked_at = ${h.clock.now()}
+               WHERE member_id = ${h.people.requester.memberId} AND project_id IS NULL AND revoked_at IS NULL`,
+        ),
+      );
+    }
+  });
+
+  it("tells an invited Member of open work when they first sign in, by the service's clock", async () => {
+    const at = await h.purchaseToApproval();
+    await h.drain();
+    const invited = await h.service.createMember(h.caller("admin").session, {
+      email: "nia@example.com",
+      displayName: "Nia New",
+      grants: [{ roleId: await roleId("Approver"), projectId: projectId() }],
+    });
+    await h.service.signIn({
+      organizationSlug: h.slug,
+      claims: {
+        issuer: "https://idp.test",
+        subject: "nia",
+        email: "nia@example.com",
+        emailVerified: true,
+      },
+    });
+    await h.drain();
+    const told = (await notices(at.case.id)).filter((n) => n.actor_id === invited.actorId);
+    expect(told.map((n) => `${n.kind}:${n.requirement_id}`)).toEqual(["assigned:approval"]);
+    expect(told[0]?.sent_at).toBeTruthy();
+  });
+
+  it("has a test above for every reason a notice can be dropped", () => {
+    expect([...droppedFor].sort()).toEqual([...notificationDropReasons].sort());
+  });
+});

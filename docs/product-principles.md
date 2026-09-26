@@ -12,6 +12,6 @@ Usability is the product; auditability is the substrate. Each rule is phrased so
 8. **Every state is explainable.** "Pending" is not an explanation. Every Case answers what blocks completion, why each Requirement applies, why this person may act, and what a change would invalidate, in sentences from the same evaluation the engine uses.
 9. **Audit surfaces appear when asked for.** History, hashes, Policy versions, and the Audit package are one click from every Case and never in the way.
 10. **Plain language everywhere.** Findings, rule failures, confirmations, and errors are sentences a non-technical admin understands.
-11. **Dense, fast, quiet.** No banners, no wizards after first run, no confirmations for reversible actions. A reconfirmation is one tap; a rationale is asked only on Return and Reject.
+11. **Dense, fast, quiet.** No banners, no wizards after first run, no confirmations for reversible actions. A reconfirmation is one tap; a rationale is required only on Return and Reject, and optional elsewhere.
 
 Surfaces: the main app is client-rendered and keyboard-driven. Emailed approval pages and the External Participant portal are server-rendered HTML with no required JavaScript. Offline, the main app reads from cache and disables decision actions with a visible reason.

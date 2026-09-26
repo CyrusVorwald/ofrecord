@@ -42,6 +42,7 @@ import { scopeOf } from "../scope.ts";
 import { exactlyOne, one } from "../session/index.ts";
 import { actorFor } from "./actor.ts";
 import { confirmationText } from "./confirmation.ts";
+import { resolveEligibility } from "./eligibility.ts";
 import { historyCommand } from "./history.ts";
 import { type LoadedCase, loadCase, withDocumentName } from "./load-state.ts";
 import { currentXid, persistResult } from "./persist.ts";
@@ -255,6 +256,12 @@ const mappers: Record<string, Mapper> = {
           processId: loaded.row.process_id,
         })
       : undefined;
+    // An inline Requirement is not in the definition the loader resolved eligibility for, so who
+    // may work toward it is resolved here; otherwise a `members` policy would ask nobody. A
+    // Requirement the Case already knows keeps the eligibility the loader resolved.
+    const eligibility = b.requirement
+      ? await resolveEligibility(ctx.tx, loaded.projectId, [b.requirement as Requirement])
+      : undefined;
     return {
       input: {
         command: "add-requirement",
@@ -263,6 +270,14 @@ const mappers: Record<string, Mapper> = {
         reason: b.reason,
         ...(references ? { references } : {}),
       },
+      ...(eligibility
+        ? {
+            state: {
+              ...loaded.state,
+              eligibility: { ...eligibility, ...loaded.state.eligibility },
+            },
+          }
+        : {}),
       confirmationVars: vars,
     };
   },

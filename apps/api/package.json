@@ -19,6 +19,7 @@
     "@ofrecord/adapter-local": "workspace:*",
     "@ofrecord/adapter-oidc": "workspace:*",
     "@ofrecord/db": "workspace:*",
+    "@ofrecord/engine": "workspace:*",
     "@ofrecord/ports": "workspace:*",
     "@ofrecord/schemas": "workspace:*",
     "@ofrecord/service": "workspace:*",

@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { KmsPort } from "@ofrecord/ports";
@@ -7,6 +6,7 @@ import { audit } from "../audit/log.ts";
 import { findOrganization, type SignedIn } from "../bootstrap.ts";
 import type { ActingActor } from "../registry/definition.ts";
 import { type BoundSession, one, type Tx, withSession } from "../session/index.ts";
+import { hashSecret, newSecret } from "./secrets.ts";
 
 /**
  * Browser sessions (docs/security.md, sessions): an opaque random token in a cookie, stored as its
@@ -17,8 +17,6 @@ import { type BoundSession, one, type Tx, withSession } from "../session/index.t
 export const SESSION_TTL_SECONDS = 12 * 60 * 60;
 /** `last_seen_at` is written at most this often, so a busy session does not write on every request. */
 const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
-
-const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export interface CreatedSession {
   id: string;
@@ -39,7 +37,7 @@ export async function createSession(
   },
 ): Promise<CreatedSession> {
   const id = uuidv7();
-  const token = randomBytes(32).toString("base64url");
+  const token = newSecret();
   const expiresAt = new Date(
     input.now.getTime() + (input.ttlSeconds ?? SESSION_TTL_SECONDS) * 1000,
   );
@@ -56,7 +54,7 @@ export async function createSession(
   await withSession(db, session, async (tx) => {
     await tx.execute(
       sql`INSERT INTO sessions (id, organization_id, actor_id, member_id, token_hash, id_token_encrypted, channel, last_seen_at, expires_at, created_by_actor_id)
-          VALUES (${id}, ${session.organizationId}, ${actor.id}, ${member.id}, ${hashToken(token)}, ${encrypted}, ${input.channel}, ${input.now}, ${expiresAt}, ${actor.id})`,
+          VALUES (${id}, ${session.organizationId}, ${actor.id}, ${member.id}, ${hashSecret(token)}, ${encrypted}, ${input.channel}, ${input.now}, ${expiresAt}, ${actor.id})`,
     );
     await audit(
       tx,
@@ -91,7 +89,7 @@ export async function resolveSession(
   token: string,
   now: Date,
 ): Promise<ResolvedSession | null> {
-  const tokenHash = hashToken(token);
+  const tokenHash = hashSecret(token);
   const row = await withSession(db, { sessionTokenHash: tokenHash }, (tx) =>
     one<{
       id: string;
@@ -199,10 +197,14 @@ export async function recordSignInFailure(
   );
 }
 
-/** Sessions past their expiry by a day are of no use to anyone; the worker's maintenance removes them. */
-export async function purgeExpiredSessions(tx: Tx, now: Date): Promise<number> {
+/**
+ * Sessions past their expiry by a day are of no use to anyone; the worker's maintenance removes
+ * them. The predicate reads the database clock, as the policy that shows the worker an expired
+ * session does, so the two never disagree about which rows are expired.
+ */
+export async function purgeExpiredSessions(tx: Tx): Promise<number> {
   const deleted = await tx.execute(
-    sql`DELETE FROM sessions WHERE expires_at < ${now}::timestamptz - interval '1 day'`,
+    sql`DELETE FROM sessions WHERE expires_at < now() - interval '1 day'`,
   );
   return deleted.rowCount ?? 0;
 }

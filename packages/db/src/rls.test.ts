@@ -204,6 +204,69 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await visibleIds("assignments", { magicLinkHash: p.magicLinkHash })).toEqual([]);
   });
 
+  it("shows a Project-only Member its Project's notices and the Organization-level ones", async () => {
+    const limited = fx.B.limited as NonNullable<Fixture["B"]["limited"]>;
+    const s = { actorId: limited.actorId, organizationId: fx.B.id };
+    const [mine, other] = fx.B.projects as [
+      Fixture["B"]["projects"][number],
+      Fixture["B"]["projects"][number],
+    ];
+    expect(await visibleIds("notifications", s)).toEqual(
+      [mine.notificationId, fx.B.orgNotificationId].sort(),
+    );
+    expect(await visibleIds("notifications", s)).not.toContain(other.notificationId);
+  });
+
+  it("shows a Project-only Member its Project's links only", async () => {
+    const limited = fx.B.limited as NonNullable<Fixture["B"]["limited"]>;
+    const s = { actorId: limited.actorId, organizationId: fx.B.id };
+    const [mine, other] = fx.B.projects as [
+      Fixture["B"]["projects"][number],
+      Fixture["B"]["projects"][number],
+    ];
+    expect(await visibleIds("magic_links", s)).toEqual([mine.magicLinkId]);
+    expect(
+      await sqlState(
+        client,
+        APP,
+        s,
+        "INSERT INTO magic_links (id, organization_id, project_id, token_hash, actor_id, assignment_id, expires_at, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, $6, now() + interval '1 hour', $5)",
+        [uuidv7(), fx.B.id, other.id, uuidv7(), limited.actorId, other.assignmentId],
+      ),
+      // The Assignment is in a Project the Member cannot see, so it is not found.
+    ).toBe("23503");
+  });
+
+  it("lets the worker see and delete expired links only", async () => {
+    const p = fx.A.projects[0] as Fixture["A"]["projects"][number];
+    const bound = { actorId: fx.A.adminActorId, organizationId: fx.A.id };
+    const expiredId = uuidv7();
+    await withRole(client, APP, bound, (c) =>
+      c.query(
+        "INSERT INTO magic_links (id, organization_id, project_id, token_hash, actor_id, assignment_id, expires_at, created_by_actor_id) VALUES ($1, $2, $6, $3, $4, $5, now() - interval '1 hour', $4)",
+        [expiredId, fx.A.id, uuidv7(), fx.A.adminActorId, p.assignmentId, p.id],
+      ),
+    );
+    const worker = { worker: true };
+    const seen = await rows<{ id: string }>(client, APP, worker, "SELECT id FROM magic_links");
+    expect(seen.map((r) => r.id)).toContain(expiredId);
+    expect(seen.map((r) => r.id)).not.toContain(p.magicLinkId);
+    const removed = await withRole(client, APP, worker, async (c) => {
+      const r = await c.query<{ id: string }>(
+        "DELETE FROM magic_links WHERE expires_at < now() RETURNING id",
+      );
+      return r.rows.map((x) => x.id);
+    });
+    expect(removed).toContain(expiredId);
+    expect(removed).not.toContain(p.magicLinkId);
+    expect(await visibleIds("magic_links", bound)).toEqual(
+      fx.rows
+        .filter((r) => r.table === "magic_links" && r.organizationId === fx.A.id)
+        .map((r) => r.id)
+        .sort(),
+    );
+  });
+
   it("lets a request find its session by the token hash alone, and nothing else", async () => {
     const s = { sessionTokenHash: fx.A.sessionTokenHash };
     expect(await visibleIds("sessions", s)).toEqual([fx.A.sessionId]);
