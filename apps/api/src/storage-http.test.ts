@@ -1,6 +1,7 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createDb } from "@ofrecord/db";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
@@ -12,7 +13,7 @@ describe("signed storage URLs through the app", () => {
       name: "dev",
       env: { OFRECORD_DATA_DIR: dataDir, OFRECORD_PUBLIC_URL: "http://localhost:3000" },
     });
-    const app = createApp(profile);
+    const { app } = createApp({ profile, db: createDb(profile.databaseUrl).db });
     const upload = await profile.ports.storage.signedUploadUrl({
       key: "org-1/file-1",
       contentType: "text/plain",

@@ -1,7 +1,9 @@
+import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 import type { Scope } from "./scope.ts";
-import type { Tx } from "./session/index.ts";
+import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 import { jsonb } from "./sql.ts";
 
 /**
@@ -17,7 +19,17 @@ export interface OutboundEvent {
 
 export const EVENTS_CHANNEL = "ofrecord_events";
 
+/** What `pg_notify` carries on commit; the stream wakes the Organization it names. */
+export const EventNotification = z.object({ organization_id: z.string(), last_id: z.string() });
+export type EventNotification = z.infer<typeof EventNotification>;
+
 export async function emitEvents(tx: Tx, scope: Scope, events: OutboundEvent[]): Promise<string[]> {
+  if (events.length === 0) return [];
+  // Ids are minted in commit order per Organization: emitters of one Organization take a
+  // transaction lock before minting, so a stream that has read id N has read everything below it.
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext(${`events:${scope.organizationId}`}))`,
+  );
   const ids: string[] = [];
   for (const e of events) {
     const id = uuidv7();
@@ -27,10 +39,47 @@ export async function emitEvents(tx: Tx, scope: Scope, events: OutboundEvent[]):
           VALUES (${id}, ${scope.organizationId}, ${e.type}, ${e.subjectId}, ${e.caseId ?? null}, ${jsonb(e.payload)}, ${scope.now}, ${scope.actorId})`,
     );
   }
-  if (ids.length) {
-    await tx.execute(
-      sql`SELECT pg_notify(${EVENTS_CHANNEL}, ${JSON.stringify({ organization_id: scope.organizationId, last_id: ids[ids.length - 1] })})`,
-    );
-  }
+  const notification: EventNotification = {
+    organization_id: scope.organizationId,
+    last_id: ids[ids.length - 1] as string,
+  };
+  await tx.execute(sql`SELECT pg_notify(${EVENTS_CHANNEL}, ${JSON.stringify(notification)})`);
   return ids;
+}
+
+/** One row of the outbox as the stream carries it (docs/api-surface.md, REST conventions). */
+export interface StoredEvent {
+  id: string;
+  type: string;
+  subject_id: string;
+  case_id: string | null;
+  occurred_at: Date;
+  payload: Record<string, unknown>;
+}
+
+/** The newest event id the session can see, so a stream starts from now. */
+export async function newestEventId(db: Db, session: BoundSession): Promise<string | null> {
+  return withSession(db, session, async (tx) => {
+    const found = await one<{ id: string }>(
+      tx,
+      sql`SELECT id::text AS id FROM events ORDER BY id DESC LIMIT 1`,
+    );
+    return found?.id ?? null;
+  });
+}
+
+/** The events after `after` the session can see, oldest first, at most `limit`. */
+export async function eventsAfter(
+  db: Db,
+  session: BoundSession,
+  after: string | null,
+  limit = 500,
+): Promise<StoredEvent[]> {
+  return withSession(db, session, (tx) =>
+    rows<StoredEvent>(
+      tx,
+      sql`SELECT id, type, subject_id, case_id, occurred_at, payload FROM events
+           WHERE (${after}::uuid IS NULL OR id > ${after}::uuid) ORDER BY id LIMIT ${limit}`,
+    ),
+  );
 }

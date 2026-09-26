@@ -71,8 +71,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: checks
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ofrecord
+          POSTGRES_PASSWORD: ofrecord
+          POSTGRES_DB: ofrecord
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DATABASE_URL: postgres://ofrecord:ofrecord@localhost:5432/ofrecord
+      OIDC_ISSUER: http://localhost:8080/realms/ofrecord
+      OIDC_CLIENT_ID: ofrecord-web
+      MAILPIT_URL: http://localhost:8025
     steps:
       - uses: actions/checkout@v7
+      - run: docker compose up -d --wait keycloak mailpit
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -85,6 +101,9 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm --filter @ofrecord/web exec playwright install --with-deps chromium
       - run: pnpm --filter @ofrecord/web build
+      # The production process needs its schema and a first Organization before it serves anyone.
+      - run: pnpm --filter @ofrecord/db migrate
+      - run: pnpm dev:seed
       # The tests run against the production process: the API serving the built web app.
       - run: |
           cd apps/api && NODE_ENV=production PORT=3100 OFRECORD_PUBLIC_URL=http://localhost:3100 node src/main.ts &

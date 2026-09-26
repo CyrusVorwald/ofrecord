@@ -3,6 +3,8 @@
  * data; `getSecret` is how platform secrets reach the process (docs/security.md).
  */
 export interface KmsPort {
+  /** The key this deployment encrypts application data under, such as a session's ID token. */
+  readonly keyId: string;
   encrypt(input: {
     keyId: string;
     plaintext: Uint8Array;

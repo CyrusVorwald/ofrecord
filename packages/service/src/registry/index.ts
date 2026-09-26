@@ -2,6 +2,25 @@ import { type OperationDefinition, pathFields } from "@ofrecord/schemas";
 import { z } from "zod";
 import type { Operation } from "./definition.ts";
 
+/** Keys the API adds beside an operation's output or an error, so no output may declare them. */
+export const reservedOutputKeys = [
+  "meta",
+  "error",
+  "issues",
+  "refusal",
+  "current",
+  "report",
+] as const;
+
+/** A field's schema once optional, default, and nullable wrappers are removed. */
+export function unwrapped(schema: z.ZodType): z.ZodType {
+  let s: z.ZodType = schema;
+  while (s instanceof z.ZodOptional || s instanceof z.ZodDefault || s instanceof z.ZodNullable) {
+    s = (s as z.ZodOptional<z.ZodType>).unwrap();
+  }
+  return s;
+}
+
 export type {
   ActingActor,
   CallerContext,
@@ -35,6 +54,24 @@ export class Registry {
         );
       }
     }
+    // A query string carries text, so a boolean read from it must accept "true" and "false"
+    // (packages/service/src/inputs.ts, queryBoolean); z.coerce.boolean() would read "false" as true.
+    if (operation.method === "GET") {
+      for (const [field, schema] of Object.entries(operation.input.shape)) {
+        if (unwrapped(schema as z.ZodType) instanceof z.ZodBoolean) {
+          throw new Error(
+            `Operation ${operation.name} reads ${field} from the query; use queryBoolean.`,
+          );
+        }
+      }
+    }
+    if (operation.output instanceof z.ZodObject) {
+      for (const key of reservedOutputKeys) {
+        if (key in operation.output.shape) {
+          throw new Error(`Operation ${operation.name} declares ${key}, which the API reserves.`);
+        }
+      }
+    }
     this.byName.set(operation.name, operation);
   }
 
@@ -48,6 +85,6 @@ export class Registry {
 
   /** The definitions without handlers, for the emitters. */
   definitions(): readonly OperationDefinition[] {
-    return this.list().map(({ handler: _h, status: _s, ...definition }) => definition);
+    return this.list().map(({ handler: _h, ...definition }) => definition);
   }
 }

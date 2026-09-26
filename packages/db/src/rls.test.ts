@@ -204,6 +204,29 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await visibleIds("assignments", { magicLinkHash: p.magicLinkHash })).toEqual([]);
   });
 
+  it("lets a request find its session by the token hash alone, and nothing else", async () => {
+    const s = { sessionTokenHash: fx.A.sessionTokenHash };
+    expect(await visibleIds("sessions", s)).toEqual([fx.A.sessionId]);
+    for (const table of tableNames) {
+      if (table === "sessions") continue;
+      expect(await visibleIds(table, s), table).toEqual([]);
+    }
+    // With no Actor bound, the Organization setting alone shows no session.
+    expect(await visibleIds("sessions", { organizationId: fx.A.id })).toEqual([]);
+    // A bound session sees its Organization's sessions and cannot forge one for another.
+    const bound = { actorId: fx.A.adminActorId, organizationId: fx.A.id };
+    expect(await visibleIds("sessions", bound)).toEqual([fx.A.sessionId]);
+    expect(
+      await sqlState(
+        client,
+        APP,
+        bound,
+        "INSERT INTO sessions (id, organization_id, actor_id, member_id, token_hash, expires_at, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, now() + interval '1 hour', $3)",
+        [uuidv7(), fx.B.id, fx.B.adminActorId, fx.B.adminMemberId, uuidv7()],
+      ),
+    ).toBe("42501");
+  });
+
   it("lets a worker session read jobs and events across Organizations and nothing else", async () => {
     const s = { worker: true };
     const all = (table: string) => [...fixtureIds(table)].sort();

@@ -12,6 +12,11 @@ export function kmsContract(
   make: () => Promise<{ kms: KmsPort; keyId: string; secretName: string; secretValue: string }>,
 ) {
   describe(`${name} kms contract`, () => {
+    it("names the key it encrypts under", async () => {
+      const { kms, keyId } = await make();
+      expect(kms.keyId).toBe(keyId);
+    });
+
     it("round-trips plaintext and never repeats a ciphertext", async () => {
       const { kms, keyId } = await make();
       const plaintext = utf8("a refresh credential");

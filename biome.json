@@ -44,7 +44,8 @@
         "!packages/ports/src/testing/**",
         "!packages/db/src/testing/**",
         "!packages/service/src/testing/**",
-        "!packages/engine/src/fixtures/**"
+        "!packages/engine/src/fixtures/**",
+        "!apps/api/src/testing/**"
       ],
       "linter": {
         "rules": {
@@ -85,7 +86,8 @@
         "!packages/ports/src/testing/**",
         "!packages/db/src/testing/**",
         "!packages/service/src/testing/**",
-        "!packages/engine/src/fixtures/**"
+        "!packages/engine/src/fixtures/**",
+        "!apps/api/src/testing/**"
       ],
       "linter": {
         "rules": {
@@ -122,6 +124,7 @@
         "packages/db/src/testing/**",
         "packages/service/src/testing/**",
         "packages/engine/src/fixtures/**",
+        "apps/api/src/testing/**",
         "!packages/adapters/**"
       ],
       "linter": {

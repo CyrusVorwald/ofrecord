@@ -10,7 +10,8 @@
     "./ids": "./src/ids.ts",
     "./migrate": "./src/migrate.ts",
     "./testing": "./src/testing/index.ts",
-    "./session": "./src/session.ts"
+    "./session": "./src/session.ts",
+    "./notify": "./src/notify.ts"
   },
   "scripts": {
     "typecheck": "tsc",

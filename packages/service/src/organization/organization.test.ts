@@ -119,9 +119,26 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
     const activated = await h.service.signIn({
       organizationSlug: h.slug,
-      claims: { issuer: "https://idp.test", subject: "nia", email: "new@example.com" },
+      claims: {
+        issuer: "https://idp.test",
+        subject: "nia",
+        email: "new@example.com",
+        emailVerified: true,
+      },
     });
     expect(activated.member.email).toBe("New@Example.com");
+    // An address the provider does not vouch for takes no invitation.
+    await h.service.createMember(h.caller("admin").session, {
+      email: "quiet@example.com",
+      displayName: "Quinn Quiet",
+      grants: [{ roleId: h.organization.roles.Viewer, projectId: null }],
+    });
+    await expect(
+      h.service.signIn({
+        organizationSlug: h.slug,
+        claims: { issuer: "https://idp.test", subject: "quinn", email: "quiet@example.com" },
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
     const again = await h.service.signIn({
       organizationSlug: h.slug,
       claims: { issuer: "https://idp.test", subject: "nia" },

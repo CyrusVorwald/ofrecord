@@ -27,7 +27,8 @@
     "typecheck:tools": "tsc -p tools/tsconfig.json",
     "adapter-imports": "node tools/adapter-imports.ts",
     "adapter-contracts": "node tools/adapter-contracts.ts",
-    "lint-selftest": "node tools/lint-selftest.ts"
+    "lint-selftest": "node tools/lint-selftest.ts",
+    "dev:seed": "pnpm --filter @ofrecord/api seed"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

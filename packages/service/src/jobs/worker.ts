@@ -2,6 +2,7 @@ import type { Db } from "@ofrecord/db";
 import type { Clock, Ports } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
+import { purgeExpiredSessions } from "../auth/sessions.ts";
 import { systemPermissions } from "../permissions.ts";
 import type { OperationContext, ServiceDefaults } from "../registry/definition.ts";
 import { one, withSession } from "../session/index.ts";
@@ -38,7 +39,12 @@ export interface Worker {
   /** Claims and runs up to `concurrency` due jobs once; returns how many ran. */
   runOnce(): Promise<number>;
   /** Reclaims expired leases per kind, deletes old succeeded jobs and expired idempotency keys. One instance at a time. */
-  maintenance(): Promise<{ reclaimed: number; deleted: number; keys: number } | null>;
+  maintenance(): Promise<{
+    reclaimed: number;
+    deleted: number;
+    keys: number;
+    sessions: number;
+  } | null>;
   start(): void;
   /** Stops claiming and waits for in-flight jobs; never rejects. */
   stop(): Promise<void>;
@@ -165,7 +171,8 @@ export function createWorker(options: WorkerOptions): Worker {
       }
       const deleted = await retention(tx, { now, days: options.retentionDays ?? 7 });
       const keys = await tx.execute(sql`DELETE FROM idempotency_keys WHERE expires_at < ${now}`);
-      return { reclaimed, deleted, keys: keys.rowCount ?? 0 };
+      const sessions = await purgeExpiredSessions(tx, now);
+      return { reclaimed, deleted, keys: keys.rowCount ?? 0, sessions };
     });
 
   const tick = async () => {

@@ -11,6 +11,8 @@ export interface Session {
   idpIssuer?: string;
   idpSubject?: string;
   magicLinkHash?: string;
+  /** Shows a request its own session row before an Actor is bound. */
+  sessionTokenHash?: string;
 }
 
 export const settingNames: Record<keyof Session, string> = {
@@ -21,6 +23,7 @@ export const settingNames: Record<keyof Session, string> = {
   idpIssuer: "app.idp_issuer",
   idpSubject: "app.idp_subject",
   magicLinkHash: "app.magic_link_hash",
+  sessionTokenHash: "app.session_token_hash",
 };
 
 /**

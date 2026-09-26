@@ -48,5 +48,20 @@ describe("registry shape", () => {
     expect(() => new Registry([{ ...first, name: "not-flat", input: z.string() }])).toThrow(
       /flat object/,
     );
+    expect(
+      () =>
+        new Registry([
+          {
+            ...first,
+            name: "coerced",
+            method: "GET",
+            path: "/x",
+            input: z.object({ overdue: z.coerce.boolean().optional() }),
+          },
+        ]),
+    ).toThrow(/use queryBoolean/);
+    expect(
+      () => new Registry([{ ...first, name: "reserved", output: z.object({ meta: z.string() }) }]),
+    ).toThrow(/reserves/);
   });
 });

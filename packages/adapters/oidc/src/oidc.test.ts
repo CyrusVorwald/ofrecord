@@ -54,7 +54,7 @@ describe("oidc identity", () => {
     const id = identity();
     const start = await id.beginSignIn({ redirectUri });
     const callbackUrl = await authorize(start.url);
-    const claims = await id.completeSignIn({ redirectUri, callbackUrl, ...start });
+    const { idToken, ...claims } = await id.completeSignIn({ redirectUri, callbackUrl, ...start });
     expect(claims).toEqual({
       issuer: provider.issuer,
       subject: "user-123",
@@ -62,6 +62,8 @@ describe("oidc identity", () => {
       emailVerified: true,
       name: "Ada Approver",
     });
+    // The raw token is kept for the sign-out hint and never read for claims.
+    expect(idToken?.split(".")).toHaveLength(3);
     const token = provider.requests.find((r) => r.path === "/token")?.body;
     expect(token?.get("client_secret")).toBe(provider.clientSecret);
     expect(token?.get("code_verifier")).toBe(start.codeVerifier);
@@ -77,7 +79,8 @@ describe("oidc identity", () => {
       callbackUrl: await authorize(start.url),
       ...start,
     });
-    expect(claims).toEqual({ issuer: provider.issuer, subject: "user-123" });
+    expect(claims).toMatchObject({ issuer: provider.issuer, subject: "user-123" });
+    expect(claims.idToken?.split(".")).toHaveLength(3);
   });
 
   it("refuses a callback whose state differs", async () => {

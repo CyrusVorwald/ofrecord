@@ -1,0 +1,278 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createOrganizationCommand, slugOf } from "./create-organization.ts";
+import { loadProfile } from "./profile.ts";
+import { seedDevelopment } from "./seed.ts";
+import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
+
+type Envelope = {
+  meta: { actor: { id: string; display_name: string }; organization_id: string; channel: string };
+};
+type Failure = { error: { code: string; message: string; request_id: string | null } };
+
+describe.skipIf(!hasDatabase())("the REST surface", () => {
+  let t: TestApp;
+  let projectId: string;
+  let processId: string;
+  beforeAll(async () => {
+    t = await testApp();
+    const installed = await t.harness.installPurchaseRequest();
+    projectId = installed.projectId;
+    processId = installed.processId;
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  const startBody = (vendor: string) =>
+    JSON.stringify({
+      process_id: processId,
+      intake_values: { amount: { amount: "100", currency: "USD" }, vendor, reason: "Because" },
+    });
+
+  it("answers 401 with no session, and carries the caller in every success", async () => {
+    const anonymous = await t.app.request("/api/v1/whoami");
+    expect(anonymous.status).toBe(401);
+    expect(((await anonymous.json()) as Failure).error.code).toBe("not_signed_in");
+    expect(anonymous.headers.get("x-request-id")).toBeTruthy();
+
+    const response = await t.app.request("/api/v1/whoami", {
+      headers: { cookie: await t.cookieFor("requester") },
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Envelope & { actor: { id: string } };
+    expect(body.actor.id).toBe(t.harness.people.requester.id);
+    expect(body.meta).toMatchObject({
+      actor: { id: t.harness.people.requester.id, display_name: "Riley Requester" },
+      organization_id: t.harness.organization.organizationId,
+      channel: "web",
+    });
+    expect(body.meta).toHaveProperty("request_id");
+  });
+
+  it("reads path fields from the path and the rest from the query, including a boolean spelled as text", async () => {
+    await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+      method: "POST",
+      headers: await t.headersFor("requester"),
+      body: startBody("Query"),
+    });
+    const all = await t.app.request(`/api/v1/projects/${projectId}/cases?overdue=false&limit=5`, {
+      headers: { cookie: await t.cookieFor("admin") },
+    });
+    expect(all.status).toBe(200);
+    const page = (await all.json()) as { items: { id: string }[]; next_cursor: string | null };
+    expect(page.items.length).toBeGreaterThan(0);
+    const overdue = await t.app.request(`/api/v1/projects/${projectId}/cases?overdue=true`, {
+      headers: { cookie: await t.cookieFor("admin") },
+    });
+    expect(((await overdue.json()) as { items: unknown[] }).items).toHaveLength(0);
+    const bad = await t.app.request(`/api/v1/projects/${projectId}/cases?limit=nope`, {
+      headers: { cookie: await t.cookieFor("admin") },
+    });
+    expect(bad.status).toBe(400);
+    const failure = (await bad.json()) as Failure & { issues: unknown[] };
+    expect(failure.error.code).toBe("invalid");
+    expect(failure.issues.length).toBeGreaterThan(0);
+  });
+
+  it("replays a write with the same idempotency key and marks the replay", async () => {
+    const key = `key-${Date.now()}`;
+    const first = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+      method: "POST",
+      headers: await t.headersFor("requester", { "idempotency-key": key }),
+      body: startBody("Replay"),
+    });
+    expect(first.status).toBe(201);
+    expect(first.headers.get("idempotent-replayed")).toBeNull();
+    const again = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+      method: "POST",
+      headers: await t.headersFor("requester", { "idempotency-key": key }),
+      body: startBody("Replay"),
+    });
+    expect(again.status).toBe(201);
+    expect(again.headers.get("idempotent-replayed")).toBe("true");
+    const [a, b] = [
+      (await first.json()) as { case: { id: string } },
+      (await again.json()) as { case: { id: string } },
+    ];
+    expect(b.case.id).toBe(a.case.id);
+    const different = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+      method: "POST",
+      headers: await t.headersFor("requester", { "idempotency-key": key }),
+      body: startBody("Other"),
+    });
+    expect(different.status).toBe(422);
+    expect(((await different.json()) as Failure).error.code).toBe("idempotency_mismatch");
+
+    // A stored refusal replays too, and says so.
+    const refusedKey = `refused-${Date.now()}`;
+    const c = a.case;
+    const refusedOnce = await t.app.request(`/api/v1/projects/${projectId}/cases/${c.id}/decide`, {
+      method: "POST",
+      headers: await t.headersFor("requester", { "idempotency-key": refusedKey }),
+      body: JSON.stringify({ requirement_id: "documents", outcome: "Submit" }),
+    });
+    expect(refusedOnce.status).toBe(422);
+    expect(refusedOnce.headers.get("idempotent-replayed")).toBeNull();
+    const refusedAgain = await t.app.request(`/api/v1/projects/${projectId}/cases/${c.id}/decide`, {
+      method: "POST",
+      headers: await t.headersFor("requester", { "idempotency-key": refusedKey }),
+      body: JSON.stringify({ requirement_id: "documents", outcome: "Submit" }),
+    });
+    expect(refusedAgain.status).toBe(422);
+    expect(refusedAgain.headers.get("idempotent-replayed")).toBe("true");
+    expect(((await refusedAgain.json()) as Failure & { refusal: unknown }).refusal).toBeTruthy();
+  });
+
+  it("answers a stale version with 409 and the current case, a refusal with 422 and its reason, and a preview writes nothing", async () => {
+    const started = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+      method: "POST",
+      headers: await t.headersFor("requester"),
+      body: startBody("Conflict"),
+    });
+    const { case: c } = (await started.json()) as { case: { id: string; version: number } };
+    const decide = async (body: Record<string, unknown>, query = "") =>
+      t.app.request(`/api/v1/projects/${projectId}/cases/${c.id}/decide${query}`, {
+        method: "POST",
+        headers: await t.headersFor("requester"),
+        body: JSON.stringify(body),
+      });
+    const stale = await decide({
+      requirement_id: "documents",
+      outcome: "Submit",
+      expected_version: c.version + 5,
+    });
+    expect(stale.status).toBe(409);
+    const conflict = (await stale.json()) as Failure & { current: { case: { version: number } } };
+    expect(conflict.error.code).toBe("conflict");
+    expect(conflict.current.case.version).toBe(c.version);
+
+    const refused = await decide({ requirement_id: "documents", outcome: "Submit" });
+    expect(refused.status).toBe(422);
+    const refusal = (await refused.json()) as Failure & { refusal: { code: string } };
+    expect(refusal.error.code).toBe("refused");
+    expect(refusal.refusal.code).toBe("evidence-missing");
+
+    const preview = await t.app.request(
+      `/api/v1/projects/${projectId}/cases/${c.id}/add-requirement?dry_run=true`,
+      {
+        method: "POST",
+        headers: await t.headersFor("admin"),
+        body: JSON.stringify({
+          reason: "Check it.",
+          requirement: {
+            id: "security",
+            name: "Security review",
+            kind: "review",
+            dependsOn: ["documents"],
+            satisfiedBy: { any: true },
+            assignment: { role: "Legal" },
+          },
+        }),
+      },
+    );
+    expect(preview.status).toBe(200);
+    const previewed = (await preview.json()) as { dry_run: true; confirmation: string };
+    expect(previewed.dry_run).toBe(true);
+    expect(previewed.confirmation).toContain("Security review");
+    const after = await t.app.request(`/api/v1/projects/${projectId}/cases/${c.id}`, {
+      headers: { cookie: await t.cookieFor("admin") },
+    });
+    const evaluated = (await after.json()) as { case: { version: number } };
+    expect(evaluated.case.version).toBe(c.version);
+  });
+
+  it("hides a project the caller holds nothing in, refuses a body that is not JSON, and refuses a form post from another site", async () => {
+    const missing = await t.app.request(
+      "/api/v1/projects/00000000-0000-7000-8000-000000000000/cases",
+      {
+        headers: { cookie: await t.cookieFor("requester") },
+      },
+    );
+    expect(missing.status).toBe(404);
+    const xml = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+      method: "POST",
+      headers: { cookie: await t.cookieFor("requester"), "content-type": "application/xml" },
+      body: "<vendor>x</vendor>",
+    });
+    expect(xml.status).toBe(415);
+    const broken = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+      method: "POST",
+      headers: await t.headersFor("requester"),
+      body: "{ not json",
+    });
+    expect(broken.status).toBe(400);
+    const crossSite = await t.app.request("/auth/sign-out", {
+      method: "POST",
+      headers: {
+        cookie: await t.cookieFor("requester"),
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "https://evil.example",
+      },
+      body: "",
+    });
+    expect(crossSite.status).toBe(403);
+    const stillIn = await t.app.request("/api/v1/whoami", {
+      headers: { cookie: await t.cookieFor("requester") },
+    });
+    expect(stillIn.status).toBe(200);
+    // The same rule guards the API: a form post from elsewhere is refused, one from the app is not.
+    const foreign = await t.app.request("/api/v1/comments", {
+      method: "POST",
+      headers: await t.headersFor("requester", {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "https://evil.example",
+      }),
+      body: "body=hello",
+    });
+    expect(foreign.status).toBe(403);
+    const own = await t.app.request("/api/v1/comments", {
+      method: "POST",
+      headers: await t.headersFor("requester", {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: new URL(t.profile.publicUrl).origin,
+      }),
+      body: "body=hello",
+    });
+    expect(own.status).toBe(415);
+  });
+
+  it("seeds the development organization once and completes a partial seed on the next run", async () => {
+    const slug = `seed-${t.harness.slug}`;
+    const profile = await loadProfile({
+      name: "dev",
+      env: { OFRECORD_ORGANIZATION: slug, OFRECORD_DATA_DIR: t.profile.ports.kms.keyId },
+    });
+    const first = await seedDevelopment({ db: t.harness.db, profile });
+    expect(first).toMatchObject({ created: true, slug, invited: 3 });
+    const again = await seedDevelopment({ db: t.harness.db, profile });
+    expect(again).toMatchObject({
+      created: false,
+      organizationId: first.organizationId,
+      invited: 0,
+    });
+    const created = await createOrganizationCommand(
+      { db: t.harness.db, clock: t.profile.ports.clock },
+      {
+        name: "Acme",
+        slug: `acme-${t.harness.slug}`,
+        project: "Purchasing and Contracts",
+        adminEmail: "admin@acme.example",
+        adminName: "Avery Admin",
+      },
+    );
+    expect(created.created).toBe(true);
+    const twice = await createOrganizationCommand(
+      { db: t.harness.db, clock: t.profile.ports.clock },
+      {
+        name: "Acme",
+        slug: `acme-${t.harness.slug}`,
+        project: "Purchasing",
+        adminEmail: "admin@acme.example",
+        adminName: "Avery Admin",
+      },
+    );
+    expect(twice.created).toBe(false);
+    expect(slugOf("Purchasing and Contracts")).toBe("purchasing-and-contracts");
+    expect(slugOf("  ")).toBe("project");
+  });
+});

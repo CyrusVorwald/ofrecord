@@ -71,6 +71,31 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     ).toHaveLength(0);
   });
 
+  it("touches and revokes a session, never un-revokes it, and changes nothing else", async () => {
+    const id = fx.A.sessionId;
+    const set = (sql: string) =>
+      sqlState(client, APP, session(), `UPDATE sessions SET ${sql} WHERE id = $1`, [id]);
+    expect(await set("last_seen_at = now()")).toBeNull();
+    expect(await set("last_seen_at = now() - interval '1 day'")).toBe(REFUSED);
+    expect(await set("token_hash = 'other'")).toBe(DENIED);
+    expect(await set("expires_at = now() + interval '1 year'")).toBe(DENIED);
+    expect(await set("revoked_at = now()")).toBeNull();
+    expect(await set("revoked_at = NULL")).toBe(REFUSED);
+    // Only the worker deletes, and only an expired session; a bound session's delete touches nothing.
+    expect(
+      await sqlState(client, APP, session(), "DELETE FROM sessions WHERE id = $1", [id]),
+    ).toBeNull();
+    expect(
+      await rows(client, APP, session(), "SELECT id FROM sessions WHERE id = $1", [id]),
+    ).toHaveLength(1);
+    expect(
+      await sqlState(client, APP, { worker: true }, "DELETE FROM sessions WHERE id = $1", [id]),
+    ).toBeNull();
+    expect(
+      await rows(client, APP, session(), "SELECT id FROM sessions WHERE id = $1", [id]),
+    ).toHaveLength(1);
+  });
+
   it("lets a job change its lease but never its key", async () => {
     const id = project().openJobId;
     expect(

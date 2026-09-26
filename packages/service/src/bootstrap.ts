@@ -4,7 +4,7 @@ import type { IdentityClaims } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { reprojectOpenCases } from "./cases/projections.ts";
 import { invalid, notFound } from "./errors.ts";
-import { type BoundSession, one, type Tx, withSession } from "./session/index.ts";
+import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 import { jsonb, textArray } from "./sql.ts";
 
 /**
@@ -201,6 +201,22 @@ export interface SignedIn {
   member: { id: string; email: string };
 }
 
+/** The Organization a slug names, read before any session exists; null when there is none. */
+export async function findOrganization(
+  db: Db,
+  organizationSlug: string,
+): Promise<{ id: string; slug: string; name: string; systemActorId: string } | null> {
+  const found = await withSession(db, { organizationSlug }, (tx) =>
+    one<{ id: string; slug: string; name: string; system_actor_id: string }>(
+      tx,
+      sql`SELECT id, slug, name, system_actor_id FROM organizations WHERE slug = ${organizationSlug}`,
+    ),
+  );
+  return found
+    ? { id: found.id, slug: found.slug, name: found.name, systemActorId: found.system_actor_id }
+    : null;
+}
+
 /**
  * Resolves sign-in claims to a Member of the Organization named by slug, without a session
  * (docs/tenancy-and-authorization.md, settings that serve pages with no session yet). A Member
@@ -210,14 +226,11 @@ export async function signIn(
   db: Db,
   input: { organizationSlug: string; claims: IdentityClaims },
 ): Promise<SignedIn> {
-  const organization = await withSession(db, { organizationSlug: input.organizationSlug }, (tx) =>
-    one<{ id: string }>(
-      tx,
-      sql`SELECT id FROM organizations WHERE slug = ${input.organizationSlug}`,
-    ),
-  );
+  const organization = await findOrganization(db, input.organizationSlug);
   if (!organization) throw notFound("That organization was not found.");
-  const { issuer, subject, email } = input.claims;
+  const { issuer, subject, emailVerified } = input.claims;
+  // Only an address the provider vouches for may take an invitation.
+  const email = emailVerified === true ? input.claims.email : undefined;
   const lookup = { organizationId: organization.id, idpIssuer: issuer, idpSubject: subject };
   const found = await withSession(db, lookup, (tx) =>
     one<{ id: string; actor_id: string; email: string; status: string }>(
@@ -240,11 +253,25 @@ export async function signIn(
     );
     if (invited) {
       const session: BoundSession = { organizationId: organization.id, actorId: invited.actor_id };
-      await withSession(db, session, (tx) =>
-        tx.execute(
+      await withSession(db, session, async (tx) => {
+        await tx.execute(
           sql`UPDATE members SET idp_issuer = ${issuer}, idp_subject = ${subject}, status = 'active' WHERE id = ${invited.id}`,
-        ),
-      );
+        );
+        // An active Member is eligible at once: open Cases learn of them as `insertMember` does.
+        const grants = await rows<{ project_id: string | null }>(
+          tx,
+          sql`SELECT project_id FROM role_grants WHERE member_id = ${invited.id} AND revoked_at IS NULL`,
+        );
+        if (grants.length) {
+          await reprojectOpenCases(tx, {
+            projectIds: grants.some((g) => g.project_id === null)
+              ? null
+              : grants.map((g) => g.project_id as string),
+            now: new Date(),
+            by: invited.actor_id,
+          });
+        }
+      });
       member = { ...invited, status: "active" };
     }
   }
@@ -265,4 +292,19 @@ export async function signIn(
     actor: { id: member.actor_id, kind: "member", displayName: actor.display_name },
     member: { id: member.id, email: member.email },
   };
+}
+
+/** The Member with an address, whatever their status, under a bound session; for operator commands. */
+export async function findMemberByEmail(
+  db: Db,
+  session: BoundSession,
+  email: string,
+): Promise<{ id: string; status: string } | null> {
+  const found = await withSession(db, session, (tx) =>
+    one<{ id: string; status: string }>(
+      tx,
+      sql`SELECT id, status FROM members WHERE lower(email) = ${email.toLowerCase()}`,
+    ),
+  );
+  return found ?? null;
 }

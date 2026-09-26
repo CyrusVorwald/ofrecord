@@ -128,4 +128,4 @@ Engine and workflow-tool terms. They may appear in code, internal storage, and d
 | marking | the Case's open Requirements |
 | guard | rule |
 
-"API token", "access token", and "bearer token" are exempt compounds. Bare "token" is never used for anything else. "Decision table" is also avoided, since a Decision is a human act; say "rule table".
+"API token", "access token", "bearer token", "refresh token", "ID token", "CSRF token", and "session token" are exempt compounds. Bare "token" is never used for anything else. "Decision table" is also avoided, since a Decision is a human act; say "rule table".

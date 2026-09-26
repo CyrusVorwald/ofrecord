@@ -24,6 +24,8 @@ export interface OperationDefinition<
    */
   tierByRequirementKind?: true;
   method: "GET" | "POST" | "PATCH" | "DELETE";
+  /** HTTP status of a success; 200 when absent. */
+  status?: 200 | 201 | 202;
   /**
    * Under `/api/v1`. Fields in braces name input fields sent in the path; the rest travel in the
    * query on GET and in the JSON body otherwise.

@@ -98,6 +98,7 @@ export const staticIdentity: IdentityPort = {
 
 export function memoryKms(secrets: Record<string, string> = {}): KmsPort {
   return {
+    keyId: "memory",
     async encrypt({ plaintext }) {
       return plaintext;
     },

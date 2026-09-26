@@ -23,17 +23,19 @@ The case history and Decisions (the legal record), Attribute value history, Docu
 | History or Decision tampering by the application | `REVOKE UPDATE, DELETE` on `case_history` and `audit_events`; `decisions` updatable only in `superseded_by_history_id` from null | schema suite as `ofrecord_app` |
 | Attribute history rewrite | `UPDATE` grant on `active_until` only; trigger requires `NULL → value` and `active_until >= active_from` | schema suite |
 | History tampering by a DBA | outside the application; platform audit logs, CMEK, sequence-gap check in the Audit package | residual, documented |
+| Stolen or lingering session cookie | opaque random token stored as its SHA-256 hash; `HttpOnly`, `SameSite=Lax`, `Secure`; twelve-hour life; revoked at sign-out and unusable once the Member is removed; the ID token kept encrypted through the KMS port | sessions tests in the service; sign-in and sign-out through the API against Keycloak |
+| Cross-site request forgery | form posts to `/api` and `/auth` must come from the public origin; JSON calls need CORS the app never grants | API test with a form post from another origin |
 | Magic link replay or forwarding | single use, bound to one Assignment, expiring, invalidated on completion or reassignment, stored hashed; landing page names the intended recipient; `requireSignIn` for Requirements that need it | auth suite |
 | Rendition or File visible when its Version is not | Renditions carry their Version's scope, enforced by trigger; Files are visible only to their uploader or through a visible Version or Rendition | RLS suite over `renditions` and `files` |
 | Hash-deduplication as a content-existence oracle | deduplication within one Organization only | upload test across Organizations |
 | Client understates an MCP write | confirmation text generated server-side from the registry template | API tests |
 | Agent prompt injection via Case content (Phase 3) | Agents propose only; Review gate; bounded tools; Runs log prompts verbatim | Phase 3 |
 
-Ordinary web-application controls (CSRF, session handling, upload sniffing and size limits, webhook signing, dependency scanning) apply and are documented in the deployment kit's control statements, written against the NIST 800-53 High baseline, not here.
+Ordinary web-application controls (upload sniffing and size limits, webhook signing, dependency scanning) apply and are documented in the deployment kit's control statements, written against the NIST 800-53 High baseline, not here; the kit refers to the session and request-forgery rows above rather than restating them.
 
 ## Application audit log
 
-`audit_events` records: sign-in success and failure; magic-link issue, use, rejection; Role grants and revocations; Member invitation and removal; refused commands with the rule that failed (`command_refused`); waivers and overrides with their reasons; Audit package generation and exports; Process version saves (`process_version.saved`); settings changes; a job that ran out of attempts (`job_failed`) and work deferred to after a commit that then failed, such as removing duplicate bytes from storage (`after_commit_failed`), so nothing fails silently. Phase 2 adds Share and API token events. Exportable through `list-audit-events` and, in boundary profiles, to the customer's log sink. Retention is an Organization setting, never shorter than Case retention.
+`audit_events` records: sign-in success and failure and sign-out (`sign_in.succeeded`, `sign_in.failed`, `sign_out`); magic-link issue, use, rejection; Role grants and revocations; Member invitation and removal; refused commands with the rule that failed (`command_refused`); waivers and overrides with their reasons; Audit package generation and exports; Process version saves (`process_version.saved`); settings changes; a job that ran out of attempts (`job_failed`) and work deferred to after a commit that then failed, such as removing duplicate bytes from storage (`after_commit_failed`), so nothing fails silently. Phase 2 adds Share and API token events. Exportable through `list-audit-events` and, in boundary profiles, to the customer's log sink. Retention is an Organization setting, never shorter than Case retention.
 
 ## Encryption and secrets
 

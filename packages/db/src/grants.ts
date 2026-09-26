@@ -69,6 +69,7 @@ export const tableGrants = {
   comments: { policy: "nullable_project", update: ["deleted_at"], delete: false },
   views: { policy: "views", update: true, delete: false },
   magic_links: { policy: "settings", update: true, delete: false },
+  sessions: { policy: "settings", update: ["last_seen_at", "revoked_at"], delete: true },
   audit_events: { policy: "organization", update: false, delete: false },
   events: { policy: "organization_or_worker", update: false, delete: false },
   jobs: { policy: "jobs", update: true, delete: true },

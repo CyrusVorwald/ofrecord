@@ -1,7 +1,13 @@
 import type { Db } from "@ofrecord/db";
 import type { Clock, Ports } from "@ofrecord/ports";
 import { auditOperations } from "./audit/index.ts";
-import { createMember, createOrganization, signIn } from "./bootstrap.ts";
+import {
+  createMember,
+  createOrganization,
+  findMemberByEmail,
+  findOrganization,
+  signIn,
+} from "./bootstrap.ts";
 import { commandOperations } from "./cases/command.ts";
 import { caseReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
@@ -18,13 +24,30 @@ import type { CallerContext } from "./registry/definition.ts";
 import { execute } from "./registry/execute.ts";
 import { Registry, type ServiceDefaults } from "./registry/index.ts";
 
+export {
+  type CreatedSession,
+  createSession,
+  purgeExpiredSessions,
+  type ResolvedSession,
+  recordSignInFailure,
+  resolveSession,
+  revokeSession,
+  SESSION_TTL_SECONDS,
+} from "./auth/sessions.ts";
 export type {
   CreatedOrganization,
   CreateOrganizationInput,
   MemberInput,
   SignedIn,
 } from "./bootstrap.ts";
-export { builtinRoles, createMember, createOrganization, signIn } from "./bootstrap.ts";
+export {
+  builtinRoles,
+  createMember,
+  createOrganization,
+  findMemberByEmail,
+  findOrganization,
+  signIn,
+} from "./bootstrap.ts";
 export {
   isClean,
   type ProjectionReport,
@@ -32,6 +55,13 @@ export {
   repairProjections,
 } from "./cases/projections.ts";
 export { isServiceError, ServiceError, type ServiceErrorCode } from "./errors.ts";
+export {
+  EVENTS_CHANNEL,
+  EventNotification,
+  eventsAfter,
+  newestEventId,
+  type StoredEvent,
+} from "./events.ts";
 export { jobKinds } from "./jobs/kinds/index.ts";
 export * as queue from "./jobs/queue.ts";
 export { createWorker, type JobKind, type Worker, type WorkerOptions } from "./jobs/worker.ts";
@@ -43,7 +73,7 @@ export type {
   OperationContext,
   ServiceDefaults,
 } from "./registry/index.ts";
-export { defineOperation, Registry } from "./registry/index.ts";
+export { defineOperation, Registry, reservedOutputKeys, unwrapped } from "./registry/index.ts";
 export type { BoundSession, Session, Tx } from "./session/index.ts";
 export { withSession } from "./session/index.ts";
 
@@ -85,6 +115,8 @@ export function createService(options: ServiceOptions) {
       createWorker({ ...options, kinds: { ...jobKinds, ...(extra.kinds ?? {}) }, ...extra }),
     createOrganization: createOrganization.bind(null, options.db),
     createMember: createMember.bind(null, options.db),
+    findOrganization: findOrganization.bind(null, options.db),
+    findMemberByEmail: findMemberByEmail.bind(null, options.db),
     signIn: signIn.bind(null, options.db),
   };
 }

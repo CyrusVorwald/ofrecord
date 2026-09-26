@@ -1,0 +1,70 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { databaseUrl } from "@ofrecord/db/testing";
+import { createSession } from "@ofrecord/service";
+import { createHarness, type Harness, type Person } from "@ofrecord/service/testing";
+import { type App, type AppOptions, createApp } from "../app.ts";
+import { SESSION_COOKIE } from "../caller.ts";
+import { loadProfile, type Profile } from "../profile.ts";
+
+/**
+ * The API under test: the dev profile over the service harness's Organization and database, so a
+ * test signs one of the harness's people in and calls the routes as a browser would.
+ */
+export interface TestApp extends App {
+  harness: Harness;
+  profile: Profile;
+  /** A `Cookie` header value for a signed-in person. */
+  cookieFor(person: Person): Promise<string>;
+  /** Headers for a JSON request as `person`, with any extras. */
+  headersFor(person: Person, extra?: Record<string, string>): Promise<Record<string, string>>;
+  close(): Promise<void>;
+}
+
+export const hasDatabase = () => databaseUrl() !== undefined;
+
+export async function testApp(options: Pick<AppOptions, "streamTiming"> = {}): Promise<TestApp> {
+  const harness = await createHarness();
+  const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-api-"));
+  const profile = await loadProfile({
+    name: "dev",
+    env: { OFRECORD_DATA_DIR: dataDir, OFRECORD_DOCUMENTS_DIR: dataDir },
+  });
+  const url = databaseUrl();
+  if (!url) throw new Error("DATABASE_URL is not set");
+  const app = createApp({ profile, db: harness.db, databaseUrl: url, ...options });
+  const cookies = new Map<Person, string>();
+  const cookieFor = async (person: Person) => {
+    const known = cookies.get(person);
+    if (known) return known;
+    const signedIn = await harness.service.signIn({
+      organizationSlug: harness.slug,
+      claims: { issuer: "https://idp.test", subject: person },
+    });
+    const created = await createSession(harness.db, profile.ports.kms, {
+      signedIn,
+      idToken: `id-token-${person}`,
+      channel: "web",
+      now: profile.ports.clock.now(),
+    });
+    const cookie = `${SESSION_COOKIE}=${created.token}`;
+    cookies.set(person, cookie);
+    return cookie;
+  };
+  return {
+    ...app,
+    harness,
+    profile,
+    cookieFor,
+    headersFor: async (person, extra = {}) => ({
+      cookie: await cookieFor(person),
+      "content-type": "application/json",
+      ...extra,
+    }),
+    close: async () => {
+      await app.close();
+      await harness.close();
+    },
+  };
+}

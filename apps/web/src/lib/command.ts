@@ -16,6 +16,7 @@ import { keys } from "./keys";
 export type CommandName = Exclude<keyof typeof commandBodies, "start-case">;
 
 export interface CommandInput<P> {
+  projectId: string;
   caseId: string;
   /** The Case version the client last saw; required on judgement commands, ignored on others. */
   expectedVersion?: number;
@@ -45,11 +46,14 @@ async function postCommand<P, C>(
 ): Promise<CommandResult<C>> {
   const body: Record<string, unknown> = { ...(input.payload as Record<string, unknown>) };
   if (input.expectedVersion !== undefined) body.expected_version = input.expectedVersion;
-  const response = await fetch(`/api/v1/cases/${input.caseId}/${command}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
-    body: JSON.stringify(body),
-  });
+  const response = await fetch(
+    `/api/v1/projects/${input.projectId}/cases/${input.caseId}/${command}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
+      body: JSON.stringify(body),
+    },
+  );
   if (!response.ok) {
     const parsed = (await response.json().catch(() => ({}))) as {
       error?: { message?: string };

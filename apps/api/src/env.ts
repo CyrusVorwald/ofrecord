@@ -15,7 +15,9 @@ const dir = z
   .transform((p) => resolve(repoRoot, p));
 
 const devDefaults = {
+  DATABASE_URL: "postgres://ofrecord:ofrecord@localhost:5432/ofrecord",
   OFRECORD_PUBLIC_URL: "http://localhost:3000",
+  OFRECORD_ORGANIZATION: "example",
   OFRECORD_DATA_DIR: ".data",
   OFRECORD_DOCUMENTS_DIR: "dev/documents",
   OIDC_ISSUER: "http://localhost:8080/realms/ofrecord",
@@ -25,7 +27,10 @@ const devDefaults = {
 } as const;
 
 export const envSchema = z.object({
+  DATABASE_URL: z.string().min(1),
   OFRECORD_PUBLIC_URL: z.url(),
+  /** The Organization sign-in uses when the request names none: the one tree of a single-tree install. */
+  OFRECORD_ORGANIZATION: z.string().min(1).optional(),
   OFRECORD_DATA_DIR: dir,
   OFRECORD_DOCUMENTS_DIR: dir,
   OIDC_ISSUER: z.url(),

@@ -81,7 +81,9 @@ Defaults apply to the `dev` profile only; every other profile must set each valu
 | Variable | Default (dev profile) | Read by |
 |---|---|---|
 | `OFRECORD_PROFILE` | `dev` | the loader |
-| `OFRECORD_PUBLIC_URL` | `http://localhost:3000` | signed storage URLs, the sign-in callback, emailed links |
+| `DATABASE_URL` | the compose Postgres | the service, the worker, and the event stream's listener |
+| `OFRECORD_PUBLIC_URL` | `http://localhost:3000` | signed storage URLs, the sign-in callback, emailed links, the origin form posts must come from |
+| `OFRECORD_ORGANIZATION` | `example` | the Organization a sign-in uses when the request names none; required for a single tree |
 | `OFRECORD_DATA_DIR` | `.data` | local storage objects and the local key |
 | `OFRECORD_DOCUMENTS_DIR` | `dev/documents` | the local folder document source |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | the dev Keycloak realm, `ofrecord-web` | the OIDC adapter |

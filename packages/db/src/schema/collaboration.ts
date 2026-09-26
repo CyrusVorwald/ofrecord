@@ -20,6 +20,7 @@ import {
   actorRef,
   createdBy,
   createdByActorId,
+  members,
   organizationId,
   orgKey,
   orgRef,
@@ -120,6 +121,40 @@ export const magicLinks = pgTable(
     unique("magic_links_token_hash_unique").on(t.tokenHash),
     index("magic_links_assignment_id_idx").on(t.assignmentId),
     index("magic_links_actor_id_idx").on(t.actorId),
+  ],
+);
+
+/**
+ * A signed-in browser: an opaque token stored hashed, revocable, with the identity provider's ID
+ * token kept encrypted for the sign-out hint (docs/security.md, sessions). Read before a session
+ * is bound through `app.session_token_hash`, like an emailed link through its hash.
+ */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    actorId: uuid("actor_id").notNull(),
+    memberId: uuid("member_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    /** The provider's ID token, encrypted through the KMS port; null when the provider issued none. */
+    idTokenEncrypted: text("id_token_encrypted"),
+    channel: text("channel").notNull().default("web"),
+    lastSeenAt: timestamptz("last_seen_at").notNull().defaultNow(),
+    expiresAt: timestamptz("expires_at").notNull(),
+    revokedAt: timestamptz("revoked_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => [
+    orgKey("sessions", t),
+    createdBy("sessions", t),
+    actorRef("sessions", t, t.actorId, "actor_id"),
+    orgRef("sessions", t, t.memberId, (): Scoped => members, "member_id"),
+    unique("sessions_token_hash_unique").on(t.tokenHash),
+    index("sessions_actor_id_idx").on(t.actorId),
+    index("sessions_expires_at_idx").on(t.expiresAt),
   ],
 );
 

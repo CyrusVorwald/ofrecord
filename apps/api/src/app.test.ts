@@ -1,9 +1,12 @@
+import { createDb } from "@ofrecord/db";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
 
 describe("api", async () => {
-  const app = createApp(await loadProfile({ name: "dev", env: {} }));
+  const profile = await loadProfile({ name: "dev", env: {} });
+  // Nothing here queries, so the pool never connects.
+  const { app } = createApp({ profile, db: createDb(profile.databaseUrl).db });
 
   it("answers the health check", async () => {
     const response = await app.request("/healthz");

@@ -160,6 +160,7 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
         const claims = oauth.getValidatedIdTokenClaims(result);
         if (!claims) throw new PortError("invalid_token", messages.invalid_token);
         const out: IdentityClaims = { issuer: claims.iss, subject: claims.sub };
+        if (typeof result.id_token === "string") out.idToken = result.id_token;
         if (typeof claims.email === "string") out.email = claims.email;
         if (typeof claims.email_verified === "boolean") out.emailVerified = claims.email_verified;
         if (typeof claims.name === "string") out.name = claims.name;

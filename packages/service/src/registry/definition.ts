@@ -61,8 +61,6 @@ export type PermissionScope = "project" | "organization" | "handler";
 
 export interface Operation<In extends z.ZodType = z.ZodType, Out extends z.ZodType = z.ZodType>
   extends OperationDefinition<In, Out> {
-  /** HTTP status of a success; 200 when absent. */
-  status?: 200 | 201 | 202;
   /** Required for reads and writes; ignored for commands. */
   scope?: PermissionScope;
   handler(ctx: OperationContext, input: z.output<In>): Promise<z.output<Out>>;

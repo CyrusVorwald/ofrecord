@@ -170,6 +170,7 @@ decisions                     -- immutable except the supersession pointer
 | `comments` | `case_id` or `record_id`, `parent_comment_id`, `body`, `author_actor_id`, `channel`, `deleted_at` | 1 |
 | `views` | `project_id`, `name`, `target` (`cases` \| `records`), `process_id` or `object_id`, `definition` (jsonb), `owner_actor_id`, `is_shared` | 1 |
 | `magic_links` | `token_hash`, `actor_id`, `assignment_id`, `expires_at`, `used_at`, `revoked_at` | 1 |
+| `sessions` | `token_hash`, `actor_id`, `member_id`, `id_token_encrypted` (the provider's ID token through the KMS port, for the sign-out hint), `channel`, `last_seen_at`, `expires_at`, `revoked_at`; a signed-in browser | 1 |
 | `notifications` | `actor_id`, `assignment_id`, `kind`, `send_after`, `sent_at`, `dropped_at`, `provider_message_id`; a record per notice, delivered by a job through the email port (package 7) | 1 |
 | `audit_events` | `kind`, `actor_id`, `channel`, `subject_kind`, `subject_id`, `detail` (jsonb), `occurred_at` | 1 |
 | `events` | `type`, `subject_id`, `case_id`, `payload` (jsonb), `occurred_at` | 1 |
@@ -193,6 +194,7 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `decisions` | yes | yes | `superseded_by_history_id`, from null only | no |
 | `attribute_values` | yes | yes | `active_until` only | no |
 | `comments` | yes | yes | `deleted_at` only | no |
+| `sessions` | yes | yes | `last_seen_at` forward and `revoked_at` once, by trigger | expired rows, by the worker |
 | `jobs` | yes | yes | yes | completed rows |
 | `idempotency_keys` | yes | yes | `state`, `status`, `response`, in flight to completed once | own in-flight rows and expired rows |
 | everything else | yes | yes | yes | no |

@@ -1,0 +1,208 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { Db } from "@ofrecord/db";
+import { uuidv7 } from "@ofrecord/db/ids";
+import type { KmsPort } from "@ofrecord/ports";
+import { sql } from "drizzle-orm";
+import { audit } from "../audit/log.ts";
+import { findOrganization, type SignedIn } from "../bootstrap.ts";
+import type { ActingActor } from "../registry/definition.ts";
+import { type BoundSession, one, type Tx, withSession } from "../session/index.ts";
+
+/**
+ * Browser sessions (docs/security.md, sessions): an opaque random token in a cookie, stored as its
+ * SHA-256 hash, valid a fixed twelve hours, revocable. The identity provider's ID token is kept encrypted through the
+ * KMS port so sign-out can hand the provider its hint. Sessions are not registry operations: like
+ * `signIn`, they run before a session exists or end one.
+ */
+export const SESSION_TTL_SECONDS = 12 * 60 * 60;
+/** `last_seen_at` is written at most this often, so a busy session does not write on every request. */
+const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
+
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+export interface CreatedSession {
+  id: string;
+  /** The raw token, shown once; only its hash is stored. */
+  token: string;
+  expiresAt: Date;
+}
+
+export async function createSession(
+  db: Db,
+  kms: KmsPort,
+  input: {
+    signedIn: SignedIn;
+    idToken?: string | undefined;
+    channel: string;
+    now: Date;
+    ttlSeconds?: number;
+  },
+): Promise<CreatedSession> {
+  const id = uuidv7();
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(
+    input.now.getTime() + (input.ttlSeconds ?? SESSION_TTL_SECONDS) * 1000,
+  );
+  const encrypted = input.idToken
+    ? Buffer.from(
+        await kms.encrypt({
+          keyId: kms.keyId,
+          plaintext: new TextEncoder().encode(input.idToken),
+          context: { session_id: id },
+        }),
+      ).toString("base64url")
+    : null;
+  const { session, actor, member } = input.signedIn;
+  await withSession(db, session, async (tx) => {
+    await tx.execute(
+      sql`INSERT INTO sessions (id, organization_id, actor_id, member_id, token_hash, id_token_encrypted, channel, last_seen_at, expires_at, created_by_actor_id)
+          VALUES (${id}, ${session.organizationId}, ${actor.id}, ${member.id}, ${hashToken(token)}, ${encrypted}, ${input.channel}, ${input.now}, ${expiresAt}, ${actor.id})`,
+    );
+    await audit(
+      tx,
+      { organizationId: session.organizationId, actorId: actor.id, now: input.now },
+      {
+        kind: "sign_in.succeeded",
+        actorId: actor.id,
+        channel: input.channel,
+        subjectKind: "session",
+        subjectId: id,
+      },
+    );
+  });
+  return { id, token, expiresAt };
+}
+
+export interface ResolvedSession {
+  id: string;
+  session: BoundSession;
+  actor: ActingActor;
+  member: { id: string; email: string };
+  expiresAt: Date;
+}
+
+/**
+ * The session a token names, or null: unknown, expired, revoked, or its Member no longer active.
+ * The row is found by its hash before an Actor is bound, then the Member is checked under the
+ * session itself, so a removed Member's cookie stops working at once.
+ */
+export async function resolveSession(
+  db: Db,
+  token: string,
+  now: Date,
+): Promise<ResolvedSession | null> {
+  const tokenHash = hashToken(token);
+  const row = await withSession(db, { sessionTokenHash: tokenHash }, (tx) =>
+    one<{
+      id: string;
+      organization_id: string;
+      actor_id: string;
+      member_id: string;
+      expires_at: Date;
+      revoked_at: Date | null;
+      last_seen_at: Date;
+    }>(
+      tx,
+      sql`SELECT id, organization_id, actor_id, member_id, expires_at, revoked_at, last_seen_at FROM sessions WHERE token_hash = ${tokenHash}`,
+    ),
+  );
+  if (!row || row.revoked_at || row.expires_at.getTime() <= now.getTime()) return null;
+  const session: BoundSession = { organizationId: row.organization_id, actorId: row.actor_id };
+  const member = await withSession(db, session, async (tx) => {
+    const found = await one<{ id: string; email: string; status: string; display_name: string }>(
+      tx,
+      sql`SELECT m.id, m.email, m.status, a.display_name FROM members m JOIN actors a ON a.id = m.actor_id
+           WHERE m.id = ${row.member_id} AND a.disabled_at IS NULL`,
+    );
+    if (
+      found?.status === "active" &&
+      now.getTime() - row.last_seen_at.getTime() > TOUCH_INTERVAL_MS
+    ) {
+      // Concurrent requests carry different instants; the earlier one updates nothing rather than
+      // tripping the trigger that keeps last_seen_at moving forward.
+      await tx.execute(
+        sql`UPDATE sessions SET last_seen_at = ${now} WHERE id = ${row.id} AND last_seen_at < ${now}`,
+      );
+    }
+    return found;
+  });
+  if (member?.status !== "active") return null;
+  return {
+    id: row.id,
+    session,
+    actor: { id: row.actor_id, kind: "member", displayName: member.display_name },
+    member: { id: member.id, email: member.email },
+    expiresAt: row.expires_at,
+  };
+}
+
+/** Ends the session and returns the ID token the provider issued, for the sign-out hint. */
+export async function revokeSession(
+  db: Db,
+  kms: KmsPort,
+  input: { resolved: ResolvedSession; channel: string; now: Date },
+): Promise<{ idToken: string | null }> {
+  const { resolved } = input;
+  return withSession(db, resolved.session, async (tx) => {
+    const row = await one<{ id_token_encrypted: string | null }>(
+      tx,
+      sql`UPDATE sessions SET revoked_at = ${input.now} WHERE id = ${resolved.id} AND revoked_at IS NULL RETURNING id_token_encrypted`,
+    );
+    // A second sign-out of the same session finds nothing to revoke and records nothing.
+    if (!row) return { idToken: null };
+    await audit(
+      tx,
+      {
+        organizationId: resolved.session.organizationId,
+        actorId: resolved.actor.id,
+        now: input.now,
+      },
+      {
+        kind: "sign_out",
+        actorId: resolved.actor.id,
+        channel: input.channel,
+        subjectKind: "session",
+        subjectId: resolved.id,
+      },
+    );
+    if (!row.id_token_encrypted) return { idToken: null };
+    const plaintext = await kms.decrypt({
+      keyId: kms.keyId,
+      ciphertext: new Uint8Array(Buffer.from(row.id_token_encrypted, "base64url")),
+      context: { session_id: resolved.id },
+    });
+    return { idToken: new TextDecoder().decode(plaintext) };
+  });
+}
+
+/**
+ * A failed sign-in is recorded under the Organization's system Actor before any session exists
+ * (docs/tenancy-and-authorization.md). Nothing is recorded when the slug names no Organization.
+ */
+export async function recordSignInFailure(
+  db: Db,
+  input: { organizationSlug: string; reason: string; channel: string; now: Date },
+): Promise<void> {
+  const organization = await findOrganization(db, input.organizationSlug);
+  if (!organization) return;
+  await withSession(db, { organizationId: organization.id }, (tx) =>
+    audit(
+      tx,
+      { organizationId: organization.id, actorId: organization.systemActorId, now: input.now },
+      {
+        kind: "sign_in.failed",
+        actorId: null,
+        channel: input.channel,
+        detail: { reason: input.reason },
+      },
+    ),
+  );
+}
+
+/** Sessions past their expiry by a day are of no use to anyone; the worker's maintenance removes them. */
+export async function purgeExpiredSessions(tx: Tx, now: Date): Promise<number> {
+  const deleted = await tx.execute(
+    sql`DELETE FROM sessions WHERE expires_at < ${now}::timestamptz - interval '1 day'`,
+  );
+  return deleted.rowCount ?? 0;
+}

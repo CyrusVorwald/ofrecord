@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createDb } from "@ofrecord/db";
 import { clockContract } from "@ofrecord/ports/testing";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
@@ -135,7 +136,9 @@ describe("profile loader", () => {
       }),
     );
     const boundary = {
+      DATABASE_URL: "postgres://ofrecord@db.agency.gov/ofrecord",
       OFRECORD_PUBLIC_URL: "https://reviews.agency.gov",
+      OFRECORD_ORGANIZATION: "agency",
       OFRECORD_DATA_DIR: "/var/lib/ofrecord",
       OFRECORD_DOCUMENTS_DIR: "/var/lib/ofrecord/documents",
       OIDC_ISSUER: "https://idp.agency.gov/realms/reviews",
@@ -146,6 +149,11 @@ describe("profile loader", () => {
     await expect(
       loadProfile({ name: join(dir, "federal-civilian.json"), env: boundary }),
     ).rejects.toThrow(/Adapter cloud-kms for kms is not included in this build/);
+    // A single tree names its one Organization.
+    const { OFRECORD_ORGANIZATION: _o, ...unnamed } = boundary;
+    await expect(
+      loadProfile({ name: join(dir, "federal-civilian.json"), env: unnamed }),
+    ).rejects.toThrow(/OFRECORD_ORGANIZATION/);
     // Without its settings a non-dev profile refuses before any adapter is built.
     await expect(loadProfile({ name: join(dir, "federal-civilian.json"), env })).rejects.toThrow(
       /OIDC_ISSUER/,
@@ -188,7 +196,10 @@ describe("profile loader", () => {
     if (!surface) throw new Error("expected a surface");
     for (const path of ["/api", "/api/v1/files", "/healthz", "/", "storage", "/Storage"] as const) {
       expect(() =>
-        createApp({ ...profile, http: [{ ...surface, path: path as `/${string}` }] }),
+        createApp({
+          profile: { ...profile, http: [{ ...surface, path: path as `/${string}` }] },
+          db: createDb(profile.databaseUrl).db,
+        }),
       ).toThrow(/not allowed/);
     }
   });

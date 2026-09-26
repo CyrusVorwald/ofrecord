@@ -2,11 +2,17 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { createDb } from "@ofrecord/db";
 import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
 
 const profile = await loadProfile();
-const app = createApp(profile);
+const { db, pool } = createDb(profile.databaseUrl);
+const { app, service, close } = createApp({ profile, db });
+// One production process (docs/client-architecture.md, Server): the API, the event stream, the
+// jobs worker, and the built web app.
+const worker = service.worker();
+worker.start();
 
 // In production the same process serves the built web app: static assets first, then the Start server
 // entry for every remaining request. In development the web app runs under Vite and proxies /api here.
@@ -20,6 +26,16 @@ if (process.env.NODE_ENV === "production") {
 }
 
 const port = Number(process.env.PORT ?? 3001);
-serve({ fetch: app.fetch, port }, () => {
+const server = serve({ fetch: app.fetch, port }, () => {
   console.log(`ofrecord api listening on :${port} (profile ${profile.name})`);
 });
+
+const shutdown = async () => {
+  server.close();
+  await worker.stop();
+  await close();
+  await pool.end();
+  process.exit(0);
+};
+process.on("SIGTERM", () => void shutdown());
+process.on("SIGINT", () => void shutdown());

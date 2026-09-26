@@ -75,6 +75,8 @@ export interface OrgFixture {
   auditEventId: string;
   inFlightKeyId: string;
   completedKeyId: string;
+  sessionId: string;
+  sessionTokenHash: string;
   projects: ProjectFixture[];
   limited: { actorId: string; memberId: string; projectId: string } | undefined;
 }
@@ -374,6 +376,16 @@ async function seedOrganization(
         ...base,
       });
 
+      const sessionTokenHash = uuidv7();
+      const sessionId = await s.insert("sessions", {
+        id: uuidv7(),
+        actor_id: adminActorId,
+        member_id: adminMemberId,
+        token_hash: sessionTokenHash,
+        expires_at: new Date(Date.now() + 12 * 3_600_000),
+        ...base,
+      });
+
       const projects: ProjectFixture[] = [];
       for (const projectId of projectIds) {
         projects.push(
@@ -409,6 +421,8 @@ async function seedOrganization(
           auditEventId,
           inFlightKeyId,
           completedKeyId,
+          sessionId,
+          sessionTokenHash,
           projects,
           limited: withLimitedMember
             ? {

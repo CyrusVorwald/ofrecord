@@ -1,0 +1,159 @@
+import { requireService } from "@ofrecord/ports/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { SIGN_IN_COOKIE } from "./auth.ts";
+import { SESSION_COOKIE } from "./caller.ts";
+import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
+
+const issuer = requireService("OIDC_ISSUER");
+
+/** Cookies as a browser would carry them between requests. */
+function jar() {
+  const cookies = new Map<string, string>();
+  return {
+    remember(response: Response) {
+      for (const cookie of response.headers.getSetCookie()) {
+        const pair = cookie.split(";")[0] ?? "";
+        const at = pair.indexOf("=");
+        const value = pair.slice(at + 1);
+        if (value === "" || /max-age=0/i.test(cookie)) cookies.delete(pair.slice(0, at));
+        else cookies.set(pair.slice(0, at), value);
+      }
+    },
+    header: () => [...cookies].map(([k, v]) => `${k}=${v}`).join("; "),
+    has: (name: string) => cookies.has(name),
+  };
+}
+
+describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provider", () => {
+  let t: TestApp;
+  let slug: string;
+  beforeAll(async () => {
+    t = await testApp();
+    // A second Organization whose Admin is invited by the address the dev realm's approver carries.
+    slug = `kc-${t.harness.slug}`;
+    await t.harness.service.createOrganization({
+      name: "Keycloak org",
+      slug,
+      project: { name: "Purchasing", slug: "purchasing" },
+      admin: { email: "approver@example.com", displayName: "Ada Approver" },
+      now: t.profile.ports.clock.now(),
+    });
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it("signs a member in through the real login form, serves the API on the cookie, and signs out with the provider hint", async () => {
+    const browser = jar();
+    const start = await t.app.request(`/auth/sign-in?organization=${slug}&return_to=/cases`);
+    browser.remember(start);
+    expect(start.status).toBe(302);
+    expect(browser.has(SIGN_IN_COOKIE)).toBe(true);
+    const signInCookie =
+      start.headers.getSetCookie().find((c) => c.startsWith(SIGN_IN_COOKIE)) ?? "";
+    expect(signInCookie).toMatch(/HttpOnly/i);
+    expect(signInCookie).toMatch(/SameSite=Lax/i);
+    expect(signInCookie).toMatch(/Path=\/auth/i);
+    expect(signInCookie).toMatch(/Max-Age=600/i);
+    const providerUrl = start.headers.get("location") as string;
+    expect(providerUrl.startsWith(issuer as string)).toBe(true);
+
+    // Keycloak's login form, driven without a browser as the adapter's own test does.
+    const provider = jar();
+    const page = await fetch(providerUrl, { redirect: "manual" });
+    provider.remember(page);
+    const action = /<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"/.exec(await page.text())?.[1];
+    expect(action, "the Keycloak login form").toBeTruthy();
+    const submit = await fetch((action as string).replace(/&amp;/g, "&"), {
+      method: "POST",
+      redirect: "manual",
+      headers: { cookie: provider.header(), "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ username: "approver", password: "password", credentialId: "" }),
+    });
+    expect(submit.status).toBe(302);
+    const callback = new URL(submit.headers.get("location") as string);
+    expect(callback.pathname).toBe("/auth/callback");
+
+    const back = await t.app.request(`${callback.pathname}${callback.search}`, {
+      headers: { cookie: browser.header() },
+    });
+    browser.remember(back);
+    expect(back.status).toBe(302);
+    expect(back.headers.get("location")).toBe("/cases");
+    expect(browser.has(SESSION_COOKIE)).toBe(true);
+    expect(browser.has(SIGN_IN_COOKIE)).toBe(false);
+    const sessionCookie =
+      back.headers.getSetCookie().find((c) => c.startsWith(SESSION_COOKIE)) ?? "";
+    expect(sessionCookie).toMatch(/HttpOnly/i);
+    expect(sessionCookie).toMatch(/SameSite=Lax/i);
+    expect(sessionCookie).toMatch(/Path=\//i);
+    expect(sessionCookie).toMatch(/Max-Age=43200/i);
+    // The dev profile serves plain HTTP; Secure follows the public URL's scheme.
+    expect(sessionCookie).not.toMatch(/Secure/i);
+
+    const me = await t.app.request("/api/v1/whoami", { headers: { cookie: browser.header() } });
+    expect(me.status).toBe(200);
+    const body = (await me.json()) as {
+      member: { email: string };
+      organization: { slug: string };
+      permissions: { organization: string[] };
+    };
+    expect(body.member.email).toBe("approver@example.com");
+    expect(body.organization.slug).toBe(slug);
+    expect(body.permissions.organization).toContain("org.manage");
+
+    const out = await t.app.request("/auth/sign-out", {
+      method: "POST",
+      headers: {
+        cookie: browser.header(),
+        origin: new URL(t.profile.publicUrl).origin,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: "",
+    });
+    browser.remember(out);
+    expect(out.status).toBe(303);
+    const logout = new URL(out.headers.get("location") as string);
+    expect(logout.pathname).toContain("/protocol/openid-connect/logout");
+    expect(logout.searchParams.get("id_token_hint")?.split(".")).toHaveLength(3);
+    expect(browser.has(SESSION_COOKIE)).toBe(false);
+    const gone = await t.app.request("/api/v1/whoami", { headers: { cookie: browser.header() } });
+    expect(gone.status).toBe(401);
+  });
+
+  it("refuses a callback with no sign-in in progress, and records a sign-in no member matches", async () => {
+    const stray = await t.app.request("/auth/callback?code=x&state=y");
+    expect(stray.status).toBe(400);
+    expect(await stray.text()).toContain("Sign-in did not complete");
+
+    // The harness's own Organization has approver@example.com active under another issuer, so the
+    // provider's claims match no Member there.
+    const browser = jar();
+    const start = await t.app.request(`/auth/sign-in?organization=${t.harness.slug}`);
+    browser.remember(start);
+    const provider = jar();
+    const page = await fetch(start.headers.get("location") as string, { redirect: "manual" });
+    provider.remember(page);
+    const action = /<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"/.exec(await page.text())?.[1];
+    const submit = await fetch((action as string).replace(/&amp;/g, "&"), {
+      method: "POST",
+      redirect: "manual",
+      headers: { cookie: provider.header(), "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ username: "requester", password: "password", credentialId: "" }),
+    });
+    const callback = new URL(submit.headers.get("location") as string);
+    const back = await t.app.request(`${callback.pathname}${callback.search}`, {
+      headers: { cookie: browser.header() },
+    });
+    expect(back.status).toBe(404);
+    expect(await back.text()).toContain("Try signing in again");
+    const audits = await t.harness.run<{ items: { kind: string }[] }>(
+      "list-audit-events",
+      "admin",
+      {
+        kind: "sign_in.failed",
+      },
+    );
+    expect(audits.items.length).toBeGreaterThan(0);
+  });
+});

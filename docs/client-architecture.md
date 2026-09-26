@@ -13,7 +13,7 @@ The web app is built to feel like the fastest collaboration tools: reads resolve
 | Class | Examples | Mechanism |
 |---|---|---|
 | Soft | Comments, drafts, View preferences, pre-decision Attribute edits | `useMutation` with `onMutate` cache patch and rollback on error; a TanStack DB Query-backed collection where one entity appears in several live views |
-| Command | decide, reconfirm, waive, add or remove a Requirement, reopen, close, migrate | `useCommand()` in `apps/web/src/lib/command.ts`: the idempotency key is minted once when the command is armed and reused on every attempt; judgement commands send `expected_version`, the Case's last history sequence; the control shows pending; on success the canonical Case from the response is written to the cache and dependents are invalidated; a 409 replaces the cached Case with the server's `current`; never `onMutate`, never client-side undo |
+| Command | decide, reconfirm, waive, add or remove a Requirement, reopen, close, migrate | `useCommand()` in `apps/web/src/lib/command.ts`, posting to the Case's Project path: the idempotency key is minted once when the command is armed and reused on every attempt; judgement commands send `expected_version`, the Case's last history sequence; the control shows pending; on success the canonical Case from the response is written to the cache and dependents are invalidated; a 409 replaces the cached Case with the server's `current`; never `onMutate`, never client-side undo |
 
 Pending state rules: the affordance appears at once on the control that issued the command; a spinner only after roughly 300 ms; never an intermediate value; the repeat action is disabled while pending; a 409 shows the server's current state and asks again rather than merging.
 
@@ -30,4 +30,4 @@ Phase 3 adds read-path replication (ADR 0003). These rules, in force from Phase 
 
 ## Server
 
-One Node process in production: Hono owns the port, serves the built web app's static assets, mounts the TanStack Start server entry for page requests, and exposes the API, the event stream, and the server-rendered email pages. In development the web app runs under Vite and proxies `/api` to Hono.
+One Node process in production: Hono owns the port, serves the built web app's static assets, mounts the TanStack Start server entry for page requests, and exposes the API, the event stream, and the server-rendered email pages. In development the web app runs under Vite and proxies `/api`, `/auth`, and `/storage` to Hono.

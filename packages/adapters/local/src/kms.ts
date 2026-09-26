@@ -78,6 +78,7 @@ export function localKms(options: LocalKmsOptions = {}): KmsPort {
   const defaults = options.secrets?.defaults ?? {};
 
   return {
+    keyId,
     async encrypt({ keyId: id, plaintext, context }) {
       check(id);
       const iv = randomBytes(IV_LENGTH);

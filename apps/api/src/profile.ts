@@ -17,6 +17,9 @@ export interface Profile {
   defaults: ProfileFile["defaults"];
   /** Where the browser reaches the app; signed URLs, the sign-in callback, and emailed links are built on it. */
   publicUrl: string;
+  databaseUrl: string;
+  /** The Organization a sign-in falls back to when the request names none; required for a single tree. */
+  defaultOrganizationSlug: string | undefined;
   ports: Ports;
   /** Surfaces adapters serve themselves, mounted by the API. */
   http: HttpSurface[];
@@ -138,6 +141,11 @@ export async function loadProfile({
   const { spec } = readProfileFile(name, profilesDir);
   const dev = spec.profile === "dev";
   const l: Loading = { spec, settings: parseEnv(env, { dev }), env, dev, clock: systemClock };
+  if (spec.organization_mode === "single-tree" && !l.settings.OFRECORD_ORGANIZATION) {
+    throw new Error(
+      "A single-tree profile needs OFRECORD_ORGANIZATION, the slug of its one Organization.",
+    );
+  }
 
   // Keys and secrets first: the other adapters take their secrets from there.
   const kms = await buildKms(l);
@@ -168,6 +176,8 @@ export async function loadProfile({
     organizationMode: spec.organization_mode,
     defaults: spec.defaults,
     publicUrl: l.settings.OFRECORD_PUBLIC_URL,
+    databaseUrl: l.settings.DATABASE_URL,
+    defaultOrganizationSlug: l.settings.OFRECORD_ORGANIZATION,
     ports,
     http: [storage.http].filter((s): s is HttpSurface => s !== undefined),
   };
