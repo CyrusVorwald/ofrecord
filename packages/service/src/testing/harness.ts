@@ -399,15 +399,23 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   };
   const revokeGrants: Harness["revokeGrants"] = async (person, filter = {}) => {
     const ofRole = filter.role
-      ? sql`AND role_id = (SELECT id FROM roles WHERE name = ${filter.role})`
+      ? sql`AND role_id = (SELECT id FROM roles WHERE organization_id = ${organization.organizationId} AND name = ${filter.role})`
       : sql``;
     const wide = filter.projectId === null ? sql`AND project_id IS NULL` : sql``;
-    await runSql("admin", (tx) =>
-      tx.execute(
+    // No operation revokes a grant yet and `ofrecord_app` may not, so the owner role does, as a
+    // migration writes past row-level security.
+    await db.transaction(async (tx) => {
+      for (const table of ["role_grants", "roles"]) {
+        await tx.execute(sql`ALTER TABLE ${sql.identifier(table)} NO FORCE ROW LEVEL SECURITY`);
+      }
+      await tx.execute(
         sql`UPDATE role_grants SET revoked_at = ${clock.now()}
              WHERE member_id = ${people[person].memberId} AND revoked_at IS NULL ${ofRole} ${wide}`,
-      ),
-    );
+      );
+      for (const table of ["role_grants", "roles"]) {
+        await tx.execute(sql`ALTER TABLE ${sql.identifier(table)} FORCE ROW LEVEL SECURITY`);
+      }
+    });
   };
   const drain: Harness["drain"] = async () => {
     let ran = 0;

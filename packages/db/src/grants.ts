@@ -10,29 +10,71 @@ import type { PolicyClass } from "./policies.ts";
 
 export interface TableGrant {
   policy: PolicyClass;
-  /** `false`: append-only. A list: column-level UPDATE on those columns only. */
-  update: boolean | readonly string[];
+  /**
+   * The columns `ofrecord_app` may update: exactly those the service writes, so identity, tenancy,
+   * authorship, and parent keys stay as inserted. `false`: append-only.
+   */
+  update: false | readonly string[];
   delete: boolean;
 }
 
 export const tableGrants = {
-  organizations: { policy: "self", update: true, delete: false },
-  projects: { policy: "settings", update: true, delete: false },
-  actors: { policy: "actors", update: true, delete: false },
-  members: { policy: "settings", update: true, delete: false },
-  roles: { policy: "organization", update: true, delete: false },
-  role_grants: { policy: "settings", update: true, delete: false },
-  objects: { policy: "nullable_project", update: true, delete: false },
-  attributes: { policy: "nullable_project", update: true, delete: false },
-  records: { policy: "nullable_project", update: true, delete: false },
+  organizations: { policy: "self", update: false, delete: false },
+  projects: { policy: "settings", update: ["next_case_number"], delete: false },
+  actors: { policy: "actors", update: false, delete: false },
+  members: {
+    policy: "settings",
+    update: ["idp_issuer", "idp_subject", "status"],
+    delete: false,
+  },
+  roles: { policy: "organization", update: false, delete: false },
+  role_grants: { policy: "settings", update: false, delete: false },
+  objects: { policy: "nullable_project", update: ["name", "plural_name"], delete: false },
+  attributes: {
+    policy: "nullable_project",
+    update: ["name", "is_required", "is_unique", "default_value", "config", "archived_at"],
+    delete: false,
+  },
+  /**
+   * No column is written, but a Record is locked `FOR UPDATE` and `FOR SHARE`, which needs UPDATE
+   * on one column; the trigger sets `updated_at` whatever is written.
+   */
+  records: { policy: "nullable_project", update: ["updated_at"], delete: false },
   attribute_values: { policy: "nullable_project", update: ["active_until"], delete: false },
-  processes: { policy: "project", update: true, delete: false },
+  processes: { policy: "project", update: ["current_version_id"], delete: false },
   process_versions: { policy: "project", update: false, delete: false },
-  cases: { policy: "project", update: true, delete: false },
-  case_requirements: { policy: "project", update: true, delete: false },
-  assignments: { policy: "project", update: true, delete: false },
-  document_types: { policy: "organization", update: true, delete: false },
-  documents: { policy: "nullable_project", update: true, delete: false },
+  cases: {
+    policy: "project",
+    // `version` is written by the case_history numbering trigger, which runs as the invoker.
+    update: ["process_version_id", "version", "final_state", "ended_at"],
+    delete: false,
+  },
+  case_requirements: {
+    policy: "project",
+    update: [
+      "kind",
+      "enforcement",
+      "status",
+      "awaiting_reconfirmation",
+      "origin",
+      "spec",
+      "opened_at",
+      "due_at",
+      "closed_by_history_id",
+    ],
+    delete: false,
+  },
+  assignments: {
+    policy: "project",
+    update: ["assignee_role", "barred_actor_ids", "status", "completed_by_history_id", "closed_at"],
+    delete: false,
+  },
+  document_types: { policy: "organization", update: false, delete: false },
+  documents: {
+    policy: "nullable_project",
+    update: ["name", "current_version_id", "archived_at"],
+    delete: false,
+  },
   document_versions: {
     policy: "nullable_project",
     update: ["status", "failure_reason", "source_changed_at", "ready_at"],
@@ -41,11 +83,11 @@ export const tableGrants = {
   renditions: { policy: "nullable_project", update: false, delete: false },
   files: { policy: "files", update: false, delete: false },
   pending_uploads: { policy: "creator_or_worker", update: ["confirmed_at"], delete: true },
-  forms: { policy: "nullable_project", update: true, delete: false },
+  forms: { policy: "nullable_project", update: ["current_version_id"], delete: false },
   form_versions: { policy: "nullable_project", update: false, delete: false },
   form_responses: { policy: "project", update: false, delete: false },
   evidence: { policy: "project", update: false, delete: false },
-  policies: { policy: "nullable_project", update: true, delete: false },
+  policies: { policy: "nullable_project", update: ["current_version_id"], delete: false },
   policy_versions: { policy: "nullable_project", update: false, delete: false },
   case_history: { policy: "project", update: false, delete: false },
   decisions: { policy: "project", update: ["superseded_by_history_id"], delete: false },
@@ -77,7 +119,11 @@ export const tableGrants = {
   sessions: { policy: "settings", update: ["last_seen_at", "revoked_at"], delete: true },
   audit_events: { policy: "organization", update: false, delete: false },
   events: { policy: "nullable_project", update: false, delete: false },
-  jobs: { policy: "jobs", update: true, delete: true },
+  jobs: {
+    policy: "jobs",
+    update: ["run_at", "locked_at", "locked_by", "attempts", "last_error", "completed_at"],
+    delete: true,
+  },
   idempotency_keys: {
     policy: "settings",
     update: ["state", "status", "response"],

@@ -8,7 +8,7 @@ The case history and Decisions (the legal record), Attribute value history, Docu
 
 - **Deployment.** Nothing crosses deployments except signed Filings.
 - **Organization.** RLS in the database, keyed by session settings the service sets.
-- **Database roles.** The application connects as a login role granted `ofrecord_app` and sets that role per transaction. `ofrecord_app` cannot alter schema or grants and cannot update or delete append-only tables. `ofrecord_sql` reads tenant views only. Migrations run as the owner role in a separate process.
+- **Database roles.** The application connects as a login role granted `ofrecord_app` and sets that role per transaction. `ofrecord_app` cannot alter schema or grants and cannot update or delete append-only tables. It may update only the columns the service writes, so it cannot move a row to another Organization or Project, change its owner or author, or give it another parent: row-level security confines the rows and column grants confine what may change in them. `ofrecord_sql` reads tenant views only. Migrations run as the owner role in a separate process.
 - **Engine.** Pure, no I/O, reachable only through the service.
 - **Adapters.** Identity, email, storage, KMS, document sources, and model calls go through ports.
 - **Model (A).** What a model answers is advice or a recorded act of the Check Actor, never a rule of the evaluation. What is sent to it is named by the Process author, and everything submitted is treated as written to steer it ([Assisted submission](assisted-submission.md)).
@@ -63,4 +63,4 @@ UPDATE attribute_values SET active_until = now() WHERE id = :open;  -- succeeds 
 UPDATE attribute_values SET active_until = NULL WHERE id = :closed; -- fails (trigger)
 ```
 
-Then one line per append-only table asserting `UPDATE` and `DELETE` fail, and one per column-restricted table (`decisions`, `document_versions`, `comments`, `jobs`, `sessions`, `magic_links`, `notifications`, `pending_uploads`, `audit_packages`) asserting the permitted change succeeds once and every other change fails. The assisted submission slice (A) adds `check_runs` to that list: `case_id` is set once from null, and every other change fails. First test in the schema suite; runs on every migration.
+Then one line per append-only table asserting `UPDATE` and `DELETE` fail, and one per column-restricted table (`decisions`, `document_versions`, `comments`, `jobs`, `sessions`, `magic_links`, `notifications`, `pending_uploads`, `audit_packages`) asserting the permitted change succeeds once and every other change fails. The RLS suite tries every column of every updatable table that `grants.ts` does not grant and expects each refused. The assisted submission slice (A) adds `check_runs` to that list: `case_id` is set once from null, and every other change fails. First test in the schema suite; runs on every migration.

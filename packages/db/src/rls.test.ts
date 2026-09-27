@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eventProjectBackfill } from "./backfills.ts";
 import { type TableName, tableGrants, tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
+import { grantShape, tableConfig } from "./policies.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { expectedVisible } from "./testing/oracle.ts";
@@ -111,12 +112,51 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     }
   });
 
+  /**
+   * Row-level security confines the rows `ofrecord_app` may update and the column grants what may
+   * change in them: a column the service never writes is refused even on a row the session may
+   * update, so identity, tenancy, authorship, and parent keys stay as inserted.
+   */
+  describe.each(tableNames.filter((t) => !grantShape(t).appendOnly))("updating %s", (table) => {
+    const { updateColumns } = grantShape(table);
+    const withheld = tableConfig(table)
+      .columns.map((c) => c.name)
+      .filter((c) => !updateColumns.includes(c));
+    const rowId = () => {
+      const row = fx.rows.find((r) => r.table === table && r.organizationId === fx.A.id);
+      if (!row) throw new Error(`no fixture row for ${table}`);
+      return row.id;
+    };
+
+    it.each(withheld)("refuses %s to A's Admin", async (column) => {
+      expect(await as(fx.A.admin).updater(table, rowId())(`${column} = ${column}`)).toBe("42501");
+    });
+
+    it("lets A's Admin update a column the service writes", async () => {
+      const [column] = updateColumns;
+      // Rolled back. A no-op write that the table's own rule refuses has reached the row all the same.
+      const outcome = await as(fx.A.admin).tx(
+        async (c) => {
+          try {
+            return (
+              await c.query(`UPDATE "${table}" SET ${column} = ${column} WHERE id = $1`, [rowId()])
+            ).rowCount;
+          } catch (error) {
+            return (error as { code?: string }).code;
+          }
+        },
+        { commit: false },
+      );
+      expect([1, "23514"]).toContain(outcome);
+    });
+  });
+
   it("shows a mismatched pair only the Organization row, and lets it change nothing", async () => {
     const s = mismatched();
     expect(await visibleIds("organizations", s)).toEqual([fx.B.id]);
-    expect(
-      await as(s).state("UPDATE organizations SET name = 'x' WHERE id = $1", [fx.B.id]),
-    ).toBeNull();
+    expect(await as(s).state("UPDATE organizations SET name = 'x' WHERE id = $1", [fx.B.id])).toBe(
+      "42501",
+    );
     expect(
       await as(fx.B.admin).rows<{ name: string }>("SELECT name FROM organizations WHERE id = $1", [
         fx.B.id,
@@ -149,12 +189,26 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
 
   it("shows a disabled Actor nothing", async () => {
     const s = fx.B.limited.session;
-    await as(fx.B.admin).query("UPDATE actors SET disabled_at = now() WHERE id = $1", [s.actorId]);
+    // No operation disables an Actor yet and `ofrecord_app` may not, so the owner role does, as a
+    // migration writes past row-level security.
+    const setDisabledAt = async (value: string | null) => {
+      await client.query("BEGIN");
+      try {
+        await client.query('ALTER TABLE "actors" NO FORCE ROW LEVEL SECURITY');
+        await client.query("UPDATE actors SET disabled_at = $2 WHERE id = $1", [s.actorId, value]);
+        await client.query('ALTER TABLE "actors" FORCE ROW LEVEL SECURITY');
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      }
+    };
+    await setDisabledAt(new Date().toISOString());
     try {
       expect(await visibleIds("cases", s)).toEqual([]);
       expect(await visibleIds("members", s)).toEqual([]);
     } finally {
-      await as(fx.B.admin).query("UPDATE actors SET disabled_at = NULL WHERE id = $1", [s.actorId]);
+      await setDisabledAt(null);
     }
   });
 
@@ -241,7 +295,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await as(s).state("UPDATE jobs SET locked_at = now() WHERE id = $1", [job])).toBeNull();
     expect(
       await as(s).state("UPDATE jobs SET organization_id = $2 WHERE id = $1", [job, fx.A.id]),
-    ).toBe("23514");
+    ).toBe("42501");
   });
 
   it("refuses a row that names another Organization's Actor, Record, or File", async () => {
@@ -555,27 +609,6 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       "42501",
     );
     expect((await remove(manager)).rowCount).toBe(1);
-  });
-
-  it("lets no one take a View's ownership or move it to another Project", async () => {
-    const { limited } = fx.B;
-    const id = uuidv7();
-    expect(
-      await as(limited.session).insert("views", viewRow(limited.actorId, true, id)),
-    ).toBeNull();
-    const manager = await memberWith(["project.read", "project.definitions.manage"]);
-    expect(
-      await as(manager).state("UPDATE views SET owner_actor_id = $1 WHERE id = $2", [
-        manager.actorId,
-        id,
-      ]),
-    ).toBe("42501");
-    expect(
-      await as(limited.session).state("UPDATE views SET project_id = $1 WHERE id = $2", [
-        fx.B.projects[1].id,
-        id,
-      ]),
-    ).toBe("42501");
   });
 
   it("gives each event written before events carried their Project its subject's Project", async () => {

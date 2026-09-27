@@ -173,7 +173,7 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(
       await set("locked_at = now(), locked_by = 'worker-1', attempts = attempts + 1"),
     ).toBeNull();
-    expect(await set("key = 'other'")).toBe(REFUSED);
+    expect(await set("key = 'other'")).toBe(DENIED);
   });
 
   it("cannot update or delete the case history", async () => {

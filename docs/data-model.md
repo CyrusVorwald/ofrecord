@@ -219,12 +219,24 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `sessions` | yes | yes | `last_seen_at` forward and `revoked_at` once, by trigger | expired rows, by the worker |
 | `notifications` | yes | yes | `sent_at`, `dropped_at`, `drop_reason`, `provider_message_id`, once, by trigger | no |
 | `views` | shared rows and own rows | own rows; shared only with `project.write` or `project.definitions.manage` | `name`, `process_id`, `definition`, `definition_schema_version`, `is_shared`: own rows, and shared ones with `project.definitions.manage`; sharing, or changing a shared one as its owner, needs `project.write` | as update |
-| `jobs` | yes | yes | yes | completed rows |
+| `jobs` | yes | yes | `run_at`, `locked_at`, `locked_by`, `attempts`, `last_error`, `completed_at` | completed rows |
 | `idempotency_keys` | yes | yes | `state`, `status`, `response`, in flight to completed once | own in-flight rows and expired rows |
 | `pending_uploads` | its creator, or the worker for expired rows | its creator, into a visible Project or none | `confirmed_at` once, by trigger | expired rows, by the worker |
 | `check_runs` (A) | rows with a Case, and own rows without one | yes | `case_id`, once, from null only, by trigger | no |
 | `audit_packages` | yes | yes | `status`, `failure_reason`, `file_id`, `package_hash`, `manifest_hash`, `generator_version`, `generated_at`, queued to ready or failed once, by trigger | no |
-| everything else | yes | yes | yes | no |
+| `organizations`, `actors`, `roles`, `role_grants`, `document_types` | yes | yes | no | no |
+| `projects` | yes | yes | `next_case_number` | no |
+| `members` | yes | yes | `idp_issuer`, `idp_subject`, `status` | no |
+| `objects` | yes | yes | `name`, `plural_name` | no |
+| `attributes` | yes | yes | `name`, `is_required`, `is_unique`, `default_value`, `config`, `archived_at` | no |
+| `records` | yes | yes | `updated_at`, which its trigger sets whatever is written, so a Record can be locked | no |
+| `processes`, `forms`, `policies` | yes | yes | `current_version_id` | no |
+| `documents` | yes | yes | `name`, `current_version_id`, `archived_at` | no |
+| `cases` | yes | yes | `process_version_id`, `version` (by the history trigger), `final_state`, `ended_at` | no |
+| `case_requirements` | yes | yes | `kind`, `enforcement`, `status`, `awaiting_reconfirmation`, `origin`, `spec`, `opened_at`, `due_at`, `closed_by_history_id` | no |
+| `assignments` | yes | yes | `assignee_role`, `barred_actor_ids`, `status`, `completed_by_history_id`, `closed_at` | no |
+
+UPDATE is granted on named columns only, those the service writes, never on a whole table. Identity, tenancy, authorship, owner, and parent-key columns are not among them, so row-level security confines the rows `ofrecord_app` may change and the column grants confine what may change in them.
 
 The schema test suite connects as `ofrecord_app` and asserts each forbidden statement fails.
 

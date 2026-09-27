@@ -381,13 +381,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
 
   it("fails at once, without retrying, when the requester lost the permission", async () => {
     const queued = (await generate()).body as PackageRow;
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`UPDATE role_grants SET revoked_at = ${h.clock.now()}
-             WHERE member_id = ${h.people.approver.memberId} AND revoked_at IS NULL
-               AND role_id = (SELECT id FROM roles WHERE name = 'Viewer')`,
-      ),
-    );
+    await h.revokeGrants("approver", { role: "Viewer" });
     try {
       await h.drain();
       const row = await h.sql("admin", (tx) =>

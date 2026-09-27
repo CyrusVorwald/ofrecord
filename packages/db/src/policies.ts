@@ -97,7 +97,6 @@ const classPolicies = {
   self: {
     select: read(`id = app_organization_id() OR slug = ${setting("organizationSlug")}`),
     insert: write("id = app_organization_id() AND system_actor_id = app_actor_id()"),
-    update: both("id = session_organization_id()"),
   },
   /** `actors`: the raw Organization setting, because the session binding is derived from it. */
   actors: {
@@ -105,11 +104,10 @@ const classPolicies = {
     insert: write(
       "organization_id = app_organization_id() AND (organization_id = session_organization_id() OR (id = app_actor_id() AND id = (SELECT system_actor_id FROM organizations WHERE id = app_organization_id())))",
     ),
-    update: both(HOME),
   },
   /** Grant tables, sessions, and idempotency keys: the bound session Organization, never a set function. */
   settings: { select: read(HOME), insert: write(HOME), update: both(HOME) },
-  organization: { select: read(ORGANIZATIONS), insert: write(HOME), update: both(HOME) },
+  organization: { select: read(ORGANIZATIONS), insert: write(HOME) },
   nullable_project: {
     select: read(NULLABLE_READ),
     insert: write(NULLABLE_WRITE),
@@ -240,26 +238,22 @@ export function renderPolicies(table: TableName): string[] {
 }
 
 export interface GrantShape {
-  /** Table-level privileges of `ofrecord_app`. */
+  /** Table-level privileges of `ofrecord_app`; UPDATE is never among them. */
   table: string[];
-  /** Columns `ofrecord_app` may update when UPDATE is column-limited. */
+  /** The columns `ofrecord_app` may update. */
   updateColumns: string[];
   /** No column may be updated. */
   appendOnly: boolean;
-  /** UPDATE is granted on the whole table. */
-  updatesAll: boolean;
 }
 
 /** What `TableGrant.update` and `delete` grant; the one reading of `update`. */
 export function grantShape(table: TableName): GrantShape {
   const g: TableGrant = tableGrants[table];
-  const updatesAll = g.update === true;
-  const updateColumns = Array.isArray(g.update) ? [...g.update] : [];
+  const updateColumns = g.update === false ? [] : [...g.update];
   return {
-    table: ["SELECT", "INSERT", ...(updatesAll ? ["UPDATE"] : []), ...(g.delete ? ["DELETE"] : [])],
+    table: ["SELECT", "INSERT", ...(g.delete ? ["DELETE"] : [])],
     updateColumns,
-    appendOnly: !updatesAll && updateColumns.length === 0,
-    updatesAll,
+    appendOnly: updateColumns.length === 0,
   };
 }
 
@@ -268,13 +262,21 @@ export const appendOnlyTables = tableNames.filter(
   (t) => grantShape(t).appendOnly && !tableGrants[t].delete,
 );
 
-/** Append-only tables also carry the explicit REVOKE an auditor looks for. */
+/**
+ * A column grant follows a REVOKE UPDATE, which revokes UPDATE on the table and every column, so
+ * the columns granted are exactly the list. Append-only tables also carry the explicit REVOKE an
+ * auditor looks for.
+ */
 export function renderGrants(table: TableName): string[] {
   const shape = grantShape(table);
-  const out = [`GRANT ${shape.table.join(", ")} ON "${table}" TO ofrecord_app;`];
-  if (shape.updateColumns.length > 0) {
-    out.push(`GRANT UPDATE (${shape.updateColumns.join(", ")}) ON "${table}" TO ofrecord_app;`);
-  }
+  const grant = `GRANT ${shape.table.join(", ")} ON "${table}" TO ofrecord_app;`;
+  const out = shape.appendOnly
+    ? [grant]
+    : [
+        `REVOKE UPDATE ON "${table}" FROM ofrecord_app;`,
+        grant,
+        `GRANT UPDATE (${shape.updateColumns.join(", ")}) ON "${table}" TO ofrecord_app;`,
+      ];
   if (appendOnlyTables.includes(table)) {
     out.push(`REVOKE UPDATE, DELETE ON "${table}" FROM ofrecord_app;`);
   }

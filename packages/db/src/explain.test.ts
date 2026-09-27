@@ -56,9 +56,7 @@ function statements(table: TableName): Statement[] {
     { sql: `SELECT * FROM "${table}"`, commands: ["select"] },
     { sql: `INSERT INTO "${table}" DEFAULT VALUES`, commands: ["insert"] },
   ];
-  if (shape.updatesAll) {
-    list.push({ sql: `UPDATE "${table}" SET updated_at = now()`, commands: ["update"] });
-  } else if (col !== undefined) {
+  if (col !== undefined) {
     // Reading the column in SET applies the select policy as well.
     list.push({ sql: `UPDATE "${table}" SET ${col} = ${col}`, commands: ["update", "select"] });
   }

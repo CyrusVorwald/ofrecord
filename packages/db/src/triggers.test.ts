@@ -133,18 +133,16 @@ describe.skipIf(!databaseUrl())("triggers", () => {
     ).toBe("23514");
   });
 
-  it("maintains updated_at on every update", async () => {
-    const [project] = fx.A.projects;
+  it("maintains updated_at on every update, whatever is written to it", async () => {
+    const { recordId } = fx.A.projects[0];
     const updatedAt = async () =>
       (
-        await admin().one<{ updated_at: Date }>("SELECT updated_at FROM projects WHERE id = $1", [
-          project.id,
+        await admin().one<{ updated_at: Date }>("SELECT updated_at FROM records WHERE id = $1", [
+          recordId,
         ])
       ).updated_at.getTime();
     const before = await updatedAt();
-    expect(
-      await admin().updater("projects", project.id)("name = 'Renamed', updated_at = '2000-01-01'"),
-    ).toBeNull();
+    expect(await admin().updater("records", recordId)("updated_at = '2000-01-01'")).toBeNull();
     expect(await updatedAt()).toBeGreaterThan(before);
   });
 
