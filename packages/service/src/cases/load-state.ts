@@ -8,7 +8,12 @@ import type {
   Reassignment,
 } from "@ofrecord/engine";
 import { historyCommand } from "@ofrecord/engine";
-import { HistoryDetail, ProcessDefinition, type Requirement } from "@ofrecord/schemas";
+import {
+  type CaseRow,
+  HistoryDetail,
+  ProcessDefinition,
+  type Requirement,
+} from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
 import {
@@ -23,7 +28,7 @@ import { textArray } from "../sql.ts";
 import { caseRowAsOf } from "./as-of.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { resolveEligibility } from "./eligibility.ts";
-import { type CaseRow, caseColumns } from "./rows.ts";
+import { caseColumns } from "./rows.ts";
 
 /**
  * Everything the engine reads about one Case, assembled from the tables (docs/case-model.md,

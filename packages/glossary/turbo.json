@@ -1,5 +1,8 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "extends": ["//"],
-  "tags": ["config"]
+  "tags": ["config"],
+  "tasks": {
+    "transit": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/glossary.md"] }
+  }
 }

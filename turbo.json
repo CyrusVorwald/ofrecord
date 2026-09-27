@@ -18,9 +18,15 @@
       "outputs": ["dist/**", ".output/**"],
       "env": ["NODE_ENV"]
     },
-    "typecheck": {},
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
+    "typecheck": {
+      "dependsOn": ["transit"]
+    },
     "lint": {},
     "test": {
+      "dependsOn": ["transit"],
       "env": ["DATABASE_URL", "CI"]
     },
     "test:e2e": {

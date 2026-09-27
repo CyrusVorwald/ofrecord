@@ -210,7 +210,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
           projectId: projectId(),
           caseId: c.id,
           assignmentId: null,
-          detail: { what: "check the deadline for Budget review", attempts: 3 },
+          detail: { what: "track the deadline for Budget review", attempts: 3 },
         },
       ),
     );

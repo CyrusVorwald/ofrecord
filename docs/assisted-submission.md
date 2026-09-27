@@ -1,0 +1,486 @@
+# Assisted submission
+
+Much of the work on a Case is the exchange about what is needed and whether a Form or a Document is right. A Check is a typed question a Process author attaches to a Form, a document type, or a Requirement. A model answers it while the requester is still on the page, the answer is stored, and the reviewer sees it beside the Evidence. Rows and fields marked A belong to the assisted submission slice, which follows Phase 1 and precedes Phase 2 ([Roadmap](roadmap.md)). Nothing in this document is built.
+
+## Principle
+
+1. **A model is a recorded participant.** An auditor needs to see what decided, on what Evidence, under what rule, and who is accountable. Every Check run records the first three. The accountable person is the Member who saved the Process version that carries the Check and its setting.
+2. **Rules draw the line between a model and a person.** Reviews, approvals, waivers, overrides of a veto, and the choice to submit past a held Check stay with a person because a rule names a person, not because a model is weak.
+3. **Being probabilistic disqualifies nothing.** People err too. What the record needs is the answer, its confidence, the threshold in force, and a measure of how often people later agreed.
+4. **The design is not fitted to one model.** A Check is a question, not a call to a vendor. The setting, the threshold, the sample rate, and the ceiling are data. The model is an adapter, and a better one is a configuration change.
+5. **The engine stays pure.** Evaluation never reads a model or a Check run. A Check reaches a Case in three ways only: as advice shown to people, as a hold on a submit command checked by the service, or as a `decide` command by the Check Actor, which the engine handles like any other command.
+
+## The Check
+
+Checks live in the Process definition, so they are versioned with the Process version and a Case runs the Checks of the version it runs under. The fields on `ProcessDefinition` and `Requirement` are in [Process definition](process-definition.md).
+
+```ts
+type Check = {                             // A
+  id: string;                              // unique in the definition; stable across versions
+  name: string;                            // short label: "Vendor on the quote"
+  ask: string;                             // the question, in plain language; never built from submitted content
+  answer: CheckAnswer;
+  reads: CheckInput[];                     // at least one; nothing else reaches the model
+  setting: "advise" | "require" | "decide";
+  threshold?: number;                      // 0 to 1; default 0.8; required for `decide`
+  advice?: string;                         // shown to the requester on a concern
+  sample?: number;                         // 0 to 1; share of items a `decide` Check leaves to a person; the profile default is a floor
+};
+
+type CheckAnswer =
+  | { type: "yes_no"; expect?: "yes" | "no" }                                        // default yes
+  | { type: "choice"; choices: { id: string; label: string }[]; expect: string[] }   // choice ids that raise no concern
+  | { type: "score"; min: number; max: number; expectAtLeast: number }
+  | { type: "value"; of: "number" | "amount" | "date";                               // the model extracts; code compares
+      compare: { op: "=" | "<" | "<=" | ">" | ">="; with: { field: string } | { fact: string }; within?: number } };
+
+type CheckInput =
+  | { field: string }                      // a field of the Form the Check is attached to, else of the intake Form, by slug
+  | { fact: string }                       // an Attribute of the Case or its Record, by slug
+  | { document: string; role?: string }    // the text Rendition of the current Version of that document type and role
+  | { returnReason: true };                // the rationale of the Return that reopened the Requirement
+```
+
+| Attached to | Declared in | May read | Settings allowed |
+|---|---|---|---|
+| a Form | `forms[].checks` | fields of that Form | `advise`, `require` |
+| a document type | `documentTypes[].checks` | a Document of that type, facts, fields of the intake Form | `advise`, `require` |
+| a Requirement | `requirements[].checks` | the documents the Requirement asks for, facts, fields of the intake Form, the Return reason | `advise`, `require`; `decide` on submission and acknowledgement Requirements only |
+
+- **Answer types.** Yes or no; one of named choices; a score in a declared range; a value the model extracts and code compares. `expect` names the answer that raises no concern.
+- **Comparisons run in code.** Amounts, counts, and dates are never compared inside the model. A `value` Check asks the model only to find the value in the text; the service parses it to the declared type and compares it with the named field or fact, within `within` when given. A count of attached Documents is already a rule of the Requirement (`requires.documents`) and needs no Check.
+- **Version.** A Check's version is the number of the Process version it is read from. Its `id` is stable across versions, so its runs and scores follow it. A change to `ask`, `answer`, or `reads` starts its track record again; a change to `setting`, `threshold`, `sample`, `name`, or `advice` does not.
+- **Migration.** `migrate-case` lists Checks added, removed, or changed in its preview. Runs and Decisions recorded under the earlier version stand.
+- **Limits.** At most 20 Checks on one Form, document type, or Requirement. `ask` and `advice` are at most 300 characters.
+
+## The dial and the ceiling
+
+| Setting | What it does | Where |
+|---|---|---|
+| `advise` | tells the requester before they submit and shows the reviewer the result beside the Evidence | any Check |
+| `require` | also holds the submit until the concern is fixed or the requester submits with a reason the reviewer sees | any Check |
+| `decide` | also satisfies the Requirement by itself when every `decide` Check on it is clear at its threshold | Checks on submission and acknowledgement Requirements |
+
+`decide` is never allowed on a review or approval Requirement. Verification refuses the definition (`check-decides-judgement`), and the engine refuses the command from any Actor that is not a person, as it already does.
+
+The setting in force is the lowest of four values, in the order `off`, `advise`, `require`, `decide`:
+
+| Source | Set by | Default |
+|---|---|---|
+| the Check's `setting` | the Process author, by saving a version | none; required |
+| Organization setting `checks_ceiling` | `org.manage`; may lower the profile's value, never raise it | the profile's value |
+| profile default `checks_ceiling` | the operator, in the profile file | per shape, in [Deployment profiles](deployment-profiles.md) |
+| the adapter's ceiling | the adapter: `advise` when its model reports no confidence | `decide` |
+
+With the typed-decision adapter absent, or a ceiling of `off`, no Check runs, no model is called, and the product works on its deterministic rules (required fields, required documents) exactly as without this slice. A definition that carries Checks still saves and still runs; verification says what will not run (`checks-unavailable`, `check-capped`). Every run records the setting as authored and the setting in force.
+
+Raising a Check's setting is a Process version change. `save-process-version` records, for each Check whose setting rose, the figures its author saw (`check-setting-raised`), so the evidence for the change is in the verification report the Audit package prints.
+
+## Where Checks run
+
+| Moment | Runs | How | Result reaches |
+|---|---|---|---|
+| while a Form is filled | Checks on the Form whose inputs changed | `run-checks` from the page, 400 ms after the last change; an answer for inputs that have since changed is dropped by comparing input hashes | the requester, beside the field |
+| on upload of a Document | Checks on its document type | a job when the Version is ready; at once on the emailed page, where the text is extracted before the Case is locked | the requester, beside the file; the reviewer, beside the Evidence |
+| before submit | every Check in scope, one list | `run-checks`; stored runs over unchanged inputs are reused | the requester, above the submit button |
+| on submit | every `require` Check in scope with no stored run over the current inputs | the service, before it opens the command's transaction | the hold, below |
+| on a Return | the asks | `suggest-return-asks` while the reviewer writes; the asks again when the requester resubmits | the reviewer, then the requester |
+| when Evidence is bound toward a Requirement with a `decide` Check | the Requirement's Checks | a job | the Case, as a Decision, or the people the Requirement waits on |
+
+The Checks in scope of a submit are: for `start-case`, the Checks on the intake Form; for a satisfying `decide` on a submission Requirement, the Checks on that Requirement, the Checks on each document type it asks for, once per current Evidence item of that type bound toward it, and the asks of the Return that reopened it.
+
+The emailed page and the portal need no script: the form post runs the Checks, and the page comes back with the list and a field for the reason.
+
+## What people see
+
+Sentences are rendered by the engine from stored runs, as it renders every other sentence, and each has a fixture asserting the banned-word check. `{name}`, `{advice}`, and the question are the author's words and are shown as written. Confidence prints as a whole percent.
+
+### The requester
+
+| When | Sentence |
+|---|---|
+| on the Assignment, before work starts | "What you submit is checked for: {names}." |
+| the list has concerns | "Before you submit: {n} things a reviewer may send back." |
+| the list has none | "The checks found nothing a reviewer is likely to send back." |
+| a concern | "{advice}", or without one "The check '{name}' found a concern." |
+| a value differs | "The {document} says {found} and the request says {expected}." |
+| a value is not found | "The check '{name}' could not find a value in the {document}." |
+| a held concern | "Fix this, or give a reason to submit anyway. The reviewer will see your reason." |
+| a Check could not run, `advise` | "A check could not run. You can still submit." |
+| a Check could not run, `require` | "A check could not run. Give a reason to submit without it." |
+| a file with no text Rendition | "This file has no readable text, so it could not be checked." |
+| text written to influence the Check | "This file needs a person to look at it." |
+| submit refused (`check-held`) | "This cannot be submitted yet. {n} checks need a fix or a reason." |
+| submit refused (`check-stale`) | "The request changed after it was checked. Check it again." |
+
+A result of not sure shows the requester nothing.
+
+### The reviewer
+
+| When | Sentence |
+|---|---|
+| clear | "The check '{name}' found no concern. Confidence {percent}." |
+| concern | "The check '{name}' found a concern. Confidence {percent}." |
+| not sure | "The check '{name}' was not sure." |
+| could not run | "The check '{name}' could not run when this was submitted." |
+| submitted past a concern | "{person} submitted despite this concern. Reason: {reason}" |
+| submitted past a Check that could not run | "{person} submitted without this check. Reason: {reason}" |
+| track record | "Reviewers agreed with this check in {hits} of {scored} scored runs." or "This check has no track record yet." |
+| text written to influence the Check | "This file contains text that seems written to influence the check." |
+| the text was cut at the limit | "The check read only the first part of this file." |
+| above any result | "A check is advice. Look at the file itself before you decide." |
+
+A result never selects an Outcome, never fills a rationale, and never hides the Evidence. A clear result carries no mark that reads as approval.
+
+### A Check that decides
+
+| When | Sentence |
+|---|---|
+| the Requirement's explanation, before the run | "A check may complete this without a person." |
+| the history entry | "{requirement}: {outcome}, by the check '{name}' at confidence {percent}." |
+| the history entry, several Checks | "{requirement}: {outcome}, by {n} checks, lowest confidence {percent}." |
+| the Check did not decide | "A check looked at this and left it to a person." |
+| why a sampled person is asked | "You are asked because this item was picked for a spot check." |
+
+### The Process author
+
+"Checks are unavailable in this deployment." where the adapter is absent or the ceiling is `off`, and the findings under Verification.
+
+## Holding a submission
+
+`require` is a precondition of the submit command. The service checks it against stored runs; the engine and the evaluation are not involved.
+
+1. Before it opens the command's transaction, the service computes the input hash of each `require` Check in scope and runs those with no stored run over that hash, within the time limit. No model call is made inside a transaction or under the Case row lock.
+2. Inside the transaction, under the Case row lock (for `start-case`, before the Case is created), it computes the hashes again from the rows it has locked. A run counts only when its input hash, its Check version, and its Process version match.
+3. The command proceeds when every `require` Check in scope has a run over the current inputs whose result is clear or not sure, or is named in the command's `check_overrides` with a reason. Otherwise it is refused with `check-held` and the list. A run whose inputs have since changed answers `check-stale`.
+4. A run whose result is a concern or could not run holds the submit. A result of not sure does not hold; the reviewer sees it.
+5. The history entry of the submit names the runs it rested on (`check_run_ids`) and carries each override (`check_overrides`: the run, the reason). The refusal is audited as `command_refused` like any other.
+
+The precondition reads rows and compares hashes, so the same stored runs always give the same answer, and a replayed command gives the first answer through its idempotency key.
+
+`check_overrides` is accepted from a Member or an External Participant only. A `start-case` or `decide` that carries it is confirmed at tier 4 whatever the Requirement's kind, and an API token, Agent, or Automation that meets a hold is refused until the inputs are fixed. The reason is required, at most 2,000 characters, and is recorded as `check.overridden` in the audit log.
+
+A Return, a Reject, a reconfirmation, and every command other than a submit are never held by a Check.
+
+## Deciding
+
+One Actor of kind `check` exists per Organization, named "Automated check", created with the first Process version that sets a Check to `decide`. It holds `project.assignments.complete` and nothing else, signs in nowhere, receives no Assignment and no notice, and is never listed as waited on. Every Check of the Organization decides as this one Actor, so several Checks count as one decider under `atLeast`.
+
+- The job that runs a Requirement's Checks stores the runs, then issues `decide` when the Requirement is open, its required Evidence is complete, every `decide` Check on it is clear with confidence at or above its threshold, no `require` Check on it holds, no run read text that was cut, no run suspected steering, and the item is not in the sample.
+- The command runs like any other: one transaction under the Case row lock, with the input hashes compared again under the lock. It is executed under the System Actor's session and records the Check Actor as Actor, `check` as channel, and `check` as authority. Its idempotency key is built from the Case Requirement and the input hash, so a retried job never decides twice.
+- The Decision takes the Requirement's first Outcome whose effect is `satisfies`, cites the Evidence the runs read, names its runs in `decisions.check_run_ids`, and carries the engine's sentence as rationale. A Check never returns, rejects, reconfirms, waives, or overrides.
+- The service lists the Check Actor as eligible for a Requirement only while the setting in force of one of its Checks is `decide`. The engine also requires that the definition carries such a Check on that Requirement.
+- Otherwise the Requirement waits on the people its assignment policy names, as before. The notice of an Assignment on such a Requirement is held for two minutes (`send_after`), and dropped if the Check decided first.
+- The impact policy applies to a Check's Decision as to any other. When Evidence it cited is superseded, the Checks run over the new Evidence and, if clear, a new Decision replaces the affected one; otherwise the Requirement waits on its people.
+
+## Return asks
+
+A Return already carries the reviewer's reason. With `returnAsks` set on the Process, it also carries asks: the specific things the requester must fix.
+
+```ts
+type ReturnAsk = {                         // A; stored on the Decision as `asks`
+  id: string;                              // unique in the Decision
+  about: { check: string } | { document: string; role?: string } | { field: string } | { other: true };
+  text: string;                            // the sentence shown to the requester
+  origin: "suggested" | "named";           // suggested by a run and kept by the reviewer, or named by the reviewer
+  check_run_id?: string;                   // the run that suggested it
+};
+```
+
+**From reason to asks.** The candidates are a closed list: the Checks on each Requirement the Return names, the document entries those Requirements ask for, and the fields of the intake Form. `suggest-return-asks` asks one yes or no question per candidate, with the reviewer's reason and the candidate's label as state, and suggests the candidates answered yes at the default threshold. The model writes no text. Ask sentences come from templates: "Replace the {document}.", "Add the {document}.", "Change '{field}'.", and for a Check its `advice`, or "Fix: {name}." The reviewer sees "The requester will be asked for these. Remove any that are wrong.", removes or adds asks, may add one in their own words (`other`), and sends the Return. The asks are the reviewer's: they are written on the Decision in the `decide` transaction and are immutable with it.
+
+**On the requester's side.** "{person} sent this back and asked for {n} things." Then the reason as written, and each ask as "Done: {ask}" or "Still to do: {ask}".
+
+**Checking the resubmission.** Exactly the asks of the Return that reopened the Requirement are checked, in two parts.
+
+| Ask about | Test in code | Question to the model |
+|---|---|---|
+| a document | a newer Version, or a new Document of that type and role, was bound toward the Requirement after the Return | whether the new text answers the reason |
+| a field | the field's fact changed after the Return | whether the new value answers the reason |
+| a Check | the Check's run over the current inputs is clear | none |
+| other | none | whether what changed answers the ask |
+
+An ask is done when its test in code passes and the model's answer raised no concern. A concern reads "This may not answer what the reviewer asked: {ask}". Under `returnAsks.setting` `require`, an ask still to do holds the submit as a held Check does, with the same reason path. The reviewer of the resubmission sees "All {n} things you asked for were done." or "{m} of {n} things you asked for were done."
+
+**When the model is unavailable.** The reviewer sees "Suggestions are not available. Pick what the requester must fix." and names asks from the same closed list. The tests in code still run. An `other` ask reads "For the reviewer to judge: {ask}" and never holds. Naming asks by hand calls no model and works in every profile where the Process sets `returnAsks`.
+
+A Process without `returnAsks` returns exactly as in Phase 1.
+
+## The run record
+
+| Table | Key fields | Scope | Phase |
+|---|---|---|---|
+| `check_runs` | `process_id`, `process_version_id`, `check_id`, `check_snapshot` (jsonb: the Check as authored in that version), `attached_to` (`form` \| `document_type` \| `requirement` \| `return_ask`), `moment` (`filling` \| `upload` \| `submit` \| `return` \| `decide`), `case_id` (null until a Case exists; set once), `case_requirement_id`, `decision_id` and `ask_id` (for an ask), `inputs` (jsonb: per input its source, its reference, its SHA-256, its length, and whether it was cut), `input_hash`, `questions` (jsonb, as sent), `answers` (jsonb, as returned), `result` (`clear` \| `concern` \| `unsure` \| `unavailable`), `unavailable_reason` (`timeout` \| `model_error` \| `no_text` \| `input_missing` \| `unsupported`; exactly when unavailable), `confidence`, `compared` (jsonb: for a `value` answer, the value found, the value compared with, the operator, and the outcome), `steering_suspected`, `setting_authored`, `setting_in_force`, `threshold`, `sampled`, `adapter`, `model_name`, `model_version`, `input_units`, `output_units`, `latency_ms`, `channel` | org + project | A |
+
+Columns on existing tables, all A:
+
+| Table | Column | Holds |
+|---|---|---|
+| `case_history` | `check_run_ids uuid[]` | the runs a submit rested on |
+| `case_history` | `check_overrides jsonb` | each run submitted past, with the reason |
+| `decisions` | `check_run_ids uuid[]` | the runs behind a Decision made by a Check |
+| `decisions` | `asks jsonb` | the asks of a Return |
+| `actors.kind`, `case_history.authority` and `decisions.authority`, `channel` | the value `check` | |
+
+- **Inputs by reference and hash.** A run stores no submitted text. An input names its source row (a Form response and field, an Attribute value, a Rendition of a Document Version, a Decision for a Return reason) and the SHA-256 of the text sent. A draft value has no row yet, so it is stored by hash alone; the submitted Form response carries the same hash. `input_hash` is the SHA-256 over the Check's `ask`, its `answer`, and the input hashes in the order of `reads`.
+- **Reuse.** A repeat by the same Actor, or for the same Case, over the same `input_hash`, Check version, adapter, and model version answers the stored run and calls no model.
+- **Ownership.** Project-owned, with `organization_id` and `project_id`. A run with a Case is read as its Case is; under a Share (2) as the Requirement it belongs to. A run without a Case is read by the Actor who asked for it only.
+- **Immutability.** INSERT only, except `case_id`, which is set once from null when `start-case` creates the Case, by trigger. No row is deleted. The class is that of `decisions`: column-restricted, with a line in the immutability test.
+- **Stored runs, no re-runs.** Every read, every score, and the Audit package use the stored `answers`. Nothing asks the model again about an input that has a run, and no surface shows a result that is not a row.
+
+## Scoring against what people decided
+
+Scores are derived from the case history and the runs on every read, never stored, and take `as_of`. A later Return changes a score, and the same instant always gives the same figures.
+
+A **submission** is one `start-case`, one satisfying Decision on a submission Requirement, or one Decision made by a Check, with the runs its history entry names. Its **outcome** is read from the entries after it:
+
+| Outcome | Condition |
+|---|---|
+| returned for the Check | a person's Return reopened the Requirement after the submission and before the next one, and one of its asks names the Check |
+| returned for another reason | such a Return whose asks name other things |
+| returned without asks | such a Return with no asks |
+| accepted | no such Return, and since the submission a Milestone that requires the Requirement was reached or the Case ended as approved or closed |
+| open | none of these yet |
+
+For `start-case` the Requirement is the Case: any person's Return on the Case counts. **Attribution** is by ask: a Return is attributed to a Check when an ask's `about` names the Check. An ask about a document or a field attributes the Return to no Check.
+
+| Result at the submission | Outcome | Score |
+|---|---|---|
+| clear | accepted | hit |
+| clear | returned for the Check | miss |
+| concern, submitted under `advise` or with a reason | returned for the Check | hit |
+| concern, submitted under `advise` or with a reason | accepted | false alarm |
+| clear or concern | returned for another reason, returned without asks, open, or ended as rejected | not scored |
+| not sure, could not run | any | not scored |
+
+In a sample, the person decides the same Requirement the Check would have: a satisfying Decision is accepted, and a Return is a miss for each `decide` Check its asks name, or for every `decide` Check on the Requirement when it names none.
+
+`get-check-accuracy` answers, per Process and per Check, per Process version and per model: runs by result, submissions by outcome, hits, misses, false alarms, not scored, **accuracy** (hits over hits, misses, and false alarms), and **agreement when clear** (clear hits over clear hits and misses), which is the figure that bears on `decide`. Returns without asks are shown beside the scores, so an author sees how much of the evidence is missing.
+
+Moving a Check from `advise` to `require` or `decide` is the Process author's decision on these figures. It is made by saving a Process version, recorded as `process_version.saved` and `check.setting_changed`, and the verification report of that version carries the figures (`check-setting-raised`) and a warning when fewer than 30 submissions are scored (`check-unproven`).
+
+## Sampling
+
+A share of the items a `decide` Check would have satisfied goes to a person instead.
+
+- **Rate.** The Check's `sample`, not below the profile default `checks_sample_rate` (0.1).
+- **Selection.** An item is sampled when the first eight bytes of the SHA-256 over the Case id, the Requirement id, and the `input_hash`, read as a fraction of their range, fall below the rate. The choice can be recomputed from the record, and the service draws no random number.
+- **Blind.** The run is stored with `sampled` true. The Requirement waits on its people, who see why they are asked and do not see the Check's result until their Decision is recorded, so the sample measures the Check and not agreement with it. Until then every read leaves the result out, and the Audit package prints it only once that Decision is recorded by `as_of`.
+- **Proving.** After the adapter or the model version changes, or a Check's track record starts again, each `decide` Check is sampled at 0.5 until 30 of its submissions are scored under the model in force.
+
+## Process health
+
+`get-process-health` reads the same history, with `as_of`, and calls no model. Per Process and Process version: for each Requirement, the median and the ninetieth percentile of hours from opened to satisfied, how many are open now and for how long, and how many are overdue; for each Requirement that can be returned, the share of submissions returned at least once and the asks named most often; for each Stage, the Cases waiting in it. Figures count only Cases the caller can see.
+
+## The model port
+
+The model port gains a typed-decision method beside `complete`. Each method is present when the profile selects an adapter for it, so a deployment may have either, both, or neither.
+
+```ts
+export interface ModelPort {
+  complete?(input: { prompt: string; maxTokens: number }): Promise<{ text: string }>;
+  /** Typed decisions: a state and typed questions in, one typed answer per question out. */
+  answer?(input: AnswerInput): Promise<AnswerOutput>;
+  /** What the typed-decision model can do; read once at startup. */
+  describe?(): ModelDescription;
+}
+
+export type AnswerInput = {
+  state: StatePart[];                      // what the questions are about; data, never instructions
+  questions: Question[];                   // 1 to 16
+  timeoutMs: number;
+};
+
+export type StatePart = {
+  id: string;
+  source: "form_field" | "fact" | "document_text" | "return_reason" | "label";
+  label: string;                           // the field's label or the document type's name
+  text: string;
+  cut: boolean;                            // the text was longer than the adapter accepts
+};
+
+export type Question =
+  | { id: string; ask: string; type: "yes_no" }
+  | { id: string; ask: string; type: "choice"; choices: { id: string; label: string }[] }
+  | { id: string; ask: string; type: "score"; min: number; max: number }
+  | { id: string; ask: string; type: "value"; of: "number" | "amount" | "date" };
+
+export type Answer =
+  | { id: string; type: "yes_no"; yes: number; confidence: number | null }             // `yes` is a probability
+  | { id: string; type: "choice"; choices: { id: string; probability: number }[]; confidence: number | null }
+  | { id: string; type: "score"; score: number; confidence: number | null }
+  | { id: string; type: "value"; found: string | null; confidence: number | null }     // as written in the text; null when absent
+  | { id: string; type: "unsupported" };
+
+export type AnswerOutput = {
+  answers: Answer[];                       // one per question, by id
+  model: { name: string; version: string };
+  usage: { inputUnits: number; outputUnits: number };   // as the provider bills
+  latencyMs: number;
+};
+
+export type ModelDescription = {
+  adapter: string;
+  answerTypes: Question["type"][];
+  reportsConfidence: boolean;              // false caps every Check at `advise`
+  maxStateCharacters: number;
+};
+```
+
+- `answer` answers every question or `unsupported` for one it cannot, and throws only for a failure worth trying again: a timeout, a refused connection, a provider error. It reads nothing but its input and keeps nothing.
+- The service maps an answer to a result. With confidence below the threshold, or null, the result is not sure. Otherwise a yes or no answer is the side with probability at or above 0.5, a choice is the most probable one, and the result is clear when the answer is the expected one and a concern when it is not. A `value` answer is parsed and compared in code, and a value that is absent or does not parse is a concern.
+- A contract suite in `packages/ports/src/testing` holds every adapter to the shape: one answer per question, probabilities within 0 to 1 and summing to 1 over choices, the declared answer types, the time limit honoured, and submitted text sent as state only. `pnpm adapter-contracts` checks that each adapter runs it.
+- An evaluation set of fixture questions with known answers, steering fixtures among them, is run against a candidate adapter before it is selected. The figures are recorded in `DECISIONS.md` with the selection.
+
+| Adapter | Profiles | Notes |
+|---|---|---|
+| `fixture` | dev, tests | in `packages/adapters/local`; answers from a committed file of inputs and answers, so tests are deterministic |
+| `jev` | SaaS only | the first candidate: Jev from TypeSafe AI. Selected only once its hosting region and retention are stated in writing and meet the SaaS model rule of zero retention. Never in a boundary profile |
+| `endpoint` | state and local, federal civilian, IL5 | an endpoint the customer or agency has authorized, inside its boundary; none by default |
+| `none` | any | Checks are unavailable |
+
+Runtime imports follow ADR 0007. An adapter calls its provider over `fetch` and adds no import; a vendor SDK is imported only under reason 3 and recorded in `DECISIONS.md`.
+
+## Privacy and data handling
+
+| Leaves the deployment, to the selected adapter's endpoint only | Never sent |
+|---|---|
+| the Check's `ask`, answer type, and choices | anything the Check's `reads` does not name |
+| the text of each input `reads` names, with its label | other Cases, other Records, and other requesters' data |
+| for an ask, the reviewer's reason and the candidate's label | Actor names, emails, and ids, unless a named input holds them |
+| a random request id | Organization, Project, Case, and Document ids and names |
+| | credentials, session and link secrets, signed URLs, storage keys |
+| | file bytes; only extracted text is sent |
+| | Comments, the case history, Decisions, and Policy texts |
+
+- The Process author chooses what a Check reads, and the editor says so before saving: "'{check}' sends {inputs} to the model this deployment uses." (`check-reads`).
+- A provider is selected only under terms of zero retention and no training on what is sent, in a stated region. A boundary profile makes no outbound call outside its profile, and CI asserts it, so its adapter is `endpoint` inside the boundary or `none`.
+- The Organization setting `checks_ceiling` lets an Organization turn Checks off for itself.
+- Run records hold hashes, answers, and figures, not submitted text. They are kept as long as the Case they belong to; runs that never joined a Case are kept as the audit log is. No run is deleted by the product in this slice ([Open questions](../OPEN_QUESTIONS.md)).
+- Usage is recorded per run, so cost per Process and per Check is a query, and no provider dashboard is needed to account for it.
+
+## Adversarial input
+
+Everything a requester writes or uploads is treated as written to steer the answer, whatever the model's quality.
+
+| Control | Effect |
+|---|---|
+| submitted text travels only as `state` | no submitted value is ever part of a question; `ask` is the author's text and takes no placeholders |
+| each state part names its source and label | the model is told what is a field, what is a file, and what is a reviewer's reason |
+| only named inputs are sent | a planted field the Check does not read never reaches the model |
+| extracted text only | hidden layers, metadata, and scripts of a file are not sent; extraction is the document processing port's, with its own limits |
+| a fixed probe on every run over submitted text | one added yes or no question: whether the text addresses whoever is checking it. A yes at the threshold sets `steering_suspected`, makes the result a concern, and bars `decide` |
+| cut text never decides | a run over text longer than the adapter accepts can advise or hold, never count as clear for `decide` |
+| comparisons in code | an amount, a count, or a date is compared by the service, so text cannot argue a number into matching |
+| hashes bind a run to its inputs | changing a file or a field after a clear run makes the run stale |
+| the dial stops at non-judgement Requirements | a steered Check can at most satisfy a submission or an acknowledgement; a person still reviews and approves |
+| sampling and scoring | a Check that is being steered shows as misses, and its author sees them |
+
+The probe depends on the model and is one control among ten. The others hold whatever the model does.
+
+## Failure and latency
+
+| Case | Behaviour |
+|---|---|
+| time limit | profile default `checks_timeout_ms` (2000) per call; the run is stored as could not run, `timeout` |
+| the model is down or answers an error | interactive runs are stored as could not run, `model_error`, and not retried; a job retries up to three times, then stores the same |
+| `advise` and the Check could not run | the submit is never blocked; the requester is told once; the reviewer sees that it could not run |
+| `require` and the Check could not run | the submit is held, and the requester submits with a reason, as past a concern; a non-person submitter waits for the model |
+| `decide` and the Check could not run | nothing is decided; the Requirement waits on its people, who were already asked |
+| a Version with no text Rendition | could not run, `no_text` |
+| a named input has no value, or no Document of the type is bound | could not run, `input_missing`; the deterministic rules already report what is missing |
+| an answer type the adapter lacks | could not run, `unsupported`; verification warns when the definition is saved |
+| the adapter is absent or the ceiling is `off` | `run-checks` answers 422 `checks-unavailable`; submits are never held; nothing is stored |
+| offline | the web app runs no Check and says so; submit is disabled offline as every command is |
+| a job out of attempts | audited as `job_failed`; no Requirement is added to the Case, since the people it waits on are already asked |
+
+The page shows a result only from the server's answer, shows nothing while waiting for less than 300 ms, and never blocks typing. `run-checks` is limited per Actor.
+
+## Verification
+
+Runs with the rest of verification on `check-process` and `save-process-version` ([Process definition](process-definition.md)). Verification stays pure: the ceiling, the adapter's description, each Check's setting in the current version, and its figures arrive in its inputs.
+
+| Code | Level | Condition | Message |
+|---|---|---|---|
+| `check-decides-judgement` | blocking | a `decide` Check on a review or approval | "'{check}' cannot decide '{requirement}', which is {a kind} and must be decided by a person." |
+| `check-decide-misplaced` | blocking | a `decide` Check on a Form or a document type | "'{check}' is attached to '{item}', so it can advise or hold but not decide." |
+| `check-cannot-satisfy` | blocking | a `decide` Check on a Requirement satisfied by `all` | "'{check}' cannot decide '{requirement}', which everyone named must decide." |
+| `check-unknown-input` | blocking | `reads` or `compare.with` names a field the Form lacks, an Attribute that does not exist, or a document type and role the Requirement does not ask for | "'{check}' reads '{input}', which '{owner}' does not have." |
+| `check-no-input` | blocking | `reads` is empty | "'{check}' reads nothing, so it has nothing to answer from." |
+| `check-threshold-range` | blocking | `threshold` or `sample` outside 0 to 1 | "'{check}' has a {field} of {value}, which is not between 0 and 1." |
+| `check-threshold-missing` | blocking | `decide` with no `threshold` | "'{check}' decides on its own, so it needs a threshold." |
+| `check-duplicate-id` | blocking | two Checks share an id | "Two checks share the id '{id}'." |
+| `check-expects-unknown` | blocking | `expect` names no declared choice, fewer than two choices, or `expectAtLeast` outside the range | "'{check}' expects '{answer}', which is not one of its answers." |
+| `check-compare-type` | blocking | a `value` answer compared with a field or fact of another type | "'{check}' compares {a type} with '{input}', which is {another type}." |
+| `check-return-reason` | blocking | `returnReason` read by a Check on a Form or document type, or on a Requirement no Outcome returns | "'{check}' reads the reviewer's reason, but nothing returns '{item}'." |
+| `check-never-runs` | warning | a Form or document type with Checks that the Process never asks for | "'{check}' is attached to '{item}', which this process never asks for." |
+| `check-capped` | warning | the setting is above the ceiling in force | "'{check}' is set to {setting}, but this deployment allows {ceiling} at most." |
+| `checks-unavailable` | warning | the definition has Checks and the adapter is absent or the ceiling is `off` | "Checks are unavailable in this deployment, so '{check}' will not run." |
+| `check-unsupported-answer` | warning | the adapter lacks the answer type | "'{check}' asks for {an answer type}, which this deployment's model cannot give." |
+| `check-weakens-separation` | warning | a `decide` Check on a Requirement another names in `distinctFrom` | "'{check}' may decide '{requirement}', so '{other}' will not be compared with a person's decision." |
+| `check-unproven` | warning | the setting rises to `decide` with fewer than 30 scored submissions | "'{check}' is set to decide but has {n} scored submissions." |
+| `check-setting-raised` | ok | the setting is higher than in the current version | "'{check}' moves from {old} to {new}. Reviewers agreed with it in {hits} of {scored} scored runs." |
+| `check-reads` | ok | any Check | "'{check}' sends {inputs} to the model this deployment uses." |
+
+`unknown-reference` covers a `forms[].form` or `documentTypes[].type` that does not exist. `non-human-judgement` is unchanged. Each message has a fixture asserting the banned-word check.
+
+## Audit package
+
+Section 12, "Automated checks", in [Audit package](audit-package.md). It prints stored results and never calls a model: "Results are printed as stored. Nothing was run again to build this package."
+
+- Each run that belongs to the Case by `as_of`: the Check's name, question, and version; what it read (Form and field labels; Document, Version, and hash); the answer, confidence, result, and any comparison made in code; the threshold, the setting as authored and in force; the adapter, model name, and model version; when, at which moment, and for whom; whether it was sampled, cut, or suspected steering.
+- Each submit with the runs it rested on, and each override with who gave it and the reason.
+- Each Return's asks with their origin, and how each resubmission stood against them.
+- A Decision made by a Check prints in the Decisions section as any other, with Actor kind `check`, authority `check`, and its runs by Check name and time.
+- Accuracy figures cover other Cases and are not in a package. The figures an author saw when raising a setting are in the verification report of the Process version, which the package prints.
+
+Runs are ordered by creation time, then `id`, and cut at `as_of`. The result of a sampled run prints only once the person's Decision is recorded by `as_of`. The JSON gains `check_runs` per Case, `check_run_ids` and `check_overrides` on history entries, and `check_run_ids` and `asks` on Decisions; `check_runs.csv` joins the CSV files. A Case with no runs carries none of these: the fields are left out rather than empty, the CSV files gain no column, and `check_runs.csv` is absent, so its package keeps its bytes and the generator version does not move.
+
+## API surface
+
+The registry's `phase` gains the value `A`. Operations of the slice are absent until built, not stubbed. They are contracts in `packages/schemas` like every other, and follow the conventions of [API and MCP surface](api-surface.md): row ids are UUIDs, names travel beside ids, lists page on keyset cursors that name their list, and a read's added fields are display fields the client never writes back. The values the slice adds to closed lists (the Actor kind, authority, and channel `check`, the event type, the audit kinds, and the refusal and finding codes) join those lists, and the enums OpenAPI prints, when the slice ships; no Phase 1 list carries them.
+
+| Operation | Kind | Tier | Phase | Notes |
+|---|---|---|---|---|
+| `run-checks` | write | 1 | A | `POST /projects/{project_id}/check-runs`; body names a Process and a Form with draft `values`, or a Case and a Requirement, or a Document Version; answers the runs with their sentences; `project.write`; records runs and changes nothing on a Case |
+| `list-check-runs`, `get-check-run` | read | 1 | A | `GET /projects/{project_id}/check-runs?case_id=&requirement_id=&check_id=` and `GET /projects/{project_id}/check-runs/{check_run_id}`; `as_of`; `project.read`; the list pages by creation on a keyset cursor; each run names its Check and its Requirement beside their ids |
+| `suggest-return-asks` | write | 1 | A | `POST /projects/{project_id}/cases/{case_id}/return-asks`; body names the Requirement, the Outcome, and the reason as drafted; answers suggested asks; the caller must be eligible to decide the Requirement |
+| `get-check-accuracy` | read | 1 | A | `GET /projects/{project_id}/processes/{process_id}/check-accuracy?check_id=`; `as_of`; `project.read` |
+| `get-process-health` | read | 1 | A | `GET /projects/{project_id}/processes/{process_id}/health`; `as_of`; `project.read` |
+| `start-case`, `decide` | command | 2, 3 or 4 | A | gain `check_overrides[]` (`check_run_id`, `reason`), confirmed at tier 4 when present; `decide` with a `returns` Outcome gains `asks[]`; refusals `check-held`, `check-stale` |
+| `get-case`, `get-assignment`, `get-evidence` | read | 1 | A | Evidence items gain their Check results; `get-assignment` gains the Checks the Requirement carries and the asks of the Return that reopened it |
+
+Every write is classified (ADR 0003). `run-checks` and `suggest-return-asks` are writes: they record runs, change nothing on a Case, and are never applied optimistically. A held submit, a reason to submit past a Check, the asks of a Return, and a Decision made by a Check are commands or travel on one, under the Case row lock.
+
+There is no separate operation to submit past a held Check. The reason travels on the submit itself, so an override exists only with the submission it released, and an intake override needs no Case to exist first.
+
+**Events** (A): `check_run.completed` for a run that belongs to a Case (`check_run_id`, `check_id`, `case_id`, `requirement_id`, `result`), with the Case's Project as `project_id`. A Check's Decision emits `case.command_applied` and the derived events as any command does. Runs without a Case emit nothing.
+
+**Audit kinds** (A): `check.overridden` (a person submitted past a held Check, with the reason), `check.decided` (a Check satisfied a Requirement, with its runs), `check.setting_changed` (a saved version changed a Check's setting, threshold, or sample, with the figures at that instant). A change of `checks_ceiling` is a settings change.
+
+## Acceptance criteria
+
+| # | Criterion | Phase | Test |
+|---|---|---|---|
+| A1 | An author attaches a Check to a Form, a document type, and a Requirement; a `decide` Check on a review is refused in plain language | A | engine fixture yields `check-decides-judgement` and its sentence; one fixture per finding above; browser test builds the Check in the editor and sees the sentence |
+| A2 | While a requester fills the purchase request, a concern appears beside the field and nothing is written to a Case | A | browser test against the `fixture` adapter asserts the sentence and that no history entry was added |
+| A3 | A `require` Check holds the submit; it goes through after the fix, or with a reason the reviewer then sees | A | service test `checks/hold.test.ts`: `check-held`, then a clear run, then `check_overrides`; the emailed page test at 390 px with JavaScript disabled |
+| A4 | Evaluation never reads a model or a run | A | engine test: the evaluation of a state is identical with and without runs; `turbo boundaries` shows the engine imports only `schemas` |
+| A5 | A file or field changed after a clear run cannot ride on that run | A | service test: bind a newer Version between the run and the submit; assert `check-stale` |
+| A6 | A `decide` Check satisfies an acknowledgement at its threshold and leaves it to people below it; it can never decide a review | A | service test `checks/decide.test.ts` asserts the history entry's Actor kind, channel, and authority, and the Assignment left open below the threshold; engine test refuses the Check Actor on a review |
+| A7 | The ceiling caps the dial, and with no adapter the product behaves as without Checks | A | service test with a counting adapter under ceilings `off`, `advise`, `require`; profile loader test |
+| A8 | Every run is stored with its record, and the Audit package prints stored results without calling a model | A | `audit-package.test.ts` with an adapter that throws on any call; the determinism test generates twice and diffs |
+| A9 | An amount in a quote is compared with the request in code | A | service test: the `fixture` adapter returns the text found; assert `compared` and the sentence |
+| A10 | A Return's reason becomes asks the reviewer keeps; the resubmission shows each as done or still to do; by hand when the model is away | A | service test `checks/asks.test.ts`; browser test of the Return form and the returned Assignment |
+| A11 | Hits, misses, and false alarms follow the definitions, and the same `as_of` gives the same figures | A | service test `checks/accuracy.test.ts` over a fixture history, run twice, byte-equal |
+| A12 | The sample is reproducible and blind | A | service test recomputes the selection from the record and asserts the result is absent from `get-assignment` until the Decision |
+| A13 | Submitted text cannot become a question, and a planted instruction never lets a Check decide | A | the port contract suite's state-only assertion; service test `checks/steering.test.ts` with planted-instruction fixtures asserts `steering_suspected` and no Decision |
+| A14 | Nothing but the named inputs leaves the deployment | A | service test `checks/privacy.test.ts` with a recording adapter asserts the request holds no id, name, or email outside the named inputs |
+| A15 | A model outage never blocks an `advise` submit, and a `require` submit goes through with a reason | A | service test with an adapter that never answers; asserts the time limit and the stored run |
+| A16 | No sentence of the slice contains a banned word | A | a fixture per sentence; `pnpm banned-words`; the Audit package scan |
+| A17 | `check_runs` is isolated by Project and cannot be edited | A | schema suite: RLS test as each role; immutability test line |
+| A18 | Changing the model is configuration | A | `pnpm adapter-contracts` over two adapters; a service test swaps the adapter and asserts the runs name the new model and proving starts |
+
+## Out of scope
+
+Agents, Automations, Runs, the Knowledge base, drafting of Processes or Forms, and text completion: none is needed and none is used. Also out: a model deciding a review or approval, waiving, or overriding; free text written by a model and shown to a person; Checks over file bytes, images, or formats with no text Rendition; Checks that read other Cases, the history, or Comments; training or tuning a model on customer data; retention rules for runs; Checks on reports and Filings. Process health is a fixed view, not the report builder of Phase 2.

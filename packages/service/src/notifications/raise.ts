@@ -21,9 +21,9 @@ import { failureSentence } from "./templates.ts";
  * notice's detail, never in what a person reads.
  */
 export interface FailedJobSubject {
-  /** The raised Requirement's name: "Deadline check failed: Budget review". */
+  /** The raised Requirement's name: "Deadline tracking failed: Budget review". */
   title: string;
-  /** What could not be done, as a verb phrase: "check the deadline for Budget review". */
+  /** What could not be done, as a verb phrase: "track the deadline for Budget review". */
   what: string;
   caseId?: string;
   /** Who to tell when there is no Case: the uploader of a Document Version. */

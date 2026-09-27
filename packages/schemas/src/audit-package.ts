@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { actorKinds } from "./actors.ts";
 import { evidenceKinds } from "./commands.ts";
+import { assignmentStatuses } from "./contracts/cases.ts";
+import { attributeOwnerKinds } from "./contracts/data.ts";
 import {
   finalStates,
   MilestoneEvaluation,
@@ -119,7 +121,7 @@ export const AuditAttribute = z.strictObject({
   slug: z.string(),
   name: z.string(),
   type: z.string(),
-  owner_kind: z.enum(["object", "process"]),
+  owner_kind: z.enum(attributeOwnerKinds),
 });
 
 export const AuditAttributeValue = z.strictObject({
@@ -149,7 +151,7 @@ export const AuditAssignment = z.strictObject({
   requirement_id: z.string(),
   assignee_actor_id: z.string().nullable(),
   due_at: z.string().nullable(),
-  status: z.enum(["open", "completed", "no_longer_needed", "cancelled"]),
+  status: z.enum(assignmentStatuses),
   completed_by_history_id: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),

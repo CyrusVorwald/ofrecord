@@ -53,6 +53,8 @@ jobs:
       - run: pnpm adapter-imports
       - run: pnpm adapter-contracts
       - run: pnpm lint-selftest
+      # A cached test result is valid only while every package it reads is unchanged.
+      - run: pnpm turbo-graph
       - run: pnpm banned-words
       - run: pnpm licenses:check
       - run: pnpm audit --prod --audit-level=high
@@ -63,6 +65,8 @@ jobs:
       # `pnpm check` above already ran Biome over the whole repository, so lint is not run again.
       - run: pnpm turbo run typecheck test build --cache-dir=.turbo --continue=dependencies-successful
       - run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
+      # Outside turbo, so a restored cache can never hide an OpenAPI document that is out of date.
+      - run: pnpm --filter @ofrecord/api openapi:write && git diff --exit-code -- apps/api/openapi.json
       - run: pnpm tree:report
       - if: failure()
         run: docker compose logs keycloak mailpit

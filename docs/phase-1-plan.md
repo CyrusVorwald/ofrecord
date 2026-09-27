@@ -4,7 +4,7 @@ Phase 1 is done when every Phase 1 row in the acceptance table passes and a new 
 
 ## Work packages
 
-Packages 1–8 satisfy the acceptance criteria. Packages 9–13 make the result usable by one organization.
+Packages 1–8 satisfy the acceptance criteria. Packages 9–14 make the result usable by one organization.
 
 | # | Package | Delivers |
 |---|---|---|
@@ -12,17 +12,18 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–13 make the result 
 | 2 | Schema | Drizzle definitions for Phase 1 tables; roles and grants; RLS policies with `visible_organization_ids()` and `visible_project_ids()`; schema suite with the immutability test and `EXPLAIN` assertions that policies never evaluate per row |
 | 3 | Engine | Phase 1 definition schema; tests; `evaluate` with Stages; command handlers with `preview`; `verify` with every Phase 1 finding and its sentence; the purchase-request bypass fixture first |
 | 4 | Ports and dev adapters | port interfaces with contract suites; `adapters/oidc` (Keycloak in dev); `adapters/local`: email (Mailpit), storage (local, signed URLs), KMS (local key, secrets), document source (local folder); profile loader over a JSON profile file with the system clock; Keycloak and Mailpit in compose and CI |
-| 5 | Service and registry | operation registry with handlers; services for every Phase 1 entity including Documents; the command transaction under the Case row lock; projections with their rebuild; stored idempotency responses; the job queue and worker with the deadline job; the service test harness; `get-rendition`, the Audit package operations, rendition extraction, stale marking, and upload cleanup stay in package 8 |
+| 5 | Service and registry | operation contracts in `packages/schemas`, implemented by the service with handlers; services for every Phase 1 entity including Documents; the command transaction under the Case row lock; projections with their rebuild; stored idempotency responses; the job queue and worker with the deadline job; the service test harness; `get-rendition`, the Audit package operations, rendition extraction, stale marking, and upload cleanup stay in package 8 |
 | 6 | REST and OpenAPI | router and document from the registry; envelopes, idempotency, pagination, errors; the server-sent event stream that invalidates client caches |
 | 7 | Email approve flow | notification templates; magic links; server-rendered landing page; Mailpit end-to-end test at phone width with JavaScript disabled |
 | 8 | Documents and Audit package | document types, Versions with processing states and source provenance, text Renditions in a worker; the Audit package ZIP with JSON, CSV, and PDF; determinism test; banned-word check over output; the Evidence upload form on the emailed page |
-| 9 | Web: Cases and Assignments | Case list with Views; Case page with Stages, Requirements, Milestones, explanations, history, Evidence; deciding with pending state shown until the server confirms; Evidence preview through Extend UI's PDF viewer (EmbedPDF, PDFium in WebAssembly) for PDFs, with office formats waiting for office-to-PDF conversion; the design system: tokens defined once, a server stylesheet built from them for the sign-in and emailed pages, and email templates authored as build-time React Email with Tailwind, rendered to committed HTML with placeholders |
+| 9 | Web: Cases and Assignments | Case list with Views; Case page with Stages, Requirements, Milestones, explanations, history, Evidence; deciding with pending state shown until the server confirms; Evidence preview through Extend UI's PDF viewer (EmbedPDF, PDFium in WebAssembly) for PDFs, with office formats waiting for office-to-PDF conversion; the design system: tokens defined once, a server stylesheet built from them for the sign-in and emailed pages, and email templates authored as build-time React Email with Tailwind, rendered to committed HTML with placeholders; starting a Case from its intake Form, adding Evidence by upload, the Audit package action, enabling a template, and the command palette. In three parts: 9a the server reads the web needs; 9b the design system and email; 9c the web client |
 | 10 | Web: Process editor | Requirement, Stage, and Milestone tables; live report via `check-process`; save refused on blocking findings; versions |
 | 11 | Web: Objects, Records, Forms, Policies | Attribute editor; Record pages with history; Form and Policy versions |
 | 12 | Purchase request template | definition, Forms, Policies with real citations, Roles, sample package, report; `enable-template` |
 | 13 | SSO | OIDC adapter against a real IdP; provisioning from claims |
+| 14 | Web: Comments and route commands | Comments on a Case; waive, add or remove a Requirement, reassign, close, and migrate, each with its preview |
 
-3 and 4 may run alongside 2. 9–11 may run in parallel after 6.
+3 and 4 may run alongside 2. 9–11 may run in parallel after 6, and 14 follows 9.
 
 ## Acceptance criteria
 
@@ -40,8 +41,8 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–13 make the result 
 | 10 | An `as_of` report is deterministic and reflects Policy versions in force | 2 | run twice; byte-equal |
 | 11 | A Filing cannot be sent without completing its Process | 3 | |
 | 12 | Importing a tracker produces a runnable Process and closed Cases queryable `as_of` | 3 | |
-| 13 | No user-facing string, API field, or generated document contains the banned words | 1 | lint over UI strings, registry descriptions, OpenAPI output, and PDF text |
+| 13 | No user-facing string, API field, or generated document uses a word the glossary bans | 1 | lint over UI strings, registry descriptions, OpenAPI output, and PDF text |
 
 ## Not in Phase 1
 
-Everything the schema marks 2 or 3: rule tables, applicability composition, intervals and dates, offices and office authority, delegation, vetoes and override, Conditions, `partyAttribute` and table assignment, `plannableBy`, `strict`, `requires.forms`, `reference` Evidence. Also: External Participants and the portal; Case mailboxes; Organization edges, Shares, roll-ups; Webhooks; MCP; API tokens; claim; `reopen-case`; Graph, Drive, and Box adapters; multi-Case audit packages and file inclusion; Automations, Agents, Runs, model gateway, Knowledge base; Reports, `query-sql`, Filings; drafting and import; diagrams; templates 2–7; boundary profiles beyond the loader and dev adapters.
+Everything the schema marks 2 or 3: rule tables, applicability composition, intervals and dates, offices and office authority, delegation, vetoes and override, Conditions, `partyAttribute` and table assignment, `plannableBy`, `strict`, `requires.forms`, `reference` Evidence. Also: External Participants and the portal; Case mailboxes; Organization edges, Shares, roll-ups; Webhooks; MCP; API tokens; claim; `reopen-case`; Graph, Drive, and Box adapters; multi-Case audit packages and file inclusion; Automations, Agents, Runs, model gateway, Knowledge base; Reports, `query-sql`, Filings; drafting and import; diagrams; templates 2–7; boundary profiles beyond the loader and dev adapters. Assisted submission is a slice of its own that follows package 12 ([Assisted submission](assisted-submission.md), [Roadmap](roadmap.md)); it adds nothing to Phase 1 and none of its rows, marked A, is a Phase 1 criterion.

@@ -61,7 +61,7 @@ describe.skipIf(!hasDatabase() || !chromium)("the audit package with Chromium", 
       project_id: s.projectId,
       audit_package_id: id,
     });
-    const key = inHarness.download_url.replace("memory://download/", "");
+    const key = new URL(inHarness.download_url).pathname.replace(/^\/+/, "");
     const zip = t.harness.ports.storage.objects.get(key)?.bytes;
     if (!zip) throw new Error("The package is not in storage.");
     return {

@@ -1,4 +1,4 @@
-# ADR 0002 — Case engine as a pure package: obligations evaluated, commands previewed, definitions verified on save
+# ADR 0002: Case engine as a pure package: obligations evaluated, commands previewed, definitions verified on save
 
 **Status:** Accepted
 
@@ -18,10 +18,10 @@ The engine is a pure TypeScript package with no I/O and no runtime dependency ot
 
 ## Alternatives considered
 
-- **A workflow net (Petri-net) engine with Steps compiled to transitions** — rejected: it answers "what comes next", not "what remains"; adding a reviewer, changing a document, or joining an office mid-Case become migrations rather than commands; loops and joins require soundness verification the obligation model does not need.
-- **BPM engines (Camunda, Flowable)** — rejected: a JVM service in every boundary image, BPMN vocabulary in the UI, and predefined-sequence semantics for work whose activities unfold in response to circumstances.
-- **Full case-management platforms (CMMN implementations)** — rejected: heavyweight, few maintained implementations, and the product needs a bounded subset with its own explanation layer.
-- **Durable-execution frameworks (Temporal)** — rejected: they orchestrate code, not user-authored obligations.
+- **A workflow net (Petri-net) engine with Steps compiled to transitions**, rejected: it answers "what comes next", not "what remains"; adding a reviewer, changing a document, or joining an office mid-Case become migrations rather than commands; loops and joins require soundness verification the obligation model does not need.
+- **BPM engines (Camunda, Flowable)**, rejected: a JVM service in every boundary image, BPMN vocabulary in the UI, and predefined-sequence semantics for work whose activities unfold in response to circumstances.
+- **Full case-management platforms (CMMN implementations)**, rejected: heavyweight, few maintained implementations, and the product needs a bounded subset with its own explanation layer.
+- **Durable-execution frameworks (Temporal)**, rejected: they orchestrate code, not user-authored obligations.
 
 ## Consequences
 

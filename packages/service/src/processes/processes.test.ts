@@ -17,6 +17,30 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     await h.close();
   });
 
+  it("lists the templates a project can install, each with what it installs", async () => {
+    const listed = await h.run<{ items: unknown[] }>("list-templates", "admin", {});
+    expect(listed.items).toEqual([
+      {
+        slug: "purchase-request",
+        name: "Purchase request",
+        description:
+          "A purchase with its quote and justification, reviewed by Finance and Legal, then approved.",
+        installs: {
+          process: "Purchase request",
+          object: "Purchase request",
+          forms: ["Purchase request"],
+          policies: ["Procurement policy", "Delegation of authority"],
+          roles: ["Requester", "Finance", "Legal", "Approver"],
+          document_types: ["Quote", "Justification", "Budget"],
+        },
+      },
+    ]);
+    // Only whoever may install one reads the list.
+    await expect(h.run("list-templates", "requester", {})).rejects.toSatisfy((e) =>
+      isServiceError(e, "not_permitted"),
+    );
+  });
+
   it("installs the purchase request template once and reports what it created", async () => {
     installed = await h.run("enable-template", "admin", {
       project_id: h.organization.projectId,
@@ -44,11 +68,32 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     const process = await h.run<{
       process: { slug: string };
       current_version: { verification_report: { blocking: boolean }; definition: { name: string } };
+      intake_form: {
+        form_id: string;
+        form_version_id: string;
+        schema: { fields: { slug: string; attribute?: string }[] };
+      } | null;
+      object_attributes: { slug: string; is_required: boolean }[];
     }>("get-process", "requester", {
       project_id: h.organization.projectId,
       process_id: installed.process.id,
     });
     expect(process.process.slug).toBe("purchase-request");
+    // What starting a Case asks for: the intake Form start-case checks, and the Record's Attributes.
+    expect(process.intake_form?.form_id).toBe((installed as { form_id?: string }).form_id);
+    expect(process.intake_form?.schema.fields.map((f) => f.slug)).toEqual([
+      "amount",
+      "vendor",
+      "urgent",
+      "category",
+      "reason",
+    ]);
+    expect(process.object_attributes.map((a) => [a.slug, a.is_required])).toEqual(
+      expect.arrayContaining([
+        ["amount", true],
+        ["vendor", true],
+      ]),
+    );
     expect(process.current_version?.verification_report.blocking).toBe(false);
     expect(process.current_version?.definition.name).toBe("Purchase request");
   });

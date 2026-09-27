@@ -1,0 +1,41 @@
+/**
+ * Data a migration rewrites, spelled once so a test runs the same statements the migration does.
+ * Each is a list of statements; `migrationText` joins them as a migration file holds them, and
+ * backfills.test.ts checks the file carries that text.
+ */
+
+/**
+ * Events written before events carried their Project take their subject's Project (migration
+ * 0012). An event naming a Case takes the Case's; otherwise the subject is read by the event's
+ * type: a Record, a Comment, a Process version, or a Document Version. Every event type written
+ * before names one of these or a Case, so none is left behind; an Organization-level subject keeps
+ * a null Project. FORCE ROW LEVEL SECURITY binds the owner and the migrator binds no session, so
+ * each table the update reads or writes is lifted for it and forced again after.
+ */
+const eventSubjects = [
+  "events",
+  "cases",
+  "records",
+  "comments",
+  "process_versions",
+  "document_versions",
+] as const;
+
+export const eventProjectBackfill: readonly string[] = [
+  ...eventSubjects.map((t) => `ALTER TABLE "${t}" NO FORCE ROW LEVEL SECURITY;`),
+  `UPDATE "events" e
+   SET project_id = COALESCE(
+         (SELECT c.project_id FROM "cases" c WHERE c.id = e.case_id),
+         CASE
+           WHEN e.type = 'record.updated' THEN (SELECT r.project_id FROM "records" r WHERE r.id = e.subject_id)
+           WHEN e.type = 'comment.created' THEN (SELECT m.project_id FROM "comments" m WHERE m.id = e.subject_id)
+           WHEN e.type = 'process_version.saved' THEN (SELECT v.project_id FROM "process_versions" v WHERE v.id = e.subject_id)
+           WHEN e.type IN ('document_version.ready', 'document_version.failed') THEN (SELECT v.project_id FROM "document_versions" v WHERE v.id = e.subject_id)
+         END)
+ WHERE e.project_id IS NULL;`,
+  ...eventSubjects.map((t) => `ALTER TABLE "${t}" FORCE ROW LEVEL SECURITY;`),
+];
+
+/** Statements as a migration file separates them. */
+export const migrationText = (statements: readonly string[]): string =>
+  statements.join("--> statement-breakpoint\n");

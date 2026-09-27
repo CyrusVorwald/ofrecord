@@ -1,0 +1,121 @@
+import { type CaseState, evaluate } from "@ofrecord/engine";
+import type { AssignmentRow, CaseDetail, requirementKinds } from "@ofrecord/schemas";
+import type { z } from "zod";
+import { citedVersions } from "../policies/cited.ts";
+import { recordDisplayNames } from "../records/display-name.ts";
+import type { OperationContext } from "../registry/definition.ts";
+import { actorFor } from "./actor.ts";
+import { allDecisions, assignmentsAsOf, decisionsAsOf, openAssignments } from "./as-of.ts";
+import { RequirementCatalog } from "./catalog.ts";
+import { evidenceItems } from "./evidence-items.ts";
+import type { LoadedCase } from "./load-state.ts";
+import { caseSummary } from "./summary.ts";
+
+/**
+ * The one representation of a Case (docs/api-surface.md, `get-case`): `get-case` answers it, every
+ * command answers it read in its own transaction under the Case lock, and a 409 carries it as
+ * `current`. As of an instant, every part reads back to what it was then.
+ */
+interface DetailInput {
+  loaded: LoadedCase;
+  /** The state to evaluate when it differs from the loaded one; the loaded one otherwise. */
+  state?: CaseState;
+  /** Set for a read as of an instant; `loaded` was read as of the same instant. */
+  asOf: Date | null;
+  /** The instant the evaluation is read at: `asOf`, or the read's or the entry's instant. */
+  at: Date;
+}
+
+/** An Assignment row as the Case's tables hold it, before the names a read adds. */
+export type AssignmentBase = Omit<
+  z.input<typeof AssignmentRow>,
+  "project_id" | "case_number" | "case_title" | "requirement_name" | "requirement_kind" | "overdue"
+>;
+
+/** The names an Assignment row carries beside its ids. */
+interface AssignmentNames {
+  project_id: string;
+  case_number: number;
+  case_title: string;
+  requirement_name: string;
+  requirement_kind: (typeof requirementKinds)[number];
+}
+
+/** One Assignment with its names, overdue when its deadline passed before `at`. */
+export const namedAssignment = (
+  row: AssignmentBase,
+  names: AssignmentNames,
+  at: Date,
+): z.input<typeof AssignmentRow> => ({
+  ...row,
+  ...names,
+  overdue: row.due_at !== null && new Date(row.due_at).getTime() < at.getTime(),
+});
+
+export async function caseDetail(
+  ctx: OperationContext,
+  input: DetailInput,
+): Promise<z.input<typeof CaseDetail>> {
+  const { loaded, asOf, at } = input;
+  const state = input.state ?? loaded.state;
+  const caseId = loaded.row.id;
+  const caseTitle = (await recordDisplayNames(ctx.tx, [loaded.row], asOf))(loaded.row);
+  const summary = await caseSummary(ctx.tx, loaded, asOf);
+  const catalog = RequirementCatalog.of(loaded.definition, state.changes);
+  // As of an instant, Assignments and supersessions read back to what they were then.
+  const assignments = asOf
+    ? await assignmentsAsOf(ctx.tx, caseId, asOf, { onlyOpen: true })
+    : await openAssignments(ctx.tx, caseId);
+  const decisions = asOf
+    ? await decisionsAsOf(ctx.tx, caseId, state.lastSequence)
+    : await allDecisions(ctx.tx, caseId);
+  // Each Decision names the Policy versions it cited, read once for all of them.
+  const cited = new Map(
+    (
+      await citedVersions(
+        ctx.tx,
+        decisions.flatMap((d) => d.policy_version_ids),
+      )
+    ).map((v) => [
+      v.id,
+      {
+        policy_version_id: v.id,
+        policy_id: v.policy_id,
+        policy_name: v.policy_name,
+        citation: v.policy_citation,
+        version_number: v.version_number,
+        effective_from: v.effective_from,
+      },
+    ]),
+  );
+  const specOf = (requirementId: string) => {
+    const spec = catalog.spec(requirementId);
+    if (!spec) throw new Error("An Assignment names a Requirement its Case does not know.");
+    return spec;
+  };
+  return {
+    case: loaded.row,
+    title: caseTitle,
+    process_name: summary.processName,
+    facts: summary.facts.map((f) => ({ slug: f.slug, label: f.label, text: f.value })),
+    evaluation: evaluate(state, at, actorFor(ctx, loaded.projectId)),
+    assignments: assignments.map((a) =>
+      namedAssignment(
+        a,
+        {
+          project_id: loaded.projectId,
+          case_number: loaded.row.number,
+          case_title: caseTitle,
+          requirement_name: specOf(a.requirement_id).name,
+          requirement_kind: specOf(a.requirement_id).kind,
+        },
+        at,
+      ),
+    ),
+    evidence: await evidenceItems(ctx, { caseId, state, asOf }),
+    decisions: decisions.map((d) => ({
+      ...d,
+      policy_versions: d.policy_version_ids.flatMap((id) => cited.get(id) ?? []),
+    })),
+  };
+}

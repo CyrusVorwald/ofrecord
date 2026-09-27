@@ -4,7 +4,7 @@ Specifications are authoritative over code. New here: read the repository README
 
 | Document | Settles |
 |---|---|
-| [Glossary](glossary.md) | user-facing nouns; engine words that never reach a user |
+| [Glossary](glossary.md) | user-facing nouns; the words that never reach a user |
 | [Data model](data-model.md) | entities, temporal Attribute values, the case history, grants |
 | [Process definition](process-definition.md) | the authored template: Requirements, satisfaction rules, Milestones, impact policy; verification; versioning |
 | [Case model](case-model.md) | how a live Case is evaluated and changed: commands with preview, Decisions, impact, authority; the execution core |
@@ -16,6 +16,7 @@ Specifications are authoritative over code. New here: read the repository README
 | [Product principles](product-principles.md) | usability rules a change is checked against |
 | [Security](security.md) | product-specific threats and controls; audit log; immutability test |
 | [Deployment profiles](deployment-profiles.md) | adapters and allowed services per shape; the profile file |
+| [Assisted submission](assisted-submission.md) | Checks a Process author attaches to Forms, document types, and Requirements: the dial and the profile ceiling, stored runs, Return asks, scoring against what people decided, the model port's typed decisions |
 | [Phase 1 plan](phase-1-plan.md) | work packages and acceptance criteria mapped to tests |
 | [Roadmap](roadmap.md) | later-phase capabilities, one line each, with the requirements they must keep |
 

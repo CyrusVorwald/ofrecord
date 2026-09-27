@@ -1,10 +1,10 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
-import { serveStatic } from "@hono/node-server/serve-static";
 import { createDb } from "@ofrecord/db";
 import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
+import { mountWebApp, type StartEntry } from "./web-app.ts";
 
 const profile = await loadProfile();
 const { db, pool } = createDb(profile.databaseUrl);
@@ -16,14 +16,20 @@ const worker = service.worker();
 worker.start();
 
 // In production the same process serves the built web app: static assets first, then the Start server
-// entry for every remaining request. In development the web app runs under Vite and proxies /api here.
+// entry for every remaining request, both with the web app's headers (web-app.ts). In development the
+// web app runs under Vite and proxies /api here.
 if (process.env.NODE_ENV === "production") {
   const webDist = resolve(process.env.WEB_DIST ?? resolve(import.meta.dirname, "../../web/dist"));
-  app.use("/*", serveStatic({ root: `${webDist}/client` }));
   const { default: start } = (await import(pathToFileURL(`${webDist}/server/server.js`).href)) as {
-    default: { fetch: (request: Request) => Promise<Response> };
+    default: StartEntry;
   };
-  app.all("/*", (c) => start.fetch(c.req.raw));
+  mountWebApp(app, {
+    root: `${webDist}/client`,
+    start,
+    service,
+    publicUrl: profile.publicUrl,
+    serverPaths: profile.http.map((surface) => surface.path),
+  });
 }
 
 const port = Number(process.env.PORT ?? 3001);

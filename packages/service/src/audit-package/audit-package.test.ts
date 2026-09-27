@@ -1,22 +1,24 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
+  AssignmentRow,
   AuditBundle,
   AuditManifest,
+  CommentRow,
+  DecisionRow,
+  EvidenceRow,
+  FileInfo,
+  FormResponseRow,
   HistoryEntryPublic,
+  PolicyVersionRow,
+  ProcessVersionRow,
   RequirementEvaluation,
+  ValueRow,
 } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
-import { AssignmentRow, DecisionRow, EvidenceRow } from "../cases/rows.ts";
-import { CommentRow } from "../comments/index.ts";
-import { FileInfo } from "../documents/files.ts";
 import { isServiceError } from "../errors.ts";
-import { FormResponseRow } from "../forms/index.ts";
 import { sha256Hex } from "../hash.ts";
-import { PolicyVersionRow } from "../policies/index.ts";
-import { ProcessVersionRow } from "../processes/index.ts";
-import { ValueRow } from "../records/index.ts";
 import { rows } from "../session/index.ts";
 import {
   type AuditScenario,
@@ -44,6 +46,7 @@ type PackageRow = {
   generated_by_actor_id: string;
   file?: { id: string; sha256: string; content_type: string; original_name: string } | null;
   download_url?: string | null;
+  download_url_expires_at?: string | null;
 };
 
 const HOUR = 3_600_000;
@@ -110,7 +113,12 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       package_hash: null,
       generator_version: null,
     });
-    expect(await get(row.id)).toMatchObject({ status: "queued", file: null, download_url: null });
+    expect(await get(row.id)).toMatchObject({
+      status: "queued",
+      file: null,
+      download_url: null,
+      download_url_expires_at: null,
+    });
 
     await settle();
     const ready = await get(row.id);
@@ -126,6 +134,9 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(ready.package_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(ready.manifest_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(ready.download_url).toBeTruthy();
+    // The link says when it stops working: five minutes from the clock's whole second.
+    const second = Math.floor(h.clock.now().getTime() / 1000) * 1000;
+    expect(ready.download_url_expires_at).toBe(new Date(second + 5 * 60_000).toISOString());
 
     const zip = await zipOf(ready.file_id as string);
     // The row's package hash is package.json's, as the manifest prints it; the ZIP's is the File's.
@@ -421,10 +432,24 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       }
     };
     drift(HistoryEntryPublic, c.history);
-    drift(DecisionRow, c.decisions);
+    // The package names each cited Policy version once, in `policy_versions`, not beside each Decision.
+    drift(DecisionRow.omit({ policy_versions: true }), c.decisions);
     drift(EvidenceRow, c.evidence);
     drift(ValueRow, c.attribute_history);
-    drift(AssignmentRow, c.assignments);
+    // The package names a Case, a Requirement, and a Role once, elsewhere, so its Assignments carry
+    // the table's columns without the names a public list adds beside them.
+    drift(
+      AssignmentRow.omit({
+        project_id: true,
+        case_number: true,
+        case_title: true,
+        requirement_name: true,
+        requirement_kind: true,
+        assignee_role: true,
+        overdue: true,
+      }),
+      c.assignments,
+    );
     // A deleted Comment has no body here, as in the public read.
     drift(CommentRow, c.comments);
     drift(FormResponseRow, c.form_responses);

@@ -18,7 +18,7 @@ export const rebuildProjections = defineJobKind({
   maxAttempts: 3,
   leaseSeconds: 300,
   async handler(ctx, job) {
-    await repairProjections(ctx.tx, scopeOf(ctx), job.payload.case_id);
+    await (await repairProjections(ctx.tx, scopeOf(ctx), job.payload.case_id)).emit();
   },
   async failure(ctx, job) {
     const caseId = job.payload.case_id;

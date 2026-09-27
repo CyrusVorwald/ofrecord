@@ -8,10 +8,10 @@ Usability is the product; auditability is the substrate. Each rule is phrased so
 4. **Decisions show real state.** A decision write shows "sending" until the server confirms, then the confirmed result. Never optimistic.
 5. **Approve from a phone, from an email, without signing in** where the Requirement allows it. One screen with the Case summary and required Evidence above the buttons. Works without JavaScript; every action is a form `POST`; pages stay small.
 6. **The main app is keyboard-first.** A command palette reaches every action; lists navigate with arrow keys; every Assignment can be completed without a mouse.
-7. **Rework loops are short.** A Return shows the requester what was asked, by whom, and why; resubmission reopens only the Requirements the Return named, and every other Decision stays valid unless the impact policy says otherwise.
+7. **Rework loops are short.** A Return shows the requester what was asked, by whom, and why; resubmission reopens only the Requirements the Return named, and every other Decision stays valid unless the impact policy says otherwise. Where the Process names asks (assisted submission), the Return lists the specific things to fix and the resubmission is checked against exactly those.
 8. **Every state is explainable.** "Pending" is not an explanation. Every Case answers what blocks completion, why each Requirement applies, why this person may act, and what a change would invalidate, in sentences from the same evaluation the engine uses.
 9. **Audit surfaces appear when asked for.** History, hashes, Policy versions, and the Audit package are one click from every Case and never in the way.
 10. **Plain language everywhere.** Findings, rule failures, confirmations, and errors are sentences a non-technical admin understands.
-11. **Dense, fast, quiet.** No banners, no wizards after first run, no confirmations for reversible actions. A reconfirmation is one tap; a rationale is required only on Return and Reject, and optional elsewhere.
+11. **Dense, fast, quiet.** No banners, no wizards after first run, no confirmations for reversible actions. A reconfirmation is one tap; a rationale is required only on Return and Reject, and optional elsewhere; a reason is also required to submit past a held Check (assisted submission).
 
 Surfaces: the main app is client-rendered and keyboard-driven. Emailed approval pages and the External Participant portal are server-rendered HTML with no required JavaScript. Offline, the main app reads from cache and disables decision actions with a visible reason.

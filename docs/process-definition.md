@@ -4,7 +4,7 @@ The versioned template a Case runs under: which Requirements can apply, how each
 
 ## Schema
 
-A Process version's `definition` holds one `ProcessDefinition`. References to Roles, Forms, Policies, Attributes, Parties, document types, and Members are by slug, name, or email, so a definition is portable and templates create what they name. Fields marked `// 2` or `// 3` are absent from the Phase 1 schema; the Phase 1 validator rejects them.
+A Process version's `definition` holds one `ProcessDefinition`. References to Roles, Forms, Policies, Attributes, Parties, document types, and Members are by slug, name, or email, so a definition is portable and templates create what they name. Fields marked `// 2` or `// 3` are absent from the Phase 1 schema; the Phase 1 validator rejects them. Fields marked `// A` belong to the assisted submission slice, which follows Phase 1 ([Assisted submission](assisted-submission.md)); the Phase 1 validator rejects them too.
 
 ```ts
 type ProcessDefinition = {
@@ -17,6 +17,9 @@ type ProcessDefinition = {
   milestones: Milestone[];
   tables?: RuleTable[];                    // 2
   impact?: ImpactPolicy;
+  forms?: { form: string; checks: Check[] }[];                  // A: Checks on a Form this Process asks for, by slug
+  documentTypes?: { type: string; checks: Check[] }[];          // A: Checks on a document type a Requirement asks for
+  returnAsks?: { setting: "advise" | "require" };               // A: absent = a Return names no asks
 };
 
 type Requirement = {
@@ -44,7 +47,33 @@ type Requirement = {
   deadlineHours?: number;                  // from the moment the Requirement first opens
   escalation?: { afterHours: number; to: AssignmentPolicy };   // 2: an additional Assignment; never a state change
   requireSignIn?: boolean;                 // a profile default of true is a floor
+  checks?: Check[];                        // A
 };
+
+type Check = {                             // A: a typed question a model answers; see Assisted submission
+  id: string;                              // unique in the definition; stable across versions
+  name: string;
+  ask: string;                             // the question; never built from submitted content
+  answer: CheckAnswer;
+  reads: CheckInput[];                     // at least one; nothing else reaches the model
+  setting: "advise" | "require" | "decide";   // `decide`: Checks on submission and acknowledgement Requirements only
+  threshold?: number;                      // 0 to 1; default 0.8; required for `decide`
+  advice?: string;                         // shown to the requester on a concern
+  sample?: number;                         // 0 to 1; the profile default is a floor
+};
+
+type CheckAnswer =
+  | { type: "yes_no"; expect?: "yes" | "no" }                                        // default yes
+  | { type: "choice"; choices: { id: string; label: string }[]; expect: string[] }
+  | { type: "score"; min: number; max: number; expectAtLeast: number }
+  | { type: "value"; of: "number" | "amount" | "date";                               // the model extracts; code compares
+      compare: { op: "=" | "<" | "<=" | ">" | ">="; with: { field: string } | { fact: string }; within?: number } };
+
+type CheckInput =
+  | { field: string }                      // a Form field, by slug
+  | { fact: string }                       // an Attribute, by slug
+  | { document: string; role?: string }    // the text Rendition of the current Version of that type and role
+  | { returnReason: true };                // the rationale of the Return that reopened the Requirement
 
 type Satisfaction =
   | { any: true }                          // one satisfying Decision from any eligible Actor
@@ -154,6 +183,8 @@ Defaults are applied when a definition is verified or evaluated; the saved defin
 
 **Cites** records the Policy versions in force at the decision; the decider does not supply them.
 
+**Checks** (A) are typed questions a model answers about what is submitted; their meaning, the three settings, and the asks of a Return are in [Assisted submission](assisted-submission.md). A Check never changes applicability or satisfaction. A Check set to `decide` may satisfy a submission or acknowledgement Requirement through the `decide` command, as its own Actor; on a review or approval it is refused.
+
 **Reason** is required on `add-requirement`, `remove-requirement`, `waive-requirement`, `reopen-requirement`, `close-case`, and `reopen-case`. Rationale on a Decision is optional for `satisfies` and required for `returns`, `rejects`, and `vetoes`.
 
 ## Example: purchase request
@@ -215,7 +246,7 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `duplicate-document-role` | blocking | two document entries on one Requirement share a role, or share a type with no role | "'{requirement}' asks for '{type}' twice without telling them apart." |
 | `sod-self-reference` | blocking | `distinctFrom` names itself | "'{requirement}' cannot require a different decider from itself." |
 | `sod-unordered` | warning | `distinctFrom` names a Requirement that may not be decided first | "'{requirement}' must be decided by someone other than the decider of '{other}', but '{other}' may not be decided first." |
-| `sod-unverified` | ok | any `distinctFrom` | "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not checked." |
+| `sod-unverified` | ok | any `distinctFrom` | "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified." |
 | `unreachable-milestone` | warning | a Milestone requires a Requirement that never applies | "'{milestone}' requires '{requirement}', which never applies." |
 | `milestone-requires-discretionary` | warning | a Milestone requires a discretionary Requirement | "'{milestone}' requires '{requirement}', which is only added when needed." |
 | `return-empty` | warning | a `returns` Outcome resolves to no Requirement | "'{requirement}' has a return outcome that returns nothing." |
@@ -223,11 +254,30 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `stage-membership` | blocking | a Requirement in two Stages | "'{requirement}' is in more than one stage." |
 | `test-type-mismatch` | blocking | a test literal's type differs from the Attribute's, or an ordered comparison on text or yes/no | "'{item}' compares '{attribute}' with a {type}, which it is not." |
 | `rule-overlap`, `rule-conflict`, `rule-unreachable`, `rule-gap` | 2 | table rules that can both match under `unique`; match with different results under `any`; are unreachable under `first`; leave declared inputs uncovered with no `otherwise` | "In '{table}', rules {i} and {j} can both apply to the same case." and kin |
+| `check-decides-judgement` | A, blocking | a `decide` Check on a review or approval | "'{check}' cannot decide '{requirement}', which is {a kind} and must be decided by a person." |
+| `check-decide-misplaced` | A, blocking | a `decide` Check on a Form or a document type | "'{check}' is attached to '{item}', so it can advise or hold but not decide." |
+| `check-cannot-satisfy` | A, blocking | a `decide` Check on a Requirement satisfied by `all` | "'{check}' cannot decide '{requirement}', which everyone named must decide." |
+| `check-unknown-input` | A, blocking | a Check reads or compares with a field the Form lacks, an Attribute that does not exist, or a document type and role the Requirement does not ask for | "'{check}' reads '{input}', which '{owner}' does not have." |
+| `check-no-input` | A, blocking | `reads` is empty | "'{check}' reads nothing, so it has nothing to answer from." |
+| `check-threshold-range` | A, blocking | `threshold` or `sample` outside 0 to 1 | "'{check}' has a {field} of {value}, which is not between 0 and 1." |
+| `check-threshold-missing` | A, blocking | `decide` with no `threshold` | "'{check}' decides on its own, so it needs a threshold." |
+| `check-duplicate-id` | A, blocking | two Checks share an id | "Two checks share the id '{id}'." |
+| `check-expects-unknown` | A, blocking | `expect` names no declared choice, fewer than two choices, or `expectAtLeast` outside the range | "'{check}' expects '{answer}', which is not one of its answers." |
+| `check-compare-type` | A, blocking | a `value` answer compared with a field or fact of another type | "'{check}' compares {a type} with '{input}', which is {another type}." |
+| `check-return-reason` | A, blocking | `returnReason` read by a Check on a Form or document type, or on a Requirement no Outcome returns | "'{check}' reads the reviewer's reason, but nothing returns '{item}'." |
+| `check-never-runs` | A, warning | a Form or document type with Checks that the Process never asks for | "'{check}' is attached to '{item}', which this process never asks for." |
+| `check-capped` | A, warning | the setting is above the ceiling in force | "'{check}' is set to {setting}, but this deployment allows {ceiling} at most." |
+| `checks-unavailable` | A, warning | the definition has Checks and the typed-decision adapter is absent or the ceiling is `off` | "Checks are unavailable in this deployment, so '{check}' will not run." |
+| `check-unsupported-answer` | A, warning | the adapter lacks the answer type | "'{check}' asks for {an answer type}, which this deployment's model cannot give." |
+| `check-weakens-separation` | A, warning | a `decide` Check on a Requirement another names in `distinctFrom` | "'{check}' may decide '{requirement}', so '{other}' will not be compared with a person's decision." |
+| `check-unproven` | A, warning | the setting rises to `decide` with fewer than 30 scored submissions | "'{check}' is set to decide but has {n} scored submissions." |
+| `check-setting-raised` | A, ok | the setting is higher than in the current version | "'{check}' moves from {old} to {new}. Reviewers agreed with it in {hits} of {scored} scored runs." |
+| `check-reads` | A, ok | any Check | "'{check}' sends {inputs} to the model this deployment uses." |
 | `mandatory-holds` | ok | enforcement verified | "Every approved case passes '{requirement}'." |
 | `applicability-explained` | ok | any `appliesWhen` | "'{requirement}' applies when {sentence}, under {policies}." |
 
-Each message has a fixture asserting the banned-word check.
+Each message has a fixture asserting the banned-word check. The Check findings (A) need the ceiling in force, the adapter's description, each Check's setting in the current version, and its scored figures; the service passes them in with the other references, so verification stays pure.
 
 ## Versioning
 
-Saving creates version `n+1` and moves the current pointer; new Cases start on it. In-flight Cases are unaffected until `migrate-case`, which previews and applies the difference: Requirements added or removed (over the Case's definition-origin Requirements; command-removed ids are reported, not re-added), enforcement changes, and Milestone, Stage, and applicability changes, whose effect on reached Milestones the preview names. Requirement ids are stable across versions so Decisions carry forward. A Requirement whose satisfaction rule tightened (`any` to `atLeast`, a larger `atLeast`, either to `all`, or a larger document or evidence minimum), whose document or evidence requirements grew, or whose applicability changed is recorded as migrated, and the impact policy applies to its Decisions as for a fact change. Decisions on a removed Requirement are superseded. The preview names Milestones the migration would reach or lose and whether it would end the Case.
+Saving creates version `n+1` and moves the current pointer; new Cases start on it. In-flight Cases are unaffected until `migrate-case`, which previews and applies the difference: Requirements added or removed (over the Case's definition-origin Requirements; command-removed ids are reported, not re-added), enforcement changes, and Milestone, Stage, and applicability changes, whose effect on reached Milestones the preview names. Checks added, removed, or changed (A) are listed in the preview and change nothing already recorded. Requirement ids are stable across versions so Decisions carry forward. A Requirement whose satisfaction rule tightened (`any` to `atLeast`, a larger `atLeast`, either to `all`, or a larger document or evidence minimum), whose document or evidence requirements grew, or whose applicability changed is recorded as migrated, and the impact policy applies to its Decisions as for a fact change. Decisions on a removed Requirement are superseded. The preview names Milestones the migration would reach or lose and whether it would end the Case.

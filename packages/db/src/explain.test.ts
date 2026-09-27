@@ -25,7 +25,7 @@ function* walk(node: PlanNode): Generator<PlanNode> {
 }
 
 /** The set functions a policy wraps in a scalar subquery. `session_organization_id()` is scalar and cheap. */
-const SET_FUNCTION = /\b(visible_organization_ids|visible_project_ids)\(\)/g;
+const SET_FUNCTION = /\b(visible_organization_ids|visible_project_ids|permitted_project_ids)\(/g;
 
 /** The set functions the policy text of `commands` calls, read from policies.ts so this cannot drift. */
 function setFunctions(table: TableName, commands: Command[]): string[] {
@@ -38,6 +38,9 @@ function setFunctions(table: TableName, commands: Command[]): string[] {
 
 /** A subquery run per row: any SubPlan in a condition that is not hashed. */
 const PER_ROW_SUBPLAN = /(?<!hashed )SubPlan \d+/;
+
+/** A function called on a column of the row, which runs once per row; `EXPLAIN VERBOSE` qualifies columns. */
+const perRowCall = (table: string) => new RegExp(`\\b\\w+\\([^()]*\\b${table}\\.\\w+`);
 
 interface Statement {
   sql: string;
@@ -85,6 +88,14 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
     statements(table).map((s) => [table, s.sql, s.commands] as const),
   );
 
+  it("tells a function on a row's column from one evaluated once", () => {
+    expect("app_holds_permission('project.write'::text, views.project_id)").toMatch(
+      perRowCall("views"),
+    );
+    expect("(views.project_id = ANY ((InitPlan 1).col1))").not.toMatch(perRowCall("views"));
+    expect("(views.owner_actor_id = app_actor_id())").not.toMatch(perRowCall("views"));
+  });
+
   it("tells a per-row subquery from a hashed one", () => {
     expect("(id = ANY (SubPlan 1))").toMatch(PER_ROW_SUBPLAN);
     expect("(created_by_actor_id = app_actor_id()) OR (hashed SubPlan 3)").not.toMatch(
@@ -109,7 +120,7 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
       .flatMap((n) => n.Output ?? [])
       .join(" ");
     for (const fn of setFunctions(table, [...commands])) {
-      expect(initPlanOutput, `${fn} as an InitPlan on ${table}`).toContain(`${fn}()`);
+      expect(initPlanOutput, `${fn} as an InitPlan on ${table}`).toContain(`${fn}(`);
     }
     for (const n of nodes) {
       for (const key of [
@@ -123,6 +134,7 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
         if (!text) continue;
         expect(text, `${key} on ${table}`).not.toMatch(/visible_/);
         expect(text, `${key} on ${table}`).not.toMatch(PER_ROW_SUBPLAN);
+        expect(text, `${key} on ${table}`).not.toMatch(perRowCall(table));
       }
     }
   });

@@ -3,15 +3,19 @@ import {
   difference,
   emptyEvaluation,
   startCase as engineStart,
-  evaluate,
   historyCommand,
 } from "@ofrecord/engine";
-import { ProcessDefinition, StartCase } from "@ofrecord/schemas";
+import {
+  type CaseRow,
+  type CommandOutput,
+  type PreviewResult,
+  ProcessDefinition,
+} from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/commands";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { z as zod } from "zod";
 import { invalid, notFound } from "../errors.ts";
-import { checkFormValues, loadFormVersion } from "../forms/index.ts";
+import { checkFormValues, findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import {
   type AttributeDef,
   attributesOfObject,
@@ -21,15 +25,16 @@ import {
   setValues,
   toLiteral,
 } from "../records/values.ts";
-import { defineOperation, type OperationContext } from "../registry/definition.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { confirmationText } from "./confirmation.ts";
-import { engineContext } from "./load-state.ts";
+import { caseDetail } from "./detail.ts";
+import { engineContext, loadCase } from "./load-state.ts";
 import { currentXid, persistResult } from "./persist.ts";
-import { type CaseRow, CommandOutput, caseColumns, type PreviewResult } from "./rows.ts";
+import { caseColumns } from "./rows.ts";
 
 /**
  * `start-case` (docs/api-surface.md): a Record id or inline values, and an intake response id or
@@ -37,7 +42,7 @@ import { type CaseRow, CommandOutput, caseColumns, type PreviewResult } from "./
  * to the intake Form in the same transaction; the response is the Case's first Evidence. A preview
  * runs the engine and then rolls the transaction back, so nothing is written.
  */
-const confirmation = "Start a case under {process}. {difference}";
+const confirmation = contracts.startCase.confirmation;
 
 /** Carries a preview out of the transaction so it rolls back. */
 class PreviewOnly extends Error {
@@ -48,23 +53,9 @@ class PreviewOnly extends Error {
   }
 }
 
-const startInput = zod.object({ project_id: zod.string() }).extend(StartCase.shape);
+type StartInput = z.output<typeof contracts.startCase.input>;
 
-export const startCase = defineOperation({
-  name: "start-case",
-  group: "cases",
-  kind: "command",
-  tier: 2,
-  method: "POST",
-  path: "/projects/{project_id}/cases",
-  input: startInput,
-  output: CommandOutput,
-  status: 201,
-  permissions: ["project.write"],
-  confirmation,
-  phase: 1,
-  description:
-    "Starts a case from a record and an intake form response, or from inline values that create both.",
+export const startCase = implement(contracts.startCase, {
   async handler(ctx, body): Promise<z.input<typeof CommandOutput>> {
     try {
       // A savepoint: a preview throws out of it and its writes roll back while the outer transaction stands.
@@ -84,14 +75,10 @@ type Process = { id: string; object_id: string; current_version_id: string | nul
  */
 async function resolveIntake(
   ctx: OperationContext,
-  input: z.output<typeof startInput>,
+  input: StartInput,
   definition: ProcessDefinition,
 ) {
-  const form = await one<{ id: string; current_version_id: string | null }>(
-    ctx.tx,
-    sql`SELECT id, current_version_id FROM forms WHERE slug = ${definition.intake} AND archived_at IS NULL AND (project_id IS NULL OR project_id = ${input.project_id})
-         ORDER BY project_id NULLS LAST LIMIT 1`,
-  );
+  const form = await findIntakeForm(ctx.tx, input.project_id, definition.intake);
   if (!form?.current_version_id)
     throw invalid(`The intake form ${definition.intake} is not available in this project.`);
   const formVersion = await loadFormVersion(ctx.tx, form.current_version_id);
@@ -126,7 +113,7 @@ async function resolveIntake(
  */
 async function resolveRecord(
   ctx: OperationContext,
-  input: z.output<typeof startInput>,
+  input: StartInput,
   process: Process,
   objectAttributes: AttributeDef[],
   intake: Awaited<ReturnType<typeof resolveIntake>>,
@@ -186,7 +173,7 @@ async function insertCase(
 
 async function start(
   ctx: OperationContext,
-  input: z.output<typeof startInput>,
+  input: StartInput,
 ): Promise<z.input<typeof CommandOutput>> {
   ctx.require("project.write", input.project_id);
   const process = await one<Process>(
@@ -249,11 +236,13 @@ async function start(
     recordId,
     responseId: intake.responseId,
   });
-  const loadRow = () =>
-    exactlyOne<CaseRow>(ctx.tx, sql`SELECT ${caseColumns} FROM cases WHERE id = ${caseId}`, "case");
-  const row = await loadRow();
+  const row = await exactlyOne<CaseRow>(
+    ctx.tx,
+    sql`SELECT ${caseColumns} FROM cases WHERE id = ${caseId}`,
+    "case",
+  );
   const historyId = uuidv7();
-  await persistResult({
+  const persisted = await persistResult({
     ctx,
     loaded: { row, projectId: input.project_id, requirementRowIds: new Map() },
     result: started,
@@ -264,12 +253,19 @@ async function start(
     // A new Case has no earlier entry and no reader until this commits: the request's instant.
     now: ctx.now,
   });
-  const evaluation = evaluate(started.state, ctx.now, actor);
+  // The new Case as `get-case` reads it, from this transaction.
+  const detail = await caseDetail(ctx, {
+    loaded: await loadCase(ctx.tx, { caseId }),
+    asOf: null,
+    at: ctx.now,
+  });
+  const xid = await currentXid(ctx.tx, historyId);
+  // The events last, as a command writes them (persist.ts, `Persisted.emit`).
+  await persisted.emit();
   return {
-    case: await loadRow(),
-    evaluation,
+    ...detail,
     history_id: historyId,
-    xid: await currentXid(ctx.tx, historyId),
-    difference: difference(emptyEvaluation, evaluation),
+    xid,
+    difference: difference(emptyEvaluation, detail.evaluation),
   };
 }

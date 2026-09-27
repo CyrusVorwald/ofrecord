@@ -6,8 +6,11 @@ import type { FormSchema, ProcessDefinition } from "@ofrecord/schemas";
  * Policy texts; package 12 replaces them with real citations.
  */
 export interface Template {
+  /** What `enable-template` takes as `template`. */
   name: string;
   title: string;
+  /** One line saying what the template is for, as `list-templates` shows it. */
+  description: string;
   object: {
     name: string;
     pluralName: string;
@@ -108,6 +111,8 @@ const purchaseRequest: ProcessDefinition = {
 export const purchaseRequestTemplate: Template = {
   name: "purchase-request",
   title: "Purchase request",
+  description:
+    "A purchase with its quote and justification, reviewed by Finance and Legal, then approved.",
   object: {
     name: "Purchase request",
     pluralName: "Purchase requests",

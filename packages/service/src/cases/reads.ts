@@ -1,96 +1,203 @@
-import { evaluate } from "@ofrecord/engine";
-import { finalStates, ProcessDefinition } from "@ofrecord/schemas";
-import { sql } from "drizzle-orm";
-import { z } from "zod";
+import { byCodeUnit, evaluate } from "@ofrecord/engine";
+import {
+  type assignmentSorts,
+  type CaseRow,
+  type caseGroups,
+  type caseSorts,
+  caseStates,
+  type HistoryEntryPublic,
+  isRowId,
+  ProcessDefinition,
+  type Requirement,
+  type requirementKinds,
+} from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/index";
+import { type SQL, sql } from "drizzle-orm";
+import type { z } from "zod";
 import { notFound } from "../errors.ts";
-import { asOf, queryBoolean } from "../inputs.ts";
-import { decodeCursor, page, pagedRows, pageInput, toPage } from "../pagination.ts";
+import {
+  idKey,
+  instantKey,
+  type KeysetSort,
+  pagedRows,
+  pagedRowsBy,
+  type SortKey,
+  textKey,
+} from "../pagination.ts";
 import { activeGrants } from "../permissions.ts";
-import { defineOperation } from "../registry/definition.ts";
-import { one, rows } from "../session/index.ts";
+import { recordDisplayNames } from "../records/display-name.ts";
+import { implement } from "../registry/definition.ts";
+import { one, rows, type Tx } from "../session/index.ts";
+import { textArray, uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
-import { allDecisions, assignmentsAsOf, decisionsAsOf, openAssignments } from "./as-of.ts";
+import { RequirementCatalog } from "./catalog.ts";
+import { type AssignmentBase, caseDetail, namedAssignment } from "./detail.ts";
+import {
+  type EvidenceItemRow,
+  evidenceItemSelect,
+  evidenceItems,
+  itemWithStanding,
+  withStanding,
+} from "./evidence-items.ts";
 import { type HistoryNameFields, withHistoryNames } from "./history-names.ts";
 import { loadCase } from "./load-state.ts";
-import {
-  AssignmentRow,
-  assignmentColumns,
-  CaseRow,
-  caseColumnsOf,
-  DecisionRow,
-  Evaluation,
-  EvidenceRow,
-  evidenceColumns,
-  HistoryEntryPublic,
-  historyColumns,
-} from "./rows.ts";
+import { assignmentColumns, caseColumnsOf, historyColumns } from "./rows.ts";
 
-/** Case reads (docs/api-surface.md). `get-case` is the one read that is not a table row. */
-export const CaseSummary = z.object({
-  active_stage_ids: z.array(z.string()),
-  open_requirement_ids: z.array(z.string()),
-  waiting_on: z.array(z.string()),
-  overdue: z.boolean(),
+/**
+ * Case reads (docs/api-surface.md). `get-case` answers the one Case representation, CaseDetail
+ * (detail.ts); lists answer table rows with the names a list shows beside their ids.
+ */
+
+/** A Case's state rank in `caseStates` order, active first: the `final_state` group's key. */
+const stateRank = sql`array_position(${textArray(caseStates)}, COALESCE(c.final_state, 'active'))`;
+
+/** The keys a group heads each page with, always ascending, before the sort's own. */
+function groupKeys(group: (typeof caseGroups)[number]): SortKey[] {
+  if (group === "process") {
+    return [textKey(sql`pr.name`, "asc"), idKeyOf(sql`pr.id`, "asc")];
+  }
+  if (group === "final_state") {
+    return [
+      {
+        column: stateRank,
+        cursor: { text: sql`${stateRank}::text` },
+        parse: (v) => (/^\d{1,2}$/.test(v) ? sql`${Number(v)}::int` : null),
+        direction: "asc",
+      },
+    ];
+  }
+  return [];
+}
+
+/** A uuid key read from SQL text, for an id the row does not carry as its own. */
+const idKeyOf = (column: SQL, direction: "asc" | "desc"): SortKey => ({
+  column,
+  cursor: { text: sql`${column}::text` },
+  parse: (v) => (isRowId(v) ? sql`${v}::uuid` : null),
+  direction,
 });
 
-export const listCases = defineOperation({
-  name: "list-cases",
-  group: "cases",
-  kind: "read",
+/**
+ * The keyset each `list-cases` order pages on, after its group's keys: `created` on the Case
+ * number, unique in its Project; `updated` on the last change and the id. A cursor names the
+ * group, the sort, and the direction.
+ */
+function caseSort(input: {
+  sort: (typeof caseSorts)[number];
+  direction: "asc" | "desc";
+  group: (typeof caseGroups)[number];
+}): KeysetSort {
+  const { sort, direction, group } = input;
+  const name = `${contracts.listCases.name}:${group}:${sort}:${direction}`;
+  const keys: SortKey[] =
+    sort === "created"
+      ? [
+          {
+            column: sql`c.number`,
+            cursor: { text: sql`c.number::text` },
+            parse: (v) => (/^\d{1,9}$/.test(v) ? sql`${Number(v)}::int` : null),
+          },
+        ]
+      : [instantKey(sql`c.updated_at`), idKey(sql`c.id`)];
+  return { name, direction, keys: [...groupKeys(group), ...keys] };
+}
+
+/**
+ * Whether open Assignment `a` waits on the Actor: it names them, or it is a pool waiting on a Role
+ * they hold, as an active Member, through a grant in force that covers the Case's Project, and
+ * they are not among those the pool does not ask (barred by separation of duties, or already
+ * decided). One predicate for `list-assignments` with `mine` and `list-cases` by assignee, so the
+ * inbox and the Case list agree.
+ */
+const waitingOn = (actorId: string): SQL =>
+  sql`(a.assignee_actor_id = ${actorId}::uuid OR (a.assignee_actor_id IS NULL AND a.status = 'open'
+        AND NOT (${actorId}::uuid = ANY(a.barred_actor_ids)) AND EXISTS (
+        SELECT 1 FROM ${activeGrants}
+         WHERE g.actor_id = ${actorId}::uuid AND g.member_status = 'active' AND g.role = a.assignee_role
+           AND (g.project_id IS NULL OR g.project_id = a.project_id))))`;
+
+/**
+ * Whether Case `c` is overdue: it has not ended and a Requirement still to be worked is past its
+ * deadline, as the evaluation reads one: open (blocked is stored as open) or awaiting
+ * reconfirmation (stored as satisfied, with the flag beside it). One fragment for the row's summary
+ * and the `overdue` filter.
+ */
+const caseOverdue = (now: Date): SQL =>
+  sql`(c.final_state IS NULL AND EXISTS (SELECT 1 FROM case_requirements r WHERE r.case_id = c.id AND (r.status = 'open' OR r.awaiting_reconfirmation) AND r.due_at < ${now}))`;
+
+/** The definitions of a page's Process versions, read once per page. */
+async function definitionsOf(tx: Tx, versionIds: readonly string[]) {
+  const ids = [...new Set(versionIds)];
+  if (ids.length === 0) return new Map<string, ProcessDefinition>();
+  const found = await rows<{ id: string; definition: unknown }>(
+    tx,
+    sql`SELECT id, definition FROM process_versions WHERE id = ANY(${uuidArray(ids)})`,
+  );
+  return new Map(found.map((v) => [v.id, ProcessDefinition.parse(v.definition)]));
+}
+
+/** The catalog of one Case Requirement row: its version's definition, then the spec it was added with. */
+const rowCatalog = (
+  definition: ProcessDefinition | undefined,
+  requirementId: string,
+  spec: Requirement | null,
+) => RequirementCatalog.of(definition, spec ? [{ kind: "added", requirementId, spec }] : []);
+
+interface ListedCase {
+  record_id: string;
+  number: number;
+  process_version_id: string;
+  process_name: string;
+  active_stages: { id: string; name: string }[];
+  open_requirements: {
+    id: string;
+    spec: Requirement | null;
+    due_at: string | null;
+    actor_ids: string[];
+    role: string | null;
+  }[];
+  overdue: boolean;
+}
+
+export const listCases = implement(contracts.listCases, {
   scope: "project",
-  tier: 1,
-  method: "GET",
-  path: "/projects/{project_id}/cases",
-  input: z.object({
-    project_id: z.string(),
-    process_id: z.string().optional(),
-    final_state: z.enum([...finalStates, "active"]).optional(),
-    assignee_actor_id: z.string().optional(),
-    overdue: queryBoolean,
-    stage_id: z.string().optional(),
-    requirement_id: z.string().optional(),
-    milestone_id: z.string().optional(),
-    record_id: z.string().optional(),
-    started_from: asOf,
-    started_until: asOf,
-    ...pageInput,
-  }),
-  output: page(CaseRow.extend({ summary: CaseSummary })),
-  permissions: ["project.read"],
-  phase: 1,
-  description:
-    "The cases of a project, each with its active stage, open requirements, who each waits on, and whether anything is overdue.",
   async handler(ctx, input) {
+    const assignee = input.assignee_actor_id === "me" ? ctx.actor.id : input.assignee_actor_id;
     // Every summary comes from the projections (docs/api-surface.md, `list-cases`), in one query:
-    // the last history row's Milestones say which Stages are active, open Assignments say what is
-    // waited on and by whom. A Stage is active when its entry Milestone is reached (or it has
-    // none), its completion Milestone is not, and the Case has not ended.
-    const found = await pagedRows<z.input<typeof CaseRow> & SummaryColumns>(
+    // the last history row's Milestones say which Stages are active, open Assignments grouped per
+    // Case Requirement say what is waited on and by whom. A Stage is active when its entry
+    // Milestone is reached (or it has none), its completion Milestone is not, and the Case has not
+    // ended.
+    const found = await pagedRowsBy<z.input<typeof CaseRow> & ListedCase>(
       ctx.tx,
       input,
-      sql`c.id`,
-      (p) => sql`SELECT ${caseColumnsOf(sql`c`)},
-                  COALESCE(s.active_stage_ids, '{}') AS active_stage_ids,
-                  COALESCE(o.open_requirement_ids, '{}') AS open_requirement_ids,
-                  COALESCE(o.waiting_on, '{}') AS waiting_on,
-                  COALESCE(o.overdue, false) AS overdue
+      caseSort(input),
+      (p) => sql`SELECT ${caseColumnsOf(sql`c`)}${p.keys}, pr.name AS process_name,
+                  COALESCE(s.active_stages, '[]'::jsonb) AS active_stages,
+                  COALESCE(o.open_requirements, '[]'::jsonb) AS open_requirements,
+                  ${caseOverdue(ctx.now)} AS overdue
              FROM cases c
+             JOIN processes pr ON pr.id = c.process_id
              LEFT JOIN LATERAL (
                SELECT h.milestones_after FROM case_history h WHERE h.case_id = c.id ORDER BY h.sequence DESC LIMIT 1
              ) last ON true
              LEFT JOIN LATERAL (
-               SELECT array_agg(st.stage->>'id' ORDER BY st.ordinality) AS active_stage_ids
+               SELECT jsonb_agg(jsonb_build_object('id', st.stage->>'id', 'name', st.stage->>'name') ORDER BY st.ordinality) AS active_stages
                  FROM process_versions pv, jsonb_array_elements(COALESCE(pv.definition->'stages', '[]'::jsonb)) WITH ORDINALITY AS st(stage, ordinality)
                 WHERE pv.id = c.process_version_id AND c.final_state IS NULL
                   AND (st.stage->>'entersWhen' IS NULL OR (st.stage->>'entersWhen') = ANY(COALESCE(last.milestones_after, '{}')))
                   AND NOT ((st.stage->>'completesAt') = ANY(COALESCE(last.milestones_after, '{}')))
              ) s ON true
              LEFT JOIN LATERAL (
-               SELECT array_agg(DISTINCT cr.requirement_id) AS open_requirement_ids,
-                      array_agg(DISTINCT a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL) AS waiting_on,
-                      bool_or(cr.due_at IS NOT NULL AND cr.due_at < ${ctx.now}) AS overdue
-                 FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
-                WHERE a.case_id = c.id AND a.status = 'open'
+               SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role)) AS open_requirements
+                 FROM (
+                   SELECT cr.requirement_id, cr.spec, cr.due_at,
+                          COALESCE(array_agg(a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL), '{}') AS actor_ids,
+                          max(a.assignee_role) AS role
+                     FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+                    WHERE a.case_id = c.id AND a.status = 'open'
+                    GROUP BY cr.id, cr.requirement_id, cr.spec, cr.due_at
+                 ) q
              ) o ON true
            WHERE c.project_id = ${input.project_id}
              AND (${input.process_id ?? null}::uuid IS NULL OR c.process_id = ${input.process_id ?? null}::uuid)
@@ -99,108 +206,64 @@ export const listCases = defineOperation({
              AND (${input.started_from ?? null}::timestamptz IS NULL OR c.started_at >= ${input.started_from ?? null}::timestamptz)
              AND (${input.started_until ?? null}::timestamptz IS NULL OR c.started_at < ${input.started_until ?? null}::timestamptz)
              AND (${input.requirement_id ?? null}::text IS NULL OR EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND cr.requirement_id = ${input.requirement_id ?? null}::text AND cr.status = 'open'))
-             AND (${input.assignee_actor_id ?? null}::uuid IS NULL OR EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND a.status = 'open' AND a.assignee_actor_id = ${input.assignee_actor_id ?? null}::uuid))
-             AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND cr.status = 'open' AND cr.due_at < ${ctx.now}))
+             AND ${assignee ? sql`EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND a.status = 'open' AND ${waitingOn(assignee)})` : sql`true`}
+             AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = ${caseOverdue(ctx.now)})
              AND (${input.milestone_id ?? null}::text IS NULL OR ${input.milestone_id ?? null}::text = ANY(COALESCE(last.milestones_after, '{}')))
-             AND (${input.stage_id ?? null}::text IS NULL OR ${input.stage_id ?? null}::text = ANY(COALESCE(s.active_stage_ids, '{}')))
+             AND (${input.stage_id ?? null}::text IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(s.active_stages, '[]'::jsonb)) AS a(stage) WHERE a.stage->>'id' = ${input.stage_id ?? null}::text))
              AND ${p.after} ${p.tail}`,
+    );
+    const titleOf = await recordDisplayNames(ctx.tx, found.items, null);
+    const definitions = await definitionsOf(
+      ctx.tx,
+      found.items.map((c) => c.process_version_id),
     );
     return {
       ...found,
       items: found.items.map(
-        ({ active_stage_ids, open_requirement_ids, waiting_on, overdue, ...row }) => ({
-          ...row,
-          summary: {
-            active_stage_ids,
-            open_requirement_ids: [...open_requirement_ids].sort(),
-            waiting_on: [...waiting_on].sort(),
-            overdue,
-          },
-        }),
+        ({ process_name, active_stages, open_requirements, overdue, ...row }) => {
+          const definition = definitions.get(row.process_version_id);
+          const order = new Map(definition?.requirements.map((r, n) => [r.id, n]));
+          const requirements = open_requirements.map((q) => {
+            const dueAt = q.due_at ? new Date(q.due_at) : null;
+            return {
+              id: q.id,
+              name: rowCatalog(definition, q.id, q.spec).name(q.id) ?? q.id,
+              due_at: dueAt ? dueAt.toISOString() : null,
+              overdue: dueAt !== null && dueAt.getTime() < ctx.now.getTime(),
+              waiting_on_actor_ids: [...q.actor_ids].sort(byCodeUnit),
+              waiting_on_role: q.role,
+            };
+          });
+          // In definition order, then the Requirements added by command by code unit.
+          const rank = (id: string) => order.get(id) ?? Number.MAX_SAFE_INTEGER;
+          requirements.sort((a, b) => rank(a.id) - rank(b.id) || byCodeUnit(a.id, b.id));
+          return {
+            ...row,
+            title: titleOf(row),
+            process_name,
+            summary: { active_stages, open_requirements: requirements, overdue },
+          };
+        },
       ),
     };
   },
 });
 
-interface SummaryColumns {
-  active_stage_ids: string[];
-  open_requirement_ids: string[];
-  waiting_on: string[];
-  overdue: boolean;
-}
-
-export const getCase = defineOperation({
-  name: "get-case",
-  group: "cases",
-  kind: "read",
+export const getCase = implement(contracts.getCase, {
   scope: "project",
-  tier: 1,
-  method: "GET",
-  path: "/projects/{project_id}/cases/{case_id}",
-  input: z.object({ project_id: z.string(), case_id: z.string(), as_of: asOf }),
-  output: z.object({
-    case: CaseRow,
-    evaluation: Evaluation,
-    assignments: z.array(AssignmentRow),
-    evidence: z.array(EvidenceRow),
-    decisions: z.array(DecisionRow),
-  }),
-  permissions: ["project.read"],
-  phase: 1,
-  description:
-    "One case with its evaluation: stages, requirements with status and what remains, milestones, open assignments, evidence, and decisions.",
   async handler(ctx, input) {
+    const asOf = input.as_of ?? null;
     const loaded = await loadCase(ctx.tx, {
       caseId: input.case_id,
       projectId: input.project_id,
-      ...(input.as_of ? { asOf: input.as_of } : {}),
+      ...(asOf ? { asOf } : {}),
     });
-    const at = input.as_of ?? ctx.now;
-    const evaluation = evaluate(loaded.state, at, actorFor(ctx, input.project_id));
-    // As of an instant, Assignments and supersessions read back to what they were then.
-    const assignments = input.as_of
-      ? await assignmentsAsOf(ctx.tx, loaded.row.id, input.as_of, { onlyOpen: true })
-      : await openAssignments(ctx.tx, loaded.row.id);
-    const evidence = await rows<z.input<typeof EvidenceRow>>(
-      ctx.tx,
-      sql`SELECT ${evidenceColumns} FROM evidence e LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
-           JOIN case_history h ON h.id = e.history_id
-           WHERE e.case_id = ${loaded.row.id} AND h.sequence <= ${loaded.state.lastSequence} ORDER BY e.id`,
-    );
-    const decisions = input.as_of
-      ? await decisionsAsOf(ctx.tx, loaded.row.id, loaded.state.lastSequence)
-      : await allDecisions(ctx.tx, loaded.row.id);
-    return { case: loaded.row, evaluation, assignments, evidence, decisions };
+    return caseDetail(ctx, { loaded, asOf, at: asOf ?? ctx.now });
   },
 });
 
-export const explainCase = defineOperation({
-  name: "explain-case",
-  group: "cases",
-  kind: "read",
+export const explainCase = implement(contracts.explainCase, {
   scope: "project",
-  tier: 1,
-  method: "GET",
-  path: "/projects/{project_id}/cases/{case_id}/explain",
-  input: z.object({ project_id: z.string(), case_id: z.string() }),
-  output: z.object({
-    blockers: z.array(z.string()),
-    requirements: z.array(
-      z.object({
-        id: z.string(),
-        name: z.string(),
-        status: z.string(),
-        why_required: z.string(),
-        explanation: z.string(),
-        may_act: z.array(z.string()),
-      }),
-    ),
-    ended: z.string().nullable(),
-  }),
-  permissions: ["project.read"],
-  phase: 1,
-  description:
-    "Plain-language answers: what blocks completion, why each requirement applies, and what the caller may do.",
   async handler(ctx, input) {
     const loaded = await loadCase(ctx.tx, { caseId: input.case_id, projectId: input.project_id });
     const evaluation = evaluate(loaded.state, ctx.now, actorFor(ctx, input.project_id));
@@ -221,19 +284,8 @@ export const explainCase = defineOperation({
   },
 });
 
-export const getCaseHistory = defineOperation({
-  name: "get-case-history",
-  group: "cases",
-  kind: "read",
+export const getCaseHistory = implement(contracts.getCaseHistory, {
   scope: "project",
-  tier: 1,
-  method: "GET",
-  path: "/projects/{project_id}/cases/{case_id}/history",
-  input: z.object({ project_id: z.string(), case_id: z.string(), as_of: asOf, ...pageInput }),
-  output: page(HistoryEntryPublic),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "Every command applied to the case, in order.",
   async handler(ctx, input) {
     const c = await one<{ id: string }>(
       ctx.tx,
@@ -245,6 +297,7 @@ export const getCaseHistory = defineOperation({
     >(
       ctx.tx,
       input,
+      contracts.getCaseHistory.name,
       sql`h.id`,
       (
         p,
@@ -258,169 +311,138 @@ export const getCaseHistory = defineOperation({
   },
 });
 
-export const listEvidence = defineOperation({
-  name: "list-evidence",
-  group: "evidence",
-  kind: "read",
+export const listEvidence = implement(contracts.listEvidence, {
   scope: "project",
-  tier: 1,
-  method: "GET",
-  path: "/projects/{project_id}/cases/{case_id}/evidence",
-  input: z.object({ project_id: z.string(), case_id: z.string(), ...pageInput }),
-  output: page(EvidenceRow),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "Everything bound to the case as evidence.",
   async handler(ctx, input) {
-    const c = await one<{ id: string }>(
-      ctx.tx,
-      sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
-    );
-    if (!c) throw notFound("That case was not found.");
-    return pagedRows<z.input<typeof EvidenceRow>>(
+    const loaded = await loadCase(ctx.tx, { caseId: input.case_id, projectId: input.project_id });
+    const found = await pagedRows<EvidenceItemRow>(
       ctx.tx,
       input,
+      contracts.listEvidence.name,
       sql`e.id`,
-      (
-        p,
-      ) => sql`SELECT ${evidenceColumns} FROM evidence e LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
-           WHERE e.case_id = ${c.id} AND ${p.after} ${p.tail}`,
+      (p) =>
+        sql`${evidenceItemSelect(ctx, null)} WHERE e.case_id = ${loaded.row.id} AND ${p.after} ${p.tail}`,
     );
+    return { ...found, items: withStanding(found.items, loaded.state) };
   },
 });
 
-export const getEvidence = defineOperation({
-  name: "get-evidence",
-  group: "evidence",
-  kind: "read",
+export const getEvidence = implement(contracts.getEvidence, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/evidence/{evidence_id}",
-  input: z.object({ evidence_id: z.string() }),
-  output: EvidenceRow,
-  permissions: ["project.read"],
-  phase: 1,
-  description: "One evidence item.",
   async handler(ctx, input) {
-    const item = await one<z.input<typeof EvidenceRow> & { project_id: string }>(
+    const found = await one<{ case_id: string; project_id: string }>(
       ctx.tx,
-      sql`SELECT ${evidenceColumns}, e.project_id FROM evidence e LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id WHERE e.id = ${input.evidence_id}`,
+      sql`SELECT case_id, project_id FROM evidence WHERE id = ${input.evidence_id}`,
+    );
+    if (!found) throw notFound("That evidence was not found.");
+    ctx.require("project.read", found.project_id);
+    const loaded = await loadCase(ctx.tx, { caseId: found.case_id });
+    const item = await one<EvidenceItemRow>(
+      ctx.tx,
+      sql`${evidenceItemSelect(ctx, null)} WHERE e.id = ${input.evidence_id}`,
     );
     if (!item) throw notFound("That evidence was not found.");
-    ctx.require("project.read", item.project_id);
-    const { project_id: _p, ...row } = item;
-    return row;
+    return itemWithStanding(item, loaded.state);
   },
 });
 
-export const listAssignments = defineOperation({
-  name: "list-assignments",
-  group: "assignments",
-  kind: "read",
+/**
+ * The keyset `list-assignments` pages on: by creation, the id; by deadline, those with one first,
+ * soonest first, then the id.
+ */
+function assignmentSort(sort: (typeof assignmentSorts)[number]): KeysetSort {
+  const name = `${contracts.listAssignments.name}:${sort}`;
+  if (sort === "created") return { name, direction: "asc", keys: [idKey(sql`a.id`)] };
+  return {
+    name,
+    direction: "asc",
+    keys: [
+      {
+        column: sql`(a.due_at IS NULL)`,
+        cursor: { text: sql`(a.due_at IS NULL)::text` },
+        parse: (v) => (v === "true" || v === "false" ? sql`${v === "true"}::boolean` : null),
+      },
+      instantKey(sql`COALESCE(a.due_at, 'epoch'::timestamptz)`),
+      idKey(sql`a.id`),
+    ],
+  };
+}
+
+type ListedAssignment = AssignmentBase & {
+  project_id: string;
+  requirement_kind: (typeof requirementKinds)[number];
+  spec: Requirement | null;
+  case_number: number;
+  record_id: string;
+  process_version_id: string;
+};
+
+export const listAssignments = implement(contracts.listAssignments, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/assignments",
-  input: z.object({
-    mine: queryBoolean,
-    case_id: z.string().optional(),
-    overdue: queryBoolean,
-    status: z.enum(["open", "completed", "no_longer_needed", "cancelled"]).optional(),
-    ...pageInput,
-  }),
-  output: page(AssignmentRow),
-  permissions: [],
-  phase: 1,
-  description:
-    "Assignments: mine, by case, or overdue. Mine includes open assignments any eligible member may take when the caller is eligible.",
   async handler(ctx, input) {
-    const after = decodeCursor(input.cursor);
     const status = input.status ?? "open";
-    const found = await rows<
-      z.input<typeof AssignmentRow> & {
-        project_id: string;
-        requirement_id: string;
-        process_version_id: string;
-      }
-    >(
+    const found = await pagedRowsBy<ListedAssignment>(
       ctx.tx,
-      sql`SELECT ${assignmentColumns}, a.project_id, c.process_version_id FROM assignments a
-           JOIN case_requirements cr ON cr.id = a.case_requirement_id JOIN cases c ON c.id = a.case_id
-           WHERE a.status = ${status}
-             AND ${ctx.permissions.projectFilter("project.read", sql`a.project_id`)}
-             AND (${input.case_id ?? null}::uuid IS NULL OR a.case_id = ${input.case_id ?? null}::uuid)
-             AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = (a.due_at IS NOT NULL AND a.due_at < ${ctx.now}))
-             AND (${input.mine ?? false}::boolean = false OR a.assignee_actor_id = ${ctx.actor.id} OR a.assignee_actor_id IS NULL)
-             AND (${after}::uuid IS NULL OR a.id > ${after}::uuid) ORDER BY a.id LIMIT ${input.mine ? 500 : input.limit + 1}`,
+      input,
+      assignmentSort(input.sort),
+      (
+        p,
+      ) => sql`SELECT ${assignmentColumns}${p.keys}, a.project_id, cr.kind AS requirement_kind, cr.spec,
+                        c.number AS case_number, c.record_id, c.process_version_id
+             FROM assignments a
+             JOIN case_requirements cr ON cr.id = a.case_requirement_id
+             JOIN cases c ON c.id = a.case_id
+            WHERE a.status = ${status}
+              AND ${ctx.permissions.projectFilter("project.read", sql`a.project_id`)}
+              AND (${input.case_id ?? null}::uuid IS NULL OR a.case_id = ${input.case_id ?? null}::uuid)
+              AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = (a.due_at IS NOT NULL AND a.due_at < ${ctx.now}))
+              AND ${input.mine ? waitingOn(ctx.actor.id) : sql`true`}
+              AND ${p.after} ${p.tail}`,
     );
-    let items = found;
-    if (input.mine) {
-      // An unassigned Assignment is mine when I hold the Role its Requirement names.
-      const held = await rows<{ name: string; project_id: string | null }>(
-        ctx.tx,
-        sql`SELECT g.role AS name, g.project_id FROM ${activeGrants}
-             WHERE g.actor_id = ${ctx.actor.id} AND g.member_status = 'active'`,
-      );
-      const definitions = new Map<string, ProcessDefinition>();
-      const mine: typeof found = [];
-      for (const a of found) {
-        if (a.assignee_actor_id === ctx.actor.id) {
-          mine.push(a);
-          continue;
-        }
-        let definition = definitions.get(a.process_version_id);
-        if (!definition) {
-          const v = await one<{ definition: unknown }>(
-            ctx.tx,
-            sql`SELECT definition FROM process_versions WHERE id = ${a.process_version_id}`,
-          );
-          definition = ProcessDefinition.parse(v?.definition);
-          definitions.set(a.process_version_id, definition);
-        }
-        const requirement = definition.requirements.find((r) => r.id === a.requirement_id);
-        const policy = requirement?.assignment;
-        if (
-          policy &&
-          "role" in policy &&
-          held.some(
-            (h) =>
-              h.name === policy.role && (h.project_id === null || h.project_id === a.project_id),
-          )
-        ) {
-          mine.push(a);
-        }
-      }
-      items = mine.slice(0, input.limit + 1);
-    }
-    return toPage(
-      items.map(({ project_id: _p, process_version_id: _v, ...row }) => row),
-      input.limit,
+    const titleOf = await recordDisplayNames(
+      ctx.tx,
+      found.items.map((a) => ({ record_id: a.record_id, number: a.case_number })),
+      null,
     );
+    const definitions = await definitionsOf(
+      ctx.tx,
+      found.items.map((a) => a.process_version_id),
+    );
+    return {
+      ...found,
+      items: found.items.map(
+        ({
+          project_id,
+          requirement_kind,
+          spec,
+          case_number,
+          record_id,
+          process_version_id,
+          ...row
+        }) =>
+          namedAssignment(
+            row,
+            {
+              project_id,
+              case_number,
+              case_title: titleOf({ record_id, number: case_number }),
+              requirement_name:
+                rowCatalog(definitions.get(process_version_id), row.requirement_id, spec).name(
+                  row.requirement_id,
+                ) ?? row.requirement_id,
+              requirement_kind,
+            },
+            ctx.now,
+          ),
+      ),
+    };
   },
 });
 
-export const getAssignment = defineOperation({
-  name: "get-assignment",
-  group: "assignments",
-  kind: "read",
+export const getAssignment = implement(contracts.getAssignment, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/assignments/{assignment_id}",
-  input: z.object({ assignment_id: z.string() }),
-  output: z.object({
-    assignment: AssignmentRow,
-    case: CaseRow,
-    requirement: Evaluation.shape.requirements.element,
-    evidence: z.array(EvidenceRow),
-  }),
-  permissions: ["project.read"],
-  phase: 1,
-  description:
-    "One assignment: what the requirement needs, what is bound toward it, who else must act, and the deadline.",
   async handler(ctx, input) {
-    const a = await one<z.input<typeof AssignmentRow> & { project_id: string }>(
+    const a = await one<AssignmentBase & { project_id: string }>(
       ctx.tx,
       sql`SELECT ${assignmentColumns}, a.project_id FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id WHERE a.id = ${input.assignment_id}`,
     );
@@ -430,13 +452,29 @@ export const getAssignment = defineOperation({
     const evaluation = evaluate(loaded.state, ctx.now, actorFor(ctx, a.project_id));
     const requirement = evaluation.requirements.find((r) => r.id === a.requirement_id);
     if (!requirement) throw notFound("That assignment was not found.");
-    const evidence = await rows<z.input<typeof EvidenceRow>>(
-      ctx.tx,
-      sql`SELECT ${evidenceColumns} FROM evidence e LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
-           WHERE e.case_id = ${a.case_id} AND (e.case_requirement_id = ${a.case_requirement_id} OR e.case_requirement_id IS NULL) ORDER BY e.id`,
-    );
-    const { project_id: _p, ...assignment } = a;
-    return { assignment, case: loaded.row, requirement, evidence };
+    const titleOf = await recordDisplayNames(ctx.tx, [loaded.row], null);
+    const { project_id, ...row } = a;
+    return {
+      assignment: namedAssignment(
+        row,
+        {
+          project_id,
+          case_number: loaded.row.number,
+          case_title: titleOf(loaded.row),
+          requirement_name: requirement.name,
+          requirement_kind: requirement.kind,
+        },
+        ctx.now,
+      ),
+      case: loaded.row,
+      requirement,
+      evidence: await evidenceItems(ctx, {
+        caseId: a.case_id,
+        state: loaded.state,
+        asOf: null,
+        requirementRowId: a.case_requirement_id,
+      }),
+    };
   },
 });
 

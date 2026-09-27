@@ -1,0 +1,524 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
+import { rows } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
+import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { isClean, projectionReport, repairProjections } from "./projections.ts";
+
+/**
+ * The web client's reads (docs/api-surface.md): the one Case representation that `get-case`, every
+ * command, and a 409 answer; Evidence items with their Documents and standing; Assignments with
+ * their names and Role; and the Case list's summary, sorts, and keyset pages.
+ */
+type Detail = {
+  case: { id: string; number: number; version: number; updated_at: string };
+  title: string;
+  process_name: string;
+  facts: { slug: string; label: string; text: string }[];
+  evaluation: { requirements: { id: string; status: string }[] };
+  assignments: {
+    id: string;
+    requirement_id: string;
+    requirement_name: string;
+    requirement_kind: string;
+    assignee_actor_id: string | null;
+    assignee_role: string | null;
+    case_number: number;
+    case_title: string;
+    project_id: string;
+    overdue: boolean;
+  }[];
+  evidence: EvidenceItem[];
+  decisions: { id: string }[];
+};
+type Answer = Detail & { history_id: string | null; xid: string | null; difference: unknown };
+type EvidenceItem = {
+  id: string;
+  kind: string;
+  document_id: string | null;
+  document_name: string | null;
+  document_type_name: string | null;
+  version_number: number | null;
+  current_version_id: string | null;
+  version_status: string | null;
+  content_type: string | null;
+  size_bytes: number | null;
+  original_name: string | null;
+  has_text: boolean | null;
+  form_id: string | null;
+  form_name: string | null;
+  stale: string | null;
+  superseded_by_evidence_id: string | null;
+};
+type ListedCase = {
+  id: string;
+  number: number;
+  title: string;
+  process_name: string;
+  summary: {
+    active_stages: { id: string; name: string }[];
+    open_requirements: {
+      id: string;
+      name: string;
+      due_at: string | null;
+      overdue: boolean;
+      waiting_on_actor_ids: string[];
+      waiting_on_role: string | null;
+    }[];
+    overdue: boolean;
+  };
+};
+type Page<T> = { items: T[]; next_cursor: string | null };
+
+const withoutCommand = ({ history_id: _h, xid: _x, difference: _d, ...detail }: Answer) => detail;
+
+describe.skipIf(!hasDatabase())("case reads for the web", () => {
+  let h: Harness;
+  let projectId: string;
+  let caseId: string;
+  const getCase = (person: Parameters<Harness["run"]>[1], extra: Record<string, unknown> = {}) =>
+    h.run<Detail>("get-case", person, { project_id: projectId, case_id: caseId, ...extra });
+
+  beforeAll(async () => {
+    h = await createHarness();
+    projectId = (await h.installPurchaseRequest()).projectId;
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("answers start-case and get-case with the same Case: title, process, facts, named Assignments, and Evidence", async () => {
+    const started = (await h.startPurchase({
+      amount: "30000",
+      vendor: "Contoso",
+      reason: "Replacement laptops",
+    })) as unknown as Answer;
+    caseId = started.case.id;
+    const read = await getCase("requester");
+    expect(withoutCommand(started)).toEqual(read);
+    expect(read.title).toBe("Contoso");
+    expect(read.process_name).toBe("Purchase request");
+    expect(read.facts).toContainEqual({ slug: "vendor", label: "Vendor", text: "Contoso" });
+    expect(read.facts).toContainEqual({
+      slug: "reason",
+      label: "Why is this needed?",
+      text: "Replacement laptops",
+    });
+    expect(read.assignments).toEqual([
+      expect.objectContaining({
+        requirement_id: "documents",
+        requirement_name: "Quote and justification",
+        requirement_kind: "submission",
+        assignee_actor_id: null,
+        assignee_role: "Requester",
+        case_number: read.case.number,
+        case_title: "Contoso",
+        project_id: projectId,
+        overdue: false,
+      }),
+    ]);
+    const [intake] = read.evidence;
+    expect(intake).toMatchObject({
+      kind: "form_response",
+      document_id: null,
+      document_name: null,
+      version_status: null,
+      form_name: "Purchase request",
+      stale: null,
+      superseded_by_evidence_id: null,
+    });
+    expect(intake?.form_id).toBeTruthy();
+  });
+
+  it("answers decide with the Case as get-case reads it right after, and a 409 with the same Case", async () => {
+    await h.bindQuoteAndJustification(caseId);
+    const submitted = await h.decide<Answer>("requester", caseId, "documents", "Submit");
+    expect(submitted.history_id).toBeTruthy();
+    expect(withoutCommand(submitted)).toEqual(await getCase("requester"));
+    const refused = await h
+      .decide("reviewer", caseId, "budget", "Approve", { expected_version: 1 })
+      .then(
+        () => null,
+        (e: unknown) => e,
+      );
+    expect(isServiceError(refused, "conflict")).toBe(true);
+    const current = (refused as { details: { current: Detail } }).details.current;
+    expect(current).toEqual(await getCase("reviewer"));
+    expect(current.case.version).toBe(submitted.case.version);
+  });
+
+  it("names each Evidence item's Document and standing: stale for a newer version or a change at its source, and superseded", async () => {
+    const plan = await h.seedDocument({
+      name: "Plan",
+      typeSlug: "quote",
+      projectId,
+      versions: 2,
+    });
+    const first = await h.run<Answer>("add-evidence", "requester", {
+      project_id: projectId,
+      case_id: caseId,
+      kind: "document",
+      document_version_id: plan.versionIds[0],
+      requirement_id: "budget",
+    });
+    const firstItem = first.evidence.find((e) => e.document_id === plan.documentId) as EvidenceItem;
+    expect(firstItem).toMatchObject({
+      document_name: "Plan",
+      document_type_name: "Quote",
+      version_number: 1,
+      current_version_id: plan.versionIds[1],
+      version_status: "ready",
+      content_type: "text/plain",
+      original_name: "Plan-1.txt",
+      has_text: true,
+      form_id: null,
+      stale: "newer_version",
+      superseded_by_evidence_id: null,
+    });
+    expect(firstItem.size_bytes).toBe(new TextEncoder().encode("Plan version 1").byteLength);
+    const boundAt = h.clock.now();
+    h.clock.advance(60_000);
+    const second = await h.run<Answer>("add-evidence", "requester", {
+      project_id: projectId,
+      case_id: caseId,
+      kind: "document",
+      document_version_id: plan.versionIds[1],
+      requirement_id: "budget",
+    });
+    const secondItem = second.evidence.find(
+      (e) => e.document_id === plan.documentId && e.version_number === 2,
+    ) as EvidenceItem;
+    expect(second.evidence.find((e) => e.id === firstItem.id)).toMatchObject({
+      stale: "newer_version",
+      superseded_by_evidence_id: secondItem.id,
+    });
+    expect(secondItem).toMatchObject({ stale: null, superseded_by_evidence_id: null });
+    // As of before the second binding, nothing had superseded the first yet.
+    const earlier = await getCase("requester", { as_of: boundAt.toISOString() });
+    expect(earlier.evidence.find((e) => e.id === firstItem.id)).toMatchObject({
+      stale: "newer_version",
+      superseded_by_evidence_id: null,
+    });
+    expect(earlier.evidence.some((e) => e.id === secondItem.id)).toBe(false);
+
+    // A Version from a source that changed there after it was fetched.
+    h.ports.source.files.memo = {
+      name: "memo.txt",
+      bytes: new TextEncoder().encode("Memo"),
+      contentType: "text/plain",
+    };
+    const memo = await h.run<{ id: string }>("create-document", "requester", {
+      project_id: projectId,
+      document_type_slug: "justification",
+      name: "Memo",
+    });
+    const listed = await h.run<{ items: { id: string; version?: string }[] }>(
+      "list-source-items",
+      "requester",
+      { provider: "memory" },
+    );
+    const imported = await h.run<{ id: string }>("import-source-item", "requester", {
+      document_id: memo.id,
+      provider: "memory",
+      item_id: "memo",
+      version: listed.items.find((i) => i.id === "memo")?.version,
+    });
+    await h.drain();
+    const bound = await h.run<Answer>("add-evidence", "requester", {
+      project_id: projectId,
+      case_id: caseId,
+      kind: "document",
+      document_version_id: imported.id,
+    });
+    const memoItem = bound.evidence.find((e) => e.document_id === memo.id) as EvidenceItem;
+    expect(memoItem.stale).toBeNull();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE document_versions SET source_changed_at = ${h.clock.now()} WHERE id = ${imported.id}`,
+      ),
+    );
+    const listedEvidence = await h.run<Page<EvidenceItem>>("list-evidence", "requester", {
+      project_id: projectId,
+      case_id: caseId,
+    });
+    expect(listedEvidence.items.find((e) => e.id === memoItem.id)?.stale).toBe("source_changed");
+    const one = await h.run<EvidenceItem>("get-evidence", "requester", {
+      evidence_id: memoItem.id,
+    });
+    expect(one.stale).toBe("source_changed");
+  });
+
+  it("names no Document for a caller who cannot see it", async () => {
+    const elsewhere = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id)
+            VALUES (${elsewhere}, ${h.organization.organizationId}, 'Legal hold', ${`hold-${elsewhere.slice(-6)}`}, ${h.people.admin.id})`,
+      ),
+    );
+    const hidden = await h.seedDocument({
+      name: "Hold notice",
+      typeSlug: "quote",
+      projectId: elsewhere,
+    });
+    const bound = await h.run<Answer>("add-evidence", "admin", {
+      project_id: projectId,
+      case_id: caseId,
+      kind: "document",
+      document_version_id: hidden.versionIds[0],
+    });
+    const item = bound.evidence.find((e) => e.document_id === hidden.documentId) as EvidenceItem;
+    expect(item.document_name).toBe("Hold notice");
+    const seen = await h.run<EvidenceItem>("get-evidence", "requester", { evidence_id: item.id });
+    expect(seen).toMatchObject({
+      id: item.id,
+      kind: "document",
+      document_id: null,
+      document_name: null,
+      document_type_slug: null,
+      document_type_name: null,
+      version_number: null,
+      current_version_id: null,
+      version_status: null,
+      content_type: null,
+      size_bytes: null,
+      original_name: null,
+      has_text: null,
+      stale: null,
+    });
+    const listed = await getCase("requester");
+    expect(listed.evidence.find((e) => e.id === item.id)?.document_name).toBeNull();
+  });
+
+  it("summarises each listed Case from the projections, a Requirement added by command and a Role pool included", async () => {
+    await h.run("add-requirement", "admin", {
+      project_id: projectId,
+      case_id: caseId,
+      reason: "Security review needed.",
+      requirement: {
+        id: "security",
+        name: "Security review",
+        kind: "review",
+        dependsOn: ["documents"],
+        satisfiedBy: { any: true },
+        assignment: { role: "Legal" },
+      },
+    });
+    await h.run("reassign", "admin", {
+      project_id: projectId,
+      case_id: caseId,
+      requirement_id: "budget",
+      assignee_actor_ids: [h.people.reviewer.id],
+    });
+    const listed = await h.run<Page<ListedCase>>("list-cases", "reviewer", {
+      project_id: projectId,
+    });
+    const row = listed.items.find((c) => c.id === caseId) as ListedCase;
+    expect(row.title).toBe("Contoso");
+    expect(row.summary.active_stages).toEqual([{ id: "review", name: "Review" }]);
+    expect(row.summary.open_requirements).toEqual([
+      {
+        id: "budget",
+        name: "Budget review",
+        due_at: expect.any(String),
+        overdue: false,
+        waiting_on_actor_ids: [h.people.reviewer.id],
+        waiting_on_role: null,
+      },
+      {
+        id: "legal",
+        name: "Legal review",
+        due_at: null,
+        overdue: false,
+        waiting_on_actor_ids: [],
+        waiting_on_role: "Legal",
+      },
+      {
+        id: "security",
+        name: "Security review",
+        due_at: null,
+        overdue: false,
+        waiting_on_actor_ids: [],
+        waiting_on_role: "Legal",
+      },
+    ]);
+    // `me` is the caller.
+    const mine = await h.run<Page<ListedCase>>("list-cases", "reviewer", {
+      project_id: projectId,
+      assignee_actor_id: "me",
+    });
+    expect(mine.items.map((c) => c.id)).toEqual([caseId]);
+    const theirs = await h.run<Page<ListedCase>>("list-cases", "approver", {
+      project_id: projectId,
+      assignee_actor_id: "me",
+    });
+    expect(theirs.items).toEqual([]);
+  });
+
+  it("pages by last change across rows with equal instants, each row once, and refuses a cursor from another sort", async () => {
+    for (const vendor of ["Alpha", "Beta", "Gamma", "Delta"])
+      await h.startPurchase({ amount: "10", vendor });
+    // One statement changes every Case of the Project, so they share one `updated_at`.
+    await h.sql("admin", (tx) =>
+      tx.execute(sql`UPDATE cases SET final_state = final_state WHERE project_id = ${projectId}`),
+    );
+    const instants = await h.sql("admin", (tx) =>
+      rows<{ n: number }>(
+        tx,
+        sql`SELECT count(DISTINCT updated_at)::int AS n FROM cases WHERE project_id = ${projectId}`,
+      ),
+    );
+    expect(instants[0]?.n).toBe(1);
+    const all = await h.run<Page<ListedCase>>("list-cases", "admin", {
+      project_id: projectId,
+      limit: 200,
+    });
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let firstCursor: string | null = null;
+    do {
+      const page: Page<ListedCase> = await h.run<Page<ListedCase>>("list-cases", "admin", {
+        project_id: projectId,
+        sort: "updated",
+        direction: "desc",
+        limit: 2,
+        ...(cursor ? { cursor } : {}),
+      });
+      firstCursor ??= page.next_cursor;
+      seen.push(...page.items.map((c) => c.id));
+      cursor = page.next_cursor;
+    } while (cursor);
+    expect(seen).toHaveLength(all.items.length);
+    expect(new Set(seen)).toEqual(new Set(all.items.map((c) => c.id)));
+    // Equal instants fall back to the id, descending.
+    expect(seen).toEqual([...seen].sort().reverse());
+    const byNumber = await h.run<Page<ListedCase>>("list-cases", "admin", {
+      project_id: projectId,
+      direction: "desc",
+      limit: 200,
+    });
+    expect(byNumber.items.map((c) => c.number)).toEqual(
+      all.items.map((c) => c.number).sort((a, b) => b - a),
+    );
+    for (const other of [{ sort: "created" }, { sort: "updated", direction: "asc" }]) {
+      await expect(
+        h.run("list-cases", "admin", { project_id: projectId, cursor: firstCursor, ...other }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    }
+    await expect(
+      h.run("list-cases", "admin", { project_id: projectId, cursor: "bm90IGEgY3Vyc29y" }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    // An id the database cannot read as one is a request that is not valid, not a failure.
+    await expect(
+      h.run("list-cases", "admin", { project_id: projectId, process_id: "not-an-id" }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+  });
+
+  it("lists mine as one query: Assignments naming me and pools of my Roles, past five hundred rows and for a Requirement added by command", async () => {
+    const budgetRow = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM case_requirements WHERE case_id = ${caseId} AND requirement_id = 'budget'`,
+      ),
+    );
+    // Five hundred and one open Assignments that are not the reviewer's, older than a pool one.
+    const others = Array.from({ length: 501 }, () => uuidv7());
+    const pool = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_actor_id, assignee_role, status, created_by_actor_id)
+            SELECT x.id, ${h.organization.organizationId}, ${projectId}, ${caseId}, ${budgetRow[0]?.id}, ${h.people.approver.id}, NULL, 'open', ${h.people.admin.id}
+              FROM unnest(${uuidArray(others)}) AS x(id)`,
+      ),
+    );
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_actor_id, assignee_role, status, created_by_actor_id)
+            VALUES (${pool}, ${h.organization.organizationId}, ${projectId}, ${caseId}, ${budgetRow[0]?.id}, NULL, 'Finance', 'open', ${h.people.admin.id})`,
+      ),
+    );
+    const mine: Detail["assignments"] = [];
+    let cursor: string | null = null;
+    do {
+      const page: Page<Detail["assignments"][number]> = await h.run(
+        "list-assignments",
+        "reviewer",
+        {
+          mine: true,
+          limit: 200,
+          ...(cursor ? { cursor } : {}),
+        },
+      );
+      mine.push(...page.items);
+      cursor = page.next_cursor;
+    } while (cursor);
+    const ids = mine.map((a) => a.id);
+    expect(ids).toContain(pool);
+    expect(ids.some((id) => others.includes(id))).toBe(false);
+    expect(mine.find((a) => a.requirement_id === "security")).toMatchObject({
+      requirement_name: "Security review",
+      requirement_kind: "review",
+      assignee_role: "Legal",
+      case_title: "Contoso",
+    });
+    expect(mine.find((a) => a.id === pool)).toMatchObject({
+      requirement_name: "Budget review",
+      assignee_role: "Finance",
+    });
+    // The approver holds no Finance or Legal: none of those pools is theirs, but their own rows are.
+    const theirs = await h.run<Page<{ id: string }>>("list-assignments", "approver", {
+      mine: true,
+      limit: 200,
+    });
+    expect(theirs.items.some((a) => a.id === pool)).toBe(false);
+    expect(theirs.items.filter((a) => others.includes(a.id))).toHaveLength(200);
+    // The rows added above are not what the Case projects; a repair closes them again.
+    await h.sql("admin", (tx) =>
+      repairProjections(
+        tx,
+        {
+          organizationId: h.organization.organizationId,
+          actorId: h.people.admin.id,
+          now: h.clock.now(),
+        },
+        caseId,
+      ),
+    );
+  });
+
+  it("repairs an open pool Assignment that does not name its Role", async () => {
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE assignments SET assignee_role = NULL WHERE case_id = ${caseId} AND status = 'open' AND assignee_actor_id IS NULL`,
+      ),
+    );
+    const report = await h.sql("admin", (tx) =>
+      projectionReport(tx, { caseId, now: h.clock.now() }),
+    );
+    expect(report.assignments.updated.map((u) => u.role).sort()).toEqual(["Legal", "Legal"]);
+    await h.sql("admin", (tx) =>
+      repairProjections(
+        tx,
+        {
+          organizationId: h.organization.organizationId,
+          actorId: h.people.admin.id,
+          now: h.clock.now(),
+        },
+        caseId,
+      ),
+    );
+    const roles = await h.sql("admin", (tx) =>
+      rows<{ assignee_role: string | null }>(
+        tx,
+        sql`SELECT assignee_role FROM assignments WHERE case_id = ${caseId} AND status = 'open' AND assignee_actor_id IS NULL ORDER BY id`,
+      ),
+    );
+    expect(roles.map((r) => r.assignee_role)).toEqual(["Legal", "Legal"]);
+    const after = await h.sql("admin", (tx) =>
+      projectionReport(tx, { caseId, now: h.clock.now() }),
+    );
+    expect(isClean(after), JSON.stringify(after)).toBe(true);
+  });
+});

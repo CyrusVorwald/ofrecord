@@ -12,7 +12,7 @@ Text extraction is the document processing port. The local adapter reads text fo
 
 An upload is reserved before its bytes arrive and confirmed once by the person who started it. One never confirmed is removed with its bytes by the worker an hour after its signed URL expires; a confirmed one's row goes then too, and its bytes stay with their File.
 
-Renditions are derived from one Version and are never authoritative. Phase 1: extracted text. Phase 3: PDF conversion, thumbnails, accessible formats, embeddings, summaries.
+Renditions are derived from one Version and are never authoritative. A Check reads a Version through its `text` Rendition only, and a Version without one cannot be checked ([Assisted submission](assisted-submission.md)). Phase 1: extracted text. Phase 3: PDF conversion, thumbnails, accessible formats, embeddings, summaries.
 
 ## Sources
 
@@ -25,7 +25,7 @@ Every Version records where its bytes came from: `upload`, or a source provider 
 ## Versions on Cases
 
 - `add-evidence` is the only path from a Document onto a Case. It binds one ready Version, optionally toward a Requirement in a named role.
-- A bound Version is **superseded** when a newer Version of the same Document is bound toward the same Requirement and role; the impact policy applies to Decisions that cited it. A bound Version is **stale** when the Document has a newer current Version not yet bound, or its item changed at the source after it was fetched; the evaluation reports it ("The quote changed after it was attached to Budget review." or "The quote changed at its source after it was attached to Budget review.") and Decisions are untouched. A read `as_of` an earlier instant counts a change at the source only from when the poll saw it. When the current Version moves, each Evidence item on an open Case bound to an earlier Version gets a `document_version.stale` event; binding reads the Version and the Document under a share lock, so a binding that commits while a newer Version is being processed is either told or bound stale from the start.
+- A bound Version is **superseded** when a newer Version of the same Document is bound toward the same Requirement and role; the impact policy applies to Decisions that cited it. A bound Version is **stale** when the Document has a newer current Version not yet bound, or its item changed at the source after it was fetched; the evaluation reports it ("The quote changed after it was attached to Budget review." or "The quote changed at its source after it was attached to Budget review."; for Evidence bound toward no Requirement, "The quote changed after it was attached." and "The quote changed at its source after it was attached.") and Decisions are untouched. A read `as_of` an earlier instant counts a change at the source only from when the poll saw it. When the current Version moves, each Evidence item on an open Case bound to an earlier Version gets a `document_version.stale` event; binding reads the Version and the Document under a share lock, so a binding that commits while a newer Version is being processed is either told or bound stale from the start.
 - Versions are never edited or removed. Archiving a Document hides it from new bindings and closes it to new Versions; existing Evidence is untouched.
 - Structured work products such as memoranda and determinations may be authored inside the platform as Forms with rich-text fields, versioned by the same model and rendered as Renditions (Phase 3). There is no embedded file editor.
 
@@ -35,7 +35,7 @@ A submission Requirement may require documents by type and role (schema in [Proc
 
 ## Access
 
-Visibility: [Tenancy and authorization](tenancy-and-authorization.md). Binding a Document to a second Case does not widen who can see the first, and preview, download, extracted text, and search consult the same visibility. `get-rendition` answers not found for a Version the caller cannot see, as `get-document-version` does.
+Visibility: [Tenancy and authorization](tenancy-and-authorization.md). Binding a Document to a second Case does not widen who can see the first, and preview, download, extracted text, and search consult the same visibility. `get-rendition` answers not found for a Version the caller cannot see, as `get-document-version` does. Evidence reads name the Document only for a caller who can see it.
 
 ## Later
 

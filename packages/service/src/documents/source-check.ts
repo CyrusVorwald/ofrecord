@@ -131,8 +131,8 @@ export const checkSourceVersions = defineJobKind({
   },
   async failure() {
     return {
-      title: "Source check failed",
-      what: "check documents for changes at their source",
+      title: "Source watch failed",
+      what: "look for changes to documents at their source",
     };
   },
 });
@@ -159,9 +159,14 @@ async function markSourceChanged(ctx: OperationContext, versions: Candidate[]): 
   await ctx.tx.execute(
     sql`UPDATE document_versions SET source_changed_at = ${changedAt} WHERE id = ANY(${ids})`,
   );
-  const bound = await rows<{ id: string; case_id: string; document_version_id: string }>(
+  const bound = await rows<{
+    id: string;
+    case_id: string;
+    project_id: string;
+    document_version_id: string;
+  }>(
     ctx.tx,
-    sql`SELECT e.id, e.case_id, e.document_version_id
+    sql`SELECT e.id, e.case_id, c.project_id, e.document_version_id
           FROM evidence e JOIN cases c ON c.id = e.case_id
          WHERE e.document_version_id = ANY(${ids}) AND c.final_state IS NULL
            AND ${currentEvidence}
@@ -184,7 +189,7 @@ async function markSourceChanged(ctx: OperationContext, versions: Candidate[]): 
 
 /** One bound Evidence item that became stale, as its event says it. */
 export function staleEvent(
-  evidence: { id: string; case_id: string; document_version_id: string },
+  evidence: { id: string; case_id: string; project_id: string; document_version_id: string },
   documentId: string,
   currentVersionId: string,
   reason: "newer_version" | "source_changed",
@@ -192,6 +197,8 @@ export function staleEvent(
   return {
     type: "document_version.stale",
     subjectId: evidence.document_version_id,
+    // The event names the Case, so it carries the Case's Project, not the Document's.
+    projectId: evidence.project_id,
     caseId: evidence.case_id,
     payload: {
       evidence_id: evidence.id,

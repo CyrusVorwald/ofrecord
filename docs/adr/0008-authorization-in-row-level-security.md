@@ -1,4 +1,4 @@
-# ADR 0008 — Row visibility is enforced in Postgres row-level security; no external authorization service
+# ADR 0008: Row visibility is enforced in Postgres row-level security; no external authorization service
 
 **Status:** Accepted
 
@@ -18,9 +18,9 @@ The visibility rules are also written as a SpiceDB schema with the isolation fix
 
 ## Alternatives considered
 
-- **SpiceDB as a service** — rejected: a second enforcement point that can disagree with the database; cross-tenant Shares would need the service to bypass tenant isolation on its say-so; revocation becomes a dual write with a consistency window; authorization history lasts only the garbage-collection window; a Go container with its own database, migrations, and default telemetry in every boundary image; no government or FedRAMP evidence.
-- **OpenFGA, Ory Keto, Permify, Cerbos, Oso** — rejected for the same structure, plus weaker consistency, copyleft, or infrastructure incompatible with a single image.
-- **A homegrown relationship engine in Postgres** — rejected as a general engine: visibility here is a small Project set, a small Share exception set, and columnar Attribute scoping; none needs a reverse-lookup engine. Its useful idea, a set-producing function evaluated once per statement, is adopted.
+- **SpiceDB as a service**, rejected: a second enforcement point that can disagree with the database; cross-tenant Shares would need the service to bypass tenant isolation on its say-so; revocation becomes a dual write with a consistency window; authorization history lasts only the garbage-collection window; a Go container with its own database, migrations, and default telemetry in every boundary image; no government or FedRAMP evidence.
+- **OpenFGA, Ory Keto, Permify, Cerbos, Oso**, rejected for the same structure, plus weaker consistency, copyleft, or infrastructure incompatible with a single image.
+- **A homegrown relationship engine in Postgres**, rejected as a general engine: visibility here is a small Project set, a small Share exception set, and columnar Attribute scoping; none needs a reverse-lookup engine. Its useful idea, a set-producing function evaluated once per statement, is adopted.
 
 ## Consequences
 

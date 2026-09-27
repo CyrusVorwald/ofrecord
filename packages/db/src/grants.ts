@@ -63,7 +63,11 @@ export const tableGrants = {
     delete: false,
   },
   comments: { policy: "nullable_project", update: ["deleted_at"], delete: false },
-  views: { policy: "views", update: true, delete: false },
+  views: {
+    policy: "views",
+    update: ["name", "process_id", "definition", "definition_schema_version", "is_shared"],
+    delete: true,
+  },
   magic_links: { policy: "project", update: ["used_at", "revoked_at"], delete: true },
   notifications: {
     policy: "nullable_project",
@@ -72,7 +76,7 @@ export const tableGrants = {
   },
   sessions: { policy: "settings", update: ["last_seen_at", "revoked_at"], delete: true },
   audit_events: { policy: "organization", update: false, delete: false },
-  events: { policy: "organization", update: false, delete: false },
+  events: { policy: "nullable_project", update: false, delete: false },
   jobs: { policy: "jobs", update: true, delete: true },
   idempotency_keys: {
     policy: "settings",

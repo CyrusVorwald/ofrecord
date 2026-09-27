@@ -11,6 +11,43 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     await h.close();
   });
 
+  it("list-actors names every actor of the organization, the system included, or those asked for", async () => {
+    const systemId = h.organization.systemActorId;
+    type Actors = {
+      items: { id: string; kind: string; display_name: string; disabled_at: string | null }[];
+      next_cursor: string | null;
+    };
+    const all = await h.run<Actors>("list-actors", "requester", {});
+    expect(all.items.map((a) => a.id)).toEqual(
+      expect.arrayContaining([systemId, h.people.admin.id, h.people.reviewer.id]),
+    );
+    const asked = await h.run<Actors>("list-actors", "requester", {
+      ids: [systemId, h.people.reviewer.id],
+    });
+    expect(asked.items).toEqual(
+      [
+        { id: systemId, kind: "system", display_name: expect.any(String), disabled_at: null },
+        {
+          id: h.people.reviewer.id,
+          kind: "member",
+          display_name: "Rowan Reviewer",
+          disabled_at: null,
+        },
+      ].sort((a, b) => (a.id < b.id ? -1 : 1)),
+    );
+    const paged = await h.run<Actors>("list-actors", "requester", { limit: 1 });
+    expect(paged.items).toHaveLength(1);
+    expect(paged.next_cursor).not.toBeNull();
+    await expect(h.run("list-actors", "requester", { ids: ["not-an-id"] })).rejects.toSatisfy((e) =>
+      isServiceError(e, "invalid"),
+    );
+    await expect(
+      h.run("list-actors", "requester", {
+        ids: Array.from({ length: 201 }, () => h.people.admin.id),
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+  });
+
   it("whoami names the actor, the organization, and the permissions held", async () => {
     const me = await h.run<{
       actor: { id: string; display_name: string };

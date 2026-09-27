@@ -122,11 +122,24 @@ describe.skipIf(!hasDatabase())("document operations", () => {
     expect(got.file.size_bytes).toBe(bytes.byteLength);
     expect(got.file.original_name).toBe("quote.txt");
     expect(got.download_url).toContain("memory://download/");
+    // The link says when it lapses, never later than its own expiry, even mid-second.
+    h.clock.advance(750);
+    const signed = await h.run<{ download_url: string; download_url_expires_at: string }>(
+      "get-document-version",
+      "reviewer",
+      { document_version_id: version.id },
+    );
+    const exp = Number(new URL(signed.download_url).searchParams.get("exp")) * 1000;
+    const expiresAt = new Date(signed.download_url_expires_at).getTime();
+    expect(expiresAt).toBeLessThanOrEqual(exp);
+    expect(expiresAt).toBeGreaterThan(h.clock.now().getTime());
     const rendition = await h.run<{
       rendition: { id: string; kind: string; created_at: string };
       content: string | null;
       download_url: string | null;
+      download_url_expires_at: string | null;
     }>("get-rendition", "reviewer", { document_version_id: version.id, kind: "text" });
+    expect(rendition.download_url_expires_at).toBeNull();
     expect(rendition.rendition.kind).toBe("text");
     expect(rendition.content).toBe("Six laptops at 1200 each.");
     expect(rendition.download_url).toBeNull();

@@ -31,7 +31,7 @@ import { commentOperations } from "./comments/index.ts";
 import { documentOperations } from "./documents/operations.ts";
 import { type EmailAttachInput, emailAttachEvidence } from "./email/attach.ts";
 import { emailEvidenceUrl, emailLanding } from "./email/landing.ts";
-import { eventsAfter, newestEventId } from "./events.ts";
+import { eventsAfter, newestEventSequence } from "./events.ts";
 import { formOperations } from "./forms/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
@@ -44,6 +44,7 @@ import type { CallerContext, ServiceDeps } from "./registry/definition.ts";
 import { execute } from "./registry/execute.ts";
 import { Registry } from "./registry/index.ts";
 import type { BoundSession } from "./session/index.ts";
+import { viewOperations } from "./views/index.ts";
 
 export {
   type LinkRejection,
@@ -80,7 +81,7 @@ export type {
   ServiceDefaults,
   ServiceDeps,
 } from "./registry/index.ts";
-export { defineOperation, Registry, reservedOutputKeys, unwrapped } from "./registry/index.ts";
+export { Registry, reservedOutputKeys, unwrapped } from "./registry/index.ts";
 export type { BoundSession, Session, Tx } from "./session/index.ts";
 export { withSession } from "./session/index.ts";
 
@@ -96,6 +97,7 @@ export const operations = [
   ...policyOperations,
   ...documentOperations,
   ...commentOperations,
+  ...viewOperations,
   ...auditOperations,
   ...auditPackageOperations,
 ];
@@ -149,8 +151,9 @@ export function createService(options: ServiceDeps) {
     },
     /** The event outbox as the stream reads it, under the caller's session. */
     events: {
-      newest: (session: BoundSession) => newestEventId(db, session),
-      after: (session: BoundSession, after: string | null, limit?: number) =>
+      /** The Organization's newest event sequence, whichever Project it belongs to; a number only. */
+      newestInOrganization: (session: BoundSession) => newestEventSequence(db, session),
+      after: (session: BoundSession, after: number | null, limit?: number) =>
         eventsAfter(db, session, after, limit),
     },
     /** The link an emailed secret names, or why it does not open. Reads only. */

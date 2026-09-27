@@ -1,0 +1,44 @@
+import { assignmentContracts } from "./assignments.ts";
+import { auditContracts } from "./audit.ts";
+import { caseContracts } from "./cases.ts";
+import { collaborationContracts } from "./collaboration.ts";
+import { commandContracts } from "./commands.ts";
+import { dataContracts } from "./data.ts";
+import { documentContracts } from "./documents.ts";
+import { evidenceContracts } from "./evidence.ts";
+import { formContracts } from "./forms.ts";
+import { organizationContracts } from "./organization.ts";
+import { policyContracts } from "./policies.ts";
+import { processContracts } from "./processes.ts";
+
+export * from "./assignments.ts";
+export * from "./audit.ts";
+export * from "./cases.ts";
+export * from "./collaboration.ts";
+export * from "./commands.ts";
+export * from "./data.ts";
+export * from "./documents.ts";
+export * from "./evidence.ts";
+export * from "./forms.ts";
+export * from "./organization.ts";
+export * from "./policies.ts";
+export * from "./processes.ts";
+
+/**
+ * Every Phase 1 operation's public contract, in registry order: the single source the service
+ * implements and the OpenAPI document, the MCP tools, and the client types are emitted from.
+ */
+export const contracts = [
+  ...organizationContracts,
+  ...dataContracts,
+  ...processContracts,
+  ...commandContracts,
+  ...caseContracts,
+  ...evidenceContracts,
+  ...assignmentContracts,
+  ...formContracts,
+  ...policyContracts,
+  ...documentContracts,
+  ...collaborationContracts,
+  ...auditContracts,
+] as const;

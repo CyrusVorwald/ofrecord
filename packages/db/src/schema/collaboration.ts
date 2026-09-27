@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -249,6 +250,13 @@ export const events = pgTable(
   {
     id: id(),
     organizationId: organizationId(),
+    /**
+     * The order the stream delivers in: assigned on insert under the Organization's events lock,
+     * held until commit, so it rises in commit order within an Organization.
+     */
+    sequence: bigint("sequence", { mode: "number" }).notNull().generatedAlwaysAsIdentity(),
+    /** The subject's Project; null for an Organization-level subject. */
+    projectId: uuid("project_id"),
     type: text("type").notNull(),
     subjectId: uuid("subject_id").notNull(),
     caseId: uuid("case_id"),
@@ -262,7 +270,13 @@ export const events = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.caseId, (): Scoped => cases),
+      // An event about a Case, one of its Assignments, or its Evidence names the Case.
+      c.check(
+        "case",
+        sql`split_part(${t.type}, '.', 1) not in ('case', 'assignment', 'evidence') or ${t.caseId} is not null`,
+      ),
       c.index(t.organizationId, t.id),
+      c.index(t.organizationId, t.sequence),
       c.index(t.caseId),
     ];
   },

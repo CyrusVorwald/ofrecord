@@ -1,0 +1,311 @@
+import { z } from "zod";
+import { authorities } from "../actors.ts";
+import { evidenceKinds } from "../commands.ts";
+import { Evaluation, finalStates, requirementStatuses } from "../evaluation.ts";
+import { HistoryEntryPublic } from "../history.ts";
+import { actorOrMe, asOf, queryBoolean, rowId } from "../inputs.ts";
+import { page, pageInput } from "../pagination.ts";
+import { outcomeEffects, requirementKinds } from "../process-definition.ts";
+import { contract } from "../registry.ts";
+import { versionStatuses } from "./documents.ts";
+
+/** Row shapes on the wire (docs/client-architecture.md: per-table rows; every Case carries `version`). */
+export const CaseRow = z
+  .object({
+    id: z.string(),
+    project_id: z.string(),
+    process_id: z.string(),
+    process_version_id: z.string(),
+    record_id: z.string(),
+    intake_form_response_id: z.string().nullable(),
+    number: z.number(),
+    version: z.number(),
+    final_state: z.enum(finalStates).nullable(),
+    started_at: z.string(),
+    ended_at: z.string().nullable(),
+    created_at: z.string(),
+    updated_at: z.string(),
+    created_by_actor_id: z.string(),
+  })
+  .meta({ id: "CaseRow" });
+export type CaseRow = z.infer<typeof CaseRow>;
+
+export const assignmentStatuses = ["open", "completed", "no_longer_needed", "cancelled"] as const;
+
+/**
+ * An Assignment with the names a list shows beside its ids: the Case's number and title, the
+ * Requirement's name and kind, and whether its deadline has passed. A pool Assignment names the
+ * Role it waits on; one that names an Actor names no Role.
+ */
+export const AssignmentRow = z
+  .object({
+    id: z.string(),
+    project_id: z.string(),
+    case_id: z.string(),
+    case_number: z.number(),
+    case_title: z.string(),
+    case_requirement_id: z.string(),
+    requirement_id: z.string(),
+    requirement_name: z.string(),
+    requirement_kind: z.enum(requirementKinds),
+    assignee_actor_id: z.string().nullable(),
+    assignee_role: z.string().nullable(),
+    due_at: z.string().nullable(),
+    overdue: z.boolean(),
+    status: z.enum(assignmentStatuses),
+    completed_by_history_id: z.string().nullable(),
+    created_at: z.string(),
+    updated_at: z.string(),
+  })
+  .meta({ id: "AssignmentRow" });
+export type AssignmentRow = z.infer<typeof AssignmentRow>;
+
+/** A Policy version a Decision cited, named as the Case page shows it. */
+export const CitedPolicyVersion = z
+  .object({
+    policy_version_id: z.string(),
+    policy_id: z.string(),
+    policy_name: z.string(),
+    citation: z.string().nullable(),
+    version_number: z.number(),
+    /** The day it took effect, `YYYY-MM-DD`. */
+    effective_from: z.string(),
+  })
+  .meta({ id: "CitedPolicyVersion" });
+
+export const DecisionRow = z
+  .object({
+    id: z.string(),
+    case_id: z.string(),
+    case_requirement_id: z.string(),
+    requirement_id: z.string(),
+    history_id: z.string(),
+    requirement_name_snapshot: z.string(),
+    outcome: z.string(),
+    effect: z.enum(outcomeEffects),
+    actor_id: z.string(),
+    actor_display_name_snapshot: z.string(),
+    authority: z.enum(authorities),
+    on_behalf_of_actor_id: z.string().nullable(),
+    channel: z.string(),
+    rationale: z.string().nullable(),
+    evidence_ids: z.array(z.string()),
+    policy_version_ids: z.array(z.string()),
+    /** The versions `policy_version_ids` names, in that order. */
+    policy_versions: z.array(CitedPolicyVersion),
+    due_at_snapshot: z.string().nullable(),
+    superseded_by_history_id: z.string().nullable(),
+    reconfirms_decision_id: z.string().nullable(),
+    occurred_at: z.string(),
+  })
+  .meta({ id: "DecisionRow" });
+
+export const EvidenceRow = z
+  .object({
+    id: z.string(),
+    case_id: z.string(),
+    case_requirement_id: z.string().nullable(),
+    requirement_id: z.string().nullable(),
+    kind: z.enum(evidenceKinds),
+    document_version_id: z.string().nullable(),
+    form_response_id: z.string().nullable(),
+    role: z.string().nullable(),
+    supersedes_evidence_id: z.string().nullable(),
+    channel: z.string(),
+    history_id: z.string(),
+    created_at: z.string(),
+    created_by_actor_id: z.string(),
+  })
+  .meta({ id: "EvidenceRow" });
+
+/** Why a bound Version is stale (docs/documents.md, Versions on Cases). */
+export const staleReasons = ["newer_version", "source_changed"] as const;
+
+/**
+ * An Evidence item with what a reader needs beside its row: the Document and Version it binds (null
+ * when the caller cannot see the Document, and for Evidence that is not a Document Version), the
+ * Form a response answers, and its standing as the evaluation reads it: stale, and the item that
+ * superseded it.
+ */
+export const EvidenceItem = EvidenceRow.extend({
+  document_id: z.string().nullable(),
+  document_name: z.string().nullable(),
+  document_type_slug: z.string().nullable(),
+  document_type_name: z.string().nullable(),
+  version_number: z.number().nullable(),
+  current_version_id: z.string().nullable(),
+  version_status: z.enum(versionStatuses).nullable(),
+  content_type: z.string().nullable(),
+  size_bytes: z.number().nullable(),
+  original_name: z.string().nullable(),
+  has_text: z.boolean().nullable(),
+  form_id: z.string().nullable(),
+  form_name: z.string().nullable(),
+  stale: z.enum(staleReasons).nullable(),
+  /** Why it is stale as a person reads it, from the engine: "The quote changed after it was attached." */
+  stale_sentence: z.string().nullable(),
+  superseded_by_evidence_id: z.string().nullable(),
+}).meta({ id: "EvidenceItem" });
+export type EvidenceItem = z.infer<typeof EvidenceItem>;
+
+/** One fact as a person reads it, rendered as the Audit package and the emailed page print it. */
+export const CaseFact = z
+  .object({ slug: z.string(), label: z.string(), text: z.string() })
+  .meta({ id: "CaseFact" });
+
+/**
+ * The one representation of a Case (docs/api-surface.md, `get-case`): its row, the Record's display
+ * name as its title, the Process's name, the facts as a person reads them, the evaluation, the open
+ * Assignments, the Evidence, and the Decisions. `get-case` answers it, a command answers it with
+ * its history id, and a 409's `current` is it.
+ */
+export const CaseDetail = z
+  .object({
+    case: CaseRow,
+    title: z.string(),
+    process_name: z.string(),
+    facts: z.array(CaseFact),
+    evaluation: Evaluation,
+    assignments: z.array(AssignmentRow),
+    evidence: z.array(EvidenceItem),
+    decisions: z.array(DecisionRow),
+  })
+  .meta({ id: "CaseDetail" });
+export type CaseDetail = z.infer<typeof CaseDetail>;
+
+/**
+ * A `list-cases` row's summary, built from the projections, never from the evaluation
+ * (DECISIONS.md): the active Stages, the Requirements someone is asked to act on with who is
+ * asked, and whether anything is overdue.
+ */
+export const CaseListSummary = z
+  .object({
+    active_stages: z.array(z.object({ id: z.string(), name: z.string() })),
+    open_requirements: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        due_at: z.string().nullable(),
+        overdue: z.boolean(),
+        waiting_on_actor_ids: z.array(z.string()),
+        waiting_on_role: z.string().nullable(),
+      }),
+    ),
+    overdue: z.boolean(),
+  })
+  .meta({ id: "CaseListSummary" });
+
+export const CaseListItem = CaseRow.extend({
+  title: z.string(),
+  process_name: z.string(),
+  summary: CaseListSummary,
+}).meta({ id: "CaseListItem" });
+export type CaseListItem = z.infer<typeof CaseListItem>;
+
+/** The orders `list-cases` offers: by creation (the Case number) or by last change. */
+export const caseSorts = ["created", "updated"] as const;
+export const sortDirections = ["asc", "desc"] as const;
+
+/**
+ * How `list-cases` groups its rows, each group contiguous across pages: by Process (its name by
+ * code unit, then its id), or by final state, active first, then `finalStates` in order.
+ */
+export const caseGroups = ["none", "process", "final_state"] as const;
+
+/** A Case's state as `list-cases` filters and groups it: still active, or how it ended. */
+export const caseStates = ["active", ...finalStates] as const;
+
+/** `list-cases` filters as a query string carries them; a saved View derives its own (views.ts). */
+export const caseFilters = {
+  process_id: rowId.optional(),
+  final_state: z.enum(caseStates).optional(),
+  assignee_actor_id: actorOrMe.optional(),
+  overdue: queryBoolean,
+  stage_id: z.string().min(1).optional(),
+  requirement_id: z.string().min(1).optional(),
+  milestone_id: z.string().min(1).optional(),
+  record_id: rowId.optional(),
+  started_from: asOf,
+  started_until: asOf,
+};
+
+export const listCases = contract({
+  name: "list-cases",
+  group: "cases",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/cases",
+  input: z.object({
+    project_id: rowId,
+    ...caseFilters,
+    sort: z.enum(caseSorts).default("created"),
+    direction: z.enum(sortDirections).default("asc"),
+    group: z.enum(caseGroups).default("none"),
+    ...pageInput,
+  }),
+  output: page(CaseListItem),
+  permissions: ["project.read"],
+  phase: 1,
+  description:
+    "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, and whether anything is overdue. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on.",
+});
+
+export const getCase = contract({
+  name: "get-case",
+  group: "cases",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/cases/{case_id}",
+  input: z.object({ project_id: rowId, case_id: rowId, as_of: asOf }),
+  output: CaseDetail,
+  permissions: ["project.read"],
+  phase: 1,
+  description:
+    "One case with its evaluation: stages, requirements with status and what remains, milestones, open assignments, evidence, and decisions.",
+});
+
+export const explainCase = contract({
+  name: "explain-case",
+  group: "cases",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/cases/{case_id}/explain",
+  input: z.object({ project_id: rowId, case_id: rowId }),
+  output: z.object({
+    blockers: z.array(z.string()),
+    requirements: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        status: z.enum(requirementStatuses),
+        why_required: z.string(),
+        explanation: z.string(),
+        may_act: z.array(z.string()),
+      }),
+    ),
+    ended: z.string().nullable(),
+  }),
+  permissions: ["project.read"],
+  phase: 1,
+  description:
+    "Plain-language answers: what blocks completion, why each requirement applies, and what the caller may do.",
+});
+
+export const getCaseHistory = contract({
+  name: "get-case-history",
+  group: "cases",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/cases/{case_id}/history",
+  input: z.object({ project_id: rowId, case_id: rowId, as_of: asOf, ...pageInput }),
+  output: page(HistoryEntryPublic),
+  permissions: ["project.read"],
+  phase: 1,
+  description: "Every command applied to the case, in order.",
+});
+
+export const caseContracts = [listCases, getCase, explainCase, getCaseHistory];

@@ -1,33 +1,19 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import type { CommentRow } from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { sql } from "drizzle-orm";
-import { z } from "zod";
-import { invalid, notFound } from "../errors.ts";
+import type { z } from "zod";
+import { idTaken, invalid, notFound } from "../errors.ts";
 import { emitEvents } from "../events.ts";
-import { asOf } from "../inputs.ts";
-import { page, pagedRows, pageInput } from "../pagination.ts";
-import { defineOperation, type OperationContext } from "../registry/definition.ts";
+import { idKey, instantKey, type KeysetSort, pagedRowsBy } from "../pagination.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 
 /**
- * Comments (docs/api-surface.md, Collaboration): threaded remarks on a Case or Record; the author
- * may delete their own. A deleted Comment keeps its row and loses its body in every read, so the
- * API and the Audit package show it the same way.
+ * Comments (docs/api-surface.md, Collaboration). A deleted Comment keeps its row and loses its body
+ * in every read, so the API and the Audit package show it the same way.
  */
-export const CommentRow = z.object({
-  id: z.string(),
-  project_id: z.string().nullable(),
-  case_id: z.string().nullable(),
-  record_id: z.string().nullable(),
-  parent_comment_id: z.string().nullable(),
-  /** Null once its author deleted it. */
-  body: z.string().nullable(),
-  author_actor_id: z.string(),
-  channel: z.string(),
-  deleted_at: z.string().nullable(),
-  created_at: z.string(),
-});
-
 const columns = sql`id, project_id, case_id, record_id, parent_comment_id, CASE WHEN deleted_at IS NULL THEN body END AS body, author_actor_id, channel, deleted_at, created_at`;
 
 /**
@@ -86,31 +72,8 @@ async function subjectProject(
   return r.project_id;
 }
 
-export const createComment = defineOperation({
-  name: "create-comment",
-  group: "collaboration",
-  kind: "write",
+export const createComment = implement(contracts.createComment, {
   scope: "handler",
-  tier: 2,
-  method: "POST",
-  path: "/comments",
-  input: z
-    .object({
-      case_id: z.string().optional(),
-      record_id: z.string().optional(),
-      parent_comment_id: z.string().optional(),
-      body: z.string().min(1),
-    })
-    .refine(
-      (v) => (v.case_id === undefined) !== (v.record_id === undefined),
-      "Name a case or a record, not both.",
-    ),
-  output: CommentRow,
-  status: 201,
-  permissions: ["project.write"],
-  confirmation: "Post the comment.",
-  phase: 1,
-  description: "Posts a comment on a case or a record, optionally as a reply.",
   async handler(ctx, input) {
     const projectId = await subjectProject(ctx, input);
     ctx.require("project.write", projectId);
@@ -127,15 +90,20 @@ export const createComment = defineOperation({
         throw notFound("That comment was not found.");
       }
     }
-    const id = uuidv7();
-    await ctx.tx.execute(
+    // A client may mint the id (docs/client-architecture.md); one already taken is a conflict.
+    const id = input.id ?? uuidv7();
+    const inserted = await rows<{ id: string }>(
+      ctx.tx,
       sql`INSERT INTO comments (id, organization_id, project_id, case_id, record_id, parent_comment_id, body, author_actor_id, channel, created_at, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.case_id ?? null}, ${input.record_id ?? null}, ${input.parent_comment_id ?? null}, ${input.body}, ${ctx.actor.id}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
+          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.case_id ?? null}, ${input.record_id ?? null}, ${input.parent_comment_id ?? null}, ${input.body}, ${ctx.actor.id}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})
+          ON CONFLICT DO NOTHING RETURNING id`,
     );
+    if (inserted.length === 0) throw idTaken();
     await emitEvents(ctx.tx, scopeOf(ctx), [
       {
         type: "comment.created",
         subjectId: id,
+        projectId,
         ...(input.case_id ? { caseId: input.case_id } : {}),
         payload: {
           comment_id: id,
@@ -148,52 +116,34 @@ export const createComment = defineOperation({
   },
 });
 
-export const listComments = defineOperation({
-  name: "list-comments",
-  group: "collaboration",
-  kind: "read",
+/**
+ * A thread's order, the one the Audit package prints (section 10): by the instant the server
+ * recorded, then the id, since a client's id says nothing about when the Comment was written.
+ */
+const threadOrder = (list: string): KeysetSort => ({
+  name: list,
+  direction: "asc",
+  keys: [instantKey(sql`created_at`), idKey(sql`id`)],
+});
+
+export const listComments = implement(contracts.listComments, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/comments",
-  input: z.object({
-    case_id: z.string().optional(),
-    record_id: z.string().optional(),
-    as_of: asOf,
-    ...pageInput,
-  }),
-  output: page(CommentRow),
-  permissions: ["project.read"],
-  phase: 1,
-  description:
-    "The top-level comments on a case or a record, or those posted by a time, as they stood then.",
   async handler(ctx, input) {
     const projectId = await subjectProject(ctx, input);
     ctx.permissions.requireOn(projectId, "read");
-    return pagedRows<z.input<typeof CommentRow>>(
+    return pagedRowsBy<z.input<typeof CommentRow>>(
       ctx.tx,
       input,
-      sql`id`,
-      (p) => sql`SELECT ${columnsAsOf(input.as_of ?? null)} FROM comments
+      threadOrder(contracts.listComments.name),
+      (p) => sql`SELECT ${columnsAsOf(input.as_of ?? null)}${p.keys} FROM comments
            WHERE case_id IS NOT DISTINCT FROM ${input.case_id ?? null}::uuid AND record_id IS NOT DISTINCT FROM ${input.record_id ?? null}::uuid
              AND parent_comment_id IS NULL AND ${createdBy(input.as_of ?? null)} AND ${p.after} ${p.tail}`,
     );
   },
 });
 
-export const listCommentReplies = defineOperation({
-  name: "list-comment-replies",
-  group: "collaboration",
-  kind: "read",
+export const listCommentReplies = implement(contracts.listCommentReplies, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/comments/{comment_id}/replies",
-  input: z.object({ comment_id: z.string(), as_of: asOf, ...pageInput }),
-  output: page(CommentRow),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "The replies to a comment, or those posted by a time, as they stood then.",
   async handler(ctx, input) {
     const parent = await one<{ id: string; project_id: string | null }>(
       ctx.tx,
@@ -201,31 +151,18 @@ export const listCommentReplies = defineOperation({
     );
     if (!parent) throw notFound("That comment was not found.");
     ctx.permissions.requireOn(parent.project_id, "read");
-    return pagedRows<z.input<typeof CommentRow>>(
+    return pagedRowsBy<z.input<typeof CommentRow>>(
       ctx.tx,
       input,
-      sql`id`,
+      threadOrder(contracts.listCommentReplies.name),
       (p) =>
-        sql`SELECT ${columnsAsOf(input.as_of ?? null)} FROM comments WHERE parent_comment_id = ${parent.id} AND ${createdBy(input.as_of ?? null)} AND ${p.after} ${p.tail}`,
+        sql`SELECT ${columnsAsOf(input.as_of ?? null)}${p.keys} FROM comments WHERE parent_comment_id = ${parent.id} AND ${createdBy(input.as_of ?? null)} AND ${p.after} ${p.tail}`,
     );
   },
 });
 
-export const deleteComment = defineOperation({
-  name: "delete-comment",
-  group: "collaboration",
-  kind: "write",
+export const deleteComment = implement(contracts.deleteComment, {
   scope: "handler",
-  tier: 2,
-  method: "POST",
-  path: "/comments/{comment_id}/delete",
-  input: z.object({ comment_id: z.string() }),
-  output: CommentRow,
-  permissions: ["project.write"],
-  confirmation: "Delete your comment.",
-  destructive: true,
-  phase: 1,
-  description: "Deletes the caller's own comment; the row is kept.",
   async handler(ctx, input) {
     // Only the author may delete, and anyone else learns nothing (not found, never forbidden).
     const updated = await rows<{ id: string }>(

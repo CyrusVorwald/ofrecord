@@ -5,14 +5,14 @@ import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
 import { hasDatabase, testApp } from "./testing/app.ts";
 
-/** Generated documents count as user-facing: the OpenAPI output must not contain banned engine words. */
+/** Generated documents count as user-facing: the OpenAPI output must not contain a banned word. */
 describe("vocabulary", () => {
   it("keeps banned words out of the OpenAPI document", async () => {
     const banned = bannedWords();
     const profile = await loadProfile({ name: "dev", env: {} });
     const { app } = createApp({ profile, db: createDb(profile.databaseUrl).db });
     const text = await (await app.request("/api/v1/openapi.json")).text();
-    expect(banned.length).toBeGreaterThan(4);
+    expect(banned).toContain("step");
     expect(findBannedWord(text, bannedPattern(banned))).toBeNull();
   });
 

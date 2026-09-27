@@ -1,12 +1,13 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eventProjectBackfill } from "./backfills.ts";
 import { type TableName, tableGrants, tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { expectedVisible } from "./testing/oracle.ts";
 import { inHours, rowOf } from "./testing/rows.ts";
-import { actingAs, type Session } from "./testing/session.ts";
+import { actingAs, applySession, insertStatement, type Session } from "./testing/session.ts";
 
 describe.skipIf(!databaseUrl())("row-level security", () => {
   let client: Client;
@@ -195,6 +196,17 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     const seen = await visibleIds("notifications", fx.B.limited.session);
     expect(seen).toEqual([mine.notificationId, fx.B.orgNotificationId].sort());
     expect(seen).not.toContain(other.notificationId);
+  });
+
+  it("keeps a Project-only Member out of the other Project's events", async () => {
+    const [mine, other] = fx.B.projects;
+    const seen = await visibleIds("events", fx.B.limited.session);
+    expect(seen).toEqual([mine.eventId, fx.B.orgEventId].sort());
+    expect(seen).not.toContain(other.eventId);
+    // The Admin, whose grant is Organization-wide, sees both Projects' events.
+    expect(await visibleIds("events", fx.B.admin)).toEqual(
+      [mine.eventId, other.eventId, fx.B.orgEventId].sort(),
+    );
   });
 
   it("shows a Project-only Member its Project's links only", async () => {
@@ -407,6 +419,32 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     });
   });
 
+  it("lets only the owner delete a View", async () => {
+    const { session } = fx.B.limited;
+    const [mine] = fx.B.projects;
+    const id = uuidv7();
+    expect(
+      await as(fx.B.admin).insert("views", {
+        id,
+        organization_id: fx.B.id,
+        project_id: mine.id,
+        name: "Shared for now",
+        target: "cases",
+        definition: {},
+        definition_schema_version: 1,
+        owner_actor_id: fx.B.adminActorId,
+        is_shared: true,
+        created_by_actor_id: fx.B.adminActorId,
+      }),
+    ).toBeNull();
+    const remove = (s: Session) => as(s).query("DELETE FROM views WHERE id = $1", [id]);
+    // The Member sees the shared View but does not own it.
+    expect(await as(session).ids("views")).toContain(id);
+    expect((await remove(session)).rowCount).toBe(0);
+    expect((await remove(fx.B.admin)).rowCount).toBe(1);
+    expect(await as(fx.B.admin).rows("SELECT id FROM views WHERE id = $1", [id])).toHaveLength(0);
+  });
+
   it("lets only the owner change a View and only the author delete a Comment", async () => {
     const { session, actorId } = fx.B.limited;
     const s = as(session);
@@ -431,5 +469,176 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         created_by_actor_id: actorId,
       }),
     ).toBe("42501");
+  });
+
+  /** A new Member of B granted `permissions` in B's first Project only, written by B's System Actor. */
+  async function memberWith(permissions: string[]) {
+    const actorId = uuidv7();
+    const memberId = uuidv7();
+    const roleId = uuidv7();
+    const system = as(fx.B.system);
+    const base = { organization_id: fx.B.id, created_by_actor_id: fx.B.systemActorId };
+    for (const [table, row] of [
+      ["actors", { id: actorId, kind: "member", display_name: "Val", ...base }],
+      [
+        "members",
+        {
+          id: memberId,
+          actor_id: actorId,
+          email: `${actorId}@b.example`,
+          idp_issuer: "https://idp.example",
+          idp_subject: actorId,
+          status: "active",
+          ...base,
+        },
+      ],
+      ["roles", { id: roleId, name: `Role ${roleId}`, permissions, ...base }],
+      [
+        "role_grants",
+        {
+          id: uuidv7(),
+          member_id: memberId,
+          role_id: roleId,
+          project_id: fx.B.projects[0].id,
+          ...base,
+        },
+      ],
+    ] as const) {
+      expect(await system.insert(table, row), table).toBeNull();
+    }
+    return { actorId, organizationId: fx.B.id };
+  }
+
+  const viewRow = (ownerActorId: string, isShared: boolean, id = uuidv7()) => ({
+    id,
+    organization_id: fx.B.id,
+    project_id: fx.B.projects[0].id,
+    name: "Waiting on me",
+    target: "cases",
+    definition: {},
+    definition_schema_version: 1,
+    owner_actor_id: ownerActorId,
+    is_shared: isShared,
+    created_by_actor_id: ownerActorId,
+  });
+
+  it("lets a Viewer keep private Views but not share one", async () => {
+    const viewer = await memberWith(["project.read"]);
+    const s = as(viewer);
+    const id = uuidv7();
+    expect(await s.insert("views", viewRow(viewer.actorId, false, id))).toBeNull();
+    expect((await s.query("UPDATE views SET name = 'Renamed' WHERE id = $1", [id])).rowCount).toBe(
+      1,
+    );
+    expect(await s.state("UPDATE views SET is_shared = true WHERE id = $1", [id])).toBe("42501");
+    expect(await s.insert("views", viewRow(viewer.actorId, true))).toBe("42501");
+    expect((await s.query("DELETE FROM views WHERE id = $1", [id])).rowCount).toBe(1);
+  });
+
+  it("lets whoever manages the Project's definitions change and delete another Member's shared View", async () => {
+    const { limited } = fx.B;
+    const id = uuidv7();
+    expect(
+      await as(limited.session).insert("views", viewRow(limited.actorId, true, id)),
+    ).toBeNull();
+    const rename = (s: Session) =>
+      as(s).query("UPDATE views SET name = 'Renamed' WHERE id = $1", [id]);
+    const remove = (s: Session) => as(s).query("DELETE FROM views WHERE id = $1", [id]);
+    // A Member who can write but neither owns it nor manages definitions changes nothing.
+    const writer = await memberWith(["project.read", "project.write"]);
+    expect((await rename(writer)).rowCount).toBe(0);
+    expect((await remove(writer)).rowCount).toBe(0);
+    const manager = await memberWith(["project.read", "project.definitions.manage"]);
+    expect((await rename(manager)).rowCount).toBe(1);
+    // It stays shared: making another Member's View private is theirs to do.
+    expect(await as(manager).state("UPDATE views SET is_shared = false WHERE id = $1", [id])).toBe(
+      "42501",
+    );
+    expect((await remove(manager)).rowCount).toBe(1);
+  });
+
+  it("lets no one take a View's ownership or move it to another Project", async () => {
+    const { limited } = fx.B;
+    const id = uuidv7();
+    expect(
+      await as(limited.session).insert("views", viewRow(limited.actorId, true, id)),
+    ).toBeNull();
+    const manager = await memberWith(["project.read", "project.definitions.manage"]);
+    expect(
+      await as(manager).state("UPDATE views SET owner_actor_id = $1 WHERE id = $2", [
+        manager.actorId,
+        id,
+      ]),
+    ).toBe("42501");
+    expect(
+      await as(limited.session).state("UPDATE views SET project_id = $1 WHERE id = $2", [
+        fx.B.projects[1].id,
+        id,
+      ]),
+    ).toBe("42501");
+  });
+
+  it("gives each event written before events carried their Project its subject's Project", async () => {
+    const [mine, other] = fx.B.projects;
+    // Each subject the backfill reads, with the Project it must give; an Organization-level
+    // Record keeps none.
+    const subjects = [
+      {
+        type: "case.command_applied",
+        subject: other.caseId,
+        caseId: other.caseId,
+        project: other.id,
+      },
+      { type: "record.updated", subject: other.recordId, project: other.id },
+      { type: "comment.created", subject: other.commentId, project: other.id },
+      { type: "process_version.saved", subject: other.processVersionId, project: other.id },
+      { type: "document_version.ready", subject: other.documentVersionId, project: other.id },
+      { type: "document_version.failed", subject: mine.documentVersionId, project: mine.id },
+      { type: "record.updated", subject: fx.B.partyRecordId, project: null },
+    ].map((s) => ({ ...s, id: uuidv7() }));
+    const [caseEvent] = subjects;
+    // Seen by the Member of the other Project, as the Member reads it inside the transaction.
+    const seenByLimited = async () => {
+      await client.query("SET LOCAL ROLE ofrecord_app");
+      await applySession(client, fx.B.limited.session);
+      const found = await client.query("SELECT id FROM events WHERE id = $1", [caseEvent?.id]);
+      await client.query("RESET ROLE");
+      return found.rowCount === 1;
+    };
+    await client.query("BEGIN");
+    try {
+      // Written as an older build wrote them: no Project, which the trigger would now refuse.
+      await client.query('ALTER TABLE "events" DISABLE TRIGGER events_owner_scope');
+      await applySession(client, fx.B.admin);
+      for (const s of subjects) {
+        const { text, values } = insertStatement("events", {
+          id: s.id,
+          organization_id: fx.B.id,
+          project_id: null,
+          type: s.type,
+          subject_id: s.subject,
+          case_id: s.caseId ?? null,
+          payload: {},
+          created_by_actor_id: fx.B.adminActorId,
+        });
+        await client.query(text, values);
+      }
+      await client.query('ALTER TABLE "events" ENABLE TRIGGER events_owner_scope');
+      expect(fx.B.limited.projectId).toBe(mine.id);
+      expect(await seenByLimited()).toBe(true);
+      for (const statement of eventProjectBackfill) await client.query(statement);
+      expect(await seenByLimited()).toBe(false);
+      await applySession(client, fx.B.admin);
+      const stored = await client.query<{ id: string; project_id: string | null }>(
+        "SELECT id, project_id FROM events WHERE id = ANY($1::uuid[])",
+        [subjects.map((s) => s.id)],
+      );
+      const projectOf = new Map(stored.rows.map((r) => [r.id, r.project_id]));
+      expect(subjects.map((s) => [s.type, projectOf.get(s.id)])).toEqual(
+        subjects.map((s) => [s.type, s.project]),
+      );
+    } finally {
+      await client.query("ROLLBACK");
+    }
   });
 });

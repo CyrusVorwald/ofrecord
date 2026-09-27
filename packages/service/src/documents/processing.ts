@@ -26,11 +26,11 @@ export async function failDocumentVersion(
   versionId: string,
   reason = PROCESSING_FAILED_REASON,
 ): Promise<boolean> {
-  const failed = await rows<{ id: string; document_id: string }>(
+  const failed = await rows<{ id: string; document_id: string; project_id: string | null }>(
     ctx.tx,
     sql`UPDATE document_versions SET status = 'failed', failure_reason = ${reason}
          WHERE id = ${versionId} AND status IN ('received', 'processed')
-        RETURNING id, document_id`,
+        RETURNING id, document_id, project_id`,
   );
   const version = failed[0];
   if (!version) return false;
@@ -38,6 +38,7 @@ export async function failDocumentVersion(
     {
       type: "document_version.failed",
       subjectId: version.id,
+      projectId: version.project_id,
       payload: {
         document_version_id: version.id,
         document_id: version.document_id,
@@ -121,9 +122,9 @@ export async function processDocumentVersion(
     );
   }
   const stale = advanced
-    ? await rows<{ id: string; case_id: string; document_version_id: string }>(
+    ? await rows<{ id: string; case_id: string; project_id: string; document_version_id: string }>(
         ctx.tx,
-        sql`SELECT e.id, e.case_id, e.document_version_id
+        sql`SELECT e.id, e.case_id, c.project_id, e.document_version_id
               FROM evidence e
               JOIN document_versions bound ON bound.id = e.document_version_id
               JOIN cases c ON c.id = e.case_id
@@ -138,6 +139,7 @@ export async function processDocumentVersion(
     {
       type: "document_version.ready",
       subjectId: version.id,
+      projectId: version.project_id,
       payload: { document_version_id: version.id, document_id: version.document_id },
     },
     ...stale.map((e) => staleEvent(e, version.document_id, version.id, "newer_version")),

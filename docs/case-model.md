@@ -19,7 +19,7 @@ evaluate(state, now, actor?) →
   actions[]:      what the Actor may do now
 ```
 
-`state` holds the definition the Case runs under, its current facts and the history of fact changes, Evidence, Decisions, Requirement changes, reassignments, when each Requirement opened, the Policy versions with effective dates, the service-resolved eligible Actors per Requirement, and display names; `actor` is the acting Actor with the permissions it holds; `now` is supplied. Nothing else is read. Supersession of Decisions and Evidence is derived from the events in `state`; the stored pointers are projections the service writes from command results. When a Milestone was reached or lost is read from history entries, not recomputed.
+`state` holds the definition the Case runs under, its current facts and the history of fact changes, Evidence, Decisions, Requirement changes, reassignments, when each Requirement opened, the Policy versions with effective dates, the service-resolved eligible Actors per Requirement, and display names; `actor` is the acting Actor with the permissions it holds; `now` is supplied. Nothing else is read. Supersession of Decisions and Evidence is derived from the events in `state`; the stored pointers are projections the service writes from command results. When a Milestone was reached or lost is read from history entries, not recomputed. Evaluation never reads a model or a Check run (A): a Check's answer changes no applicability, no status, and no satisfaction, and the evaluation of a state is the same whether or not Checks ran.
 
 Requirement status is `not_applicable`, `blocked` (a dependency unsatisfied, a Stage not entered, or a Return it made still pending), `open`, `satisfied`, `waived`, `vetoed`, `needs_reconfirmation`, or `withdrawn` (it stopped applying, or was removed by command or migration). Blocking outranks needing reconfirmation: a Requirement whose Decision is affected while a dependency does not hold is `blocked`, and the affected Decision is still listed. `remaining` reads as decided and pending: "1 of 2 technical reviews; 1 pending". `eligible` excludes Actors a separation-of-duties rule bars, who are listed under `barred` with the reason, so no one is asked who would be refused.
 
@@ -41,7 +41,7 @@ Every change to a Case is a command with a `preview` that returns the evaluation
 | `add-evidence` | binds a ready Document Version or a Form response toward the Case, optionally toward a Requirement in a role; a newer item for the same Document or Form toward the same Requirement and role supersedes the earlier one | `project.write` |
 | `set-fact` | changes a Case Attribute value | `project.write` |
 | `reevaluate` | System; recorded only when a Record Attribute change alters applicability or affects a Decision for this Case; otherwise nothing is written | none |
-| `add-requirement`, `remove-requirement` | changes the Requirement set; a discretionary Requirement by id, or an inline definition checked like a saved one, including for dependency cycles; a Requirement added by command, even one the definition knows, blocks every final Milestone and `close-case` until satisfied, waived, or withdrawn; `mandatory` and `strict` cannot be removed | `route` |
+| `add-requirement`, `remove-requirement` | changes the Requirement set; a discretionary Requirement by id, or an inline definition verified like a saved one, including for dependency cycles; a Requirement added by command, even one the definition knows, blocks every final Milestone and `close-case` until satisfied, waived, or withdrawn; `mandatory` and `strict` cannot be removed | `route` |
 | `waive-requirement` | marks a Requirement waived, with a reason; refused for `strict` and while its dependencies do not hold | waive |
 | `override-veto` (2) | supersedes a veto, with a reason | override |
 | `reassign` | changes who is asked, without touching Decisions; the new assignee must be eligible; refused under `all`; cleared by `reopen-requirement` | `project.assignments.manage`, or the assignee where the Requirement allows (under a Role policy, any eligible Actor) |
@@ -51,6 +51,8 @@ Every change to a Case is a command with a `preview` that returns the evaluation
 | `migrate-case` | applies a newer Process version's difference | `route` |
 
 Commands are idempotent by key, serialized per Case, and refused with a plain-language reason when authority or preconditions fail. A `decide` that cites superseded Evidence is refused. Share recipients' commands are executed by the service under the owning Organization's session after the Share scope and eligibility checks, and record the recipient as Actor.
+
+**Held submits (A).** A Check set to `require` holds a submit: `start-case`, or a satisfying `decide` on a submission Requirement. The hold is a precondition the service checks, not a rule of the evaluation. Before the transaction the service runs any `require` Check in scope that has no stored run over the current inputs; inside it, under the Case row lock, it compares the stored runs' input hashes with the rows it has locked. The command proceeds when each such Check has a current run that raised no concern, or is named in the command's `check_overrides` with a reason from a person; otherwise it is refused with `check-held`, or `check-stale` when the inputs changed after the run. The history entry names the runs it rested on and carries each override. The same stored runs always give the same answer. Details are in [Assisted submission](assisted-submission.md).
 
 A Decision is superseded by `returns`, `reopen-requirement`, `override-veto`, `remove-requirement`, and a `migrate-case` that removes its Requirement. `reconfirm` never supersedes. A later satisfying Decision on an already satisfied Requirement is recorded, does not change the count, and its other effects apply; open Assignments toward a satisfied Requirement are closed as no longer needed.
 
@@ -72,8 +74,11 @@ Evidence superseding cited Evidence, a fact change, the reopening of a dependenc
 | route | may add, remove, or reopen Requirements; close, reopen, or migrate a Case | `project.route` |
 | waive | may waive a `mandatory` or `standard` Requirement | `project.waive` |
 | override (2) | may supersede a veto | `project.override` |
+| check (A) | may satisfy a submission or acknowledgement Requirement | a Check on the Requirement whose setting in force is `decide` |
 
 Agents and Automations (Phase 3) act through the same commands under the same checks and `decide` only on `submission` and `acknowledgement` Requirements.
+
+The Check Actor (A) is one Actor of kind `check` per Organization. It decides through the same `decide` command, under the same Case row lock and the same checks, with authority `check` and channel `check`, and only on `submission` and `acknowledgement` Requirements that carry a Check set to `decide`. It records the Requirement's first satisfying Outcome and cites the Evidence its runs read. It never returns, rejects, reconfirms, waives, or overrides, receives no Assignment, and is never listed as waited on. Separation-of-duties rules count it as a decider like any other, and every Check of the Organization decides as this one Actor. Below its threshold, in a sample, or when the model is away, the Requirement waits on the people its assignment policy names.
 
 ## Execution core (internal)
 

@@ -1,4 +1,4 @@
-# ADR 0001 — Dual sources of truth: temporal attribute values and an append-only case history
+# ADR 0001: Dual sources of truth: temporal attribute values and an append-only case history
 
 **Status:** Accepted
 
@@ -17,10 +17,10 @@ Data history and case history live in two stores, each the sole truth for its ha
 
 ## Alternatives considered
 
-- **Full event sourcing** — rejected. State derived by replay makes `as_of` correctness a property of replay code at its historical versions rather than of stored rows; an auditor must trust the program instead of reading the value. Schema evolution compounds over government retention periods, and projection lag conflicts with rules that must evaluate against current state in one transaction.
-- **Trigger-maintained shadow audit tables** — rejected: the primary table stays overwritable, so history is derivative.
-- **System-versioned tables via extension** — rejected: extension availability is inconsistent across managed Postgres offerings in government boundaries.
-- **Application discipline only** — rejected: not enforceable.
+- **Full event sourcing**, rejected. State derived by replay makes `as_of` correctness a property of replay code at its historical versions rather than of stored rows; an auditor must trust the program instead of reading the value. Schema evolution compounds over government retention periods, and projection lag conflicts with rules that must evaluate against current state in one transaction.
+- **Trigger-maintained shadow audit tables**, rejected: the primary table stays overwritable, so history is derivative.
+- **System-versioned tables via extension**, rejected: extension availability is inconsistent across managed Postgres offerings in government boundaries.
+- **Application discipline only**, rejected: not enforceable.
 
 ## Consequences
 

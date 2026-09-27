@@ -1,0 +1,111 @@
+import { z } from "zod";
+import { isoDate, nullableProject, rowId, slug } from "../inputs.ts";
+import { page, pageInput } from "../pagination.ts";
+import { contract } from "../registry.ts";
+
+/** Policies (docs/api-surface.md): versioned governing texts with the dates each was in force. */
+export const PolicyRow = z
+  .object({
+    id: z.string(),
+    project_id: z.string().nullable(),
+    name: z.string(),
+    slug: z.string(),
+    citation: z.string().nullable(),
+    current_version_id: z.string().nullable(),
+    archived_at: z.string().nullable(),
+    created_at: z.string(),
+    updated_at: z.string(),
+  })
+  .meta({ id: "PolicyRow" });
+
+export const PolicyVersionRow = z
+  .object({
+    id: z.string(),
+    policy_id: z.string(),
+    version_number: z.number(),
+    text: z.string(),
+    effective_from: isoDate,
+    effective_until: isoDate.nullable(),
+    source_url: z.string().nullable(),
+    saved_by_actor_id: z.string(),
+    created_at: z.string(),
+  })
+  .meta({ id: "PolicyVersionRow" });
+
+export const listPolicies = contract({
+  name: "list-policies",
+  group: "policies",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/policies",
+  input: z.object({ project_id: nullableProject, ...pageInput }),
+  output: page(PolicyRow),
+  permissions: ["project.read"],
+  phase: 1,
+  description: "The policies the caller can see.",
+});
+
+export const getPolicy = contract({
+  name: "get-policy",
+  group: "policies",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/policies/{policy_id}",
+  input: z.object({ policy_id: rowId, as_of: isoDate.optional() }),
+  output: z.object({
+    policy: PolicyRow,
+    /** The version in force on the day, or the current one when no day is given. */
+    version: PolicyVersionRow.nullable(),
+    versions: z.array(PolicyVersionRow),
+  }),
+  permissions: ["project.read"],
+  phase: 1,
+  description: "One policy with the version in force on a day and every version it has had.",
+});
+
+export const createPolicy = contract({
+  name: "create-policy",
+  group: "policies",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/policies",
+  input: z.object({
+    project_id: nullableProject,
+    name: z.string().min(1),
+    slug,
+    citation: z.string().optional(),
+  }),
+  output: PolicyRow,
+  status: 201,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Create the policy {name}.",
+  phase: 1,
+  description: "Creates a policy; its text arrives with its first version.",
+});
+
+export const savePolicyVersion = contract({
+  name: "save-policy-version",
+  group: "policies",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/policies/{policy_id}/versions",
+  input: z.object({
+    policy_id: rowId,
+    text: z.string().min(1),
+    effective_from: isoDate,
+    effective_until: isoDate.nullable().optional(),
+    source_url: z.string().url().optional(),
+  }),
+  output: PolicyVersionRow,
+  status: 201,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Save a new version of the policy, in force from {effective_from}.",
+  phase: 1,
+  description: "Saves a new policy version with the dates it is in force and makes it current.",
+});
+
+export const policyContracts = [listPolicies, getPolicy, createPolicy, savePolicyVersion];

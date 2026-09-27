@@ -1,4 +1,4 @@
-# ADR 0007 — Dependency doctrine: four reasons to import, otherwise roll a bounded implementation
+# ADR 0007: Dependency doctrine: four reasons to import, otherwise roll a bounded implementation
 
 **Status:** Accepted
 
@@ -10,10 +10,10 @@ Every release ships an SBOM into customer security reviews; every transitive dep
 
 Import a runtime dependency only when it is one of:
 
-1. **Adversarial-input parsing** — code that must survive hostile bytes: MIME, XLSX, crypto, OIDC.
-2. **OS-scale software** — infrastructure with its own ecosystem gravity: the Postgres driver, a browser engine.
-3. **Official SDKs of moving specs** — where tracking the spec is the vendor's job: the MCP SDK, cloud auth.
-4. **Winner-class adoption** — a de-facto standard whose ubiquity is the audit answer: zod, React, the TanStack libraries.
+1. **Adversarial-input parsing**: code that must survive hostile bytes: MIME, XLSX, crypto, OIDC.
+2. **OS-scale software**: infrastructure with its own ecosystem gravity: the Postgres driver, a browser engine.
+3. **Official SDKs of moving specs**: where tracking the spec is the vendor's job: the MCP SDK, cloud auth.
+4. **Winner-class adoption**: a de-facto standard whose ubiquity is the audit answer: zod, React, the TanStack libraries.
 
 Everything else is a bounded in-house implementation: study the reference, port its tests, implement the subset needed. Planned in-house: the Postgres job queue, PDF orchestration on playwright-core, the route and tool registry, webhooks, magic links, the Run loop (no agent frameworks; Runs must log prompts verbatim).
 
@@ -21,9 +21,9 @@ Gates on every import: permissive licenses only, checked in CI over the installe
 
 ## Alternatives considered
 
-- **Import freely, audit later** — rejected: SBOM noise and abandonware risk compound per boundary customer.
-- **Zero dependencies** — rejected: adversarial-input parsing is where fresh code is most dangerous.
-- **Forking libraries into the monorepo** — rejected: all the maintenance, none of the upstream.
+- **Import freely, audit later**, rejected: SBOM noise and abandonware risk compound per boundary customer.
+- **Zero dependencies**, rejected: adversarial-input parsing is where fresh code is most dangerous.
+- **Forking libraries into the monorepo**, rejected: all the maintenance, none of the upstream.
 
 ## Consequences
 

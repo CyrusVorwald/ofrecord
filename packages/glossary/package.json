@@ -9,11 +9,13 @@
   },
   "scripts": {
     "typecheck": "tsc",
-    "lint": "biome check ."
+    "lint": "biome check .",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@ofrecord/typescript-config": "workspace:*",
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

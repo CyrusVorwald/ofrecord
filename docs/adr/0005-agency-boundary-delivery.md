@@ -1,4 +1,4 @@
-# ADR 0005 — Agency-boundary delivery first, built to the FedRAMP High baseline
+# ADR 0005: Agency-boundary delivery first, built to the FedRAMP High baseline
 
 **Status:** Accepted
 
@@ -20,9 +20,9 @@ Federal delivery is sequenced, not chosen once.
 
 ## Alternatives considered
 
-- **FedRAMP High authorization before the first federal customer** — rejected: cost and calendar precede revenue, and the sponsor it requires is the customer the boundary shape wins first.
-- **Boundary installs only, never a hosted government shape** — rejected: it closes a path some agencies will insist on, for no saving beyond a sentence.
-- **Vendor-hosted government-region SaaS without authorization** — rejected: the region does not change whose boundary holds the data.
+- **FedRAMP High authorization before the first federal customer**, rejected: cost and calendar precede revenue, and the sponsor it requires is the customer the boundary shape wins first.
+- **Boundary installs only, never a hosted government shape**, rejected: it closes a path some agencies will insist on, for no saving beyond a sentence.
+- **Vendor-hosted government-region SaaS without authorization**, rejected: the region does not change whose boundary holds the data.
 
 ## Consequences
 

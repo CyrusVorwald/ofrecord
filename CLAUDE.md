@@ -18,14 +18,14 @@ apps/
   api/         Hono server. One production process: API, event stream, email pages, and the built web app. The profile loader here is the only place adapters are imported.
 dev/           Keycloak realm import and the sample documents the local folder source lists.
 packages/
-  schemas/     zod definitions and the operation registry types; the single source for OpenAPI, MCP, and client types.
+  schemas/     zod definitions and the operation contracts (`src/contracts`); the single source for the router, OpenAPI, MCP, and client types.
   engine/      pure; no I/O; depends only on schemas. Definition, evaluate, commands with preview, verify.
   ports/       interfaces: identity, email, storage, kms, document source, document processing, PDF renderer, model, clock; contract suites in src/testing.
   adapters/*   implement ports; never imported by core. oidc serves every profile; chromium renders PDFs in every profile; local is the dev set.
   db/          Drizzle schema, migrations, roles, grants, RLS, schema tests.
-  service/     operation registry with handlers and services; owns transactions, projections, idempotency, the job queue, notifications and emailed links, and the read model of the emailed pages.
+  service/     implements the operation contracts with handlers and services; owns transactions, projections, idempotency, the job queue, notifications and emailed links, and the read model of the emailed pages.
   ui/          shadcn components, copied in. No product code.
-  glossary/    the banned-word list read from docs/glossary.md and the one definition of a match; tests and tools only.
+  glossary/    the banned words read from docs/glossary.md and the one definition of a match; tests and tools only.
   typescript-config/
 ```
 
@@ -35,7 +35,8 @@ Toolchain: Node 24, pnpm 11 (versions in the `pnpm-workspace.yaml` catalog), Typ
 
 ## Rules lint enforces
 
-- Banned engine words (list in `docs/glossary.md`) never appear in UI strings, registry descriptions, OpenAPI output, error messages, or generated documents. `pnpm banned-words` scans the user-facing packages; the vocabulary tests match with the same pattern from `packages/glossary`.
+- The product's nouns are the glossary's (`docs/glossary.md`), and the engine renders every sentence about a Case. A word the glossary bans never appears in UI strings, registry descriptions, OpenAPI output, error messages, or generated documents. `pnpm banned-words` scans the user-facing packages; the vocabulary tests match with the same pattern from `packages/glossary`.
+- A relative import carries its `.ts` extension in `apps/api`, `tools`, and every package but `ui`, since Node runs those sources and bundler resolution would hide the missing extension (Biome `useImportExtensions`, proved by `pnpm lint-selftest`).
 - Every runtime import cites one of the four reasons in ADR 0007 in `DECISIONS.md`. MIT, Apache-2.0, or BSD only, checked by `pnpm licenses:check`. Pinned in the catalog. `pnpm tree:report` prints the runtime tree size per app.
 - Adapters implementing storage, keys, a document source, document processing, or the PDF renderer run the port's contract suite; `pnpm adapter-contracts` checks it.
 - Every write is classified soft or command. Commands go through the engine under the Case row lock and are never optimistic.
@@ -44,7 +45,7 @@ Toolchain: Node 24, pnpm 11 (versions in the `pnpm-workspace.yaml` catalog), Typ
 
 ## Tests
 
-Engine: a fixture per finding asserting the rendered sentence. Schema: connects as each role and asserts grants and RLS on every table. Service and API: real Postgres in CI; every registry operation has a test. Browser: the email approve flow runs with JavaScript disabled at phone width. Determinism: Audit package and `as_of` reads generated twice and diffed. CI runs the enforcement scripts first (`pnpm check`, `typecheck:tools`, `boundaries`, `adapter-imports`, `adapter-contracts`, `lint-selftest`, `banned-words`, `licenses:check`, `audit`), then `pnpm turbo run typecheck test build` (Biome already ran over the whole repository in `pnpm check`), then checks the committed route tree is current and the dependency tree has not grown. Nothing is done with failing or skipped tests; a test that needs a service reads its variable through `requireService` from `@ofrecord/ports/testing` (or the `DATABASE_URL` setup in `packages/db`), skips locally when it is unset, and fails in CI. Test helpers and vitest are imported by tests only, enforced by Biome.
+Engine: a fixture per finding asserting the rendered sentence. Schema: connects as each role and asserts grants and RLS on every table. Service and API: real Postgres in CI; every registry operation has a test. Browser: the email approve flow runs with JavaScript disabled at phone width. Determinism: Audit package and `as_of` reads generated twice and diffed. CI runs the enforcement scripts first (`pnpm check`, `typecheck:tools`, `boundaries`, `adapter-imports`, `adapter-contracts`, `lint-selftest`, `turbo-graph`, `banned-words`, `licenses:check`, `audit`) and checks the migrations match the schema, then `pnpm turbo run typecheck test build` (Biome already ran over the whole repository in `pnpm check`; each `test` and `typecheck` depends on its package's `transit` task, so a change upstream invalidates a cached result), then checks the committed route tree and the committed OpenAPI document (`pnpm --filter @ofrecord/api openapi:write`, then `git diff --exit-code`) are current and the dependency tree has not grown. Nothing is done with failing or skipped tests; a test that needs a service reads its variable through `requireService` from `@ofrecord/ports/testing` (or the `DATABASE_URL` setup in `packages/db`), skips locally when it is unset, and fails in CI. Test helpers and vitest are imported by tests only, enforced by Biome.
 
 ## Conventions
 

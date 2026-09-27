@@ -1,4 +1,4 @@
-# ADR 0006 — Ports and adapters for every environment-varying dependency, selected by deployment profile
+# ADR 0006: Ports and adapters for every environment-varying dependency, selected by deployment profile
 
 **Status:** Accepted
 
@@ -22,10 +22,10 @@ Named providers are current adapter selections and may change without supersedin
 
 ## Alternatives considered
 
-- **Direct SDK calls with environment switches** — rejected: boundary assumptions scatter through the core, and the IL5 build must not contain SaaS-vendor code paths.
-- **In-process SAML** — rejected on the vulnerability history.
-- **A dependency-injection framework** — rejected: framework weight for a small, compile-time-known set of adapters wired from config.
-- **Per-segment forks or build flavors** — rejected: N codebases to maintain.
+- **Direct SDK calls with environment switches**, rejected: boundary assumptions scatter through the core, and the IL5 build must not contain SaaS-vendor code paths.
+- **In-process SAML**, rejected on the vulnerability history.
+- **A dependency-injection framework**, rejected: framework weight for a small, compile-time-known set of adapters wired from config.
+- **Per-segment forks or build flavors**, rejected: N codebases to maintain.
 
 ## Consequences
 

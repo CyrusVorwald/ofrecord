@@ -59,4 +59,27 @@ describe("api", async () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ openapi: "3.1.0" });
   });
+
+  it("answers an unknown path under /api, or a method no operation binds, with the JSON error envelope", async () => {
+    const origin = new URL(profile.publicUrl).origin;
+    for (const [method, path] of [
+      ["GET", "/api/nope"],
+      ["POST", "/api/v1/nope"],
+      ["GET", "/api"],
+      ["DELETE", "/api/v1/whoami"],
+    ] as const) {
+      const response = await app.request(path, {
+        method,
+        headers: { origin, "content-type": "application/json" },
+      });
+      expect(response.status, `${method} ${path}`).toBe(404);
+      expect(response.headers.get("content-type")).toContain("application/json");
+      const body = (await response.json()) as { error: Record<string, unknown> };
+      expect(body.error).toMatchObject({
+        code: "not_found",
+        message: "There is nothing at this address.",
+      });
+      expect(body.error.request_id).toBe(response.headers.get("x-request-id"));
+    }
+  });
 });

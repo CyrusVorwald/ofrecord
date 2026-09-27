@@ -1,59 +1,16 @@
+import type { ActorRow, MemberRow, ProjectRow, RoleRow } from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
-import { z } from "zod";
+import type { z } from "zod";
 import { notFound } from "../errors.ts";
-import { page, pagedRows, pageInput } from "../pagination.ts";
-import { defineOperation } from "../registry/definition.ts";
+import { pagedRows } from "../pagination.ts";
+import { implement } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 
-/** Organization group (docs/api-surface.md, Organization). Row shapes are table rows in wire casing. */
-export const MemberRow = z.object({
-  id: z.string(),
-  actor_id: z.string(),
-  email: z.string(),
-  display_name: z.string(),
-  status: z.enum(["invited", "active", "removed"]),
-  created_at: z.string(),
-});
-
-export const RoleRow = z.object({
-  id: z.string(),
-  name: z.string(),
-  permissions: z.array(z.string()),
-  is_builtin: z.boolean(),
-  created_at: z.string(),
-});
-
-export const ProjectRow = z.object({
-  id: z.string(),
-  name: z.string(),
-  slug: z.string(),
-  archived_at: z.string().nullable(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-
-export const whoami = defineOperation({
-  name: "whoami",
-  group: "organization",
-  kind: "read",
+/** Organization group (docs/api-surface.md, Organization). */
+export const whoami = implement(contracts.whoami, {
   scope: "organization",
-  tier: 1,
-  method: "GET",
-  path: "/whoami",
-  input: z.object({}),
-  output: z.object({
-    actor: z.object({ id: z.string(), kind: z.string(), display_name: z.string() }),
-    organization: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
-    member: z.object({ id: z.string(), email: z.string() }).nullable(),
-    channel: z.string(),
-    permissions: z.object({
-      organization: z.array(z.string()),
-      projects: z.record(z.string(), z.array(z.string())),
-    }),
-  }),
-  permissions: [],
-  phase: 1,
-  description: "Who is signed in, in which organization, and what they may do.",
   async handler(ctx) {
     const organization = await one<{ id: string; name: string; slug: string }>(
       ctx.tx,
@@ -77,23 +34,13 @@ export const whoami = defineOperation({
   },
 });
 
-export const listMembers = defineOperation({
-  name: "list-members",
-  group: "organization",
-  kind: "read",
+export const listMembers = implement(contracts.listMembers, {
   scope: "organization",
-  tier: 1,
-  method: "GET",
-  path: "/members",
-  input: z.object(pageInput),
-  output: page(MemberRow),
-  permissions: [],
-  phase: 1,
-  description: "The members of the organization.",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof MemberRow>>(
       ctx.tx,
       input,
+      contracts.listMembers.name,
       sql`m.id`,
       (p) => sql`SELECT m.id, m.actor_id, m.email, a.display_name, m.status, m.created_at
             FROM members m JOIN actors a ON a.id = m.actor_id WHERE ${p.after} ${p.tail}`,
@@ -101,23 +48,34 @@ export const listMembers = defineOperation({
   },
 });
 
-export const listRoles = defineOperation({
-  name: "list-roles",
-  group: "organization",
-  kind: "read",
+/**
+ * The Actor directory: every Actor of the Organization, the System Actor included, so a client
+ * names the bare Actor ids other reads carry. `ids` narrows it to those Actors.
+ */
+export const listActors = implement(contracts.listActors, {
   scope: "organization",
-  tier: 1,
-  method: "GET",
-  path: "/roles",
-  input: z.object(pageInput),
-  output: page(RoleRow),
-  permissions: [],
-  phase: 1,
-  description: "The roles of the organization and the permissions each grants.",
+  async handler(ctx, input) {
+    const ids = input.ids;
+    return pagedRows<z.input<typeof ActorRow>>(
+      ctx.tx,
+      input,
+      contracts.listActors.name,
+      sql`id`,
+      (p) => sql`SELECT id, kind, display_name, disabled_at FROM actors
+           WHERE organization_id = ${ctx.session.organizationId}
+             AND ${ids ? sql`id = ANY(${uuidArray(ids)})` : sql`true`}
+             AND ${p.after} ${p.tail}`,
+    );
+  },
+});
+
+export const listRoles = implement(contracts.listRoles, {
+  scope: "organization",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof RoleRow>>(
       ctx.tx,
       input,
+      contracts.listRoles.name,
       sql`id`,
       (p) =>
         sql`SELECT id, name, permissions, is_builtin, created_at FROM roles WHERE ${p.after} ${p.tail}`,
@@ -127,23 +85,13 @@ export const listRoles = defineOperation({
 
 const projectColumns = sql`id, name, slug, archived_at, created_at, updated_at`;
 
-export const listProjects = defineOperation({
-  name: "list-projects",
-  group: "organization",
-  kind: "read",
+export const listProjects = implement(contracts.listProjects, {
   scope: "organization",
-  tier: 1,
-  method: "GET",
-  path: "/projects",
-  input: z.object(pageInput),
-  output: page(ProjectRow),
-  permissions: [],
-  phase: 1,
-  description: "The projects the caller can see.",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof ProjectRow>>(
       ctx.tx,
       input,
+      contracts.listProjects.name,
       sql`id`,
       (p) => sql`SELECT ${projectColumns} FROM projects
            WHERE id = ANY((SELECT visible_project_ids())::uuid[]) AND ${p.after} ${p.tail}`,
@@ -151,19 +99,8 @@ export const listProjects = defineOperation({
   },
 });
 
-export const getProject = defineOperation({
-  name: "get-project",
-  group: "organization",
-  kind: "read",
+export const getProject = implement(contracts.getProject, {
   scope: "project",
-  tier: 1,
-  method: "GET",
-  path: "/projects/{project_id}",
-  input: z.object({ project_id: z.string() }),
-  output: ProjectRow,
-  permissions: ["project.read"],
-  phase: 1,
-  description: "One project.",
   async handler(ctx, input) {
     const project = await one<z.input<typeof ProjectRow>>(
       ctx.tx,
@@ -175,4 +112,11 @@ export const getProject = defineOperation({
   },
 });
 
-export const organizationOperations = [whoami, listMembers, listRoles, listProjects, getProject];
+export const organizationOperations = [
+  whoami,
+  listMembers,
+  listActors,
+  listRoles,
+  listProjects,
+  getProject,
+];

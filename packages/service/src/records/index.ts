@@ -1,19 +1,19 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import type { AttributeRow, ObjectRow, RecordRow, ValueRow } from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/data";
 import { sql } from "drizzle-orm";
-import { z } from "zod";
+import type { z } from "zod";
 import { afterRecordChange } from "../cases/reevaluate.ts";
 import { invalid, notFound } from "../errors.ts";
 import { emitEvents } from "../events.ts";
-import { asOf, nullableProject, slug } from "../inputs.ts";
-import { page, pagedRows, pageInput } from "../pagination.ts";
-import { defineOperation, type OperationContext } from "../registry/definition.ts";
+import { pagedRows } from "../pagination.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 import {
   type AttributeDef,
   attributesOfObject,
-  attributeTypeNames,
   readValues,
   requireValues,
   setValues,
@@ -21,63 +21,6 @@ import {
 } from "./values.ts";
 
 /** Data group (docs/api-surface.md, Data): Objects, Attributes, Records, and their values. */
-
-export const ObjectRow = z.object({
-  id: z.string(),
-  project_id: z.string().nullable(),
-  name: z.string(),
-  plural_name: z.string(),
-  slug: z.string(),
-  is_builtin: z.boolean(),
-  archived_at: z.string().nullable(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-
-export const AttributeRow = z.object({
-  id: z.string(),
-  project_id: z.string().nullable(),
-  owner_kind: z.enum(["object", "process"]),
-  object_id: z.string().nullable(),
-  process_id: z.string().nullable(),
-  name: z.string(),
-  slug: z.string(),
-  type: z.string(),
-  is_required: z.boolean(),
-  is_unique: z.boolean(),
-  is_multi_value: z.boolean(),
-  is_builtin: z.boolean(),
-  default_value: z.unknown().nullable(),
-  config: z.record(z.string(), z.unknown()),
-  archived_at: z.string().nullable(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-
-export const RecordRow = z.object({
-  id: z.string(),
-  object_id: z.string(),
-  project_id: z.string().nullable(),
-  archived_at: z.string().nullable(),
-  created_at: z.string(),
-  updated_at: z.string(),
-  values: z.record(z.string(), z.unknown()),
-});
-
-export const ValueRow = z.object({
-  id: z.string(),
-  attribute_id: z.string(),
-  attribute: z.string(),
-  value: z.unknown(),
-  ordinal: z.number(),
-  active_from: z.string(),
-  active_until: z.string().nullable(),
-  channel: z.string(),
-  history_id: z.string().nullable(),
-  created_by_actor_id: z.string(),
-  /** Set when a Case on the Record held the value rather than the Record itself. */
-  case_id: z.string().nullable(),
-});
 
 /**
  * Every value a Record and its Cases held (docs/data-model.md, Attribute values), or those of one
@@ -116,7 +59,7 @@ export function recordValueHistory(tx: Tx, input: ValueHistoryInput) {
 }
 
 const objectColumns = sql`id, project_id, name, plural_name, slug, is_builtin, archived_at, created_at, updated_at`;
-const attributeRowColumns = sql`id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, is_builtin, default_value, config, archived_at, created_at, updated_at`;
+export const attributeRowColumns = sql`id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, is_builtin, default_value, config, archived_at, created_at, updated_at`;
 const recordColumns = sql`id, object_id, project_id, archived_at, created_at, updated_at`;
 
 async function loadObject(ctx: OperationContext, objectId: string) {
@@ -155,23 +98,13 @@ const withValues = async (
   return out;
 };
 
-export const listObjects = defineOperation({
-  name: "list-objects",
-  group: "data",
-  kind: "read",
+export const listObjects = implement(contracts.listObjects, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/objects",
-  input: z.object({ project_id: nullableProject, ...pageInput }),
-  output: page(ObjectRow),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "The objects the caller can see: organization-level ones and those of a project.",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof ObjectRow>>(
       ctx.tx,
       input,
+      contracts.listObjects.name,
       sql`id`,
       (p) => sql`SELECT ${objectColumns} FROM objects
            WHERE (${input.project_id ?? null}::uuid IS NULL OR project_id IS NULL OR project_id = ${input.project_id ?? null}::uuid)
@@ -181,28 +114,14 @@ export const listObjects = defineOperation({
   },
 });
 
-export const listAttributeDefinitions = defineOperation({
-  name: "list-attribute-definitions",
-  group: "data",
-  kind: "read",
+export const listAttributeDefinitions = implement(contracts.listAttributeDefinitions, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/attributes",
-  input: z.object({
-    object_id: z.string().optional(),
-    process_id: z.string().optional(),
-    ...pageInput,
-  }),
-  output: page(AttributeRow),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "The attributes of an object or a process.",
   async handler(ctx, input) {
     if (!input.object_id && !input.process_id) throw invalid("Name an object or a process.");
     return pagedRows<z.input<typeof AttributeRow>>(
       ctx.tx,
       input,
+      contracts.listAttributeDefinitions.name,
       sql`id`,
       (p) => sql`SELECT ${attributeRowColumns} FROM attributes
            WHERE (${input.object_id ?? null}::uuid IS NULL OR object_id = ${input.object_id ?? null}::uuid)
@@ -213,26 +132,8 @@ export const listAttributeDefinitions = defineOperation({
   },
 });
 
-export const createObject = defineOperation({
-  name: "create-object",
-  group: "data",
-  kind: "write",
+export const createObject = implement(contracts.createObject, {
   scope: "handler",
-  tier: 2,
-  method: "POST",
-  path: "/objects",
-  input: z.object({
-    project_id: nullableProject,
-    name: z.string().min(1),
-    plural_name: z.string().min(1),
-    slug,
-  }),
-  output: ObjectRow,
-  status: 201,
-  permissions: ["project.definitions.manage"],
-  confirmation: "Create the object {name}.",
-  phase: 1,
-  description: "Creates an object, organization-level or in a project.",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
     ctx.permissions.requireOn(projectId, "definitions");
@@ -246,24 +147,8 @@ export const createObject = defineOperation({
   },
 });
 
-export const updateObject = defineOperation({
-  name: "update-object",
-  group: "data",
-  kind: "write",
+export const updateObject = implement(contracts.updateObject, {
   scope: "handler",
-  tier: 2,
-  method: "PATCH",
-  path: "/objects/{object_id}",
-  input: z.object({
-    object_id: z.string(),
-    name: z.string().min(1).optional(),
-    plural_name: z.string().min(1).optional(),
-  }),
-  output: ObjectRow,
-  permissions: ["project.definitions.manage"],
-  confirmation: "Rename the object.",
-  phase: 1,
-  description: "Renames an object.",
   async handler(ctx, input) {
     const object = await loadObject(ctx, input.object_id);
     ctx.permissions.requireOn(object.project_id, "definitions");
@@ -274,36 +159,8 @@ export const updateObject = defineOperation({
   },
 });
 
-const attributeBody = {
-  name: z.string().min(1),
-  slug,
-  type: z.enum(attributeTypeNames),
-  is_required: z.boolean().optional(),
-  is_unique: z.boolean().optional(),
-  is_multi_value: z.boolean().optional(),
-  default_value: z.unknown().optional(),
-  config: z.record(z.string(), z.unknown()).optional(),
-};
-
-export const createAttribute = defineOperation({
-  name: "create-attribute",
-  group: "data",
-  kind: "write",
+export const createAttribute = implement(contracts.createAttribute, {
   scope: "handler",
-  tier: 2,
-  method: "POST",
-  path: "/attributes",
-  input: z.object({
-    object_id: z.string().optional(),
-    process_id: z.string().optional(),
-    ...attributeBody,
-  }),
-  output: AttributeRow,
-  status: 201,
-  permissions: ["project.definitions.manage"],
-  confirmation: "Add the attribute {name}.",
-  phase: 1,
-  description: "Adds an attribute to an object or a process.",
   async handler(ctx, input) {
     if ((input.object_id === undefined) === (input.process_id === undefined)) {
       throw invalid("Name an object or a process, not both.");
@@ -422,28 +279,8 @@ async function loadAttributeRow(ctx: OperationContext, id: string) {
   return row;
 }
 
-export const updateAttribute = defineOperation({
-  name: "update-attribute",
-  group: "data",
-  kind: "write",
+export const updateAttribute = implement(contracts.updateAttribute, {
   scope: "handler",
-  tier: 2,
-  method: "PATCH",
-  path: "/attributes/{attribute_id}",
-  input: z.object({
-    attribute_id: z.string(),
-    name: z.string().min(1).optional(),
-    is_required: z.boolean().optional(),
-    is_unique: z.boolean().optional(),
-    default_value: z.unknown().optional(),
-    config: z.record(z.string(), z.unknown()).optional(),
-  }),
-  output: AttributeRow,
-  permissions: ["project.definitions.manage"],
-  confirmation: "Change the attribute.",
-  phase: 1,
-  description:
-    "Changes an attribute's name, requiredness, uniqueness, default, or options. Turning uniqueness on fails while duplicates exist.",
   async handler(ctx, input) {
     const row = await loadAttributeRow(ctx, input.attribute_id);
     ctx.permissions.requireOn(row.project_id, "definitions");
@@ -460,21 +297,8 @@ export const updateAttribute = defineOperation({
   },
 });
 
-export const archiveAttribute = defineOperation({
-  name: "archive-attribute",
-  group: "data",
-  kind: "write",
+export const archiveAttribute = implement(contracts.archiveAttribute, {
   scope: "handler",
-  tier: 2,
-  method: "POST",
-  path: "/attributes/{attribute_id}/archive",
-  input: z.object({ attribute_id: z.string() }),
-  output: AttributeRow,
-  permissions: ["project.definitions.manage"],
-  confirmation: "Archive the attribute. Its values stay readable.",
-  destructive: true,
-  phase: 1,
-  description: "Archives an attribute; built-in attributes cannot be archived.",
   async handler(ctx, input) {
     const row = await loadAttributeRow(ctx, input.attribute_id);
     ctx.permissions.requireOn(row.project_id, "definitions");
@@ -486,28 +310,13 @@ export const archiveAttribute = defineOperation({
   },
 });
 
-export const listRecords = defineOperation({
-  name: "list-records",
-  group: "data",
-  kind: "read",
+export const listRecords = implement(contracts.listRecords, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/records",
-  input: z.object({
-    object_id: z.string(),
-    project_id: nullableProject,
-    as_of: asOf,
-    ...pageInput,
-  }),
-  output: page(RecordRow),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "The records of an object with their current values, or their values as of a time.",
   async handler(ctx, input) {
     const found = await pagedRows<Omit<z.input<typeof RecordRow>, "values">>(
       ctx.tx,
       input,
+      contracts.listRecords.name,
       sql`id`,
       (p) => sql`SELECT ${recordColumns} FROM records
            WHERE object_id = ${input.object_id}
@@ -519,19 +328,8 @@ export const listRecords = defineOperation({
   },
 });
 
-export const getRecordsByIds = defineOperation({
-  name: "get-records-by-ids",
-  group: "data",
-  kind: "read",
+export const getRecordsByIds = implement(contracts.getRecordsByIds, {
   scope: "handler",
-  tier: 1,
-  method: "POST",
-  path: "/records/by-ids",
-  input: z.object({ ids: z.array(z.string()).min(1).max(200), as_of: asOf }),
-  output: z.object({ items: z.array(RecordRow) }),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "Records by id, with their values; ids the caller cannot see are left out.",
   async handler(ctx, input) {
     const items = await rows<Omit<z.input<typeof RecordRow>, "values">>(
       ctx.tx,
@@ -544,20 +342,8 @@ export const getRecordsByIds = defineOperation({
   },
 });
 
-export const getRecordHistory = defineOperation({
-  name: "get-record-history",
-  group: "data",
-  kind: "read",
+export const getRecordHistory = implement(contracts.getRecordHistory, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/records/{record_id}/history",
-  input: z.object({ record_id: z.string(), as_of: asOf, ...pageInput }),
-  output: page(ValueRow),
-  permissions: ["project.read"],
-  phase: 1,
-  description:
-    "Every value a record and its cases have held, with the interval each was active. As of a time, a value closed later reads as still active.",
   async handler(ctx, input) {
     const record = await loadRecord(ctx, input.record_id);
     ctx.permissions.requireOn(record.project_id, "read");
@@ -565,6 +351,7 @@ export const getRecordHistory = defineOperation({
     return pagedRows<z.input<typeof ValueRow>>(
       ctx.tx,
       input,
+      contracts.getRecordHistory.name,
       sql`v.id`,
       (p) => sql`SELECT ${valueHistoryColumns(at)}
             FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
@@ -574,25 +361,8 @@ export const getRecordHistory = defineOperation({
   },
 });
 
-export const createRecord = defineOperation({
-  name: "create-record",
-  group: "data",
-  kind: "write",
+export const createRecord = implement(contracts.createRecord, {
   scope: "handler",
-  tier: 2,
-  method: "POST",
-  path: "/records",
-  input: z.object({
-    object_id: z.string(),
-    project_id: nullableProject,
-    values: z.record(z.string(), z.unknown()).default({}),
-  }),
-  output: RecordRow,
-  status: 201,
-  permissions: ["project.write"],
-  confirmation: "Create the record.",
-  phase: 1,
-  description: "Creates a record of an object with its first values.",
   async handler(ctx, input) {
     const object = await loadObject(ctx, input.object_id);
     const projectId = object.project_id ?? input.project_id ?? null;
@@ -620,21 +390,8 @@ export const createRecord = defineOperation({
   },
 });
 
-export const updateRecord = defineOperation({
-  name: "update-record",
-  group: "data",
-  kind: "write",
+export const updateRecord = implement(contracts.updateRecord, {
   scope: "handler",
-  tier: 2,
-  method: "PATCH",
-  path: "/records/{record_id}",
-  input: z.object({ record_id: z.string(), values: z.record(z.string(), z.unknown()) }),
-  output: RecordRow,
-  permissions: ["project.write"],
-  confirmation: "Change the record's values. Earlier values are kept.",
-  phase: 1,
-  description:
-    "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated.",
   async handler(ctx, input) {
     const record = await loadRecord(ctx, input.record_id);
     ctx.require("project.write", record.project_id);
@@ -664,6 +421,7 @@ export const updateRecord = defineOperation({
         {
           type: "record.updated",
           subjectId: record.id,
+          projectId: record.project_id,
           payload: { record_id: record.id, object_id: record.object_id, attributes: changed },
         },
       ]);

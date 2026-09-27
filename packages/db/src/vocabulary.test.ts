@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { bannedPattern, bannedWords, findBannedWord } from "@ofrecord/glossary";
 import { describe, expect, it } from "vitest";
 
-/** Trigger messages can reach users through the API, so they carry no banned engine word (docs/glossary.md). */
+/** Trigger messages can reach users through the API, so they carry no banned word (docs/glossary.md). */
 describe("migration messages", () => {
   const banned = bannedWords();
   const pattern = bannedPattern(banned);
@@ -10,7 +10,7 @@ describe("migration messages", () => {
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql"));
 
   it("reads the banned list", () => {
-    expect(banned.length).toBeGreaterThan(4);
+    expect(banned).toContain("step");
     expect(files.length).toBeGreaterThan(0);
   });
 

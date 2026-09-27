@@ -78,9 +78,10 @@ export function memoryStorage(
         expiresAt: new Date(clock.now().getTime() + ttlSeconds * 1000),
       };
     },
-    async signedDownloadUrl({ key }) {
+    // Expires as the local adapter's links do: `exp` is the clock's second plus the time to live.
+    async signedDownloadUrl({ key, ttlSeconds }) {
       checked(key);
-      return `memory://download/${key}`;
+      return `memory://download/${key}?exp=${Math.floor(clock.now().getTime() / 1000) + ttlSeconds}`;
     },
   };
 }

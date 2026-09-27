@@ -14,57 +14,66 @@ const base = {
   reason: z.string().optional(),
 };
 
-export const HistoryChange = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("added"),
-    requirementId: z.string(),
-    spec: Requirement.optional(),
-    byMigration: z.boolean().optional(),
-    ...base,
-  }),
-  z.object({
-    kind: z.literal("removed"),
-    requirementId: z.string(),
-    spec: Requirement.optional(),
-    byMigration: z.boolean().optional(),
-    ...base,
-  }),
-  z.object({ kind: z.literal("waived"), requirementId: z.string(), ...base, reason: z.string() }),
-  z.object({ kind: z.literal("reopened"), requirementId: z.string(), ...base, reason: z.string() }),
-  z.object({
-    kind: z.literal("returned"),
-    requirementId: z.string(),
-    byRequirementId: z.string(),
-    decisionId: z.string(),
-    ...base,
-  }),
-  z.object({
-    kind: z.literal("migrated"),
-    requirementIds: z.array(z.string()),
-    byMigration: z.boolean().optional(),
-    ...base,
-  }),
-  z.object({
-    kind: z.literal("ended"),
-    state: z.enum(finalStates),
-    ...base,
-  }),
-]);
+export const HistoryChange = z
+  .discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("added"),
+      requirementId: z.string(),
+      spec: Requirement.optional(),
+      byMigration: z.boolean().optional(),
+      ...base,
+    }),
+    z.object({
+      kind: z.literal("removed"),
+      requirementId: z.string(),
+      spec: Requirement.optional(),
+      byMigration: z.boolean().optional(),
+      ...base,
+    }),
+    z.object({ kind: z.literal("waived"), requirementId: z.string(), ...base, reason: z.string() }),
+    z.object({
+      kind: z.literal("reopened"),
+      requirementId: z.string(),
+      ...base,
+      reason: z.string(),
+    }),
+    z.object({
+      kind: z.literal("returned"),
+      requirementId: z.string(),
+      byRequirementId: z.string(),
+      decisionId: z.string(),
+      ...base,
+    }),
+    z.object({
+      kind: z.literal("migrated"),
+      requirementIds: z.array(z.string()),
+      byMigration: z.boolean().optional(),
+      ...base,
+    }),
+    z.object({
+      kind: z.literal("ended"),
+      state: z.enum(finalStates),
+      ...base,
+    }),
+  ])
+  .meta({ id: "HistoryChange" });
 export type HistoryChange = z.infer<typeof HistoryChange>;
 
-export const HistoryDetail = z.object({
-  changes: z.array(HistoryChange),
-  opened: z.array(z.object({ requirement_id: z.string(), at: z.string() })).optional(),
-  reassignment: z.object({ actor_ids: z.array(z.string()).nullable() }).optional(),
-  changed_attributes: z.array(z.string()).optional(),
-  migration: z
-    .object({
-      added: z.array(z.string()),
-      removed: z.array(z.string()),
-      migrated: z.array(z.string()),
-      notReAdded: z.array(z.string()),
-      difference: Difference,
-    })
-    .optional(),
-});
+export const HistoryDetail = z
+  .object({
+    changes: z.array(HistoryChange),
+    opened: z.array(z.object({ requirement_id: z.string(), at: z.string() })).optional(),
+    reassignment: z.object({ actor_ids: z.array(z.string()).nullable() }).optional(),
+    changed_attributes: z.array(z.string()).optional(),
+    migration: z
+      .object({
+        added: z.array(z.string()),
+        removed: z.array(z.string()),
+        migrated: z.array(z.string()),
+        notReAdded: z.array(z.string()),
+        difference: Difference,
+      })
+      .optional(),
+  })
+  .meta({ id: "HistoryDetail" });
 export type HistoryDetail = z.infer<typeof HistoryDetail>;

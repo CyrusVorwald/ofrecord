@@ -18,20 +18,27 @@ export const formFieldTypes = [
   "phone",
 ] as const;
 
-export const FormField = z.strictObject({
-  slug: z.string().regex(/^[a-z][a-z0-9_]*$/),
-  label: z.string().min(1),
-  type: z.enum(formFieldTypes),
-  required: z.boolean().optional(),
-  description: z.string().optional(),
-  options: z.array(z.strictObject({ id: z.string().min(1), label: z.string().min(1) })).optional(),
-  /** Attribute slug of the Process's Object the value is written to on `start-case`. */
-  attribute: z.string().optional(),
-});
+/** A select's options, by id and label, as a Form field and an Attribute's `config` hold them. */
+export const SelectOptions = z.array(z.object({ id: z.string().min(1), label: z.string().min(1) }));
+
+export const FormField = z
+  .strictObject({
+    slug: z.string().regex(/^[a-z][a-z0-9_]*$/),
+    label: z.string().min(1),
+    type: z.enum(formFieldTypes),
+    required: z.boolean().optional(),
+    description: z.string().optional(),
+    options: SelectOptions.optional(),
+    /** Attribute slug of the Process's Object the value is written to on `start-case`. */
+    attribute: z.string().optional(),
+  })
+  .meta({ id: "FormField" });
 export type FormField = z.infer<typeof FormField>;
 
-export const FormSchema = z.strictObject({
-  schemaVersion: z.literal(1),
-  fields: z.array(FormField).min(1),
-});
+export const FormSchema = z
+  .strictObject({
+    schemaVersion: z.literal(1),
+    fields: z.array(FormField).min(1),
+  })
+  .meta({ id: "FormSchema" });
 export type FormSchema = z.infer<typeof FormSchema>;

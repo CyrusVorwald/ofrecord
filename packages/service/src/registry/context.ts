@@ -115,13 +115,20 @@ async function recordAfterCommitFailure(
   ).catch(() => {});
 }
 
-/** A unique violation the handler did not foresee is a conflict, not a crash. */
-function translateDatabaseError(error: unknown): unknown {
+/**
+ * A unique violation the handler did not foresee is a conflict, not a crash; a value the database
+ * cannot read as its column's type, such as an id that is not a UUID, or an instant outside the
+ * range it holds, is a request that is not valid.
+ */
+export function translateDatabaseError(error: unknown): unknown {
   const code =
     (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code;
   if (code === "23505")
     return new ServiceError("conflict", "That already exists.", {
       cause: String((error as { cause?: { detail?: string } })?.cause?.detail ?? ""),
     });
+  if (code === "22P02" || code === "22008") {
+    return new ServiceError("invalid", "The request is not valid.");
+  }
   return error;
 }

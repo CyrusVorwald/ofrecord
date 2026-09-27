@@ -363,7 +363,6 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       reason: "New laptops",
     });
     const caseId = started.case.id;
-    const _projectId = organization.projectId;
     await bindQuoteAndJustification(caseId);
     await decide("requester", caseId, "documents", "Submit");
     await decide("reviewer", caseId, "budget", "Approve");

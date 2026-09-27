@@ -1,7 +1,23 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { eventType, eventTypes } from "./events.ts";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  emitEvents,
+  eventsAfter,
+  eventType,
+  eventTypes,
+  newestEventQuery,
+  newestEventSequence,
+} from "./events.ts";
+import { rows } from "./session/index.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  type PurchaseRequest,
+} from "./testing/harness.ts";
 
 describe("event types", () => {
   it("are each named in the Events section of docs/api-surface.md", () => {
@@ -16,5 +32,267 @@ describe("event types", () => {
   it("refuses a type that is not on the list", () => {
     expect(eventType("case.ended")).toBe("case.ended");
     expect(() => eventType("case.exploded")).toThrow("is not a known event type.");
+  });
+});
+
+/**
+ * Every event carries the Project of its subject, null for an Organization-level one, and an event
+ * naming a Case carries that Case's Project (docs/api-surface.md, Events).
+ */
+describe.skipIf(!hasDatabase())("events carry their Project", () => {
+  let h: Harness;
+  let purchase: PurchaseRequest;
+  let projectId: string;
+  beforeAll(async () => {
+    h = await createHarness();
+    purchase = await h.installPurchaseRequest();
+    projectId = h.organization.projectId;
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  const HOUR = 3_600_000;
+  type Stored = { type: string; project_id: string | null };
+  /** The stored events of a type about a subject, or of every type naming a Case. */
+  const stored = (filter: { type?: string; subjectId?: string; caseId?: string }) =>
+    h.sql("admin", (tx) =>
+      rows<Stored>(
+        tx,
+        sql`SELECT type, project_id::text AS project_id FROM events
+             WHERE (${filter.type ?? null}::text IS NULL OR type = ${filter.type ?? null})
+               AND (${filter.subjectId ?? null}::uuid IS NULL OR subject_id = ${filter.subjectId ?? null}::uuid)
+               AND (${filter.caseId ?? null}::uuid IS NULL OR case_id = ${filter.caseId ?? null}::uuid)
+             ORDER BY id`,
+      ),
+    );
+  const projectsOf = async (filter: Parameters<typeof stored>[0]) => [
+    ...new Set((await stored(filter)).map((e) => e.project_id)),
+  ];
+
+  const newDocument = async (name: string, project: string | null) =>
+    (
+      await h.run<{ id: string }>("create-document", "admin", {
+        project_id: project,
+        document_type_slug: "quote",
+        name,
+      })
+    ).id;
+  const upload = async (documentId: string, text: string) => {
+    const bytes = new TextEncoder().encode(text);
+    const started = await h.run<{ file_id: string }>("create-document-version", "admin", {
+      document_id: documentId,
+      content_type: "text/plain",
+      size_bytes: bytes.byteLength,
+    });
+    await h.ports.storage.put(
+      `${h.organization.organizationId}/${started.file_id}`,
+      bytes,
+      "text/plain",
+    );
+    return h.run<{ id: string }>("confirm-document-version", "admin", {
+      document_id: documentId,
+      file_id: started.file_id,
+      original_name: `${text}.txt`,
+    });
+  };
+
+  it("names the Process's Project on a saved version", async () => {
+    expect(
+      await projectsOf({ type: "process_version.saved", subjectId: purchase.processVersionId }),
+    ).toEqual([projectId]);
+  });
+
+  it("names the Case's Project on every Case event", async () => {
+    const started = await h.startPurchase({ amount: "900", vendor: "Event vendor" });
+    await h.bindQuoteAndJustification(started.case.id);
+    const events = await stored({ caseId: started.case.id });
+    expect(events.map((e) => e.type)).toEqual(
+      expect.arrayContaining(["case.command_applied", "assignment.created", "evidence.added"]),
+    );
+    expect([...new Set(events.map((e) => e.project_id))]).toEqual([projectId]);
+  });
+
+  it("names the Record's Project, or none for an Organization-level Record", async () => {
+    const party = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: h.organization.partyObjectId,
+      values: { name: "Acme" },
+    });
+    await h.run("update-record", "admin", { record_id: party.id, values: { name: "Acme Ltd" } });
+    expect(await projectsOf({ type: "record.updated", subjectId: party.id })).toEqual([null]);
+    const started = await h.startPurchase({ amount: "900", vendor: "Record vendor" });
+    await h.run("update-record", "requester", {
+      record_id: started.case.record_id,
+      values: { vendor: "Record vendor two" },
+    });
+    expect(await projectsOf({ type: "record.updated", subjectId: started.case.record_id })).toEqual(
+      [projectId],
+    );
+  });
+
+  it("names the Project of the Case or Record commented on", async () => {
+    const started = await h.startPurchase({ amount: "900", vendor: "Comment vendor" });
+    const onCase = await h.run<{ id: string }>("create-comment", "requester", {
+      case_id: started.case.id,
+      body: "On the case.",
+    });
+    expect(await projectsOf({ type: "comment.created", subjectId: onCase.id })).toEqual([
+      projectId,
+    ]);
+    const party = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: h.organization.partyObjectId,
+      values: { name: "Commented party" },
+    });
+    const onRecord = await h.run<{ id: string }>("create-comment", "admin", {
+      record_id: party.id,
+      body: "On the party.",
+    });
+    expect(await projectsOf({ type: "comment.created", subjectId: onRecord.id })).toEqual([null]);
+  });
+
+  it("names the Document's Project on processing, and the Case's on a stale binding", async () => {
+    const inProject = await newDocument("Project quote", projectId);
+    const first = await upload(inProject, "project quote one");
+    await h.drain();
+    expect(await projectsOf({ type: "document_version.ready", subjectId: first.id })).toEqual([
+      projectId,
+    ]);
+
+    // An Organization-level Document bound to a Case: its own events name no Project, the stale
+    // event names the Case, so it carries the Case's Project.
+    const shared = await newDocument("Shared quote", null);
+    const bound = await upload(shared, "shared quote one");
+    await h.drain();
+    expect(await projectsOf({ type: "document_version.ready", subjectId: bound.id })).toEqual([
+      null,
+    ]);
+    const started = await h.startPurchase({ amount: "900", vendor: "Stale vendor" });
+    await h.run("add-evidence", "requester", {
+      project_id: projectId,
+      case_id: started.case.id,
+      kind: "document",
+      document_version_id: bound.id,
+      requirement_id: "documents",
+    });
+    await upload(shared, "shared quote two");
+    await h.drain();
+    expect(await projectsOf({ type: "document_version.stale", subjectId: bound.id })).toEqual([
+      projectId,
+    ]);
+
+    h.ports.documentProcessing.failing = true;
+    let failed: { id: string };
+    try {
+      failed = await upload(shared, "unreadable");
+      for (let i = 0; i < 8; i++) {
+        h.clock.advance(2 * HOUR);
+        await h.drain();
+      }
+    } finally {
+      h.ports.documentProcessing.failing = false;
+    }
+    expect(await projectsOf({ type: "document_version.failed", subjectId: failed.id })).toEqual([
+      null,
+    ]);
+  });
+
+  it("names the Case's Project on an overdue deadline", async () => {
+    const submitted = await h.submittedPurchase({ vendor: "Overdue vendor" });
+    h.clock.advance(80 * HOUR);
+    await h.drain();
+    const overdue = await stored({ type: "assignment.overdue", caseId: submitted.id });
+    expect(overdue.length).toBeGreaterThan(0);
+    expect([...new Set(overdue.map((e) => e.project_id))]).toEqual([projectId]);
+  });
+
+  it("names the package's Project on a generated Audit package", async () => {
+    const started = await h.startPurchase({ amount: "900", vendor: "Package vendor" });
+    const asked = await h.run<{ id: string }>("generate-audit-package", "admin", {
+      project_id: projectId,
+      case_id: started.case.id,
+      formats: ["json"],
+    });
+    for (let i = 0; i < 4; i++) {
+      await h.drain();
+      h.clock.advance(HOUR);
+    }
+    expect(await projectsOf({ type: "audit_package.generated", subjectId: asked.id })).toEqual([
+      projectId,
+    ]);
+  });
+});
+
+/** A UUIDv7 carrying an instant a year ahead, as a process whose clock runs ahead would mint. */
+const idAYearAhead = () => {
+  const ms = (Date.now() + 365 * 86_400_000).toString(16).padStart(12, "0");
+  return `${ms.slice(0, 8)}-${ms.slice(8)}-7${randomUUID().slice(15)}`;
+};
+
+/**
+ * The stream reads events in `sequence` order, which rises in commit order within an Organization,
+ * and moves its cursor past events a Member cannot see with the Organization's newest sequence, a
+ * number and not a row (apps/api/src/events.ts).
+ */
+describe.skipIf(!hasDatabase())("the order the stream reads", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+    await h.installPurchaseRequest();
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("reads an event committed after one with a higher id after it, whatever the ids say", async () => {
+    const admin = { organizationId: h.organization.organizationId, actorId: h.people.admin.id };
+    const ahead = idAYearAhead();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, created_by_actor_id)
+            VALUES (${ahead}, ${admin.organizationId}, NULL, 'record.updated', ${randomUUID()}, '{}', ${admin.actorId})`,
+      ),
+    );
+    const aheadSequence = await newestEventSequence(h.db, admin);
+    const [later] = await h.sql("admin", (tx) =>
+      emitEvents(tx, { ...admin, now: h.clock.now() }, [
+        { type: "record.updated", subjectId: randomUUID(), projectId: null, payload: {} },
+      ]),
+    );
+    expect(later && later < ahead).toBe(true);
+    const read = await eventsAfter(h.db, admin, aheadSequence);
+    expect(read.map((e) => e.id)).toEqual([later]);
+  });
+
+  it("answers the newest sequence of every Project, while the Member reads none of the rows", async () => {
+    const reviewer = {
+      organizationId: h.organization.organizationId,
+      actorId: h.people.reviewer.id,
+    };
+    await h.revokeGrants("reviewer");
+    const before = await newestEventSequence(h.db, reviewer);
+    const started = await h.startPurchase({ amount: "10", vendor: "Unseen" });
+    const newest = await newestEventSequence(h.db, reviewer);
+    const written = await h.sql("admin", (tx) =>
+      rows<{ sequence: string }>(
+        tx,
+        sql`SELECT sequence FROM events WHERE case_id = ${started.case.id} ORDER BY sequence DESC LIMIT 1`,
+      ),
+    );
+    expect(newest).toBe(Number(written[0]?.sequence));
+    expect(newest !== null && before !== null && newest > before).toBe(true);
+    expect(await eventsAfter(h.db, reviewer, before)).toEqual([]);
+  });
+
+  it("reads the newest sequence from the Organization's index", async () => {
+    const plan = await h.sql("admin", async (tx) =>
+      JSON.stringify(
+        (
+          await tx.execute(
+            sql`EXPLAIN (FORMAT JSON) ${newestEventQuery(h.organization.organizationId)}`,
+          )
+        ).rows,
+      ),
+    );
+    expect(plan).toContain("events_organization_id_sequence_idx");
   });
 });

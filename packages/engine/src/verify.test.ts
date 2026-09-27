@@ -43,7 +43,7 @@ describe("verify", () => {
       "'Legal review' applies when Amount is at least 25,000, under Procurement policy.",
     ]);
     expect(messages(purchaseRequest, "sod-unverified")).toEqual([
-      "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not checked.",
+      "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified.",
     ]);
   });
 

@@ -225,7 +225,13 @@ export async function generateAuditPackageJob(
       detail,
     });
     await emitEvents(ctx.tx, scopeOf(ctx), [
-      { type: "audit_package.generated", subjectId: row.id, caseId: row.case_id, payload: detail },
+      {
+        type: "audit_package.generated",
+        subjectId: row.id,
+        projectId: row.project_id,
+        caseId: row.case_id,
+        payload: detail,
+      },
     ]);
   });
 }

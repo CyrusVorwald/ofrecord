@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { rowId } from "./inputs.ts";
 import { ProcessDefinition, Requirement } from "./process-definition.ts";
 
 /** Request bodies for the Phase 1 commands (docs/api-surface.md). Field names are the wire names. */
@@ -6,14 +7,14 @@ export const evidenceKinds = ["document", "form_response"] as const;
 export type EvidenceKind = (typeof evidenceKinds)[number];
 
 const reason = z.string().min(1);
-const evidenceIds = z.array(z.string()).optional();
+const evidenceIds = z.array(rowId).optional();
 
 /** A Record id or inline values; an intake response id or inline intake values (docs/api-surface.md). */
 export const StartCase = z.object({
-  process_id: z.string(),
-  record_id: z.string().optional(),
+  process_id: rowId,
+  record_id: rowId.optional(),
   values: z.record(z.string(), z.unknown()).optional(),
-  intake_form_response_id: z.string().optional(),
+  intake_form_response_id: rowId.optional(),
   intake_values: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -26,14 +27,14 @@ export const Decide = z.object({
 });
 
 export const Reconfirm = z.object({
-  decision_id: z.string(),
+  decision_id: rowId,
   expected_version: z.number().int().optional(),
 });
 
 export const AddEvidence = z.object({
   kind: z.enum(evidenceKinds),
-  document_version_id: z.string().optional(),
-  form_response_id: z.string().optional(),
+  document_version_id: rowId.optional(),
+  form_response_id: rowId.optional(),
   requirement_id: z.string().optional(),
   role: z.string().optional(),
 });
@@ -57,11 +58,11 @@ export const WaiveRequirement = z.object({
 });
 export const Reassign = z.object({
   requirement_id: z.string(),
-  assignee_actor_ids: z.array(z.string()).nullable(),
+  assignee_actor_ids: z.array(rowId).nullable(),
 });
 export const ReopenRequirement = z.object({ requirement_id: z.string(), reason });
 export const CloseCase = z.object({ reason });
-export const MigrateCase = z.object({ process_version_id: z.string() });
+export const MigrateCase = z.object({ process_version_id: rowId });
 
 export const commandBodies = {
   "start-case": StartCase,

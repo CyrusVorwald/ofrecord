@@ -73,7 +73,7 @@ export const findings = {
     code: "sod-unverified",
     level: "ok",
     message:
-      "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not checked.",
+      "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified.",
   }),
   unreachableMilestone: (i: { milestone: Named; requirement: Named }): Finding => ({
     code: "unreachable-milestone",

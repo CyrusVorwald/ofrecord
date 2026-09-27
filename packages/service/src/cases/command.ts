@@ -12,39 +12,41 @@ import {
   targetsJudgement,
 } from "@ofrecord/engine";
 import {
-  AddEvidence,
-  AddRequirement,
-  CloseCase,
-  Decide,
+  type AddEvidence,
+  type AddRequirement,
+  type CaseCommandName,
+  CaseDetail,
+  type CommandContract,
+  type CommandOutput,
+  commandBodies,
   type Difference,
   type Evaluation,
-  MigrateCase,
+  type MigrateCase,
   ProcessDefinition,
-  Reassign,
-  Reconfirm,
-  RemoveRequirement,
-  ReopenRequirement,
   type Requirement,
-  SetFact,
-  WaiveRequirement,
+  type SetFact,
 } from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/commands";
 import { sql } from "drizzle-orm";
-import { z } from "zod";
+import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { scheduleSourceCheck } from "../documents/source-check.ts";
 import { invalid, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
 import { resolveReferences } from "../processes/references.ts";
 import { checkValue, readValues, setValues, toLiteral } from "../records/values.ts";
-import { defineOperation, type Operation, type OperationContext } from "../registry/definition.ts";
+import { implement, type Operation, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { exactlyOne, one } from "../session/index.ts";
+import { serialize } from "../serialize.ts";
+import { one } from "../session/index.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { confirmationText } from "./confirmation.ts";
+import { caseDetail } from "./detail.ts";
 import { resolveEligibility } from "./eligibility.ts";
+import { entryInstant } from "./instant.ts";
 import { type LoadedCase, loadCase, withDocumentName } from "./load-state.ts";
-import { currentXid, entryInstant, persistResult } from "./persist.ts";
-import { type CaseRow, CommandOutput, caseColumns } from "./rows.ts";
+import { currentXid, persistResult } from "./persist.ts";
+import { repairProjections } from "./projections.ts";
 
 /**
  * The command transaction (docs/case-model.md, Execution core): lock, load, check, apply, evaluate
@@ -338,20 +340,17 @@ export interface CommandRequest {
 
 type Output = z.input<typeof CommandOutput>;
 
-const loadRow = (ctx: OperationContext, caseId: string) =>
-  exactlyOne<CaseRow>(ctx.tx, sql`SELECT ${caseColumns} FROM cases WHERE id = ${caseId}`, "case");
-
-/** The answer when the command changes nothing: the Case as it stands and no history row. */
-const unchangedAnswer = (answer: {
-  row: CaseRow;
-  state: CaseState;
+/**
+ * The answer when the command recorded nothing: the Case as it stands, read in the command's own
+ * transaction under the Case lock, and no history row.
+ */
+const unchangedAnswer = async (answer: {
   ctx: OperationContext;
+  loaded: LoadedCase;
   now: Date;
-  projectId: string;
   difference: Difference;
-}): Output => ({
-  case: answer.row,
-  evaluation: evaluate(answer.state, answer.now, actorFor(answer.ctx, answer.projectId)),
+}): Promise<Output> => ({
+  ...(await caseDetail(answer.ctx, { loaded: answer.loaded, asOf: null, at: answer.now })),
   history_id: null,
   xid: null,
   difference: answer.difference,
@@ -396,8 +395,10 @@ function refusedWithAudit(
 }
 
 /**
- * A migration that changes nothing advances the pointer and writes no history (DECISIONS.md).
- * Returns the answer when that applies, else null so the runner continues.
+ * A migration that changes nothing advances the pointer and writes no history (DECISIONS.md). The
+ * new version may still ask for other people, such as a pool under another Role, so the Case's
+ * projections are repaired to it, telling everyone it asks but the acting Actor, and its Assignment
+ * events are written last. Returns the answer when that applies, else null so the runner continues.
  */
 async function emptyMigration(
   ctx: OperationContext,
@@ -423,15 +424,14 @@ async function emptyMigration(
   await ctx.tx.execute(
     sql`UPDATE cases SET process_version_id = ${mapped.migration.versionId} WHERE id = ${loaded.row.id}`,
   );
-  const row = await loadRow(ctx, loaded.row.id);
-  return unchangedAnswer({
-    row,
-    state: loaded.state,
-    ctx,
-    now,
-    projectId: loaded.projectId,
-    difference,
+  const repaired = await repairProjections(ctx.tx, { ...scopeOf(ctx), now }, loaded.row.id, {
+    skipActorId: ctx.actor.id,
   });
+  // Read again under the lock this command holds, so the answer names the new version.
+  const moved = await loadCase(ctx.tx, { caseId: loaded.row.id });
+  const answer = await unchangedAnswer({ ctx, loaded: moved, now, difference });
+  await repaired.emit();
+  return answer;
 }
 
 /**
@@ -449,13 +449,15 @@ export async function runCaseCommand(
     projectId: request.projectId,
     forUpdate: true,
   });
-  // The entry's one instant, read once the Case is locked (persist.ts, `entryInstant`): the engine
+  // The entry's one instant, read once the Case is locked (instant.ts, `entryInstant`): the engine
   // runs with it and every row and event the command writes records it.
   const now = await entryInstant(ctx.tx, loaded.row.id, ctx.clock.now());
   const actor = actorFor(ctx, request.projectId);
   if (request.expectedVersion !== undefined && request.expectedVersion !== loaded.row.version) {
+    // `current` is the Case as `get-case` answers it, read under the lock this command holds.
+    const current = await caseDetail(ctx, { loaded, asOf: null, at: now });
     throw new ServiceError("conflict", "The case changed since you last saw it.", {
-      current: { case: loaded.row, evaluation: evaluate(loaded.state, now, actor) },
+      current: CaseDetail.parse(serialize(current)),
     });
   }
   const mapped = await command.map(ctx, loaded, request.body, {
@@ -484,14 +486,15 @@ export async function runCaseCommand(
       mapped.confirmationVars,
     );
   }
-  const unchanged = { row: loaded.row, state, ctx, now, projectId: request.projectId };
-  if (mapped.unchanged) return unchangedAnswer({ ...unchanged, difference: noDifference() });
+  if (mapped.unchanged) return unchangedAnswer({ ctx, loaded, now, difference: noDifference() });
 
   const result = run(state, mapped.input, actor, now);
   if (!result.ok) throw refusedWithAudit(ctx, loaded.row.id, command.name, result.refusal);
-  if (!result.changed) return unchangedAnswer({ ...unchanged, difference: result.difference });
+  if (!result.changed) {
+    return unchangedAnswer({ ctx, loaded, now, difference: result.difference });
+  }
   const historyId = uuidv7();
-  await persistResult({
+  const persisted = await persistResult({
     ctx,
     loaded,
     result,
@@ -503,13 +506,18 @@ export async function runCaseCommand(
     now,
   });
   await mapped.afterPersist?.({ ...ctx, now }, historyId);
-  return {
-    case: await loadRow(ctx, loaded.row.id),
-    evaluation: evaluate(result.state, now, actor),
+  // The command's own snapshot: read back in its transaction, under the Case lock it holds, as
+  // `get-case` would read it once this commits. The events are written after it, last, since the
+  // Organization's events lock they take is held until commit (persist.ts, `Persisted.emit`).
+  const after = await loadCase(ctx.tx, { caseId: loaded.row.id });
+  const answer: Output = {
+    ...(await caseDetail(ctx, { loaded: after, asOf: null, at: now })),
     history_id: historyId,
     xid: await currentXid(ctx.tx, historyId),
     difference: result.difference,
   };
+  await persisted.emit();
+  return answer;
 }
 
 /** One command: how its body maps to the engine input, and the registry entry that runs it. */
@@ -522,51 +530,27 @@ export interface CaseCommand {
 }
 
 /**
- * Declares one command once: its registry entry, all bound the same way (docs/api-surface.md,
- * Processes and Cases), and its mapper, which reads the body as the entry's own schema parses it.
+ * Implements one command contract (packages/schemas, contracts/commands.ts): its registry entry,
+ * all bound the same way, and its mapper, which reads the body as the command's own body schema
+ * parses it.
  */
-function commandOperation<B extends z.ZodRawShape>(spec: {
-  name: string;
-  tier: 2 | 3 | 4;
-  tierByRequirementKind?: true;
-  body: z.ZodObject<B>;
-  permissions: string[];
-  confirmation: string;
-  description: string;
-  destructive?: true;
-  errors?: string[];
-  map: Mapper<z.output<z.ZodObject<B>>>;
-}): CaseCommand {
-  const input = z
-    .object({
-      project_id: z.string(),
-      case_id: z.string(),
-      expected_version: z.number().int().optional(),
-    })
-    .extend(spec.body.shape);
+function commandOperation<N extends CaseCommandName>(
+  contract: CommandContract<N>,
+  map: Mapper<z.output<(typeof commandBodies)[N]>>,
+): CaseCommand {
+  // The entry for this command's own name, so its output is this command's body. TypeScript reads
+  // an index by a generic name as the union of every entry, so the correlation needs this cast.
+  const body = commandBodies[contract.name] as unknown as z.ZodType<
+    z.output<(typeof commandBodies)[N]>
+  >;
   const command: CaseCommand = {
-    name: spec.name,
-    confirmation: spec.confirmation,
-    ...(spec.tierByRequirementKind ? { tierByRequirementKind: true as const } : {}),
-    map: (ctx, loaded, body, vars) => spec.map(ctx, loaded, spec.body.parse(body), vars),
-    operation: defineOperation({
-      name: spec.name,
-      group: "cases",
-      kind: "command",
-      tier: spec.tier,
-      ...(spec.tierByRequirementKind ? { tierByRequirementKind: true as const } : {}),
-      method: "POST",
-      path: `/projects/{project_id}/cases/{case_id}/${spec.name}`,
-      input,
-      output: CommandOutput,
-      permissions: spec.permissions,
-      confirmation: spec.confirmation,
-      ...(spec.destructive ? { destructive: true as const } : {}),
-      errors: spec.errors ?? [],
-      phase: 1,
-      description: spec.description,
+    name: contract.name,
+    confirmation: contract.confirmation,
+    ...(contract.tierByRequirementKind ? { tierByRequirementKind: true as const } : {}),
+    map: (ctx, loaded, raw, vars) => map(ctx, loaded, body.parse(raw), vars),
+    operation: implement(contract, {
       async handler(ctx, raw) {
-        const { project_id, case_id, expected_version, ...body } = raw as Record<
+        const { project_id, case_id, expected_version, ...rest } = raw as Record<
           string,
           unknown
         > & {
@@ -577,207 +561,76 @@ function commandOperation<B extends z.ZodRawShape>(spec: {
         return runCaseCommand(ctx, command, {
           projectId: project_id,
           caseId: case_id,
-          body,
+          body: rest,
           expectedVersion: expected_version,
         });
       },
-    }) as unknown as Operation,
+    }),
   };
   return command;
 }
 
 /** Every command, declared once each. */
 export const caseCommands = {
-  decide: commandOperation({
-    name: "decide",
-    tier: 4,
-    tierByRequirementKind: true,
-    body: Decide,
-    permissions: ["project.assignments.complete"],
-    confirmation: "Record {outcome} on {requirement} for {case}. {difference}",
-    description:
-      "Records a decision on a requirement: the outcome, the rationale, and the evidence cited.",
-    errors: [
-      "not-permitted",
-      "not-eligible",
-      "separation-of-duties",
-      "unknown-requirement",
-      "not-open",
-      "blocked",
-      "unknown-outcome",
-      "rationale-required",
-      "evidence-replaced",
-      "evidence-unknown",
-      "evidence-missing",
-      "no-policy-version",
-      "case-ended",
-    ],
-    async map(_ctx, loaded, b, vars) {
-      vars.requirement = requirementName(loaded, b.requirement_id);
-      vars.outcome = b.outcome;
-      return {
-        input: {
-          command: "decide",
-          requirementId: b.requirement_id,
-          decisionId: uuidv7(),
-          outcome: b.outcome,
-          ...(b.rationale ? { rationale: b.rationale } : {}),
-          ...(b.evidence_ids ? { evidenceIds: b.evidence_ids } : {}),
-        },
-        confirmationVars: vars,
-      };
-    },
+  decide: commandOperation(contracts.decide, async (_ctx, loaded, b, vars) => {
+    vars.requirement = requirementName(loaded, b.requirement_id);
+    vars.outcome = b.outcome;
+    return {
+      input: {
+        command: "decide",
+        requirementId: b.requirement_id,
+        decisionId: uuidv7(),
+        outcome: b.outcome,
+        ...(b.rationale ? { rationale: b.rationale } : {}),
+        ...(b.evidence_ids ? { evidenceIds: b.evidence_ids } : {}),
+      },
+      confirmationVars: vars,
+    };
   }),
-  reconfirm: commandOperation({
-    name: "reconfirm",
-    tier: 4,
-    tierByRequirementKind: true,
-    body: Reconfirm,
-    permissions: ["project.assignments.complete"],
-    confirmation: "Reconfirm the decision on {requirement} for {case}.",
-    description: "Affirms an earlier decision against the current evidence.",
-    errors: [
-      "unknown-decision",
-      "reconfirm-not-needed",
-      "decision-superseded",
-      "not-eligible",
-      "case-ended",
-    ],
-    async map(_ctx, loaded, b, vars) {
-      const decision = loaded.state.decisions.find((d) => d.id === b.decision_id);
-      vars.requirement = requirementName(loaded, decision?.requirementId);
-      return {
-        input: { command: "reconfirm", decisionId: uuidv7(), reconfirmsDecisionId: b.decision_id },
-        confirmationVars: vars,
-      };
-    },
+  reconfirm: commandOperation(contracts.reconfirm, async (_ctx, loaded, b, vars) => {
+    const decision = loaded.state.decisions.find((d) => d.id === b.decision_id);
+    vars.requirement = requirementName(loaded, decision?.requirementId);
+    return {
+      input: { command: "reconfirm", decisionId: uuidv7(), reconfirmsDecisionId: b.decision_id },
+      confirmationVars: vars,
+    };
   }),
-  "add-evidence": commandOperation({
-    name: "add-evidence",
-    tier: 2,
-    body: AddEvidence,
-    permissions: ["project.write"],
-    confirmation: "Add {document} to {case}. {difference}",
-    description:
-      "Binds a ready document version or a form response to the case, optionally toward a requirement in a role. Returns the impact preview.",
-    errors: ["evidence-target-closed", "version-not-ready", "document-archived", "case-ended"],
-    async map(ctx, loaded, b, vars) {
-      vars.requirement = requirementName(loaded, b.requirement_id);
-      return b.kind === "document"
-        ? mapDocumentEvidence(ctx, loaded, b, vars)
-        : mapFormEvidence(ctx, loaded, b, vars);
-    },
+  "add-evidence": commandOperation(contracts.addEvidence, async (ctx, loaded, b, vars) => {
+    vars.requirement = requirementName(loaded, b.requirement_id);
+    return b.kind === "document"
+      ? mapDocumentEvidence(ctx, loaded, b, vars)
+      : mapFormEvidence(ctx, loaded, b, vars);
   }),
-  "set-fact": commandOperation({
-    name: "set-fact",
-    tier: 2,
-    body: SetFact,
-    permissions: ["project.write"],
-    confirmation: "Change {attribute} on {case}. {difference}",
-    description: "Changes a case attribute value. Returns the impact preview.",
-    errors: ["unknown-attribute", "record-attribute", "case-ended"],
-    map: mapSetFact,
+  "set-fact": commandOperation(contracts.setFact, mapSetFact),
+  "add-requirement": commandOperation(contracts.addRequirement, mapAddRequirement),
+  "remove-requirement": commandOperation(
+    contracts.removeRequirement,
+    requirementWithReason("remove-requirement"),
+  ),
+  "waive-requirement": commandOperation(
+    contracts.waiveRequirement,
+    requirementWithReason("waive-requirement"),
+  ),
+  reassign: commandOperation(contracts.reassign, async (_ctx, loaded, b, vars) => {
+    vars.requirement = requirementName(loaded, b.requirement_id);
+    return {
+      input: {
+        command: "reassign",
+        requirementId: b.requirement_id,
+        actorIds: b.assignee_actor_ids,
+      },
+      confirmationVars: vars,
+    };
   }),
-  "add-requirement": commandOperation({
-    name: "add-requirement",
-    tier: 3,
-    body: AddRequirement,
-    permissions: ["project.route"],
-    confirmation: "Add {requirement} to {case}. {difference}",
-    description:
-      "Adds a requirement to the case: a discretionary one by id, or an inline definition checked like a saved one.",
-    errors: [
-      "not-permitted",
-      "already-present",
-      "requirement-unnamed",
-      "not-discretionary",
-      "invalid-requirement",
-      "case-ended",
-    ],
-    map: mapAddRequirement,
+  "reopen-requirement": commandOperation(
+    contracts.reopenRequirement,
+    requirementWithReason("reopen-requirement"),
+  ),
+  "close-case": commandOperation(contracts.closeCase, async (_ctx, _loaded, b, vars) => {
+    vars.reason = b.reason;
+    return { input: { command: "close-case", reason: b.reason }, confirmationVars: vars };
   }),
-  "remove-requirement": commandOperation({
-    name: "remove-requirement",
-    tier: 3,
-    body: RemoveRequirement,
-    permissions: ["project.route"],
-    confirmation: "Remove {requirement} from {case}. {difference}",
-    description: "Removes a requirement from the case; mandatory requirements cannot be removed.",
-    destructive: true,
-    errors: ["not-permitted", "unknown-requirement", "mandatory", "case-ended"],
-    map: requirementWithReason("remove-requirement"),
-  }),
-  "waive-requirement": commandOperation({
-    name: "waive-requirement",
-    tier: 4,
-    body: WaiveRequirement,
-    permissions: ["project.waive"],
-    confirmation: "Waive {requirement} on {case}: {reason}. {difference}",
-    description: "Excuses a requirement by authority, with a reason.",
-    errors: ["not-permitted", "unknown-requirement", "waive-blocked", "case-ended"],
-    map: requirementWithReason("waive-requirement"),
-  }),
-  reassign: commandOperation({
-    name: "reassign",
-    tier: 2,
-    body: Reassign,
-    permissions: ["project.assignments.manage"],
-    confirmation: "Reassign {requirement} on {case}.",
-    description: "Changes who is asked to act on a requirement, without touching decisions.",
-    errors: [
-      "reassign-not-eligible",
-      "reassign-no-one",
-      "reassign-all",
-      "reassign-not-allowed",
-      "case-ended",
-    ],
-    async map(_ctx, loaded, b, vars) {
-      vars.requirement = requirementName(loaded, b.requirement_id);
-      return {
-        input: {
-          command: "reassign",
-          requirementId: b.requirement_id,
-          actorIds: b.assignee_actor_ids,
-        },
-        confirmationVars: vars,
-      };
-    },
-  }),
-  "reopen-requirement": commandOperation({
-    name: "reopen-requirement",
-    tier: 3,
-    body: ReopenRequirement,
-    permissions: ["project.route"],
-    confirmation: "Reopen {requirement} on {case}. {difference}",
-    description:
-      "Reopens a satisfied, waived, or vetoed requirement; its decisions are superseded.",
-    errors: ["not-permitted", "unknown-requirement", "not-open", "case-ended"],
-    map: requirementWithReason("reopen-requirement"),
-  }),
-  "close-case": commandOperation({
-    name: "close-case",
-    tier: 3,
-    body: CloseCase,
-    permissions: ["project.route"],
-    confirmation: "Close {case}: {reason}.",
-    description: "Ends the case as closed, with a reason.",
-    destructive: true,
-    errors: ["not-permitted", "close-blocked", "case-ended"],
-    async map(_ctx, _loaded, b, vars) {
-      vars.reason = b.reason;
-      return { input: { command: "close-case", reason: b.reason }, confirmationVars: vars };
-    },
-  }),
-  "migrate-case": commandOperation({
-    name: "migrate-case",
-    tier: 3,
-    body: MigrateCase,
-    permissions: ["project.route"],
-    confirmation: "Move {case} to version {version} of its process. {difference}",
-    description: "Applies a newer process version's difference to the case. Preview first.",
-    errors: ["not-permitted", "not-newer", "case-ended"],
-    map: mapMigrateCase,
-  }),
+  "migrate-case": commandOperation(contracts.migrateCase, mapMigrateCase),
 };
 
 export const commandOperations: Operation[] = Object.values(caseCommands).map((c) => c.operation);

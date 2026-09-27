@@ -4,7 +4,7 @@
   "tags": ["adapter"],
   "tasks": {
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "../../../compose.yaml"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/compose.yaml"]
     }
   }
 }

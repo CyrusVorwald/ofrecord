@@ -1,49 +1,23 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { type FormField, FormSchema } from "@ofrecord/schemas";
+import type {
+  FormField,
+  FormResponseRow,
+  FormRow,
+  FormSchema,
+  FormVersionRow,
+} from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/forms";
 import { sql } from "drizzle-orm";
-import { z } from "zod";
+import type { z } from "zod";
 import { invalid, notFound } from "../errors.ts";
-import { slug } from "../inputs.ts";
-import { page, pagedRows, pageInput } from "../pagination.ts";
+import { pagedRows } from "../pagination.ts";
 import { checkElement, type TypedField } from "../records/values.ts";
-import { defineOperation, type OperationContext } from "../registry/definition.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
 
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
-export const FormRow = z.object({
-  id: z.string(),
-  project_id: z.string().nullable(),
-  name: z.string(),
-  slug: z.string(),
-  current_version_id: z.string().nullable(),
-  archived_at: z.string().nullable(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-
-export const FormVersionRow = z.object({
-  id: z.string(),
-  form_id: z.string(),
-  version_number: z.number(),
-  schema: FormSchema,
-  schema_version: z.number(),
-  saved_by_actor_id: z.string(),
-  created_at: z.string(),
-});
-
-export const FormResponseRow = z.object({
-  id: z.string(),
-  project_id: z.string(),
-  form_version_id: z.string(),
-  values: z.record(z.string(), z.unknown()),
-  submitted_by_actor_id: z.string(),
-  channel: z.string(),
-  submitted_at: z.string(),
-  created_at: z.string(),
-});
-
 const formColumns = sql`id, project_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
 const versionColumns = sql`id, form_id, version_number, schema, schema_version, saved_by_actor_id, created_at`;
 const responseColumns = sql`id, project_id, form_version_id, values, submitted_by_actor_id, channel, submitted_at, created_at`;
@@ -64,6 +38,18 @@ export async function loadFormVersion(tx: Tx, versionId: string) {
   );
   if (!version) throw notFound("That form version was not found.");
   return version;
+}
+
+/**
+ * The intake Form a Process names by slug, as `start-case` reads it: the Project's own, else the
+ * Organization's, not archived; undefined when there is none.
+ */
+export function findIntakeForm(tx: Tx, projectId: string, slug: string) {
+  return one<{ id: string; current_version_id: string | null }>(
+    tx,
+    sql`SELECT id, current_version_id FROM forms WHERE slug = ${slug} AND archived_at IS NULL AND (project_id IS NULL OR project_id = ${projectId})
+         ORDER BY project_id NULLS LAST LIMIT 1`,
+  );
 }
 
 /** Values against a Form schema: required fields present, each value of its field's type. */
@@ -149,23 +135,13 @@ export async function ensureForm(
   return id;
 }
 
-export const listForms = defineOperation({
-  name: "list-forms",
-  group: "forms",
-  kind: "read",
+export const listForms = implement(contracts.listForms, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/forms",
-  input: z.object({ project_id: z.string().nullable().optional(), ...pageInput }),
-  output: page(FormRow),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "The forms the caller can see.",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof FormRow>>(
       ctx.tx,
       input,
+      contracts.listForms.name,
       sql`id`,
       (p) => sql`SELECT ${formColumns} FROM forms
            WHERE (${input.project_id ?? null}::uuid IS NULL OR project_id IS NULL OR project_id = ${input.project_id ?? null}::uuid)
@@ -175,19 +151,8 @@ export const listForms = defineOperation({
   },
 });
 
-export const getForm = defineOperation({
-  name: "get-form",
-  group: "forms",
-  kind: "read",
+export const getForm = implement(contracts.getForm, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/forms/{form_id}",
-  input: z.object({ form_id: z.string() }),
-  output: z.object({ form: FormRow, current_version: FormVersionRow.nullable() }),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "One form with its current version.",
   async handler(ctx, input) {
     const form = await loadForm(ctx.tx, input.form_id);
     ctx.permissions.requireOn(form.project_id, "read");
@@ -198,26 +163,8 @@ export const getForm = defineOperation({
   },
 });
 
-export const createForm = defineOperation({
-  name: "create-form",
-  group: "forms",
-  kind: "write",
+export const createForm = implement(contracts.createForm, {
   scope: "handler",
-  tier: 2,
-  method: "POST",
-  path: "/forms",
-  input: z.object({
-    project_id: z.string().nullable().optional(),
-    name: z.string().min(1),
-    slug,
-    schema: FormSchema.optional(),
-  }),
-  output: z.object({ form: FormRow, current_version: FormVersionRow.nullable() }),
-  status: 201,
-  permissions: ["project.definitions.manage"],
-  confirmation: "Create the form {name}.",
-  phase: 1,
-  description: "Creates a form, with its first version when a schema is given.",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
     ctx.permissions.requireOn(projectId, "definitions");
@@ -229,21 +176,8 @@ export const createForm = defineOperation({
   },
 });
 
-export const saveFormVersion = defineOperation({
-  name: "save-form-version",
-  group: "forms",
-  kind: "write",
+export const saveFormVersion = implement(contracts.saveFormVersion, {
   scope: "handler",
-  tier: 2,
-  method: "POST",
-  path: "/forms/{form_id}/versions",
-  input: z.object({ form_id: z.string(), schema: FormSchema }),
-  output: FormVersionRow,
-  status: 201,
-  permissions: ["project.definitions.manage"],
-  confirmation: "Save a new version of the form.",
-  phase: 1,
-  description: "Saves a new form version and makes it current; earlier versions stay.",
   async handler(ctx, input) {
     const form = await loadForm(ctx.tx, input.form_id);
     ctx.permissions.requireOn(form.project_id, "definitions");
@@ -251,25 +185,8 @@ export const saveFormVersion = defineOperation({
   },
 });
 
-export const submitForm = defineOperation({
-  name: "submit-form",
-  group: "forms",
-  kind: "write",
+export const submitForm = implement(contracts.submitForm, {
   scope: "project",
-  tier: 2,
-  method: "POST",
-  path: "/forms/{form_id}/responses",
-  input: z.object({
-    form_id: z.string(),
-    project_id: z.string(),
-    values: z.record(z.string(), z.unknown()),
-  }),
-  output: FormResponseRow,
-  status: 201,
-  permissions: ["project.write"],
-  confirmation: "Submit the form.",
-  phase: 1,
-  description: "Records a response to the form's current version.",
   async handler(ctx, input) {
     const form = await loadForm(ctx.tx, input.form_id);
     if (form.project_id && form.project_id !== input.project_id)
@@ -295,19 +212,8 @@ export async function loadFormResponse(tx: Tx, id: string) {
   return response;
 }
 
-export const getFormResponse = defineOperation({
-  name: "get-form-response",
-  group: "forms",
-  kind: "read",
+export const getFormResponse = implement(contracts.getFormResponse, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/form-responses/{form_response_id}",
-  input: z.object({ form_response_id: z.string() }),
-  output: FormResponseRow,
-  permissions: ["project.read"],
-  phase: 1,
-  description: "One form response.",
   async handler(ctx, input) {
     const response = await loadFormResponse(ctx.tx, input.form_response_id);
     ctx.require("project.read", response.project_id);

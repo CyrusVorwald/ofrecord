@@ -1,4 +1,4 @@
-# ADR 0003 — Two-class write model: optimistic soft data, server-authoritative commands
+# ADR 0003: Two-class write model: optimistic soft data, server-authoritative commands
 
 **Status:** Accepted
 
@@ -10,8 +10,8 @@ The product aims for the responsiveness of the best collaboration tools, but its
 
 Every write belongs to one of two classes.
 
-- **Soft data** — comments, drafts, pre-decision attribute edits, Views — may be optimistic: applied locally, synced, undoable.
-- **Commands** — Decisions, waivers, Requirement changes, Evidence binding — are server-authoritative transactions with authority and rule checks. The UI renders command results only from confirmed server state.
+- **Soft data** (comments, drafts, pre-decision attribute edits, Views) may be optimistic: applied locally, synced, undoable.
+- **Commands** (Decisions, waivers, Requirement changes, Evidence binding) are server-authoritative transactions with authority and rule checks. The UI renders command results only from confirmed server state.
 
 Invariants any sync implementation must satisfy:
 
@@ -24,10 +24,10 @@ The client design that implements this, and the rules that keep Phase 3 replicat
 
 ## Alternatives considered
 
-- **Full local-first, all writes optimistic** — rejected: merge and rollback semantics are incompatible with rule-checked immutable records.
-- **Request/response only, permanently** — rejected for Phase 3 and beyond: high-churn collaboration surfaces need a synced read path. It is the correct choice for Phases 1 and 2.
-- **CRDT store** — rejected: convergence by merge function contradicts server-side rules as the single arbiter of commands.
-- **Replicache, Zero** — rejected on maturity at evaluation time.
+- **Full local-first, all writes optimistic**, rejected: merge and rollback semantics are incompatible with rule-checked immutable records.
+- **Request/response only, permanently**, rejected for Phase 3 and beyond: high-churn collaboration surfaces need a synced read path. It is the correct choice for Phases 1 and 2.
+- **CRDT store**, rejected: convergence by merge function contradicts server-side rules as the single arbiter of commands.
+- **Replicache, Zero**, rejected on maturity at evaluation time.
 
 ## Consequences
 

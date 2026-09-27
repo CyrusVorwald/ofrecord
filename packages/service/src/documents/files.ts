@@ -1,7 +1,8 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { StoragePort } from "@ofrecord/ports";
+import type { FileInfo } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
-import { z } from "zod";
+import type { z } from "zod";
 import { refused } from "../errors.ts";
 import { sha256Hex, sha256Of } from "../hash.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -14,19 +15,10 @@ import { one, rows, type Tx } from "../session/index.ts";
  * confirmed, so the worker can remove one that never was. A File never sits in memory twice: bytes
  * that arrive as a stream are stored as they stream and hashed from the stored object.
  */
-export const FileInfo = z.object({
-  id: z.string(),
-  sha256: z.string(),
-  size_bytes: z.number(),
-  content_type: z.string(),
-  original_name: z.string(),
-});
-
 export const UPLOAD_TTL_SECONDS = 15 * 60;
 /** A reserved upload outlives its signed URL by this much, so a slow confirm still finds it. */
 export const UPLOAD_ROW_GRACE_SECONDS = 60 * 60;
 export const DOWNLOAD_TTL_SECONDS = 5 * 60;
-export const MAX_UPLOAD_BYTES = 256 * 1024 * 1024;
 /** How many abandoned uploads one maintenance pass removes. */
 export const UPLOAD_PURGE_LIMIT = 500;
 
@@ -107,25 +99,31 @@ export async function storeFile(
 
 /**
  * A File's details and a signed download link valid five minutes, named `filename` or the File's
- * own name; null when the session cannot see the File.
+ * own name, with when it lapses; null when the session cannot see the File. The lapse is counted
+ * from the clock read before signing, so it is never later than the link's own expiry.
  */
 export async function signedFile(
-  ctx: Pick<OperationContext, "tx" | "ports">,
+  ctx: Pick<OperationContext, "tx" | "ports" | "clock">,
   fileId: string,
   filename?: string,
-): Promise<{ file: z.input<typeof FileInfo>; url: string } | null> {
+): Promise<{ file: z.input<typeof FileInfo>; url: string; expiresAt: Date } | null> {
   const row = await one<z.input<typeof FileInfo> & { storage_key: string }>(
     ctx.tx,
     sql`SELECT id, sha256, size_bytes::float8 AS size_bytes, content_type, original_name, storage_key FROM files WHERE id = ${fileId}`,
   );
   if (!row) return null;
   const { storage_key, ...file } = row;
+  // Whole seconds, as signed links count them, so a link signed later in the same second lapses
+  // no earlier than this says.
+  const expiresAt = new Date(
+    (Math.floor(ctx.clock.now().getTime() / 1000) + DOWNLOAD_TTL_SECONDS) * 1000,
+  );
   const url = await ctx.ports.storage.signedDownloadUrl({
     key: storage_key,
     ttlSeconds: DOWNLOAD_TTL_SECONDS,
     filename: filename ?? file.original_name,
   });
-  return { file, url };
+  return { file, url, expiresAt };
 }
 
 /** Refuses a new Version for an archived Document. */

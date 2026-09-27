@@ -11,9 +11,6 @@ type CommandResult = {
   history_id: string | null;
   evaluation: { requirements: { id: string; status: string }[] };
 };
-const _status = (r: CommandResult, id: string) =>
-  r.evaluation.requirements.find((x) => x.id === id)?.status;
-
 describe.skipIf(!hasDatabase())("review scenarios", () => {
   let h: Harness;
   let projectId: string;

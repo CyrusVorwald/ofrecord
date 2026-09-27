@@ -7,10 +7,10 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 - **Ids** are UUIDv7. `cases.number` is a per-Project display sequence; nothing else has a friendly id.
 - **Timestamps** are `timestamptz` in UTC. Every table has `created_at` and `created_by_actor_id`. Append-only tables have no `updated_at`.
 - **Tenancy.** Every row carries `organization_id`. Project-owned rows also carry `project_id`. Predicates are in [Tenancy and authorization](tenancy-and-authorization.md).
-- **Archive, not delete.** User-visible entities carry `archived_at`. The only soft delete is a Comment by its author (`deleted_at`, row preserved). Attribute values and case-history rows are never deleted by any role.
+- **Archive, not delete.** User-visible entities carry `archived_at`. The only soft delete is a Comment by its author (`deleted_at`, row preserved). Attribute values and case-history rows are never deleted by any role. Views are preferences, deleted by their owner.
 - **Version tables.** Processes, Forms, Policies, and Documents are a header row plus an immutable version table.
 - **JSON columns** hold only user-defined shapes (definitions, Form schemas, View layouts, Share scopes) and immutable snapshots. Each has a zod schema and a stored schema version.
-- **Phase.** Tables marked 2 or 3 are named so Phase 1 migrations do not block them; no code is written for them in Phase 1.
+- **Phase.** Tables marked 2 or 3 are named so Phase 1 migrations do not block them; no code is written for them in Phase 1. Tables, columns, and values marked A belong to the assisted submission slice, which follows Phase 1 ([Assisted submission](assisted-submission.md)); its migration adds them, and widens the value lists of `actors.kind`, `authority`, and `channel` by `check`.
 - **Denormalized scope.** Version tables, Renditions, Attributes, and every row that belongs to a Case, Record, or Process carries the `organization_id` and `project_id` of its owner, so every row-level policy is a local predicate. A pending upload carries its Document's scope, and an Audit package its Case's. A trigger refuses a row whose scope differs from its owner's, and an owner the session cannot see counts as not found. `sessions` is an Organization-scoped credential and carries no Project.
 - **References.** Every reference between rows is a composite key on `(organization_id, id)`, so a row can never name another Organization's Actor, Record, File, or history entry; foreign-key checks bypass row-level security, and a single-column key would accept an invisible parent. `updated_at` is maintained by trigger.
 - **Constraints.** Value lists are `CHECK` constraints and are complete from the start, Phase 2 values included; a list is data, not behavior. `case_history.idempotency_key` is unique per Actor and Organization. A Case is ended exactly when it has a final state; a Version has a failure reason exactly when it failed.
@@ -22,14 +22,14 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 | `organizations` | `name`, `slug`, `settings` (jsonb), `system_actor_id`, `archived_at` | self | 1 |
 | `organization_edges` | `parent_organization_id`, `child_organization_id`, `kind` (`ownership` \| `monitoring`), `accepted_at`, `revoked_at` | parent | 2 |
 | `projects` | `organization_id`, `name`, `slug`, `next_case_number`, `archived_at` | org | 1 |
-| `actors` | `organization_id`, `kind` (`member` \| `external_participant` \| `agent` \| `automation` \| `api_token` \| `system`), `display_name`, `disabled_at` | org | 1 |
+| `actors` | `organization_id`, `kind` (`member` \| `external_participant` \| `agent` \| `automation` \| `api_token` \| `system`; `check` is A), `display_name`, `disabled_at` | org | 1 |
 | `members` | `actor_id`, `email`, `idp_issuer`, `idp_subject`, `status` (`invited` \| `active` \| `removed`) | org | 1 |
 | `external_participants` | `actor_id`, `email`, `party_record_id`, `display_name` | org | 2 |
 | `api_tokens` | `actor_id`, `token_hash`, `permissions[]`, `project_ids[]`, `expires_at`, `revoked_at` | org | 2 |
 | `roles` | `organization_id`, `name`, `permissions[]`, `is_builtin` | org | 1 |
 | `role_grants` | `member_id`, `role_id`, `organization_id` (the Organization granted in; the Member's own, or an owned descendant), `project_id` (null = Organization-wide), `revoked_at` | org (+project) | 1 |
 
-One `system` Actor exists per Organization. A person in two Organizations is two Members and two Actors.
+One `system` Actor exists per Organization, and one `check` Actor (A), created with the first Process version that sets a Check to `decide`. A person in two Organizations is two Members and two Actors.
 
 ## Objects, Records, Attribute values
 
@@ -92,8 +92,8 @@ attribute_values
 | `processes` | `project_id`, `object_id` (the Object whose Records its Cases are about; its Attributes plus the Process's own are a Case's facts, by slug), `name`, `slug`, `current_version_id`, `archived_at` | 1 |
 | `process_versions` | `process_id`, `version_number`, `definition` (jsonb), `definition_schema_version`, `verification_report` (jsonb), `source` (jsonb: kind, text, file_id; null when authored in the editor), `saved_by_actor_id` | 1 |
 | `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `intake_form_response_id`, `number`, `version` (the sequence of the last history entry), `final_state`, `started_at`, `ended_at` | 1 |
-| `case_requirements` | `case_id`, `requirement_id`, `kind`, `enforcement`, `status` (`not_applicable` \| `open` \| `satisfied` \| `waived` \| `vetoed` \| `withdrawn`), `origin` (`definition` \| `added` \| `condition`), `spec` (jsonb, for added Requirements and Conditions), `opened_at`, `due_at`, `created_by_history_id`, `closed_by_history_id` | 1 |
-| `assignments` | `case_requirement_id`, `assignee_actor_id` (null = any eligible Actor), `office_party_id` (2), `due_at`, `status` (`open` \| `completed` \| `no_longer_needed` \| `cancelled`), `completed_by_history_id` | 1 |
+| `case_requirements` | `case_id`, `requirement_id`, `kind`, `enforcement`, `status` (`not_applicable` \| `open` \| `satisfied` \| `waived` \| `vetoed` \| `withdrawn`), `awaiting_reconfirmation` (the evaluation reads the Requirement as awaiting reconfirmation, which `status` stores as `satisfied`), `origin` (`definition` \| `added` \| `condition`), `spec` (jsonb, for added Requirements and Conditions), `opened_at`, `due_at`, `created_by_history_id`, `closed_by_history_id` | 1 |
+| `assignments` | `case_requirement_id`, `assignee_actor_id` (null = any eligible Actor), `assignee_role` (the Role a pool Assignment waits on; null when an Actor is named; a pool moved to another Role is a new row), `barred_actor_ids` (on a pool, the Actors it does not ask although they hold its Role: those separation of duties bars and those who already decided; empty when an Actor is named), `office_party_id` (2), `due_at`, `status` (`open` \| `completed` \| `no_longer_needed` \| `cancelled`), `completed_by_history_id`, `closed_at` (the clock's instant of the close: a command's entry, or a projection repair's own) | 1 |
 | `member_offices` | `member_id`, `party_record_id` | 2 |
 | `delegations` | `from_actor_id`, `to_actor_id`, `project_id`, `requirement_kinds[]`, `starts_at`, `ends_at`, `revoked_at` | 2 |
 
@@ -144,6 +144,8 @@ case_history                  -- append-only; one row per command applied
                               -- snapshot of an added or removed Requirement), when Requirements opened, a reassignment,
                               -- the attributes a re-evaluation read, and a migration's difference; shape in packages/schemas
   run_id            uuid      -- 3
+  check_run_ids     uuid[]    -- A: the Check runs a submit rested on
+  check_overrides   jsonb     -- A: each run submitted past, with the reason: [{ check_run_id, reason }]
   occurred_at, idempotency_key
 ```
 
@@ -154,6 +156,8 @@ decisions                     -- immutable except the supersession pointer
   actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, office_party_id (2), channel
   rationale, evidence_ids, policy_version_ids, condition_requirement_ids (2), due_at_snapshot
   reconfirms_decision_id      -- on a reconfirmation, the Decision it affirms
+  check_run_ids               -- A: the Check runs behind a Decision made by a Check
+  asks                        -- A: jsonb; the asks of a Return, each with what it is about, its sentence, and its origin
   superseded_by_history_id    -- set once, from null
   occurred_at
 ```
@@ -162,19 +166,19 @@ decisions                     -- immutable except the supersession pointer
 2. Refused commands are not history; they are written to `audit_events` after the refused transaction rolls back.
 3. Every `decide` and `reconfirm` produces a `decisions` row. Snapshots let the Audit package render after a Requirement is renamed, a deadline changes, or a Member leaves.
 4. `decisions.superseded_by_history_id`, `evidence.supersedes_evidence_id`, and `case_requirements.opened_at` are written by the service from the engine's command result; the engine derives supersession and opening from history, never from these columns. `case_history.detail` is the source the engine's changes are loaded from; a Requirement snapshot in a removal is copied to `case_requirements.spec`. A `migrate_case` row carries the new `process_version_id`; the row before it gives the old.
-5. `case_requirements.status` stores the engine's status with `blocked` as `open` and `needs_reconfirmation` as `satisfied`, since both are derived. Every closed Assignment carries `completed_by_history_id`, whatever the reason it closed.
+5. `case_requirements.status` stores the engine's status with `blocked` as `open` and `needs_reconfirmation` as `satisfied`, since both are derived; `awaiting_reconfirmation` beside it says which satisfied rows the evaluation reads as awaiting reconfirmation, so a Case list reads overdue as the evaluation does. A closed Assignment carries `completed_by_history_id` when a command closed it, whatever the reason, and none when a projection repair did; every close sets `closed_at`, which `as_of` reads compare, falling back to the closing entry for rows closed before the column existed. An open Assignment reads its `created_at` as its `updated_at`, since what changes on an open row (`barred_actor_ids`, a restored `assignee_role`) is bookkeeping.
 
 ## Collaboration and access
 
 | Table | Key fields | Phase |
 |---|---|---|
 | `comments` | `case_id` or `record_id`, `parent_comment_id`, `body`, `author_actor_id`, `channel`, `deleted_at` | 1 |
-| `views` | `project_id`, `name`, `target` (`cases` \| `records`), `process_id` or `object_id`, `definition` (jsonb), `owner_actor_id`, `is_shared` | 1 |
+| `views` | `project_id`, `name`, `target` (`cases` \| `records`), `process_id` or `object_id`, `definition` (jsonb, a saved `list-cases` query), `definition_schema_version`, `owner_actor_id`, `is_shared` | 1 |
 | `magic_links` | `project_id`, `token_hash`, `actor_id`, `assignment_id`, `expires_at`, `used_at`, `revoked_at`; bound to one Actor and one Assignment; purged by the worker a day past `expires_at` | 1 |
 | `sessions` | `token_hash`, `actor_id`, `member_id`, `id_token_encrypted` (the provider's ID token through the KMS port, for the sign-out hint), `channel`, `last_seen_at`, `expires_at`, `revoked_at`; a signed-in browser | 1 |
 | `notifications` | `project_id` (null only for a job-failure notice about an Organization-level Document), `case_id`, `assignment_id`, `actor_id` (the recipient), `kind`, `key` (unique per Organization: `<kind>:<assignment>:<actor>`, `resent:<link>`, or `job_failed:<job>:<actor>`), `send_after`, `sent_at`, `dropped_at`, `drop_reason`, `provider_message_id`, `detail` (jsonb); a record per notice, delivered by a job through the email port (package 7) | 1 |
 | `audit_events` | `kind`, `actor_id`, `channel`, `subject_kind`, `subject_id`, `detail` (jsonb), `occurred_at` | 1 |
-| `events` | `type`, `subject_id`, `case_id`, `payload` (jsonb), `occurred_at` | 1 |
+| `events` | `sequence` (the stream's order: an identity assigned while the writer holds its Organization's events lock until commit, so it rises in commit order within an Organization), `project_id` (null for Organization-level subjects), `type`, `subject_id`, `case_id` (required, by CHECK, for an event about a Case, an Assignment, or Evidence), `payload` (jsonb), `occurred_at` | 1 |
 | `jobs` | `kind`, `payload`, `key` (dedupes identical pending work per Organization), `run_at`, `locked_at`, `locked_by` (the lease holder; every settle is guarded by it), `attempts`, `last_error`, `completed_at`; a job that ran out of attempts is completed with its error | 1 |
 | `idempotency_keys` | `actor_id`, `key`, `operation`, `request_hash`, `state` (`in_flight` \| `completed`), `status`, `response` (jsonb), `started_at`, `expires_at`; the stored answer a repeated write replays | 1 |
 | `shares` | `case_id`, `recipient_kind`, `recipient_organization_id` or `recipient_actor_id`, `scope` (jsonb), `granted_by_actor_id`, `revoked_at` | 2 |
@@ -182,7 +186,15 @@ decisions                     -- immutable except the supersession pointer
 | `webhooks`, `webhook_deliveries` | | 2 |
 | `runs`, `reports`, `report_templates`, `submissions`, `packages`, `schedules`, `case_mailboxes` | | 3 |
 
-`audit_events` records what the case history does not: sign-ins, magic-link use, Role changes, rejected completions, exports. It has the same grants as the case history. `events` is a delivery outbox for the SSE stream and, later, webhooks; it is not a source of truth and is not consulted for audit.
+`audit_events` records what the case history does not: sign-ins, magic-link use, Role changes, rejected completions, exports. It has the same grants as the case history. `events` is a delivery outbox for the SSE stream and, later, webhooks; it is not a source of truth and is not consulted for audit. A trigger refuses an event that names a Case and whose Project is not the Case's.
+
+## Checks
+
+| Table | Key fields | Scope | Phase |
+|---|---|---|---|
+| `check_runs` | `process_id`, `process_version_id`, `check_id`, `check_snapshot` (jsonb: the Check as authored in that version), `attached_to` (`form` \| `document_type` \| `requirement` \| `return_ask`), `moment` (`filling` \| `upload` \| `submit` \| `return` \| `decide`), `case_id` (null until a Case exists; set once), `case_requirement_id`, `decision_id` and `ask_id` (for an ask of a Return), `inputs` (jsonb: per input its source, its reference, its SHA-256, its length, and whether it was cut), `input_hash`, `questions` (jsonb, as sent), `answers` (jsonb, as returned), `result` (`clear` \| `concern` \| `unsure` \| `unavailable`), `unavailable_reason` (`timeout` \| `model_error` \| `no_text` \| `input_missing` \| `unsupported`; exactly when unavailable), `confidence`, `compared` (jsonb), `steering_suspected`, `setting_authored`, `setting_in_force`, `threshold`, `sampled`, `adapter`, `model_name`, `model_version`, `input_units`, `output_units`, `latency_ms`, `channel` | org + project | A |
+
+One row per answer a model gave to one Check over one set of inputs ([Assisted submission](assisted-submission.md)). A run stores no submitted text: each input is a reference to its row and the SHA-256 of the text sent, and a draft value that has no row yet is stored by hash alone. `input_hash` binds the run to the Check's question, its answer type, and its inputs in order; a submit counts a run only while that hash matches the rows it has locked. Rows are never updated or deleted, except `case_id`, which `start-case` sets once from null on the runs its intake rested on. A run with a Case is read as its Case is; a run without one is read by the Actor who asked for it. Scores are derived from these rows and the case history on every read and are never stored.
 
 ## Audit packages
 
@@ -206,9 +218,11 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `magic_links` | its Project, or its own hash before a session, or the worker for expired rows | yes | `used_at` and `revoked_at` once, by trigger | expired rows, by the worker |
 | `sessions` | yes | yes | `last_seen_at` forward and `revoked_at` once, by trigger | expired rows, by the worker |
 | `notifications` | yes | yes | `sent_at`, `dropped_at`, `drop_reason`, `provider_message_id`, once, by trigger | no |
+| `views` | shared rows and own rows | own rows; shared only with `project.write` or `project.definitions.manage` | `name`, `process_id`, `definition`, `definition_schema_version`, `is_shared`: own rows, and shared ones with `project.definitions.manage`; sharing, or changing a shared one as its owner, needs `project.write` | as update |
 | `jobs` | yes | yes | yes | completed rows |
 | `idempotency_keys` | yes | yes | `state`, `status`, `response`, in flight to completed once | own in-flight rows and expired rows |
 | `pending_uploads` | its creator, or the worker for expired rows | its creator, into a visible Project or none | `confirmed_at` once, by trigger | expired rows, by the worker |
+| `check_runs` (A) | rows with a Case, and own rows without one | yes | `case_id`, once, from null only, by trigger | no |
 | `audit_packages` | yes | yes | `status`, `failure_reason`, `file_id`, `package_hash`, `manifest_hash`, `generator_version`, `generated_at`, queued to ready or failed once, by trigger | no |
 | everything else | yes | yes | yes | no |
 
@@ -216,4 +230,4 @@ The schema test suite connects as `ofrecord_app` and asserts each forbidden stat
 
 ## Projections
 
-`case_requirements.status`, `assignments`, and the `cases` columns `version`, `final_state`, and `ended_at` are derived from history and Decisions. A rebuild job exists for each and runs in tests to prove the projection matches its source.
+`case_requirements.status` and `awaiting_reconfirmation`, `assignments`, and the `cases` columns `version`, `final_state`, and `ended_at` are derived from history and Decisions. A rebuild job exists for each and runs in tests to prove the projection matches its source.

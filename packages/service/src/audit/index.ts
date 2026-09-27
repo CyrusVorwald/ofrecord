@@ -1,43 +1,19 @@
+import type { AuditEventRow } from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/audit";
 import { sql } from "drizzle-orm";
-import { z } from "zod";
-import { page, pagedRows, pageInput } from "../pagination.ts";
-import { defineOperation } from "../registry/definition.ts";
+import type { z } from "zod";
+import { pagedRows } from "../pagination.ts";
+import { implement } from "../registry/definition.ts";
 
 /** The application audit log, readable with `org.audit.read` (docs/security.md). */
-export const AuditEventRow = z.object({
-  id: z.string(),
-  kind: z.string(),
-  actor_id: z.string().nullable(),
-  channel: z.string(),
-  subject_kind: z.string().nullable(),
-  subject_id: z.string().nullable(),
-  detail: z.record(z.string(), z.unknown()),
-  occurred_at: z.string(),
-});
-
-export const listAuditEvents = defineOperation({
-  name: "list-audit-events",
-  group: "audit",
-  kind: "read",
+export const listAuditEvents = implement(contracts.listAuditEvents, {
   scope: "organization",
-  tier: 1,
-  method: "GET",
-  path: "/audit-events",
-  input: z.object({
-    kind: z.string().optional(),
-    from: z.coerce.date().optional(),
-    until: z.coerce.date().optional(),
-    ...pageInput,
-  }),
-  output: page(AuditEventRow),
-  permissions: ["org.audit.read"],
-  phase: 1,
-  description: "The organization's audit log: sign-ins, refused commands, process saves, and more.",
   async handler(ctx, input) {
     ctx.require("org.audit.read", null);
     return pagedRows<z.input<typeof AuditEventRow>>(
       ctx.tx,
       input,
+      contracts.listAuditEvents.name,
       sql`id`,
       (
         p,

@@ -1,6 +1,8 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { Fact, Scalar } from "@ofrecord/engine";
+import { SelectOptions } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import type { z } from "zod";
 import { invalid } from "../errors.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
@@ -34,7 +36,13 @@ export interface TypedField {
 }
 
 /** A select's options, by id and label. */
-export type Options = { id: string; label: string }[];
+export type Options = z.infer<typeof SelectOptions>;
+
+/** The options an Attribute's configuration names; none when it names none it can read. */
+export const optionsOf = (config: Record<string, unknown>): Options => {
+  const parsed = SelectOptions.safeParse(config.options ?? []);
+  return parsed.success ? parsed.data : [];
+};
 
 /** What turning a value into text needs beside the value: a select's options and Actors' names. */
 export interface TextContext {
@@ -70,7 +78,7 @@ const text: AttributeType = {
 
 const select: AttributeType = {
   check(value, field) {
-    const options = (field.config.options as { id: string }[] | undefined) ?? [];
+    const options = optionsOf(field.config);
     const id = (value as { option_id?: unknown } | null)?.option_id;
     if (typeof id !== "string" || !options.some((o) => o.id === id)) {
       throw bad(field, "one of its options");

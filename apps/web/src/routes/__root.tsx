@@ -32,6 +32,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 function RootLayout() {
   const { queryClient } = useRouteContext({ from: "__root__" });
   useEffect(() => subscribeToEvents(queryClient), [queryClient]);
+  // An effect runs only once React has hydrated the page, so this says the scripts ran; the browser
+  // tests read it to prove the Content Security Policy let them.
+  useEffect(() => {
+    document.documentElement.dataset.hydrated = "true";
+  }, []);
   return <Outlet />;
 }
 

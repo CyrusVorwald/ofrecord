@@ -17,8 +17,10 @@ import { evidenceColumns, historyColumns } from "../cases/rows.ts";
 import { commentsAsOf } from "../comments/index.ts";
 import { notFound } from "../errors.ts";
 import { grantsInForce } from "../permissions.ts";
+import { citedVersions } from "../policies/cited.ts";
+import { recordDisplayName } from "../records/display-name.ts";
 import { recordValueHistory } from "../records/index.ts";
-import { type AttributeDef, type Options, valueText } from "../records/values.ts";
+import { type AttributeDef, optionsOf, valueText } from "../records/values.ts";
 import { serialize } from "../serialize.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
@@ -57,37 +59,6 @@ function compareBy<T>(...keys: ((item: T) => string | number | null | undefined)
 
 const iso = (d: Date | string | null | undefined): string | null =>
   d === null || d === undefined ? null : typeof d === "string" ? d : d.toISOString();
-
-/**
- * The Record's name in the package: the value at the instant of the first `text` Attribute of its
- * Object, in creation order, that has one; else the Case's own label.
- */
-export function recordDisplayName(
-  attributes: readonly Pick<AttributeDef, "id" | "type" | "object_id">[],
-  values: readonly {
-    attribute_id: string;
-    case_id: string | null;
-    value: unknown;
-    active_until: string | null;
-  }[],
-  caseNumber: number,
-): string {
-  const texts = attributes
-    .filter((a) => a.type === "text" && a.object_id !== null)
-    .sort(compareBy((a) => a.id));
-  for (const a of texts) {
-    const held = values.find(
-      (v) =>
-        v.attribute_id === a.id &&
-        v.case_id === null &&
-        v.active_until === null &&
-        typeof v.value === "string" &&
-        v.value.trim() !== "",
-    );
-    if (held) return (held.value as string).trim();
-  }
-  return `Case ${caseNumber}`;
-}
 
 /** Whether the history holds every sequence number from 1 to the last. */
 export function sequenceIntegrity(sequences: readonly number[]) {
@@ -500,28 +471,7 @@ async function bundlePolicyVersions(
       ...history.flatMap((h) => h.policy_version_ids),
     ]),
   ];
-  const policyVersions = policyVersionIds.length
-    ? await rows<{
-        id: string;
-        policy_id: string;
-        version_number: number;
-        text: string;
-        effective_from: string;
-        effective_until: string | null;
-        source_url: string | null;
-        saved_by_actor_id: string;
-        created_at: Date;
-        policy_name: string;
-        policy_slug: string;
-        policy_citation: string | null;
-      }>(
-        tx,
-        sql`SELECT v.id, v.policy_id, v.version_number, v.text, v.effective_from::text AS effective_from, v.effective_until::text AS effective_until,
-                   v.source_url, v.saved_by_actor_id, v.created_at, p.name AS policy_name, p.slug AS policy_slug, p.citation AS policy_citation
-              FROM policy_versions v JOIN policies p ON p.id = v.policy_id
-             WHERE v.id = ANY(${uuidArray(policyVersionIds)})`,
-      )
-    : [];
+  const policyVersions = await citedVersions(tx, policyVersionIds);
   return policyVersions.sort(
     compareBy(
       (v) => v.policy_name,
@@ -563,7 +513,7 @@ function namedValues(
   return valueRows
     .map((v) => {
       const a = attributeById.get(v.attribute_id);
-      const options = ((a?.config as { options?: Options } | undefined)?.options ?? []) as Options;
+      const options = a ? optionsOf(a.config) : [];
       return {
         ...v,
         attribute_name: a?.name ?? v.attribute,
@@ -656,12 +606,15 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     lastSequence,
     asOf,
   );
-  const assignments = (await assignmentsAsOf(tx, row.id, asOf, { onlyOpen: false })).sort(
-    compareBy(
-      (a) => iso(a.created_at as Date | string),
-      (a) => a.id,
-    ),
-  );
+  // The package's Assignment is its own shape (packages/schemas, audit-package.ts): no Role.
+  const assignments = (await assignmentsAsOf(tx, row.id, asOf, { onlyOpen: false }))
+    .map(({ assignee_role: _role, ...a }) => a)
+    .sort(
+      compareBy(
+        (a) => iso(a.created_at as Date | string),
+        (a) => a.id,
+      ),
+    );
   const comments = await commentsAsOf(tx, row.id, asOf);
   const policyVersions = await bundlePolicyVersions(tx, decisions, history);
 
@@ -688,7 +641,13 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   const actorName = (id: string) => index.actorName(id) ?? "Someone";
   const attributeHistory = namedValues(valueRows, attributeById, actorName);
 
-  const values = attributeHistory as unknown as Parameters<typeof recordDisplayName>[1];
+  // The Record's name: its values at the instant of its Object's text Attributes.
+  const textAttributes = new Set(
+    attributesAsOf.filter((a) => a.type === "text" && a.object_id !== null).map((a) => a.id),
+  );
+  const recordTexts = attributeHistory.filter(
+    (v) => v.case_id === null && v.active_until === null && textAttributes.has(v.attribute_id),
+  );
   const caseItem = {
     id: row.id,
     number: row.number,
@@ -696,7 +655,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     record: {
       id: row.record_id,
       object: { id: object.id, name: object.name },
-      display_name: recordDisplayName(attributesAsOf, values, row.number),
+      display_name: recordDisplayName(recordTexts, row.number),
     },
     process: { id: process.id, name: process.name },
     process_version_id: row.process_version_id,

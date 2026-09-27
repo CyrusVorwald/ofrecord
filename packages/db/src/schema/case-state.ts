@@ -50,6 +50,11 @@ export const caseRequirements = pgTable(
     kind: text("kind", { enum: requirementKinds }).notNull(),
     enforcement: text("enforcement", { enum: enforcements }).notNull(),
     status: text("status", { enum: requirementStatuses }).notNull(),
+    /**
+     * The evaluation reads this Requirement as awaiting reconfirmation, which `status` stores as
+     * satisfied: still to be worked, so a passed deadline makes the Case overdue.
+     */
+    awaitingReconfirmation: boolean("awaiting_reconfirmation").notNull().default(false),
     origin: text("origin", { enum: requirementOrigins }).notNull(),
     /** For added Requirements and Conditions. */
     spec: jsonb("spec").$type<Record<string, unknown>>(),
@@ -90,9 +95,21 @@ export const assignments = pgTable(
     caseRequirementId: uuid("case_requirement_id").notNull(),
     /** Null means any eligible Actor. */
     assigneeActorId: uuid("assignee_actor_id"),
+    /** The Role a pool Assignment waits on; null when an Actor is named. */
+    assigneeRole: text("assignee_role"),
+    /**
+     * Who a pool Assignment does not ask although they hold its Role: separation of duties bars
+     * them, or they already decided. Empty when an Actor is named.
+     */
+    barredActorIds: uuid("barred_actor_ids").array().notNull().default(emptyUuidArray),
     dueAt: timestamptz("due_at"),
     status: text("status", { enum: assignmentStatuses }).notNull().default("open"),
     completedByHistoryId: uuid("completed_by_history_id"),
+    /**
+     * When it closed, from the clock: the entry's instant for a command, the repair's own for a
+     * projection repair, which names no entry. Null while open and on rows closed before it existed.
+     */
+    closedAt: timestamptz("closed_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -106,6 +123,7 @@ export const assignments = pgTable(
       c.actor(t.assigneeActorId),
       c.ref(t.completedByHistoryId, (): Scoped => caseHistory),
       c.oneOf(t.status, assignmentStatuses),
+      c.check("assignee", sql`${t.assigneeActorId} is null or ${t.assigneeRole} is null`),
       c.index(t.assigneeActorId, t.status),
       c.index(t.caseRequirementId),
       c.index(t.caseId),

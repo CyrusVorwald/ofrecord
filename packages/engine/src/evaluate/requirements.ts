@@ -279,6 +279,16 @@ export function analyzeCase(input: CaseState, now: Date, n: Normalized): CaseAna
   return { normalized: n, evidence, requirements, order, milestones, ...(ended ? { ended } : {}) };
 }
 
+/**
+ * Each Requirement's name as the Case knows it, for sentences that need no evaluation: the spec it
+ * was added or removed with, else its definition's, else the id.
+ */
+export function requirementNameOf(input: CaseState): (id: string) => string {
+  const n = normalize(input.definition);
+  const set = requirementSet(ordered(input), n);
+  return (id) => set.get(id)?.spec.name ?? n.requirements.get(id)?.name ?? id;
+}
+
 /** The analysis of a Case under its own definition, the one every command and read starts from. */
 export const analyze = (state: CaseState, now: Date): CaseAnalysis =>
   analyzeCase(state, now, normalize(state.definition));

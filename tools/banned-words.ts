@@ -1,12 +1,11 @@
 /**
- * Banned engine words never reach a user. The list is the table in docs/glossary.md. This parses each
+ * Banned words never reach a user. The list is the table in docs/glossary.md. This parses each
  * source file with the TypeScript compiler and checks every string literal, template literal, JSX text,
- * and JSX attribute in the packages that produce user-facing text. Exempt compounds (API token, access
- * token, bearer token) are removed before matching. CSS class tokens such as `transition-all` do not
- * match because the word must stand alone.
+ * and JSX attribute in the packages that produce user-facing text. A CSS class such as `step-2` does
+ * not match because the word must stand alone.
  */
 import { readFileSync } from "node:fs";
-import { bannedPattern, bannedWords, stripExempt } from "@ofrecord/glossary";
+import { bannedPattern, bannedWords } from "@ofrecord/glossary";
 import ts from "typescript";
 import { files } from "./lib/files.ts";
 
@@ -54,7 +53,7 @@ for (const dir of targets) {
       kind,
     );
     for (const { text, pos } of userFacingText(source)) {
-      const hit = stripExempt(text).match(pattern);
+      const hit = text.match(pattern);
       if (hit) {
         failures++;
         const { line } = source.getLineAndCharacterOfPosition(pos);

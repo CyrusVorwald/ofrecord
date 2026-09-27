@@ -9,8 +9,8 @@ import { defineJobKind } from "../define.ts";
 
 /**
  * A deadline re-checks at fire time (docs/case-model.md: deadlines are durable jobs;
- * docs/product-principles.md: nothing is silently overdue). A command that opens an Assignment
- * with a due date enqueues one, keyed by the Requirement row and the due date.
+ * docs/product-principles.md: nothing is silently overdue). Opening an Assignment whose due date
+ * is still to come enqueues one, keyed by the Requirement row and the due date.
  */
 export const deadline = defineJobKind({
   name: "deadline",
@@ -38,9 +38,9 @@ export const deadline = defineJobKind({
     )
       return;
     if (requirement.due_at > ctx.now) return;
-    const ended = await one<{ final_state: string | null }>(
+    const ended = await one<{ final_state: string | null; project_id: string }>(
       ctx.tx,
-      sql`SELECT final_state FROM cases WHERE id = ${requirement.case_id}`,
+      sql`SELECT final_state, project_id FROM cases WHERE id = ${requirement.case_id}`,
     );
     if (!ended || ended.final_state) return;
     const open = await rows<{ id: string; assignee_actor_id: string | null }>(
@@ -51,6 +51,7 @@ export const deadline = defineJobKind({
       {
         type: "assignment.overdue",
         subjectId: requirement.id,
+        projectId: ended.project_id,
         caseId: requirement.case_id,
         payload: {
           case_id: requirement.case_id,
@@ -71,8 +72,8 @@ export const deadline = defineJobKind({
     const spec = await loadRequirementSpec(ctx.tx, job.payload.case_requirement_id);
     const name = spec?.name ?? "a requirement";
     return {
-      title: `Deadline check failed: ${name}`,
-      what: `check the deadline for ${name}`,
+      title: `Deadline tracking failed: ${name}`,
+      what: `track the deadline for ${name}`,
       caseId: job.payload.case_id,
     };
   },

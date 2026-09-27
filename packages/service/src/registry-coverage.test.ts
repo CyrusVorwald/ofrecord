@@ -1,4 +1,5 @@
 import { databaseUrl } from "@ofrecord/db/testing";
+import { contracts } from "@ofrecord/schemas";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { operations } from "./index.ts";
@@ -62,5 +63,23 @@ describe("registry shape", () => {
     expect(
       () => new Registry([{ ...first, name: "reserved", output: z.object({ meta: z.string() }) }]),
     ).toThrow(/reserves/);
+  });
+});
+
+describe("contracts", () => {
+  it("every contract has exactly one implementation and every implementation has a contract", () => {
+    const contractNames = contracts.map((c) => c.name);
+    expect(new Set(contractNames).size).toBe(contractNames.length);
+    expect(operations.map((o) => o.name)).toEqual(contractNames);
+    for (const op of operations) {
+      const declared = contracts.find((c) => c.name === op.name);
+      if (!declared) throw new Error(`${op.name} has no contract`);
+      // The entry is the contract as declared, the same schemas included, plus scope and handler.
+      const { handler: _h, scope: _s, ...definition } = op;
+      expect(Object.keys(definition).sort(), op.name).toEqual(Object.keys(declared).sort());
+      for (const [key, value] of Object.entries(declared)) {
+        expect((definition as Record<string, unknown>)[key], `${op.name} ${key}`).toBe(value);
+      }
+    }
   });
 });

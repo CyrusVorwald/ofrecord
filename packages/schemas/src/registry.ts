@@ -38,6 +38,8 @@ export interface OperationDefinition<
   confirmation?: string;
   /** Refusal codes the operation can answer with 422, beyond the uniform errors. */
   errors?: readonly string[];
+  /** Reaches a port that can be away, such as a document source: answers 503 while it is. */
+  unavailable?: true;
   /** Ends or removes something: MCP `destructiveHint`. */
   destructive?: true;
   phase: 1 | 2 | 3;
@@ -47,3 +49,10 @@ export interface OperationDefinition<
 /** The input fields a path template names, in order. */
 export const pathFields = (path: string): string[] =>
   [...path.matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1] as string);
+
+/**
+ * One operation's public contract: every field of its registry entry but the handler and where its
+ * permission check happens, which the service adds when it implements it. The identity, typed so
+ * the name, path, and schemas keep their literal types for clients.
+ */
+export const contract = <const D extends OperationDefinition>(definition: D): D => definition;

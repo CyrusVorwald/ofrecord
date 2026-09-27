@@ -1,38 +1,15 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import type { PolicyRow, PolicyVersionRow } from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/policies";
 import { sql } from "drizzle-orm";
-import { z } from "zod";
+import type { z } from "zod";
 import { invalid, notFound } from "../errors.ts";
-import { isoDate, nullableProject, slug } from "../inputs.ts";
-import { page, pagedRows, pageInput } from "../pagination.ts";
-import { defineOperation, type OperationContext } from "../registry/definition.ts";
+import { pagedRows } from "../pagination.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
 
 /** Policies (docs/api-surface.md): versioned governing texts with the dates each was in force. */
-export const PolicyRow = z.object({
-  id: z.string(),
-  project_id: z.string().nullable(),
-  name: z.string(),
-  slug: z.string(),
-  citation: z.string().nullable(),
-  current_version_id: z.string().nullable(),
-  archived_at: z.string().nullable(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-
-export const PolicyVersionRow = z.object({
-  id: z.string(),
-  policy_id: z.string(),
-  version_number: z.number(),
-  text: z.string(),
-  effective_from: isoDate,
-  effective_until: isoDate.nullable(),
-  source_url: z.string().nullable(),
-  saved_by_actor_id: z.string(),
-  created_at: z.string(),
-});
-
 const policyColumns = sql`id, project_id, name, slug, citation, current_version_id, archived_at, created_at, updated_at`;
 /** Dates come back as text so no time zone touches them. */
 export const policyVersionColumns = sql`id, policy_id, version_number, text, effective_from::text AS effective_from, effective_until::text AS effective_until, source_url, saved_by_actor_id, created_at`;
@@ -46,23 +23,13 @@ export async function loadPolicy(tx: Tx, id: string) {
   return policy;
 }
 
-export const listPolicies = defineOperation({
-  name: "list-policies",
-  group: "policies",
-  kind: "read",
+export const listPolicies = implement(contracts.listPolicies, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/policies",
-  input: z.object({ project_id: nullableProject, ...pageInput }),
-  output: page(PolicyRow),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "The policies the caller can see.",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof PolicyRow>>(
       ctx.tx,
       input,
+      contracts.listPolicies.name,
       sql`id`,
       (p) => sql`SELECT ${policyColumns} FROM policies
            WHERE (${input.project_id ?? null}::uuid IS NULL OR project_id IS NULL OR project_id = ${input.project_id ?? null}::uuid)
@@ -72,24 +39,8 @@ export const listPolicies = defineOperation({
   },
 });
 
-export const getPolicy = defineOperation({
-  name: "get-policy",
-  group: "policies",
-  kind: "read",
+export const getPolicy = implement(contracts.getPolicy, {
   scope: "handler",
-  tier: 1,
-  method: "GET",
-  path: "/policies/{policy_id}",
-  input: z.object({ policy_id: z.string(), as_of: isoDate.optional() }),
-  output: z.object({
-    policy: PolicyRow,
-    /** The version in force on the day, or the current one when no day is given. */
-    version: PolicyVersionRow.nullable(),
-    versions: z.array(PolicyVersionRow),
-  }),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "One policy with the version in force on a day and every version it has had.",
   async handler(ctx, input) {
     const policy = await loadPolicy(ctx.tx, input.policy_id);
     ctx.permissions.requireOn(policy.project_id, "read");
@@ -110,26 +61,8 @@ export const getPolicy = defineOperation({
   },
 });
 
-export const createPolicy = defineOperation({
-  name: "create-policy",
-  group: "policies",
-  kind: "write",
+export const createPolicy = implement(contracts.createPolicy, {
   scope: "handler",
-  tier: 2,
-  method: "POST",
-  path: "/policies",
-  input: z.object({
-    project_id: nullableProject,
-    name: z.string().min(1),
-    slug,
-    citation: z.string().optional(),
-  }),
-  output: PolicyRow,
-  status: 201,
-  permissions: ["project.definitions.manage"],
-  confirmation: "Create the policy {name}.",
-  phase: 1,
-  description: "Creates a policy; its text arrives with its first version.",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
     ctx.permissions.requireOn(projectId, "definitions");
@@ -138,27 +71,8 @@ export const createPolicy = defineOperation({
   },
 });
 
-export const savePolicyVersion = defineOperation({
-  name: "save-policy-version",
-  group: "policies",
-  kind: "write",
+export const savePolicyVersion = implement(contracts.savePolicyVersion, {
   scope: "handler",
-  tier: 2,
-  method: "POST",
-  path: "/policies/{policy_id}/versions",
-  input: z.object({
-    policy_id: z.string(),
-    text: z.string().min(1),
-    effective_from: isoDate,
-    effective_until: isoDate.nullable().optional(),
-    source_url: z.string().url().optional(),
-  }),
-  output: PolicyVersionRow,
-  status: 201,
-  permissions: ["project.definitions.manage"],
-  confirmation: "Save a new version of the policy, in force from {effective_from}.",
-  phase: 1,
-  description: "Saves a new policy version with the dates it is in force and makes it current.",
   async handler(ctx, input) {
     const policy = await loadPolicy(ctx.tx, input.policy_id);
     ctx.permissions.requireOn(policy.project_id, "definitions");

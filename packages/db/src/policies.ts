@@ -60,6 +60,20 @@ const PROJECTS = "project_id = ANY((SELECT visible_project_ids())::uuid[])";
 const NULLABLE_READ = `(project_id IS NULL AND ${ORGANIZATIONS}) OR ${PROJECTS}`;
 const NULLABLE_WRITE = `(project_id IS NULL AND ${HOME}) OR ${PROJECTS}`;
 const CREATOR = `${HOME} AND created_by_actor_id = app_actor_id()`;
+/**
+ * The row's Project is one where the session's Actor holds `permission` (migration 0012,
+ * `permitted_project_ids`), evaluated once per statement as `visible_project_ids()` is.
+ */
+const permitted = (permission: string) =>
+  `project_id = ANY((SELECT permitted_project_ids('${permission}'))::uuid[])`;
+const OWNER = "owner_actor_id = app_actor_id()";
+/**
+ * Views, as Linear and GitHub keep them: an owner keeps private Views with read access alone; a
+ * shared View is changed by its owner with `project.write`, or by anyone who manages the Project's
+ * definitions, so a removed Member's shared Views can still be managed. A View is created by its
+ * owner as they could then change it.
+ */
+const VIEW_CHANGE = `${PROJECTS} AND ((NOT is_shared AND ${OWNER}) OR (is_shared AND ((${OWNER} AND ${permitted("project.write")}) OR ${permitted("project.definitions.manage")})))`;
 /** The worker, on a row past its expiry. */
 const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
 
@@ -102,11 +116,12 @@ const classPolicies = {
     update: both(NULLABLE_READ, NULLABLE_WRITE),
   },
   project: { select: read(PROJECTS), insert: write(PROJECTS), update: both(PROJECTS) },
-  /** Project-scoped, and shared or owned by the Actor. */
+  /** Project-scoped, and shared or owned by the Actor; changed and deleted as `VIEW_CHANGE` says. */
   views: {
-    select: read(`${PROJECTS} AND (is_shared OR owner_actor_id = app_actor_id())`),
-    insert: write(`${PROJECTS} AND owner_actor_id = app_actor_id()`),
-    update: both(`${PROJECTS} AND owner_actor_id = app_actor_id()`),
+    select: read(`${PROJECTS} AND (is_shared OR ${OWNER})`),
+    insert: write(`${OWNER} AND ${VIEW_CHANGE}`),
+    update: both(VIEW_CHANGE),
+    delete: read(VIEW_CHANGE),
   },
   /** Home Organization, and created by the Actor or referenced by a row the session sees. */
   files: {
@@ -167,9 +182,9 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
       `${HOME} OR (app_actor_id() IS NULL AND organization_id = app_organization_id())`,
     ),
   },
-  /** The worker reads events across Organizations. */
+  /** Read as the nullable-Project class; the worker reads events across Organizations. */
   events: {
-    select: read(`${ORGANIZATIONS} OR ${WORKER}`),
+    select: read(`${NULLABLE_READ} OR ${WORKER}`),
   },
   comments: {
     update: both(
@@ -304,6 +319,7 @@ export const ownerScopes: Partial<
   magic_links: [["assignment_id", "assignments", "assignment"]],
   pending_uploads: [["document_id", "documents", "document"]],
   audit_packages: [["case_id", "cases", "case"]],
+  events: [["case_id", "cases", "case"]],
 };
 
 /** Standard triggers: the owner scope when the table has an owner, `updated_at` when it has the column. */

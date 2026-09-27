@@ -105,6 +105,15 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   bindRegistry(app, service);
   registerOperations(app, service.registry.definitions());
   app.doc31("/api/v1/openapi.json", documentInfo);
+  // Anything else under /api, an unknown path or a method no operation binds on a known one, answers
+  // the error shape; it never falls through to the web app's HTML (docs/api-surface.md).
+  app.all("/api/*", (c) =>
+    errorResponse(c, {
+      status: 404,
+      code: "not_found",
+      message: "There is nothing at this address.",
+    }),
+  );
 
   return { app, service, hub, close: () => hub.close() };
 }

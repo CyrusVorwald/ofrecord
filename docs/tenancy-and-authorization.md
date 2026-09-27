@@ -30,6 +30,7 @@ A Project may add its own Policies, Objects, and Forms. Writing to Organization-
 | External Participant (2) | magic link for one Assignment or a portal session | Cases shared with them | yes, if eligible and the Share makes the Requirement actable |
 | API token (2) | bearer token | the Projects and permissions on the token, intersected with the owner's current grants | never |
 | Agent, Automation (3) | internal | the Project that defines them | never; submissions and acknowledgements only |
+| Check Actor (A) | internal; one per Organization | Requirements that carry a Check whose setting in force is `decide` | never; submissions and acknowledgements only, and only the satisfying Outcome |
 | System | internal | its Organization | never; it records re-evaluations and deadline events, adds an acknowledgement Requirement when a job fails, and sends notices |
 
 An MCP session acts as the Member; the client is recorded as the channel, never as the Actor. A magic link authorizes deciding one named Assignment; attaching Evidence from the emailed page follows in package 8.
@@ -46,8 +47,8 @@ Permissions are flat strings and answer what an Actor may do to a Case. A Role i
 | `org.audit.read` | read and export the audit log |
 | `project.manage` | Project settings and membership |
 | `project.definitions.manage` | Processes and versions, Project-level Objects, Forms, Policies |
-| `project.read` | Cases, Records, Documents, history, Evidence, Comments, Views |
-| `project.write` | start Cases, set facts, create Documents and Versions, add Evidence, comment, save own Views |
+| `project.read` | Cases, Records, Documents, history, Evidence, Comments, Views; save own private Views |
+| `project.write` | start Cases, set facts, create Documents and Versions, add Evidence, comment, share own Views and change or delete own shared ones |
 | `project.assignments.complete` | decide Assignments one is eligible for |
 | `project.assignments.manage` | reassign any Assignment |
 | `project.route` | add, remove, or reopen Requirements; close, reopen, or migrate a Case |
@@ -95,6 +96,8 @@ Three SQL functions return id arrays from the settings and the grant tables in t
 | `visible_project_ids()` | Projects covered by those grants: Project grants, and every Project of an Organization where the Actor holds an Organization-wide grant; every Project of the session Organization when the bound Actor is its system Actor |
 | `visible_shared_case_ids()` | Cases with a Share whose `revoked_at` is null, whose recipient is this Actor or the home Organization, and whose Organization recipient still has an accepted, unrevoked edge to the owner |
 
+A fourth, `permitted_project_ids(permission)`, returns the Projects where the bound Actor holds a permission through an active grant covering them (the System Actor holds every one in its Organization). It serves the policies that depend on a permission rather than on visibility, such as `views`, is wrapped in a scalar subquery like the others, and runs with invoker rights, reading the grant tables under their own policies.
+
 The grant tables the functions read (`members`, `role_grants`, `organization_edges`, `projects`, `shares`, `share_requirements`, `share_attributes`) carry policies keyed on the bound session Organization and never call the set functions. `role_grants` also shows a Member their own grants wherever granted, so Phase 2 grants in owned descendants are visible to their holder without a policy change. Removed Members and disabled Actors hold no visibility, whatever grants remain. Policies wrap a function in a scalar subquery so it is evaluated once per statement; the schema suite asserts from `EXPLAIN` that each policy plans as an initial subplan or index condition.
 
 | Table class | Read | Write |
@@ -108,9 +111,11 @@ The grant tables the functions read (`members`, `role_grants`, `organization_edg
 | `documents`, `document_versions`, `renditions` | Project-scoped through the Document, with the Share branch through `evidence` rows on visible Requirements | |
 | `pending_uploads` | home Organization, and created by this Actor; the worker for expired rows | home Organization, created by this Actor, into a visible Project or none |
 | `files` | home Organization, and the row was created by this Actor or is referenced by a visible Version, Rendition, or Audit package; Phase 2 adds the Share branch through Versions | home Organization |
-| `views` | Project-scoped, and shared or owned by this Actor | Project-scoped, and owned by this Actor |
+| `views` | Project-scoped, and shared or owned by this Actor | Project-scoped; insert as its owner, shared only with `project.write` or `project.definitions.manage`; update and delete of own private rows, of own shared rows with `project.write`, and of any shared row with `project.definitions.manage`, each checked by `permitted_project_ids`; UPDATE is granted only on the columns the service changes, so no one takes a View's ownership or moves it to another Project |
+| `events` | Organization-scoped when `project_id` is null (an Organization-level subject), else Project-scoped; the worker reads across Organizations | home Organization with null `project_id`, or a visible Project; a Case's event carries the Case's Project; INSERT only, by grant |
 | `comments` | as its Case or Record | as its Case or Record; `deleted_at` by the author only |
 | `case_history` | Project-scoped only; no Share branch | INSERT only, by grant |
+| `check_runs` (A) | Project-scoped where `case_id` is set, with the Share branch (2) joined to `share_requirements` on the run's Requirement; where `case_id` is null, Project-scoped and created by this Actor | Project-scoped; INSERT, and `case_id` once from null, by grant and trigger |
 | `shares` | owner's Project, or `recipient_organization_id = app.organization_id`, or `recipient_actor_id = app.actor_id` | owner's Project |
 
 Project ids imply their Organization, so Project-scoped policies carry no `organization_id` conjunct and a parent Admin with grants over several children reads them in one statement. An External Participant has no home Organization and no grants, so only the Share branch applies. Share recipients never write under their own session: the service checks the Share scope and eligibility, then executes the command under the owning Organization's session with the recipient recorded as Actor, and the Audit package shows exactly that. Recipients read history through `decisions` on visible Requirements.

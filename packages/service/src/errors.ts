@@ -57,5 +57,7 @@ export const notPermitted = (message = "You do not have permission to do that.")
   new ServiceError("not_permitted", message);
 export const refused = (refusal: Refusal) =>
   new ServiceError("refused", refusal.message, { refusal });
+/** A client-minted id that another row already has (docs/client-architecture.md). */
+export const idTaken = () => new ServiceError("conflict", "That id is already taken.");
 export const isServiceError = (e: unknown, code?: ServiceErrorCode): e is ServiceError =>
   e instanceof ServiceError && (code === undefined || e.code === code);

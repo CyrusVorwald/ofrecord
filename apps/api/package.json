@@ -10,6 +10,7 @@
     "typecheck": "tsc",
     "lint": "biome check .",
     "test": "vitest run",
+    "openapi:write": "node src/openapi-write.ts",
     "create-organization": "node src/create-organization.ts",
     "seed": "node src/seed.ts"
   },

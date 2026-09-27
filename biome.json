@@ -6,7 +6,14 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/routeTree.gen.ts", "!**/dist", "!**/.output", "!docs/research"]
+    "includes": [
+      "**",
+      "!**/routeTree.gen.ts",
+      "!**/dist",
+      "!**/.output",
+      "!docs/research",
+      "!apps/api/openapi.json"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -32,6 +39,16 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["apps/api/**", "packages/**", "tools/**", "!packages/ui/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "useImportExtensions": { "level": "error", "options": { "forceJsExtensions": false } }
+          }
+        }
+      }
+    },
     {
       "includes": [
         "apps/**",

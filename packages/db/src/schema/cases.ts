@@ -70,6 +70,7 @@ export const cases = pgTable(
       c.index(t.processId),
       c.index(t.recordId),
       c.index(t.intakeFormResponseId),
+      c.index(t.projectId, t.updatedAt, t.id),
     ];
   },
 );

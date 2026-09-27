@@ -4,8 +4,9 @@ import { sql } from "drizzle-orm";
 import { systemActorOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
+import { entryInstant } from "./instant.ts";
 import { loadCase } from "./load-state.ts";
-import { entryInstant, persistResult } from "./persist.ts";
+import { persistResult } from "./persist.ts";
 
 /**
  * After a Record's Attribute values change, every open Case about the Record is re-evaluated under
@@ -31,9 +32,10 @@ export async function afterRecordChange(
     permissions: [] as string[],
   };
   const recorded: string[] = [];
+  const emits: (() => Promise<string[]>)[] = [];
   for (const c of open) {
     const loaded = await loadCase(ctx.tx, { caseId: c.id });
-    // Each Case's entry has its own instant, read with its row locked (persist.ts, `entryInstant`).
+    // Each Case's entry has its own instant, read with its row locked (instant.ts, `entryInstant`).
     const now = await entryInstant(ctx.tx, c.id, ctx.clock.now());
     const relevant = changedSlugs.filter((s) => s in loaded.state.facts);
     if (relevant.length === 0) continue;
@@ -61,7 +63,7 @@ export async function afterRecordChange(
         displayName: loaded.state.names.actors[systemActor.id] ?? "System",
       },
     };
-    await persistResult({
+    const persisted = await persistResult({
       ctx: asSystem,
       loaded,
       result,
@@ -70,7 +72,10 @@ export async function afterRecordChange(
       command: historyCommand("reevaluate"),
       now,
     });
+    emits.push(persisted.emit);
     recorded.push(c.id);
   }
+  // The events last, once every Case is written (persist.ts, `Persisted.emit`).
+  for (const emit of emits) await emit();
   return recorded;
 }

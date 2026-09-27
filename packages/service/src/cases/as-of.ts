@@ -1,14 +1,10 @@
 import type { Change } from "@ofrecord/engine";
+import type { CaseRow, DecisionRow } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { rows, type Tx } from "../session/index.ts";
-import {
-  type AssignmentRow,
-  assignmentColumns,
-  type CaseRow,
-  type DecisionRow,
-  decisionColumns,
-} from "./rows.ts";
+import type { AssignmentBase } from "./detail.ts";
+import { assignmentColumns, assignmentUpdatedAt, decisionColumns } from "./rows.ts";
 
 /**
  * Reads of a Case as of an instant (docs/api-surface.md, `as_of`; docs/audit-package.md,
@@ -49,7 +45,9 @@ export function caseRowAsOf<
  * read back to open. `onlyOpen` keeps the ones open at the instant, as `get-case` shows them.
  * An Assignment is created in the transaction of a history entry, so it opened at that entry's
  * `occurred_at`: the entry whose `created_at`, the transaction's start, equals its own. One a
- * repair of the projections created has no entry and counts from its own `created_at`.
+ * repair of the projections created has no entry and counts from its own `created_at`. It closed
+ * at its `closed_at`, the clock's instant its closer recorded (a command's entry, or a repair's
+ * own); a row closed before that column existed falls back to its closing entry's instant.
  */
 export function assignmentsAsOf(
   tx: Tx,
@@ -57,14 +55,13 @@ export function assignmentsAsOf(
   asOf: Date,
   options: { onlyOpen: boolean },
 ) {
-  const closedLater = sql`(a.status <> 'open' AND COALESCE(ch.occurred_at, a.updated_at) > ${asOf})`;
-  return rows<z.input<typeof AssignmentRow>>(
+  const closedLater = sql`(a.status <> 'open' AND COALESCE(a.closed_at, ch.occurred_at, a.updated_at) > ${asOf})`;
+  return rows<AssignmentBase>(
     tx,
-    sql`SELECT a.id, a.case_id, a.case_requirement_id, cr.requirement_id, a.assignee_actor_id, a.due_at,
+    sql`SELECT a.id, a.case_id, a.case_requirement_id, cr.requirement_id, a.assignee_actor_id, a.assignee_role, a.due_at,
                CASE WHEN ${closedLater} THEN 'open' ELSE a.status END AS status,
                CASE WHEN ${closedLater} THEN NULL ELSE a.completed_by_history_id END AS completed_by_history_id,
-               a.created_at,
-               CASE WHEN ${closedLater} THEN a.created_at ELSE a.updated_at END AS updated_at
+               a.created_at, ${assignmentUpdatedAt(sql`(a.status = 'open' OR ${closedLater})`)}
           FROM assignments a
           JOIN case_requirements cr ON cr.id = a.case_requirement_id
           LEFT JOIN case_history ch ON ch.id = a.completed_by_history_id
@@ -81,20 +78,21 @@ export function assignmentsAsOf(
 
 /** Every open Assignment now, as `get-case` shows them without `as_of`. */
 export const openAssignments = (tx: Tx, caseId: string) =>
-  rows<z.input<typeof AssignmentRow>>(
+  rows<AssignmentBase>(
     tx,
     sql`SELECT ${assignmentColumns} FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
          WHERE a.case_id = ${caseId} AND a.status = 'open' ORDER BY a.id`,
   );
+
+/** A Decision as its table holds it, before the Policy versions a read names beside their ids. */
+type StoredDecision = Omit<z.input<typeof DecisionRow>, "policy_versions">;
 
 /**
  * The Decisions recorded by the entry `lastSequence` or earlier, each with its sequence and, when a
  * command by then superseded it, the superseding entry's sequence; a later supersession is cleared.
  */
 export function decisionsAsOf(tx: Tx, caseId: string, lastSequence: number) {
-  return rows<
-    z.input<typeof DecisionRow> & { sequence: number; superseded_by_sequence: number | null }
-  >(
+  return rows<StoredDecision & { sequence: number; superseded_by_sequence: number | null }>(
     tx,
     sql`SELECT d.id, d.case_id, d.case_requirement_id, cr.requirement_id, d.history_id, d.requirement_name_snapshot, d.outcome, d.effect,
                d.actor_id, d.actor_display_name_snapshot, d.authority, d.on_behalf_of_actor_id, d.channel, d.rationale, d.evidence_ids,
@@ -114,7 +112,7 @@ export function decisionsAsOf(tx: Tx, caseId: string, lastSequence: number) {
 
 /** Every Decision now, as `get-case` shows them without `as_of`. */
 export const allDecisions = (tx: Tx, caseId: string) =>
-  rows<z.input<typeof DecisionRow>>(
+  rows<StoredDecision>(
     tx,
     sql`SELECT ${decisionColumns} FROM decisions d JOIN case_requirements cr ON cr.id = d.case_requirement_id
          WHERE d.case_id = ${caseId} ORDER BY d.id`,

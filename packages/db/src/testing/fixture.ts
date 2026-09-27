@@ -100,6 +100,8 @@ export interface OrgFixture<P extends ProjectFixture[] = ProjectFixture[]> {
   sessionTokenHash: string;
   /** A job-failure notice with no Project, read through the Organization. */
   orgNotificationId: string;
+  /** An event about an Organization-level Record, with no Project. */
+  orgEventId: string;
   projects: P;
 }
 
@@ -428,6 +430,15 @@ async function seedOrganization(
       detail: {},
       ...base,
     });
+    const orgEventId = await s.insert("events", {
+      id: uuidv7(),
+      project_id: null,
+      type: "record.created",
+      subject_id: partyRecordId,
+      case_id: null,
+      payload: { record_id: partyRecordId },
+      ...base,
+    });
 
     const projects: ProjectFixture[] = [];
     for (const projectId of projectIds) {
@@ -467,6 +478,7 @@ async function seedOrganization(
       sessionId,
       sessionTokenHash,
       orgNotificationId,
+      orgEventId,
       projects,
     };
   });
@@ -769,12 +781,11 @@ async function seedProject(
   });
   const eventId = await s.insert("events", {
     id: uuidv7(),
-    organization_id: organizationId,
     type: "case.command_applied",
     subject_id: caseId,
     case_id: caseId,
     payload: { history_id: startHistoryId },
-    created_by_actor_id: adminActorId,
+    ...base,
   });
   const openJobId = await s.insert("jobs", {
     id: uuidv7(),

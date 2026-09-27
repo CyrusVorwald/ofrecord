@@ -2,14 +2,22 @@ import type { Evaluation } from "@ofrecord/schemas";
 import { askedOf } from "./evaluate/actions.ts";
 import type { CaseAnalysis } from "./evaluate/requirements.ts";
 import { milestoneDelta, reachedMilestones } from "./milestones.ts";
-import type { CaseState } from "./state.ts";
+import type { CaseState, Reassignment } from "./state.ts";
 import { isActive, isGone, isPending } from "./status.ts";
+import { byCodeUnit } from "./text.ts";
 
 /** The desired Assignments for a Case (docs/data-model.md: Assignments are a projection). */
 export interface Assignment {
   requirementId: string;
   /** Null means any eligible Actor. */
   assigneeActorId: string | null;
+  /** The Role a pool Assignment waits on: set when the assignment policy is a Role and no Actor is named. */
+  assigneeRole?: string;
+  /**
+   * Who a pool Assignment does not ask although they may hold its Role: those separation of duties
+   * bars and those who already decided, sorted by code unit; absent when there are none.
+   */
+  barredActorIds?: string[];
   dueAt?: Date;
 }
 
@@ -19,14 +27,25 @@ export function assignments(analysis: CaseAnalysis, state: CaseState): Assignmen
   for (const id of analysis.order) {
     const a = analysis.requirements.get(id);
     if (!a || !isActive(a) || !isPending(a.status)) continue;
-    const reassigned = state.reassignments.some(
-      (r) => r.requirementId === id && r.sequence > a.decisions.lastReset && r.actorIds !== null,
-    );
+    // The latest reassignment since the last reset decides: one naming Actors names them, and one
+    // naming none returns the Requirement to its assignment policy.
+    const latest = state.reassignments
+      .filter((r) => r.requirementId === id && r.sequence > a.decisions.lastReset)
+      .reduce<Reassignment | undefined>(
+        (last, r) => (last && last.sequence > r.sequence ? last : r),
+        undefined,
+      );
+    const reassigned = latest !== undefined && latest.actorIds !== null;
     const named = "members" in a.spec.assignment || reassigned;
     if (!named) {
+      // The engine leaves barred Actors out of named Assignments; a pool names them so an inbox
+      // never shows one what deciding would refuse (docs/product-principles.md, 3).
+      const barred = [...new Set([...a.barred.keys(), ...a.decisions.deciders])].sort(byCodeUnit);
       out.push({
         requirementId: id,
         assigneeActorId: null,
+        ...("role" in a.spec.assignment ? { assigneeRole: a.spec.assignment.role } : {}),
+        ...(barred.length > 0 ? { barredActorIds: barred } : {}),
         ...(a.dueAt ? { dueAt: a.dueAt } : {}),
       });
       continue;
@@ -45,13 +64,6 @@ export function assignments(analysis: CaseAnalysis, state: CaseState): Assignmen
 
 export type ClosedReason = "completed" | "no_longer_needed" | "cancelled";
 
-/** How the stored Assignment rows must change: what to create, what to close and why, what was reassigned. */
-export interface AssignmentChanges {
-  created: Assignment[];
-  closed: (Assignment & { reason: ClosedReason })[];
-  reassigned: string[];
-}
-
 /** Derived-state events (docs/api-surface.md, Events). Payloads are the public shapes the stream carries. */
 export interface CaseEvent {
   type: string;
@@ -61,50 +73,48 @@ export interface CaseEvent {
 const key = (a: Assignment) => `${a.requirementId}:${a.assigneeActorId ?? "*"}`;
 
 /**
- * `reassigning` is true for a `reassign` command: an Assignment that moves to someone else is then
- * reassigned rather than closed and created.
+ * The Requirements a `reassign` command moved: asked before and after, by a different set of
+ * desired Assignments. The service closes and opens their rows as a reassignment.
  */
-export function assignmentChanges(
-  before: { evaluation: Evaluation; assignments: Assignment[] },
-  after: { evaluation: Evaluation; assignments: Assignment[] },
-  reassigning: boolean,
-): AssignmentChanges {
-  const oldKeys = new Map(before.assignments.map((a) => [key(a), a]));
-  const newKeys = new Map(after.assignments.map((a) => [key(a), a]));
-  const created: Assignment[] = [];
-  const closed: AssignmentChanges["closed"] = [];
-  const reassigned = new Set<string>();
-  for (const [k, a] of newKeys) {
-    if (oldKeys.has(k)) continue;
-    const existed = before.assignments.some((b) => b.requirementId === a.requirementId);
-    if (reassigning && existed) reassigned.add(a.requirementId);
-    else created.push(a);
-  }
-  for (const [k, a] of oldKeys) {
-    if (newKeys.has(k)) continue;
-    const stillAsked = after.assignments.some((n) => n.requirementId === a.requirementId);
-    if (reassigning && stillAsked) {
-      reassigned.add(a.requirementId);
-      continue;
-    }
-    const requirement = after.evaluation.requirements.find((r) => r.id === a.requirementId);
-    const status = requirement?.status;
-    const decided = requirement?.satisfiedBy.some((d) => d.deciderId === a.assigneeActorId);
-    const reason: ClosedReason =
-      after.evaluation.ended || status === undefined || isGone(status)
-        ? "cancelled"
-        : status === "satisfied" && (a.assigneeActorId === null || decided)
-          ? "completed"
-          : "no_longer_needed";
-    closed.push({ ...a, reason });
-  }
-  return { created, closed, reassigned: [...reassigned] };
+export function reassignedRequirements(before: Assignment[], after: Assignment[]): string[] {
+  const keysOf = (list: Assignment[], id: string) =>
+    list
+      .filter((a) => a.requirementId === id)
+      .map(key)
+      .sort(byCodeUnit)
+      .join();
+  const asked = new Set(before.map((a) => a.requirementId));
+  return [...new Set(after.map((a) => a.requirementId))].filter(
+    (id) => asked.has(id) && keysOf(before, id) !== keysOf(after, id),
+  );
 }
 
+/**
+ * Why an Assignment the evaluation no longer wants closes: cancelled when the Case ended or the
+ * Requirement is gone, completed when it is satisfied by the pool or by the person asked, and no
+ * longer needed otherwise.
+ */
+export function closedReason(
+  evaluation: Evaluation,
+  a: Pick<Assignment, "requirementId" | "assigneeActorId">,
+): ClosedReason {
+  const requirement = evaluation.requirements.find((r) => r.id === a.requirementId);
+  const status = requirement?.status;
+  const decided = requirement?.satisfiedBy.some((d) => d.deciderId === a.assigneeActorId);
+  return evaluation.ended || status === undefined || isGone(status)
+    ? "cancelled"
+    : status === "satisfied" && (a.assigneeActorId === null || decided)
+      ? "completed"
+      : "no_longer_needed";
+}
+
+/**
+ * The events a command's change of evaluation derives. Assignment events are the service's, derived
+ * from the rows it opens and closes (packages/service, cases/projections.ts).
+ */
 export function events(
-  before: { evaluation: Evaluation; assignments: Assignment[] },
-  after: { evaluation: Evaluation; assignments: Assignment[] },
-  reassigning: boolean,
+  before: { evaluation: Evaluation },
+  after: { evaluation: Evaluation },
 ): CaseEvent[] {
   const out: CaseEvent[] = [];
   const prior = new Map(before.evaluation.requirements.map((r) => [r.id, r.status]));
@@ -140,26 +150,6 @@ export function events(
   }
   if (after.evaluation.ended && !before.evaluation.ended) {
     out.push({ type: "case.ended", payload: { state: after.evaluation.ended.state } });
-  }
-  const changes = assignmentChanges(before, after, reassigning);
-  for (const a of changes.created) {
-    out.push({
-      type: "assignment.created",
-      payload: { requirement_id: a.requirementId, assignee_actor_id: a.assigneeActorId },
-    });
-  }
-  for (const a of changes.closed) {
-    out.push({
-      type: "assignment.closed",
-      payload: {
-        requirement_id: a.requirementId,
-        assignee_actor_id: a.assigneeActorId,
-        reason: a.reason,
-      },
-    });
-  }
-  for (const requirementId of changes.reassigned) {
-    out.push({ type: "assignment.reassigned", payload: { requirement_id: requirementId } });
   }
   return out;
 }

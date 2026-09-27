@@ -1,52 +1,33 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { verify } from "@ofrecord/engine";
-import { ProcessDefinition, VerificationReport } from "@ofrecord/schemas";
+import { byCodeUnit, verify } from "@ofrecord/engine";
+import type {
+  AttributeRow,
+  ProcessDefinition,
+  ProcessRow,
+  ProcessVersionRow,
+} from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
-import { z } from "zod";
+import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { builtinRoles } from "../bootstrap.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
 import { invalid, notFound, ServiceError } from "../errors.ts";
 import { emitEvents } from "../events.ts";
-import { ensureForm } from "../forms/index.ts";
-import { slug } from "../inputs.ts";
-import { page, pagedRows, pageInput } from "../pagination.ts";
+import { ensureForm, findIntakeForm, loadFormVersion } from "../forms/index.ts";
+import { pagedRows } from "../pagination.ts";
 import { ensureRole } from "../permissions.ts";
 import { ensurePolicy } from "../policies/index.ts";
-import { ensureObject } from "../records/index.ts";
-import { defineOperation, type OperationContext } from "../registry/definition.ts";
+import { attributeRowColumns, ensureObject } from "../records/index.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { one, type Tx } from "../session/index.ts";
+import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 import { type Template, templates } from "../templates/purchase-request.ts";
 import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
 import { resolveReferences } from "./references.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
-export const ProcessRow = z.object({
-  id: z.string(),
-  project_id: z.string(),
-  object_id: z.string(),
-  name: z.string(),
-  slug: z.string(),
-  current_version_id: z.string().nullable(),
-  archived_at: z.string().nullable(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-
-export const ProcessVersionRow = z.object({
-  id: z.string(),
-  process_id: z.string(),
-  version_number: z.number(),
-  definition: ProcessDefinition,
-  definition_schema_version: z.number(),
-  verification_report: VerificationReport,
-  source: z.record(z.string(), z.unknown()).nullable(),
-  saved_by_actor_id: z.string(),
-  created_at: z.string(),
-});
-
 const processColumns = sql`id, project_id, object_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
 const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, source, saved_by_actor_id, created_at`;
 
@@ -126,29 +107,20 @@ export async function saveVersion(
     {
       type: "process_version.saved",
       subjectId: id,
+      projectId: process.project_id,
       payload: { process_id: process.id, version_number: versionNumber },
     },
   ]);
   return loadProcessVersion(ctx.tx, id);
 }
 
-export const listProcesses = defineOperation({
-  name: "list-processes",
-  group: "processes",
-  kind: "read",
+export const listProcesses = implement(contracts.listProcesses, {
   scope: "project",
-  tier: 1,
-  method: "GET",
-  path: "/projects/{project_id}/processes",
-  input: z.object({ project_id: z.string(), ...pageInput }),
-  output: page(ProcessRow),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "The processes of a project.",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof ProcessRow>>(
       ctx.tx,
       input,
+      contracts.listProcesses.name,
       sql`id`,
       (p) =>
         sql`SELECT ${processColumns} FROM processes WHERE project_id = ${input.project_id} AND ${p.after} ${p.tail}`,
@@ -156,46 +128,48 @@ export const listProcesses = defineOperation({
   },
 });
 
-export const getProcess = defineOperation({
-  name: "get-process",
-  group: "processes",
-  kind: "read",
+export const getProcess = implement(contracts.getProcess, {
   scope: "project",
-  tier: 1,
-  method: "GET",
-  path: "/projects/{project_id}/processes/{process_id}",
-  input: z.object({ project_id: z.string(), process_id: z.string() }),
-  output: z.object({ process: ProcessRow, current_version: ProcessVersionRow.nullable() }),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "One process with its current version and that version's verification report.",
   async handler(ctx, input) {
     const process = await loadProcess(ctx.tx, input.project_id, input.process_id);
     const current_version = process.current_version_id
       ? await loadProcessVersion(ctx.tx, process.current_version_id)
       : null;
-    return { process, current_version };
+    // What starting a Case asks for (docs/api-surface.md, `start-case`): the intake Form's current
+    // version, which `intake_values` answer, and the Object's Attributes, which inline `values` set.
+    const form = current_version
+      ? await findIntakeForm(ctx.tx, process.project_id, current_version.definition.intake)
+      : undefined;
+    const intakeVersion = form?.current_version_id
+      ? await loadFormVersion(ctx.tx, form.current_version_id)
+      : null;
+    const object_attributes = await rows<z.input<typeof AttributeRow>>(
+      ctx.tx,
+      sql`SELECT ${attributeRowColumns} FROM attributes
+           WHERE object_id = ${process.object_id} AND archived_at IS NULL
+             AND (project_id IS NULL OR project_id = ${process.project_id})
+           ORDER BY id`,
+    );
+    return {
+      process,
+      current_version,
+      intake_form:
+        form && intakeVersion
+          ? { form_id: form.id, form_version_id: intakeVersion.id, schema: intakeVersion.schema }
+          : null,
+      object_attributes,
+    };
   },
 });
 
-export const listProcessVersions = defineOperation({
-  name: "list-process-versions",
-  group: "processes",
-  kind: "read",
+export const listProcessVersions = implement(contracts.listProcessVersions, {
   scope: "project",
-  tier: 1,
-  method: "GET",
-  path: "/projects/{project_id}/processes/{process_id}/versions",
-  input: z.object({ project_id: z.string(), process_id: z.string(), ...pageInput }),
-  output: page(ProcessVersionRow),
-  permissions: ["project.read"],
-  phase: 1,
-  description: "Every version a process has had.",
   async handler(ctx, input) {
     await loadProcess(ctx.tx, input.project_id, input.process_id);
     return pagedRows<z.input<typeof ProcessVersionRow>>(
       ctx.tx,
       input,
+      contracts.listProcessVersions.name,
       sql`id`,
       (p) =>
         sql`SELECT ${versionColumns} FROM process_versions WHERE process_id = ${input.process_id} AND ${p.after} ${p.tail}`,
@@ -203,19 +177,8 @@ export const listProcessVersions = defineOperation({
   },
 });
 
-export const getProcessVersion = defineOperation({
-  name: "get-process-version",
-  group: "processes",
-  kind: "read",
+export const getProcessVersion = implement(contracts.getProcessVersion, {
   scope: "project",
-  tier: 1,
-  method: "GET",
-  path: "/projects/{project_id}/process-versions/{process_version_id}",
-  input: z.object({ project_id: z.string(), process_version_id: z.string() }),
-  output: ProcessVersionRow,
-  permissions: ["project.read"],
-  phase: 1,
-  description: "One process version.",
   async handler(ctx, input) {
     const version = await loadProcessVersion(ctx.tx, input.process_version_id);
     const process = await one<{ project_id: string }>(
@@ -228,24 +191,8 @@ export const getProcessVersion = defineOperation({
   },
 });
 
-export const checkProcess = defineOperation({
-  name: "check-process",
-  group: "processes",
-  kind: "read",
+export const checkProcess = implement(contracts.checkProcess, {
   scope: "project",
-  tier: 1,
-  method: "POST",
-  path: "/projects/{project_id}/process-check",
-  input: z.object({
-    project_id: z.string(),
-    object_id: z.string(),
-    process_id: z.string().optional(),
-    definition: ProcessDefinition,
-  }),
-  output: VerificationReport,
-  permissions: ["project.definitions.manage"],
-  phase: 1,
-  description: "Checks a process definition and reports its findings; nothing is saved.",
   async handler(ctx, input) {
     if (input.process_id) await loadProcess(ctx.tx, input.project_id, input.process_id);
     const object = await one<{ id: string }>(
@@ -265,21 +212,8 @@ export const checkProcess = defineOperation({
   },
 });
 
-export const createProcess = defineOperation({
-  name: "create-process",
-  group: "processes",
-  kind: "write",
+export const createProcess = implement(contracts.createProcess, {
   scope: "project",
-  tier: 2,
-  method: "POST",
-  path: "/projects/{project_id}/processes",
-  input: z.object({ project_id: z.string(), object_id: z.string(), name: z.string().min(1), slug }),
-  output: ProcessRow,
-  status: 201,
-  permissions: ["project.definitions.manage"],
-  confirmation: "Create the process {name}.",
-  phase: 1,
-  description: "Creates a process for an object; its definition arrives with its first version.",
   async handler(ctx, input) {
     const object = await one<{ project_id: string | null }>(
       ctx.tx,
@@ -297,62 +231,40 @@ export const createProcess = defineOperation({
   },
 });
 
-export const saveProcessVersion = defineOperation({
-  name: "save-process-version",
-  group: "processes",
-  kind: "write",
+export const saveProcessVersion = implement(contracts.saveProcessVersion, {
   scope: "project",
-  tier: 2,
-  method: "POST",
-  path: "/projects/{project_id}/processes/{process_id}/versions",
-  input: z.object({
-    project_id: z.string(),
-    process_id: z.string(),
-    definition: ProcessDefinition,
-    source: z.record(z.string(), z.unknown()).nullable().optional(),
-  }),
-  output: ProcessVersionRow,
-  status: 201,
-  permissions: ["project.definitions.manage"],
-  confirmation:
-    "Save a new version of the process. Cases in progress stay on their version until migrated.",
-  errors: ["blocking-findings"],
-  phase: 1,
-  description:
-    "Verifies and saves a new process version and makes it current; refused while blocking findings remain.",
   async handler(ctx, input) {
     const process = await loadProcess(ctx.tx, input.project_id, input.process_id);
     return saveVersion(ctx, process, input.definition, input.source ?? null);
   },
 });
 
-export const enableTemplate = defineOperation({
-  name: "enable-template",
-  group: "processes",
-  kind: "write",
+/** The templates `enable-template` installs, each with what it installs by name, by code unit. */
+export const listTemplates = implement(contracts.listTemplates, {
+  scope: "organization",
+  async handler() {
+    return {
+      items: Object.values(templates)
+        .sort((a, b) => byCodeUnit(a.name, b.name))
+        .map((t) => ({
+          slug: t.name,
+          name: t.title,
+          description: t.description,
+          installs: {
+            process: t.process.name,
+            object: t.object.name,
+            forms: [t.form.name],
+            policies: t.policies.map((p) => p.name),
+            roles: [...t.roles],
+            document_types: t.documentTypes.map((d) => d.name),
+          },
+        })),
+    };
+  },
+});
+
+export const enableTemplate = implement(contracts.enableTemplate, {
   scope: "project",
-  tier: 2,
-  method: "POST",
-  path: "/projects/{project_id}/enable-template",
-  input: z.object({ project_id: z.string(), template: z.string() }),
-  output: z.object({
-    template: z.string(),
-    object_id: z.string(),
-    process: ProcessRow,
-    process_version: ProcessVersionRow,
-    form_id: z.string(),
-    role_ids: z.record(z.string(), z.string()),
-    policy_ids: z.record(z.string(), z.string()),
-    document_type_slugs: z.array(z.string()),
-  }),
-  status: 201,
-  permissions: ["project.definitions.manage", "org.definitions.manage"],
-  confirmation:
-    "Install the {template} template: its process, forms, policies, roles, and document types.",
-  errors: ["blocking-findings"],
-  phase: 1,
-  description:
-    "Installs a template's process, forms, policies, roles, object, and document types in a project.",
   async handler(ctx, input) {
     const template = templates[input.template];
     if (!template) throw invalid("There is no template by that name.");
@@ -424,5 +336,6 @@ export const processOperations = [
   checkProcess,
   createProcess,
   saveProcessVersion,
+  listTemplates,
   enableTemplate,
 ];

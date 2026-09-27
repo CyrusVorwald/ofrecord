@@ -17,11 +17,10 @@ import { analyze, type CaseAnalysis, render } from "../evaluate/index.ts";
 import { reachedMilestones } from "../milestones.ts";
 import {
   type Assignment,
-  type AssignmentChanges,
-  assignmentChanges,
   assignments,
   type CaseEvent,
   events,
+  reassignedRequirements,
 } from "../projections.ts";
 import { refusals } from "../refusals.ts";
 import type {
@@ -112,7 +111,8 @@ export interface Result extends Preview {
   changes: Change[];
   ended?: Ended;
   assignments: Assignment[];
-  assignmentChanges: AssignmentChanges;
+  /** The Requirements a `reassign` moved to other Actors. */
+  reassigned: string[];
   events: CaseEvent[];
   /** False for a `reevaluate` that changed nothing; the service then writes no history row. */
   changed: boolean;
@@ -352,8 +352,8 @@ export function run(
 
 const projections = (before: ProjectionSet, after: ProjectionSet, reassigning: boolean) => ({
   assignments: after.assignments,
-  assignmentChanges: assignmentChanges(before, after, reassigning),
-  events: events(before, after, reassigning),
+  reassigned: reassigning ? reassignedRequirements(before.assignments, after.assignments) : [],
+  events: events(before, after),
 });
 
 export interface StartInput {
@@ -373,7 +373,7 @@ export interface Started {
   evidence: EvidenceItem;
   ended?: Ended;
   assignments: Assignment[];
-  assignmentChanges: AssignmentChanges;
+  reassigned: string[];
   events: CaseEvent[];
 }
 
@@ -465,7 +465,7 @@ export function startCase(input: StartInput, actor: Actor, now: Date): Started {
     evidence,
     ...(ending.ended ? { ended: asEnded(ending.ended) } : {}),
     ...projections(before, after, false),
-    events: events(before, after, false).filter(
+    events: events(before, after).filter(
       (e) =>
         e.type !== "case.requirement_changed" &&
         !(e.type === "case.stage_changed" && e.payload.status === "not_entered"),

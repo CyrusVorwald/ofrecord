@@ -35,7 +35,7 @@ function sentencesOf(value: unknown, out: string[] = []): string[] {
 
 describe("vocabulary", () => {
   it("reads the banned list", () => {
-    expect(banned.length).toBeGreaterThan(4);
+    expect(banned).toContain("step");
   });
 
   it("keeps banned words out of every finding", () => {

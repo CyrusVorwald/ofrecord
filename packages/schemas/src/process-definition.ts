@@ -122,14 +122,16 @@ export const ImpactPolicy = z.strictObject({
 });
 export type ImpactPolicy = z.infer<typeof ImpactPolicy>;
 
-export const ProcessDefinition = z.strictObject({
-  schemaVersion: z.literal(2),
-  name: z.string().min(1),
-  description: z.string().optional(),
-  intake: z.string().min(1),
-  requirements: z.array(Requirement),
-  stages: z.array(Stage).optional(),
-  milestones: z.array(Milestone),
-  impact: ImpactPolicy.optional(),
-});
+export const ProcessDefinition = z
+  .strictObject({
+    schemaVersion: z.literal(2),
+    name: z.string().min(1),
+    description: z.string().optional(),
+    intake: z.string().min(1),
+    requirements: z.array(Requirement),
+    stages: z.array(Stage).optional(),
+    milestones: z.array(Milestone),
+    impact: ImpactPolicy.optional(),
+  })
+  .meta({ id: "ProcessDefinition" });
 export type ProcessDefinition = z.infer<typeof ProcessDefinition>;

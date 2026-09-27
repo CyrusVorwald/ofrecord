@@ -148,6 +148,73 @@ describe.skipIf(!databaseUrl())("triggers", () => {
     expect(await updatedAt()).toBeGreaterThan(before);
   });
 
+  describe("an event naming a Case", () => {
+    const b = () => actingAs(client, fx.B.admin);
+    const event = (id: string, projectId: string | null, type = "case.ended") =>
+      b().insert("events", {
+        id,
+        organization_id: fx.B.id,
+        project_id: projectId,
+        type,
+        subject_id: fx.B.projects[0].caseId,
+        case_id: fx.B.projects[0].caseId,
+        payload: {},
+        created_by_actor_id: fx.B.adminActorId,
+      });
+    const storedProject = async (id: string) =>
+      (
+        await b().one<{ project_id: string | null }>(
+          "SELECT project_id FROM events WHERE id = $1",
+          [id],
+        )
+      ).project_id;
+
+    it("is refused when its Project is not its Case's", async () => {
+      const [mine, other] = fx.B.projects;
+      expect(await event(uuidv7(), other.id)).toBe("23514");
+      expect(await event(uuidv7(), null)).toBe("23514");
+      const id = uuidv7();
+      expect(await event(id, mine.id)).toBeNull();
+      expect(await storedProject(id)).toBe(mine.id);
+    });
+
+    it("must name its Case when it is about a Case, an Assignment, or Evidence", async () => {
+      for (const type of ["case.ended", "assignment.created", "evidence.added"]) {
+        expect(
+          await b().insert("events", {
+            id: uuidv7(),
+            organization_id: fx.B.id,
+            project_id: fx.B.projects[0].id,
+            type,
+            subject_id: fx.B.projects[0].caseId,
+            case_id: null,
+            payload: {},
+            created_by_actor_id: fx.B.adminActorId,
+          }),
+          type,
+        ).toBe("23514");
+      }
+    });
+  });
+
+  it("refuses an Assignment that names both an Actor and a Role", async () => {
+    const [p] = fx.A.projects;
+    const assignment = (overrides: Record<string, unknown>) =>
+      admin().insert("assignments", {
+        id: uuidv7(),
+        organization_id: fx.A.id,
+        project_id: p.id,
+        case_id: p.caseId,
+        case_requirement_id: p.caseRequirementId,
+        created_by_actor_id: fx.A.adminActorId,
+        ...overrides,
+      });
+    expect(
+      await assignment({ assignee_actor_id: fx.A.adminActorId, assignee_role: "Finance" }),
+    ).toBe("23514");
+    expect(await assignment({ assignee_actor_id: null, assignee_role: "Finance" })).toBeNull();
+  });
+
   it("requires a failure reason exactly when a version fails", async () => {
     const set = actingAs(client, fx.B.admin).updater(
       "document_versions",

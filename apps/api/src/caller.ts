@@ -1,9 +1,9 @@
+import { type ApiErrorBody, type ErrorDetailKey, errorDetails, type Meta } from "@ofrecord/schemas";
 import {
   type CallerContext,
   isServiceError,
   type ResolvedLink,
   type ResolvedSession,
-  reservedOutputKeys,
   type Service,
 } from "@ofrecord/service";
 import type { Context } from "hono";
@@ -110,13 +110,11 @@ export class ApiFailure extends Error {
 }
 
 /**
- * The fields the service may add beside `error` (docs/api-surface.md): the keys the registry
- * reserves beside an output, less the envelope's own. Anything else stays inside the process.
+ * The fields the service may add beside `error` (docs/api-surface.md), as `@ofrecord/schemas`
+ * defines the error body: the keys the registry reserves beside an output, less the envelope's own.
+ * Anything else stays inside the process.
  */
-export type ErrorDetailKey = Exclude<(typeof reservedOutputKeys)[number], "meta" | "error">;
-export const errorDetailKeys = reservedOutputKeys.filter(
-  (k): k is ErrorDetailKey => k !== "meta" && k !== "error",
-);
+export const errorDetailKeys = Object.keys(errorDetails) as ErrorDetailKey[];
 
 /** The response body and headers for an error. */
 export function errorResponse(c: Context, error: ApiError): Response {
@@ -126,18 +124,16 @@ export function errorResponse(c: Context, error: ApiError): Response {
     errorDetailKeys
       .filter((k) => error.details?.[k] !== undefined)
       .map((k) => [k, error.details?.[k]]),
-  );
-  return c.json(
-    {
-      ...details,
-      error: { code: error.code, message: error.message, request_id: requestId ?? null },
-    },
-    error.status as 400,
-  );
+  ) as Omit<ApiErrorBody, "error">;
+  const body: ApiErrorBody = {
+    ...details,
+    error: { code: error.code, message: error.message, request_id: requestId ?? null },
+  };
+  return c.json(body, error.status as 400);
 }
 
 /** What every success carries beside the operation's output (docs/api-surface.md, REST conventions). */
-export function meta(c: Context, caller: CallerContext) {
+export function meta(c: Context, caller: CallerContext): Meta {
   return {
     actor: {
       id: caller.actor.id,

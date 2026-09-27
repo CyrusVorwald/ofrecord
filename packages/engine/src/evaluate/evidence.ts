@@ -1,3 +1,4 @@
+import type { staleReasons } from "@ofrecord/schemas";
 import type { NormalizedRequirement } from "../definition.ts";
 import type { CaseState, EvidenceItem, Names } from "../state.ts";
 import { count, joinNames } from "../text.ts";
@@ -14,7 +15,7 @@ export interface EvidenceAnalysis {
   byId: Map<string, EvidenceItem>;
 }
 
-export type StaleReason = "newer_version" | "source_changed";
+export type StaleReason = (typeof staleReasons)[number];
 
 /** Expects the state in sequence order, which `ordered()` guarantees before analysis. */
 export function analyzeEvidence(state: CaseState): EvidenceAnalysis {
@@ -119,18 +120,32 @@ export function requirementEvidence(
       );
     }
   }
-  const stale = current
-    .filter((e) => analysis.stale.has(e.id))
-    .map((e) => {
-      const label = the(evidenceLabel(e, state.names));
-      return analysis.stale.get(e.id) === "source_changed"
-        ? `${label} changed at its source after it was attached to ${requirement.name}.`
-        : `${label} changed after it was attached to ${requirement.name}.`;
-    });
+  const stale = current.flatMap((e) => {
+    const reason = analysis.stale.get(e.id);
+    return reason ? [staleSentence(e, reason, state.names, requirement.name)] : [];
+  });
   const superseded = toward
     .filter((e) => analysis.superseded.has(e.id))
     .map((e) => `${the(evidenceLabel(e, state.names))} was replaced by a newer version.`);
   return { needs, missing, stale, superseded, complete: missing.length === 0 };
+}
+
+/**
+ * Why a bound Version is stale, as a person reads it (docs/documents.md, Versions on Cases): "The
+ * quote changed after it was attached to Budget review.", or "... changed at its source ...";
+ * without the Requirement's name for Evidence bound toward none.
+ */
+export function staleSentence(
+  item: EvidenceItem,
+  reason: StaleReason,
+  names: Names,
+  requirementName?: string,
+): string {
+  const label = the(evidenceLabel(item, names));
+  const attached = requirementName ? `attached to ${requirementName}` : "attached";
+  return reason === "source_changed"
+    ? `${label} changed at its source after it was ${attached}.`
+    : `${label} changed after it was ${attached}.`;
 }
 
 /** "quote, justification, and at least 2 pieces of evidence" */

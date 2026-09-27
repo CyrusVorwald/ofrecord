@@ -1,0 +1,381 @@
+import { randomUUID } from "node:crypto";
+import { uuidv7 } from "@ofrecord/db/ids";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
+import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+
+/**
+ * Views (docs/api-surface.md, Collaboration): a saved list-cases query in a Project, private or
+ * shared. A private View needs read access; sharing, or changing a shared View, needs write access
+ * for its owner, and whoever manages the Project's definitions may change any shared View.
+ */
+type View = {
+  id: string;
+  project_id: string;
+  name: string;
+  target: string;
+  process_id: string | null;
+  definition: { filters: Record<string, unknown>; sort: string; columns: string[] };
+  definition_schema_version: number;
+  owner_actor_id: string;
+  is_shared: boolean;
+};
+
+const definition = {
+  filters: { final_state: "active", assignee_actor_id: "me" },
+  sort: "updated",
+  direction: "desc",
+  group: "process",
+  columns: ["number", "title", "stage", "waiting", "due"],
+};
+
+describe.skipIf(!hasDatabase())("views", () => {
+  let h: Harness;
+  let projectId: string;
+  let processId: string;
+  let shared: View;
+  let mine: View;
+
+  beforeAll(async () => {
+    h = await createHarness();
+    const installed = await h.installPurchaseRequest();
+    projectId = installed.projectId;
+    processId = installed.processId;
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("creates a view, keeping the id the client minted, and refuses a reused id and a bad definition", async () => {
+    const id = uuidv7();
+    shared = await h.run<View>("create-view", "requester", {
+      project_id: projectId,
+      id,
+      name: "My open purchases",
+      process_id: processId,
+      definition,
+      is_shared: true,
+    });
+    expect(shared).toMatchObject({
+      id,
+      project_id: projectId,
+      name: "My open purchases",
+      target: "cases",
+      process_id: processId,
+      definition,
+      definition_schema_version: 1,
+      owner_actor_id: h.people.requester.id,
+      is_shared: true,
+    });
+    const created = await h.runFull("create-view", "requester", {
+      project_id: projectId,
+      name: "Private",
+      definition: { ...definition, filters: {} },
+    });
+    expect(created.status).toBe(201);
+    mine = created.body as View;
+    expect(mine.is_shared).toBe(false);
+    await expect(
+      h.run("create-view", "reviewer", { project_id: projectId, id, name: "Mine", definition }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "conflict"));
+    for (const bad of [
+      { ...definition, columns: [] },
+      { ...definition, columns: ["number", "number"] },
+      { ...definition, filters: { owner: "me" } },
+      { ...definition, sort: "priority" },
+      { ...definition, group: "active_stage" },
+    ]) {
+      await expect(
+        h.run("create-view", "requester", { project_id: projectId, name: "Bad", definition: bad }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    }
+    await expect(
+      h.run("create-view", "requester", {
+        project_id: projectId,
+        name: "Elsewhere",
+        process_id: uuidv7(),
+        definition,
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+  });
+
+  it("lists and gets the caller's own views and the shared ones, never another's private one", async () => {
+    const own = await h.run<{ items: View[] }>("list-views", "requester", {
+      project_id: projectId,
+      target: "cases",
+    });
+    expect(own.items.map((v) => v.id)).toEqual([shared.id, mine.id]);
+    const theirs = await h.run<{ items: View[] }>("list-views", "reviewer", {
+      project_id: projectId,
+    });
+    expect(theirs.items.map((v) => v.id)).toEqual([shared.id]);
+    expect(
+      await h.run<View>("get-view", "reviewer", { project_id: projectId, view_id: shared.id }),
+    ).toEqual(shared);
+    await expect(
+      h.run("get-view", "reviewer", { project_id: projectId, view_id: mine.id }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+  });
+
+  it("lets only the owner change or delete a view", async () => {
+    for (const [operation, input] of [
+      ["update-view", { name: "Taken over" }],
+      ["delete-view", {}],
+    ] as const) {
+      await expect(
+        h.run(operation, "reviewer", { project_id: projectId, view_id: shared.id, ...input }),
+      ).rejects.toSatisfy(
+        (e) =>
+          isServiceError(e, "not_permitted") &&
+          e.message === "Only the owner can change this view.",
+      );
+      await expect(
+        h.run(operation, "reviewer", { project_id: projectId, view_id: mine.id, ...input }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    }
+    const changed = await h.run<View>("update-view", "requester", {
+      project_id: projectId,
+      view_id: shared.id,
+      name: "Open purchases",
+      is_shared: false,
+      process_id: null,
+      definition: { ...definition, sort: "created", columns: ["number", "title"] },
+    });
+    expect(changed).toMatchObject({
+      id: shared.id,
+      name: "Open purchases",
+      is_shared: false,
+      process_id: null,
+      definition: { sort: "created", columns: ["number", "title"] },
+    });
+    const kept = await h.run<View>("update-view", "requester", {
+      project_id: projectId,
+      view_id: shared.id,
+      is_shared: true,
+    });
+    expect(kept).toMatchObject({ name: "Open purchases", is_shared: true });
+    await expect(
+      h.run("update-view", "requester", {
+        project_id: projectId,
+        view_id: shared.id,
+        definition: { ...definition, group: "owner" },
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    const deleted = await h.run<{ id: string; deleted: boolean }>("delete-view", "requester", {
+      project_id: projectId,
+      view_id: mine.id,
+    });
+    expect(deleted).toEqual({ id: mine.id, deleted: true });
+    await expect(
+      h.run("get-view", "requester", { project_id: projectId, view_id: mine.id }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+  });
+
+  it("answers not found for a view asked for under another project, and for a project the caller holds nothing in", async () => {
+    const other = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id)
+            VALUES (${other}, ${h.organization.organizationId}, 'Travel', ${`travel-${other.slice(-6)}`}, ${h.people.admin.id})`,
+      ),
+    );
+    await expect(
+      h.run("get-view", "admin", { project_id: other, view_id: shared.id }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    await expect(h.run("list-views", "requester", { project_id: other })).rejects.toSatisfy((e) =>
+      isServiceError(e, "not_found"),
+    );
+    await expect(
+      h.run("create-view", "requester", { project_id: other, name: "No", definition }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+  });
+
+  it("lists and reads only Views of Cases, so a stored View of Records, which arrive later, breaks nothing", async () => {
+    const records = uuidv7();
+    await h.sql("requester", (tx) =>
+      tx.execute(
+        sql`INSERT INTO views (id, organization_id, project_id, name, target, definition, definition_schema_version, owner_actor_id, is_shared, created_by_actor_id)
+            VALUES (${records}, ${h.organization.organizationId}, ${projectId}, 'Suppliers', 'records', '{}'::jsonb, 1, ${h.people.requester.id}, false, ${h.people.requester.id})`,
+      ),
+    );
+    const listed = await h.run<{ items: View[] }>("list-views", "requester", {
+      project_id: projectId,
+      limit: 200,
+    });
+    expect(listed.items.map((v) => v.id)).not.toContain(records);
+    await expect(
+      h.run("get-view", "requester", { project_id: projectId, view_id: records }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+  });
+
+  it("lists Views by name, by code unit, then id, whatever instant a client's id carries", async () => {
+    const names = ["b view", "B view", "a view", "B view"];
+    const ids: string[] = [];
+    for (const name of names) {
+      ids.push(
+        (
+          await h.run<View>("create-view", "reviewer", {
+            project_id: projectId,
+            // The first minted by a device whose clock reads 1970.
+            ...(ids.length === 0 ? { id: `00000000-0000-7${randomUUID().slice(15)}` } : {}),
+            name,
+            definition,
+          })
+        ).id,
+      );
+    }
+    const seen: View[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: { items: View[]; next_cursor: string | null } = await h.run(
+        "list-views",
+        "reviewer",
+        { project_id: projectId, limit: 1, ...(cursor ? { cursor } : {}) },
+      );
+      seen.push(...page.items);
+      cursor = page.next_cursor;
+    } while (cursor);
+    const mine = seen.filter((v) => ids.includes(v.id));
+    const [bOne, bTwo] = [ids[1], ids[3]].sort();
+    expect(mine.map((v) => v.id)).toEqual([bOne, bTwo, ids[2], ids[0]]);
+  });
+
+  it("asks for a process before filters that name its stages or requirements, and still loads a stale one", async () => {
+    for (const filters of [
+      { stage_id: "review" },
+      { requirement_id: "budget" },
+      { milestone_id: "reviewed" },
+    ]) {
+      await expect(
+        h.run("create-view", "requester", {
+          project_id: projectId,
+          name: "Anchored",
+          definition: { ...definition, filters },
+        }),
+      ).rejects.toSatisfy(
+        (e) =>
+          isServiceError(e, "invalid") &&
+          e.message === "Choose a process before filtering by its stages or requirements.",
+      );
+    }
+    const anchored = await h.run<View>("create-view", "requester", {
+      project_id: projectId,
+      name: "Anchored",
+      process_id: processId,
+      definition: { ...definition, filters: { stage_id: "gone-in-a-later-version" } },
+    });
+    expect(anchored.definition.filters).toEqual({ stage_id: "gone-in-a-later-version" });
+    await expect(
+      h.run("update-view", "requester", {
+        project_id: projectId,
+        view_id: anchored.id,
+        process_id: null,
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    expect(
+      (await h.run<View>("get-view", "requester", { project_id: projectId, view_id: anchored.id }))
+        .definition.filters,
+    ).toEqual({ stage_id: "gone-in-a-later-version" });
+  });
+
+  describe("sharing", () => {
+    let restore: () => Promise<void>;
+    beforeAll(async () => {
+      // The approver reads the Project and nothing more.
+      await h.revokeGrants("approver");
+      await h.grantRole("approver", "Viewer");
+      restore = async () => {
+        await h.revokeGrants("approver");
+        await h.grantRole("approver", "Contributor");
+        await h.grantRole("approver", "Approver");
+      };
+    });
+    afterAll(async () => {
+      await restore();
+    });
+
+    it("lets a Viewer keep a private view but not share one", async () => {
+      const own = await h.run<View>("create-view", "approver", {
+        project_id: projectId,
+        id: uuidv7(),
+        name: "Mine alone",
+        definition,
+      });
+      expect(
+        await h.run<View>("update-view", "approver", {
+          project_id: projectId,
+          view_id: own.id,
+          name: "Still mine",
+        }),
+      ).toMatchObject({ name: "Still mine", is_shared: false });
+      const refusedShare = (e: unknown) =>
+        isServiceError(e, "not_permitted") &&
+        e.message ===
+          "Sharing a view, or changing a shared one, needs write access to the project.";
+      await expect(
+        h.run("update-view", "approver", {
+          project_id: projectId,
+          view_id: own.id,
+          is_shared: true,
+        }),
+      ).rejects.toSatisfy(refusedShare);
+      await expect(
+        h.run("create-view", "approver", {
+          project_id: projectId,
+          name: "For everyone",
+          definition,
+          is_shared: true,
+        }),
+      ).rejects.toSatisfy(refusedShare);
+      expect(
+        await h.run("delete-view", "approver", { project_id: projectId, view_id: own.id }),
+      ).toEqual({ id: own.id, deleted: true });
+    });
+
+    it("lets a Project admin rename and delete another Member's shared view, and nobody else", async () => {
+      const theirs = await h.run<View>("create-view", "requester", {
+        project_id: projectId,
+        name: "Team queue",
+        definition,
+        is_shared: true,
+      });
+      await expect(
+        h.run("update-view", "reviewer", {
+          project_id: projectId,
+          view_id: theirs.id,
+          name: "Mine now",
+        }),
+      ).rejects.toSatisfy(
+        (e) =>
+          isServiceError(e, "not_permitted") &&
+          e.message === "Only the owner can change this view.",
+      );
+      expect(
+        await h.run<View>("update-view", "admin", {
+          project_id: projectId,
+          view_id: theirs.id,
+          name: "Team queue, tidied",
+        }),
+      ).toMatchObject({
+        name: "Team queue, tidied",
+        owner_actor_id: h.people.requester.id,
+        is_shared: true,
+      });
+      await expect(
+        h.run("update-view", "admin", {
+          project_id: projectId,
+          view_id: theirs.id,
+          is_shared: false,
+        }),
+      ).rejects.toSatisfy(
+        (e) =>
+          isServiceError(e, "not_permitted") &&
+          e.message === "Only the owner can make a shared view private.",
+      );
+      expect(
+        await h.run("delete-view", "admin", { project_id: projectId, view_id: theirs.id }),
+      ).toEqual({ id: theirs.id, deleted: true });
+    });
+  });
+});

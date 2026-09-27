@@ -131,7 +131,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
         sql`SELECT spec FROM case_requirements WHERE case_id = ${c.id} AND requirement_id = ${`failed-job-${jobId}`}`,
       ),
     );
-    expect(row?.spec.name).toBe("Deadline check failed: Budget review");
+    expect(row?.spec.name).toBe("Deadline tracking failed: Budget review");
     expect(row?.spec.description).toBe(
       "An administrator can see the error in the audit log. Acknowledge this once it is sorted out.",
     );
@@ -141,7 +141,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     );
     expect(mail).toHaveLength(1);
     const message = mail[0] as OutboundEmail;
-    expect(message.text).toContain(`Deadline check failed: Budget review (Case ${c.number}).`);
+    expect(message.text).toContain(`Deadline tracking failed: Budget review (Case ${c.number}).`);
     expect(message.text).toContain("An administrator can see the error in the audit log.");
     // The error and the audit event stay in the audit log, out of what a person reads.
     expect(message.text).not.toContain(failed?.id as string);
@@ -197,7 +197,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     );
     expect(mail).toHaveLength(1);
     expect(mail[0]?.text).toContain(
-      "OfRecord could not check the deadline for Budget review after 1 try.",
+      "OfRecord could not track the deadline for Budget review after 1 try.",
     );
     expect(mail[0]?.text).toContain("An administrator can see the error in the audit log.");
     expect(mail[0]?.text).not.toContain(failed?.id as string);

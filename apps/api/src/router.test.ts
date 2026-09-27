@@ -1,10 +1,13 @@
 import { createDb } from "@ofrecord/db";
+import { uuidv7 } from "@ofrecord/db/ids";
+import { PortError } from "@ofrecord/ports";
 import { pathFields } from "@ofrecord/schemas";
 import { listOperations } from "@ofrecord/service";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
 import { honoPath } from "./router.ts";
+import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 /** Every entry appears in the router and the document, and no route exists outside the registry (docs/api-surface.md). */
 describe("registry binding", async () => {
@@ -19,14 +22,24 @@ describe("registry binding", async () => {
     tags?: string[];
     parameters?: { name: string; in: string; schema?: { type?: string } }[];
     requestBody?: unknown;
-    responses: Record<string, { headers?: Record<string, unknown> }>;
+    responses: Record<
+      string,
+      {
+        headers?: Record<string, unknown>;
+        content?: { "application/json"?: { schema?: { $ref?: string } } };
+      }
+    >;
     security?: unknown[];
     "x-ofrecord-tier"?: number;
     "x-ofrecord-tier-by-requirement-kind"?: boolean;
+    "x-ofrecord-confirmation"?: string;
   };
   const document = (await (await app.request("/api/v1/openapi.json")).json()) as {
     paths: Record<string, Record<string, Documented>>;
-    components: { securitySchemes?: Record<string, unknown> };
+    components: {
+      securitySchemes?: Record<string, unknown>;
+      schemas: Record<string, { properties?: Record<string, { $ref?: string }> }>;
+    };
   };
   const documented = Object.entries(document.paths).flatMap(([path, methods]) =>
     Object.entries(methods).map(([method, op]) => ({ path, method, id: op.operationId, op })),
@@ -79,14 +92,253 @@ describe("registry binding", async () => {
       const success = entry.responses[String(op.status ?? 200)];
       expect(success, `${op.name} answers ${op.status ?? 200}`).toBeTruthy();
       expect(Object.keys(success?.headers ?? {})).toEqual(["X-Request-Id", "Idempotent-Replayed"]);
-      for (const status of ["400", "401", "403", "404", "409", "415", "422"]) {
+      for (const status of ["400", "401", "404"]) {
         expect(entry.responses[status], `${op.name} ${status}`).toBeTruthy();
       }
+      // A read answers no conflict and refuses only what it declares; every write can meet both.
+      expect(Boolean(entry.responses["409"]), `${op.name} 409`).toBe(op.kind !== "read");
+      expect(Boolean(entry.responses["422"]), `${op.name} 422`).toBe(
+        op.kind !== "read" || Boolean(op.errors?.length),
+      );
+      expect(Boolean(entry.responses["503"]), `${op.name} 503`).toBe(op.unavailable === true);
+      expect(Boolean(entry.responses["415"]), `${op.name} 415`).toBe(op.method !== "GET");
+      expect(entry["x-ofrecord-confirmation"], op.name).toBe(op.confirmation);
       expect(entry.security).toEqual([{ session: [] }]);
       expect(entry["x-ofrecord-tier"]).toBe(op.tier);
       expect(entry["x-ofrecord-tier-by-requirement-kind"]).toBe(
         op.tierByRequirementKind ? true : undefined,
       );
     }
+  });
+
+  const bodyOf = (name: string, status: string) =>
+    documented.find((d) => d.id === name)?.op.responses[status]?.content?.["application/json"]
+      ?.schema?.$ref;
+
+  it("promises a read only the errors a read can answer", () => {
+    const view = documented.find((d) => d.id === "get-view")?.op as Documented;
+    expect(Object.keys(view.responses).sort()).toEqual(["200", "400", "401", "403", "404"]);
+    const whoami = documented.find((d) => d.id === "whoami")?.op as Documented;
+    expect(whoami.responses["403"]).toBeUndefined();
+  });
+
+  it("gives a command that names the Case's version a 409 with the Case as it now stands", () => {
+    expect(bodyOf("decide", "409")).toBe("#/components/schemas/ConflictError");
+    expect(document.components.schemas.ConflictError?.properties?.current?.$ref).toBe(
+      "#/components/schemas/CaseDetail",
+    );
+    expect(bodyOf("decide", "422")).toBe("#/components/schemas/RefusedError");
+    // A write names no Case version and declares no refusal: its 409 and 422 carry neither.
+    expect(bodyOf("create-view", "409")).toBe("#/components/schemas/Error");
+    expect(bodyOf("create-view", "422")).toBe("#/components/schemas/Error");
+  });
+
+  it("carries each operation's confirmation text, which a tier 2 client shows", () => {
+    const create = operations.find((o) => o.name === "create-view");
+    expect(create?.confirmation).toBeTruthy();
+    expect(documented.find((d) => d.id === "create-view")?.op["x-ofrecord-confirmation"]).toBe(
+      create?.confirmation,
+    );
+  });
+});
+
+type Failure = { error: { code: string; message: string }; issues?: { path: unknown[] }[] };
+
+/** Operations through the routes as a browser calls them, on the test database. */
+describe.skipIf(!hasDatabase())("registry routes", () => {
+  let t: TestApp;
+  let projectId: string;
+  beforeAll(async () => {
+    t = await testApp();
+    projectId = (await t.harness.installPurchaseRequest()).projectId;
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  const definition = {
+    filters: { final_state: "active", assignee_actor_id: "me" },
+    sort: "updated",
+    direction: "desc",
+    group: "process",
+    columns: ["number", "title", "due"],
+  };
+
+  it("documents each status a document source's failures answer", async () => {
+    const document = (await (await t.app.request("/api/v1/openapi.json")).json()) as {
+      paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;
+    };
+    const source = t.profile.ports.documentSources.local;
+    if (!source) throw new Error("The dev profile has no local document source.");
+    const created = await t.app.request("/api/v1/documents", {
+      method: "POST",
+      headers: await t.headersFor("admin"),
+      body: JSON.stringify({ project_id: projectId, document_type_slug: "quote", name: "Sourced" }),
+    });
+    const documentId = ((await created.json()) as { id: string }).id;
+    const calls = [
+      {
+        path: "/document-sources/{provider}/items",
+        method: "get",
+        port: "list" as const,
+        call: async () =>
+          t.app.request("/api/v1/document-sources/local/items", {
+            headers: await t.headersFor("admin"),
+          }),
+      },
+      {
+        path: "/documents/{document_id}/versions/import",
+        method: "post",
+        port: "fetch" as const,
+        call: async () =>
+          t.app.request(`/api/v1/documents/${documentId}/versions/import`, {
+            method: "POST",
+            headers: await t.headersFor("admin"),
+            body: JSON.stringify({ provider: "local", item_id: "quote.txt", version: "v1" }),
+          }),
+      },
+    ];
+    for (const { path, method, port, call } of calls) {
+      for (const [code, status] of [
+        ["not_found", 422],
+        ["version_changed", 422],
+        ["provider_error", 503],
+      ] as const) {
+        const failing = vi
+          .spyOn(source, port)
+          .mockRejectedValueOnce(new PortError(code, "The source failed."));
+        try {
+          const response = await call();
+          expect(response.status, `${path} ${code}`).toBe(status);
+          expect(
+            document.paths[`/api/v1${path}`]?.[method]?.responses[String(status)],
+            `${path} documents ${status}`,
+          ).toBeTruthy();
+        } finally {
+          failing.mockRestore();
+        }
+      }
+    }
+  });
+
+  it("saves, lists, reads, changes, and deletes a View, each by its own route", async () => {
+    const views = `/api/v1/projects/${projectId}/views`;
+    const created = await t.app.request(views, {
+      method: "POST",
+      headers: await t.headersFor("requester"),
+      body: JSON.stringify({ name: "Mine", definition }),
+    });
+    expect(created.status).toBe(201);
+    const view = (await created.json()) as { id: string; name: string; is_shared: boolean };
+    expect(view).toMatchObject({ name: "Mine", is_shared: false });
+
+    const listed = await t.app.request(views, { headers: await t.headersFor("requester") });
+    expect(listed.status).toBe(200);
+    const page = (await listed.json()) as { items: { id: string }[] };
+    expect(page.items.map((v) => v.id)).toContain(view.id);
+    // Private to its owner: another Member of the Project does not see it.
+    const other = (await (
+      await t.app.request(views, { headers: await t.headersFor("reviewer") })
+    ).json()) as { items: { id: string }[] };
+    expect(other.items.map((v) => v.id)).not.toContain(view.id);
+
+    const read = await t.app.request(`${views}/${view.id}`, {
+      headers: await t.headersFor("requester"),
+    });
+    expect(read.status).toBe(200);
+    expect(((await read.json()) as { definition: unknown }).definition).toEqual(definition);
+
+    const changed = await t.app.request(`${views}/${view.id}`, {
+      method: "PATCH",
+      headers: await t.headersFor("requester"),
+      body: JSON.stringify({ name: "Shared", is_shared: true }),
+    });
+    expect(changed.status).toBe(200);
+    expect(await changed.json()).toMatchObject({ id: view.id, name: "Shared", is_shared: true });
+
+    const deleted = await t.app.request(`${views}/${view.id}`, {
+      method: "DELETE",
+      headers: await t.headersFor("requester"),
+    });
+    expect(deleted.status).toBe(200);
+    expect(await deleted.json()).toMatchObject({ id: view.id, deleted: true });
+    const gone = await t.app.request(`${views}/${view.id}`, {
+      headers: await t.headersFor("requester"),
+    });
+    expect(gone.status).toBe(404);
+  });
+
+  it("answers a soft create sent again with its Idempotency-Key with the first answer", async () => {
+    const views = `/api/v1/projects/${projectId}/views`;
+    const send = async () =>
+      t.app.request(views, {
+        method: "POST",
+        headers: await t.headersFor("requester", { "Idempotency-Key": `retry-${uuidv7()}` }),
+        body: JSON.stringify({ name: "Retried", definition }),
+      });
+    const key = `retry-${uuidv7()}`;
+    const sendWith = async () =>
+      t.app.request(views, {
+        method: "POST",
+        headers: await t.headersFor("requester", { "Idempotency-Key": key }),
+        body: JSON.stringify({ name: "Retried", definition }),
+      });
+    const first = await sendWith();
+    expect(first.status).toBe(201);
+    expect(first.headers.get("Idempotent-Replayed")).toBeNull();
+    const created = (await first.json()) as { id: string };
+    const again = await sendWith();
+    expect(again.status).toBe(201);
+    expect(again.headers.get("Idempotent-Replayed")).toBe("true");
+    expect(((await again.json()) as { id: string }).id).toBe(created.id);
+    // A new key is a new request.
+    const other = await send();
+    expect(((await other.json()) as { id: string }).id).not.toBe(created.id);
+    const listed = (await (
+      await t.app.request(views, { headers: await t.headersFor("requester") })
+    ).json()) as { items: { id: string }[] };
+    expect(listed.items.filter((v) => v.id === created.id)).toHaveLength(1);
+  });
+
+  it("lists the Organization's actors, or those with the ids given as a repeated key", async () => {
+    const { people } = t.harness;
+    const all = await t.app.request("/api/v1/actors?limit=50", {
+      headers: await t.headersFor("requester"),
+    });
+    expect(all.status).toBe(200);
+    const names = ((await all.json()) as { items: { display_name: string }[] }).items.map(
+      (a) => a.display_name,
+    );
+    expect(names).toEqual(expect.arrayContaining(["Avery Admin", "Riley Requester"]));
+    const some = await t.app.request(
+      `/api/v1/actors?ids=${people.admin.id}&ids=${people.approver.id}`,
+      { headers: await t.headersFor("requester") },
+    );
+    expect(some.status).toBe(200);
+    const items = ((await some.json()) as { items: { id: string; kind: string }[] }).items;
+    expect(items.map((a) => a.id).sort()).toEqual([people.admin.id, people.approver.id].sort());
+    expect(items.every((a) => a.kind === "member")).toBe(true);
+  });
+
+  it("refuses a malformed row id as invalid, naming the field, before the operation runs", async () => {
+    const headers = await t.headersFor("requester");
+    const inPath = await t.app.request(`/api/v1/projects/not-an-id/cases`, { headers });
+    expect(inPath.status).toBe(400);
+    const pathFailure = (await inPath.json()) as Failure;
+    expect(pathFailure.error.code).toBe("invalid");
+    expect(pathFailure.issues?.map((i) => i.path)).toEqual([["project_id"]]);
+
+    const inBody = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ process_id: "12345" }),
+    });
+    expect(inBody.status).toBe(400);
+    const bodyFailure = (await inBody.json()) as Failure;
+    expect(bodyFailure.issues?.map((i) => i.path)).toContainEqual(["process_id"]);
+
+    const inQuery = await t.app.request("/api/v1/actors?ids=nope", { headers });
+    expect(inQuery.status).toBe(400);
+    expect(((await inQuery.json()) as Failure).issues?.map((i) => i.path)).toEqual([["ids", 0]]);
   });
 });

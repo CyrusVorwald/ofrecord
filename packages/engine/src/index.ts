@@ -2,7 +2,8 @@
 
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { migrationPlan as plan } from "./commands/lifecycle.ts";
-import { analyze } from "./evaluate/requirements.ts";
+import { analyzeEvidence, type StaleReason, staleSentence } from "./evaluate/evidence.ts";
+import { analyze, ordered, requirementNameOf } from "./evaluate/requirements.ts";
 import { type Assignment, assignments as project } from "./projections.ts";
 import type { CaseState } from "./state.ts";
 
@@ -29,6 +30,7 @@ export type { Normalized, NormalizedRequirement } from "./definition.ts";
 export { defaultOutcomes, normalize, normalizeRequirement } from "./definition.ts";
 export { difference, noDifference } from "./difference.ts";
 export { isPerson } from "./evaluate/actions.ts";
+export type { StaleReason } from "./evaluate/evidence.ts";
 export { evaluate } from "./evaluate/index.ts";
 export { policiesInForce } from "./evaluate/policies.ts";
 export { storedStatus } from "./evaluate/requirements.ts";
@@ -40,8 +42,8 @@ export {
   historySentence,
   historyStateSentence,
 } from "./history-sentence.ts";
-export type { Assignment, AssignmentChanges, CaseEvent, ClosedReason } from "./projections.ts";
-export { assignmentChanges, events } from "./projections.ts";
+export type { Assignment, CaseEvent, ClosedReason } from "./projections.ts";
+export { closedReason } from "./projections.ts";
 export { refusals } from "./refusals.ts";
 export type * from "./state.ts";
 export * from "./status.ts";
@@ -58,4 +60,41 @@ export function assignments(state: CaseState, now: Date): Assignment[] {
 /** What migrating a Case to `definition` would add, remove, tighten, and leave removed. */
 export function migrationPlan(state: CaseState, definition: ProcessDefinition, now: Date) {
   return plan(state, analyze(state, now), definition);
+}
+
+/** Where one Evidence item stands: why it is stale, if it is, and the item that superseded it. */
+export interface EvidenceStanding {
+  stale: StaleReason | null;
+  /** Why it is stale as a person reads it, naming the Requirement it was bound toward, if any. */
+  staleSentence: string | null;
+  supersededBy: string | null;
+}
+
+/**
+ * The standing of every Evidence item of a Case, keyed by its id: the one definition of stale and
+ * superseded (docs/documents.md, Versions on Cases), the same the evaluation's sentences use.
+ */
+export function evidenceStanding(state: CaseState): Map<string, EvidenceStanding> {
+  const analysis = analyzeEvidence(ordered(state));
+  const nameOf = requirementNameOf(state);
+  return new Map(
+    [...analysis.byId.values()].map((item) => {
+      const stale = analysis.stale.get(item.id) ?? null;
+      return [
+        item.id,
+        {
+          stale,
+          staleSentence: stale
+            ? staleSentence(
+                item,
+                stale,
+                state.names,
+                item.requirementId ? nameOf(item.requirementId) : undefined,
+              )
+            : null,
+          supersededBy: analysis.superseded.get(item.id)?.id ?? null,
+        },
+      ];
+    }),
+  );
 }

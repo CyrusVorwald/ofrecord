@@ -1,7 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
-  type AssignmentChanges,
-  type Assignment as DesiredAssignment,
   emptyEvaluation,
   type HistoryEntry,
   type Result,
@@ -10,26 +8,28 @@ import {
 } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
-import { revokeLinksForAssignments } from "../auth/magic-links.ts";
 import { emitEvents, eventType, type OutboundEvent } from "../events.ts";
-import { deadline } from "../jobs/kinds/deadline.ts";
-import {
-  noticeOpenedAssignments,
-  type OpenedAssignment,
-  type Returning,
-} from "../notifications/index.ts";
+import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import type { LoadedCase } from "./load-state.ts";
+import {
+  assignmentEvents,
+  type Reconciled,
+  type ReconcileInput,
+  reconcileAssignments,
+} from "./projections.ts";
 
 /**
  * Persists what the engine decided, in the order the keys allow (docs/data-model.md, History and
  * Decisions): the history row first, then the Requirement rows it names, then the Decision,
- * Evidence, supersessions, the Case's end, the Assignments with their notices and the revoked links
- * of those that closed, and the events.
+ * Evidence, supersessions, the Case's end, and the Assignments, reconciled as a projection repair
+ * reconciles them, with their notices. The events come last, from `emit`, which the caller runs once
+ * everything else in its transaction is done: emitting takes the Organization's events lock, held
+ * until commit, so every other event writer of the Organization waits from then on.
  */
 export interface PersistInput {
   ctx: OperationContext;
@@ -51,11 +51,12 @@ export interface PersistInput {
   now: Date;
 }
 
-/** The ids of the rows a command's persistence created or learned. */
+/** The ids of the rows a command's persistence created or learned, and its events still to write. */
 export interface Persisted {
-  eventIds: string[];
   /** Definition Requirement id to the `case_requirements` row id, including rows created here. */
   requirementRowIds: Map<string, string>;
+  /** Writes the entry's events, answering their ids; the last write of the transaction. */
+  emit(): Promise<string[]>;
 }
 
 /** What `run` and `startCase` produce, read the same way. */
@@ -134,36 +135,28 @@ export async function persistResult(input: PersistInput): Promise<Persisted> {
     );
   }
   await updateCaseRow(w, loaded.row.process_version_id, input.processVersionId, result.ended);
-  const applied = await applyAssignments(w, result.assignmentChanges, result.assignments);
-  // A closed or reassigned Assignment's emailed links stop working; each one opened is announced.
-  await revokeLinksForAssignments(w.tx, w.scope.now, applied.closedIds);
+  const reconcile: ReconcileInput = {
+    caseId: w.caseId,
+    projectId: w.projectId,
+    rowIdOf: w.rowIdOf,
+    desired: result.assignments,
+    evaluation: out.after,
+    reassigned: result.reassigned,
+    historyId: w.historyId,
+  };
+  const done = await reconcileAssignments(w.tx, w.scope, reconcile);
   await noticeOpenedAssignments(w.tx, w.scope, {
     projectId: w.projectId,
     caseId: w.caseId,
-    opened: applied.opened,
+    opened: done.opened,
     after: out.after,
     returning: returningOf(out.decision, result.state.changes),
     skipActorId: w.scope.actorId,
   });
-  await enqueueDeadlines(w, result.assignmentChanges.created);
-  const eventIds = await emitCaseEvents(w, input, out, sequence, result.events, applied.ids);
-  return { eventIds, requirementRowIds };
-}
-
-/**
- * The instant a new entry records, read once the Case row is locked: `now`, unless the Case's
- * latest entry is later (a clock that stepped back, or two hosts whose clocks disagree), then that
- * entry's instant, so `occurred_at` never falls as `sequence` rises and a cut by time is a prefix
- * of the history. The caller passes a fresh clock reading taken after the lock, since a package
- * holds a share lock on the Case: an entry written after a package was read then records a later
- * instant than any `as_of` asked for before, and a package read twice is the same.
- */
-export async function entryInstant(tx: Tx, caseId: string, now: Date): Promise<Date> {
-  const latest = await one<{ at: Date | null }>(
-    tx,
-    sql`SELECT max(occurred_at) AS at FROM case_history WHERE case_id = ${caseId}`,
-  );
-  return latest?.at && latest.at.getTime() > now.getTime() ? latest.at : now;
+  return {
+    requirementRowIds,
+    emit: () => emitCaseEvents(w, input, out, sequence, result.events, done, reconcile),
+  };
 }
 
 /** The Return a Decision recorded: who, why, from which Requirement, and what it reopened. */
@@ -223,14 +216,15 @@ async function upsertCaseRequirements(
   for (const r of after.requirements) {
     const id = requirementRowIds.get(r.id) as string;
     const status = storedStatus(r.status);
+    const awaiting = r.status === "needs_reconfirmation";
     const openedAt = result.state.openedAt[r.id] ?? null;
     const dueAt = r.dueAt ? new Date(r.dueAt) : null;
     const spec = r.origin === "added" ? (catalog.changedSpec(r.id) ?? null) : null;
     const current = existing.get(id);
     if (!current) {
       await w.tx.execute(
-        sql`INSERT INTO case_requirements (id, organization_id, project_id, case_id, requirement_id, kind, enforcement, status, origin, spec, opened_at, due_at, created_by_history_id, closed_by_history_id, created_by_actor_id)
-            VALUES (${id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${r.id}, ${r.kind}, ${r.enforcement}, ${status}, ${r.origin}, ${spec ? jsonb(spec) : null}, ${openedAt}, ${dueAt}, ${w.historyId},
+        sql`INSERT INTO case_requirements (id, organization_id, project_id, case_id, requirement_id, kind, enforcement, status, awaiting_reconfirmation, origin, spec, opened_at, due_at, created_by_history_id, closed_by_history_id, created_by_actor_id)
+            VALUES (${id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${r.id}, ${r.kind}, ${r.enforcement}, ${status}, ${awaiting}, ${r.origin}, ${spec ? jsonb(spec) : null}, ${openedAt}, ${dueAt}, ${w.historyId},
                     ${openStatuses.has(status) ? null : w.historyId}, ${w.scope.actorId})`,
       );
       continue;
@@ -241,7 +235,7 @@ async function upsertCaseRequirements(
         ? w.historyId
         : current.closed_by_history_id;
     await w.tx.execute(
-      sql`UPDATE case_requirements SET status = ${status}, enforcement = ${r.enforcement}, kind = ${r.kind}, origin = ${r.origin},
+      sql`UPDATE case_requirements SET status = ${status}, awaiting_reconfirmation = ${awaiting}, enforcement = ${r.enforcement}, kind = ${r.kind}, origin = ${r.origin},
             spec = COALESCE(${spec ? jsonb(spec) : null}, spec), opened_at = ${openedAt}, due_at = ${dueAt}, closed_by_history_id = ${closedBy}
            WHERE id = ${id}`,
     );
@@ -298,27 +292,14 @@ async function updateCaseRow(
   }
 }
 
-/** Deadlines are durable jobs that re-check at fire time (docs/case-model.md, Execution core). */
-async function enqueueDeadlines(w: Writer, created: DesiredAssignment[]): Promise<void> {
-  for (const a of created) {
-    if (!a.dueAt) continue;
-    const requirementRowId = w.rowIdOf(a.requirementId) as string;
-    await deadline.enqueue(
-      w.tx,
-      w.scope,
-      { case_id: w.caseId, case_requirement_id: requirementRowId, due_at: a.dueAt.toISOString() },
-      { runAt: a.dueAt },
-    );
-  }
-}
-
 async function emitCaseEvents(
   w: Writer,
   input: PersistInput,
   out: Outputs,
   sequence: number,
   derived: Result["events"],
-  assignmentIds: Map<string, string>,
+  assignments: Reconciled,
+  reconcile: ReconcileInput,
 ): Promise<string[]> {
   const entry = out.entry;
   const xid = await currentXid(w.tx, w.historyId);
@@ -335,6 +316,7 @@ async function emitCaseEvents(
     {
       type: "case.command_applied",
       subjectId: w.caseId,
+      projectId: w.projectId,
       caseId: w.caseId,
       payload: {
         id: w.historyId,
@@ -370,6 +352,7 @@ async function emitCaseEvents(
     events.push({
       type: "evidence.added",
       subjectId: out.evidence.id,
+      projectId: w.projectId,
       caseId: w.caseId,
       payload: {
         evidence_id: out.evidence.id,
@@ -382,114 +365,19 @@ async function emitCaseEvents(
   for (const e of derived) {
     events.push({
       type: eventType(e.type),
-      subjectId: subjectOf(e.type, e.payload, w.caseId, w.rowIdOf, assignmentIds),
+      // A Requirement's change names its row; every other derived event names the Case.
+      subjectId:
+        (e.type === "case.requirement_changed"
+          ? w.rowIdOf(e.payload.requirement_id as string)
+          : null) ?? w.caseId,
+      projectId: w.projectId,
       caseId: w.caseId,
       payload: e.payload,
     });
   }
+  events.push(...assignmentEvents(assignments, reconcile));
   return emitEvents(w.tx, w.scope, events);
 }
-
-const assignmentKey = (requirementId: string, assignee: string | null) =>
-  `${requirementId}:${assignee ?? "*"}`;
-
-/** The Assignment rows a command wrote: the ids events name, the rows it opened, and the rows it closed. */
-interface AppliedAssignments {
-  ids: Map<string, string>;
-  opened: OpenedAssignment[];
-  closedIds: string[];
-}
-
-async function applyAssignments(
-  w: Writer,
-  changes: AssignmentChanges,
-  desired: DesiredAssignment[],
-): Promise<AppliedAssignments> {
-  const ids = new Map<string, string>();
-  const opened: OpenedAssignment[] = [];
-  const closedIds: string[] = [];
-  const insert = async (
-    rowId: string | null,
-    a: DesiredAssignment,
-    via: OpenedAssignment["via"],
-  ): Promise<string> => {
-    const id = uuidv7();
-    await w.tx.execute(
-      sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_actor_id, due_at, status, created_by_actor_id)
-          VALUES (${id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${rowId}, ${a.assigneeActorId}, ${a.dueAt ?? null}, 'open', ${w.scope.actorId})`,
-    );
-    opened.push({ id, requirementId: a.requirementId, assigneeActorId: a.assigneeActorId, via });
-    return id;
-  };
-  // A reassignment names the Requirement only: its open rows are reconciled with the desired set.
-  for (const requirementId of changes.reassigned) {
-    const rowId = w.rowIdOf(requirementId);
-    const wanted = desired.filter((a) => a.requirementId === requirementId);
-    const open = await rows<{ id: string; assignee_actor_id: string | null }>(
-      w.tx,
-      sql`SELECT id, assignee_actor_id FROM assignments WHERE case_requirement_id = ${rowId} AND status = 'open'`,
-    );
-    for (const row of open) {
-      if (wanted.some((x) => x.assigneeActorId === row.assignee_actor_id)) continue;
-      await w.tx.execute(
-        sql`UPDATE assignments SET status = 'cancelled', completed_by_history_id = ${w.historyId} WHERE id = ${row.id}`,
-      );
-      closedIds.push(row.id);
-    }
-    for (const a of wanted) {
-      if (open.some((row) => row.assignee_actor_id === a.assigneeActorId)) continue;
-      await insert(rowId, a, "reassigned");
-    }
-    if (rowId) ids.set(assignmentKey(requirementId, null), rowId);
-  }
-  for (const a of changes.closed) {
-    const closed = await rows<{ id: string }>(
-      w.tx,
-      sql`UPDATE assignments SET status = ${a.reason}, completed_by_history_id = ${w.historyId}
-           WHERE case_id = ${w.caseId} AND case_requirement_id = ${w.rowIdOf(a.requirementId)} AND status = 'open'
-             AND assignee_actor_id IS NOT DISTINCT FROM ${a.assigneeActorId} RETURNING id`,
-    );
-    for (const r of closed) {
-      ids.set(assignmentKey(a.requirementId, a.assigneeActorId), r.id);
-      closedIds.push(r.id);
-    }
-  }
-  for (const a of changes.created) {
-    ids.set(
-      assignmentKey(a.requirementId, a.assigneeActorId),
-      await insert(w.rowIdOf(a.requirementId), a, "created"),
-    );
-  }
-  return { ids, opened, closedIds };
-}
-
-/** `events.subject_id` from the ids the engine's payloads name (docs/api-surface.md, Operations). */
-function subjectOf(
-  type: string,
-  payload: Record<string, unknown>,
-  caseId: string,
-  rowIdOf: (requirementId: string | undefined) => string | null,
-  assignmentIds: Map<string, string>,
-): string {
-  const requirementId = payload.requirement_id as string | undefined;
-  if (type === "case.requirement_changed") return rowIdOf(requirementId) ?? caseId;
-  if (type === "assignment.created" || type === "assignment.closed") {
-    return (
-      assignmentIds.get(
-        assignmentKey(
-          requirementId as string,
-          (payload.assignee_actor_id as string | null) ?? null,
-        ),
-      ) ??
-      rowIdOf(requirementId) ??
-      caseId
-    );
-  }
-  if (type === "assignment.reassigned") return rowIdOf(requirementId) ?? caseId;
-  return caseId;
-}
-
-export type { DesiredAssignment };
 
 export async function currentXid(tx: Tx, historyId: string): Promise<string | null> {
   const r = await one<{ xid: string }>(

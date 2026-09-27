@@ -29,7 +29,6 @@ export type {
   ServiceDefaults,
   ServiceDeps,
 } from "./definition.ts";
-export { defineOperation } from "./definition.ts";
 
 /** The single operation registry, built once from every group; REST, OpenAPI, and MCP are emitted from it. */
 export class Registry {
@@ -56,7 +55,7 @@ export class Registry {
       }
     }
     // A query string carries text, so a boolean read from it must accept "true" and "false"
-    // (packages/service/src/inputs.ts, queryBoolean); z.coerce.boolean() would read "false" as true.
+    // (packages/schemas/src/inputs.ts, queryBoolean); z.coerce.boolean() would read "false" as true.
     if (operation.method === "GET") {
       for (const [field, schema] of Object.entries(operation.input.shape)) {
         if (unwrapped(schema as z.ZodType) instanceof z.ZodBoolean) {

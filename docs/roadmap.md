@@ -2,6 +2,24 @@
 
 Capabilities beyond Phase 1, one or two lines each, so their requirements are not lost before their specifications are written. Each becomes a specification when its phase starts, written against a running system.
 
+## Assisted submission
+
+A slice of its own, marked A in the specifications. It follows work package 12 of the [Phase 1 plan](phase-1-plan.md) and precedes Phase 2. It is not part of Phase 3's AI work, since it needs none of it. Specification: [Assisted submission](assisted-submission.md).
+
+- Checks: typed questions a Process author attaches to a Form, a document type, or a Requirement, answered by a model while the requester is on the page, stored, and shown to the reviewer beside the Evidence.
+- The dial per Check (advise, require, decide) under a ceiling the deployment profile sets; `decide` on submission and acknowledgement Requirements only.
+- Return asks: the reviewer's reason becomes specific asks, and the resubmission is checked against exactly those.
+- Stored runs, never re-run; comparisons of amounts, counts, and dates in code; a blind sample of what a Check would satisfy goes to a person.
+- Each Check scored against what people later decided; process health from the same history.
+- The model port's typed-decision method, a fixture adapter for development and tests, and the first hosted adapter for SaaS once its terms are stated.
+- The purchase request template gains Checks on its quote and justification.
+
+Depends on: the web Forms and Case pages (packages 9 and 11), the Process editor (10), the purchase request template (12), text Renditions and the emailed upload (8), the emailed page (7), the registry and the job queue (5), and the ports and profile loader (4).
+
+Does not depend on: Agents, Automations, Runs, the Knowledge base, drafting, text completion through the model gateway, External Participants, Shares, MCP, or anything else in Phase 2 or 3. SSO (package 13) may land before or after it.
+
+Must keep: evaluation never reads a model; reviews, approvals, waivers, and overrides stay with people; the Audit package prints stored results; boundary profiles call nothing outside their boundary.
+
 ## Phase 2: outside the walls
 
 - External Participants: magic-link portal, server-rendered, themed per Organization; Shares to non-tenants.
@@ -18,8 +36,8 @@ Capabilities beyond Phase 1, one or two lines each, so their requirements are no
 ## Phase 3: automation and AI
 
 - Automations: triggers (Requirement opened or overdue, Evidence added, fact changed, schedule, inbound email, webhook), conditions, actions (notify, assign, set fact, add Evidence, request Evidence, call webhook, start Case, decide a submission or acknowledgement only).
-- Agents: goal, bounded tools, Policies to cite, budget; output lands as Evidence at a review a human decides; never a review or approval Decision. Runs retained with the Case, prompts and outputs verbatim.
-- Model gateway: one internal gateway, provider and region per profile, zero retention; unavailable in profiles without an authorized endpoint.
+- Agents: goal, bounded tools, Policies to cite, budget; output lands as Evidence at a review a human decides; never a review or approval Decision. Runs retained with the Case, prompts and outputs verbatim. Checks on what is submitted are not Agents and ship earlier, in the assisted submission slice.
+- Model gateway: text completion joins the typed decisions the assisted submission slice ships; one internal gateway, provider and region per profile, zero retention; unavailable in profiles without an authorized endpoint.
 - Knowledge base: Policies and Organization documents indexed; `explain-requirement` and `ask-knowledge-base` answer only with citations.
 - Authoring: `draft-process`, `draft-form`, `draft-report`, `import-tracker` from XLSX or CSV with historic rows as closed Cases and `as_of` history; a conversational first run. All proposals until saved; saving verifies and records the source.
 - Compliance reporting: Report templates mapping Case data to fields with the Policy satisfied; a Filing is a Case in a Process so its approval is in history; Schedules; failed scheduled reports raise an Assignment. Filings are the only artifact that crosses a deployment.

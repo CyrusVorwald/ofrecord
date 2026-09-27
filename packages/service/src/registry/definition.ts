@@ -81,11 +81,23 @@ export interface Operation<In extends z.ZodType = z.ZodType, Out extends z.ZodTy
   handler(ctx: OperationContext, input: z.output<In>): Promise<z.output<Out>>;
 }
 
-export function defineOperation<In extends z.ZodType, Out extends z.ZodType>(
-  operation: Operation<In, Out>,
-): Operation<In, Out> {
-  if (operation.kind !== "command" && !operation.scope) {
-    throw new Error(`Operation ${operation.name} must say where its permission check happens.`);
+/** What the service adds to a contract: where the permission check happens, and the handler. */
+export interface Implementation<C extends OperationDefinition> {
+  /** Required for reads and writes; ignored for commands. */
+  scope?: PermissionScope;
+  handler(ctx: OperationContext, input: z.output<C["input"]>): Promise<z.output<C["output"]>>;
+}
+
+/**
+ * Implements one contract from packages/schemas (contract first, as ts-rest and oRPC do): the
+ * registry entry is the contract as declared, with the handler's input and output typed by it.
+ */
+export function implement<C extends OperationDefinition>(
+  contract: C,
+  implementation: Implementation<C>,
+): Operation<C["input"], C["output"]> {
+  if (contract.kind !== "command" && !implementation.scope) {
+    throw new Error(`Operation ${contract.name} must say where its permission check happens.`);
   }
-  return operation;
+  return { ...contract, ...implementation };
 }

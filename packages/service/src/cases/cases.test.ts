@@ -82,15 +82,24 @@ describe.skipIf(!hasDatabase())("cases", () => {
     );
     expect(record.items[0]?.values.vendor).toBe("Laptops Inc");
     const listed = await h.run<{
-      items: {
-        id: string;
-        summary: { active_stage_ids: string[]; open_requirement_ids: string[]; overdue: boolean };
-      }[];
+      items: { id: string; title: string; process_name: string; summary: unknown }[];
     }>("list-cases", "reviewer", { project_id: projectId });
+    expect(listed.items[0]).toMatchObject({
+      title: "Laptops Inc",
+      process_name: "Purchase request",
+    });
     expect(listed.items[0]?.summary).toEqual({
-      active_stage_ids: ["review"],
-      open_requirement_ids: ["documents"],
-      waiting_on: [],
+      active_stages: [{ id: "review", name: "Review" }],
+      open_requirements: [
+        {
+          id: "documents",
+          name: "Quote and justification",
+          due_at: null,
+          overdue: false,
+          waiting_on_actor_ids: [],
+          waiting_on_role: "Requester",
+        },
+      ],
       overdue: false,
     });
     await expect(
@@ -439,7 +448,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
       ),
     );
     const dirty = await h.sql("admin", (tx) => repairProjections(tx, adminScope(), c.case.id));
-    expect(dirty.requirement_statuses).toMatchObject([
+    expect(dirty.report.requirement_statuses).toMatchObject([
       { requirement_id: "budget", stored: "open", expected: "satisfied" },
     ]);
     const clean = await h.sql("admin", (tx) =>

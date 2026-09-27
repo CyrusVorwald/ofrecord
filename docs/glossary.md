@@ -13,7 +13,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Record** | One instance of an Object. |
 | **Attribute** | A typed field on an Object or a Process. Properties: required, unique, multi-value, default, archived. |
 | **Attribute value** | One value of one Attribute, with the interval it was active and the Actor who set it. Values are never overwritten; a new value closes the old one. |
-| **Actor** | Whoever did something: a Member, External Participant, Agent, Automation, API token, or the System. Every write names one. |
+| **Actor** | Whoever did something: a Member, External Participant, Agent, Automation, API token, the Check Actor (A), or the System. Every write names one. |
 | **Member** | A licensed user of an Organization, signed in through its identity provider. |
 | **External Participant** | An Actor who is not a Member. Sees and acts only on Cases shared with them. Not a licensed seat. |
 | **Role** | A named set of permissions granted to a Member, Organization-wide or per Project. |
@@ -54,7 +54,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Milestone** | An outcome the Case is entitled to once a set of Requirements is satisfied, waived, or not applicable and no blocking Condition is open. A final Milestone ends the Case as approved or closed. |
 | **Assignment** | A Requirement waiting on an Actor, with a deadline. The user's to-do item. |
 | **Decision** | An immutable, attributable judgement: this Actor, exercising this authority, chose this Outcome about this Evidence under these Policy versions, with this rationale, at this time. |
-| **Authority** | Why an Actor may act: eligibility, office, delegation, route change, waiver, or override. |
+| **Authority** | Why an Actor may act: eligibility, office, delegation, route change, waiver, override, or a Check set to decide (A). |
 | **Delegation** | Authority to decide on behalf of another Actor for a scope and period. |
 | **Reopen** | A command that returns a satisfied, waived, or vetoed Requirement to open and supersedes its Decisions. |
 | **Reconfirmation** | A currently eligible Actor affirming that an earlier Decision still holds against changed Evidence or facts. |
@@ -110,23 +110,41 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 
 | Term | Definition |
 |---|---|
-| **Channel** | How an Actor acted: web, email, portal, API, or a named MCP client. Recorded on every Decision. |
+| **Channel** | How an Actor acted: web, email, portal, API, a named MCP client, or a Check (A). Recorded on every Decision. |
 | **Safety tier** | One of four confirmation levels for API and MCP operations: reads, data writes, non-judgement commands, and judgements (Decisions on reviews and approvals, waivers, overrides). |
 | **Magic link** | A URL bound to one Actor and one Assignment that records one decision and expires; opening it records nothing. The product says 'link'. |
 | **Notification** | A record of one message to one person about one Assignment or failed job, sent by email. |
-| **Deployment profile** | Configuration selecting adapters for identity, email, storage, keys, and models. |
+| **Deployment profile** | Configuration selecting adapters for identity, email, storage, keys, and models, and setting defaults such as the Check ceiling. |
+
+## Checks
+
+Terms of the assisted submission slice (A), specified in [Assisted submission](assisted-submission.md). A definition above marked (A) names a value the slice adds; it is not in Phase 1.
+
+| Term | Definition |
+|---|---|
+| **Check** | A typed question a Process author attaches to a Form, a document type, or a Requirement, which a model answers about what is submitted. Versioned with its Process version. |
+| **Check run** | One stored answer to one Check over one set of inputs: the question, the inputs by reference and hash, the answer, its confidence, the model, and the setting and threshold in force. Distinct from a Run, which is an Automation's or Agent's. |
+| **Check result** | What a Check run came to: no concern, a concern, not sure, or could not run. |
+| **Check setting** | How much a Check may do: advise, require, or decide. Set per Check by the Process author. |
+| **Check ceiling** | The highest Check setting a Deployment or an Organization allows: off, advise, require, or decide. |
+| **Threshold** | The confidence at or above which a Check's answer counts. |
+| **Held** | A submission a Check set to require stops until the concern is fixed or a person submits with a reason. |
+| **Check override** | A person's recorded choice to submit past a held Check, with a reason the reviewer sees. Not an Override, which sets aside a veto. |
+| **Check Actor** | The one Actor per Organization that records a Decision a Check made. Never decides a review or approval. |
+| **Ask** | One specific thing a Return requires of the requester, kept by the reviewer on the Decision. A resubmission is checked against exactly the asks of its Return. |
+| **Sample** | The share of items a Check would have satisfied that goes to a person instead, who decides without seeing the Check's result. |
+| **Hit** | A Check run a person later agreed with: no concern and accepted, or a concern and returned for it. |
+| **Miss** | A Check run that found no concern on a submission a person then returned for that Check. |
+| **False alarm** | A Check run that found a concern on a submission a person then accepted. |
+| **Accuracy** | Hits as a share of hits, misses, and false alarms, per Check. |
+| **Process health** | Figures read from the case history per Process: time per Requirement, where Cases wait, and how often submissions are returned. |
 
 ## Words that never appear on a user-facing surface
 
-Engine and workflow-tool terms. They may appear in code, internal storage, and documentation sections marked **internal**. A lint checks UI strings, API schemas, MCP tool descriptions, and generated PDFs.
+The product's nouns are the ones this glossary defines, and the engine renders every sentence about a Case. Workflow-tool words for a unit of work are not used. The table below is what the lint checks, in UI strings, API schemas, MCP tool descriptions, and generated documents; code, internal storage, and documentation sections marked **internal** may use it.
 
 | Banned | Use instead |
 |---|---|
-| Petri, workflow net | describe the property in plain language |
-| place | Stage, Milestone, or the open Requirements |
-| transition, firing, step | command, Decision, Requirement |
-| token | "the Case has reached X" |
-| marking | the Case's open Requirements |
-| guard | rule |
+| step | command, Decision, Requirement |
 
-"API token", "access token", "bearer token", "refresh token", "ID token", "CSRF token", and "session token" are exempt compounds. Bare "token" is never used for anything else. "Decision table" is also avoided, since a Decision is a human act; say "rule table".
+"Decision table" is also avoided, since a Decision is a human act; say "rule table".

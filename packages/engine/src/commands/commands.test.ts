@@ -7,6 +7,7 @@ import {
   withRequirement,
 } from "../fixtures/purchase-request.ts";
 import { actors, at, caseWith, decision, document } from "../fixtures/state.ts";
+import { closedReason } from "../projections.ts";
 import type { Actor, CaseState } from "../state.ts";
 import { type CommandInput, preview, run, startCase } from "./run.ts";
 
@@ -89,13 +90,10 @@ describe("decide", () => {
       type: "case.requirement_changed",
       payload: { requirement_id: "budget", from: "open", to: "satisfied" },
     });
-    expect(r.events).toContainEqual({
-      type: "assignment.closed",
-      payload: { requirement_id: "budget", assignee_actor_id: null, reason: "completed" },
-    });
-    expect(r.assignmentChanges.closed).toEqual([
-      { requirementId: "budget", assigneeActorId: null, dueAt: at(73), reason: "completed" },
-    ]);
+    expect(r.assignments.some((a) => a.requirementId === "budget")).toBe(false);
+    expect(closedReason(r.after, { requirementId: "budget", assigneeActorId: null })).toBe(
+      "completed",
+    );
     expect(r.difference.sentences).toEqual([]);
   });
 
@@ -175,10 +173,10 @@ describe("decide", () => {
       eligibility: { ...submitted().eligibility, budget: ["sam", "lee"] },
     });
     const first = ok(s, decideOn("budget", "Approve"), actors.sam);
-    expect(first.events).toContainEqual({
-      type: "assignment.closed",
-      payload: { requirement_id: "budget", assignee_actor_id: "lee", reason: "no_longer_needed" },
-    });
+    expect(first.assignments.some((a) => a.assigneeActorId === "lee")).toBe(false);
+    expect(closedReason(first.after, { requirementId: "budget", assigneeActorId: "lee" })).toBe(
+      "no_longer_needed",
+    );
     const second = ok(first.state, decideOn("budget", "Approve"), actors.lee);
     expect(second.after.requirements.find((r) => r.id === "budget")?.satisfiedBy).toHaveLength(2);
     expect(second.after.requirements.find((r) => r.id === "budget")?.remaining.decided).toBe(1);
@@ -506,7 +504,11 @@ describe("requirement changes", () => {
       requirementId: "security",
       spec,
     });
-    expect(added.assignments).toContainEqual({ requirementId: "security", assigneeActorId: null });
+    expect(added.assignments).toContainEqual({
+      requirementId: "security",
+      assigneeActorId: null,
+      assigneeRole: "Legal",
+    });
     const decided = ["budget", "legal", "approval"].reduce(
       (st, rid) =>
         ok(
@@ -660,10 +662,7 @@ describe("requirement changes", () => {
       assigneeActorId: "lee",
       dueAt: at(73),
     });
-    expect(r.events).toContainEqual({
-      type: "assignment.reassigned",
-      payload: { requirement_id: "budget" },
-    });
+    expect(r.reassigned).toEqual(["budget"]);
     expect(r.entry.detail.reassignment).toEqual({ actor_ids: ["lee"] });
     expect(r.difference.sentences).toEqual([]);
     expect(r.entry.authority).toBe("assignments.manage");
@@ -686,7 +685,10 @@ describe("requirement changes", () => {
     );
     expect(r.ended).toEqual({ state: "closed", reason: "Withdrawn by requester." });
     expect(r.after.blockers).toEqual(["This case ended on 1 May 2026 as closed."]);
-    expect(r.assignmentChanges.closed.map((c) => c.reason)).toEqual(["cancelled"]);
+    expect(r.assignments).toEqual([]);
+    expect(closedReason(r.after, { requirementId: "documents", assigneeActorId: null })).toBe(
+      "cancelled",
+    );
   });
 });
 
@@ -856,14 +858,16 @@ describe("start-case", () => {
       formResponseId: "fr-1",
       sequence: 1,
     });
-    expect(s.assignments).toEqual([{ requirementId: "documents", assigneeActorId: null }]);
+    expect(s.assignments).toEqual([
+      { requirementId: "documents", assigneeActorId: null, assigneeRole: "Requester" },
+    ]);
     expect(s.entry).toMatchObject({
       command: "start_case",
       authority: "project.write",
       milestonesAfter: [],
     });
     expect(s.entry.detail.opened).toHaveLength(4);
-    expect(s.events.map((e) => e.type)).toEqual(["case.stage_changed", "assignment.created"]);
+    expect(s.events.map((e) => e.type)).toEqual(["case.stage_changed"]);
     expect(s.ended).toBeUndefined();
     const low = startCase(input({ amount: 100 }, "2"), actors.ana, now);
     expect(low.evaluation.requirements.find((r) => r.id === "legal")?.status).toBe(

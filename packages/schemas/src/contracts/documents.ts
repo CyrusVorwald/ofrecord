@@ -1,0 +1,390 @@
+import { z } from "zod";
+import { nullableProject, queryBoolean, rowId, slug } from "../inputs.ts";
+import { page, pageInput } from "../pagination.ts";
+import { contract } from "../registry.ts";
+
+/** The document operations (docs/documents.md): document types, Documents, and their Versions. */
+export const DocumentTypeRow = z
+  .object({
+    id: z.string(),
+    slug: z.string(),
+    name: z.string(),
+    archived_at: z.string().nullable(),
+    created_at: z.string(),
+    updated_at: z.string(),
+  })
+  .meta({ id: "DocumentTypeRow" });
+
+export const DocumentRow = z
+  .object({
+    id: z.string(),
+    project_id: z.string().nullable(),
+    document_type_slug: z.string(),
+    name: z.string(),
+    current_version_id: z.string().nullable(),
+    archived_at: z.string().nullable(),
+    created_at: z.string(),
+    updated_at: z.string(),
+    created_by_actor_id: z.string(),
+  })
+  .meta({ id: "DocumentRow" });
+
+/** How far a Version has moved through processing (docs/documents.md, Processing). */
+export const versionStatuses = ["received", "processed", "ready", "failed"] as const;
+
+export const DocumentVersionRow = z
+  .object({
+    id: z.string(),
+    document_id: z.string(),
+    version_number: z.number(),
+    file_id: z.string(),
+    status: z.enum(versionStatuses),
+    failure_reason: z.string().nullable(),
+    source: z.string(),
+    source_item_id: z.string().nullable(),
+    source_version: z.string().nullable(),
+    source_account: z.string().nullable(),
+    /** When a poll found the item changed at its source; the Version is then stale where bound. */
+    source_changed_at: z.string().nullable(),
+    /** When the Version became ready; the current Version at an instant is the newest ready by then. */
+    ready_at: z.string().nullable(),
+    channel: z.string(),
+    note: z.string().nullable(),
+    created_at: z.string(),
+    created_by_actor_id: z.string(),
+  })
+  .meta({ id: "DocumentVersionRow" });
+
+/** A stored File as reads show it. */
+export const FileInfo = z
+  .object({
+    id: z.string(),
+    sha256: z.string(),
+    size_bytes: z.number(),
+    content_type: z.string(),
+    original_name: z.string(),
+  })
+  .meta({ id: "FileInfo" });
+
+/** The largest file one upload may carry. */
+export const MAX_UPLOAD_BYTES = 256 * 1024 * 1024;
+
+/**
+ * The derived forms of a Version (docs/documents.md, Renditions), as the renditions table's own list
+ * names them (packages/db); a service test holds the two lists equal.
+ */
+export const renditionKinds = [
+  "text",
+  "pdf",
+  "thumbnail",
+  "accessible",
+  "embedding",
+  "summary",
+] as const;
+
+export const RenditionInfo = z
+  .object({
+    id: z.string(),
+    kind: z.enum(renditionKinds),
+    created_at: z.string(),
+  })
+  .meta({ id: "RenditionInfo" });
+
+export const listDocumentTypes = contract({
+  name: "list-document-types",
+  group: "documents",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/document-types",
+  input: z.object(pageInput),
+  output: page(DocumentTypeRow),
+  permissions: [],
+  phase: 1,
+  description: "The document types of the organization.",
+});
+
+export const createDocumentType = contract({
+  name: "create-document-type",
+  group: "documents",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/document-types",
+  input: z.object({ slug, name: z.string().min(1) }),
+  output: DocumentTypeRow,
+  status: 201,
+  permissions: ["org.definitions.manage"],
+  confirmation: "Create the document type {name}.",
+  phase: 1,
+  description: "Creates a document type that requirements can name.",
+});
+
+export const listDocuments = contract({
+  name: "list-documents",
+  group: "documents",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/documents",
+  input: z.object({
+    project_id: nullableProject,
+    document_type_slug: z.string().optional(),
+    include_archived: queryBoolean,
+    ...pageInput,
+  }),
+  output: page(DocumentRow),
+  permissions: ["project.read"],
+  phase: 1,
+  description: "The documents the caller can see.",
+});
+
+export const getDocument = contract({
+  name: "get-document",
+  group: "documents",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/documents/{document_id}",
+  input: z.object({ document_id: rowId }),
+  output: z.object({ document: DocumentRow, current_version: DocumentVersionRow.nullable() }),
+  permissions: ["project.read"],
+  phase: 1,
+  description: "One document with its current version.",
+});
+
+export const createDocument = contract({
+  name: "create-document",
+  group: "documents",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/documents",
+  input: z.object({
+    project_id: nullableProject,
+    document_type_slug: z.string(),
+    name: z.string().min(1),
+  }),
+  output: DocumentRow,
+  status: 201,
+  permissions: ["project.write"],
+  confirmation: "Create the document {name}.",
+  phase: 1,
+  description: "Creates a document; its content arrives as versions.",
+});
+
+export const updateDocument = contract({
+  name: "update-document",
+  group: "documents",
+  kind: "write",
+  tier: 2,
+  method: "PATCH",
+  path: "/documents/{document_id}",
+  input: z.object({ document_id: rowId, name: z.string().min(1) }),
+  output: DocumentRow,
+  permissions: ["project.write"],
+  confirmation: "Rename the document to {name}.",
+  phase: 1,
+  description: "Renames a document.",
+});
+
+export const archiveDocument = contract({
+  name: "archive-document",
+  group: "documents",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/documents/{document_id}/archive",
+  input: z.object({ document_id: rowId }),
+  output: DocumentRow,
+  permissions: ["project.write"],
+  confirmation:
+    "Archive the document. It can no longer be added as evidence; existing evidence stays.",
+  destructive: true,
+  phase: 1,
+  description: "Archives a document: hidden from new bindings and nothing else.",
+});
+
+export const listDocumentVersions = contract({
+  name: "list-document-versions",
+  group: "documents",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/documents/{document_id}/versions",
+  input: z.object({ document_id: rowId, ...pageInput }),
+  output: page(DocumentVersionRow),
+  permissions: ["project.read"],
+  phase: 1,
+  description: "Every version of a document.",
+});
+
+export const getDocumentVersion = contract({
+  name: "get-document-version",
+  group: "documents",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/document-versions/{document_version_id}",
+  input: z.object({ document_version_id: rowId }),
+  output: z.object({
+    version: DocumentVersionRow,
+    file: FileInfo,
+    download_url: z.string(),
+    /** When the signed link lapses; never later than the link's own expiry. */
+    download_url_expires_at: z.string(),
+  }),
+  permissions: ["project.read"],
+  phase: 1,
+  description: "One document version with its file and a signed download link.",
+});
+
+export const createDocumentVersion = contract({
+  name: "create-document-version",
+  group: "documents",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/documents/{document_id}/versions",
+  input: z.object({
+    document_id: rowId,
+    content_type: z.string().min(1),
+    size_bytes: z.number().int().min(1).max(MAX_UPLOAD_BYTES),
+  }),
+  output: z.object({
+    file_id: rowId,
+    upload: z.object({
+      url: z.string(),
+      method: z.literal("PUT"),
+      headers: z.record(z.string(), z.string()),
+      expires_at: z.string(),
+    }),
+  }),
+  status: 201,
+  permissions: ["project.write"],
+  confirmation: "Add a new version to the document.",
+  errors: ["document-archived"],
+  phase: 1,
+  description:
+    "Starts a new version by upload: answers a signed upload link; confirm the upload to create the version. An upload never confirmed is removed an hour after its link expires.",
+});
+
+export const confirmDocumentVersion = contract({
+  name: "confirm-document-version",
+  group: "documents",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/documents/{document_id}/versions/confirm",
+  input: z.object({
+    document_id: rowId,
+    file_id: rowId,
+    original_name: z.string().min(1),
+    note: z.string().optional(),
+  }),
+  output: DocumentVersionRow,
+  status: 201,
+  permissions: ["project.write"],
+  confirmation: "Record the uploaded file as a new version of the document.",
+  errors: ["upload-missing", "upload-confirmed", "document-archived"],
+  phase: 1,
+  description:
+    "Confirms your own upload once: reads the stored bytes back, records their hash and size, and creates the version.",
+});
+
+export const listSourceItems = contract({
+  name: "list-source-items",
+  group: "documents",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/document-sources/{provider}/items",
+  input: z.object({
+    provider: z.string(),
+    parent_id: z.string().optional(),
+    cursor: z.string().optional(),
+    limit: z.coerce.number().int().min(1).max(200).optional(),
+  }),
+  output: z.object({
+    items: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        kind: z.enum(["file", "folder"]),
+        version: z.string().optional(),
+        content_type: z.string().optional(),
+        size_bytes: z.number().optional(),
+        modified_at: z.string().optional(),
+      }),
+    ),
+    next_cursor: z.string().nullable(),
+  }),
+  permissions: [],
+  errors: ["source-missing", "source-changed"],
+  unavailable: true,
+  phase: 1,
+  description: "The items a member may see in a document source.",
+});
+
+export const importSourceItem = contract({
+  name: "import-source-item",
+  group: "documents",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/documents/{document_id}/versions/import",
+  input: z.object({
+    document_id: rowId,
+    provider: z.string(),
+    item_id: z.string(),
+    version: z.string(),
+    note: z.string().optional(),
+  }),
+  output: DocumentVersionRow,
+  status: 201,
+  permissions: ["project.write"],
+  confirmation: "Import this exact version from {provider} as a new version of the document.",
+  errors: ["source-changed", "source-missing", "document-archived"],
+  unavailable: true,
+  phase: 1,
+  description: "Creates a version from one exact external version, recording where it came from.",
+});
+
+export const getRendition = contract({
+  name: "get-rendition",
+  group: "documents",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/document-versions/{document_version_id}/renditions/{kind}",
+  input: z.object({ document_version_id: rowId, kind: z.enum(renditionKinds) }),
+  output: z.object({
+    rendition: RenditionInfo,
+    /** The text itself, for a text Rendition. */
+    content: z.string().nullable(),
+    /** A signed link valid five minutes, for a Rendition stored as a file. */
+    download_url: z.string().nullable(),
+    download_url_expires_at: z.string().nullable(),
+  }),
+  permissions: ["project.read"],
+  phase: 1,
+  description:
+    "One derived form of a document version, such as its extracted text. Never authoritative; the version is.",
+});
+
+export const documentContracts = [
+  listDocumentTypes,
+  createDocumentType,
+  listDocuments,
+  getDocument,
+  createDocument,
+  updateDocument,
+  archiveDocument,
+  listDocumentVersions,
+  getDocumentVersion,
+  createDocumentVersion,
+  confirmDocumentVersion,
+  getRendition,
+  listSourceItems,
+  importSourceItem,
+];

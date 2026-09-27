@@ -1,60 +1,95 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { OperationDefinition } from "@ofrecord/schemas";
-import { Evaluation, pathFields, Refusal } from "@ofrecord/schemas";
+import {
+  ConflictError,
+  ErrorBody,
+  InvalidError,
+  Meta,
+  pathFields,
+  RefusedError,
+} from "@ofrecord/schemas";
 import { unwrapped } from "@ofrecord/service";
 import { z } from "zod";
-import { type ErrorDetailKey, SESSION_COOKIE } from "./caller.ts";
+import { SESSION_COOKIE } from "./caller.ts";
 import { API_BASE } from "./router.ts";
 
 /**
  * The OpenAPI 3.1 document, emitted from the same registry the router binds (docs/api-surface.md):
- * one operation per entry, `operationId` its name, tags by group, the safety tier and kind as
- * extensions, the response envelope every success carries, and every error shape the API answers.
+ * one operation per entry, `operationId` its name, tags by group, the safety tier, kind, and
+ * confirmation text as extensions, the response envelope every success carries, and the errors that
+ * operation can answer. The envelope's shapes come from `@ofrecord/schemas` (envelope.ts), each under
+ * its zod `id`, so they appear once under `components.schemas` and by `$ref` everywhere else.
  */
-const Meta = z.object({
-  actor: z.object({ id: z.string(), kind: z.string(), display_name: z.string() }),
-  organization_id: z.string(),
-  channel: z.string(),
-  request_id: z.string().nullable(),
-});
+type ErrorResponse = { description: string; body: z.ZodType };
 
-const ErrorBody = z.object({
-  error: z.object({ code: z.string(), message: z.string(), request_id: z.string().nullable() }),
-});
-
-const Issue = z.object({ path: z.array(z.union([z.string(), z.number()])), message: z.string() });
-
-/** What each field the service may add beside `error` holds; one entry per key the registry reserves. */
-const details: Record<ErrorDetailKey, z.ZodType> = {
-  issues: z.array(Issue).optional(),
-  refusal: Refusal.optional(),
-  current: z.object({ case: z.unknown(), evaluation: Evaluation }).optional(),
-  report: z.unknown().optional(),
-};
-const detailsOf = (...keys: ErrorDetailKey[]): z.ZodRawShape =>
-  Object.fromEntries(keys.map((k) => [k, details[k]]));
-
-/** Every status the API answers with, its meaning, and what sits beside `error`. */
-const errorResponses: Record<number, { description: string; extra?: z.ZodRawShape }> = {
-  400: {
-    description: "The request is not valid; `issues` names each problem.",
-    extra: detailsOf("issues"),
-  },
-  401: { description: "No one is signed in." },
-  403: { description: "The caller may not do this, or a form post came from another site." },
-  404: { description: "Nothing the caller can see matches." },
-  409: {
-    description:
-      "The case changed since the caller last saw it, with `current` as it now stands; or a row already exists; or an idempotent request is still in flight.",
-    extra: detailsOf("current"),
-  },
-  415: { description: "The body is not JSON." },
-  422: {
-    description:
-      "The command was refused, with `refusal` saying why in plain language; or the idempotency key was reused with a different body.",
-    extra: detailsOf("refusal", "report"),
-  },
-};
+/**
+ * The statuses one operation can answer, from its contract: every operation can be invalid,
+ * unsigned, or not found; a body can be too large, not JSON, or a form post from another site; a
+ * permission can be missing; a write can meet a taken id or a request still in flight, and a reused
+ * Idempotency-Key; only a command that names the Case's version answers 409 with `current`; an
+ * operation that declares refusals, read or write, answers 422 with `refusal`; and one that reaches
+ * a port that can be away answers 503.
+ */
+function errorResponsesFor(op: OperationDefinition): Record<number, ErrorResponse> {
+  const hasBody = op.method !== "GET";
+  const writes = op.kind !== "read";
+  const out: Record<number, ErrorResponse> = {
+    400: {
+      description: "The request is not valid; `issues` names each problem.",
+      body: InvalidError,
+    },
+    401: { description: "No one is signed in.", body: ErrorBody },
+  };
+  const forbidden = [
+    ...(op.permissions.length ? ["The caller does not hold the permission this needs."] : []),
+    ...(op.tier === 4 && !op.tierByRequirementKind ? ["Only a person can do this."] : []),
+    ...(hasBody ? ["A form post came from another site."] : []),
+  ];
+  if (forbidden.length) out[403] = { description: forbidden.join(" "), body: ErrorBody };
+  out[404] = { description: "Nothing the caller can see matches.", body: ErrorBody };
+  if (writes) {
+    const versioned =
+      op.kind === "command" &&
+      op.input instanceof z.ZodObject &&
+      "expected_version" in op.input.shape;
+    out[409] = versioned
+      ? {
+          description:
+            "The Case changed since the caller read it, and `current` is the Case as it now stands; or a request with this Idempotency-Key is still in flight.",
+          body: ConflictError,
+        }
+      : {
+          description:
+            "A row with this id already exists, or a request with this Idempotency-Key is still in flight.",
+          body: ErrorBody,
+        };
+  }
+  if (hasBody) {
+    out[413] = { description: "The body is larger than 4 MB.", body: ErrorBody };
+    out[415] = { description: "The body is not JSON.", body: ErrorBody };
+  }
+  const refusals = op.errors ?? [];
+  const reused = "Idempotency-Key was used before with a different body.";
+  if (refusals.length) {
+    const what = op.kind === "command" ? "command" : "request";
+    const report = refusals.includes("blocking-findings")
+      ? " and `report` listing the blocking findings"
+      : "";
+    out[422] = {
+      description: `The ${what} was refused, with \`refusal\` saying why in plain language${report}${writes ? `; or the ${reused}` : "."}`,
+      body: RefusedError,
+    };
+  } else if (writes) {
+    out[422] = { description: `The ${reused}`, body: ErrorBody };
+  }
+  if (op.unavailable) {
+    out[503] = {
+      description: "A service this needs is not available. Try again later.",
+      body: ErrorBody,
+    };
+  }
+  return out;
+}
 
 const responseHeaders = z.object({
   "X-Request-Id": z.string(),
@@ -72,18 +107,13 @@ export function registerOperations(app: OpenAPIHono, operations: readonly Operat
     name: SESSION_COOKIE,
     description: "The session cookie set by /auth/callback after sign-in.",
   });
-  const errors = Object.fromEntries(
-    Object.entries(errorResponses).map(([status, { description, extra }]) => [
-      status,
-      {
-        description,
-        content: {
-          "application/json": { schema: extra ? ErrorBody.extend(extra) : ErrorBody },
-        },
-      },
-    ]),
-  );
   for (const op of operations) {
+    const errors = Object.fromEntries(
+      Object.entries(errorResponsesFor(op)).map(([status, { description, body }]) => [
+        status,
+        { description, content: { "application/json": { schema: body } } },
+      ]),
+    );
     const shape = op.input instanceof z.ZodObject ? op.input.shape : {};
     const inPath = new Set(pathFields(op.path));
     const params = Object.fromEntries(Object.entries(shape).filter(([k]) => inPath.has(k)));
@@ -106,6 +136,7 @@ export function registerOperations(app: OpenAPIHono, operations: readonly Operat
       ...(op.tierByRequirementKind ? { "x-ofrecord-tier-by-requirement-kind": true } : {}),
       ...(op.destructive ? { "x-ofrecord-destructive": true } : {}),
       ...(op.errors?.length ? { "x-ofrecord-refusals": op.errors } : {}),
+      ...(op.confirmation ? { "x-ofrecord-confirmation": op.confirmation } : {}),
       request: {
         ...(Object.keys(params).length ? { params: z.object(params) } : {}),
         ...(Object.keys(query).length ? { query: z.object(query) } : {}),

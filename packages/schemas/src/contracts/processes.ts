@@ -1,0 +1,235 @@
+import { z } from "zod";
+import { FormSchema } from "../form.ts";
+import { rowId, slug } from "../inputs.ts";
+import { page, pageInput } from "../pagination.ts";
+import { ProcessDefinition } from "../process-definition.ts";
+import { contract } from "../registry.ts";
+import { VerificationReport } from "../verification.ts";
+import { AttributeRow } from "./data.ts";
+
+/** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
+export const ProcessRow = z
+  .object({
+    id: z.string(),
+    project_id: z.string(),
+    object_id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    current_version_id: z.string().nullable(),
+    archived_at: z.string().nullable(),
+    created_at: z.string(),
+    updated_at: z.string(),
+  })
+  .meta({ id: "ProcessRow" });
+
+export const ProcessVersionRow = z
+  .object({
+    id: z.string(),
+    process_id: z.string(),
+    version_number: z.number(),
+    definition: ProcessDefinition,
+    definition_schema_version: z.number(),
+    verification_report: VerificationReport,
+    source: z.record(z.string(), z.unknown()).nullable(),
+    saved_by_actor_id: z.string(),
+    created_at: z.string(),
+  })
+  .meta({ id: "ProcessVersionRow" });
+
+export const listProcesses = contract({
+  name: "list-processes",
+  group: "processes",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/processes",
+  input: z.object({ project_id: rowId, ...pageInput }),
+  output: page(ProcessRow),
+  permissions: ["project.read"],
+  phase: 1,
+  description: "The processes of a project.",
+});
+
+export const getProcess = contract({
+  name: "get-process",
+  group: "processes",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/processes/{process_id}",
+  input: z.object({ project_id: rowId, process_id: rowId }),
+  output: z.object({
+    process: ProcessRow,
+    current_version: ProcessVersionRow.nullable(),
+    /** The current version's intake Form as `start-case` checks `intake_values` against it. */
+    intake_form: z
+      .object({ form_id: z.string(), form_version_id: z.string(), schema: FormSchema })
+      .nullable(),
+    /** The Attributes of the Process's Object a Record takes from `start-case`'s inline `values`. */
+    object_attributes: z.array(AttributeRow),
+  }),
+  permissions: ["project.read"],
+  phase: 1,
+  description:
+    "One process with its current version, that version's verification report, and what starting a case asks for: the intake form and the record's attributes.",
+});
+
+export const listProcessVersions = contract({
+  name: "list-process-versions",
+  group: "processes",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/processes/{process_id}/versions",
+  input: z.object({ project_id: rowId, process_id: rowId, ...pageInput }),
+  output: page(ProcessVersionRow),
+  permissions: ["project.read"],
+  phase: 1,
+  description: "Every version a process has had.",
+});
+
+export const getProcessVersion = contract({
+  name: "get-process-version",
+  group: "processes",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/process-versions/{process_version_id}",
+  input: z.object({ project_id: rowId, process_version_id: rowId }),
+  output: ProcessVersionRow,
+  permissions: ["project.read"],
+  phase: 1,
+  description: "One process version.",
+});
+
+export const checkProcess = contract({
+  name: "check-process",
+  group: "processes",
+  kind: "read",
+  tier: 1,
+  method: "POST",
+  path: "/projects/{project_id}/process-check",
+  input: z.object({
+    project_id: rowId,
+    object_id: rowId,
+    process_id: rowId.optional(),
+    definition: ProcessDefinition,
+  }),
+  output: VerificationReport,
+  permissions: ["project.definitions.manage"],
+  phase: 1,
+  description: "Verifies a process definition and reports its findings; nothing is saved.",
+});
+
+export const createProcess = contract({
+  name: "create-process",
+  group: "processes",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/projects/{project_id}/processes",
+  input: z.object({ project_id: rowId, object_id: rowId, name: z.string().min(1), slug }),
+  output: ProcessRow,
+  status: 201,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Create the process {name}.",
+  phase: 1,
+  description: "Creates a process for an object; its definition arrives with its first version.",
+});
+
+export const saveProcessVersion = contract({
+  name: "save-process-version",
+  group: "processes",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/projects/{project_id}/processes/{process_id}/versions",
+  input: z.object({
+    project_id: rowId,
+    process_id: rowId,
+    definition: ProcessDefinition,
+    source: z.record(z.string(), z.unknown()).nullable().optional(),
+  }),
+  output: ProcessVersionRow,
+  status: 201,
+  permissions: ["project.definitions.manage"],
+  confirmation:
+    "Save a new version of the process. Cases in progress stay on their version until migrated.",
+  errors: ["blocking-findings"],
+  phase: 1,
+  description:
+    "Verifies and saves a new process version and makes it current; refused while blocking findings remain.",
+});
+
+/** A template `enable-template` can install, with what it installs, each part by name. */
+export const TemplateSummary = z
+  .object({
+    /** What `enable-template` takes as `template`. */
+    slug: z.string(),
+    name: z.string(),
+    description: z.string(),
+    installs: z.object({
+      process: z.string(),
+      object: z.string(),
+      forms: z.array(z.string()),
+      policies: z.array(z.string()),
+      roles: z.array(z.string()),
+      document_types: z.array(z.string()),
+    }),
+  })
+  .meta({ id: "TemplateSummary" });
+
+export const listTemplates = contract({
+  name: "list-templates",
+  group: "processes",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/templates",
+  input: z.object({}),
+  output: z.object({ items: z.array(TemplateSummary) }),
+  permissions: ["org.definitions.manage"],
+  phase: 1,
+  description:
+    "The templates a project can install with enable-template, each with the process, forms, policies, roles, and document types it installs.",
+});
+
+export const enableTemplate = contract({
+  name: "enable-template",
+  group: "processes",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/projects/{project_id}/enable-template",
+  input: z.object({ project_id: rowId, template: z.string() }),
+  output: z.object({
+    template: z.string(),
+    object_id: z.string(),
+    process: ProcessRow,
+    process_version: ProcessVersionRow,
+    form_id: z.string(),
+    role_ids: z.record(z.string(), z.string()),
+    policy_ids: z.record(z.string(), z.string()),
+    document_type_slugs: z.array(z.string()),
+  }),
+  status: 201,
+  permissions: ["project.definitions.manage", "org.definitions.manage"],
+  confirmation:
+    "Install the {template} template: its process, forms, policies, roles, and document types.",
+  errors: ["blocking-findings"],
+  phase: 1,
+  description:
+    "Installs a template's process, forms, policies, roles, object, and document types in a project.",
+});
+
+export const processContracts = [
+  listProcesses,
+  getProcess,
+  listProcessVersions,
+  getProcessVersion,
+  checkProcess,
+  createProcess,
+  saveProcessVersion,
+  listTemplates,
+  enableTemplate,
+];

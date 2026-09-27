@@ -19,7 +19,7 @@ import { evidenceLabel, timelineSentences } from "./html.ts";
  * Acceptance criteria 2 and 13 (docs/phase-1-plan.md): the package of a Case that gained a
  * Requirement, had its cited quote replaced and the submission reconfirmed, and had every
  * Requirement decided holds every entry, Evidence item, and Policy version in its JSON and its PDF;
- * and no banned engine word appears anywhere in what it holds.
+ * and no banned word appears anywhere in what it holds.
  */
 describe.skipIf(!hasDatabase())("audit package acceptance", () => {
   let h: Harness;
