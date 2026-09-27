@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import type { Fact, Scalar } from "@ofrecord/engine";
+import { type Fact, groupDigits, type Scalar } from "@ofrecord/engine";
 import { SelectOptions } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -59,6 +59,13 @@ interface AttributeType {
   text(value: unknown, context: TextContext): string;
 }
 
+/**
+ * The most digits an amount holds. The engine compares an amount as a double, and every decimal of
+ * at most 15 significant digits converts to one and back unchanged, so no two amounts that differ
+ * as written compare equal and no threshold is crossed by rounding.
+ */
+const AMOUNT_DIGITS = 15;
+
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 const bad = (field: TypedField, what: string) => invalid(`${field.name} must be ${what}.`);
@@ -66,6 +73,9 @@ const asString = (v: unknown): string | null => (typeof v === "string" ? v : nul
 /** Text and numbers as they are; anything else as its JSON. */
 const plainText = (v: unknown): string =>
   typeof v === "string" || typeof v === "number" ? String(v) : JSON.stringify(v);
+/** A number with its thousands grouped: "12,500". */
+const numberText = (v: unknown): string =>
+  typeof v === "number" ? groupDigits(String(v)) : plainText(v);
 
 const text: AttributeType = {
   check(value, field) {
@@ -136,7 +146,7 @@ export const attributeTypes = {
       return value;
     },
     literal: (v) => (typeof v === "number" ? v : null),
-    text: plainText,
+    text: numberText,
   },
   rating: {
     check(value, field) {
@@ -161,12 +171,18 @@ export const attributeTypes = {
       ) {
         throw bad(field, "an amount and a currency");
       }
+      if (!/^-?(?:0|[1-9]\d*)(?:\.|$)/.test(v.amount)) {
+        throw bad(field, "an amount without leading zeros");
+      }
+      if (v.amount.replace(/\D/g, "").length > AMOUNT_DIGITS) {
+        throw bad(field, `an amount of at most ${AMOUNT_DIGITS} digits`);
+      }
       return { amount: v.amount, currency: v.currency };
     },
     literal: (v) => Number((v as { amount: string }).amount),
     text(v) {
       const { amount, currency } = v as { amount?: string; currency?: string };
-      return [amount, currency].filter(Boolean).join(" ");
+      return [amount && groupDigits(amount), currency].filter(Boolean).join(" ");
     },
   },
   date: {

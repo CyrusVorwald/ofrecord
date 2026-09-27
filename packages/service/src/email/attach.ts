@@ -6,6 +6,7 @@ import { caseCommands, runCaseCommand } from "../cases/command.ts";
 import { currentEvidence } from "../cases/rows.ts";
 import {
   confirmPendingUpload,
+  fileSizeText,
   hashStored,
   recordFile,
   reservePendingUpload,
@@ -43,12 +44,9 @@ import { type DocumentEntry, shortEntries } from "./entries.ts";
 export const EMAIL_UPLOAD_MAX_BYTES = 32 * 1024 * 1024;
 export const EMAIL_ATTACH_OPERATION = "email-attach-evidence";
 
-/** The size limit as the page says it: "32 MB". */
-const emailUploadLimitText = `${Math.floor(EMAIL_UPLOAD_MAX_BYTES / (1024 * 1024))} MB`;
-
 /** A file over the limit; `details.too_large` lets the page answer 413. */
 const tooLarge = () =>
-  new ServiceError("invalid", `The file is larger than ${emailUploadLimitText}.`, {
+  new ServiceError("invalid", `The file is larger than ${fileSizeText(EMAIL_UPLOAD_MAX_BYTES)}.`, {
     too_large: true,
   });
 

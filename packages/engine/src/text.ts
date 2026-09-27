@@ -60,10 +60,27 @@ export function daysBetween(from: Date, to: Date): number {
   return Math.floor((to.getTime() - from.getTime()) / 86_400_000);
 }
 
+/**
+ * "30,000.00", "-1,234,567.5": a decimal numeral with its whole part grouped in threes by commas.
+ * Formatted by hand, not by a locale, so every host prints the same bytes; the fraction stays as
+ * written. Anything that is not a plain numeral, such as an exponent, comes back as it is. One pass
+ * over the digits: the first group takes what is left over from threes, and each group after it
+ * takes three, so any length prints in linear time.
+ */
+export function groupDigits(numeral: string): string {
+  const m = /^(-?)(\d+)(\.\d+)?$/.exec(numeral);
+  if (!m) return numeral;
+  const whole = m[2] as string;
+  const first = whole.length % 3 || 3;
+  const groups = [whole.slice(0, first)];
+  for (let i = first; i < whole.length; i += 3) groups.push(whole.slice(i, i + 3));
+  return `${m[1]}${groups.join(",")}${m[3] ?? ""}`;
+}
+
 export function renderLiteral(value: unknown): string {
   if (value === null || value === undefined) return "not set";
   if (typeof value === "boolean") return value ? "yes" : "no";
-  if (typeof value === "number") return value.toLocaleString("en-US");
+  if (typeof value === "number") return groupDigits(String(value));
   return String(value);
 }
 

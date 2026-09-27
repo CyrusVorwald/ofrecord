@@ -1,16 +1,18 @@
-import { evaluate, isWorkable, preview } from "@ofrecord/engine";
+import { decisionSentence, dueSentence, evaluate, isWorkable, preview } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
-import type { ResolvedLink } from "../auth/magic-links.ts";
+import type { Resolved, ResolvedLink } from "../auth/magic-links.ts";
 import { actorFor } from "../cases/actor.ts";
-import { loadCase } from "../cases/load-state.ts";
-import { currentEvidence } from "../cases/rows.ts";
+import { evidenceItems } from "../cases/evidence-items.ts";
+import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { loadRequirementSpec, requiresSignIn } from "../cases/sign-in.ts";
 import { caseSummary } from "../cases/summary.ts";
-import { signedFile } from "../documents/files.ts";
+import { fileText, signedFile } from "../documents/files.ts";
+import { activeMembers } from "../members.ts";
 import { activeGrants } from "../permissions.ts";
+import { recordDisplayNames } from "../records/display-name.ts";
 import { runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
-import { one, rows, type Tx } from "../session/index.ts";
+import { one, type Tx, withSession } from "../session/index.ts";
 import { isUuid } from "../text.ts";
 import { EMAIL_UPLOAD_MAX_BYTES } from "./attach.ts";
 import { shortEntries } from "./entries.ts";
@@ -19,8 +21,8 @@ import { shortEntries } from "./entries.ts";
  * The read model of the emailed page (docs/product-principles.md, 3 and 5): one screen with the
  * Case summary, what the Requirement needs and why, what it is still missing, why this person may
  * act (principle 8), the Evidence to look at, and one button per Outcome, or the reason this person
- * cannot decide now. Built under the link's own session from
- * the same evaluation the app uses, so nothing is refused at decision time that was not shown.
+ * cannot decide now. Built under the link's own session from the same evaluation the app uses,
+ * addressed to the link's recipient, so nothing is refused at decision time that was not shown.
  * The page needs the link's secret for the sign-in return address, so it is passed in; the
  * service never stores it.
  */
@@ -34,10 +36,8 @@ export interface LandingView {
     whyMayAct: string;
   };
   organization: { name: string; slug: string };
-  case: {
+  case: CaseHeading & {
     id: string;
-    number: number;
-    processName: string;
     objectName: string;
     facts: { label: string; value: string }[];
     /** The sentence saying how the Case ended, when it has. */
@@ -50,25 +50,36 @@ export interface LandingView {
     description?: string;
     whyRequired: string;
     /**
-     * The engine's explanation without the sentences for missing Evidence, which `missing` lists on
-     * their own; it still says who it waits on and when it is due.
+     * The engine's explanation, addressed to the recipient, without the sentences for missing
+     * Evidence, which `missing` lists, and for the deadline, which `due` holds: who it waits on.
      */
     explanation: string;
     status: string;
-    dueAt?: Date;
+    /** The engine's sentence for the deadline, when the Requirement has one still to meet. */
+    due?: string;
     overdue: boolean;
     /** Everyone else this Requirement waits on, by name. */
     waitingOn: string[];
     /** The engine's sentences for Evidence the Requirement still needs; empty when nothing is missing. */
     missing: string[];
   };
-  /** Every current Evidence item on the Case, which a decision here cites. */
+  /**
+   * Every current Evidence item on the Case, which a decision here cites, in the order the page
+   * lists them: those bound toward no Requirement first, then by Requirement in the Case's order.
+   */
   evidence: {
     id: string;
+    /** The Document's or the Form's name. */
     label: string;
     kind: "document" | "form_response";
+    /** "Version 2, replaces version 1", when the Document has more than one Version. */
+    version?: string;
+    /** "PDF, 240 KB". */
+    file?: string;
     towardName?: string;
     downloadable: boolean;
+    /** The intake Form response, whose answers are the Case's facts. */
+    inFacts: boolean;
   }[];
   outcomes: { name: string; effect: string; rationaleRequired: boolean }[];
   /**
@@ -91,6 +102,16 @@ export interface LandingView {
     wrongActorName?: string;
     href: string;
   };
+}
+
+/** How a Case is named on the emailed pages: its title, then its Process, number, and start. */
+export interface CaseHeading {
+  /** The Record's display name (DECISIONS.md, a Record's display name is its first text value). */
+  title: string;
+  processName: string;
+  number: number;
+  startedBy: string;
+  startedAt: Date;
 }
 
 /** The link's own Actor on channel email, reading under the link's session. */
@@ -117,7 +138,7 @@ export async function emailLanding(
     const { tx, now } = ctx;
     const actor = actorFor(ctx, link.projectId);
     const loaded = await loadCase(tx, { caseId: link.caseId, projectId: link.projectId });
-    const evaluation = evaluate(loaded.state, now, actor);
+    const evaluation = evaluate(loaded.state, now, actor, link.actor.id);
     const requirement = evaluation.requirements.find((r) => r.id === link.requirementId);
     if (!requirement) throw new Error("The link's Requirement is not on its Case.");
     const names = loaded.state.names.actors;
@@ -131,30 +152,22 @@ export async function emailLanding(
     const whyMayAct = await whyMayActSentence(tx, link, spec, assignment.assignee_actor_id);
 
     const summary = await caseSummary(tx, loaded);
+    const heading = await caseHeading(tx, loaded, summary.processName);
+    const order = new Map(evaluation.requirements.map((r, i) => [r.id, i]));
     const requirementNames = new Map(evaluation.requirements.map((r) => [r.id, r.name]));
-    const evidence = await rows<{
-      id: string;
-      kind: "document" | "form_response";
-      requirement_id: string | null;
-      role: string | null;
-      document_name: string | null;
-      document_type_slug: string | null;
-      version_number: number | null;
-      form_name: string | null;
-    }>(
-      tx,
-      sql`SELECT e.id, e.kind, cr.requirement_id, e.role, d.name AS document_name, d.document_type_slug, dv.version_number, f.name AS form_name
-            FROM evidence e
-            LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
-            LEFT JOIN document_versions dv ON dv.id = e.document_version_id
-            LEFT JOIN documents d ON d.id = dv.document_id
-            LEFT JOIN form_responses fr ON fr.id = e.form_response_id
-            LEFT JOIN form_versions fv ON fv.id = fr.form_version_id
-            LEFT JOIN forms f ON f.id = fv.form_id
-           WHERE e.case_id = ${link.caseId}
-             AND ${currentEvidence}
-           ORDER BY e.id`,
-    );
+    const items = await evidenceItems(ctx, {
+      caseId: link.caseId,
+      state: loaded.state,
+      asOf: null,
+    });
+    const byId = new Map(items.map((e) => [e.id, e]));
+    const evidence = items
+      .filter((e) => e.superseded_by_evidence_id === null)
+      .sort(
+        (a, b) =>
+          (a.requirement_id ? (order.get(a.requirement_id) ?? 0) + 1 : 0) -
+          (b.requirement_id ? (order.get(b.requirement_id) ?? 0) + 1 : 0),
+      );
 
     const decide = evaluation.actions.find(
       (a) => a.command === "decide" && a.requirementId === link.requirementId,
@@ -202,6 +215,11 @@ export async function emailLanding(
       return_to: `/email/${secret}`,
       login_hint: link.email,
     });
+    // The deadline gets its own line on the page, so the explanation leaves its sentence out.
+    const due =
+      requirement.dueAt && isWorkable(requirement.status)
+        ? dueSentence(new Date(requirement.dueAt), now)
+        : undefined;
     return {
       link: { id: link.id, expiresAt: link.expiresAt },
       recipient: {
@@ -213,8 +231,9 @@ export async function emailLanding(
       organization: { name: link.organization.name, slug: link.organization.slug },
       case: {
         id: loaded.row.id,
-        number: loaded.row.number,
-        ...summary,
+        ...heading,
+        objectName: summary.objectName,
+        facts: summary.facts,
         ...(evaluation.ended ? { ended: evaluation.blockers[0] ?? "This case has ended." } : {}),
       },
       requirement: {
@@ -223,9 +242,12 @@ export async function emailLanding(
         kind: requirement.kind,
         ...(spec?.description ? { description: spec.description } : {}),
         whyRequired: requirement.whyRequired,
-        explanation: withoutMissing(requirement.explanation, requirement.evidence.missing),
+        explanation: without(requirement.explanation, [
+          ...requirement.evidence.missing,
+          ...(due ? [due] : []),
+        ]),
         status: requirement.status,
-        ...(requirement.dueAt ? { dueAt: new Date(requirement.dueAt) } : {}),
+        ...(due ? { due } : {}),
         overdue: requirement.overdue,
         waitingOn: requirement.waitingOn
           .filter((id) => id !== link.actor.id)
@@ -234,15 +256,28 @@ export async function emailLanding(
       },
       evidence: evidence.map((e) => {
         const towardName = e.requirement_id ? requirementNames.get(e.requirement_id) : undefined;
+        const replaced = e.supersedes_evidence_id ? byId.get(e.supersedes_evidence_id) : undefined;
+        const n = e.version_number;
+        const version =
+          n !== null && (n > 1 || e.current_version_id !== e.document_version_id)
+            ? `Version ${n}${replaced?.document_id === e.document_id && replaced?.version_number ? `, replaces version ${replaced.version_number}` : ""}`
+            : undefined;
         return {
           id: e.id,
-          kind: e.kind,
+          kind: e.kind as "document" | "form_response",
           label:
             e.kind === "document"
-              ? `${e.document_name ?? "Document"}, version ${e.version_number ?? 1}`
+              ? (e.document_name ?? "Document")
               : (e.form_name ?? "Form response"),
+          ...(version ? { version } : {}),
+          ...(e.content_type && e.size_bytes !== null
+            ? { file: fileText(e.content_type, e.size_bytes) }
+            : {}),
           ...(towardName ? { towardName } : {}),
-          downloadable: e.kind === "document",
+          downloadable: e.kind === "document" && e.document_id !== null,
+          inFacts:
+            e.form_response_id !== null &&
+            e.form_response_id === loaded.row.intake_form_response_id,
         };
       }),
       outcomes,
@@ -259,14 +294,30 @@ export async function emailLanding(
 }
 
 /**
- * The explanation less its missing-Evidence sentences, which the page lists on their own below it.
- * Each sentence goes wherever it stands, and the spaces left behind collapse to one and trim.
+ * The explanation less the sentences the page shows on their own. Each sentence goes wherever it
+ * stands, and the spaces left behind collapse to one and trim.
  */
-export function withoutMissing(explanation: string, missing: readonly string[]): string {
-  return missing
+export function without(explanation: string, sentences: readonly string[]): string {
+  return sentences
     .reduce((text, m) => text.replace(m, ""), explanation)
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** The Case's heading as the emailed pages show it, read under the caller's session. */
+export async function caseHeading(
+  tx: Tx,
+  loaded: Pick<LoadedCase, "row" | "state">,
+  processName: string,
+): Promise<CaseHeading> {
+  const titleOf = await recordDisplayNames(tx, [loaded.row], null);
+  return {
+    title: titleOf(loaded.row),
+    processName,
+    number: loaded.row.number,
+    startedBy: loaded.state.names.actors[loaded.row.created_by_actor_id] ?? "Someone",
+    startedAt: new Date(loaded.row.started_at),
+  };
 }
 
 /**
@@ -325,6 +376,103 @@ function whyNot(
     now,
   );
   return tried.ok ? "You cannot record a decision on this now." : tried.refusal.message;
+}
+
+/**
+ * A used link's page and the page after a decision say whose request it was, its Case, and the
+ * Decision the link recorded, addressed to its recipient. Read under the recipient's session;
+ * nothing once they are no longer an active Member, or their Assignment is out of their sight.
+ */
+export interface UsedLinkView {
+  recipient: string;
+  case: CaseHeading;
+  /** "You chose Approve on 27 September 2026.", when the Decision is found. */
+  decided?: string;
+}
+
+export async function emailUsedLink(
+  deps: ServiceDeps,
+  used: { organizationId: string; actorId: string; assignmentId: string; at: Date },
+): Promise<UsedLinkView | undefined> {
+  const { actorId } = used;
+  const session = { organizationId: used.organizationId, actorId };
+  const [member] = await withSession(deps.db, session, (tx) => activeMembers(tx, [actorId]));
+  if (!member) return undefined;
+  const actor = { id: actorId, kind: "member" as const, displayName: member.display_name };
+  return runInContext(
+    deps,
+    { session, actor, channel: "email" },
+    { auditSubject: { kind: "operation", detail: { operation: "email-used-link" } } },
+    async ({ tx }) => {
+      const target = await one<{ case_id: string; case_requirement_id: string }>(
+        tx,
+        sql`SELECT case_id, case_requirement_id FROM assignments WHERE id = ${used.assignmentId}`,
+      );
+      if (!target) return undefined;
+      const loaded = await loadCase(tx, { caseId: target.case_id });
+      const process = await one<{ name: string }>(
+        tx,
+        sql`SELECT name FROM processes WHERE id = ${loaded.row.process_id}`,
+      );
+      // The Decision recorded when the link was used: its entry's instant is never earlier.
+      const decided = await one<{
+        actor_id: string;
+        on_behalf_of_actor_id: string | null;
+        outcome: string;
+        occurred_at: Date;
+      }>(
+        tx,
+        sql`SELECT actor_id, on_behalf_of_actor_id, outcome, occurred_at FROM decisions
+             WHERE case_requirement_id = ${target.case_requirement_id} AND actor_id = ${actorId}
+               AND occurred_at >= ${used.at}
+             ORDER BY occurred_at, id LIMIT 1`,
+      );
+      return {
+        recipient: member.display_name,
+        case: await caseHeading(tx, loaded, process?.name ?? ""),
+        ...(decided
+          ? {
+              decided: decisionSentence(
+                loaded.state.names.actors,
+                {
+                  actorId: decided.actor_id,
+                  deciderId: decided.on_behalf_of_actor_id ?? decided.actor_id,
+                  outcome: decided.outcome,
+                  at: new Date(decided.occurred_at),
+                },
+                actorId,
+              ),
+            }
+          : {}),
+      };
+    },
+  );
+}
+
+/**
+ * What the page of a link that does not open shows beside its heading: the Organization the link
+ * belongs to, and for a used link only, `UsedLinkView`. The holder of a used link is its recipient,
+ * and the page already says it was used; an expired or revoked link shows nothing more. Nothing for
+ * an unknown link.
+ */
+export interface RejectedLinkView {
+  organization: string;
+  used?: UsedLinkView;
+}
+
+export async function emailRejectedLink(
+  deps: ServiceDeps,
+  rejected: Extract<Resolved, { ok: false }>,
+): Promise<RejectedLinkView | undefined> {
+  const { organizationId, actorId, used } = rejected;
+  if (!organizationId) return undefined;
+  const organization = await withSession(deps.db, { organizationId }, (tx) =>
+    one<{ name: string }>(tx, sql`SELECT name FROM organizations WHERE id = ${organizationId}`),
+  );
+  if (!organization) return undefined;
+  const shown =
+    used && actorId ? await emailUsedLink(deps, { organizationId, actorId, ...used }) : undefined;
+  return { organization: organization.name, ...(shown ? { used: shown } : {}) };
 }
 
 /** A fresh signed download address for one Document Evidence item on the link's Case, or null. */

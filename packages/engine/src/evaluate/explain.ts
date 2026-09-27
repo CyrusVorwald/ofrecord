@@ -4,6 +4,7 @@ import type { CaseState, Decision } from "../state.ts";
 import { isActive, isWorkable } from "../status.ts";
 import {
   byCodeUnit,
+  capitalize,
   count,
   daysBetween,
   describeTests,
@@ -36,17 +37,29 @@ export const decisionRef = (d: Decision): DecisionRef => ({
   at: d.at.toISOString(),
 });
 
-/** "Sam Lee chose Approve on 1 May 2026."; "Lee Park chose Approve on behalf of Sam Lee on 1 May 2026." */
-function decisionSentence(state: CaseState, d: Decision): string {
+/**
+ * "Sam Lee chose Approve on 1 May 2026."; "Lee Park chose Approve on behalf of Sam Lee on 1 May
+ * 2026."; to Sam Lee as the reader, "You chose Approve on 1 May 2026."
+ */
+export function decisionSentence(
+  actors: Record<string, string>,
+  d: Pick<Decision, "actorId" | "deciderId" | "outcome" | "at">,
+  reader?: string,
+): string {
   const by =
     d.deciderId === d.actorId
-      ? actorName(state.names.actors, d.actorId)
-      : `${actorName(state.names.actors, d.actorId)} on behalf of ${actorName(state.names.actors, d.deciderId)}`;
-  return `${by} chose ${d.outcome} on ${formatDate(d.at)}.`;
+      ? actorName(actors, d.actorId, reader)
+      : `${actorName(actors, d.actorId, reader)} on behalf of ${actorName(actors, d.deciderId, reader)}`;
+  return `${capitalize(by)} chose ${d.outcome} on ${formatDate(d.at)}.`;
 }
 
 /** Why a Requirement applies, does not apply, was added, or was removed. */
-export function whyRequired(a: RequirementAnalysis, state: CaseState, now: Date): string {
+export function whyRequired(
+  a: RequirementAnalysis,
+  state: CaseState,
+  now: Date,
+  reader?: string,
+): string {
   const name = a.spec.name;
   const { inForce, missing } = policiesInForce(state, a.spec.cites ?? [], now);
   const policyNames = [
@@ -55,14 +68,14 @@ export function whyRequired(a: RequirementAnalysis, state: CaseState, now: Date)
   ];
   const under = policyNames.length ? `, under ${joinNames(policyNames)}` : "";
   if (a.removedBy) {
-    return `${name} was removed by ${actorName(state.names.actors, a.removedBy.by)} on ${formatDate(a.removedBy.at)}${a.removedBy.reason ? `: ${a.removedBy.reason}` : "."}`;
+    return `${name} was removed by ${actorName(state.names.actors, a.removedBy.by, reader)} on ${formatDate(a.removedBy.at)}${a.removedBy.reason ? `: ${a.removedBy.reason}` : "."}`;
   }
   const tests = a.matchedTests;
   if (tests.length === 0) {
     const added =
       a.addedBy && !a.addedBy.byMigration
-        ? `${name} was added by ${actorName(state.names.actors, a.addedBy.by)} on ${formatDate(a.addedBy.at)}${a.addedBy.reason ? `: ${a.addedBy.reason}` : "."}`
-        : `${name} applies to every case${under}.`;
+        ? `${name} was added by ${actorName(state.names.actors, a.addedBy.by, reader)} on ${formatDate(a.addedBy.at)}${a.addedBy.reason ? `: ${a.addedBy.reason}` : "."}`
+        : `${name} applies to every Case${under}.`;
     return a.spec.description ? `${added} ${a.spec.description}` : added;
   }
   const rule = joinNames(
@@ -84,8 +97,9 @@ export function triggerSentence(
   a: RequirementAnalysis,
   analysis: CaseAnalysis,
   state: CaseState,
+  reader?: string,
 ): string {
-  const after = `after ${actorName(state.names.actors, d.deciderId)} decided ${a.spec.name} on ${formatDate(d.at)}`;
+  const after = `after ${actorName(state.names.actors, d.deciderId, reader)} decided ${a.spec.name} on ${formatDate(d.at)}`;
   switch (t.kind) {
     case "evidence": {
       const item = analysis.evidence.byId.get(t.evidenceId);
@@ -116,10 +130,16 @@ export function waitingOn(a: RequirementAnalysis, state: CaseState): string[] {
   return askedOf(a, state).filter((id) => !a.decisions.deciders.has(id) && !a.barred.has(id));
 }
 
-function whoSentence(a: RequirementAnalysis, state: CaseState): string {
+/** "Waiting on Sam Lee and Ada Approver."; to Ada Approver as the reader, "Waiting on you and Sam Lee." */
+function whoSentence(a: RequirementAnalysis, state: CaseState, reader?: string): string {
   const asked = waitingOn(a, state);
-  if (asked.length > 0)
-    return `Waiting on ${joinNames(asked.map((id) => actorName(state.names.actors, id)))}.`;
+  if (asked.length > 0) {
+    const first = asked.filter((id) => id === reader);
+    const names = [...first, ...asked.filter((id) => id !== reader)].map((id) =>
+      actorName(state.names.actors, id, reader),
+    );
+    return `Waiting on ${joinNames(names)}.`;
+  }
   if ("role" in a.spec.assignment) {
     const role = state.names.roles?.[a.spec.assignment.role] ?? a.spec.assignment.role;
     return `Waiting on anyone with the ${role} role.`;
@@ -127,19 +147,20 @@ function whoSentence(a: RequirementAnalysis, state: CaseState): string {
   return "No one is currently able to decide this.";
 }
 
-function deadlineSentence(a: RequirementAnalysis, now: Date): string | null {
-  if (!a.dueAt) return null;
-  if (a.overdue) {
-    const days = daysBetween(a.dueAt, now);
+/** "It is due on 3 May 2026."; once passed, "It was due today." or "It was due 2 days ago." */
+export function dueSentence(dueAt: Date, now: Date): string {
+  if (dueAt.getTime() < now.getTime()) {
+    const days = daysBetween(dueAt, now);
     return days === 0 ? "It was due today." : `It was due ${count(days, "day")} ago.`;
   }
-  return `It is due on ${formatDate(a.dueAt)}.`;
+  return `It is due on ${formatDate(dueAt)}.`;
 }
 
 function returnSentences(
   a: RequirementAnalysis,
   analysis: CaseAnalysis,
   state: CaseState,
+  reader?: string,
 ): string[] {
   if (a.status !== "open" && a.status !== "blocked") return [];
   return state.changes.flatMap((c) => {
@@ -149,7 +170,7 @@ function returnSentences(
     const decision = state.decisions.find((d) => d.id === c.decisionId);
     if (!decision) return [];
     return [
-      `${actorName(state.names.actors, decision.deciderId)} returned it from ${requirementName(analysis, c.byRequirementId)} on ${formatDate(c.at)}${decision.rationale ? `: ${decision.rationale}` : "."}`,
+      `${capitalize(actorName(state.names.actors, decision.deciderId, reader))} returned it from ${requirementName(analysis, c.byRequirementId)} on ${formatDate(c.at)}${decision.rationale ? `: ${decision.rationale}` : "."}`,
     ];
   });
 }
@@ -158,21 +179,24 @@ function reconfirmationSentences(
   a: RequirementAnalysis,
   analysis: CaseAnalysis,
   state: CaseState,
+  reader?: string,
 ): string[] {
   const parts: string[] = [];
   for (const [id, triggers] of a.decisions.affected) {
     const d = a.decisions.counted.find((x) => x.id === id) as Decision;
-    parts.push(...triggers.map((t) => triggerSentence(t, d, a, analysis, state)));
+    parts.push(...triggers.map((t) => triggerSentence(t, d, a, analysis, state, reader)));
   }
   if (parts.length) parts.push(`${a.spec.name} needs to be reconfirmed, or decided again.`);
   return parts;
 }
 
+/** The explanation of one Requirement's status, calling `reader`, when given, "you". */
 export function statusExplanation(
   a: RequirementAnalysis,
   analysis: CaseAnalysis,
   state: CaseState,
   now: Date,
+  reader?: string,
 ): string {
   const parts: string[] = [];
   const name = a.spec.name;
@@ -187,17 +211,17 @@ export function statusExplanation(
     case "waived":
       if (a.waiver) {
         parts.push(
-          `Waived by ${actorName(state.names.actors, a.waiver.by)} on ${formatDate(a.waiver.at)}: ${a.waiver.reason}`,
+          `Waived by ${actorName(state.names.actors, a.waiver.by, reader)} on ${formatDate(a.waiver.at)}: ${a.waiver.reason}`,
         );
       }
       break;
     case "satisfied":
-      parts.push(...satisfying.map((d) => decisionSentence(state, d)));
-      parts.push(...reconfirmationSentences(a, analysis, state));
+      parts.push(...satisfying.map((d) => decisionSentence(state.names.actors, d, reader)));
+      parts.push(...reconfirmationSentences(a, analysis, state, reader));
       break;
     case "needs_reconfirmation":
-      parts.push(...reconfirmationSentences(a, analysis, state));
-      parts.push(whoSentence(a, state));
+      parts.push(...reconfirmationSentences(a, analysis, state, reader));
+      parts.push(whoSentence(a, state, reader));
       if (a.decisions.needed > 1) parts.push(`${remaining(a).sentence}.`);
       break;
     case "blocked": {
@@ -205,16 +229,18 @@ export function statusExplanation(
       if (waits.length) parts.push(`${name} waits for ${joinNames(waits)}.`);
       for (const r of a.pendingReturns) {
         const decision = state.decisions.find((d) => d.id === r.decisionId);
-        const who = decision ? actorName(state.names.actors, decision.deciderId) : name;
+        const who = decision
+          ? capitalize(actorName(state.names.actors, decision.deciderId, reader))
+          : name;
         parts.push(
           `${who} returned ${requirementName(analysis, r.requirementId)} on ${formatDate(r.at)}, and ${name} waits for it to be resubmitted.`,
         );
       }
-      parts.push(...reconfirmationSentences(a, analysis, state));
+      parts.push(...reconfirmationSentences(a, analysis, state, reader));
       break;
     }
     default: {
-      parts.push(whoSentence(a, state));
+      parts.push(whoSentence(a, state, reader));
       if (a.decisions.needed > 1) parts.push(`${remaining(a).sentence}.`);
       if (a.evidence.needs.length && a.evidence.missing.length < a.evidence.needs.length) {
         parts.push(`${name} needs ${needsSentence(a.evidence.needs)}.`);
@@ -222,10 +248,9 @@ export function statusExplanation(
       parts.push(...a.evidence.missing);
     }
   }
-  parts.push(...returnSentences(a, analysis, state));
+  parts.push(...returnSentences(a, analysis, state, reader));
   parts.push(...a.evidence.stale);
-  const deadline = deadlineSentence(a, now);
-  if (deadline && isWorkable(a.status)) parts.push(deadline);
+  if (a.dueAt && isWorkable(a.status)) parts.push(dueSentence(a.dueAt, now));
   return parts.join(" ");
 }
 
@@ -233,12 +258,13 @@ export function barredSentences(
   a: RequirementAnalysis,
   analysis: CaseAnalysis,
   state: CaseState,
+  reader?: string,
 ): { actorId: string; reason: string }[] {
   return [...a.barred]
     .sort(([x], [y]) => byCodeUnit(x, y))
     .map(([actorId, otherId]) => ({
       actorId,
-      reason: `${actorName(state.names.actors, actorId)} cannot decide ${a.spec.name} because they decided ${requirementName(analysis, otherId)}.`,
+      reason: `${capitalize(actorName(state.names.actors, actorId, reader))} cannot decide ${a.spec.name} because ${actorId === reader ? "you" : "they"} decided ${requirementName(analysis, otherId)}.`,
     }));
 }
 

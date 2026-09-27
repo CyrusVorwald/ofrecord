@@ -232,7 +232,9 @@ export function bundleCsvFiles(
         col("attribute", ({ item: v }) => v.attribute),
         col("attribute_name", ({ item: v }) => v.attribute_name),
         col("held_by", ({ item: v }) => (v.case_id ? "case" : "record")),
-        col("value", ({ item: v }) => v.value_text),
+        // A number goes out as its numeral, which every spreadsheet reads as one; the grouped
+        // `value_text` is for people, and a decimal-comma locale would read "12,500" as 12.5.
+        col("value", ({ item: v }) => (typeof v.value === "number" ? v.value : v.value_text)),
         col("ordinal", ({ item: v }) => v.ordinal),
         col("active_from", ({ item: v }) => v.active_from),
         col("active_until", ({ item: v }) => v.active_until),

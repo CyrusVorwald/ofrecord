@@ -32,12 +32,12 @@ export type LinkRejection =
   | "wrong_actor"
   | "sign_in_required";
 
-/** What each rejection tells the person, in plain words. */
+/** What each rejection tells the person, in plain words; the first four are a page's heading. */
 export const linkRejectionMessages: Record<LinkRejection, string> = {
-  expired: "This link has expired.",
-  used: "This link was already used.",
-  revoked: "This link no longer works.",
-  unknown: "This link is not valid.",
+  expired: "This link has expired",
+  used: "This link was already used",
+  revoked: "This link no longer works",
+  unknown: "This link is not valid",
   wrong_actor: "You are signed in as someone else. This request was sent to another person.",
   sign_in_required: "Sign in to record this decision.",
 };
@@ -111,6 +111,8 @@ export type Resolved =
       organizationId?: string;
       linkId?: string;
       actorId?: string;
+      /** For a used link: its Assignment and when it was used, so its page can say what was decided. */
+      used?: { assignmentId: string; at: Date };
     };
 
 interface LinkRow {
@@ -144,7 +146,14 @@ export async function resolveMagicLink(db: Db, secret: string, now: Date): Promi
   const row = await findByHash(db, secret);
   if (!row) return { ok: false, reason: "unknown" };
   const known = { organizationId: row.organization_id, linkId: row.id, actorId: row.actor_id };
-  if (row.used_at) return { ok: false, reason: "used", ...known };
+  if (row.used_at) {
+    return {
+      ok: false,
+      reason: "used",
+      ...known,
+      used: { assignmentId: row.assignment_id, at: row.used_at },
+    };
+  }
   if (row.revoked_at) return { ok: false, reason: "revoked", ...known };
   if (row.expires_at.getTime() <= now.getTime()) return { ok: false, reason: "expired", ...known };
   const session: BoundSession = { organizationId: row.organization_id, actorId: row.actor_id };

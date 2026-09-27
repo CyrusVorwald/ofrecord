@@ -3,6 +3,7 @@ import type { Db } from "@ofrecord/db";
 import { createService, type Service } from "@ofrecord/service";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { compress } from "hono/compress";
 import { csrf } from "hono/csrf";
 import { requestId } from "hono/request-id";
 import { bindAuth } from "./auth.ts";
@@ -58,6 +59,11 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   });
 
   app.use(requestId());
+  // Compressed for a browser that accepts it: the API, the sign-in and emailed pages, and the web
+  // app's built files. Not the web app's rendered pages, whose streamed chunks a compressor would
+  // hold back, nor an adapter's surface, whose downloads go out as stored. Hono's list of
+  // compressible types leaves out `text/event-stream`, so the event stream is never held back.
+  for (const path of ["/api/*", "/auth/*", "/email/*", "/assets/*"]) app.use(path, compress());
   // Form posts from another site are refused on the API, the sign-in routes, and the emailed pages
   // (which apply the same rule in their own sub-app, so the refusal is a page); JSON calls cannot
   // be made cross-site without CORS, which this app does not grant (docs/api-surface.md, REST

@@ -98,7 +98,13 @@ export async function caseDetail(
     title: caseTitle,
     process_name: summary.processName,
     facts: summary.facts.map((f) => ({ slug: f.slug, label: f.label, text: f.value })),
-    evaluation: evaluate(state, at, actorFor(ctx, loaded.projectId)),
+    // Addressed to the caller now; a read as of an instant, like an Audit package, names everyone.
+    evaluation: evaluate(
+      state,
+      at,
+      actorFor(ctx, loaded.projectId),
+      asOf ? undefined : ctx.actor.id,
+    ),
     assignments: assignments.map((a) =>
       namedAssignment(
         a,

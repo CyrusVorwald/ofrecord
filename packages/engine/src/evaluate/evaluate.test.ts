@@ -61,7 +61,7 @@ describe("evaluate", () => {
       "Legal review applies when Amount is at least 25,000, under Procurement policy. Amount is 30,000.",
     );
     expect(req(caseWith(), "budget")?.whyRequired).toBe(
-      "Budget review applies to every case, under Procurement policy.",
+      "Budget review applies to every Case, under Procurement policy.",
     );
   });
 
@@ -492,6 +492,36 @@ describe("evaluate", () => {
     expect(r?.explanation).toBe("Waiting on Kim Chen.");
   });
 
+  it("calls the reader you, first among those it waits on, and names everyone for no reader", () => {
+    const reviewed = caseWith({
+      decisions: [
+        decision(2, "documents", "ana"),
+        decision(3, "budget", "sam"),
+        decision(4, "legal", "lee"),
+      ],
+    });
+    const toAna = evaluate(reviewed, now, undefined, "ana");
+    expect(toAna.requirements.find((r) => r.id === "approval")?.barred[0]?.reason).toBe(
+      "You cannot decide Approval because you decided Quote and justification.",
+    );
+    expect(toAna.requirements.find((r) => r.id === "documents")?.explanation).toBe(
+      "You chose Approve on 1 May 2026.",
+    );
+    const toKim = evaluate(reviewed, now, undefined, "kim");
+    expect(toKim.requirements.find((r) => r.id === "approval")?.explanation).toBe(
+      "Waiting on you.",
+    );
+    const both = caseWith({
+      ...reviewed,
+      eligibility: { ...reviewed.eligibility, approval: ["kim", "lee"] },
+    });
+    expect(
+      evaluate(both, now, undefined, "lee").requirements.find((r) => r.id === "approval")
+        ?.explanation,
+    ).toBe("Waiting on you and Kim Chen.");
+    expect(req(both, "approval")?.explanation).toBe("Waiting on Kim Chen and Lee Park.");
+  });
+
   it("names who is waiting under a Role policy and after a reassignment", () => {
     expect(req(caseWith(), "documents")?.explanation).toContain("Waiting on Ana Ruiz.");
     const role = caseWith({ eligibility: { ...caseWith().eligibility, documents: [] } });
@@ -574,7 +604,7 @@ describe("evaluate", () => {
       "No version of Delegation of authority is in force today, so Approval cannot be decided yet.",
     );
     expect(req(s, "approval")?.whyRequired).toBe(
-      "Approval applies to every case, under Delegation of authority (no version in force today).",
+      "Approval applies to every Case, under Delegation of authority (no version in force today).",
     );
     const decided = caseWith({
       ...s,

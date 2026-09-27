@@ -127,23 +127,26 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       ).toBeVisible();
       await expect(page.getByText("Purchase request").first()).toBeVisible();
       await expect(page.getByText(`Northwind ${marker}`).first()).toBeVisible();
-      await expect(page.getByText(/30,?000/).first()).toBeVisible();
+      await expect(page.getByText("30,000.00 USD").first()).toBeVisible();
       await expect(page.getByText(`Quote ${marker}`).first()).toBeVisible();
       await expect(page.getByText(`Justification ${marker}`).first()).toBeVisible();
       await expect(page.getByText(`Not ${approverName}?`).first()).toBeVisible();
 
-      for (const outcome of outcomes) {
-        const button = page.getByRole("button", { name: outcome, exact: true });
-        await expect(button).toHaveCount(1);
-        const form = page.locator("form", { has: button });
-        await expect(form).toHaveAttribute("method", /^post$/i);
-        await expect(form).toHaveAttribute("action", `${secretPath}/decide`);
-        await expect(form.locator('input[type="hidden"][name="outcome"]')).toHaveValue(outcome);
-        const why = form.locator('textarea[name="rationale"]');
-        await expect(why).toHaveCount(1);
-        await expect(form.locator("label", { hasText: "Why?" }).first()).toBeVisible();
-        if (outcome === "Approve") await expect(why).not.toHaveAttribute("required");
-        else await expect(why).toHaveAttribute("required");
+      // One decision form: Approve first, then the reason, then the other Outcomes, each button
+      // posting its Outcome's name.
+      const form = page.locator(`form[action="${secretPath}/decide#decision"]`);
+      await expect(form).toHaveCount(1);
+      await expect(form).toHaveAttribute("method", /^post$/i);
+      const why = form.locator('textarea[name="rationale"]');
+      await expect(why).toHaveCount(1);
+      await expect(why).not.toHaveAttribute("required");
+      await expect(form.getByText("Needed for Return and Reject.")).toBeVisible();
+      const buttons = form.locator('button[type="submit"][name="outcome"]');
+      await expect(buttons).toHaveText([...outcomes]);
+      for (const [i, outcome] of outcomes.entries()) {
+        await expect(buttons.nth(i)).toHaveAttribute("value", outcome);
+        const size = await buttons.nth(i).boundingBox();
+        expect(size?.height, `the ${outcome} button's height`).toBeGreaterThanOrEqual(44);
       }
 
       // Locators measure without page scripts, so this holds with JavaScript off.
@@ -155,10 +158,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
 
     await test.step("approve with a reason", async () => {
       const approve = page.getByRole("button", { name: "Approve", exact: true });
-      await page
-        .locator("form", { has: approve })
-        .locator('textarea[name="rationale"]')
-        .fill(rationale);
+      await page.getByLabel("Reason").fill(rationale);
       const [answer] = await Promise.all([
         page.waitForResponse(
           (r) =>
@@ -167,7 +167,13 @@ test("an approver approves from the emailed link at phone width with JavaScript 
         approve.click(),
       ]);
       expect(answer.status()).toBe(200);
-      await expect(page.getByRole("heading", { name: /^Recorded:/ })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(
+        page.getByText(`Purchase request, Case ${driven.caseNumber}.`, { exact: false }),
+      ).toBeVisible();
+      await expect(page.getByRole("status")).toContainText("Decision recorded");
+      await expect(page.getByRole("status")).toContainText(/You chose Approve on \d+ \w+ \d{4}\./);
+      await expect(page.getByText(rationale)).toBeVisible();
       await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
     });
 
@@ -194,6 +200,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       const used = await page.goto(link);
       expect(used?.status()).toBe(410);
       await expect(page.getByText(/already used/).first()).toBeVisible();
+      await expect(page.getByText(/You chose Approve on/).first()).toBeVisible();
       for (const outcome of outcomes) {
         await expect(page.getByRole("button", { name: outcome, exact: true })).toHaveCount(0);
       }

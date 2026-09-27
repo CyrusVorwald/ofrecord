@@ -1,164 +1,277 @@
-import { formatDate } from "@ofrecord/engine";
+import { formatDate, joinNames } from "@ofrecord/engine";
 import {
+  type CaseHeading,
   EMAIL_UPLOAD_MAX_BYTES,
+  fileSizeText,
   type LandingView,
   type LinkRejection,
   linkRejectionMessages,
+  type RejectedLinkView,
 } from "@ofrecord/service";
 import type { Context } from "hono";
-import { html } from "hono/html";
-import { notice, type PageStatus, page, pagePolicy } from "./pages.ts";
+import { html, raw } from "hono/html";
+import { heading, type Markup, notice, type PageStatus, page, pagePolicy } from "./pages.ts";
+import * as ui from "./styles/classes.gen.ts";
 
 /**
- * The views of the emailed pages (docs/product-principles.md, 5): the page a link opens, the pages
- * for a link that does not open or needs a sign-in, and the forms on them. No script; every action
- * is a form post back to the link's own path.
+ * The views of the emailed pages (docs/product-principles.md, 5; docs/api-surface.md, Emailed
+ * pages): the page a link opens, the page after a decision, the pages for a link that does not
+ * open or needs a sign-in, and the forms on them. No script; every action is a form post back to
+ * the link's own path. Every sentence about the Case is the engine's or the service's.
  */
 
-/**
- * The page's links go nowhere but back here, forms post only here, and no other site may frame it
- * to trick a press of an Outcome button.
- */
-export const emailPolicy = pagePolicy;
 /** A page with the sign-out form: sign-out ends at the identity provider, so form posts may leave. */
-const policyWithSignOut = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'";
+const policyWithSignOut = pagePolicy.replace(" form-action 'self';", "");
 
 export const base = (secret: string) => `/email/${secret}`;
 
+/** Whose page this is: the Organization, and the person the link was sent to when that is shown. */
+const header = (organization: string, recipient?: string) =>
+  html`<header class="flex flex-col gap-0.5 text-sm"><p class="font-medium">${organization}</p>${recipient ? html`<p class="text-muted-foreground">For ${recipient}</p>` : ""}</header>`;
+
+/** The Case as the page's heading: its title, then its Process, number, and who started it when. */
+const caseHeading = (c: CaseHeading) =>
+  html`<div class="flex flex-col gap-1.5">${heading(c.title)}
+<p class="text-sm text-pretty text-muted-foreground">${c.processName}, Case ${c.number}. Started by ${c.startedBy} on ${formatDate(c.startedAt)}.</p></div>`;
+
+/** The closing lines under a page's content. */
+const footer = (lines: string[]) =>
+  html`<footer class="flex flex-col gap-1 border-t pt-6 text-sm text-muted-foreground">${lines.map((l) => html`<p>${l}</p>`)}</footer>`;
+
+const alertStyles = {
+  default: { classes: ui.alert, icon: ui.iconInfo, role: "" },
+  destructive: { classes: ui.alertDestructive, icon: ui.iconAlert, role: "alert" },
+  success: { classes: ui.alertSuccess, icon: ui.iconSuccess, role: "status" },
+};
+
+/** An alert as the design system draws one: its icon, a title that says what is so, then why. */
+function alert(variant: keyof typeof alertStyles, title: string, description?: string | Markup) {
+  const { classes, icon, role } = alertStyles[variant];
+  return html`<div class="${classes}"${role ? html` role="${role}"` : ""}>${raw(icon)}<div data-slot="alert-title" class="${ui.alertTitle}">${title}</div>${description ? html`<div data-slot="alert-description" class="${ui.alertDescription}">${description}</div>` : ""}</div>`;
+}
+
+/** Why something was not recorded or attached, above the form it concerns. */
+const refusal = (title: string, sentence: string) => alert("destructive", title, sentence);
+
+/** The way to sign in when a decision needs it. */
+const signInButton = (href: string) =>
+  html`<a href="${href}" class="${ui.button}">Sign in to decide</a>`;
+
 function resendForm(secret: string) {
-  return html`<form method="post" action="${base(secret)}/resend">
-<p>If this still needs you, we can send a new link to the address we have for you.</p>
-<button type="submit">Send me a new link</button>
+  return html`<form method="post" action="${base(secret)}/resend" class="flex flex-col gap-4">
+<p class="text-pretty">If this still needs you, we can send a new link to the address we have for you.</p>
+<button type="submit" class="${ui.buttonOutline}">Send me a new link</button>
 </form>`;
 }
 
-/** The page for a link that does not open: 404 when unknown, 410 with a resend form otherwise. */
+/**
+ * The page for a link that does not open: 404 when unknown, 410 with a resend form otherwise. It
+ * names the Organization when the link names one, and for a used link, its Case and the Decision
+ * it recorded (`RejectedLinkView`).
+ */
 export function rejectionPage(
   c: Context,
   secret: string,
   reason: LinkRejection,
   status?: PageStatus,
+  shown?: RejectedLinkView,
 ) {
   const title = linkRejectionMessages[reason];
   if (reason === "unknown") {
     return notice(c, status ?? 404, title, "Check that you opened the whole link from the email.");
   }
-  return page(c, status ?? 410, title, html`<h1>${title}</h1>${resendForm(secret)}`);
+  const used = shown?.used;
+  return page(
+    c,
+    status ?? 410,
+    title,
+    html`${shown ? header(shown.organization, used?.recipient) : ""}
+${used ? html`${caseHeading(used.case)}${alert("default", title, used.decided)}` : heading(title)}
+${resendForm(secret)}`,
+  );
 }
 
 /** Who is signed in on this browser when the link is someone else's, and the way out. */
 const signedInAsSomeoneElse = (signedInAs: string, recipient: string) =>
-  html`<p>You are signed in as ${signedInAs}. This request is for ${recipient}.</p>
-<form method="post" action="/auth/sign-out"><button type="submit">Sign out</button></form>`;
+  html`<div class="flex flex-col gap-4"><p class="text-pretty">You are signed in as ${signedInAs}. This request is for ${recipient}.</p>
+<form method="post" action="/auth/sign-out" class="flex flex-col"><button type="submit" class="${ui.buttonOutline}">Sign out</button></form></div>`;
 
 /** The page for a decision that needs the recipient's own sign-in on this browser. */
 export function signInPage(
   c: Context,
   status: PageStatus,
-  view: { recipient: string; signedInAs?: string; href: string },
+  view: { organization: string; recipient: string; signedInAs?: string; href: string },
 ) {
-  if (view.signedInAs) {
-    return page(
-      c,
-      status,
-      "Signed in as someone else",
-      html`<h1>Signed in as someone else</h1>${signedInAsSomeoneElse(view.signedInAs, view.recipient)}`,
-      { csp: policyWithSignOut },
-    );
-  }
-  return notice(
+  const title = view.signedInAs ? "Signed in as someone else" : "Sign in to decide";
+  return page(
     c,
     status,
-    "Sign in to decide",
-    `This decision needs ${view.recipient} to sign in first.`,
-    html`<a href="${view.href}">Sign in to decide</a>`,
+    title,
+    html`${header(view.organization, view.recipient)}
+<div class="flex flex-col gap-4">${heading(title)}${
+      view.signedInAs
+        ? signedInAsSomeoneElse(view.signedInAs, view.recipient)
+        : html`<p class="text-pretty">This decision needs ${view.recipient} to sign in first.</p>${signInButton(view.href)}`
+    }</div>`,
+    view.signedInAs ? { csp: policyWithSignOut } : {},
   );
 }
 
 export interface Typed {
-  outcome?: string;
   rationale?: string;
-  refusal?: string;
+  refusal?: { code: string; message: string };
   /** Why the file was not attached. */
   uploadRefusal?: string;
-  /** What was just done: "Attached Laptop quote." */
+  /** What was just done: "Attached Laptop quote". */
   done?: string;
 }
 
-const megabytes = (bytes: number) => `${Math.floor(bytes / (1024 * 1024))} MB`;
-export const fileTooLarge = `The file is larger than ${megabytes(EMAIL_UPLOAD_MAX_BYTES)}. Nothing was attached.`;
+export const fileTooLarge = `The file is larger than ${fileSizeText(EMAIL_UPLOAD_MAX_BYTES)}.`;
 
 /**
- * The form to attach a file the Requirement asks for, shown above the Outcome forms. The types
+ * The form to attach a file the Requirement asks for, shown above the decision form. The types
  * still missing come first in the list, and the first of them is chosen.
  */
 function uploadForm(secret: string, view: LandingView, typed: Typed) {
   const { upload } = view;
-  if (!upload.allowed) {
-    // Nothing more can be attached now, but the reason the last file was not still shows.
-    return typed.uploadRefusal
-      ? html`<p class="alert" role="alert">${typed.uploadRefusal}</p>`
-      : "";
-  }
+  const refused = typed.uploadRefusal ? refusal("Not attached", typed.uploadRefusal) : "";
+  // Nothing more can be attached now, but the reason the last file was not still shows.
+  if (!upload.allowed) return refused;
   const missing = new Set(upload.missingTypes.map((t) => t.slug));
   const types = [
     ...upload.missingTypes,
     ...upload.acceptedTypes.filter((t) => !missing.has(t.slug)),
   ];
-  return html`<form method="post" action="${base(secret)}/evidence" enctype="multipart/form-data">
+  return html`<form method="post" action="${base(secret)}/evidence" enctype="multipart/form-data" class="${ui.card}">
+<div class="${ui.cardContent} flex flex-col gap-5 text-base">
 ${
   upload.missingTypes.length
-    ? html`<p>Attach what is still needed: ${upload.missingTypes.map((t) => t.name).join(", ")}.</p>`
-    : html`<p>Attach a newer file if something changed.</p>`
+    ? html`<p class="text-pretty">Attach what is still needed: ${upload.missingTypes.map((t) => t.name).join(", ")}.</p>`
+    : html`<p class="text-pretty">Attach a newer file if something changed.</p>`
 }
-${typed.uploadRefusal ? html`<p class="alert" role="alert">${typed.uploadRefusal}</p>` : ""}
-<label for="upload-type">What is it?</label>
-<select id="upload-type" name="document_type_slug">${types.map(
+${refused}
+<div class="flex flex-col gap-2"><label for="upload-type" class="${ui.label}">What is it?</label>
+<div class="${ui.selectWrapper}" data-size="touch"><select id="upload-type" name="document_type_slug" data-size="touch" class="${ui.select}">${types.map(
     (t, i) => html`<option value="${t.slug}"${i === 0 ? html` selected` : ""}>${t.name}</option>`,
-  )}</select>
-<label for="upload-file">File, up to ${megabytes(upload.maxBytes)}</label>
-<input id="upload-file" type="file" name="file" required>
-<label for="upload-name">Name. Optional; the file's name otherwise.</label>
-<input id="upload-name" type="text" name="name" maxlength="200">
-<button type="submit">Attach file</button>
+  )}</select>${raw(ui.selectIcon)}</div></div>
+<div class="flex flex-col gap-2"><label for="upload-file" class="${ui.label}">File, up to ${fileSizeText(upload.maxBytes)}</label>
+<input id="upload-file" type="file" name="file" required data-size="touch" class="${ui.input}"></div>
+<div class="flex flex-col gap-2"><label for="upload-name" class="${ui.label}">Name, if not the file's own</label>
+<input id="upload-name" type="text" name="name" maxlength="200" data-size="touch" class="${ui.input}"></div>
+<button type="submit" class="${ui.buttonOutline}">Attach file</button>
+</div>
 </form>`;
 }
 
-function outcomeForm(
-  secret: string,
-  view: LandingView,
-  outcome: LandingView["outcomes"][number],
-  index: number,
-  typed: Typed,
-) {
-  const id = `why-${index}`;
-  const kept = typed.outcome === outcome.name ? (typed.rationale ?? "") : "";
-  return html`<form method="post" action="${base(secret)}/decide">
-<input type="hidden" name="outcome" value="${outcome.name}">
+/**
+ * The decision (DECISIONS.md, the emailed decision page): one form whose buttons each post their
+ * Outcome's name, so the choice arrives with the reason and needs no script. The satisfying
+ * Outcome's button comes first, alone; then the reason and the other Outcomes, so a person who
+ * types a reason has Return and Reject under their thumb, not Approve. The field is not `required`,
+ * since an approval needs none; the server refuses a missing one in the engine's words, shown
+ * between the field's label and the field, and the page opens at the form with the text kept.
+ */
+function decisionForm(secret: string, view: LandingView, typed: Typed) {
+  const first = view.outcomes.filter((o) => o.effect === "satisfies");
+  const rest = view.outcomes.filter((o) => o.effect !== "satisfies");
+  const needReason = view.outcomes.filter((o) => o.rationaleRequired).map((o) => o.name);
+  const missing = typed.refusal?.code === "rationale-required" ? typed.refusal.message : undefined;
+  const button = (o: LandingView["outcomes"][number]) =>
+    html`<button type="submit" name="outcome" value="${o.name}" class="${o.effect === "satisfies" ? ui.button : o.effect === "rejects" ? ui.buttonDestructive : ui.buttonOutline}">${o.name}</button>`;
+  const reason = html`<div class="flex flex-col gap-2"><label for="reason" class="${ui.label}">Reason</label>
+<p id="reason-help" class="text-sm text-muted-foreground">${needReason.length ? `Needed for ${joinNames(needReason)}.` : "Optional."}</p>
+${missing ? html`<p id="reason-error" class="text-sm font-medium text-destructive">${missing}</p>` : ""}
+<textarea id="reason" name="rationale" rows="3" aria-describedby="reason-help${missing ? " reason-error" : ""}"${missing ? html` aria-invalid="true"` : ""} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>`;
+  return html`<form method="post" action="${base(secret)}/decide#decision" id="decision" class="flex flex-col gap-3">
 ${view.evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
-<label for="${id}">${outcome.rationaleRequired ? `Why? Required for ${outcome.name}.` : "Why? Optional."}</label>
-<textarea id="${id}" name="rationale" rows="2"${outcome.rationaleRequired ? html` required` : ""}>${kept}</textarea>
-<button type="submit"${outcome.effect === "satisfies" ? html` class="primary"` : ""}>${outcome.name}</button>
+${
+  rest.length
+    ? html`${first.map(button)}<div class="mt-5 flex flex-col gap-3 border-t pt-6">${reason}<div class="mt-2 flex flex-col gap-3">${rest.map(button)}</div></div>`
+    : html`${reason}<div class="mt-2 flex flex-col gap-3">${first.map(button)}</div>`
+}
 </form>`;
 }
 
-/** What the person can do here: the Outcome forms, or why not. */
+/** What the person can do here: the decision form, or why not. */
 function actions(secret: string, view: LandingView, typed: Typed, signedInName?: string) {
   if (view.signIn.required && !view.signIn.satisfied) {
     const other = view.signIn.wrongActorName ?? signedInName;
     return other
       ? signedInAsSomeoneElse(other, view.recipient.name)
-      : html`<p>This decision needs you to sign in first.</p>
-<p><a href="${view.signIn.href}">Sign in to decide</a></p>`;
+      : html`<div class="flex flex-col gap-4"><p class="text-pretty">This decision needs you to sign in first.</p>
+${signInButton(view.signIn.href)}</div>`;
   }
-  const done = typed.done ? html`<p class="done" role="status">${typed.done}</p>` : "";
+  const done = typed.done ? alert("success", typed.done) : "";
   if (view.cannotDecide || view.outcomes.length === 0) {
-    return html`${done}${uploadForm(secret, view, typed)}
-<p class="alert">${view.cannotDecide ?? "You cannot record a decision on this now."}</p>`;
+    return html`<div class="flex flex-col gap-6">${done}${uploadForm(secret, view, typed)}
+${alert("default", "You cannot record a decision now", view.cannotDecide)}</div>`;
   }
-  return html`${done}${uploadForm(secret, view, typed)}
-${typed.refusal ? html`<p class="alert" role="alert">${typed.refusal}</p>` : ""}
-${view.outcomes.map((o, i) => outcomeForm(secret, view, o, i, typed))}`;
+  const refused =
+    typed.refusal && typed.refusal.code !== "rationale-required"
+      ? refusal("Not recorded", typed.refusal.message)
+      : "";
+  return html`<div class="flex flex-col gap-6">${done}${uploadForm(secret, view, typed)}
+${refused}${decisionForm(secret, view, typed)}</div>`;
+}
+
+/** The facts as a list of labels and values, divided. */
+const facts = (items: { label: string; value: string }[]) =>
+  items.length
+    ? html`<dl class="divide-y border-t">${items.map((f) => html`<div class="flex flex-col gap-0.5 py-3"><dt class="text-sm text-muted-foreground">${f.label}</dt><dd class="wrap-anywhere">${f.value}</dd></div>`)}</dl>`
+    : "";
+
+/**
+ * What the Requirement still needs of this person: its name, who it waits on and when it is due,
+ * what is missing, then, quietly, why this person may act and why the Requirement applies.
+ */
+function lead(view: LandingView) {
+  const r = view.requirement;
+  return html`<section class="flex flex-col gap-3">
+<h2 class="text-lg font-semibold tracking-tight">${r.name}</h2>
+${r.explanation ? html`<p class="text-pretty">${r.explanation}</p>` : ""}
+${r.due ? html`<p class="flex flex-wrap items-center gap-2">${r.due}${r.overdue ? html`<span class="${ui.badgeWarning}">Overdue</span>` : ""}</p>` : ""}
+${
+  r.missing.length
+    ? html`<div class="flex flex-col gap-1"><p>Still needed:</p><ul class="list-disc space-y-1 pl-5">${r.missing.map((m) => html`<li>${m}</li>`)}</ul></div>`
+    : ""
+}
+<p class="text-sm text-pretty text-muted-foreground">${[view.recipient.whyMayAct, r.whyRequired].filter(Boolean).join(" ")}</p>
+</section>`;
+}
+
+/**
+ * The Evidence to look at, grouped by the Requirement each item was bound toward, those bound
+ * toward none first. The intake Form response is left out, since its answers are the facts above.
+ */
+function evidence(secret: string, view: LandingView) {
+  const shown = view.evidence.filter((e) => !e.inFacts);
+  const groups: { toward?: string; items: typeof shown }[] = [];
+  for (const e of shown) {
+    const last = groups.at(-1);
+    if (last && last.toward === e.towardName) last.items.push(e);
+    else groups.push({ ...(e.towardName ? { toward: e.towardName } : {}), items: [e] });
+  }
+  const item = (e: (typeof shown)[number]) =>
+    html`<li class="flex flex-col gap-0.5 wrap-anywhere">${
+      e.downloadable
+        ? html`<a href="${base(secret)}/evidence/${e.id}" class="w-fit rounded-xs font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">${e.label}</a>`
+        : html`<span class="font-medium">${e.label}</span>`
+    }${
+      e.file || e.version
+        ? html`<p class="flex flex-wrap gap-x-3 text-sm text-muted-foreground">${e.file ? html`<span>${e.file}</span>` : ""}${e.version ? html`<span>${e.version}</span>` : ""}</p>`
+        : ""
+    }</li>`;
+  return html`<section class="flex flex-col gap-3">
+<h2 class="text-lg font-semibold tracking-tight">Evidence</h2>
+${
+  shown.length
+    ? groups.map(
+        (g) =>
+          html`<div class="flex flex-col gap-2">${g.toward ? html`<h3 class="text-sm text-muted-foreground">${g.toward}</h3>` : ""}<ul class="flex flex-col gap-3">${g.items.map(item)}</ul></div>`,
+      )
+    : html`<p class="text-muted-foreground">Nothing is attached to this Case yet.</p>`
+}
+</section>`;
 }
 
 export function landingPage(
@@ -169,49 +282,69 @@ export function landingPage(
   typed: Typed = {},
   signedInName?: string,
 ) {
-  const r = view.requirement;
   const blocked = view.signIn.required && !view.signIn.satisfied;
   const signOut = blocked && Boolean(view.signIn.wrongActorName ?? signedInName);
-  const title = `${view.case.processName}, Case ${view.case.number}`;
-  // The explanation says who it waits on and when it is due; the missing Evidence is listed below.
   return page(
     c,
     status,
-    title,
-    html`<header><p><strong>${view.organization.name}</strong></p><p class="muted">For ${view.recipient.name}</p></header>
-<h1>${title}</h1>
-${view.case.objectName !== view.case.processName ? html`<p class="muted">${view.case.objectName}</p>` : ""}
-${view.case.ended ? html`<p class="alert">${view.case.ended}</p>` : ""}
-${
-  view.case.facts.length
-    ? html`<dl>${view.case.facts.map((f) => html`<dt>${f.label}</dt><dd>${f.value}</dd>`)}</dl>`
-    : ""
-}
-<h2>${r.name}</h2>
-<p>${r.whyRequired}</p>
-${r.explanation ? html`<p>${r.explanation}${r.overdue ? html` <span class="overdue">Overdue</span>` : ""}</p>` : ""}
-${
-  r.missing.length
-    ? html`<p>Still needed:</p><ul>${r.missing.map((m) => html`<li>${m}</li>`)}</ul>`
-    : ""
-}
-<h2>Evidence</h2>
-${
-  view.evidence.length
-    ? html`<ul>${view.evidence.map(
-        (e) =>
-          html`<li>${
-            e.downloadable
-              ? html`<a href="${base(secret)}/evidence/${e.id}">${e.label}</a>`
-              : e.label
-          }${e.towardName ? html` <span class="muted">(${e.towardName})</span>` : ""}</li>`,
-      )}</ul>`
-    : html`<p class="muted">Nothing is attached to this Case yet.</p>`
-}
-${view.recipient.whyMayAct ? html`<p>${view.recipient.whyMayAct}</p>` : ""}
+    view.case.title,
+    html`${header(view.organization.name, view.recipient.name)}
+${caseHeading(view.case)}
+${view.case.ended ? alert("default", "This Case has ended", view.case.ended) : ""}
+${lead(view)}
+${facts(view.case.facts)}
+${evidence(secret, view)}
 ${actions(secret, view, typed, signedInName)}
-<footer><p>This link records one decision and stops working on ${formatDate(view.link.expiresAt)}.</p>
-<p>Not ${view.recipient.name}? This link was sent to them. Close this page.</p></footer>`,
+${footer([
+  `This link works once, until ${formatDate(view.link.expiresAt)}.`,
+  `Not ${view.recipient.name}? Please close this page.`,
+])}`,
     signOut ? { csp: policyWithSignOut } : {},
+  );
+}
+
+/**
+ * The page after a decision, laid out as the page before it: whose it is and the Case, the
+ * Decision in the engine's words addressed to the person, what happens next, the reason given,
+ * and the facts the decision was made on.
+ */
+export function decidedPage(
+  c: Context,
+  view: {
+    organization: string;
+    recipient: string;
+    case: CaseHeading;
+    /** "You chose Approve on 27 September 2026." */
+    decided: string;
+    /** The Case's end, or each Requirement still to be worked with who it waits on. */
+    next: { ended?: string; open: { name: string; explanation: string }[] };
+    rationale?: string;
+    facts: { label: string; value: string }[];
+  },
+) {
+  const { next } = view;
+  return page(
+    c,
+    200,
+    view.case.title,
+    html`${header(view.organization, view.recipient)}
+${caseHeading(view.case)}
+${alert("success", "Decision recorded", view.decided)}
+${
+  next.ended || next.open.length
+    ? html`<section class="flex flex-col gap-3"><h2 class="text-lg font-semibold tracking-tight">What happens next</h2>${
+        next.ended
+          ? html`<p class="text-pretty">${next.ended}</p>`
+          : html`<dl class="flex flex-col gap-3">${next.open.map((r) => html`<div class="flex flex-col gap-0.5"><dt class="font-medium">${r.name}</dt><dd class="text-pretty text-muted-foreground">${r.explanation}</dd></div>`)}</dl>`
+      }</section>`
+    : ""
+}
+${
+  view.rationale
+    ? html`<dl class="flex flex-col gap-0.5"><dt class="text-sm text-muted-foreground">Reason</dt><dd class="text-pretty wrap-anywhere whitespace-pre-line">${view.rationale}</dd></dl>`
+    : ""
+}
+${facts(view.facts)}
+${footer(["Thank you. You can close this page."])}`,
   );
 }

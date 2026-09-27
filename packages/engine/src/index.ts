@@ -31,6 +31,8 @@ export { defaultOutcomes, normalize, normalizeRequirement } from "./definition.t
 export { difference, noDifference } from "./difference.ts";
 export { isPerson } from "./evaluate/actions.ts";
 export type { StaleReason } from "./evaluate/evidence.ts";
+/** The sentences a page shows beside an evaluation: a Decision, and a deadline, for a reader. */
+export { decisionSentence, dueSentence } from "./evaluate/explain.ts";
 export { evaluate } from "./evaluate/index.ts";
 export { policiesInForce } from "./evaluate/policies.ts";
 export { storedStatus } from "./evaluate/requirements.ts";
@@ -47,9 +49,19 @@ export { closedReason } from "./projections.ts";
 export { refusals } from "./refusals.ts";
 export type * from "./state.ts";
 export * from "./status.ts";
-/** The one date format the product shows: the engine's sentences, the emailed notices, and the emailed page. */
-/** The one string order: by UTF-16 code unit, never by locale. */
-export { byCodeUnit, formatDate, formatDateTime, formatInstant } from "./text.ts";
+/**
+ * The one date format, number grouping, and list of names the product shows (the engine's
+ * sentences, the emailed notices, and the emailed page), and the one string order: by UTF-16 code
+ * unit, never by locale.
+ */
+export {
+  byCodeUnit,
+  formatDate,
+  formatDateTime,
+  formatInstant,
+  groupDigits,
+  joinNames,
+} from "./text.ts";
 export { memberKey, verify, verifyRequirement } from "./verify.ts";
 
 /** The desired Assignments for a Case as it stands; the service re-projects on Role grant changes. */

@@ -4,11 +4,7 @@
   "tags": ["app"],
   "tasks": {
     "test": {
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/docs/glossary.md",
-        "$TURBO_ROOT$/dev/documents/**"
-      ]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/dev/documents/**"]
     }
   }
 }

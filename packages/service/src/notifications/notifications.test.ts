@@ -105,7 +105,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       `Budget review is waiting on you: Case ${c.number}, Purchase request`,
     );
     expect(budget.text).toContain("Vendor: Northwind Traders");
-    expect(budget.text).toContain("Amount: 30000 USD");
+    expect(budget.text).toContain("Amount: 30,000 USD");
     expect(budget.text).toContain("Why is this needed?: New laptops");
     expect(budget.text).toContain("It is due on 4 June 2026.");
     expect(budget.text).toContain(

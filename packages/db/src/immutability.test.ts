@@ -282,7 +282,7 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
         await fresh("audit_packages", rowOf.auditPackage(fx.A, project())),
       );
     const results =
-      "package_hash = repeat('a', 64), manifest_hash = repeat('b', 64), generator_version = 'ofrecord-audit-package/2', generated_at = now()";
+      "package_hash = repeat('a', 64), manifest_hash = repeat('b', 64), generator_version = 'ofrecord-audit-package/3', generated_at = now()";
     const ready = (set: Set) =>
       set(`status = 'ready', file_id = $2, ${results}`, [project().auditPackageFileId]);
     const failed = (set: Set) =>

@@ -12,7 +12,8 @@
       "!**/dist",
       "!**/.output",
       "!docs/research",
-      "!apps/api/openapi.json"
+      "!apps/api/openapi.json",
+      "!apps/api/src/styles/*.gen.*"
     ]
   },
   "formatter": {
@@ -81,11 +82,54 @@
                       "@ofrecord/db/testing",
                       "@ofrecord/service/testing",
                       "@ofrecord/engine/fixtures",
+                      "@ofrecord/ui/testing/*",
                       "@ofrecord/glossary",
                       "vitest",
                       "vitest/*"
                     ],
                     "message": "Test helpers, fixtures, the glossary, and vitest are imported by tests and tools only."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/api/src/**",
+        "!apps/api/src/profile.ts",
+        "!**/*.test.ts",
+        "!apps/api/src/testing/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@ofrecord/adapter-*"],
+                    "message": "Adapters are selected by the deployment profile loader (apps/api/src/profile.ts) only."
+                  },
+                  {
+                    "group": [
+                      "@ofrecord/ports/testing",
+                      "@ofrecord/db/testing",
+                      "@ofrecord/service/testing",
+                      "@ofrecord/engine/fixtures",
+                      "@ofrecord/ui/testing/*",
+                      "@ofrecord/glossary",
+                      "vitest",
+                      "vitest/*"
+                    ],
+                    "message": "Test helpers, fixtures, the glossary, and vitest are imported by tests and tools only."
+                  },
+                  {
+                    "group": ["@ofrecord/ui", "@ofrecord/ui/**"],
+                    "message": "The API's runtime code never imports @ofrecord/ui, which would put React in its production tree; the server pages read the generated classes in src/styles."
                   }
                 ]
               }
@@ -120,11 +164,16 @@
                       "@ofrecord/db/testing",
                       "@ofrecord/service/testing",
                       "@ofrecord/engine/fixtures",
+                      "@ofrecord/ui/testing/*",
                       "@ofrecord/glossary",
                       "vitest",
                       "vitest/*"
                     ],
                     "message": "Test helpers, fixtures, the glossary, and vitest are imported by tests and tools only."
+                  },
+                  {
+                    "group": ["@ofrecord/ui", "@ofrecord/ui/**"],
+                    "message": "The API's runtime code never imports @ofrecord/ui, which would put React in its production tree; the server pages read the generated classes in src/styles."
                   }
                 ]
               }

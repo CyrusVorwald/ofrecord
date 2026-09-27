@@ -26,9 +26,12 @@ import { analyze, type CaseAnalysis, type RequirementAnalysis } from "./requirem
 export type { CaseAnalysis, RequirementAnalysis };
 export { analyze };
 
-/** One pure function over the Case state (docs/case-model.md, Evaluation). */
-export function evaluate(state: CaseState, now: Date, actor?: Actor): Evaluation {
-  return render(analyze(state, now), state, now, actor);
+/**
+ * One pure function over the Case state (docs/case-model.md, Evaluation). `actor` gives the actions
+ * open to that Actor; `reader`, the Actor the explanations are shown to, whom they call "you".
+ */
+export function evaluate(state: CaseState, now: Date, actor?: Actor, reader?: string): Evaluation {
+  return render(analyze(state, now), state, now, actor, reader);
 }
 
 export function render(
@@ -36,13 +39,14 @@ export function render(
   state: CaseState,
   now: Date,
   actor?: Actor,
+  reader?: string,
 ): Evaluation {
   const requirements: RequirementEvaluation[] = analysis.order.map((id) => {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
     const satisfying = satisfyingDecisions(a.decisions);
     const eligibleAll = state.eligibility[id] ?? [];
     const active = isActive(a);
-    const barred = active ? barredSentences(a, analysis, state) : [];
+    const barred = active ? barredSentences(a, analysis, state, reader) : [];
     const barredIds = new Set(barred.map((b) => b.actorId));
     const changedBy = a.removedBy ?? (a.addedBy && !a.addedBy.byMigration ? a.addedBy : undefined);
     return {
@@ -52,7 +56,7 @@ export function render(
       enforcement: a.spec.enforcement,
       origin: a.origin,
       status: a.status,
-      whyRequired: whyRequired(a, state, now),
+      whyRequired: whyRequired(a, state, now, reader),
       blockedBy: [
         ...a.blockedByRequirements,
         ...a.blockedByMilestones.map(milestoneNode),
@@ -63,7 +67,7 @@ export function render(
         const d = a.decisions.counted.find((x) => x.id === decisionId) as Decision;
         return triggers.map((t) => ({
           decision: decisionRef(d),
-          trigger: triggerSentence(t, d, a, analysis, state),
+          trigger: triggerSentence(t, d, a, analysis, state, reader),
         }));
       }),
       ...(a.waiver
@@ -98,7 +102,7 @@ export function render(
         superseded: a.evidence.superseded,
       },
       outcomes: a.spec.outcomes.map((o) => ({ name: o.name, effect: o.effect })),
-      explanation: statusExplanation(a, analysis, state, now),
+      explanation: statusExplanation(a, analysis, state, now, reader),
     };
   });
 

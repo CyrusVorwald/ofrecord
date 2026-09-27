@@ -40,7 +40,7 @@ type ListedCase = {
 type Detail = {
   case: { id: string; final_state: string | null };
   evaluation: {
-    requirements: { id: string; status: string; overdue: boolean }[];
+    requirements: { id: string; status: string; overdue: boolean; explanation: string }[];
     stages: { id: string; status: string }[];
     ended?: unknown;
   };
@@ -628,6 +628,22 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         effective_from: "2024-01-01",
       },
     ]);
+  });
+
+  it("calls the caller you in the Case's explanations, and a read as of an instant names everyone", async () => {
+    const caseId = await smallSubmitted();
+    await h.decide("reviewer", caseId, "budget", "Approve");
+    const budget = async (person: Person, asOf?: Date) =>
+      (
+        await h.run<Detail>("get-case", person, {
+          project_id: projectId,
+          case_id: caseId,
+          ...(asOf ? { as_of: asOf.toISOString() } : {}),
+        })
+      ).evaluation.requirements.find((r) => r.id === "budget")?.explanation;
+    expect(await budget("reviewer")).toMatch(/^You chose Approve on /);
+    expect(await budget("requester")).toMatch(/^Rowan Reviewer chose Approve on /);
+    expect(await budget("reviewer", h.clock.now())).toMatch(/^Rowan Reviewer chose Approve on /);
   });
 
   it("orders the inbox by deadline across pages, those without one last", async () => {

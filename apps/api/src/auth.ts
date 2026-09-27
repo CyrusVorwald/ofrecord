@@ -5,7 +5,8 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
 import { z } from "zod";
 import { type CallerDeps, callerFrom, SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
-import { page } from "./pages.ts";
+import { lead, page } from "./pages.ts";
+import * as ui from "./styles/classes.gen.ts";
 
 /**
  * Sign-in through the identity port and the session cookie (docs/api-surface.md, Authentication;
@@ -16,7 +17,7 @@ export const SIGN_IN_COOKIE = "ofrecord_signin";
 const SIGN_IN_TTL_SECONDS = 10 * 60;
 
 export interface AuthDeps extends CallerDeps {
-  service: Pick<Service, "sessions" | "signIn">;
+  service: Pick<Service, "sessions" | "signIn" | "findOrganization">;
   clock: Clock;
   ports: Ports;
   publicUrl: string;
@@ -74,20 +75,27 @@ async function unseal(ports: Ports, sealed: string): Promise<Pending | null> {
   }
 }
 
-/** A small server-rendered page for a sign-in that did not complete; no script, one link. */
+/**
+ * A small server-rendered page for a sign-in that did not complete; no script, one link. It names
+ * the Organization when the sign-in named one that exists.
+ */
 function failurePage(
   c: Context,
   status: 400 | 403 | 404,
   title: string,
   body: string,
-  tryAgain?: string,
+  options: { tryAgain?: string | undefined; organization?: string | undefined } = {},
 ) {
   return page(
     c,
     status,
     title,
-    html`<h1>${title}</h1><p>${body}</p>
-${tryAgain ? html`<p><a href="${tryAgain}">Try signing in again</a></p>` : ""}`,
+    html`${options.organization ? html`<header class="text-sm font-medium">${options.organization}</header>` : ""}
+${lead(
+  title,
+  html`<p class="text-pretty">${body}</p>
+${options.tryAgain ? html`<a href="${options.tryAgain}" class="${ui.button}">Try signing in again</a>` : ""}`,
+)}`,
   );
 }
 
@@ -134,7 +142,11 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
         400,
         "Sign-in did not complete",
         "The sign-in took too long or started somewhere else.",
-        deps.defaultOrganizationSlug ? signInPath(deps.defaultOrganizationSlug) : undefined,
+        {
+          tryAgain: deps.defaultOrganizationSlug
+            ? signInPath(deps.defaultOrganizationSlug)
+            : undefined,
+        },
       );
     }
     // The provider answered on the public URL; the request may have reached this process through a proxy.
@@ -147,13 +159,11 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
         reason,
         channel: WEB_CHANNEL,
       });
-      return failurePage(
-        c,
-        status,
-        "Sign-in did not complete",
-        body,
-        signInPath(pending.organization),
-      );
+      const organization = await deps.service.findOrganization(pending.organization);
+      return failurePage(c, status, "Sign-in did not complete", body, {
+        tryAgain: signInPath(pending.organization),
+        organization: organization?.name,
+      });
     };
     try {
       const claims = await deps.ports.identity.completeSignIn({

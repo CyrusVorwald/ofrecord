@@ -1,0 +1,133 @@
+// @vitest-environment node
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+/**
+ * The palette meets WCAG 2.2 AA in both modes: 4.5:1 for every text pair the product uses and
+ * 3:1 for a focus ring and a control's border (non-text contrast). Colours are read from
+ * theme.css, converted from oklch to linear sRGB (Björn Ottosson's OKLab matrices), and weighed by
+ * WCAG relative luminance; a colour with alpha is composited over its surface in gamma sRGB, as a
+ * browser paints it.
+ */
+const theme = readFileSync(new URL("./theme.css", import.meta.url), "utf8");
+
+function block(selector: string): Map<string, string> {
+  const start = theme.indexOf(`\n${selector} {`);
+  const body = theme.slice(theme.indexOf("{", start) + 1, theme.indexOf("}", start));
+  return new Map(
+    [...body.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1] as string, m[2] as string]),
+  );
+}
+
+type Rgb = [number, number, number];
+interface Colour {
+  rgb: Rgb;
+  alpha: number;
+}
+
+function oklch(value: string): Colour {
+  const m = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+)%)?\)$/.exec(value);
+  if (!m) throw new Error(`Not an oklch colour: ${value}`);
+  const [L, C, H] = [Number(m[1]), Number(m[2]), (Number(m[3]) * Math.PI) / 180];
+  const a = C * Math.cos(H);
+  const b = C * Math.sin(H);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  return {
+    rgb: [
+      clamp(4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s),
+      clamp(-1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s),
+      clamp(-0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * s),
+    ],
+    alpha: m[4] === undefined ? 1 : Number(m[4]) / 100,
+  };
+}
+
+const encode = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+const decode = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+
+/** `colour` painted over the opaque `surface`, at `alpha` on top of the colour's own. */
+function over(colour: Colour, surface: Rgb, alpha = 1): Rgb {
+  const a = colour.alpha * alpha;
+  return colour.rgb.map((c, i) =>
+    decode(encode(c) * a + encode(surface[i] as number) * (1 - a)),
+  ) as Rgb;
+}
+
+const luminance = ([r, g, b]: Rgb) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const ratio = (x: Rgb, y: Rgb) => {
+  const [hi, lo] = [luminance(x), luminance(y)].sort((p, q) => q - p) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+/**
+ * A pair of tokens: `on` drawn over `under`. With `tint`, `under` is painted over that surface at
+ * the alpha the badge recipes give it: 10% in light mode and 20% in dark.
+ */
+interface Pair {
+  on: string;
+  under: string;
+  min: number;
+  tint?: string;
+}
+
+const TEXT = 4.5;
+const NON_TEXT = 3;
+/** Each `--X-foreground` is text on `--X`, as shadcn names them; `--foreground` is on the page. */
+const onTheirOwn: Pair[] = [...block(":root").keys()]
+  .filter((name) => name.endsWith("foreground"))
+  .map((on) => ({ on, under: on.replace(/-?foreground$/, "") || "background", min: TEXT }));
+/** Pairs that follow no naming convention. */
+const pairs: Pair[] = [
+  ...onTheirOwn,
+  { on: "foreground", under: "card", min: TEXT },
+  ...["background", "card"].map((under) => ({ on: "muted-foreground", under, min: TEXT })),
+  ...["destructive", "success", "warning"].flatMap((c) =>
+    ["background", "card"].map((under) => ({ on: c, under, min: TEXT })),
+  ),
+  // radix-nova's destructive badge sets the colour as text on its own tint; success and warning follow it.
+  ...["destructive", "success", "warning"].flatMap((c) =>
+    ["background", "card"].map((tint) => ({ on: c, under: c, min: TEXT, tint })),
+  ),
+  // A field's and an outlined button's edge at rest (`--input`), and focused (`--ring`).
+  ...["ring", "input"].flatMap((c) =>
+    ["background", "card"].map((under) => ({ on: c, under, min: NON_TEXT })),
+  ),
+  // Focus moves a control's edge from `--input` to `--ring`, a change the eye must see.
+  { on: "ring", under: "input", min: 1.5 },
+  { on: "sidebar-ring", under: "sidebar", min: NON_TEXT },
+];
+
+describe.each([":root", ".dark"])("the palette in %s", (selector) => {
+  const tokens = block(selector);
+  const colour = (name: string) => {
+    const value = tokens.get(name);
+    if (!value) throw new Error(`${selector} does not define --${name}`);
+    return oklch(value);
+  };
+  // A token with alpha, such as the dark `--input`, is painted over the page.
+  const page = over(colour("background"), [1, 1, 1]);
+  const opaque = (name: string): Rgb => over(colour(name), page);
+
+  it.each(pairs)("--$on over --$under meets $min:1", ({ on, under, min, tint }) => {
+    const alpha = selector === ".dark" ? 0.2 : 0.1;
+    const surface = tint ? over(colour(under), opaque(tint), alpha) : opaque(under);
+    expect(ratio(over(colour(on), surface), surface)).toBeGreaterThanOrEqual(min);
+  });
+});
+
+describe("the theme", () => {
+  it("maps every --color-* to a variable defined in both modes", () => {
+    const inline = theme.slice(theme.indexOf("@theme inline"), theme.indexOf("\n}\n"));
+    const used = [...inline.matchAll(/--color-[\w-]+:\s*var\(--([\w-]+)\)/g)].map((m) => m[1]);
+    expect(used.length).toBeGreaterThan(20);
+    const [light, dark] = [block(":root"), block(".dark")];
+    for (const name of used) {
+      expect(light.has(name as string), `:root --${name}`).toBe(true);
+      expect(dark.has(name as string), `.dark --${name}`).toBe(true);
+    }
+  });
+});

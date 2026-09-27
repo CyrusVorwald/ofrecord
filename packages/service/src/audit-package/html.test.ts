@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { bannedPattern, findBannedWord } from "@ofrecord/glossary";
 import { htmlText } from "@ofrecord/ports/testing";
 import { AuditBundle, type HistoryEntryPublic } from "@ofrecord/schemas";
@@ -315,6 +316,25 @@ describe("the package HTML", () => {
     ])
       expect(style).toContain(`${token}:`);
     expect(style).not.toMatch(/\btransition\b|animation/);
+  });
+
+  it("declares each design token with the value packages/ui/src/styles/theme.css gives it", () => {
+    // A palette change moves the package's bytes, so it cannot happen here without this failing.
+    const theme = readFileSync(
+      new URL("../../../ui/src/styles/theme.css", import.meta.url),
+      "utf8",
+    );
+    const declared = (css: string, selector: string) => {
+      const start = css.indexOf(`${selector} {`);
+      const body = css.slice(css.indexOf("{", start) + 1, css.indexOf("}", start));
+      return new Map([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
+    };
+    const light = declared(theme, "\n:root");
+    const tokens = [...declared(/<style>([\s\S]*)<\/style>/.exec(html)?.[1] ?? "", ":root")];
+    // The package names its own print fonts; every other token is the design system's.
+    const colours = tokens.filter(([name]) => name !== "--font-sans");
+    expect(colours.length).toBeGreaterThanOrEqual(7);
+    for (const [name, value] of colours) expect([name, value]).toEqual([name, light.get(name)]);
   });
 
   it("shows a deleted comment, the versions the case ran under, the migration, and a sequence gap", () => {

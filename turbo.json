@@ -89,7 +89,7 @@
       },
       "app": {
         "dependencies": {
-          "allow": ["pure", "ports", "adapter", "db", "service", "schemas", "config"]
+          "allow": ["pure", "ports", "adapter", "db", "service", "schemas", "ui", "config"]
         }
       }
     }

@@ -109,10 +109,10 @@ describe("decide", () => {
       "System is not a person, so it cannot decide Budget review.",
     );
     expect(refused(s, decideOn("budget", "Maybe"), actors.sam).message).toBe(
-      "'Maybe' is not an outcome of Budget review. The outcomes are 'Approve' and 'Return'.",
+      "Maybe is not an outcome of Budget review. The outcomes are Approve and Return.",
     );
     expect(refused(s, decideOn("budget", "Return"), actors.sam).message).toBe(
-      "A rationale is required for 'Return' on Budget review.",
+      "Return on Budget review needs a reason.",
     );
     expect(refused(s, decideOn("nope", "Approve"), actors.sam).message).toBe(
       "That requirement is not on this case.",
@@ -125,7 +125,7 @@ describe("decide", () => {
       "No version of Procurement policy is in force today, so Budget review cannot be decided yet.",
     );
     expect(refused(caseWith(), decideOn("documents", "Submit"), actors.ana).message).toBe(
-      "Quote and justification is not ready for 'Submit'. The quote is missing. The justification is missing.",
+      "Quote and justification is not ready for Submit. The quote is missing. The justification is missing.",
     );
     const removed = ok(
       s,
@@ -402,7 +402,7 @@ describe("add-evidence and facts", () => {
     expect(
       refused(caseWith(), { command: "set-fact", attribute: "colour", value: "red" }, actors.ana)
         .message,
-    ).toBe("There is no attribute 'colour' on this case.");
+    ).toBe("There is no attribute colour on this case.");
   });
 
   it("re-evaluates only when a Record change matters", () => {
@@ -472,7 +472,7 @@ describe("requirement changes", () => {
     expect(
       refused(s, { command: "add-requirement", requirementId: "other", reason: "x" }, actors.kim)
         .message,
-    ).toBe("'other' is not a requirement this process adds when needed.");
+    ).toBe("other is not a requirement this process adds when needed.");
     expect(
       refused(
         s,

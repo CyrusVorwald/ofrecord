@@ -7,6 +7,13 @@ import { bindEmail } from "./email.ts";
 import { pagePolicy } from "./pages.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
+/**
+ * The most an emailed page may weigh as served uncompressed, its inline stylesheet included. The
+ * landing page here is about 36 KB, 28 KB of it the stylesheet, and goes out gzipped at about 8 KB;
+ * the limit leaves room for a longer Case and fails a stylesheet that doubles.
+ */
+const PAGE_LIMIT = 48 * 1024;
+
 /** A read as the Admin, for rows no operation returns as plainly. */
 const query = async <T>(t: TestApp, statement: ReturnType<typeof sql>) =>
   (await t.harness.sql("admin", (tx) => tx.execute(statement))).rows as T[];
@@ -53,6 +60,29 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       )
     )[0]?.n;
 
+  /**
+   * What a browser posts when a button of the page's decision form is pressed: the form's hidden
+   * fields, the reason as typed, and the pressed button's own name and value.
+   */
+  const press = (page: string, outcome: string, rationale = "") => {
+    const form =
+      /<form method="post" action="([^"#]+\/decide)(?:#decision)?"[^>]*>([\s\S]*?)<\/form>/.exec(
+        page,
+      );
+    const body = form?.[2] ?? "";
+    const button = [...body.matchAll(/<button type="submit" name="(\w+)" value="([^"]+)"/g)].find(
+      (m) => m[2] === outcome,
+    );
+    if (!form || !button) throw new Error(`The page has no ${outcome} button.`);
+    const fields: [string, string][] = [
+      ...[...body.matchAll(/<input type="hidden" name="(\w+)" value="([^"]*)">/g)].map(
+        (m) => [m[1] ?? "", m[2] ?? ""] as [string, string],
+      ),
+      ["rationale", rationale],
+      [button[1] ?? "", button[2] ?? ""],
+    ];
+    return t.postForm(form[1] ?? "", fields);
+  };
   const evidenceIdsIn = (page: string) => [
     ...new Set([...page.matchAll(/name="evidence_id" value="([^"]+)"/g)].map((m) => m[1] ?? "")),
   ];
@@ -83,45 +113,27 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(new URL(url ?? "").origin).toBe(new URL(t.profile.publicUrl).origin);
   });
 
-  it("shows the recipient, the Case, the Evidence, and one form per Outcome, with no script", async () => {
+  it("shows the recipient, the Case, and the Evidence, and serves each file", async () => {
     const response = await t.app.request(`/email/${secret}`);
     expect(response.status).toBe(200);
     expect(response.headers.get("x-robots-tag")).toBe("noindex");
     expect(response.headers.get("content-security-policy")).toContain("form-action 'self'");
     const page = await response.text();
-    expect(new TextEncoder().encode(page).byteLength).toBeLessThan(20_000);
+    // The whole page as served uncompressed, its stylesheet included, stays small for a phone.
+    expect(new TextEncoder().encode(page).byteLength).toBeLessThan(PAGE_LIMIT);
     const view = await t.service.emailLanding(link, secret);
     expect(view.recipient.whyMayAct).toBeTruthy();
     expect(page).toContain(escapeHtml(view.recipient.whyMayAct));
-    const firstOutcome = page.indexOf('name="outcome"');
-    expect(page.indexOf("<h2>Evidence</h2>")).toBeGreaterThan(-1);
-    expect(page.indexOf("<h2>Evidence</h2>")).toBeLessThan(firstOutcome);
-    expect(page.indexOf(escapeHtml(view.recipient.whyMayAct))).toBeLessThan(firstOutcome);
     expect(page).toContain("For Ada Approver");
-    expect(page).toContain(`Purchase request, Case ${caseNumber}`);
-    expect(page).toContain("Northwind Mail");
-    expect(page).toMatch(/30,?000/);
-    expect(page).toContain("Quote, version 1");
-    expect(page).toContain("Justification, version 1");
-    // The quote, the justification, and the intake form response.
-    expect(evidenceIdsIn(page).length).toBeGreaterThanOrEqual(2);
+    expect(page).toContain(`>${escapeHtml(view.case.title)}</h1>`);
+    expect(page).toContain(`Purchase request, Case ${caseNumber}. Started by Riley Requester on`);
+    expect(page).toContain("Waiting on you.");
+    expect(page).toContain(">30,000 USD<");
+    expect(page).toMatch(/>Quote<\/a><p[^>]*><span>Text, \d+ bytes<\/span>/);
+    expect(page).toContain(">Justification</a>");
+    // The quote, the justification, and the intake form response, whose answers are the facts.
+    expect(evidenceIdsIn(page)).toHaveLength(3);
     expect(page).toContain("Not Ada Approver?");
-
-    const forms = [...page.matchAll(/<form method="post" action="([^"]+)">([\s\S]*?)<\/form>/g)];
-    expect(forms.map((f) => f[1])).toEqual(Array(3).fill(`/email/${secret}/decide`));
-    const byOutcome = new Map(
-      forms.map((f) => [/name="outcome" value="([^"]+)"/.exec(f[2] ?? "")?.[1], f[2] ?? ""]),
-    );
-    expect([...byOutcome.keys()]).toEqual(["Approve", "Return", "Reject"]);
-    for (const [outcome, body] of byOutcome) {
-      expect(body.match(/<button[^>]*>([^<]*)<\/button>/g)).toHaveLength(1);
-      expect(/<button[^>]*>([^<]*)<\/button>/.exec(body)?.[1]).toBe(outcome);
-      expect(body.match(/<textarea[^>]*name="rationale"/g)).toHaveLength(1);
-      expect(body.match(/name="evidence_id"/g)).toHaveLength(evidenceIdsIn(page).length);
-      const required = /<textarea[^>]*\brequired\b/.test(body);
-      expect(required).toBe(outcome !== "Approve");
-      expect(body).toContain(required ? `Why? Required for ${outcome}.` : "Why? Optional.");
-    }
 
     const evidenceId = new RegExp(`href="/email/${secret}/evidence/([^"]+)"`).exec(page)?.[1];
     expect(evidenceIdsIn(page)).toContain(evidenceId);
@@ -154,17 +166,13 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect((await t.app.request(`/email/${secret}`)).status).toBe(200);
   });
 
-  it("refuses a Return with no reason in the engine's words and leaves the link working", async () => {
+  it("refuses a Reject with only spaces for a reason in the engine's words, keeping the form and the link", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
-    const response = await t.postForm(`/email/${secret}/decide`, [
-      ["outcome", "Return"],
-      ["rationale", "  "],
-      ...evidenceIdsIn(page).map((id) => ["evidence_id", id] as [string, string]),
-    ]);
+    const response = await press(page, "Reject", "  ");
     expect(response.status).toBe(422);
     const refused = await response.text();
-    const sentence = /<p class="alert" role="alert">([^<]+)<\/p>/.exec(refused)?.[1];
-    expect(sentence).toBeTruthy();
+    expect(refused).toContain(">Reject on Approval needs a reason.</p>");
+    expect(refused.match(/<textarea[^>]*name="rationale"/g)).toHaveLength(1);
     expect(refused.match(/name="outcome"/g)).toHaveLength(3);
     expect(await decisions(caseId)).toHaveLength(0);
     expect((await t.app.request(`/email/${secret}`)).status).toBe(200);
@@ -181,14 +189,15 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
   it("records the decision on channel email, uses the link once, and offers a new link after", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
     const evidence = evidenceIdsIn(page).map((id) => ["evidence_id", id] as [string, string]);
-    const response = await t.postForm(`/email/${secret}/decide`, [
-      ["outcome", "Approve"],
-      ["rationale", "Within budget."],
-      ...evidence,
-    ]);
+    const response = await press(page, "Approve", "Within budget.");
     expect(response.status).toBe(200);
     const done = await response.text();
-    expect(done).toContain(`<h1>Recorded: Approve on Approval for Case ${caseNumber}.</h1>`);
+    expect(done).toContain(`Purchase request, Case ${caseNumber}.`);
+    expect(done).toMatch(
+      />Decision recorded<\/div><div[^>]*>You chose Approve on \d+ \w+ \d{4}\.</,
+    );
+    expect(done).toContain(">Within budget.</dd>");
+    expect(done).toContain("Thank you. You can close this page.");
     expect(done).not.toContain("<button");
 
     expect(await decisions(caseId)).toEqual([
@@ -219,6 +228,9 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(again.status).toBe(410);
     const usedPage = await again.text();
     expect(usedPage).toContain("already used");
+    // Its recipient holds it, so it says which request it was and what they decided.
+    expect(usedPage).toContain(`Purchase request, Case ${caseNumber}.`);
+    expect(usedPage).toMatch(/>You chose Approve on \d+ \w+ \d{4}\.</);
     expect(usedPage).not.toContain('name="outcome"');
     expect(usedPage).toContain(`action="/email/${secret}/resend"`);
     expect(usedPage).toContain("Send me a new link");
@@ -240,6 +252,27 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       sql`SELECT count(*) AS n FROM notifications WHERE kind = 'resent' AND detail->>'link_id' = ${linkId}`,
     );
     expect(resent[0]?.n).toBe("1");
+  });
+
+  it("records the Outcome whose button was pressed, with the reason typed", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Returned Vendor" });
+    await t.harness.drain();
+    const returned = await lastTo((m) => m.text.includes("Returned Vendor"));
+    const page = await (await t.app.request(`/email/${returned}`)).text();
+    const response = await press(page, "Return", "Needs a second quote.");
+    expect(response.status).toBe(200);
+    const done = await response.text();
+    expect(done).toMatch(/>You chose Return on \d+ \w+ \d{4}\.</);
+    // What happens next: the returned submission waits on its requester again.
+    expect(done).toContain(">What happens next</h2>");
+    expect(await decisions(other.case.id)).toEqual([
+      {
+        channel: "email",
+        outcome: "Return",
+        rationale: "Needs a second quote.",
+        actor_id: t.harness.people.approver.id,
+      },
+    ]);
   });
 
   it("shows what the decision still needs before anything is posted", async () => {
@@ -277,7 +310,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     const response = await t.app.request(`/email/${"x".repeat(43)}`);
     expect(response.status).toBe(404);
     expect(response.headers.get("content-type")).toMatch(/^text\/html/);
-    expect(await response.text()).toContain("This link is not valid.");
+    expect(await response.text()).toContain(">This link is not valid</h1>");
     const decide = await t.postForm(`/email/${"x".repeat(43)}/decide`, [["outcome", "Approve"]]);
     expect(decide.status).toBe(404);
     const resend = await t.postForm(`/email/${"x".repeat(43)}/resend`);
@@ -330,7 +363,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(otherPage).toContain(
       "You are signed in as Rowan Reviewer. This request is for Ada Approver.",
     );
-    expect(otherPage).toContain('<form method="post" action="/auth/sign-out">');
+    expect(otherPage).toContain('<form method="post" action="/auth/sign-out"');
     // With the sign-out form, the post may leave for the identity provider: no form-action, the
     // rest of the policy and every other page header as before.
     const withSignOut = someoneElse.headers.get("content-security-policy") ?? "";
@@ -362,7 +395,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       { cookie: approver },
     );
     expect(decided.status).toBe(200);
-    expect(await decided.text()).toContain("Recorded: Acknowledge on Sign-off");
+    expect(await decided.text()).toMatch(/>You chose Acknowledge on \d+ \w+ \d{4}\.</);
     const recorded = await decisions(other.case.id, "sign-off");
     expect(recorded).toMatchObject([{ channel: "email", actor_id: t.harness.people.approver.id }]);
   });
@@ -554,7 +587,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
   it("shows the upload form above the decision, listing what is still needed", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
     const form =
-      /<form method="post" action="([^"]+)" enctype="multipart\/form-data">([\s\S]*?)<\/form>/.exec(
+      /<form method="post" action="([^"]+)" enctype="multipart\/form-data"[^>]*>([\s\S]*?)<\/form>/.exec(
         page,
       );
     expect(form?.[1]).toBe(`/email/${secret}/evidence`);
@@ -580,8 +613,8 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     const none = await upload({ document_type_slug: "quote" });
     expect(none.status).toBe(400);
     const page = await none.text();
-    expect(page).toContain(
-      '<p class="alert" role="alert">Choose a file to attach. Nothing was attached.</p>',
+    expect(page).toMatch(
+      /role="alert">[\s\S]*?>Not attached<\/div><div[^>]*>Choose a file to attach\.<\/div>/,
     );
     expect(page).toContain('enctype="multipart/form-data"');
     expect(await documentEvidence()).toEqual([]);
@@ -594,15 +627,12 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     });
     expect(response.status).toBe(422);
     const page = await response.text();
-    expect(page).toContain(
-      '<p class="alert" role="alert">Quote and justification does not ask for Budget.</p>',
-    );
+    expect(page).toContain(">Quote and justification does not ask for Budget.</div>");
     expect(page).toContain('enctype="multipart/form-data"');
     expect(await documentEvidence()).toEqual([]);
   });
 
-  const tooLarge =
-    '<p class="alert" role="alert">The file is larger than 32 MB. Nothing was attached.</p>';
+  const tooLarge = ">The file is larger than 32 MB.</div>";
 
   it("answers a request over the size limit with the page and its form, attaching nothing", async () => {
     const response = await upload(
@@ -643,8 +673,8 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     });
     expect(response.status).toBe(200);
     const page = await response.text();
-    expect(page).toContain('<p class="done" role="status">Attached Monitor quote.</p>');
-    expect(page).toContain("Monitor quote, version 1");
+    expect(page).toMatch(/role="status">[\s\S]*?>Attached Monitor quote<\/div>/);
+    expect(page).toContain(">Monitor quote</a>");
     expect(page).not.toContain("The quote is missing.");
     expect(page).toContain("The justification is missing.");
     expect(page).toContain("Attach what is still needed: Justification.");
@@ -661,7 +691,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
       kind: "text",
     });
     expect(text.content).toBe("Four monitors at 200 each.");
-    // The Outcome forms are still there.
+    // The decision form is still there.
     expect(
       (await (await t.app.request(`/email/${secret}`)).text()).match(/name="outcome"/g),
     ).toBeTruthy();

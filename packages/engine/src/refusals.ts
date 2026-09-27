@@ -1,5 +1,5 @@
 import type { Refusal, RequirementStatus } from "@ofrecord/schemas";
-import { formatDate, joinNames, q } from "./text.ts";
+import { formatDate, joinNames } from "./text.ts";
 
 /** Every reason a command is refused, as a sentence a non-technical admin understands (docs/case-model.md, Commands). */
 export const refusals = {
@@ -47,11 +47,11 @@ export const refusals = {
   }),
   unknownOutcome: (requirement: string, outcome: string, outcomes: string[]): Refusal => ({
     code: "unknown-outcome",
-    message: `${q(outcome)} is not an outcome of ${requirement}. The outcomes are ${joinNames(outcomes.map(q))}.`,
+    message: `${outcome} is not an outcome of ${requirement}. The outcomes are ${joinNames(outcomes)}.`,
   }),
   rationaleRequired: (outcome: string, requirement: string): Refusal => ({
     code: "rationale-required",
-    message: `A rationale is required for ${q(outcome)} on ${requirement}.`,
+    message: `${outcome} on ${requirement} needs a reason.`,
   }),
   reasonRequired: (verb: string, requirement: string): Refusal => ({
     code: "reason-required",
@@ -67,7 +67,7 @@ export const refusals = {
   }),
   evidenceMissing: (requirement: string, outcome: string, missing: string[]): Refusal => ({
     code: "evidence-missing",
-    message: `${requirement} is not ready for ${q(outcome)}. ${missing.join(" ")}`,
+    message: `${requirement} is not ready for ${outcome}. ${missing.join(" ")}`,
   }),
   noPolicyVersion: (policy: string, requirement: string): Refusal => ({
     code: "no-policy-version",
@@ -103,7 +103,7 @@ export const refusals = {
   }),
   notDiscretionary: (id: string): Refusal => ({
     code: "not-discretionary",
-    message: `${q(id)} is not a requirement this process adds when needed.`,
+    message: `${id} is not a requirement this process adds when needed.`,
   }),
   invalidRequirement: (messages: string[]): Refusal => ({
     code: "invalid-requirement",
@@ -135,7 +135,7 @@ export const refusals = {
   }),
   unknownAttribute: (attribute: string): Refusal => ({
     code: "unknown-attribute",
-    message: `There is no attribute ${q(attribute)} on this case.`,
+    message: `There is no attribute ${attribute} on this case.`,
   }),
 };
 

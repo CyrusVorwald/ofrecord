@@ -3,9 +3,11 @@ import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 /**
  * Display names for ids, with a fallback; the one place a sentence looks a name up. The maps come
  * from the Case state (`state.names`) or, for a history entry, from the caller's `HistoryNames`.
+ * An explanation shown to a reader calls that reader "you" (DECISIONS.md), so an Actor who is the
+ * reader is named so; a sentence that opens with the name capitalizes it.
  */
-export const actorName = (actors: Record<string, string>, id: string): string =>
-  actors[id] ?? "Someone";
+export const actorName = (actors: Record<string, string>, id: string, reader?: string): string =>
+  id === reader ? "you" : (actors[id] ?? "Someone");
 
 /** A name from a map by id, or the id itself when the map does not name it. */
 export const nameOrId = (names: Record<string, string>, id: string): string => names[id] ?? id;

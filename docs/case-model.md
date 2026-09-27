@@ -23,7 +23,7 @@ evaluate(state, now, actor?) →
 
 Requirement status is `not_applicable`, `blocked` (a dependency unsatisfied, a Stage not entered, or a Return it made still pending), `open`, `satisfied`, `waived`, `vetoed`, `needs_reconfirmation`, or `withdrawn` (it stopped applying, or was removed by command or migration). Blocking outranks needing reconfirmation: a Requirement whose Decision is affected while a dependency does not hold is `blocked`, and the affected Decision is still listed. `remaining` reads as decided and pending: "1 of 2 technical reviews; 1 pending". `eligible` excludes Actors a separation-of-duties rule bars, who are listed under `barred` with the reason, so no one is asked who would be refused.
 
-The same result drives worklists, progress, authorization to act, Milestone and Stage state, and the Case page. Every state is explainable: what blocks completion, why a Requirement applies (the tests or rule matched, the facts read, the Policy versions in force), why this person may act and under which authority, what a proposed change would invalidate, and what remains after a decision.
+The same result drives worklists, progress, authorization to act, Milestone and Stage state, and the Case page. Every state is explainable: what blocks completion, why a Requirement applies (the tests or rule matched, the facts read, the Policy versions in force), why this person may act and under which authority, what a proposed change would invalidate, and what remains after a decision. An explanation shown to a reader calls that reader "you" ("Waiting on you and Sam Lee."); a read as of an instant and the Audit package name everyone.
 
 ## Case lifecycle
 

@@ -193,10 +193,12 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     const { harness } = t;
     const { home, elsewhere, start } = await twoProjects();
 
+    // A browser that accepts gzip still gets the stream as it is written, never held back.
     const response = await t.app.request("/api/v1/events/stream", {
-      headers: { cookie: await t.cookieFor("reviewer") },
+      headers: { cookie: await t.cookieFor("reviewer"), "accept-encoding": "gzip" },
     });
     expect(response.status).toBe(200);
+    expect(response.headers.get("content-encoding")).toBeNull();
     // The other Project's Case starts first and the home Project's after it, so once the home
     // Project's event arrives, any event of the other Project would already have been sent.
     let started: Promise<string[]> | undefined;

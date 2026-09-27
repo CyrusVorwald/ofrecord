@@ -1,0 +1,11 @@
+/*
+ * The server pages' stylesheet: Tailwind over the design tokens, with only the classes the page
+ * templates use; src/testing/page-styles.ts adds the recipe classes. Built into pages.gen.css by
+ * src/testing/page-styles.ts; `pnpm --filter @ofrecord/api render` writes it again.
+ */
+@import "tailwindcss" source(none);
+@import "@ofrecord/ui/theme.css";
+
+@source "../pages.ts";
+@source "../email-pages.ts";
+@source "../auth.ts";

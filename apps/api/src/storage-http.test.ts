@@ -41,6 +41,24 @@ describe("signed storage URLs through the app", () => {
     expect(get.headers.get("content-disposition")).toContain("hello.txt");
     expect(await get.text()).toBe("hello from the browser");
 
+    // A download goes out as stored, even as text a browser would take compressed.
+    const page = "<p>hello</p>".repeat(200);
+    const pageUpload = await profile.ports.storage.signedUploadUrl({
+      key: "org-1/file-2",
+      contentType: "text/html",
+      maxSizeBytes: page.length,
+      ttlSeconds: 60,
+    });
+    await app.request(pageUpload.url, { method: "PUT", headers: pageUpload.headers, body: page });
+    const stored = await app.request(
+      await profile.ports.storage.signedDownloadUrl({ key: "org-1/file-2", ttlSeconds: 60 }),
+      { headers: { "accept-encoding": "gzip" } },
+    );
+    expect(stored.status).toBe(200);
+    expect(stored.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(stored.headers.get("content-encoding")).toBeNull();
+    expect(await stored.text()).toBe(page);
+
     const tampered = await app.request(download.replace(/sig=[0-9a-f]{6}/, "sig=000000"));
     expect(tampered.status).toBe(403);
     expect((await app.request("/healthz")).status).toBe(200);

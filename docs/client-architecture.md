@@ -30,6 +30,10 @@ Phase 3 adds read-path replication (ADR 0003). These rules, in force from Phase 
 - The `events` table is the change feed the stream announces; a replication layer replaces the transport, not the source.
 - Row visibility is a predicate the sync proxy can reuse (row-level security, ADR 0008).
 
+## Design system
+
+The design tokens are defined once, in `packages/ui/src/styles/theme.css`, and the web app's stylesheet imports it; use the token colours (`bg-primary`, `text-muted-foreground`, `border-input`), never a palette colour. Components are shadcn's, from `@ofrecord/ui/components/*`; their class strings live in `packages/ui/src/classes`, which the server's own pages share. Beside shadcn's colours the palette has `success` and `warning`, each with its `-foreground`, with alert and badge variants. A control a person taps on a phone takes the `touch` size, 44 px: `size="touch"` on a Button or a NativeSelect, `data-size="touch"` on an Input. Status is shown inline on the control or the section it concerns, not in toasts: a refusal next to the form that caused it, a saved state on the thing saved. An explanation is shown as the read returns it; it already calls the reader "you".
+
 ## Server
 
 One Node process in production: Hono owns the port, serves the built web app's static assets, mounts the TanStack Start server entry for page requests, and exposes the API, the event stream, and the server-rendered email pages. In development the web app runs under Vite and proxies `/api`, `/auth`, `/email`, and `/storage` to Hono.

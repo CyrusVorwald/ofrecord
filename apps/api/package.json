@@ -12,7 +12,8 @@
     "test": "vitest run",
     "openapi:write": "node src/openapi-write.ts",
     "create-organization": "node src/create-organization.ts",
-    "seed": "node src/seed.ts"
+    "seed": "node src/seed.ts",
+    "render": "vitest run src/page-styles.test.ts --update"
   },
   "dependencies": {
     "@hono/node-server": "catalog:",
@@ -31,7 +32,11 @@
   "devDependencies": {
     "@ofrecord/glossary": "workspace:*",
     "@ofrecord/typescript-config": "workspace:*",
+    "@ofrecord/ui": "workspace:*",
+    "@tailwindcss/node": "catalog:",
+    "@tailwindcss/oxide": "catalog:",
     "@types/node": "catalog:",
+    "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

@@ -1,0 +1,434 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import type { Clock } from "@ofrecord/ports";
+import type { LandingView } from "@ofrecord/service";
+import { coloursOutsideTheme } from "@ofrecord/ui/testing/colours";
+import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import { type AuthDeps, bindAuth } from "./auth.ts";
+import { decidedPage, landingPage, rejectionPage, signInPage } from "./email-pages.ts";
+import { pageCss } from "./page-style.ts";
+import { notice } from "./pages.ts";
+
+/**
+ * Every view the server renders, from fixtures: each class it uses is a selector in the built
+ * stylesheet, it carries no style attribute and no script, and its policy allows the one
+ * `<style>` element it carries by that element's hash.
+ */
+const heading = {
+  title: "Northwind Traders",
+  processName: "Purchase request",
+  number: 12,
+  startedBy: "Rowan Requester",
+  startedAt: new Date("2026-09-20T09:00:00Z"),
+};
+const view: LandingView = {
+  link: { id: "l1", expiresAt: new Date("2026-10-27T00:00:00Z") },
+  recipient: {
+    actorId: "a1",
+    name: "Ada Approver",
+    email: "ada@example.com",
+    whyMayAct: "You hold the Approver role in Purchasing.",
+  },
+  organization: { name: "Acme", slug: "acme" },
+  case: {
+    id: "c1",
+    ...heading,
+    objectName: "Laptops for the design team",
+    facts: [
+      { label: "Amount", value: "30,000 USD" },
+      { label: "Vendor", value: "Northwind" },
+    ],
+  },
+  requirement: {
+    id: "approval",
+    name: "Approval",
+    kind: "approval",
+    whyRequired: "Approval applies to every Case, under Delegation of authority.",
+    explanation: "Waiting on you.",
+    status: "open",
+    due: "It was due 2 days ago.",
+    overdue: true,
+    waitingOn: [],
+    missing: [],
+  },
+  // In the order the read model gives them: toward no Requirement first, then by Requirement.
+  evidence: [
+    {
+      id: "e0",
+      label: "Purchase request",
+      kind: "form_response",
+      downloadable: false,
+      inFacts: true,
+    },
+    {
+      id: "e1",
+      label: "Quote",
+      kind: "document",
+      file: "PDF, 240 KB",
+      downloadable: true,
+      inFacts: false,
+    },
+    {
+      id: "e2",
+      label: "Justification",
+      kind: "document",
+      version: "Version 2, replaces version 1",
+      file: "Word document, 18 KB",
+      towardName: "Budget review",
+      downloadable: false,
+      inFacts: false,
+    },
+  ],
+  // Listed as a Requirement may list them: the page puts the satisfying Outcome first.
+  outcomes: [
+    { name: "Reject", effect: "rejects", rationaleRequired: true },
+    { name: "Approve", effect: "satisfies", rationaleRequired: false },
+    { name: "Return", effect: "returns", rationaleRequired: true },
+  ],
+  upload: {
+    allowed: true,
+    missingTypes: [{ slug: "quote", name: "Quote" }],
+    acceptedTypes: [
+      { slug: "quote", name: "Quote" },
+      { slug: "budget", name: "Budget" },
+    ],
+    maxBytes: 32 * 1024 * 1024,
+  },
+  signIn: { required: false, satisfied: true, href: "/auth/sign-in?organization=acme" },
+};
+
+const app = new Hono();
+app.get("/failure", (c) => notice(c, 500, "Something went wrong", "Nothing was recorded."));
+app.get("/unknown", (c) => rejectionPage(c, "s", "unknown"));
+app.get("/expired", (c) => rejectionPage(c, "s", "expired", undefined, { organization: "Acme" }));
+app.get("/used", (c) =>
+  rejectionPage(c, "s", "used", undefined, {
+    organization: "Acme",
+    used: {
+      recipient: "Ada Approver",
+      case: heading,
+      decided: "You chose Approve on 27 September 2026.",
+    },
+  }),
+);
+app.get("/sign-in", (c) =>
+  signInPage(c, 403, {
+    organization: "Acme",
+    recipient: "Ada Approver",
+    href: "/auth/sign-in?organization=acme",
+  }),
+);
+app.get("/someone-else", (c) =>
+  signInPage(c, 403, {
+    organization: "Acme",
+    recipient: "Ada Approver",
+    signedInAs: "Rowan Reviewer",
+    href: "/",
+  }),
+);
+app.get("/landing/sign-in", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    signIn: { ...view.signIn, required: true, satisfied: false },
+  }),
+);
+app.get("/landing/cannot-decide", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    outcomes: [],
+    upload: { ...view.upload, allowed: false },
+    cannotDecide: "Legal review must finish first.",
+    case: { ...view.case, ended: "This case ended on 3 May 2026 as withdrawn." },
+  }),
+);
+app.get("/landing/outcomes", (c) => landingPage(c, 200, "s", view));
+app.get("/landing/no-reason", (c) =>
+  landingPage(c, 422, "s", view, {
+    refusal: { code: "rationale-required", message: "Reject on Approval needs a reason." },
+  }),
+);
+app.get("/landing/refused", (c) =>
+  landingPage(c, 422, "s", view, {
+    uploadRefusal: "Choose a file to attach. Nothing was attached.",
+    refusal: { code: "evidence-replaced", message: "The evidence cited has been replaced." },
+    rationale: 'Over <b>"budget"</b> & late.',
+  }),
+);
+app.get("/landing/done", (c) => landingPage(c, 200, "s", view, { done: "Attached Quote." }));
+app.get("/landing/acknowledge", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    outcomes: [{ name: "Acknowledge", effect: "satisfies", rationaleRequired: false }],
+  }),
+);
+app.get("/decided", (c) =>
+  decidedPage(c, {
+    organization: "Acme",
+    recipient: "Ada Approver",
+    case: heading,
+    decided: "You chose Approve on 27 September 2026.",
+    next: { ended: "This case ended on 27 September 2026 as approved.", open: [] },
+    rationale: "Within budget.",
+    facts: view.case.facts,
+  }),
+);
+// The failure page of a sign-in whose cookie is gone reads nothing but the clock.
+bindAuth(app, {
+  publicUrl: "http://localhost:3000",
+  defaultOrganizationSlug: "acme",
+  clock: { now: () => new Date() } as Clock,
+} as unknown as AuthDeps);
+
+const paths = [
+  "/failure",
+  "/unknown",
+  "/expired",
+  "/used",
+  "/sign-in",
+  "/someone-else",
+  "/landing/sign-in",
+  "/landing/cannot-decide",
+  "/landing/outcomes",
+  "/landing/no-reason",
+  "/landing/refused",
+  "/landing/done",
+  "/landing/acknowledge",
+  "/decided",
+  "/auth/callback",
+];
+const text = async (path: string) => (await app.request(path)).text();
+
+/** Every class selector in the stylesheet, unescaped: `.hover\:bg-muted` is `hover:bg-muted`. */
+const selectors = new Set(
+  [...pageCss.matchAll(/\.((?:\\[0-9a-fA-F]{1,6} ?|\\.|[\w-])+)/g)].map((m) =>
+    (m[1] as string).replace(/\\([0-9a-fA-F]{1,6}) ?|\\(.)/g, (_, hex, ch) =>
+      hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : ch,
+    ),
+  ),
+);
+/** Classes that mark an element for another's selector and style nothing themselves. */
+const marker = /^(?:group|peer)\//;
+const decode = (value: string) =>
+  value
+    .replaceAll("&#39;", "'")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&gt;", ">")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&amp;", "&");
+
+describe.each(paths)("the page at %s", (path) => {
+  it("uses only classes the stylesheet defines, no style attribute, and no script", async () => {
+    const page = await text(path);
+    const classes = [...page.matchAll(/ class="([^"]*)"/g)].flatMap((m) =>
+      decode(m[1] as string).split(/\s+/),
+    );
+    expect(classes.length).toBeGreaterThan(3);
+    const missing = classes.filter((c) => c && !marker.test(c) && !selectors.has(c));
+    expect(missing).toEqual([]);
+    expect(page).not.toMatch(/\sstyle=/);
+    expect(page).not.toContain("<script");
+  });
+
+  it("is allowed its one style element by that element's hash", async () => {
+    const response = await app.request(path);
+    const page = await response.text();
+    const styles = [...page.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1] as string);
+    expect(styles).toHaveLength(1);
+    const hash = createHash("sha256")
+      .update(styles[0] as string)
+      .digest("base64");
+    const policy = response.headers.get("content-security-policy") ?? "";
+    expect(policy).toContain(`style-src 'sha256-${hash}';`);
+    expect(policy).not.toContain("unsafe-inline");
+    expect(policy).toContain("default-src 'none'");
+  });
+});
+
+describe("the page templates", () => {
+  it.each(["pages.ts", "email-pages.ts", "auth.ts"])("%s names only design tokens", (file) => {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    expect(coloursOutsideTheme(source)).toEqual([]);
+  });
+});
+
+/** Where each part first appears on a page, in order, or a failure naming the one missing. */
+const inOrder = (page: string, parts: string[]) => {
+  const at = parts.map((part) => [part, page.indexOf(part)] as const);
+  expect(at.filter(([, i]) => i < 0).map(([part]) => part)).toEqual([]);
+  expect(at.map(([part]) => part)).toEqual(
+    [...at].sort((a, b) => a[1] - b[1]).map(([part]) => part),
+  );
+};
+
+describe("the decision page", () => {
+  it("reads from whose it is to the Case, what is asked, the facts, the Evidence, the form, and the link", async () => {
+    inOrder(await text("/landing/outcomes"), [
+      '<p class="font-medium">Acme</p>',
+      "For Ada Approver",
+      ">Northwind Traders</h1>",
+      "Purchase request, Case 12. Started by Rowan Requester on 20 September 2026.",
+      ">Approval</h2>",
+      "Waiting on you.",
+      "It was due 2 days ago.",
+      ">Overdue</span>",
+      "You hold the Approver role in Purchasing. Approval applies to every Case, under Delegation of authority.",
+      ">30,000 USD</dd>",
+      ">Evidence</h2>",
+      'action="/email/s/decide#decision"',
+      "This link works once, until 27 October 2026.",
+      "Not Ada Approver? Please close this page.",
+    ]);
+  });
+
+  it("leaves out the intake answers and groups the Evidence by Requirement, those toward none first", async () => {
+    const page = await text("/landing/outcomes");
+    expect(page).not.toContain(">Purchase request</span>");
+    inOrder(page, [
+      'href="/email/s/evidence/e1"',
+      ">PDF, 240 KB</span>",
+      ">Budget review</h3>",
+      ">Justification</span>",
+      ">Word document, 18 KB</span>",
+      ">Version 2, replaces version 1</span>",
+    ]);
+    expect(page.match(/>Budget review</g)).toHaveLength(1);
+  });
+
+  it("draws each alert with its icon, a title, and a description", async () => {
+    const done = await text("/landing/done");
+    expect(done).toMatch(
+      /role="status"><svg[^>]*>[\s\S]*?<\/svg><div data-slot="alert-title"[^>]*>Attached Quote\.<\/div><\/div>/,
+    );
+    const refused = await text("/landing/refused");
+    expect(refused).toMatch(
+      /role="alert"><svg[^>]*>[\s\S]*?<\/svg><div data-slot="alert-title"[^>]*>Not recorded<\/div><div data-slot="alert-description"[^>]*>The evidence cited has been replaced\.<\/div>/,
+    );
+    const ended = await text("/landing/cannot-decide");
+    expect(ended).toContain('>This Case has ended</div><div data-slot="alert-description" class="');
+    expect(ended).toContain(">You cannot record a decision now</div>");
+  });
+});
+
+describe("the decision form", () => {
+  const formOf = async (path: string) => {
+    const page = await text(path);
+    const forms = [
+      ...page.matchAll(
+        /<form method="post" action="\/email\/s\/decide#decision" id="decision"[^>]*>([\s\S]*?)<\/form>/g,
+      ),
+    ];
+    expect(forms).toHaveLength(1);
+    return forms[0]?.[1] ?? "";
+  };
+  const buttons = (form: string) =>
+    [
+      ...form.matchAll(
+        /<button type="submit" name="outcome" value="([^"]+)" class="([^"]+)">([^<]+)<\/button>/g,
+      ),
+    ].map((m) => ({
+      value: m[1],
+      look: (m[2] as string).includes("border-input")
+        ? "outline"
+        : (m[2] as string).includes("text-destructive")
+          ? "destructive"
+          : "primary",
+      text: m[3],
+    }));
+
+  it("puts the satisfying Outcome first, then the reason, then the rest in the Requirement's order", async () => {
+    const form = await formOf("/landing/outcomes");
+    expect(buttons(form)).toEqual([
+      { value: "Approve", look: "primary", text: "Approve" },
+      { value: "Reject", look: "destructive", text: "Reject" },
+      { value: "Return", look: "outline", text: "Return" },
+    ]);
+    inOrder(form, ['value="Approve"', '<label for="reason"', 'value="Reject"']);
+    expect(form.match(/<textarea[^>]*name="rationale"/g)).toHaveLength(1);
+    expect(form).not.toMatch(/<textarea[^>]*\brequired\b/);
+    expect(form).toContain(">Reason</label>");
+    expect(form).toContain(">Needed for Reject and Return.</p>");
+    expect(form.match(/name="evidence_id"/g)).toHaveLength(3);
+  });
+
+  it("has no field Enter would submit through its first button", async () => {
+    // A browser submits a form with its first button when Enter is pressed in a one-line field.
+    for (const path of ["/landing/outcomes", "/landing/acknowledge", "/landing/no-reason"]) {
+      const form = await formOf(path);
+      expect(form.match(/<input\b[^>]*>/g)?.every((i) => i.includes('type="hidden"'))).toBe(true);
+      expect(form).not.toContain("<select");
+    }
+  });
+
+  it("says a reason is optional when no Outcome needs one", async () => {
+    const form = await formOf("/landing/acknowledge");
+    expect(form).toContain(">Optional.</p>");
+    expect(buttons(form).map((b) => b.value)).toEqual(["Acknowledge"]);
+  });
+
+  it("puts a missing reason between the label and the field, and marks the field", async () => {
+    const page = await text("/landing/no-reason");
+    expect(page).not.toContain('role="alert"');
+    const form = await formOf("/landing/no-reason");
+    inOrder(form, [
+      ">Reason</label>",
+      '<p id="reason-error" class="',
+      ">Reject on Approval needs a reason.</p>",
+      "<textarea",
+    ]);
+    expect(form).toMatch(
+      /<textarea id="reason" name="rationale" rows="3" aria-describedby="reason-help reason-error" aria-invalid="true"/,
+    );
+  });
+
+  it("keeps the typed reason, escaped, under any other refusal", async () => {
+    const page = await text("/landing/refused");
+    const form = await formOf("/landing/refused");
+    expect(form).toMatch(
+      /name="rationale"[^>]*>Over &lt;b&gt;&quot;budget&quot;&lt;\/b&gt; &amp; late\.<\/textarea>/,
+    );
+    expect(form).not.toContain('aria-invalid="true"');
+    inOrder(page, ["The evidence cited has been replaced.", 'action="/email/s/decide#decision"']);
+  });
+});
+
+describe("the page after a decision", () => {
+  it("shows the Case, the Decision to its reader, what happens next, the reason, and the facts", async () => {
+    const page = await text("/decided");
+    inOrder(page, [
+      '<p class="font-medium">Acme</p>',
+      "For Ada Approver",
+      ">Northwind Traders</h1>",
+      "Purchase request, Case 12.",
+      ">Decision recorded</div>",
+      "You chose Approve on 27 September 2026.",
+      "This case ended on 27 September 2026 as approved.",
+      ">Reason</dt>",
+      "Within budget.",
+      ">30,000 USD</dd>",
+      "Thank you. You can close this page.",
+    ]);
+    expect(page).not.toContain("<form");
+  });
+});
+
+describe("a link that does not open", () => {
+  it("says, for a used link, which request it was and what its recipient decided", async () => {
+    inOrder(await text("/used"), [
+      "<title>This link was already used</title>",
+      '<p class="font-medium">Acme</p>',
+      "For Ada Approver",
+      ">Northwind Traders</h1>",
+      ">This link was already used</div>",
+      "You chose Approve on 27 September 2026.",
+      'action="/email/s/resend"',
+    ]);
+  });
+
+  it("names only the Organization for an expired link, and nothing for an unknown one", async () => {
+    const expired = await text("/expired");
+    inOrder(expired, ['<p class="font-medium">Acme</p>', ">This link has expired</h1>"]);
+    expect(expired).not.toContain("For ");
+    expect(await text("/unknown")).not.toContain("<header");
+  });
+});

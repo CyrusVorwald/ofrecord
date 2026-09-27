@@ -509,6 +509,40 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     ]);
   });
 
+  it("prints a number grouped for people and ungrouped in the CSV", async () => {
+    const started = await h.startPurchase({ amount: "900", vendor: "Contoso" });
+    const { processId } = await h.installPurchaseRequest();
+    await h.run("create-attribute", "admin", {
+      process_id: processId,
+      name: "Quantity",
+      slug: "quantity",
+      type: "number",
+    });
+    await h.run("set-fact", "requester", {
+      project_id: s.projectId,
+      case_id: started.case.id,
+      attribute: "quantity",
+      value: 12500,
+    });
+    h.clock.advance(60_000);
+    const queued = await h.runFull("generate-audit-package", "approver", {
+      project_id: s.projectId,
+      case_id: started.case.id,
+      formats: ["json", "csv"],
+    });
+    await settle();
+    const ready = await get((queued.body as PackageRow).id);
+    const files = zipText(await zipOf(ready.file_id as string));
+    const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
+    const held = bundle.cases[0]?.attribute_history.find((v) => v.attribute === "quantity");
+    expect(held?.value_text).toBe("12,500");
+    // A spreadsheet that reads a comma as the decimal mark would take "12,500" for 12.5.
+    const row = (files["csv/attribute_history.csv"] as string)
+      .split("\r\n")
+      .find((line) => line.includes(",quantity,"));
+    expect(row).toContain(",quantity,Quantity,case,12500,");
+  });
+
   it("holds no lock on the case or its record while the PDF renders", async () => {
     const open = await h.purchaseToApproval({ vendor: "Fabrikam" });
     const asked = (

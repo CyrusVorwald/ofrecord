@@ -819,7 +819,7 @@ async function seedProject(
     file_id: auditPackageFileId,
     package_hash: "2".repeat(64),
     manifest_hash: "3".repeat(64),
-    generator_version: "ofrecord-audit-package/2",
+    generator_version: "ofrecord-audit-package/3",
     generated_at: new Date(),
     generated_by_actor_id: adminActorId,
     ...base,

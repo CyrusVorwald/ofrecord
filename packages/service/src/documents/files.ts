@@ -22,6 +22,32 @@ export const DOWNLOAD_TTL_SECONDS = 5 * 60;
 /** How many abandoned uploads one maintenance pass removes. */
 export const UPLOAD_PURGE_LIMIT = 500;
 
+/** "240 KB", "2.4 MB": a size as a page says it, in units of 1024 bytes. */
+export function fileSizeText(bytes: number): string {
+  if (bytes < 1024) return bytes === 1 ? "1 byte" : `${bytes} bytes`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  const mb = bytes / (1024 * 1024);
+  return `${mb < 10 ? Math.round(mb * 10) / 10 : Math.round(mb)} MB`;
+}
+
+/** The kinds of file the product accepts, as a person names them. */
+const fileKinds: Record<string, string> = {
+  "application/pdf": "PDF",
+  "text/plain": "Text",
+  "text/markdown": "Markdown",
+  "text/csv": "CSV",
+  "application/json": "JSON",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel workbook",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "PowerPoint",
+  "image/png": "PNG image",
+  "image/jpeg": "JPEG image",
+};
+
+/** "PDF, 240 KB": a File's kind and size; a kind the product does not name is "File". */
+export const fileText = (contentType: string, bytes: number): string =>
+  `${fileKinds[contentType.split(";")[0]?.trim().toLowerCase() ?? ""] ?? "File"}, ${fileSizeText(bytes)}`;
+
 /** Where a File's bytes are stored. */
 const fileKey = (organizationId: string, fileId: string) => `${organizationId}/${fileId}`;
 

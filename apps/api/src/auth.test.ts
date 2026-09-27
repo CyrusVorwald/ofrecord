@@ -123,7 +123,10 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
   it("refuses a callback with no sign-in in progress, and records a sign-in no member matches", async () => {
     const stray = await t.app.request("/auth/callback?code=x&state=y");
     expect(stray.status).toBe(400);
-    expect(await stray.text()).toContain("Sign-in did not complete");
+    const strayPage = await stray.text();
+    expect(strayPage).toContain("Sign-in did not complete");
+    // Nothing names the Organization this sign-in was for.
+    expect(strayPage).not.toContain("<header");
 
     // The harness's own Organization has approver@example.com active under another issuer, so the
     // provider's claims match no Member there.
@@ -145,7 +148,10 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
       headers: { cookie: browser.header() },
     });
     expect(back.status).toBe(404);
-    expect(await back.text()).toContain("Try signing in again");
+    const failed = await back.text();
+    expect(failed).toContain("Try signing in again");
+    // The sign-in named its Organization, so the page does too.
+    expect(failed).toMatch(/<header class="text-sm font-medium">[^<]+<\/header>/);
     const audits = await t.harness.run<{ items: { kind: string }[] }>(
       "list-audit-events",
       "admin",

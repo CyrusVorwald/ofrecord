@@ -2,6 +2,7 @@ import { auditOperations } from "./audit/index.ts";
 import { auditPackageOperations } from "./audit-package/index.ts";
 import {
   type LinkRejection,
+  type Resolved,
   type ResolvedLink,
   recordLinkRejection,
   resolveMagicLink,
@@ -30,7 +31,12 @@ import { startCase } from "./cases/start-case.ts";
 import { commentOperations } from "./comments/index.ts";
 import { documentOperations } from "./documents/operations.ts";
 import { type EmailAttachInput, emailAttachEvidence } from "./email/attach.ts";
-import { emailEvidenceUrl, emailLanding } from "./email/landing.ts";
+import {
+  emailEvidenceUrl,
+  emailLanding,
+  emailRejectedLink,
+  emailUsedLink,
+} from "./email/landing.ts";
 import { eventsAfter, newestEventSequence } from "./events.ts";
 import { formOperations } from "./forms/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
@@ -63,12 +69,18 @@ export type {
   SignedIn,
 } from "./bootstrap.ts";
 export { builtinRoles } from "./bootstrap.ts";
+export { fileSizeText } from "./documents/files.ts";
 export {
   EMAIL_UPLOAD_MAX_BYTES,
   type EmailAttached,
   type EmailAttachInput,
 } from "./email/attach.ts";
-export type { LandingView } from "./email/landing.ts";
+export type {
+  CaseHeading,
+  LandingView,
+  RejectedLinkView,
+  UsedLinkView,
+} from "./email/landing.ts";
 export { isServiceError, ServiceError, type ServiceErrorCode } from "./errors.ts";
 export { EVENTS_CHANNEL, EventNotification, type StoredEvent } from "./events.ts";
 export type { JobKind, Worker, WorkerOptions } from "./jobs/worker.ts";
@@ -169,6 +181,11 @@ export function createService(options: ServiceDeps) {
     /** The emailed page for a link that opened; `signedInAs` is the Actor of a session cookie, if any. */
     emailLanding: (link: ResolvedLink, secret: string, signedInAs?: string) =>
       emailLanding(options, link, secret, signedInAs),
+    /** The Case and the Decision a used link recorded, for its recipient (`UsedLinkView`). */
+    emailUsedLink: (used: Parameters<typeof emailUsedLink>[1]) => emailUsedLink(options, used),
+    /** What the page of a link that did not open shows beside its heading (`RejectedLinkView`). */
+    emailRejectedLink: (rejected: Extract<Resolved, { ok: false }>) =>
+      emailRejectedLink(options, rejected),
     /** A fresh signed download address for one Document Evidence item on the link's Case, or null. */
     emailEvidenceUrl: (link: ResolvedLink, evidenceId: string) =>
       emailEvidenceUrl(options, link, evidenceId),

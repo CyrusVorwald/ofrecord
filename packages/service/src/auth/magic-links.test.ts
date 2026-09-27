@@ -228,7 +228,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const failed = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
     expect(isServiceError(failed.reason, "conflict")).toBe(true);
-    expect((failed.reason as Error).message).toBe("This link was already used.");
+    expect((failed.reason as Error).message).toBe("This link was already used");
     const lost = (await audits("magic_link.rejected")).filter((a) => a.subject_id === link.id);
     expect(lost.map((a) => a.detail.reason)).toEqual(["used"]);
     const decisions = await h.sql("admin", (tx) =>

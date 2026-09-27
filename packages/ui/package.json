@@ -6,7 +6,10 @@
   "type": "module",
   "exports": {
     "./globals.css": "./src/styles/globals.css",
+    "./theme.css": "./src/styles/theme.css",
     "./lib/*": "./src/lib/*.ts",
+    "./classes/*": "./src/classes/*.ts",
+    "./testing/*": "./src/testing/*.ts",
     "./components/*": "./src/components/*.tsx",
     "./hooks/*": "./src/hooks/*.ts"
   },
@@ -28,6 +31,7 @@
   "devDependencies": {
     "@ofrecord/typescript-config": "workspace:*",
     "@tailwindcss/vite": "catalog:",
+    "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "shadcn": "catalog:",

@@ -266,7 +266,12 @@ export const explainCase = implement(contracts.explainCase, {
   scope: "project",
   async handler(ctx, input) {
     const loaded = await loadCase(ctx.tx, { caseId: input.case_id, projectId: input.project_id });
-    const evaluation = evaluate(loaded.state, ctx.now, actorFor(ctx, input.project_id));
+    const evaluation = evaluate(
+      loaded.state,
+      ctx.now,
+      actorFor(ctx, input.project_id),
+      ctx.actor.id,
+    );
     return {
       blockers: evaluation.blockers,
       requirements: evaluation.requirements.map((r) => ({
@@ -449,7 +454,7 @@ export const getAssignment = implement(contracts.getAssignment, {
     if (!a) throw notFound("That assignment was not found.");
     ctx.require("project.read", a.project_id);
     const loaded = await loadCase(ctx.tx, { caseId: a.case_id });
-    const evaluation = evaluate(loaded.state, ctx.now, actorFor(ctx, a.project_id));
+    const evaluation = evaluate(loaded.state, ctx.now, actorFor(ctx, a.project_id), ctx.actor.id);
     const requirement = evaluation.requirements.find((r) => r.id === a.requirement_id);
     if (!requirement) throw notFound("That assignment was not found.");
     const titleOf = await recordDisplayNames(ctx.tx, [loaded.row], null);

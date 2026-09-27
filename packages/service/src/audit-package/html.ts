@@ -65,16 +65,16 @@ export function packageFooterHtml(packageHash: string): string {
   return `<div style="font-size:8px;width:100%;margin:0 16mm;color:#555;font-family:'Liberation Sans','DejaVu Sans',Arial,Helvetica,sans-serif">Package ${e(packageHash)} · Page <span class="pageNumber"></span> of <span class="totalPages"></span></div>`;
 }
 
-/** The design system's tokens (packages/ui/src/styles/globals.css), declared for this page alone. */
+/** The design system's tokens (packages/ui/src/styles/theme.css), declared for this page alone. */
 const STYLE = `
 :root {
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.545 0 0);
   --border: oklch(0.922 0 0);
   --primary: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.55 0.21 27.325);
   --radius: 0.625rem;
   --font-sans: "Liberation Sans", "DejaVu Sans", Arial, Helvetica, sans-serif;
 }

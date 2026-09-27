@@ -198,7 +198,19 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     const after = await h.service.emailLanding(link, secret);
     expect(after.upload.missingTypes).toEqual([{ slug: "justification", name: "Justification" }]);
     expect(after.requirement.missing).not.toContain("The quote is missing.");
-    expect(after.evidence.map((e) => e.label)).toContain("Laptop quote, version 1");
+    // The page lists the intake answers as the facts, then the quote with its kind and size and no
+    // version, since its Document has one.
+    expect(after.evidence.map((e) => [e.label, e.inFacts])).toEqual([
+      ["Purchase request", true],
+      ["Laptop quote", false],
+    ]);
+    expect(after.evidence[1]).toMatchObject({ file: "Text, 24 bytes", downloadable: true });
+    expect(after.evidence[1]?.version).toBeUndefined();
+    expect(after.case).toMatchObject({
+      processName: "Purchase request",
+      startedBy: "Riley Requester",
+    });
+    expect(after.requirement.explanation).toMatch(/^Waiting on you\. /);
 
     // The link still records the decision.
     await h.service.emailAttachEvidence(link, {
@@ -361,6 +373,10 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     ]);
     const documents = await requirementOf(caseId, "documents");
     expect(documents.evidence.superseded).toEqual(["Desk quote was replaced by a newer version."]);
+    const page = await h.service.emailLanding(second.link, second.secret);
+    expect(page.evidence.find((e) => e.label === "Desk quote")?.version).toBe(
+      "Version 2, replaces version 1",
+    );
     // Budget review waits on the documents again, and its Decision is to be reconfirmed for the quote.
     const budget = await requirementOf(caseId, "budget");
     expect(changed(budget.needsReconfirmation)).toHaveLength(1);

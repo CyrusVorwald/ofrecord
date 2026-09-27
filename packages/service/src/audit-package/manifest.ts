@@ -14,7 +14,7 @@ import type { ZipEntry } from "./zip.ts";
  * `package.json` (the package hash), and every other file with its hash. Entries go in a fixed
  * order, so the same files always give the same archive.
  */
-export const AUDIT_PACKAGE_GENERATOR_VERSION = "ofrecord-audit-package/2";
+export const AUDIT_PACKAGE_GENERATOR_VERSION = "ofrecord-audit-package/3";
 
 /** `case-12-audit-2026-05-03.zip`: the Case number and the UTC day of `as_of`. */
 export const packageFileName = (caseNumber: number, asOf: Date): string =>

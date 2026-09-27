@@ -1,4 +1,5 @@
-import { Evaluation } from "@ofrecord/schemas";
+import { isPending } from "@ofrecord/engine";
+import { CaseDetail, DecisionRow, Evaluation } from "@ofrecord/schemas";
 import {
   EMAIL_UPLOAD_MAX_BYTES,
   isServiceError,
@@ -15,19 +16,19 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { type Caller, callerFrom, emailCaller } from "./caller.ts";
 import {
-  emailPolicy,
+  decidedPage,
   fileTooLarge,
   landingPage,
   rejectionPage,
   signInPage,
 } from "./email-pages.ts";
-import { notice, type PageStatus, pageHeaders } from "./pages.ts";
+import { notice, type PageStatus, pageHeaders, pagePolicy } from "./pages.ts";
 
 /**
  * The emailed pages (docs/product-principles.md, 5 and Surfaces; docs/api-surface.md, Emailed
- * pages): one server-rendered screen per link with the Case summary, the Evidence, and one form
- * per Outcome, and a form to attach a file when the Requirement asks for documents. No script;
- * every action is a form post; every failure is a page, never JSON. The link names one Actor and
+ * pages): one server-rendered screen per link with the Case summary, the Evidence, one decision
+ * form with a button per Outcome, and a form to attach a file when the Requirement asks for
+ * documents. No script; every action is a form post; every failure is a page, never JSON. The link names one Actor and
  * one Assignment, so the Project, the Case, and the Requirement come from the link and never from
  * the form.
  */
@@ -56,12 +57,14 @@ async function formFields(c: Context) {
 }
 
 /**
- * The part of the `decide` answer the page reads: the Case's number and the evaluation, whose
- * shape is the registry's own (`Evaluation` in the schemas package).
+ * The part of the `decide` answer the page after a decision reads, in the registry's own shapes:
+ * the entry it recorded, the Decisions, the facts, and the evaluation, addressed to the caller.
  */
 const Decided = z.object({
-  case: z.object({ number: z.number().int() }),
-  evaluation: Evaluation.pick({ requirements: true }),
+  history_id: z.string(),
+  decisions: z.array(DecisionRow.pick({ history_id: true, occurred_at: true })),
+  facts: CaseDetail.shape.facts,
+  evaluation: Evaluation.pick({ requirements: true, blockers: true, ended: true }),
 });
 
 export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
@@ -70,7 +73,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
 
   // Every response here, a redirect as much as a page, carries the pages' headers.
   email.use("*", async (c, next) => {
-    pageHeaders(c, emailPolicy);
+    pageHeaders(c, pagePolicy);
     await next();
   });
   // Form posts must come from the public origin, as on /api and /auth.
@@ -120,7 +123,8 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       });
     }
     const status = resolved.reason === "used" ? usedPageStatus : undefined;
-    return { page: await rejectionPage(c, secret, resolved.reason, status) };
+    const shown = await service.emailRejectedLink(resolved);
+    return { page: await rejectionPage(c, secret, resolved.reason, status, shown) };
   };
 
   const signedInName = (link: ResolvedLink, signedIn: Caller | null) =>
@@ -149,6 +153,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     if (rejection === "sign_in_required" || rejection === "wrong_actor") {
       const view = await service.emailLanding(link, secret, signedIn?.actor.id);
       return signInPage(c, 403, {
+        organization: link.organization.name,
         recipient: link.actor.displayName,
         ...(rejection === "wrong_actor"
           ? { signedInAs: signedIn?.actor.displayName ?? "someone else" }
@@ -234,15 +239,30 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         evidence_ids: fields.evidenceIds,
       });
       const body = Decided.parse(result.body);
-      const requirement =
-        body.evaluation.requirements.find((r) => r.id === link.requirementId)?.name ??
-        link.requirementId;
-      return notice(
-        c,
-        200,
-        `Recorded: ${fields.outcome} on ${requirement} for Case ${body.case.number}.`,
-        "Thank you. You can close this page.",
-      );
+      const at = body.decisions.find((d) => d.history_id === body.history_id)?.occurred_at;
+      const shown = await service.emailUsedLink({
+        organizationId: link.organization.id,
+        actorId: link.actor.id,
+        assignmentId: link.assignmentId,
+        at: new Date(at ?? 0),
+      });
+      if (!shown?.decided) throw new Error("The recorded Decision is not readable.");
+      const { evaluation } = body;
+      return decidedPage(c, {
+        organization: link.organization.name,
+        recipient: link.actor.displayName,
+        case: shown.case,
+        decided: shown.decided,
+        next: evaluation.ended
+          ? { ended: evaluation.blockers[0] ?? "", open: [] }
+          : {
+              open: evaluation.requirements
+                .filter((r) => isPending(r.status))
+                .map((r) => ({ name: r.name, explanation: r.explanation })),
+            },
+        ...(rationale ? { rationale } : {}),
+        facts: body.facts.map((f) => ({ label: f.label, value: f.text })),
+      });
     } catch (error) {
       if (!isServiceError(error)) throw error;
       const failed = await linkFailurePage(c, {
@@ -260,7 +280,13 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
           422,
           secret,
           view,
-          { outcome: fields.outcome, rationale: fields.rationale, refusal: error.message },
+          {
+            rationale: fields.rationale,
+            refusal: {
+              code: (error.details.refusal as { code?: string } | undefined)?.code ?? "",
+              message: error.message,
+            },
+          },
           signedInName(link, signedIn),
         );
       }
@@ -282,7 +308,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
 
   /**
    * Attaches a file the Requirement asks for (docs/api-surface.md, Emailed pages). The link stays
-   * unused, so the page comes back with the file listed and the Outcome forms still there.
+   * unused, so the page comes back with the file listed and the decision form still there.
    */
   email.post("/:link/evidence", uploadLimit, async (c) => {
     const secret = c.req.param("link");
@@ -293,7 +319,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const file = body.file;
     const signedIn = await callerFrom(c, deps);
     if (!(file instanceof File) || file.size === 0) {
-      return uploadRefused(c, 400, "Choose a file to attach. Nothing was attached.", {
+      return uploadRefused(c, 400, "Choose a file to attach.", {
         link,
         signedIn,
       });
@@ -321,7 +347,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         200,
         secret,
         view,
-        { done: `Attached ${attached.name}.` },
+        { done: `Attached ${attached.name}` },
         signedInName(link, signedIn),
       );
     } catch (error) {
@@ -339,7 +365,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       }
       if (error.code === "invalid") {
         const status = error.details.too_large ? 413 : 400;
-        return uploadRefused(c, status, `${error.message} Nothing was attached.`, {
+        return uploadRefused(c, status, error.message, {
           link,
           signedIn,
         });
