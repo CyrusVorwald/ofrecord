@@ -88,7 +88,7 @@ const pairs: Pair[] = [
   ...["destructive", "success", "warning"].flatMap((c) =>
     ["background", "card"].map((under) => ({ on: c, under, min: TEXT })),
   ),
-  // radix-nova's destructive badge sets the colour as text on its own tint; success and warning follow it.
+  // shadcn's destructive badge sets the colour as text on its own tint; success and warning follow it.
   ...["destructive", "success", "warning"].flatMap((c) =>
     ["background", "card"].map((tint) => ({ on: c, under: c, min: TEXT, tint })),
   ),
