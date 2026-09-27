@@ -90,7 +90,7 @@ export async function caseDetail(
   );
   const specOf = (requirementId: string) => {
     const spec = catalog.spec(requirementId);
-    if (!spec) throw new Error("An Assignment names a Requirement its Case does not know.");
+    if (!spec) throw new Error("An assignment names a requirement its case does not know.");
     return spec;
   };
   return {

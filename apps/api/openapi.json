@@ -5516,7 +5516,7 @@
     },
     "/api/v1/assignments/{assignment_id}": {
       "get": {
-        "description": "One assignment: what the requirement needs, what is bound toward it, who else must act, and the deadline.",
+        "description": "One assignment: what the requirement needs, the evidence added toward it, who else must act, and the deadline.",
         "operationId": "get-assignment",
         "parameters": [
           {
@@ -8644,7 +8644,7 @@
     },
     "/api/v1/documents/{document_id}/archive": {
       "post": {
-        "description": "Archives a document: hidden from new bindings and nothing else.",
+        "description": "Archives a document: it can no longer be added as evidence, and nothing else changes.",
         "operationId": "archive-document",
         "parameters": [
           {
@@ -13191,7 +13191,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/add-evidence": {
       "post": {
-        "description": "Binds a ready document version or a form response to the case, optionally toward a requirement in a role. Returns the impact preview.",
+        "description": "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Returns the impact preview.",
         "operationId": "add-evidence",
         "parameters": [
           {
@@ -13359,7 +13359,7 @@
                 }
               }
             },
-            "description": "The Case changed since the caller read it, and `current` is the Case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
           },
           "413": {
             "content": {
@@ -13953,7 +13953,7 @@
                 }
               }
             },
-            "description": "The Case changed since the caller read it, and `current` is the Case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
           },
           "413": {
             "content": {
@@ -14356,7 +14356,7 @@
                 }
               }
             },
-            "description": "The Case changed since the caller read it, and `current` is the Case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
           },
           "413": {
             "content": {
@@ -14410,7 +14410,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/decide": {
       "post": {
-        "description": "Records a decision on a requirement: the outcome, the rationale, and the evidence cited.",
+        "description": "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited.",
         "operationId": "decide",
         "parameters": [
           {
@@ -14574,7 +14574,7 @@
                 }
               }
             },
-            "description": "The Case changed since the caller read it, and `current` is the Case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
           },
           "413": {
             "content": {
@@ -14615,7 +14615,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Record {outcome} on {requirement} for {case}. {difference}",
+        "x-ofrecord-confirmation": "Choose {outcome} on {requirement} for {case}. {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "not-permitted",
@@ -14638,7 +14638,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/evidence": {
       "get": {
-        "description": "Everything bound to the case as evidence.",
+        "description": "Everything added to the case as evidence.",
         "operationId": "list-evidence",
         "parameters": [
           {
@@ -15298,7 +15298,7 @@
                 }
               }
             },
-            "description": "The Case changed since the caller read it, and `current` is the Case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
           },
           "413": {
             "content": {
@@ -15512,7 +15512,7 @@
                 }
               }
             },
-            "description": "The Case changed since the caller read it, and `current` is the Case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
           },
           "413": {
             "content": {
@@ -15718,7 +15718,7 @@
                 }
               }
             },
-            "description": "The Case changed since the caller read it, and `current` is the Case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
           },
           "413": {
             "content": {
@@ -15929,7 +15929,7 @@
                 }
               }
             },
-            "description": "The Case changed since the caller read it, and `current` is the Case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
           },
           "413": {
             "content": {
@@ -16139,7 +16139,7 @@
                 }
               }
             },
-            "description": "The Case changed since the caller read it, and `current` is the Case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
           },
           "413": {
             "content": {
@@ -16344,7 +16344,7 @@
                 }
               }
             },
-            "description": "The Case changed since the caller read it, and `current` is the Case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
           },
           "413": {
             "content": {
@@ -16552,7 +16552,7 @@
                 }
               }
             },
-            "description": "The Case changed since the caller read it, and `current` is the Case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
           },
           "413": {
             "content": {

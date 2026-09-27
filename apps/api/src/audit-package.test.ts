@@ -1,4 +1,3 @@
-import { bannedPattern, findBannedWord } from "@ofrecord/glossary";
 import { pdfPageSizes, pdfTextOf, requireService } from "@ofrecord/ports/testing";
 import { AuditBundle } from "@ofrecord/schemas";
 import {
@@ -104,7 +103,6 @@ describe.skipIf(!hasDatabase() || !chromium)("the audit package with Chromium", 
         expect(Math.round(size.width)).toBe(612);
         expect(Math.round(size.height)).toBe(792);
       }
-      expect(findBannedWord(text, bannedPattern())).toBeNull();
     },
     TIMEOUT,
   );

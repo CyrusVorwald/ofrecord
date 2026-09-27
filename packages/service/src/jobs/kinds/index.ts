@@ -26,7 +26,7 @@ export const rebuildProjections = defineJobKind({
       ctx.tx,
       sql`SELECT number FROM cases WHERE id = ${caseId}`,
     );
-    const n = found ? `Case ${found.number}` : "a Case";
+    const n = found ? `Case ${found.number}` : "a case";
     return { title: `Status refresh failed: ${n}`, what: `refresh the status of ${n}`, caseId };
   },
 });

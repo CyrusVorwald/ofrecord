@@ -48,7 +48,7 @@ export const getAssignment = contract({
   permissions: ["project.read"],
   phase: 1,
   description:
-    "One assignment: what the requirement needs, what is bound toward it, who else must act, and the deadline.",
+    "One assignment: what the requirement needs, the evidence added toward it, who else must act, and the deadline.",
 });
 
 export const assignmentContracts = [listAssignments, getAssignment];

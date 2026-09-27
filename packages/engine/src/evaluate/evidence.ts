@@ -132,7 +132,7 @@ export function requirementEvidence(
 
 /**
  * Why a bound Version is stale, as a person reads it (docs/documents.md, Versions on Cases): "The
- * quote changed after it was attached to Budget review.", or "... changed at its source ...";
+ * quote changed after it was added to Budget review.", or "... changed at its source ...";
  * without the Requirement's name for Evidence bound toward none.
  */
 export function staleSentence(
@@ -142,10 +142,10 @@ export function staleSentence(
   requirementName?: string,
 ): string {
   const label = the(evidenceLabel(item, names));
-  const attached = requirementName ? `attached to ${requirementName}` : "attached";
+  const added = requirementName ? `added to ${requirementName}` : "added";
   return reason === "source_changed"
-    ? `${label} changed at its source after it was ${attached}.`
-    : `${label} changed after it was ${attached}.`;
+    ? `${label} changed at its source after it was ${added}.`
+    : `${label} changed after it was ${added}.`;
 }
 
 /** "quote, justification, and at least 2 pieces of evidence" */

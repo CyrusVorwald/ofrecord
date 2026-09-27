@@ -165,7 +165,7 @@ export async function loadProfile({
   const l: Loading = { spec, settings: parseEnv(env, { dev }), env, dev, clock: systemClock };
   if (spec.organization_mode === "single-tree" && !l.settings.OFRECORD_ORGANIZATION) {
     throw new Error(
-      "A single-tree profile needs OFRECORD_ORGANIZATION, the slug of its one Organization.",
+      "A single-tree profile needs OFRECORD_ORGANIZATION, the slug of its one organization.",
     );
   }
 

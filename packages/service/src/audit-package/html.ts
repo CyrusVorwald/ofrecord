@@ -329,7 +329,7 @@ ${pairs([
         : "None",
     ),
   ],
-  ["Rationale", e(d.rationale ?? "None given")],
+  ["Reason", e(d.rationale ?? "None given")],
   ["Evidence cited", cited.length ? cited.join("<br>") : "None"],
   ["Policy versions cited", policies.length ? policies.join("<br>") : "None"],
   ["Conditions created", "None"],
@@ -353,7 +353,7 @@ function evidenceBlock({ c, actorName, evidenceOf, entryAt }: CaseView, x: Audit
     ["Role", e(x.role ?? "None")],
     ["Kind", e(words(x.kind))],
     ["Supersedes", e(superseded ? evidenceLabel(c, superseded) : "Nothing")],
-    ["Attached by", e(actorName(x.created_by_actor_id))],
+    ["Added by", e(actorName(x.created_by_actor_id))],
     ["Channel", e(channel(x.channel))],
     ["When", e(when(entryAt(x.sequence)?.occurred_at ?? x.created_at))],
   ];

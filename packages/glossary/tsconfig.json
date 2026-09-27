@@ -1,1 +1,0 @@
-{ "extends": "@ofrecord/typescript-config/node.json", "include": ["src"] }

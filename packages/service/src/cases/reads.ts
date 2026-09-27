@@ -1,4 +1,4 @@
-import { byCodeUnit, evaluate } from "@ofrecord/engine";
+import { byCodeUnit, evaluate, refusals } from "@ofrecord/engine";
 import {
   type assignmentSorts,
   type CaseRow,
@@ -283,7 +283,7 @@ export const explainCase = implement(contracts.explainCase, {
         may_act: evaluation.actions.filter((a) => a.requirementId === r.id).map((a) => a.command),
       })),
       ended: evaluation.ended
-        ? `This case ended on ${evaluation.ended.at.slice(0, 10)} as ${evaluation.ended.state}.`
+        ? refusals.ended(evaluation.ended.state, new Date(evaluation.ended.at)).message
         : null,
     };
   },

@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { bannedPattern, findBannedWord } from "@ofrecord/glossary";
 import { htmlText } from "@ofrecord/ports/testing";
 import { AuditBundle, type HistoryEntryPublic } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
@@ -363,8 +362,7 @@ describe("the package HTML", () => {
     ]);
   });
 
-  it("uses no banned word and leaves no id unnamed", () => {
-    expect(findBannedWord(html, bannedPattern())).toBeNull();
+  it("leaves no id unnamed", () => {
     expect(unresolvedIds(bundle)).toEqual([]);
     expect(timelineSentences(bundle).get(H1)?.sentence).toBe("Case started by Ana Ruiz via web.");
   });

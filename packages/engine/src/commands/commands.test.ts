@@ -445,7 +445,7 @@ describe("requirement changes", () => {
         },
         actors.kim,
       ).message,
-    ).toBe("'Security review' refers to 'Nobody', which does not exist.");
+    ).toBe("Security review refers to Nobody, which does not exist.");
     expect(
       refused(
         s,
@@ -457,7 +457,7 @@ describe("requirement changes", () => {
         },
         actors.kim,
       ).message,
-    ).toBe("'Security review' waits for itself. 'Security review' cannot return itself.");
+    ).toBe("Security review waits for itself. Security review cannot return itself.");
     expect(
       refused(
         s,

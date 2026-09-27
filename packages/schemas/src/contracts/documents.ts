@@ -202,7 +202,8 @@ export const archiveDocument = contract({
     "Archive the document. It can no longer be added as evidence; existing evidence stays.",
   destructive: true,
   phase: 1,
-  description: "Archives a document: hidden from new bindings and nothing else.",
+  description:
+    "Archives a document: it can no longer be added as evidence, and nothing else changes.",
 });
 
 export const listDocumentVersions = contract({

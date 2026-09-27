@@ -177,7 +177,7 @@ export const purchaseRequestTemplate: Template = {
             { id: "software", label: "Software" },
           ],
         },
-        { slug: "reason", label: "Why is this needed?", type: "text", required: true },
+        { slug: "reason", label: "Reason for the purchase", type: "text", required: true },
       ],
     },
   },

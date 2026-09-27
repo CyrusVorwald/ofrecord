@@ -139,9 +139,32 @@ Terms of the assisted submission slice (A), specified in [Assisted submission](a
 | **Accuracy** | Hits as a share of hits, misses, and false alarms, per Check. |
 | **Process health** | Figures read from the case history per Process: time per Requirement, where Cases wait, and how often submissions are returned. |
 
+## How the product writes
+
+Every sentence a person reads follows one set of rules, the practice of Linear, GitHub, and Stripe and of the GOV.UK, Apple, and Microsoft style guides. This document capitalizes the terms it defines; the product does not.
+
+- **Common nouns are lowercase in running text**: case, requirement, stage, milestone, record, object, attribute, evidence, decision, outcome, assignment, process, project, role, policy, form, document, version, view, member, organization, audit package. "This case ended on 27 September 2026 as approved."
+- **Names keep the capitals their author gave them**: a Requirement's ("Budget review"), an Outcome's ("Reject"), a Role's ("Approver"), a Process's, a Project's, a Policy's, a person's, an Organization's. A numbered case is a name: "Case 4". A sentence opens with a capital as any sentence does.
+- **Names are not quoted**: "Reject on Approval needs a reason." Verification findings name Requirements and Milestones the same way: "Every approved case passes Legal review."
+- **Headings, titles, labels, and buttons are sentence case** and end without a full stop: "Decision recorded", "What happens next", "This case has ended". A sentence ends with one.
+- **Sentences are short and plain.** No em-dashes, no exclamation marks, and "please" only to soften a request to a stranger ("Not Ada Approver? Please close this page."). Say what is so and what the person can do.
+- **One word for one thing.** API field names, operation names, enum values, and error codes are identifiers and keep their spelling; the words people read are these:
+
+| Say | Not | As in |
+|---|---|---|
+| reason | rationale, why | "Reject on Approval needs a reason." The API field is `rationale`. |
+| add (evidence) | attach, bind | "Add file"; "The quote changed after it was added to Budget review." |
+| decide (a person), choose (an Outcome), record (what the product does) | record a decision, said of a person | "Sign in to decide"; "You chose Approve on 27 September 2026."; "Decision recorded" |
+| sign in | log in | "Sign in to decide" |
+| link | magic link | "This link works once, until 3 May 2026." |
+| ended, then how: approved, rejected, or closed | finished | "This case ended on 3 May 2026 as closed." `close-case` closes it. |
+| overdue | late, past due | "Budget review on Case 12 is overdue." |
+| waiting on (whose turn it is); asked (who may act) | assigned to | "Waiting on Sam Lee."; "not among the people asked"; `reassign` names the command: "was reassigned to you" |
+| case, or the link that was sent | request | "This link is for Ada Approver." A name may hold the word: the Process "Purchase request". |
+
 ## Words that never appear on a user-facing surface
 
-The product's nouns are the ones this glossary defines, and the engine renders every sentence about a Case. Workflow-tool words for a unit of work are not used. The table below is what the lint checks, in UI strings, API schemas, MCP tool descriptions, and generated documents; code, internal storage, and documentation sections marked **internal** may use it.
+The product's nouns are the ones this glossary defines, and the engine renders every sentence about a Case. Workflow-tool words for a unit of work are not used. The word below never appears in UI strings, API fields and schemas, MCP tool descriptions, error messages, or generated documents; code, internal storage, and documentation sections marked **internal** may use it. `pnpm banned-words` holds it: every such string begins as a literal or, in `packages/schemas`, a property name in the source, and the scan reads them all.
 
 | Banned | Use instead |
 |---|---|

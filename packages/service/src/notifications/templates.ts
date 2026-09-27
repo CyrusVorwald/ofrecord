@@ -1,4 +1,4 @@
-import { formatDate } from "@ofrecord/engine";
+import { formatDate, stop } from "@ofrecord/engine";
 import { escapeHtml } from "../text.ts";
 import type { NoticeKind } from "./index.ts";
 
@@ -52,7 +52,7 @@ const attention = (n: string) =>
 const caseNo = (c: NoticeContent) => (c.case ? `Case ${c.case.number}` : "");
 /** "Case 12, Purchase request", or nothing. */
 const onCase = (c: NoticeContent) => (c.case ? `${caseNo(c)}, ${c.case.processName}` : "");
-/** The Requirement's name; a subject says "A request" when there is none, a lead nothing. */
+/** The Requirement's name; a subject says "A requirement" when there is none, a lead nothing. */
 const named = (c: NoticeContent, fallback = "") => c.requirement?.name ?? fallback;
 
 /** A kind's words: one subject, and the opening paragraphs, one sentence each. */
@@ -68,11 +68,11 @@ interface NoticeWords {
 /** Every kind's words; the `Record` makes a new kind fail the build until it has them. */
 const noticeWords: Record<NoticeKind, NoticeWords> = {
   assigned: {
-    subject: (c) => `${named(c, "A request")} is waiting on you: ${onCase(c)}`,
+    subject: (c) => `${named(c, "A requirement")} is waiting on you: ${onCase(c)}`,
     lead: (c) => [`${named(c)} on ${caseNo(c)} is waiting on you.`],
   },
   reassigned: {
-    subject: (c) => `${named(c, "A request")} was reassigned to you: ${onCase(c)}`,
+    subject: (c) => `${named(c, "A requirement")} was reassigned to you: ${onCase(c)}`,
     lead: (c) => [`${named(c)} on ${caseNo(c)} was reassigned to you.`],
   },
   returned: {
@@ -80,18 +80,18 @@ const noticeWords: Record<NoticeKind, NoticeWords> = {
     lead: (c) => [
       ...(c.returned
         ? [
-            `${c.returned.byName} returned ${caseNo(c)} to you from ${c.returned.fromName}${c.returned.rationale ? `: ${c.returned.rationale}` : "."}`,
+            `${c.returned.byName} returned ${caseNo(c)} to you from ${c.returned.fromName}${c.returned.rationale ? `: ${stop(c.returned.rationale)}` : "."}`,
           ]
         : []),
       `${named(c)} is open again.`,
     ],
   },
   overdue: {
-    subject: (c) => `${named(c, "A request")} on ${caseNo(c)} is overdue`,
+    subject: (c) => `${named(c, "A requirement")} on ${caseNo(c)} is overdue`,
     lead: (c) => [`${named(c)} on ${caseNo(c)} is overdue.`],
   },
   resent: {
-    subject: (c) => `A new link for ${named(c, "A request")}: ${onCase(c)}`,
+    subject: (c) => `A new link for ${named(c, "A requirement")}: ${onCase(c)}`,
     lead: (c) => [`Here is a new link for ${named(c)} on ${caseNo(c)}.`],
     ownWordsWhenRaised: true,
   },
@@ -156,11 +156,7 @@ export function renderNotice(c: NoticeContent): RenderedNotice {
       ]
     : [];
   const linkLines = c.link
-    ? [
-        "Open this link to see the Case and record your decision:",
-        c.link.url,
-        linkLife(c.link.expiresAt),
-      ]
+    ? ["Open this link to see the case and decide:", c.link.url, linkLife(c.link.expiresAt)]
     : [];
   const footer = [c.organizationName, "Not you? Ignore this message."];
   const text = [
@@ -186,7 +182,7 @@ export function renderNotice(c: NoticeContent): RenderedNotice {
         : "")
     : "";
   const link = c.link
-    ? `<p style="margin:16px 0"><a href="${escapeHtml(c.link.url)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;text-decoration:none;border-radius:4px">Open the Case</a></p>` +
+    ? `<p style="margin:16px 0"><a href="${escapeHtml(c.link.url)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;text-decoration:none;border-radius:4px">Open the case</a></p>` +
       p(`Or copy this link: ${c.link.url}`) +
       p(linkLife(c.link.expiresAt))
     : "";

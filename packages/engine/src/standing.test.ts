@@ -32,14 +32,12 @@ describe("evidenceStanding", () => {
     const bound = document(4, "documents", "quote-3", "s1", { sourceChanged: true });
     const fresh = document(5, undefined, "quote-4", "t1");
     const standing = evidenceStanding(caseWith({ evidence: [unbound, moved, bound, fresh] }));
-    expect(standing.get(unbound.id)?.staleSentence).toBe(
-      "The quote changed after it was attached.",
-    );
+    expect(standing.get(unbound.id)?.staleSentence).toBe("The quote changed after it was added.");
     expect(standing.get(moved.id)?.staleSentence).toBe(
-      "The quote changed at its source after it was attached.",
+      "The quote changed at its source after it was added.",
     );
     expect(standing.get(bound.id)?.staleSentence).toBe(
-      "The quote changed at its source after it was attached to Quote and justification.",
+      "The quote changed at its source after it was added to Quote and justification.",
     );
     expect(standing.get(fresh.id)?.staleSentence).toBeNull();
   });

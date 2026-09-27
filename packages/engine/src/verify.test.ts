@@ -24,7 +24,7 @@ describe("verify", () => {
     const report = verify(bypass, references);
     expect(report.blocking).toBe(true);
     expect(messages(bypass, "mandatory-bypass")).toEqual([
-      "A case can reach 'Approved' without 'Legal review', which is marked as mandatory.",
+      "A case can reach Approved without Legal review, which is marked as mandatory.",
     ]);
   });
 
@@ -37,10 +37,10 @@ describe("verify", () => {
       "sod-unverified",
     ]);
     expect(messages(purchaseRequest, "mandatory-holds")).toEqual([
-      "Every approved case passes 'Legal review'.",
+      "Every approved case passes Legal review.",
     ]);
     expect(messages(purchaseRequest, "applicability-explained")).toEqual([
-      "'Legal review' applies when Amount is at least 25,000, under Procurement policy.",
+      "Legal review applies when Amount is at least 25,000, under Procurement policy.",
     ]);
     expect(messages(purchaseRequest, "sod-unverified")).toEqual([
       "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified.",
@@ -50,11 +50,11 @@ describe("verify", () => {
   it("dependency-cycle", () => {
     const cycle = withRequirement("documents", { dependsOn: ["budget"] });
     expect(messages(cycle, "dependency-cycle")).toEqual([
-      "'Budget review' and 'Quote and justification' each wait for the other.",
+      "Budget review and Quote and justification each wait for the other.",
     ]);
     expect(level(cycle, "dependency-cycle")).toBe("blocking");
     const self = withRequirement("budget", { dependsOn: ["budget"] });
-    expect(messages(self, "dependency-cycle")).toEqual(["'Budget review' waits for itself."]);
+    expect(messages(self, "dependency-cycle")).toEqual(["Budget review waits for itself."]);
     const stageEntry: ProcessDefinition = {
       ...purchaseRequest,
       stages: [
@@ -73,25 +73,25 @@ describe("verify", () => {
   it("unknown-reference", () => {
     expect(
       messages(withRequirement("budget", { assignment: { role: "Nobody" } }), "unknown-reference"),
-    ).toEqual(["'Budget review' refers to 'Nobody', which does not exist."]);
+    ).toEqual(["Budget review refers to Nobody, which does not exist."]);
     expect(
       messages(withRequirement("budget", { dependsOn: ["ghost"] }), "unknown-reference"),
-    ).toEqual(["'Budget review' refers to 'ghost', which does not exist."]);
+    ).toEqual(["Budget review refers to ghost, which does not exist."]);
     expect(messages({ ...purchaseRequest, intake: "nope" }, "unknown-reference")).toEqual([
-      "'Purchase request' refers to 'nope', which does not exist.",
+      "Purchase request refers to nope, which does not exist.",
     ]);
     expect(
       messages(
         withMilestone("reviewed", { requires: ["documents", "budget", "legal", "x"] }),
         "unknown-reference",
       ),
-    ).toEqual(["'Reviewed' refers to 'x', which does not exist."]);
+    ).toEqual(["Reviewed refers to x, which does not exist."]);
     expect(
       messages(
         withRequirement("legal", { appliesWhen: { all: [when("size", "-")] } }),
         "unknown-reference",
       ),
-    ).toEqual(["'Legal review' refers to 'size', which does not exist."]);
+    ).toEqual(["Legal review refers to size, which does not exist."]);
     expect(level(withRequirement("budget", { cites: ["missing"] }), "unknown-reference")).toBe(
       "blocking",
     );
@@ -107,7 +107,7 @@ describe("verify", () => {
         withRequirement("budget", { assignment: { members: ["nobody@example.org"] } }),
         "unknown-reference",
       ),
-    ).toEqual(["'Budget review' refers to 'nobody@example.org', which does not exist."]);
+    ).toEqual(["Budget review refers to nobody@example.org, which does not exist."]);
   });
 
   it("unsatisfiable", () => {
@@ -120,16 +120,16 @@ describe("verify", () => {
         "unsatisfiable",
       ),
     ).toEqual([
-      "'Budget review' can never be satisfied: it asks for 2 decisions but names 1 person.",
+      "Budget review can never be satisfied: it asks for 2 decisions but names 1 person.",
     ]);
     expect(
       messages(withRequirement("budget", { satisfiedBy: { all: true } }), "unsatisfiable"),
     ).toEqual([
-      "'Budget review' can never be satisfied: everyone designated must decide it, but a role names no one in particular.",
+      "Budget review can never be satisfied: everyone designated must decide it, but a role names no one in particular.",
     ]);
     expect(
       messages(withRequirement("budget", { assignment: { members: [] } }), "unsatisfiable"),
-    ).toEqual(["'Budget review' can never be satisfied: no one is asked to decide it."]);
+    ).toEqual(["Budget review can never be satisfied: no one is asked to decide it."]);
   });
 
   it("no-final", () => {
@@ -153,7 +153,7 @@ describe("verify", () => {
         withRequirement("approval", { outcomes: [{ name: "Reject", effect: "rejects" }] }),
         "never-satisfies",
       ),
-    ).toEqual(["'Approval' has no outcome that satisfies it."]);
+    ).toEqual(["Approval has no outcome that satisfies it."]);
   });
 
   it("non-human-judgement", () => {
@@ -161,7 +161,7 @@ describe("verify", () => {
       assignment: { agent: "bot" } as unknown as Requirement["assignment"],
     });
     expect(messages(agent, "non-human-judgement")).toEqual([
-      "'Budget review' is a review, so it must be decided by a person.",
+      "Budget review is a review, so it must be decided by a person.",
     ]);
   });
 
@@ -170,7 +170,7 @@ describe("verify", () => {
       requires: { documents: [{ type: "quote" }, { type: "quote" }] },
     });
     expect(messages(twice, "duplicate-document-role")).toEqual([
-      "'Quote and justification' asks for 'Quote' twice without telling them apart.",
+      "Quote and justification asks for Quote twice without telling them apart.",
     ]);
     const roles = withRequirement("documents", {
       requires: {
@@ -186,13 +186,13 @@ describe("verify", () => {
   it("sod-self-reference", () => {
     expect(
       messages(withRequirement("approval", { distinctFrom: ["approval"] }), "sod-self-reference"),
-    ).toEqual(["'Approval' cannot require a different decider from itself."]);
+    ).toEqual(["Approval cannot require a different decider from itself."]);
   });
 
   it("sod-unordered", () => {
     const unordered = withRequirement("budget", { distinctFrom: ["legal"] });
     expect(messages(unordered, "sod-unordered")).toEqual([
-      "'Budget review' must be decided by someone other than the decider of 'Legal review', but 'Legal review' may not be decided first.",
+      "Budget review must be decided by someone other than the decider of Legal review, but Legal review may not be decided first.",
     ]);
     expect(level(unordered, "sod-unordered")).toBe("warning");
     expect(messages(purchaseRequest, "sod-unordered")).toEqual([]);
@@ -208,7 +208,7 @@ describe("verify", () => {
       },
     });
     expect(messages(never, "unreachable-milestone")).toEqual([
-      "'Reviewed' requires 'Legal review', which never applies.",
+      "Reviewed requires Legal review, which never applies.",
     ]);
     const nullAndValue = withRequirement("legal", {
       appliesWhen: { all: [when("vendor", [null]), when("vendor", ["Acme"])] },
@@ -224,7 +224,7 @@ describe("verify", () => {
   it("milestone-requires-discretionary", () => {
     const disc = withRequirement("legal", { discretionary: true });
     expect(messages(disc, "milestone-requires-discretionary")).toEqual([
-      "'Reviewed' requires 'Legal review', which is only added when needed.",
+      "Reviewed requires Legal review, which is only added when needed.",
     ]);
     expect(messages(disc, "mandatory-bypass")).toEqual([]);
   });
@@ -237,7 +237,7 @@ describe("verify", () => {
       ],
     });
     expect(messages(empty, "return-empty")).toEqual([
-      "'Quote and justification' has a return outcome that returns nothing.",
+      "Quote and justification has a return outcome that returns nothing.",
     ]);
     const self = withRequirement("approval", {
       outcomes: [
@@ -245,7 +245,7 @@ describe("verify", () => {
         { name: "Return", effect: "returns", returns: ["approval"] },
       ],
     });
-    expect(messages(self, "return-self")).toEqual(["'Approval' cannot return itself."]);
+    expect(messages(self, "return-self")).toEqual(["Approval cannot return itself."]);
     const defaulted = withRequirement("approval", {
       outcomes: [
         { name: "Approve", effect: "satisfies" },
@@ -264,7 +264,7 @@ describe("verify", () => {
       ],
     };
     expect(messages(twice, "stage-membership")).toEqual([
-      "'Budget review' is in more than one stage.",
+      "Budget review is in more than one stage.",
     ]);
   });
 
@@ -274,7 +274,7 @@ describe("verify", () => {
         withRequirement("legal", { appliesWhen: { all: [when("amount", ["big"])] } }),
         "test-type-mismatch",
       ),
-    ).toEqual(["'Legal review' compares 'Amount' with text, which it is not."]);
+    ).toEqual(["Legal review compares Amount with text, which it is not."]);
     expect(
       messages(
         withRequirement("legal", {
@@ -282,13 +282,13 @@ describe("verify", () => {
         }),
         "test-type-mismatch",
       ),
-    ).toEqual(["'Legal review' compares 'Vendor' with text, which it is not."]);
+    ).toEqual(["Legal review compares Vendor with text, which it is not."]);
     expect(
       messages(
         withRequirement("legal", { appliesWhen: { all: [when("urgent", [1])] } }),
         "test-type-mismatch",
       ),
-    ).toEqual(["'Legal review' compares 'Urgent' with a number, which it is not."]);
+    ).toEqual(["Legal review compares Urgent with a number, which it is not."]);
     expect(
       messages(
         withRequirement("legal", { appliesWhen: { all: [when("urgent", [true])] } }),
@@ -309,7 +309,7 @@ describe("verify", () => {
       },
     });
     expect(messages(d, "applicability-explained")).toEqual([
-      "'Legal review' applies when Category is services or works, Urgent is not yes, and Vendor is set.",
+      "Legal review applies when Category is services or works, Urgent is not yes, and Vendor is set.",
     ]);
   });
 
@@ -335,7 +335,7 @@ describe("verify", () => {
     );
     expect(report.blocking).toBe(true);
     expect(report.findings.map((f) => f.message)).toEqual([
-      "'Security review' refers to 'Nobody', which does not exist.",
+      "Security review refers to Nobody, which does not exist.",
     ]);
   });
 });

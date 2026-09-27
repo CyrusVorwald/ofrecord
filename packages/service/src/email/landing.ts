@@ -140,13 +140,13 @@ export async function emailLanding(
     const loaded = await loadCase(tx, { caseId: link.caseId, projectId: link.projectId });
     const evaluation = evaluate(loaded.state, now, actor, link.actor.id);
     const requirement = evaluation.requirements.find((r) => r.id === link.requirementId);
-    if (!requirement) throw new Error("The link's Requirement is not on its Case.");
+    if (!requirement) throw new Error("The link's requirement is not on its case.");
     const names = loaded.state.names.actors;
     const assignment = await one<{ case_requirement_id: string; assignee_actor_id: string | null }>(
       tx,
       sql`SELECT case_requirement_id, assignee_actor_id FROM assignments WHERE id = ${link.assignmentId}`,
     );
-    if (!assignment) throw new Error("The link's Assignment is not visible.");
+    if (!assignment) throw new Error("The link's assignment is not visible.");
     // The same source `consumeMagicLink` reads, so the page and the decision apply one sign-in rule.
     const spec = await loadRequirementSpec(tx, assignment.case_requirement_id);
     const whyMayAct = await whyMayActSentence(tx, link, spec, assignment.assignee_actor_id);
@@ -346,7 +346,7 @@ async function whyMayActSentence(
       return `You hold the ${policy.role} role in ${grant.project_name ?? link.organization.name}.`;
     }
   }
-  if (assigneeActorId === link.actor.id) return "This requirement was assigned to you.";
+  if (assigneeActorId === link.actor.id) return "This requirement was reassigned to you.";
   return "You were asked to act on this requirement.";
 }
 
@@ -375,7 +375,7 @@ function whyNot(
     actor,
     now,
   );
-  return tried.ok ? "You cannot record a decision on this now." : tried.refusal.message;
+  return tried.ok ? "This requirement cannot be decided now." : tried.refusal.message;
 }
 
 /**

@@ -245,7 +245,7 @@ export async function emailAttachEvidence(
       ctx.tx,
       sql`SELECT id FROM evidence WHERE case_id = ${link.caseId} AND document_version_id = ${version.id} ORDER BY id DESC LIMIT 1`,
     );
-    if (!evidence) throw new Error("The attached file is not on the case.");
+    if (!evidence) throw new Error("The added file is not on the case.");
     return {
       documentId: document.id,
       documentVersionId: version.id,

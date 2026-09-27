@@ -44,7 +44,7 @@ const view: LandingView = {
     id: "approval",
     name: "Approval",
     kind: "approval",
-    whyRequired: "Approval applies to every Case, under Delegation of authority.",
+    whyRequired: "Approval applies to every case, under Delegation of authority.",
     explanation: "Waiting on you.",
     status: "open",
     due: "It was due 2 days ago.",
@@ -150,12 +150,12 @@ app.get("/landing/no-reason", (c) =>
 );
 app.get("/landing/refused", (c) =>
   landingPage(c, 422, "s", view, {
-    uploadRefusal: "Choose a file to attach. Nothing was attached.",
+    uploadRefusal: "Choose a file to add. Nothing was added.",
     refusal: { code: "evidence-replaced", message: "The evidence cited has been replaced." },
     rationale: 'Over <b>"budget"</b> & late.',
   }),
 );
-app.get("/landing/done", (c) => landingPage(c, 200, "s", view, { done: "Attached Quote." }));
+app.get("/landing/done", (c) => landingPage(c, 200, "s", view, { done: "Added Quote." }));
 app.get("/landing/acknowledge", (c) =>
   landingPage(c, 200, "s", {
     ...view,
@@ -272,7 +272,7 @@ describe("the decision page", () => {
       "Waiting on you.",
       "It was due 2 days ago.",
       ">Overdue</span>",
-      "You hold the Approver role in Purchasing. Approval applies to every Case, under Delegation of authority.",
+      "You hold the Approver role in Purchasing. Approval applies to every case, under Delegation of authority.",
       ">30,000 USD</dd>",
       ">Evidence</h2>",
       'action="/email/s/decide#decision"',
@@ -298,15 +298,15 @@ describe("the decision page", () => {
   it("draws each alert with its icon, a title, and a description", async () => {
     const done = await text("/landing/done");
     expect(done).toMatch(
-      /role="status"><svg[^>]*>[\s\S]*?<\/svg><div data-slot="alert-title"[^>]*>Attached Quote\.<\/div><\/div>/,
+      /role="status"><svg[^>]*>[\s\S]*?<\/svg><div data-slot="alert-title"[^>]*>Added Quote\.<\/div><\/div>/,
     );
     const refused = await text("/landing/refused");
     expect(refused).toMatch(
       /role="alert"><svg[^>]*>[\s\S]*?<\/svg><div data-slot="alert-title"[^>]*>Not recorded<\/div><div data-slot="alert-description"[^>]*>The evidence cited has been replaced\.<\/div>/,
     );
     const ended = await text("/landing/cannot-decide");
-    expect(ended).toContain('>This Case has ended</div><div data-slot="alert-description" class="');
-    expect(ended).toContain(">You cannot record a decision now</div>");
+    expect(ended).toContain('>This case has ended</div><div data-slot="alert-description" class="');
+    expect(ended).toContain(">You cannot decide now</div>");
   });
 });
 

@@ -678,7 +678,7 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
       evaluation: { requirements: { id: string; evidence: { stale: string[] } }[] };
     }>("get-case", "reviewer", { project_id: h.organization.projectId, case_id: open.case.id });
     expect(read.evaluation.requirements.find((r) => r.id === "documents")?.evidence.stale).toEqual([
-      "Shared quote changed after it was attached to Quote and justification.",
+      "Shared quote changed after it was added to Quote and justification.",
     ]);
   });
 

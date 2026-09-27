@@ -26,7 +26,6 @@
     "pg": "catalog:"
   },
   "devDependencies": {
-    "@ofrecord/glossary": "workspace:*",
     "@ofrecord/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",

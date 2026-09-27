@@ -35,8 +35,7 @@
     "@biomejs/biome": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:",
-    "@types/node": "catalog:",
-    "@ofrecord/glossary": "workspace:*"
+    "@types/node": "catalog:"
   },
   "type": "module"
 }

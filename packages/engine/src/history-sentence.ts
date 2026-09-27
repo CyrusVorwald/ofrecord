@@ -9,7 +9,7 @@ import type {
 import { actorName, attributeName, nameOrId } from "./evaluate/names.ts";
 import { milestoneDelta } from "./milestones.ts";
 import { isWorkable } from "./status.ts";
-import { byCodeUnit, capitalize, joinNames } from "./text.ts";
+import { byCodeUnit, capitalize, joinNames, stop } from "./text.ts";
 
 /**
  * One line of the timeline for a history entry (docs/audit-package.md, PDF section 3): what was done,
@@ -95,9 +95,6 @@ const channels: Record<string, string> = {
 };
 
 const via = (channel: string): string => channels[channel] ?? ` via ${channel}`;
-
-/** Ends a sentence with a full stop unless it already ends with punctuation. */
-const stop = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 const requirement = (names: HistoryNames, id: string | null): string =>
   id === null ? "A requirement" : nameOrId(names.requirements, id);

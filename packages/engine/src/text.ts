@@ -2,8 +2,6 @@ import type { Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
 
 /** Sentence helpers. Every user-facing sentence in the engine is built here or in findings, refusals, and explain. */
 
-export const q = (name: string): string => `'${name}'`;
-
 /**
  * Compares strings by UTF-16 code unit: the one order for every tie-break and sorted list, which
  * never depends on a locale.
@@ -94,6 +92,9 @@ export const literalType = (value: unknown): string =>
         : "text";
 
 export const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Ends a sentence with a full stop unless it already ends with punctuation, as a typed reason may. */
+export const stop = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 /** "an approval", "a review". */
 export const withArticle = (noun: string): string =>

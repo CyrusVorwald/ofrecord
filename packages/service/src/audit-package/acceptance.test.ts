@@ -1,4 +1,3 @@
-import { bannedPattern, findBannedWord } from "@ofrecord/glossary";
 import { htmlText, pdfTextOf } from "@ofrecord/ports/testing";
 import { AuditBundle } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
@@ -153,30 +152,6 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
     expect(pdfText).toContain("This package reflects the record as of");
   });
 
-  it("criterion 13: no banned word in package.json, any CSV, the HTML, or the PDF text", () => {
-    const pattern = bannedPattern();
-    const strings: string[] = [];
-    const walk = (value: unknown): void => {
-      if (typeof value === "string") strings.push(value);
-      else if (Array.isArray(value)) value.forEach(walk);
-      else if (value && typeof value === "object") {
-        for (const [k, v] of Object.entries(value)) {
-          strings.push(k);
-          walk(v);
-        }
-      }
-    };
-    walk(JSON.parse(text("package.json")));
-    expect(strings.length).toBeGreaterThan(500);
-    expect(strings.filter((x) => findBannedWord(x, pattern) !== null)).toEqual([]);
-    const csv = [...files.keys()].filter((p) => p.startsWith("csv/"));
-    expect(csv.length).toBe(11);
-    for (const path of csv) expect(findBannedWord(text(path), pattern), path).toBeNull();
-    expect(findBannedWord(text("manifest.json"), pattern)).toBeNull();
-    expect(findBannedWord(h.ports.staticPdf.lastHtml ?? "", pattern)).toBeNull();
-    expect(h.ports.staticPdf.lastHtml).toContain("<!doctype html>");
-    expect(findBannedWord(pdfText, pattern)).toBeNull();
-  });
   /** Each CSV as its header and rows, by path. */
   const csvFiles = () =>
     new Map(

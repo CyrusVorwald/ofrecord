@@ -402,7 +402,9 @@ describe.skipIf(!hasDatabase())("cases", () => {
       "approver",
       { project_id: projectId, case_id: c.case.id },
     );
-    expect(explained.ended).toContain("approved");
+    // The engine's own sentence, the same one the blockers carry.
+    expect(explained.ended).toMatch(/^This case ended on \d{1,2} [A-Z][a-z]+ \d{4} as approved\.$/);
+    expect(explained.blockers).toEqual([explained.ended]);
     const history = await h.run<{ items: { sequence: number; command: string; xid: string }[] }>(
       "get-case-history",
       "approver",

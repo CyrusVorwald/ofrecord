@@ -15,7 +15,7 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–14 make the result 
 | 5 | Service and registry | operation contracts in `packages/schemas`, implemented by the service with handlers; services for every Phase 1 entity including Documents; the command transaction under the Case row lock; projections with their rebuild; stored idempotency responses; the job queue and worker with the deadline job; the service test harness; `get-rendition`, the Audit package operations, rendition extraction, stale marking, and upload cleanup stay in package 8 |
 | 6 | REST and OpenAPI | router and document from the registry; envelopes, idempotency, pagination, errors; the server-sent event stream that invalidates client caches |
 | 7 | Email approve flow | notification templates; magic links; server-rendered landing page; Mailpit end-to-end test at phone width with JavaScript disabled |
-| 8 | Documents and Audit package | document types, Versions with processing states and source provenance, text Renditions in a worker; the Audit package ZIP with JSON, CSV, and PDF; determinism test; banned-word check over output; the Evidence upload form on the emailed page |
+| 8 | Documents and Audit package | document types, Versions with processing states and source provenance, text Renditions in a worker; the Audit package ZIP with JSON, CSV, and PDF; determinism test; the Evidence upload form on the emailed page |
 | 9 | Web: Cases and Assignments | Case list with Views; Case page with Stages, Requirements, Milestones, explanations, history, Evidence; deciding with pending state shown until the server confirms; Evidence preview through Extend UI's PDF viewer (EmbedPDF, PDFium in WebAssembly) for PDFs, with office formats waiting for office-to-PDF conversion; the design system: tokens defined once, a server stylesheet built from them for the sign-in and emailed pages, and email templates authored as build-time React Email with Tailwind, rendered to committed HTML with placeholders; starting a Case from its intake Form, adding Evidence by upload, the Audit package action, enabling a template, and the command palette. In three parts: 9a the server reads the web needs; 9b the design system and email; 9c the web client |
 | 10 | Web: Process editor | Requirement, Stage, and Milestone tables; live report via `check-process`; save refused on blocking findings; versions |
 | 11 | Web: Objects, Records, Forms, Policies | Attribute editor; Record pages with history; Form and Policy versions |
@@ -41,7 +41,7 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–14 make the result 
 | 10 | An `as_of` report is deterministic and reflects Policy versions in force | 2 | run twice; byte-equal |
 | 11 | A Filing cannot be sent without completing its Process | 3 | |
 | 12 | Importing a tracker produces a runnable Process and closed Cases queryable `as_of` | 3 | |
-| 13 | No user-facing string, API field, or generated document uses a word the glossary bans | 1 | lint over UI strings, registry descriptions, OpenAPI output, and PDF text |
+| 13 | No user-facing string, API field, or generated document uses a word the glossary bans | 1 | `pnpm banned-words` over the literals every such string begins as and the property names in `packages/schemas`, with its match proved by `pnpm lint-selftest` |
 
 ## Not in Phase 1
 

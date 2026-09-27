@@ -1,16 +1,31 @@
 /**
- * Banned words never reach a user. The list is the table in docs/glossary.md. This parses each
- * source file with the TypeScript compiler and checks every string literal, template literal, JSX text,
- * and JSX attribute in the packages that produce user-facing text. A CSS class such as `step-2` does
- * not match because the word must stand alone.
+ * No user-facing string, API field, or generated document uses a word the glossary bans
+ * (docs/glossary.md, "Words that never appear on a user-facing surface"; acceptance criterion 13).
+ * Every sentence the product shows begins as a string literal, template literal, or JSX text in
+ * these packages, and every API field and schema name as a property name or literal in
+ * `packages/schemas`, so scanning them covers the UI, the API and its OpenAPI document, the notices
+ * and emailed pages, and the Audit package; only the data people enter is not in the source.
+ *
+ * A word matches standing alone, in either number, or joined by hyphens to other words
+ * (`multi-step`, `step-by-step`), and inside an identifier split at its underscores and capitals
+ * (`next_step`, `stepCount`). Joined by a hyphen to a digit it is a class name (`step-2`), and after
+ * a colon or a slash a class variant or a path, so neither matches; nor does a longer word that
+ * contains it (`stepwise`, `footstep`). `pnpm lint-selftest` proves each case on fixtures.
  */
 import { readFileSync } from "node:fs";
-import { bannedPattern, bannedWords } from "@ofrecord/glossary";
 import ts from "typescript";
 import { files } from "./lib/files.ts";
 
-const banned = bannedWords();
-const pattern = bannedPattern(banned, "gi");
+/** The glossary's banned table, which is this one word. */
+const banned = ["step"];
+const pattern = new RegExp(
+  `(?<![\\w:/])(?<!(?:^|[^a-z])-)(${banned.join("|")})s?(?!\\w)(?!-(?![a-z]))`,
+  "gi",
+);
+/** An identifier's words: `next_step` and `nextStep` read as "next step". */
+const words = (text: string): string =>
+  text.replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2");
+
 const targets = [
   "apps/web/src",
   "apps/api/src",
@@ -24,7 +39,10 @@ const targets = [
   "packages/adapters/oidc/src",
 ];
 
-function* userFacingText(source: ts.SourceFile): Generator<{ text: string; pos: number }> {
+function* userFacingText(
+  source: ts.SourceFile,
+  propertyNames: boolean,
+): Generator<{ text: string; pos: number }> {
   const visit = function* (node: ts.Node): Generator<{ text: string; pos: number }> {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
       yield { text: node.text, pos: node.getStart(source) };
@@ -34,6 +52,14 @@ function* userFacingText(source: ts.SourceFile): Generator<{ text: string; pos: 
         yield { text: span.literal.text, pos: span.literal.getStart(source) };
     } else if (ts.isJsxText(node)) {
       yield { text: node.text, pos: node.getStart(source) };
+    } else if (
+      propertyNames &&
+      (ts.isPropertyAssignment(node) ||
+        ts.isShorthandPropertyAssignment(node) ||
+        ts.isPropertySignature(node)) &&
+      ts.isIdentifier(node.name)
+    ) {
+      yield { text: node.name.text, pos: node.name.getStart(source) };
     }
     for (const child of node.getChildren(source)) yield* visit(child);
   };
@@ -52,8 +78,8 @@ for (const dir of targets) {
       true,
       kind,
     );
-    for (const { text, pos } of userFacingText(source)) {
-      const hit = text.match(pattern);
+    for (const { text, pos } of userFacingText(source, dir === "packages/schemas/src")) {
+      const hit = words(text).match(pattern);
       if (hit) {
         failures++;
         const { line } = source.getLineAndCharacterOfPosition(pos);

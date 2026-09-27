@@ -4,7 +4,7 @@
  * package's `transit` task, and each `transit` on its dependencies' (turbo.json), so an edit in
  * `packages/schemas` changes the hash of every task downstream. This reads Turborepo's dry run and
  * fails when a task hashes only its own package's files, or leaves out a file outside its package
- * that its turbo.json names, such as `docs/glossary.md`.
+ * that its turbo.json names.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -69,9 +69,6 @@ for (const t of dry.tasks) {
   for (const path of outsideInputs(t)) {
     if (!hashed.some((h) => h.startsWith(path))) failures.push(`${t.taskId} does not hash ${path}`);
   }
-}
-if (!byId.get("@ofrecord/glossary#transit")?.inputs["../../docs/glossary.md"]) {
-  failures.push("@ofrecord/glossary#transit does not hash docs/glossary.md");
 }
 for (const required of ["@ofrecord/api#test", "@ofrecord/service#test"]) {
   if (!byId.get(required)?.dependencies.length) failures.push(`${required} lists no dependency`);

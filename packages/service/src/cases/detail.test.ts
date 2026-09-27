@@ -103,7 +103,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     expect(read.facts).toContainEqual({ slug: "vendor", label: "Vendor", text: "Contoso" });
     expect(read.facts).toContainEqual({
       slug: "reason",
-      label: "Why is this needed?",
+      label: "Reason for the purchase",
       text: "Replacement laptops",
     });
     expect(read.assignments).toEqual([

@@ -107,9 +107,9 @@ export const decide = commandContract({
   tier: 4,
   tierByRequirementKind: true,
   permissions: ["project.assignments.complete"],
-  confirmation: "Record {outcome} on {requirement} for {case}. {difference}",
+  confirmation: "Choose {outcome} on {requirement} for {case}. {difference}",
   description:
-    "Records a decision on a requirement: the outcome, the rationale, and the evidence cited.",
+    "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited.",
   errors: [
     "not-permitted",
     "not-eligible",
@@ -149,7 +149,7 @@ export const addEvidence = commandContract({
   permissions: ["project.write"],
   confirmation: "Add {document} to {case}. {difference}",
   description:
-    "Binds a ready document version or a form response to the case, optionally toward a requirement in a role. Returns the impact preview.",
+    "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Returns the impact preview.",
   errors: ["evidence-target-closed", "version-not-ready", "document-archived", "case-ended"],
 });
 

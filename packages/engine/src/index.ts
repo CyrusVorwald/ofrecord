@@ -28,7 +28,7 @@ export {
 } from "./commands/run.ts";
 export type { Normalized, NormalizedRequirement } from "./definition.ts";
 export { defaultOutcomes, normalize, normalizeRequirement } from "./definition.ts";
-export { difference, noDifference } from "./difference.ts";
+export { difference, NOTHING_ELSE_CHANGES, noDifference } from "./difference.ts";
 export { isPerson } from "./evaluate/actions.ts";
 export type { StaleReason } from "./evaluate/evidence.ts";
 /** The sentences a page shows beside an evaluation: a Decision, and a deadline, for a reader. */
@@ -50,9 +50,9 @@ export { refusals } from "./refusals.ts";
 export type * from "./state.ts";
 export * from "./status.ts";
 /**
- * The one date format, number grouping, and list of names the product shows (the engine's
- * sentences, the emailed notices, and the emailed page), and the one string order: by UTF-16 code
- * unit, never by locale.
+ * The one date format, number grouping, list of names, and full stop after a typed reason the
+ * product shows (the engine's sentences, the emailed notices, and the emailed page), and the one
+ * string order: by UTF-16 code unit, never by locale.
  */
 export {
   byCodeUnit,
@@ -61,6 +61,7 @@ export {
   formatInstant,
   groupDigits,
   joinNames,
+  stop,
 } from "./text.ts";
 export { memberKey, verify, verifyRequirement } from "./verify.ts";
 

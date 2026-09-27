@@ -55,7 +55,7 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
     out[409] = versioned
       ? {
           description:
-            "The Case changed since the caller read it, and `current` is the Case as it now stands; or a request with this Idempotency-Key is still in flight.",
+            "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight.",
           body: ConflictError,
         }
       : {

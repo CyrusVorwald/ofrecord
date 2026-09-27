@@ -11,6 +11,7 @@ import {
   formatDate,
   joinNames,
   renderLiteral,
+  stop,
 } from "../text.ts";
 import { askedOf } from "./actions.ts";
 import { factOf, matchesTests } from "./applicability.ts";
@@ -68,14 +69,14 @@ export function whyRequired(
   ];
   const under = policyNames.length ? `, under ${joinNames(policyNames)}` : "";
   if (a.removedBy) {
-    return `${name} was removed by ${actorName(state.names.actors, a.removedBy.by, reader)} on ${formatDate(a.removedBy.at)}${a.removedBy.reason ? `: ${a.removedBy.reason}` : "."}`;
+    return `${name} was removed by ${actorName(state.names.actors, a.removedBy.by, reader)} on ${formatDate(a.removedBy.at)}${a.removedBy.reason ? `: ${stop(a.removedBy.reason)}` : "."}`;
   }
   const tests = a.matchedTests;
   if (tests.length === 0) {
     const added =
       a.addedBy && !a.addedBy.byMigration
-        ? `${name} was added by ${actorName(state.names.actors, a.addedBy.by, reader)} on ${formatDate(a.addedBy.at)}${a.addedBy.reason ? `: ${a.addedBy.reason}` : "."}`
-        : `${name} applies to every Case${under}.`;
+        ? `${name} was added by ${actorName(state.names.actors, a.addedBy.by, reader)} on ${formatDate(a.addedBy.at)}${a.addedBy.reason ? `: ${stop(a.addedBy.reason)}` : "."}`
+        : `${name} applies to every case${under}.`;
     return a.spec.description ? `${added} ${a.spec.description}` : added;
   }
   const rule = joinNames(
@@ -170,7 +171,7 @@ function returnSentences(
     const decision = state.decisions.find((d) => d.id === c.decisionId);
     if (!decision) return [];
     return [
-      `${capitalize(actorName(state.names.actors, decision.deciderId, reader))} returned it from ${requirementName(analysis, c.byRequirementId)} on ${formatDate(c.at)}${decision.rationale ? `: ${decision.rationale}` : "."}`,
+      `${capitalize(actorName(state.names.actors, decision.deciderId, reader))} returned it from ${requirementName(analysis, c.byRequirementId)} on ${formatDate(c.at)}${decision.rationale ? `: ${stop(decision.rationale)}` : "."}`,
     ];
   });
 }
@@ -211,7 +212,7 @@ export function statusExplanation(
     case "waived":
       if (a.waiver) {
         parts.push(
-          `Waived by ${actorName(state.names.actors, a.waiver.by, reader)} on ${formatDate(a.waiver.at)}: ${a.waiver.reason}`,
+          `Waived by ${actorName(state.names.actors, a.waiver.by, reader)} on ${formatDate(a.waiver.at)}: ${stop(a.waiver.reason)}`,
         );
       }
       break;

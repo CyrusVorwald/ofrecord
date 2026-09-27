@@ -50,7 +50,7 @@ function alert(variant: keyof typeof alertStyles, title: string, description?: s
   return html`<div class="${classes}"${role ? html` role="${role}"` : ""}>${raw(icon)}<div data-slot="alert-title" class="${ui.alertTitle}">${title}</div>${description ? html`<div data-slot="alert-description" class="${ui.alertDescription}">${description}</div>` : ""}</div>`;
 }
 
-/** Why something was not recorded or attached, above the form it concerns. */
+/** Why something was not recorded or added, above the form it concerns. */
 const refusal = (title: string, sentence: string) => alert("destructive", title, sentence);
 
 /** The way to sign in when a decision needs it. */
@@ -93,7 +93,7 @@ ${resendForm(secret)}`,
 
 /** Who is signed in on this browser when the link is someone else's, and the way out. */
 const signedInAsSomeoneElse = (signedInAs: string, recipient: string) =>
-  html`<div class="flex flex-col gap-4"><p class="text-pretty">You are signed in as ${signedInAs}. This request is for ${recipient}.</p>
+  html`<div class="flex flex-col gap-4"><p class="text-pretty">You are signed in as ${signedInAs}. This link is for ${recipient}.</p>
 <form method="post" action="/auth/sign-out" class="flex flex-col"><button type="submit" class="${ui.buttonOutline}">Sign out</button></form></div>`;
 
 /** The page for a decision that needs the recipient's own sign-in on this browser. */
@@ -120,22 +120,22 @@ export function signInPage(
 export interface Typed {
   rationale?: string;
   refusal?: { code: string; message: string };
-  /** Why the file was not attached. */
+  /** Why the file was not added. */
   uploadRefusal?: string;
-  /** What was just done: "Attached Laptop quote". */
+  /** What was just done: "Added Laptop quote". */
   done?: string;
 }
 
 export const fileTooLarge = `The file is larger than ${fileSizeText(EMAIL_UPLOAD_MAX_BYTES)}.`;
 
 /**
- * The form to attach a file the Requirement asks for, shown above the decision form. The types
+ * The form to add a file the Requirement asks for, shown above the decision form. The types
  * still missing come first in the list, and the first of them is chosen.
  */
 function uploadForm(secret: string, view: LandingView, typed: Typed) {
   const { upload } = view;
-  const refused = typed.uploadRefusal ? refusal("Not attached", typed.uploadRefusal) : "";
-  // Nothing more can be attached now, but the reason the last file was not still shows.
+  const refused = typed.uploadRefusal ? refusal("Not added", typed.uploadRefusal) : "";
+  // Nothing more can be added now, but the reason the last file was not still shows.
   if (!upload.allowed) return refused;
   const missing = new Set(upload.missingTypes.map((t) => t.slug));
   const types = [
@@ -146,8 +146,8 @@ function uploadForm(secret: string, view: LandingView, typed: Typed) {
 <div class="${ui.cardContent} flex flex-col gap-5 text-base">
 ${
   upload.missingTypes.length
-    ? html`<p class="text-pretty">Attach what is still needed: ${upload.missingTypes.map((t) => t.name).join(", ")}.</p>`
-    : html`<p class="text-pretty">Attach a newer file if something changed.</p>`
+    ? html`<p class="text-pretty">Add what is still needed: ${upload.missingTypes.map((t) => t.name).join(", ")}.</p>`
+    : html`<p class="text-pretty">Add a newer file if something changed.</p>`
 }
 ${refused}
 <div class="flex flex-col gap-2"><label for="upload-type" class="${ui.label}">What is it?</label>
@@ -158,7 +158,7 @@ ${refused}
 <input id="upload-file" type="file" name="file" required data-size="touch" class="${ui.input}"></div>
 <div class="flex flex-col gap-2"><label for="upload-name" class="${ui.label}">Name, if not the file's own</label>
 <input id="upload-name" type="text" name="name" maxlength="200" data-size="touch" class="${ui.input}"></div>
-<button type="submit" class="${ui.buttonOutline}">Attach file</button>
+<button type="submit" class="${ui.buttonOutline}">Add file</button>
 </div>
 </form>`;
 }
@@ -204,7 +204,7 @@ ${signInButton(view.signIn.href)}</div>`;
   const done = typed.done ? alert("success", typed.done) : "";
   if (view.cannotDecide || view.outcomes.length === 0) {
     return html`<div class="flex flex-col gap-6">${done}${uploadForm(secret, view, typed)}
-${alert("default", "You cannot record a decision now", view.cannotDecide)}</div>`;
+${alert("default", "You cannot decide now", view.cannotDecide)}</div>`;
   }
   const refused =
     typed.refusal && typed.refusal.code !== "rationale-required"
@@ -269,7 +269,7 @@ ${
         (g) =>
           html`<div class="flex flex-col gap-2">${g.toward ? html`<h3 class="text-sm text-muted-foreground">${g.toward}</h3>` : ""}<ul class="flex flex-col gap-3">${g.items.map(item)}</ul></div>`,
       )
-    : html`<p class="text-muted-foreground">Nothing is attached to this Case yet.</p>`
+    : html`<p class="text-muted-foreground">Nothing has been added to this case yet.</p>`
 }
 </section>`;
 }
@@ -290,7 +290,7 @@ export function landingPage(
     view.case.title,
     html`${header(view.organization.name, view.recipient.name)}
 ${caseHeading(view.case)}
-${view.case.ended ? alert("default", "This Case has ended", view.case.ended) : ""}
+${view.case.ended ? alert("default", "This case has ended", view.case.ended) : ""}
 ${lead(view)}
 ${facts(view.case.facts)}
 ${evidence(secret, view)}

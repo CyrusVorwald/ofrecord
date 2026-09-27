@@ -1,3 +1,4 @@
+import { NOTHING_ELSE_CHANGES } from "@ofrecord/engine";
 import type { Difference } from "@ofrecord/schemas";
 
 /**
@@ -13,12 +14,14 @@ export function confirmationText(
   if (!template) return "";
   const text = template.replace(/\{([a-z_]+)\}/g, (_m, name: string) => {
     if (name === "difference") {
-      return difference?.sentences.length
-        ? difference.sentences.join(" ")
-        : "Nothing else changes.";
+      return difference?.sentences.length ? difference.sentences.join(" ") : NOTHING_ELSE_CHANGES;
     }
     const v = vars[name];
     return v === undefined ? "" : String(v);
   });
-  return text.replace(/\s+/g, " ").trim();
+  // A typed reason may end with its own full stop, which the template's stop would double.
+  return text
+    .replace(/\s+/g, " ")
+    .replace(/([.!?])\.(?=\s|$)/g, "$1")
+    .trim();
 }

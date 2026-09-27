@@ -17,7 +17,6 @@
     "@ofrecord/schemas": "workspace:*"
   },
   "devDependencies": {
-    "@ofrecord/glossary": "workspace:*",
     "@ofrecord/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",

@@ -361,7 +361,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(someoneElse.status).toBe(200);
     const otherPage = await someoneElse.text();
     expect(otherPage).toContain(
-      "You are signed in as Rowan Reviewer. This request is for Ada Approver.",
+      "You are signed in as Rowan Reviewer. This link is for Ada Approver.",
     );
     expect(otherPage).toContain('<form method="post" action="/auth/sign-out"');
     // With the sign-out form, the post may leave for the identity provider: no form-action, the
@@ -377,7 +377,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(wrong.status).toBe(403);
     expect(wrong.headers.get("content-security-policy")).not.toContain("form-action");
     expect(await wrong.text()).toContain(
-      "You are signed in as Rowan Reviewer. This request is for Ada Approver.",
+      "You are signed in as Rowan Reviewer. This link is for Ada Approver.",
     );
     expect(await rejections(id, "wrong_actor")).toBe("2");
 
@@ -591,7 +591,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
         page,
       );
     expect(form?.[1]).toBe(`/email/${secret}/evidence`);
-    expect(form?.[2]).toContain("Attach what is still needed: Quote, Justification.");
+    expect(form?.[2]).toContain("Add what is still needed: Quote, Justification.");
     expect([...(form?.[2] ?? "").matchAll(/<option value="([^"]+)"/g)].map((m) => m[1])).toEqual([
       "quote",
       "justification",
@@ -614,7 +614,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(none.status).toBe(400);
     const page = await none.text();
     expect(page).toMatch(
-      /role="alert">[\s\S]*?>Not attached<\/div><div[^>]*>Choose a file to attach\.<\/div>/,
+      /role="alert">[\s\S]*?>Not added<\/div><div[^>]*>Choose a file to add\.<\/div>/,
     );
     expect(page).toContain('enctype="multipart/form-data"');
     expect(await documentEvidence()).toEqual([]);
@@ -673,11 +673,11 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     });
     expect(response.status).toBe(200);
     const page = await response.text();
-    expect(page).toMatch(/role="status">[\s\S]*?>Attached Monitor quote<\/div>/);
+    expect(page).toMatch(/role="status">[\s\S]*?>Added Monitor quote<\/div>/);
     expect(page).toContain(">Monitor quote</a>");
     expect(page).not.toContain("The quote is missing.");
     expect(page).toContain("The justification is missing.");
-    expect(page).toContain("Attach what is still needed: Justification.");
+    expect(page).toContain("Add what is still needed: Justification.");
     const evidence = await documentEvidence();
     expect(evidence.map((e) => [e.name, e.channel])).toEqual([["Monitor quote", "email"]]);
     const link = await query<{ used_at: string | null }>(

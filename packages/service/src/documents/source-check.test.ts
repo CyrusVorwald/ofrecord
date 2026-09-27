@@ -156,7 +156,7 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
       },
     ]);
     expect(await staleSentences()).toEqual([
-      "Signed quote changed at its source after it was attached to Quote and justification.",
+      "Signed quote changed at its source after it was added to Quote and justification.",
     ]);
     // A read as of before the check saw the change shows nothing stale.
     expect(await staleSentences(before)).toEqual([]);
@@ -180,7 +180,7 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
       evaluation: { requirements: { id: string; evidence: { stale: string[] } }[] };
     }>("get-case", "reviewer", { project_id: h.organization.projectId, case_id: other.case.id });
     expect(read.evaluation.requirements.find((r) => r.id === "documents")?.evidence.stale).toEqual([
-      "Signed quote changed at its source after it was attached to Quote and justification.",
+      "Signed quote changed at its source after it was added to Quote and justification.",
     ]);
   });
 

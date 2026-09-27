@@ -4,7 +4,9 @@
  * restricted imports, and a relative import without its `.ts` extension where Node runs the source,
  * which typechecks and passes Vitest under bundler resolution but fails under Node. Since an
  * override restates the groups of the one it overlaps, every override for runtime code must carry
- * the test-helper group whole, which is checked first.
+ * the test-helper group whole, which is checked first. Then proves `pnpm banned-words` refuses
+ * exactly the fixture lines it should: the word, its plural, and its hyphenated compounds in text,
+ * and an API field that contains it, but not a longer word, a class name, or a path.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -42,7 +44,6 @@ const restricted: Record<string, string> = {
   "packages/service/src/zz_selftest_helpers.ts": 'import "@ofrecord/db/testing";\n',
   "packages/service/src/zz_selftest_vitest.ts": 'import "vitest";\n',
   "packages/service/src/zz_selftest_fixtures.ts": 'import "@ofrecord/engine/fixtures";\n',
-  "packages/service/src/zz_selftest_glossary.ts": 'import "@ofrecord/glossary";\n',
   "apps/api/src/zz_selftest_adapter.ts": 'import "@ofrecord/adapter-local";\n',
   "apps/api/src/zz_selftest_profile_helpers.ts": 'import "@ofrecord/service/testing";\n',
   "apps/web/src/zz_selftest_ui_testing.ts": 'import "@ofrecord/ui/testing/colours";\n',
@@ -90,6 +91,65 @@ if (failures.length) {
   console.error(`Import rules did not fire for:\n  ${failures.join("\n  ")}`);
   process.exit(1);
 }
+
+/** One literal, or in `packages/schemas` one property, per line, and whether the scan refuses it. */
+const bannedLines: Record<string, { head: string; lines: [string, boolean][]; tail: string }> = {
+  "packages/service/src/zz_selftest_banned.ts": {
+    head: "export const lines = [",
+    lines: [
+      ['"The next step is approval."', true],
+      ['"Three Steps remain."', true],
+      ['"A multi-step form."', true],
+      // A template literal with a placeholder, which the scan reads in parts.
+      [`\`Step-by-step help for ${"$"}{"you"}.\``, true],
+      ['"requires_step"', true],
+      ['"It went stepwise, by a footstep, with a stepparent."', false],
+      ['"The stepper shows progress."', false],
+      ['"step-2 mt-4"', false],
+      ['"/api/v1/step"', false],
+      ['"md:step"', false],
+    ].map(([line, refused]) => [`  ${line},`, refused] as [string, boolean]),
+    tail: "];",
+  },
+  "packages/schemas/src/zz_selftest_banned.ts": {
+    head: "export const shape = {",
+    lines: [
+      ["  next_step: 1,", true],
+      ["  stepCount: 2,", true],
+      ["  footstep: 3,", false],
+      ["  stepwise: 4,", false],
+    ],
+    tail: "};",
+  },
+};
+const expected = new Set<string>();
+const refused = new Set<string>();
+try {
+  for (const [file, { head, lines, tail }] of Object.entries(bannedLines)) {
+    writeFileSync(file, [head, ...lines.map(([line]) => line), tail, ""].join("\n"));
+    lines.forEach(([, bad], i) => {
+      if (bad) expected.add(`${file}:${i + 2}`);
+    });
+  }
+  let output = "";
+  try {
+    execFileSync("node", ["tools/banned-words.ts"], { encoding: "utf8", stdio: "pipe" });
+  } catch (error) {
+    output = String((error as { stderr?: string }).stderr ?? "");
+  }
+  for (const m of output.matchAll(/^(\S*zz_selftest_banned\.ts:\d+):/gm))
+    refused.add(m[1] as string);
+} finally {
+  for (const file of Object.keys(bannedLines)) rmSync(file, { force: true });
+}
+const missed = [...expected].filter((l) => !refused.has(l));
+const extra = [...refused].filter((l) => !expected.has(l));
+if (missed.length || extra.length) {
+  console.error(
+    `banned-words did not refuse:\n  ${missed.join("\n  ") || "(none)"}\nand refused:\n  ${extra.join("\n  ") || "(none)"}`,
+  );
+  process.exit(1);
+}
 console.log(
-  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused`,
+  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; banned-words refused ${expected.size} fixture lines and passed ${Object.values(bannedLines).reduce((n, f) => n + f.lines.length, 0) - expected.size}`,
 );

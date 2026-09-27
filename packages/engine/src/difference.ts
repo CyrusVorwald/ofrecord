@@ -6,6 +6,9 @@ import { capitalize, joinNames } from "./text.ts";
 /** What a command changes, structured and in sentences (docs/case-model.md, Commands). */
 export const NOTHING_CHANGES = "Nothing about this case changes.";
 
+/** What a confirmation says after the command's own words when its difference has no sentence. */
+export const NOTHING_ELSE_CHANGES = "Nothing else changes.";
+
 /** The difference of a command that changes nothing, such as a migration to identical content. */
 export const noDifference = (): Difference => ({
   introduced: [],

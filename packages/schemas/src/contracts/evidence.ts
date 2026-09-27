@@ -16,7 +16,7 @@ export const listEvidence = contract({
   output: page(EvidenceItem),
   permissions: ["project.read"],
   phase: 1,
-  description: "Everything bound to the case as evidence.",
+  description: "Everything added to the case as evidence.",
 });
 
 export const getEvidence = contract({

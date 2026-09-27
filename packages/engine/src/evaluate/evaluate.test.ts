@@ -61,7 +61,7 @@ describe("evaluate", () => {
       "Legal review applies when Amount is at least 25,000, under Procurement policy. Amount is 30,000.",
     );
     expect(req(caseWith(), "budget")?.whyRequired).toBe(
-      "Budget review applies to every Case, under Procurement policy.",
+      "Budget review applies to every case, under Procurement policy.",
     );
   });
 
@@ -209,7 +209,7 @@ describe("evaluate", () => {
     });
     expect(status(s, "budget")).toBe("satisfied");
     expect(req(s, "documents")?.evidence.stale).toEqual([
-      "The quote changed after it was attached to Quote and justification.",
+      "The quote changed after it was added to Quote and justification.",
     ]);
   });
 
@@ -224,14 +224,14 @@ describe("evaluate", () => {
     });
     expect(status(s, "budget")).toBe("satisfied");
     expect(req(s, "documents")?.evidence.stale).toEqual([
-      "The quote changed at its source after it was attached to Quote and justification.",
+      "The quote changed at its source after it was added to Quote and justification.",
     ]);
     // A newer current Version is the reason given when both apply.
     const both = caseWith({
       evidence: [{ ...quote, documentCurrentVersionId: "v2" }],
     });
     expect(req(both, "documents")?.evidence.stale).toEqual([
-      "The quote changed after it was attached to Quote and justification.",
+      "The quote changed after it was added to Quote and justification.",
     ]);
     // Once a Version fetched after the change is bound, nothing is stale.
     const rebound = caseWith({
@@ -604,7 +604,7 @@ describe("evaluate", () => {
       "No version of Delegation of authority is in force today, so Approval cannot be decided yet.",
     );
     expect(req(s, "approval")?.whyRequired).toBe(
-      "Approval applies to every Case, under Delegation of authority (no version in force today).",
+      "Approval applies to every case, under Delegation of authority (no version in force today).",
     );
     const decided = caseWith({
       ...s,

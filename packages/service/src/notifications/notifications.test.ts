@@ -106,13 +106,13 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     );
     expect(budget.text).toContain("Vendor: Northwind Traders");
     expect(budget.text).toContain("Amount: 30,000 USD");
-    expect(budget.text).toContain("Why is this needed?: New laptops");
+    expect(budget.text).toContain("Reason for the purchase: New laptops");
     expect(budget.text).toContain("It is due on 4 June 2026.");
     expect(budget.text).toContain(
       "This link records one decision and stops working on 1 July 2026.",
     );
-    expect(budget.text).toContain("Open this link to see the Case and record your decision:");
-    expect(budget.html).toContain(">Open the Case</a>");
+    expect(budget.text).toContain("Open this link to see the case and decide:");
+    expect(budget.html).toContain(">Open the case</a>");
     expect(budget.text).toContain("Not you? Ignore this message.");
     expect(budget.html).toContain("Northwind Traders");
     expect(budget.text).not.toContain("—");

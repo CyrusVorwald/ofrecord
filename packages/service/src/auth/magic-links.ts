@@ -38,8 +38,8 @@ export const linkRejectionMessages: Record<LinkRejection, string> = {
   used: "This link was already used",
   revoked: "This link no longer works",
   unknown: "This link is not valid",
-  wrong_actor: "You are signed in as someone else. This request was sent to another person.",
-  sign_in_required: "Sign in to record this decision.",
+  wrong_actor: "You are signed in as someone else. This link was sent to another person.",
+  sign_in_required: "Sign in to decide.",
 };
 
 export interface IssuedLink {

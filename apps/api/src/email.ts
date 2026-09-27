@@ -246,7 +246,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         assignmentId: link.assignmentId,
         at: new Date(at ?? 0),
       });
-      if (!shown?.decided) throw new Error("The recorded Decision is not readable.");
+      if (!shown?.decided) throw new Error("The recorded decision is not readable.");
       const { evaluation } = body;
       return decidedPage(c, {
         organization: link.organization.name,
@@ -319,7 +319,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const file = body.file;
     const signedIn = await callerFrom(c, deps);
     if (!(file instanceof File) || file.size === 0) {
-      return uploadRefused(c, 400, "Choose a file to attach.", {
+      return uploadRefused(c, 400, "Choose a file to add.", {
         link,
         signedIn,
       });
@@ -347,7 +347,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         200,
         secret,
         view,
-        { done: `Attached ${attached.name}` },
+        { done: `Added ${attached.name}` },
         signedInName(link, signedIn),
       );
     } catch (error) {
@@ -357,7 +357,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         link,
         signedIn,
         error,
-        nothing: "Nothing was attached.",
+        nothing: "Nothing was added.",
       });
       if (failed) return failed;
       if (error.code === "refused") {
@@ -372,7 +372,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       }
       const status = ([403, 404] as const).find((s) => s === error.status) ?? 500;
       if (status === 500) throw error;
-      return notice(c, status, "Nothing was attached", error.message);
+      return notice(c, status, "Nothing was added", error.message);
     }
   });
 

@@ -30,7 +30,6 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@ofrecord/glossary": "workspace:*",
     "@ofrecord/typescript-config": "workspace:*",
     "@ofrecord/ui": "workspace:*",
     "@tailwindcss/node": "catalog:",

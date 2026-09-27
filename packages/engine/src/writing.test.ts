@@ -1,0 +1,375 @@
+import type { ProcessDefinition } from "@ofrecord/schemas";
+import { describe, expect, it } from "vitest";
+import { run } from "./commands/run.ts";
+import { evaluate } from "./evaluate/index.ts";
+import { findings } from "./findings.ts";
+import { purchaseRequest, references, withMilestone } from "./fixtures/purchase-request.ts";
+import { actors, at, caseWith, change, decision, document, policies } from "./fixtures/state.ts";
+import {
+  type HistoryNames,
+  type HistorySentenceEntry,
+  historySentence,
+  historyStateSentence,
+  sentenceCommands,
+} from "./history-sentence.ts";
+import { refusals } from "./refusals.ts";
+import type { CaseState } from "./state.ts";
+import { verify } from "./verify.ts";
+
+/**
+ * The rules of docs/glossary.md, "How the product writes", that a test can check, over every
+ * sentence the engine renders: its common nouns lowercase except where a sentence opens or in a
+ * numbered "Case 4"; names as authored and never quoted; a full stop at the end; no em-dash and no
+ * "step". Every name the sentences carry is distinctive and capitalized, and contains a common
+ * noun, so a name that kept its capitals is told apart from running text that should not have.
+ */
+const nouns = [
+  "Cases?",
+  "Requirements?",
+  "Stages?",
+  "Milestones?",
+  "Records?",
+  "Objects?",
+  "Attributes?",
+  "Evidence",
+  "Decisions?",
+  "Outcomes?",
+  "Assignments?",
+  "Process(?:es)?",
+  "Projects?",
+  "Roles?",
+  "Polic(?:y|ies)",
+  "Forms?",
+  "Documents?",
+  "Versions?",
+  "Views?",
+  "Members?",
+  "Organizations?",
+  "Audit packages?",
+];
+const capitalNoun = new RegExp(`\\b(?:${nouns.join("|")})\\b`, "g");
+
+/** What a sentence breaks, once the names in it are set aside. */
+function breaches(sentence: string, names: readonly string[]): string[] {
+  const out: string[] = [];
+  const text = [...names]
+    .sort((a, b) => b.length - a.length)
+    .reduce((s, name) => s.split(name).join("Nym"), sentence);
+  for (const m of text.matchAll(capitalNoun)) {
+    const before = text.slice(0, m.index);
+    const opens = before.trim() === "" || /[.!?]\s+$/.test(before);
+    const numbered = m[0] === "Case" && /^ \d/.test(text.slice((m.index ?? 0) + 4));
+    if (!opens && !numbered) out.push(`capitalized "${m[0]}"`);
+  }
+  if (/["“”‘]|(^|[\s(])'|'($|[\s.,;:)])/.test(text)) out.push("quotation mark");
+  if (!sentence.trim().endsWith(".")) out.push("no full stop");
+  if (sentence.includes("—")) out.push("em-dash");
+  if (/\bsteps?\b/i.test(sentence)) out.push('"step"');
+  return out;
+}
+
+function expectWritten(sentences: string[], names: readonly string[]): void {
+  const broken = sentences
+    .filter((s) => s !== "")
+    .map((s) => ({ s, why: breaches(s, names) }))
+    .filter((b) => b.why.length > 0);
+  expect(broken).toEqual([]);
+}
+
+/** Sample names, each a name that contains a common noun. */
+const name = {
+  requirement: "Vendor Record Review",
+  other: "Budget Case Check",
+  milestone: "Final Decision",
+  outcome: "Accept Version",
+  role: "Project Approver",
+  policy: "Records Policy",
+  actor: "Ada Organization",
+  attribute: "Form Amount",
+};
+const sampleNames = Object.values(name);
+
+describe("how the engine writes", () => {
+  it("holds the rules the checker enforces", () => {
+    expect(breaches("This case ended on 1 May 2026 as closed.", [])).toEqual([]);
+    expect(breaches("Case 4 was returned.", [])).toEqual([]);
+    expect(breaches("Evidence cannot be added.", [])).toEqual([]);
+    expect(breaches("It applies to every Case.", [])).toEqual(['capitalized "Case"']);
+    expect(breaches("'Approval' waits for itself.", [])).toEqual(["quotation mark"]);
+    expect(breaches("Approval waits for itself", [])).toEqual(["no full stop"]);
+    expect(breaches("The next step is Approval.", [])).toEqual(['"step"']);
+    expect(breaches("Final Decision is reached.", ["Final Decision"])).toEqual([]);
+  });
+
+  it("writes every finding by the rules", () => {
+    const r = { id: "r", name: name.requirement };
+    const o = { id: "o", name: name.other };
+    const m = { id: "m", name: name.milestone };
+    const rendered = [
+      findings.dependencyCycle(r.name, o.name, ["r", "o"]),
+      findings.dependencyCycle(r.name, r.name, ["r"]),
+      findings.unknownReference(r.name, name.role, "r"),
+      findings.unsatisfiable(r.name, "no one is asked to decide it", "r"),
+      findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: "mandatory" }),
+      findings.noFinal(),
+      findings.neverSatisfies(r.name, "r"),
+      findings.nonHumanJudgement(r.name, "approval", "r"),
+      findings.duplicateDocumentRole(r.name, name.other, "r"),
+      findings.sodSelfReference(r.name, "r"),
+      findings.sodUnordered({ requirement: r, other: o }),
+      findings.sodUnverified(),
+      findings.unreachableMilestone({ milestone: m, requirement: r }),
+      findings.milestoneRequiresDiscretionary({ milestone: m, requirement: r }),
+      findings.returnEmpty(r.name, "r"),
+      findings.returnSelf(r.name, "r"),
+      findings.stageMembership(r.name, "r"),
+      findings.testTypeMismatch(r.name, name.attribute, "text", "r"),
+      findings.mandatoryHolds(r.name, "r"),
+      findings.applicabilityExplained(
+        r.name,
+        `${name.attribute} is at least 25,000`,
+        [name.policy],
+        "r",
+      ),
+      findings.applicabilityExplained(r.name, `${name.attribute} is at least 25,000`, [], "r"),
+    ];
+    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length);
+    const verified = [
+      ...verify(withMilestone("reviewed", { requires: ["documents"] }), references).findings,
+      ...verify(purchaseRequest, references).findings,
+    ];
+    expectWritten(
+      [...rendered, ...verified].map((f) => f.message),
+      [
+        ...sampleNames,
+        ...definitionNames(purchaseRequest),
+        "Procurement policy",
+        "Delegation of authority",
+      ],
+    );
+  });
+
+  it("writes every refusal by the rules", () => {
+    const r = name.requirement;
+    const rendered = [
+      refusals.ended("closed", at(1)),
+      refusals.permission(name.actor, "close this case"),
+      refusals.notHuman(name.actor, r),
+      refusals.notEligible(name.actor, r, name.role),
+      refusals.notEligible(name.actor, r),
+      refusals.separationOfDuties(name.actor, name.other, r),
+      refusals.unknownRequirement(),
+      refusals.removedRequirement(r, at(1)),
+      refusals.notWorkable(r, "decided", "is already satisfied"),
+      refusals.evidenceToward(r, "no longer applies"),
+      refusals.blocked(r, [name.other, `the ${name.milestone} milestone`]),
+      refusals.unknownOutcome(r, "Maybe", [name.outcome, "Return"]),
+      refusals.rationaleRequired(name.outcome, r),
+      refusals.reasonRequired("waive", r),
+      refusals.evidenceReplaced(r),
+      refusals.evidenceUnknown(r),
+      refusals.evidenceMissing(r, name.outcome, ["The quote is missing."]),
+      refusals.noPolicyVersion(name.policy, r),
+      refusals.unknownDecision(),
+      refusals.reconfirmNotNeeded(r),
+      refusals.decisionSuperseded(r),
+      refusals.waiveBlocked(r, [name.other]),
+      refusals.mandatoryRemoval(r),
+      refusals.alreadyPresent(r),
+      refusals.nameTheRequirement(),
+      refusals.notDiscretionary("vendor-record-review"),
+      refusals.invalidRequirement([`${r} waits for itself.`]),
+      refusals.onBehalfNotAvailable(),
+      refusals.reassignNotEligible(name.actor, r),
+      refusals.reassignNoOne(r),
+      refusals.reassignAll(r),
+      refusals.reassignNotAllowed(name.actor, r),
+      refusals.closeBlocked([r]),
+      refusals.closeBlocked([r, name.other]),
+      refusals.unknownAttribute(name.attribute),
+    ];
+    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length);
+    expectWritten(
+      rendered.map((x) => x.message),
+      [...sampleNames, "Maybe", "Return"],
+    );
+  });
+
+  it("writes every explanation and difference by the rules", () => {
+    const state = (patch: Partial<CaseState> = {}) => renamed(caseWith(patch));
+    const quote = document(2, "documents", "doc-quote", "v1");
+    const states = [
+      state(),
+      state({ facts: { amount: 100 } }),
+      state({
+        evidence: [quote],
+        decisions: [
+          decision(3, "documents", "ana"),
+          decision(4, "budget", "sam", { evidenceIds: [quote.id] }),
+        ],
+      }),
+      state({
+        evidence: [quote, document(5, "documents", "doc-quote", "v2")],
+        decisions: [
+          decision(3, "documents", "ana"),
+          decision(4, "budget", "sam", { evidenceIds: [quote.id] }),
+        ],
+      }),
+      state({
+        changes: [
+          change(3, { kind: "waived", requirementId: "legal", reason: "Covered" }),
+          change(4, { kind: "ended", state: "closed", reason: "Done." }),
+        ],
+      }),
+    ];
+    const sentences: string[] = [];
+    for (const s of states) {
+      for (const actor of Object.values(actors)) {
+        const e = evaluate(s, at(80), actor, actor.id);
+        sentences.push(...e.blockers);
+        for (const r of e.requirements) {
+          sentences.push(r.whyRequired, r.explanation, ...r.evidence.missing, ...r.evidence.stale);
+          sentences.push(...r.evidence.superseded, ...r.barred.map((b) => b.reason));
+          sentences.push(...r.needsReconfirmation.map((n) => n.trigger));
+        }
+        for (const x of [...e.stages, ...e.milestones]) sentences.push(x.explanation);
+      }
+    }
+    for (const input of [
+      { command: "set-fact", attribute: "amount", value: 10 },
+      { command: "waive-requirement", requirementId: "legal", reason: "Covered" },
+      { command: "close-case", reason: "Withdrawn by the requester" },
+    ] as const) {
+      const r = run(states[0] as CaseState, input, actors.kim, at(9));
+      sentences.push(...(r.ok ? r.difference.sentences : [r.refusal.message]));
+    }
+    expect(sentences.length).toBeGreaterThan(100);
+    expectWritten(sentences, [...stateNames(states[0] as CaseState), "you", "You"]);
+  });
+
+  it("writes every history sentence by the rules", () => {
+    const names: HistoryNames = {
+      actors: { ana: name.actor, kim: "Kim Chen", system: "System" },
+      requirements: { legal: name.requirement, budget: name.other, security: "Security Form" },
+      milestones: { submitted: "Submitted", approved: name.milestone },
+      attributes: { amount: name.attribute },
+      outcomes: { d1: name.outcome },
+      evidence: { e1: "Quote Document version 2" },
+      values: {
+        v1: { attribute: "amount", value: "25,000" },
+        v2: { attribute: "amount", value: null },
+      },
+      processVersions: { pv2: "Purchase Process version 2" },
+    };
+    const base = { sequence: 2, at: "2026-05-01T09:00:00.000Z", by: "kim" };
+    const changes: HistorySentenceEntry["detail"]["changes"] = [
+      {
+        kind: "returned",
+        requirementId: "budget",
+        byRequirementId: "legal",
+        decisionId: "d1",
+        ...base,
+      },
+      { kind: "added", requirementId: "security", byMigration: true, ...base },
+      { kind: "removed", requirementId: "budget", byMigration: true, ...base },
+      { kind: "migrated", requirementIds: ["legal"], byMigration: true, ...base },
+      ...(["approved", "rejected", "closed"] as const).map((state) => ({
+        kind: "ended" as const,
+        state,
+        ...base,
+      })),
+    ];
+    const rendered: string[] = [];
+    for (const command of [...sentenceCommands, "override_veto" as const]) {
+      for (const channel of ["web", "email", "api", "system", "import"]) {
+        for (const variant of [0, 1]) {
+          const entry: HistorySentenceEntry = {
+            command,
+            process_version_id: variant ? "pv2" : "pv9",
+            requirement_id: variant ? "legal" : null,
+            decision_id: variant ? "d1" : null,
+            attribute_value_id: variant ? "v1" : "v2",
+            actor_id: variant ? "kim" : "ghost",
+            on_behalf_of_actor_id: variant ? "ana" : null,
+            channel,
+            reason: variant ? "Covered by the agreement" : null,
+            milestones_before: ["submitted", "approved"],
+            milestones_after: variant ? ["submitted"] : [],
+            open_requirements_after: variant ? [name.requirement] : [],
+            milestone_names_after: variant ? ["Submitted"] : [],
+            evidence_ids: variant ? ["e1"] : [],
+            detail: {
+              changes,
+              changed_attributes: variant ? ["amount"] : [],
+              reassignment: { actor_ids: variant ? ["ana", "kim"] : null },
+            },
+          };
+          rendered.push(historySentence(entry, names), historyStateSentence(entry, names));
+        }
+      }
+    }
+    expect(rendered.length).toBe((sentenceCommands.length + 1) * 5 * 2 * 2);
+    expectWritten(rendered, [
+      ...sampleNames,
+      ...Object.values(names.requirements),
+      ...Object.values(names.evidence),
+      ...Object.values(names.processVersions),
+      "Kim Chen",
+      "System",
+      "Submitted",
+      "Someone",
+    ]);
+  });
+});
+
+/** Every name a definition carries: Requirements, their Outcomes and Roles, Stages, Milestones. */
+function definitionNames(d: ProcessDefinition): string[] {
+  return [
+    ...d.requirements.flatMap((r) => [
+      r.name,
+      ...(r.outcomes ?? []).map((o) => o.name),
+      ...("role" in r.assignment ? [r.assignment.role] : []),
+    ]),
+    ...(d.stages ?? []).map((s) => s.name),
+    ...d.milestones.map((m) => m.name),
+    "Approve",
+    "Return",
+    "Submit",
+    "Acknowledge",
+  ];
+}
+
+function stateNames(s: CaseState): string[] {
+  return [
+    ...definitionNames(s.definition),
+    ...Object.values(s.names).flatMap((m: Record<string, string> | undefined) =>
+      Object.values(m ?? {}),
+    ),
+    ...s.policies.map((p) => p.name),
+  ];
+}
+
+/** The fixture with every authored name made distinctive: "Zed Decision" for the Stage "Decision". */
+function renamed(s: CaseState): CaseState {
+  const zed = (n: string) => `Zed ${n}`;
+  const map = (m: Record<string, string> = {}) =>
+    Object.fromEntries(Object.entries(m).map(([k, v]) => [k, zed(v)]));
+  return {
+    ...s,
+    definition: {
+      ...s.definition,
+      requirements: s.definition.requirements.map((r) => ({ ...r, name: zed(r.name) })),
+      stages: (s.definition.stages ?? []).map((x) => ({ ...x, name: zed(x.name) })),
+      milestones: s.definition.milestones.map((x) => ({ ...x, name: zed(x.name) })),
+    },
+    names: {
+      actors: map(s.names.actors),
+      attributes: map(s.names.attributes),
+      documentTypes: s.names.documentTypes,
+      documents: map(s.names.documents),
+      policies: map(s.names.policies),
+      roles: map(s.names.roles),
+    },
+    policies: policies.map((p) => ({ ...p, name: zed(p.name) })),
+  };
+}

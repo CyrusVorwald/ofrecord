@@ -83,11 +83,10 @@
                       "@ofrecord/service/testing",
                       "@ofrecord/engine/fixtures",
                       "@ofrecord/ui/testing/*",
-                      "@ofrecord/glossary",
                       "vitest",
                       "vitest/*"
                     ],
-                    "message": "Test helpers, fixtures, the glossary, and vitest are imported by tests and tools only."
+                    "message": "Test helpers, fixtures, and vitest are imported by tests and tools only."
                   }
                 ]
               }
@@ -121,11 +120,10 @@
                       "@ofrecord/service/testing",
                       "@ofrecord/engine/fixtures",
                       "@ofrecord/ui/testing/*",
-                      "@ofrecord/glossary",
                       "vitest",
                       "vitest/*"
                     ],
-                    "message": "Test helpers, fixtures, the glossary, and vitest are imported by tests and tools only."
+                    "message": "Test helpers, fixtures, and vitest are imported by tests and tools only."
                   },
                   {
                     "group": ["@ofrecord/ui", "@ofrecord/ui/**"],
@@ -165,11 +163,10 @@
                       "@ofrecord/service/testing",
                       "@ofrecord/engine/fixtures",
                       "@ofrecord/ui/testing/*",
-                      "@ofrecord/glossary",
                       "vitest",
                       "vitest/*"
                     ],
-                    "message": "Test helpers, fixtures, the glossary, and vitest are imported by tests and tools only."
+                    "message": "Test helpers, fixtures, and vitest are imported by tests and tools only."
                   },
                   {
                     "group": ["@ofrecord/ui", "@ofrecord/ui/**"],
