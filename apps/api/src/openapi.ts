@@ -55,12 +55,12 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
     out[409] = versioned
       ? {
           description:
-            "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight.",
+            "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`), or was applied and its answer lost (`answer_lost`).",
           body: ConflictError,
         }
       : {
           description:
-            "A row with this id already exists, or a request with this Idempotency-Key is still in flight.",
+            "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`).",
           body: ErrorBody,
         };
   }

@@ -1,10 +1,20 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { run } from "./commands/run.ts";
+import { preview, run } from "./commands/run.ts";
+import { consequence } from "./difference.ts";
 import { evaluate } from "./evaluate/index.ts";
 import { findings } from "./findings.ts";
 import { purchaseRequest, references, withMilestone } from "./fixtures/purchase-request.ts";
-import { actors, at, caseWith, change, decision, document, policies } from "./fixtures/state.ts";
+import {
+  actors,
+  at,
+  caseWith,
+  change,
+  decision,
+  document,
+  policies,
+  reassignment,
+} from "./fixtures/state.ts";
 import {
   type HistoryNames,
   type HistorySentenceEntry,
@@ -12,6 +22,7 @@ import {
   historyStateSentence,
   sentenceCommands,
 } from "./history-sentence.ts";
+import { evidenceStanding } from "./index.ts";
 import { refusals } from "./refusals.ts";
 import type { CaseState } from "./state.ts";
 import { verify } from "./verify.ts";
@@ -222,18 +233,66 @@ describe("how the engine writes", () => {
         ],
       }),
     ];
+    states.push(
+      { ...state(), names: { ...state().names, project: "Zed Project Office" } },
+      state({
+        eligibility: { ...caseWith().eligibility, documents: ["ana", "kim"] },
+        reassignments: [reassignment(2, "documents", ["kim"])],
+      }),
+    );
     const sentences: string[] = [];
     for (const s of states) {
-      for (const actor of Object.values(actors)) {
-        const e = evaluate(s, at(80), actor, actor.id);
-        sentences.push(...e.blockers);
+      for (const reader of [...Object.values(actors), undefined]) {
+        const e = evaluate(s, at(80), reader, reader?.id);
+        sentences.push(...e.blockers, ...(e.headline ? [e.headline] : []));
         for (const r of e.requirements) {
           sentences.push(r.whyRequired, r.explanation, ...r.evidence.missing, ...r.evidence.stale);
           sentences.push(...r.evidence.superseded, ...r.barred.map((b) => b.reason));
-          sentences.push(...r.needsReconfirmation.map((n) => n.trigger));
+          sentences.push(...r.needsReconfirmation.map((n) => n.trigger), r.reasonHelp);
+          sentences.push(...[r.whyYouMayAct, r.dueSentence].filter((x) => x !== null));
         }
         for (const x of [...e.stages, ...e.milestones]) sentences.push(x.explanation);
       }
+      for (const standing of evidenceStanding(s).values()) {
+        sentences.push(
+          ...[standing.staleSentence, standing.supersededSentence].filter((x) => x !== null),
+        );
+      }
+    }
+    const reviewed = states[2] as CaseState;
+    for (const [input, actor] of [
+      [
+        { command: "decide", requirementId: "approval", decisionId: "d9", outcome: "Approve" },
+        actors.kim,
+      ],
+      [
+        {
+          command: "decide",
+          requirementId: "approval",
+          decisionId: "d9",
+          outcome: "Return",
+          rationale: "Out of date",
+        },
+        actors.kim,
+      ],
+      [
+        { command: "decide", requirementId: "legal", decisionId: "d9", outcome: "Approve" },
+        actors.lee,
+      ],
+      [{ command: "set-fact", attribute: "amount", value: 10 }, actors.kim],
+    ] as const) {
+      const p = preview(reviewed, input, actor, at(9));
+      if (!p.ok) {
+        sentences.push(p.refusal.message);
+        continue;
+      }
+      const act = input.command === "decide" ? input : undefined;
+      sentences.push(
+        consequence(p.before, p.after, {
+          caseName: "Case 4",
+          ...(act ? { requirementId: act.requirementId, outcome: act.outcome } : {}),
+        }),
+      );
     }
     for (const input of [
       { command: "set-fact", attribute: "amount", value: 10 },
@@ -244,7 +303,12 @@ describe("how the engine writes", () => {
       sentences.push(...(r.ok ? r.difference.sentences : [r.refusal.message]));
     }
     expect(sentences.length).toBeGreaterThan(100);
-    expectWritten(sentences, [...stateNames(states[0] as CaseState), "you", "You"]);
+    expectWritten(sentences, [
+      ...stateNames(states[0] as CaseState),
+      "Zed Project Office",
+      "you",
+      "You",
+    ]);
   });
 
   it("writes every history sentence by the rules", () => {
@@ -304,11 +368,15 @@ describe("how the engine writes", () => {
               reassignment: { actor_ids: variant ? ["ana", "kim"] : null },
             },
           };
-          rendered.push(historySentence(entry, names), historyStateSentence(entry, names));
+          rendered.push(
+            historySentence(entry, names),
+            historySentence(entry, names, "kim"),
+            historyStateSentence(entry, names),
+          );
         }
       }
     }
-    expect(rendered.length).toBe((sentenceCommands.length + 1) * 5 * 2 * 2);
+    expect(rendered.length).toBe((sentenceCommands.length + 1) * 5 * 2 * 3);
     expectWritten(rendered, [
       ...sampleNames,
       ...Object.values(names.requirements),
@@ -318,6 +386,7 @@ describe("how the engine writes", () => {
       "System",
       "Submitted",
       "Someone",
+      "You",
     ]);
   });
 });

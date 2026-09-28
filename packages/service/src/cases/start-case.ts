@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
+  consequence,
   difference,
   emptyEvaluation,
   startCase as engineStart,
@@ -226,7 +227,10 @@ async function start(
       before: emptyEvaluation,
       after: started.evaluation,
       difference: diff,
-      confirmation: confirmationText(confirmation, { process: process.name }, diff),
+      confirmation: confirmationText(confirmation, {
+        process: process.name,
+        difference: consequence(emptyEvaluation, started.evaluation, { caseName: "the case" }),
+      }),
     });
   }
 

@@ -1,13 +1,11 @@
 import type { Difference, Evaluation } from "@ofrecord/schemas";
+import { theMilestone } from "./evaluate/names.ts";
 import { milestoneDelta, reachedMilestones } from "./milestones.ts";
 import { isGone, isSettled, isWorkable } from "./status.ts";
 import { capitalize, joinNames } from "./text.ts";
 
 /** What a command changes, structured and in sentences (docs/case-model.md, Commands). */
 export const NOTHING_CHANGES = "Nothing about this case changes.";
-
-/** What a confirmation says after the command's own words when its difference has no sentence. */
-export const NOTHING_ELSE_CHANGES = "Nothing else changes.";
 
 /** The difference of a command that changes nothing, such as a migration to identical content. */
 export const noDifference = (): Difference => ({
@@ -21,7 +19,8 @@ export const noDifference = (): Difference => ({
   sentences: [NOTHING_CHANGES],
 });
 
-export function difference(before: Evaluation, after: Evaluation): Difference {
+/** What changed between two evaluations, by id, with the names the sentences use. */
+function changesOf(before: Evaluation, after: Evaluation) {
   const prior = new Map(before.requirements.map((r) => [r.id, r]));
   const names = new Map(after.requirements.map((r) => [r.id, r.name]));
   const introduced: string[] = [];
@@ -49,52 +48,141 @@ export function difference(before: Evaluation, after: Evaluation): Difference {
       names.set(p.id, p.name);
     }
   }
-  const { reached: milestonesReached, lost: milestonesLost } = milestoneDelta(
-    reachedMilestones(before),
-    reachedMilestones(after),
-  );
-  const ended = after.ended && !before.ended ? after.ended.state : undefined;
+  const { reached, lost } = milestoneDelta(reachedMilestones(before), reachedMilestones(after));
   const milestoneNames = new Map(
     [...before.milestones, ...after.milestones].map((m) => [m.id, m.name]),
   );
-
-  const name = (id: string) => names.get(id) ?? id;
-  const milestone = (id: string) => milestoneNames.get(id) ?? id;
-  const clauses: string[] = [];
-  if (introduced.length) clauses.push(`introduces ${joinNames(introduced.map(name))}`);
-  if (withdrawn.length) clauses.push(`withdraws ${joinNames(withdrawn.map(name))}`);
-  if (reopened.length) clauses.push(`reopens ${joinNames(reopened.map(name))}`);
-  if (needsReconfirmation.length) {
-    clauses.push(`requires ${joinNames(needsReconfirmation.map(name))} to reconfirm`);
-  }
-  const sentences: string[] = [];
-  if (clauses.length) sentences.push(`This ${joinNames(clauses)}.`);
   // "Remains valid" is worth saying only when some Decision was at stake.
   const atStake = needsReconfirmation.length > 0;
-  if (remainsValid.length && atStake) {
-    sentences.push(
-      `${joinNames(remainsValid.map(name))} ${remainsValid.length === 1 ? "remains" : "remain"} valid.`,
-    );
-  }
-  const milestoneClauses: string[] = [];
-  if (milestonesReached.length) {
-    milestoneClauses.push(`reaches ${joinNames(milestonesReached.map(milestone))}`);
-  }
-  if (ended) milestoneClauses.push(`ends the case as ${ended}`);
-  if (milestoneClauses.length) sentences.push(capitalize(`this ${joinNames(milestoneClauses)}.`));
-  if (milestonesLost.length) {
-    sentences.push(`${joinNames(milestonesLost.map(milestone))} would no longer be reached.`);
-  }
-
   return {
     introduced,
     withdrawn,
     reopened,
     needsReconfirmation,
     remainsValid: atStake ? remainsValid : [],
-    milestonesReached,
-    milestonesLost,
-    ...(ended ? { ended } : {}),
-    sentences,
+    milestonesReached: reached,
+    milestonesLost: lost,
+    ended: after.ended && !before.ended ? after.ended.state : undefined,
+    name: (id: string) => names.get(id) ?? id,
+    milestone: (id: string) => theMilestone(milestoneNames.get(id) ?? id),
   };
+}
+type Changes = ReturnType<typeof changesOf>;
+
+/** "introduces Legal review", "requires Budget review to reconfirm", leaving out `named`. */
+function requirementClauses(c: Changes, named: readonly string[] = []): string[] {
+  const list = (ids: string[]) => joinNames(ids.filter((id) => !named.includes(id)).map(c.name));
+  return [
+    ["introduces", list(c.introduced)],
+    ["withdraws", list(c.withdrawn)],
+    ["reopens", list(c.reopened)],
+  ]
+    .filter(([, names]) => names)
+    .map(([verb, names]) => `${verb} ${names}`)
+    .concat(
+      c.needsReconfirmation.length ? [`requires ${list(c.needsReconfirmation)} to reconfirm`] : [],
+    );
+}
+
+const reachedClause = (c: Changes): string[] =>
+  c.milestonesReached.length ? [`reaches ${joinNames(c.milestonesReached.map(c.milestone))}`] : [];
+
+/** "Budget review remains valid.", when a Decision was at stake. */
+const remainsSentence = (c: Changes): string[] =>
+  c.remainsValid.length
+    ? [
+        `${joinNames(c.remainsValid.map(c.name))} ${c.remainsValid.length === 1 ? "remains" : "remain"} valid.`,
+      ]
+    : [];
+
+/** "The Approved milestone would no longer be reached." */
+const lostSentence = (c: Changes): string[] =>
+  c.milestonesLost.length
+    ? [`${capitalize(joinNames(c.milestonesLost.map(c.milestone)))} would no longer be reached.`]
+    : [];
+
+export function difference(before: Evaluation, after: Evaluation): Difference {
+  const c = changesOf(before, after);
+  const clauses = requirementClauses(c);
+  const milestoneClauses = [
+    ...reachedClause(c),
+    ...(c.ended ? [`ends the case as ${c.ended}`] : []),
+  ];
+  return {
+    introduced: c.introduced,
+    withdrawn: c.withdrawn,
+    reopened: c.reopened,
+    needsReconfirmation: c.needsReconfirmation,
+    remainsValid: c.remainsValid,
+    milestonesReached: c.milestonesReached,
+    milestonesLost: c.milestonesLost,
+    ...(c.ended ? { ended: c.ended } : {}),
+    sentences: [
+      ...(clauses.length ? [`This ${joinNames(clauses)}.`] : []),
+      ...remainsSentence(c),
+      ...(milestoneClauses.length ? [`This ${joinNames(milestoneClauses)}.`] : []),
+      ...lostSentence(c),
+    ],
+  };
+}
+
+/** What a command acts on, for the confirmation that says what it does. */
+export interface Act {
+  /** "Case 35", named when the command ends it. */
+  caseName: string;
+  /** The Requirement the command names, which its own words already say. */
+  requirementId?: string;
+  /** The Outcome a decision chooses, which leads what follows. */
+  outcome?: string;
+}
+
+/** What a decision does to its own Requirement, and the Requirements that says it sent back. */
+function decisionLead(
+  before: Evaluation,
+  after: Evaluation,
+  requirementId: string,
+  outcome: string,
+): { lead: string; named: string[] } | undefined {
+  const r = after.requirements.find((x) => x.id === requirementId);
+  const effect = r?.outcomes.find((o) => o.name === outcome)?.effect;
+  if (!r || !effect) return undefined;
+  if (effect === "returns") {
+    const earlier = before.requirements.find((x) => x.id === requirementId)?.blockedBy ?? [];
+    const sent = r.blockedBy.filter(
+      (id) => !earlier.includes(id) && after.requirements.some((x) => x.id === id),
+    );
+    const name = (id: string) => after.requirements.find((x) => x.id === id)?.name ?? id;
+    return sent.length
+      ? { lead: `sends ${joinNames(sent.map(name))} back for resubmission`, named: sent }
+      : { lead: `keeps ${r.name} open`, named: [] };
+  }
+  if (r.status === "satisfied") return { lead: `satisfies ${r.name}`, named: [] };
+  return isWorkable(r.status) ? { lead: `counts toward ${r.name}`, named: [] } : undefined;
+}
+
+/**
+ * What a command does, as the rest of a sentence its confirmation opens with the act: "satisfies
+ * Approval. Waiting on Rowan Reviewer for Legal review.", "ends Case 35 as approved.", "introduces
+ * Legal review.", or "changes nothing else." A decision leads with what it does to its own
+ * Requirement and closes with whom the Case then waits on, as `after` addresses its reader.
+ */
+export function consequence(before: Evaluation, after: Evaluation, act: Act): string {
+  const c = changesOf(before, after);
+  if (c.ended) return `ends ${act.caseName} as ${c.ended}.`;
+  const decided =
+    act.requirementId && act.outcome
+      ? decisionLead(before, after, act.requirementId, act.outcome)
+      : undefined;
+  const named = [...(act.requirementId ? [act.requirementId] : []), ...(decided?.named ?? [])];
+  const clauses = [
+    ...(decided ? [decided.lead] : []),
+    ...requirementClauses(c, named),
+    ...reachedClause(c),
+  ];
+  return [
+    clauses.length ? `${joinNames(clauses)}.` : "changes nothing else.",
+    ...remainsSentence(c),
+    ...lostSentence(c),
+    ...(act.outcome && after.headline ? [after.headline] : []),
+  ].join(" ");
 }

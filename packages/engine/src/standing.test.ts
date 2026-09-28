@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { withRequirement } from "./fixtures/purchase-request.ts";
 import { at, caseWith, decision, document, reassignment } from "./fixtures/state.ts";
-import { assignments, evaluate, evidenceStanding } from "./index.ts";
+import { assignments, decisionEvidenceIds, evaluate, evidenceStanding } from "./index.ts";
 
 const now = at(50);
 
@@ -24,6 +24,26 @@ describe("evidenceStanding", () => {
     expect(of(replaced.id)).toEqual({ stale: "newer_version", supersededBy: replacement.id });
     expect(of(replacement.id)).toEqual({ stale: null, supersededBy: null });
     expect(standing.size).toBe(5);
+  });
+
+  it("says in a sentence that an item was replaced", () => {
+    const replaced = document(2, "documents", "plan", "p1");
+    const replacement = document(3, "documents", "plan", "p2");
+    const standing = evidenceStanding(caseWith({ evidence: [replaced, replacement] }));
+    expect(standing.get(replaced.id)?.supersededSentence).toBe(
+      "The quote was replaced by a newer version.",
+    );
+    expect(standing.get(replacement.id)?.supersededSentence).toBeNull();
+  });
+
+  it("cites every current item on the case, those toward no requirement first, then by requirement", () => {
+    const legal = document(2, "legal", "memo", "m1");
+    const unbound = document(3, undefined, "note", "n1");
+    const replaced = document(4, "documents", "plan", "p1");
+    const budget = document(5, "budget", "sheet", "s1");
+    const replacement = document(6, "documents", "plan", "p2");
+    const state = caseWith({ evidence: [budget, replacement, legal, unbound, replaced] });
+    expect(decisionEvidenceIds(state)).toEqual([unbound.id, replacement.id, budget.id, legal.id]);
   });
 
   it("says why an item is stale, naming the Requirement it was bound toward if any", () => {

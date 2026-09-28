@@ -11,7 +11,8 @@
   "scripts": {
     "typecheck": "tsc",
     "lint": "biome check .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "operations:write": "vitest run src/operations.test.ts --update"
   },
   "dependencies": {
     "zod": "catalog:"

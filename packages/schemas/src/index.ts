@@ -5,6 +5,7 @@ export * from "./contracts/index.ts";
 export * from "./difference.ts";
 export * from "./envelope.ts";
 export * from "./evaluation.ts";
+export * from "./events.ts";
 export * from "./form.ts";
 export * from "./history.ts";
 export * from "./history-detail.ts";

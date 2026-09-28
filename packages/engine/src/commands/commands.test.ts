@@ -1,5 +1,6 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
+import { consequence } from "../difference.ts";
 import {
   purchaseRequest,
   references,
@@ -189,7 +190,7 @@ describe("decide", () => {
     const p = preview(base, input, actors.kim, now);
     expect(p.ok && p.difference.sentences).toEqual([
       "This reopens Quote and justification and requires Budget review and Legal review to reconfirm.",
-      "Reviewed would no longer be reached.",
+      "The Reviewed milestone would no longer be reached.",
     ]);
     const r = ok(base, input, actors.kim);
     expect(r.changes.map((c) => c.kind)).toEqual(["returned"]);
@@ -226,10 +227,55 @@ describe("decide", () => {
     ).toBe("This case ended on 1 May 2026 as rejected.");
   });
 
+  it("says what a decision does, leading with its outcome, then whom the case waits on", () => {
+    const said = (state: CaseState, input: CommandInput, actor: Actor) => {
+      const p = preview(state, input, actor, now);
+      if (!p.ok) throw new Error(p.refusal.message);
+      const r = input.command === "decide" ? input : undefined;
+      return consequence(p.before, p.after, {
+        caseName: "Case 35",
+        ...(r ? { requirementId: r.requirementId, outcome: r.outcome } : {}),
+      });
+    };
+    expect(said(reviewed(), decideOn("approval", "Approve"), actors.kim)).toBe(
+      "ends Case 35 as approved.",
+    );
+    expect(said(submitted(), decideOn("budget", "Approve"), actors.sam)).toBe(
+      "satisfies Budget review. Waiting on Lee Park for Legal review.",
+    );
+    expect(
+      said(reviewed(), decideOn("approval", "Return", { rationale: "Out of date." }), actors.kim),
+    ).toBe(
+      "sends Quote and justification back for resubmission and requires Budget review and Legal review to reconfirm. The Reviewed milestone would no longer be reached. Waiting on Ana Ruiz for Quote and justification.",
+    );
+    const lee = said(submitted(), decideOn("legal", "Approve"), actors.lee);
+    expect(lee).toBe("satisfies Legal review. Waiting on Sam Lee for Budget review.");
+    const nothing = preview(
+      reviewed(),
+      { command: "set-fact", attribute: "amount", value: 30000 },
+      actors.ana,
+      now,
+    );
+    if (!nothing.ok) throw new Error(nothing.refusal.message);
+    expect(consequence(nothing.before, nothing.after, { caseName: "Case 35" })).toBe(
+      "requires Legal review to reconfirm. Quote and justification and Budget review remain valid. The Reviewed milestone would no longer be reached.",
+    );
+    expect(consequence(nothing.before, nothing.before, { caseName: "Case 35" })).toBe(
+      "changes nothing else.",
+    );
+  });
+
+  it("addresses a preview to its actor", () => {
+    const p = preview(submitted(), decideOn("budget", "Approve"), actors.sam, now);
+    expect(p.ok && p.before.headline).toBe(
+      "Waiting on you for Budget review and on Lee Park for Legal review.",
+    );
+  });
+
   it("reaches the final Milestone and ends the Case as approved", () => {
     const p = preview(reviewed(), decideOn("approval", "Approve"), actors.kim, now);
     expect(p.ok && p.difference.sentences).toEqual([
-      "This reaches Approved and ends the case as approved.",
+      "This reaches the Approved milestone and ends the case as approved.",
     ]);
     const r = ok(reviewed(), decideOn("approval", "Approve"), actors.kim);
     expect(r.ended).toEqual({ state: "approved" });
@@ -761,7 +807,7 @@ describe("migrate-case", () => {
     );
     expect(p.ok && p.difference.sentences).toEqual([
       "This withdraws Budget review.",
-      "This reaches Reviewed.",
+      "This reaches the Reviewed milestone.",
     ]);
     const decided = caseWith({
       ...undecided,

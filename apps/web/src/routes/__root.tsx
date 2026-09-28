@@ -1,15 +1,9 @@
 import appCss from "@ofrecord/ui/globals.css?url";
 import type { QueryClient } from "@tanstack/react-query";
-import {
-  createRootRouteWithContext,
-  HeadContent,
-  Outlet,
-  Scripts,
-  useRouteContext,
-} from "@tanstack/react-router";
+import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { subscribeToEvents } from "@/lib/events";
 
+/** The document the server renders for every page; signed-in pages render in the browser. */
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
     meta: [
@@ -20,9 +14,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [{ rel: "stylesheet", href: appCss }],
   }),
   notFoundComponent: () => (
-    <main className="container mx-auto p-4 pt-16">
-      <h1>Not found</h1>
-      <p>The requested page could not be found.</p>
+    <main className="mx-auto flex max-w-md flex-col gap-2 p-6 pt-16 text-sm">
+      <h1 className="text-base font-medium">Not found</h1>
+      <p className="text-muted-foreground">There is no page at this address.</p>
     </main>
   ),
   shellComponent: RootDocument,
@@ -30,8 +24,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootLayout() {
-  const { queryClient } = useRouteContext({ from: "__root__" });
-  useEffect(() => subscribeToEvents(queryClient), [queryClient]);
   // An effect runs only once React has hydrated the page, so this says the scripts ran; the browser
   // tests read it to prove the Content Security Policy let them.
   useEffect(() => {

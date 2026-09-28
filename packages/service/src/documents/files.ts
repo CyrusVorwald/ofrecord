@@ -48,6 +48,23 @@ const fileKinds: Record<string, string> = {
 export const fileText = (contentType: string, bytes: number): string =>
   `${fileKinds[contentType.split(";")[0]?.trim().toLowerCase() ?? ""] ?? "File"}, ${fileSizeText(bytes)}`;
 
+/**
+ * "Version 2, replaces version 1": a bound Version as a person reads it, when its Document has more
+ * than one; null for a Document with one Version. `replaces` is the version of the same Document
+ * the item superseded, if any.
+ */
+export function versionText(item: {
+  version_number: number | null;
+  document_version_id: string | null;
+  current_version_id: string | null;
+  replaces_version_number: number | null;
+}): string | null {
+  const n = item.version_number;
+  if (n === null || (n === 1 && item.current_version_id === item.document_version_id)) return null;
+  const replaces = item.replaces_version_number;
+  return replaces === null ? `Version ${n}` : `Version ${n}, replaces version ${replaces}`;
+}
+
 /** Where a File's bytes are stored. */
 const fileKey = (organizationId: string, fileId: string) => `${organizationId}/${fileId}`;
 

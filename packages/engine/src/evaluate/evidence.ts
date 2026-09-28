@@ -126,9 +126,13 @@ export function requirementEvidence(
   });
   const superseded = toward
     .filter((e) => analysis.superseded.has(e.id))
-    .map((e) => `${the(evidenceLabel(e, state.names))} was replaced by a newer version.`);
+    .map((e) => supersededSentence(e, state.names));
   return { needs, missing, stale, superseded, complete: missing.length === 0 };
 }
+
+/** "The quote was replaced by a newer version.": an item a later one superseded. */
+export const supersededSentence = (item: EvidenceItem, names: Names): string =>
+  `${the(evidenceLabel(item, names))} was replaced by a newer version.`;
 
 /**
  * Why a bound Version is stale, as a person reads it (docs/documents.md, Versions on Cases): "The

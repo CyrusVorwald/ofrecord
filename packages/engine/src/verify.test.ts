@@ -24,7 +24,7 @@ describe("verify", () => {
     const report = verify(bypass, references);
     expect(report.blocking).toBe(true);
     expect(messages(bypass, "mandatory-bypass")).toEqual([
-      "A case can reach Approved without Legal review, which is marked as mandatory.",
+      "A case can reach the Approved milestone without Legal review, which is marked as mandatory.",
     ]);
   });
 
@@ -208,7 +208,7 @@ describe("verify", () => {
       },
     });
     expect(messages(never, "unreachable-milestone")).toEqual([
-      "Reviewed requires Legal review, which never applies.",
+      "The Reviewed milestone requires Legal review, which never applies.",
     ]);
     const nullAndValue = withRequirement("legal", {
       appliesWhen: { all: [when("vendor", [null]), when("vendor", ["Acme"])] },
@@ -224,7 +224,7 @@ describe("verify", () => {
   it("milestone-requires-discretionary", () => {
     const disc = withRequirement("legal", { discretionary: true });
     expect(messages(disc, "milestone-requires-discretionary")).toEqual([
-      "Reviewed requires Legal review, which is only added when needed.",
+      "The Reviewed milestone requires Legal review, which is only added when needed.",
     ]);
     expect(messages(disc, "mandatory-bypass")).toEqual([]);
   });

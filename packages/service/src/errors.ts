@@ -1,10 +1,12 @@
-import type { Refusal } from "@ofrecord/schemas";
+import type { ErrorCode, Refusal } from "@ofrecord/schemas";
 
 /**
- * How the service answers when it cannot do what was asked (docs/api-surface.md, Errors). Messages
- * are plain language; the API maps `status` to HTTP and adds the request id.
+ * How the service answers when it cannot do what was asked (docs/api-surface.md, Errors): the codes
+ * of the one closed list the service answers with. Messages are plain language; the API maps
+ * `status` to HTTP and adds the request id.
  */
-export type ServiceErrorCode =
+export type ServiceErrorCode = Extract<
+  ErrorCode,
   | "not_found"
   | "invalid"
   | "not_permitted"
@@ -12,7 +14,9 @@ export type ServiceErrorCode =
   | "conflict"
   | "idempotency_mismatch"
   | "in_flight"
-  | "unavailable";
+  | "answer_lost"
+  | "unavailable"
+>;
 
 const statuses: Record<ServiceErrorCode, number> = {
   not_found: 404,
@@ -22,6 +26,7 @@ const statuses: Record<ServiceErrorCode, number> = {
   conflict: 409,
   idempotency_mismatch: 422,
   in_flight: 409,
+  answer_lost: 409,
   unavailable: 503,
 };
 

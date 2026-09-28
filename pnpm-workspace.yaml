@@ -21,12 +21,6 @@ catalog:
   "@tanstack/react-router": 1.170.35
   "@tanstack/react-query": 5.102.8
   "@tanstack/react-router-ssr-query": 1.167.2
-  "@tanstack/react-form": 1.33.5
-  "@tanstack/react-table": 9.2.4
-  "@tanstack/react-virtual": 3.14.12
-  "@tanstack/db": 0.9.0
-  "@tanstack/react-db": 0.3.8
-  "@tanstack/query-db-collection": 1.2.13
   tailwindcss: 4.3.3
   "@tailwindcss/vite": 4.3.3
   "@tanstack/router-plugin": 1.168.37
@@ -52,10 +46,17 @@ catalog:
   "@types/pg": 8.23.1
   "@types/react": 19.3.0
   "@types/react-dom": 19.3.0
-  "@tanstack/react-router-devtools": 1.167.1
   shadcn: 4.21.0
   "@tailwindcss/node": 4.3.3
   "@tailwindcss/oxide": 4.3.3
+  storybook: 10.6.0
+  "@storybook/react-vite": 10.6.0
+  "@storybook/addon-vitest": 10.6.0
+  "@storybook/addon-a11y": 10.6.0
+  "@vitest/browser": 4.1.11
+  "@vitest/browser-playwright": 4.1.11
+  playwright: 1.63.0
+  "@axe-core/playwright": 4.13.0
 
 ignoredOptionalDependencies:
   - "@napi-rs/canvas"

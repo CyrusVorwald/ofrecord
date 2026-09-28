@@ -34,7 +34,11 @@ export interface OperationDefinition<
   input: In;
   output: Out;
   permissions: readonly string[];
-  /** Plain-language template for tiers 2 to 4; `{field}` reads the input, `{difference}` the preview. */
+  /**
+   * Plain-language template for tiers 2 to 4: `{field}` reads the input, and `{difference}` says
+   * what the command does, as the rest of the sentence the template opens ("{outcome} {difference}":
+   * "Approve satisfies Budget review.").
+   */
   confirmation?: string;
   /** Refusal codes the operation can answer with 422, beyond the uniform errors. */
   errors?: readonly string[];
@@ -45,6 +49,10 @@ export interface OperationDefinition<
   phase: 1 | 2 | 3;
   description: string;
 }
+
+/** What a client sends to an operation and what it answers, typed from its contract. */
+export type InputOf<D extends OperationDefinition> = z.input<D["input"]>;
+export type OutputOf<D extends OperationDefinition> = z.output<D["output"]>;
 
 /** The input fields a path template names, in order. */
 export const pathFields = (path: string): string[] =>

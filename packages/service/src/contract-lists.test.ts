@@ -58,6 +58,10 @@ const schemasOwned: Record<string, string> = {
   caseStates: "finalStates, which is bound, with active first.",
   caseViewColumns: "A View's columns, stored as JSON under the View's own schema.",
   comparisons: "Part of the Process definition, stored as JSON under its own schema.",
+  errorCodes:
+    "The codes an error body carries; the service and the API type theirs by it, and nothing stores them.",
+  eventTypes:
+    "The events the stream announces; the service writes only these and the column is free text it alone fills.",
   findingLevels: "What verify reports; nothing stores them.",
   formFieldTypes: "Part of the Form schema, stored as JSON under its own schema.",
   impactEffects: "Part of the Process definition, stored as JSON under its own schema.",

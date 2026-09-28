@@ -242,7 +242,7 @@ const transition = (before: Evaluation, after: Evaluation) => ({
   milestonesAfter: reachedMilestones(after),
 });
 
-/** Runs the command on a copy and reports what it would change; nothing is written. */
+/** Runs the command on a copy and reports what it would change to the actor; nothing is written. */
 export function preview(
   state: CaseState,
   input: CommandInput,
@@ -251,7 +251,14 @@ export function preview(
 ): Preview | Refused {
   const result = run(state, input, actor, now);
   if (!result.ok) return result;
-  return { ok: true, before: result.before, after: result.after, difference: result.difference };
+  // Read for the actor, whom the explanations call "you"; what the run persists names everyone.
+  const read = (s: CaseState) => render(analyze(s, now), s, now, undefined, actor.id);
+  return {
+    ok: true,
+    before: read(state),
+    after: read(result.state),
+    difference: result.difference,
+  };
 }
 
 /** What the run loop reads from any `apply`, whichever command produced it. */
@@ -383,6 +390,8 @@ export const emptyEvaluation: Evaluation = {
   stages: [],
   milestones: [],
   blockers: [],
+  headline: null,
+  waitingOnYou: [],
   actions: [],
 };
 

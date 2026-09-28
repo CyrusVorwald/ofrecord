@@ -14,9 +14,10 @@ import type {
   AuditDecision,
   AuditEvidence,
   HistoryCommand,
-  HistoryEntryPublic,
 } from "@ofrecord/schemas";
 import { RequirementCatalog } from "../cases/catalog.ts";
+import { historyEvidenceLabel, historyValueText } from "../cases/history-names.ts";
+import { citedVersionText } from "../policies/cited.ts";
 import { escapeHtml } from "../text.ts";
 import { type BundleIndex, bundleIndex } from "./lookup.ts";
 
@@ -104,6 +105,8 @@ td .hash { overflow-wrap: anywhere; }
 .gap { color: var(--destructive); }
 `;
 
+type Entry = AuditCase["history"][number];
+
 /** The names every sentence of one Case reads, with the Requirements of the version in force at an entry. */
 function sentenceNames(bundle: AuditBundle, c: AuditCase) {
   const versionName = new Map(
@@ -111,18 +114,30 @@ function sentenceNames(bundle: AuditBundle, c: AuditCase) {
   );
   const definitions = new Map(bundle.process_versions.map((v) => [v.id, v.definition]));
   // Called entry by entry in order: an entry is named by the specs added by it or before it.
-  const changes: HistoryEntryPublic["detail"]["changes"] = [];
+  const changes: Entry["detail"]["changes"] = [];
   const base: Omit<HistoryNames, "requirements" | "milestones"> = {
     actors: Object.fromEntries(bundle.actors.map((a) => [a.id, a.display_name])),
     attributes: Object.fromEntries(c.attributes.map((a) => [a.slug, a.name])),
     outcomes: Object.fromEntries(c.decisions.map((d) => [d.id, d.outcome])),
-    evidence: Object.fromEntries(c.evidence.map((x) => [x.id, evidenceLabel(c, x)])),
+    evidence: Object.fromEntries(
+      c.evidence.flatMap((x) => {
+        const label = historyEvidenceLabel({
+          document_name: x.document?.name ?? null,
+          version_number: x.document?.version.version_number ?? null,
+          form_name: c.form_responses.find((r) => r.id === x.form_response_id)?.form.name ?? null,
+        });
+        return label ? [[x.id, label]] : [];
+      }),
+    ),
     values: Object.fromEntries(
-      c.attribute_history.map((v) => [v.id, { attribute: v.attribute, value: v.value_text }]),
+      c.attribute_history.map((v) => [
+        v.id,
+        { attribute: v.attribute, value: historyValueText(v.value_text) },
+      ]),
     ),
     processVersions: Object.fromEntries(versionName),
   };
-  return (entry: HistoryEntryPublic): HistoryNames => {
+  return (entry: Entry): HistoryNames => {
     changes.push(...entry.detail.changes);
     const definition = definitions.get(entry.process_version_id);
     return {
@@ -174,7 +189,7 @@ interface CaseView {
   /** An Actor's name, "Someone" for one the package does not hold, nothing for no Actor. */
   actorName(id: string | null): string;
   evidenceOf(id: string): AuditEvidence | undefined;
-  entryAt(sequence: number): HistoryEntryPublic | undefined;
+  entryAt(sequence: number): Entry | undefined;
 }
 
 /** The first of each key, as a linear find would answer. */
@@ -302,7 +317,7 @@ function decisionBlock(view: CaseView, d: AuditDecision): string {
     const p = index.policyVersion(id);
     return p
       ? e(
-          `${p.policy.citation ?? p.policy.name}, version ${p.version_number}, effective ${day(p.effective_from)}${p.effective_until ? ` until ${day(p.effective_until)}` : ""}`,
+          `${citedVersionText({ policy_name: p.policy.name, policy_citation: p.policy.citation, version_number: p.version_number })}, effective ${day(p.effective_from)}${p.effective_until ? ` until ${day(p.effective_until)}` : ""}`,
         )
       : e("A policy version not in this package");
   });

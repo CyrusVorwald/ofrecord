@@ -1,4 +1,4 @@
-import { isPending } from "@ofrecord/engine";
+import { explanationWithDue, isPending } from "@ofrecord/engine";
 import { CaseDetail, DecisionRow, Evaluation } from "@ofrecord/schemas";
 import {
   EMAIL_UPLOAD_MAX_BYTES,
@@ -258,7 +258,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
           : {
               open: evaluation.requirements
                 .filter((r) => isPending(r.status))
-                .map((r) => ({ name: r.name, explanation: r.explanation })),
+                .map((r) => ({ name: r.name, explanation: explanationWithDue(r) })),
             },
         ...(rationale ? { rationale } : {}),
         facts: body.facts.map((f) => ({ label: f.label, value: f.text })),

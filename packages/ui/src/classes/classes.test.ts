@@ -2,28 +2,85 @@
 /// <reference types="node" />
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { coloursOutsideTheme } from "../testing/colours.ts";
+import { arbitraryValues, coloursOutsideTheme } from "../testing/colours.ts";
 
-/** Every colour a class recipe names is a design token (theme.css). */
 const read = (dir: string, ext: string) =>
   readdirSync(new URL(dir, import.meta.url))
     .filter((f) => f.endsWith(ext) && !f.endsWith(".test.ts"))
-    .map((f) => [f, readFileSync(new URL(`${dir}${f}`, import.meta.url), "utf8")] as const);
+    .map(
+      (f) =>
+        [
+          f.slice(0, -ext.length),
+          readFileSync(new URL(`${dir}${f}`, import.meta.url), "utf8"),
+        ] as const,
+    );
 const recipes = read("./", ".ts");
+const components = read("../components/", ".tsx");
 
-describe("the class recipes", () => {
-  it("are read", () => {
-    expect(recipes.length).toBeGreaterThan(0);
+/** The arbitrary values shadcn ships in the components copied here unchanged. */
+const shipped: Record<string, string[]> = {
+  "dropdown-menu": ["min-w-[96px]"],
+  sheet: [
+    "translate-y-[2.5rem]",
+    "translate-y-[2.5rem]",
+    "translate-x-[-2.5rem]",
+    "translate-x-[-2.5rem]",
+    "translate-x-[2.5rem]",
+    "translate-x-[2.5rem]",
+    "translate-y-[-2.5rem]",
+    "translate-y-[-2.5rem]",
+  ],
+  sidebar: [
+    "transition-[width]",
+    "w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]",
+    "transition-[left,right,width]",
+    "left-[calc(var(--sidebar-width)*-1)]",
+    "right-[calc(var(--sidebar-width)*-1)]",
+    "w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]",
+    "w-[2px]",
+    "transition-[margin,opacity]",
+    "transition-[width,height,padding]",
+    "shadow-[0_0_0_1px_var(--sidebar-border)]",
+    "shadow-[0_0_0_1px_var(--sidebar-accent)]",
+  ],
+  tabs: ["p-[3px]", "h-[calc(100%-1px)]", "ring-[3px]", "bottom-[-5px]"],
+  tooltip: ["translate-y-[calc(-50%-2px)]", "rounded-[2px]"],
+};
+
+describe("the class recipes the server pages share", () => {
+  it("are the eight the server pages import", () => {
+    expect(recipes.map(([name]) => name)).toEqual([
+      "alert",
+      "badge",
+      "button",
+      "card",
+      "input",
+      "label",
+      "native-select",
+      "textarea",
+    ]);
   });
 
-  it.each(recipes)("%s names only colours theme.css defines", (_file, source) => {
+  it.each(recipes)("%s names only colours theme.css defines", (_name, source) => {
     expect(coloursOutsideTheme(source)).toEqual([]);
   });
 
-  it("stay out of the components, so a shadcn update that writes one back inline fails", () => {
-    // DECISIONS.md, applying a shadcn update: the recipes live in src/classes.
-    const components = read("../components/", ".tsx");
-    expect(components.length).toBeGreaterThan(0);
-    for (const [file, source] of components) expect(source, file).not.toContain("cva(");
-  });
+  it.each(components.filter(([name]) => recipes.some(([recipe]) => recipe === name)))(
+    "stay out of the %s component, so an update that writes them back inline fails",
+    (_name, source) => {
+      expect(source).not.toContain("cva(");
+      expect(source.match(/className="(?!sr-only")[^"]*"/g)).toBeNull();
+      expect(source.match(/\bcn\(\s*["'`]/g)).toBeNull();
+    },
+  );
+});
+
+describe("the components", () => {
+  it.each(components)(
+    "%s names only token colours, and no arbitrary value shadcn does not ship",
+    (name, source) => {
+      expect(coloursOutsideTheme(source)).toEqual([]);
+      expect(arbitraryValues(source)).toEqual(shipped[name] ?? []);
+    },
+  );
 });

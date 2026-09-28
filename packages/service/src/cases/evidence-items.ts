@@ -2,6 +2,7 @@ import { type CaseState, evidenceStanding } from "@ofrecord/engine";
 import type { EvidenceItem } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { fileText, versionText } from "../documents/files.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { currentVersionAt } from "./load-state.ts";
@@ -9,15 +10,24 @@ import { evidenceColumns } from "./rows.ts";
 
 /**
  * Evidence items as reads answer them (docs/api-surface.md, `get-case`): each row with the Document
- * and Version it binds, the Form a response answers, and its standing. The Document's fields are
- * null for a caller who cannot see the Document (docs/documents.md, Access), and for Evidence that
- * is not a Document Version. Standing comes from the engine, the one definition the evaluation's
- * sentences use, so a read as of an instant agrees with the evaluation at that instant.
+ * and Version it binds, the Form a response answers, the file and version as text, and its
+ * standing. The Document's fields are null for a caller who cannot see the Document
+ * (docs/documents.md, Access), and for Evidence that is not a Document Version. Standing comes from
+ * the engine, the one definition the evaluation's sentences use, so a read as of an instant agrees
+ * with the evaluation at that instant. The emailed page reads the same items.
  */
 export type EvidenceItemRow = Omit<
   z.input<typeof EvidenceItem>,
-  "stale" | "stale_sentence" | "superseded_by_evidence_id"
->;
+  | "file_text"
+  | "version_text"
+  | "stale"
+  | "stale_sentence"
+  | "superseded_by_evidence_id"
+  | "superseded_sentence"
+> & {
+  /** The version of the same Document the item superseded, for `version_text`. */
+  replaces_version_number: number | null;
+};
 
 /**
  * The SELECT of Evidence items over `evidence e` joined to its history entry `h`, the Documents
@@ -41,11 +51,14 @@ export function evidenceItemSelect(
                     ${shown(sql`f.size_bytes::float8`)} AS size_bytes,
                     ${shown(sql`f.original_name`)} AS original_name,
                     ${shown(sql`EXISTS (SELECT 1 FROM renditions rn WHERE rn.document_version_id = dv.id AND rn.kind = 'text')`)} AS has_text,
+                    ${shown(sql`rv.version_number`)} AS replaces_version_number,
                     fv.form_id, fm.name AS form_name
                FROM evidence e
                JOIN case_history h ON h.id = e.history_id
                LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
                LEFT JOIN document_versions dv ON dv.id = e.document_version_id
+               LEFT JOIN evidence re ON re.id = e.supersedes_evidence_id
+               LEFT JOIN document_versions rv ON rv.id = re.document_version_id AND rv.document_id = dv.document_id
                LEFT JOIN documents d ON d.id = dv.document_id
                LEFT JOIN document_types dt ON dt.organization_id = d.organization_id AND dt.slug = d.document_type_slug
                LEFT JOIN files f ON f.id = dv.file_id
@@ -54,17 +67,23 @@ export function evidenceItemSelect(
                LEFT JOIN forms fm ON fm.id = fv.form_id`;
 }
 
-/** One row with its standing among the Case's: why it is stale, and what superseded it. */
+/** One row with its file and version as text and its standing among the Case's. */
 const standingOf = (
-  item: EvidenceItemRow,
+  { replaces_version_number, ...item }: EvidenceItemRow,
   standing: ReturnType<typeof evidenceStanding>,
 ): z.input<typeof EvidenceItem> => {
   const found = standing.get(item.id);
   return {
     ...item,
+    file_text:
+      item.content_type !== null && item.size_bytes !== null
+        ? fileText(item.content_type, item.size_bytes)
+        : null,
+    version_text: versionText({ ...item, replaces_version_number }),
     stale: found?.stale ?? null,
     stale_sentence: found?.staleSentence ?? null,
     superseded_by_evidence_id: found?.supersededBy ?? null,
+    superseded_sentence: found?.supersededSentence ?? null,
   };
 };
 

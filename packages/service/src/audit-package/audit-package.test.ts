@@ -425,7 +425,8 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
         schema.strict().parse(picked);
       }
     };
-    drift(HistoryEntryPublic, c.history);
+    // The package prints each entry's sentence in its timeline, not beside the entry.
+    drift(HistoryEntryPublic.omit({ sentence: true }), c.history);
     // The package names each cited Policy version once, in `policy_versions`, not beside each Decision.
     drift(DecisionRow.omit({ policy_versions: true }), c.decisions);
     drift(EvidenceRow, c.evidence);
@@ -449,8 +450,18 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     drift(FormResponseRow, c.form_responses);
     drift(PolicyVersionRow, bundle.policy_versions);
     drift(ProcessVersionRow, bundle.process_versions);
+    // Without what a page for a reader adds, and with each Outcome's name and effect alone.
     drift(
-      RequirementEvaluation.omit({ eligible: true, barred: true, waitingOn: true }),
+      RequirementEvaluation.omit({
+        eligible: true,
+        barred: true,
+        waitingOn: true,
+        stageId: true,
+        whyYouMayAct: true,
+        dueSentence: true,
+        reasonHelp: true,
+        outcomes: true,
+      }),
       c.requirements_as_of,
     );
     drift(

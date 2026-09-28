@@ -1,3 +1,4 @@
+import { needsRationale } from "../definition.ts";
 import { decideRefusal } from "../evaluate/actions.ts";
 import { currentOf, latestReconfirm } from "../evaluate/decisions.ts";
 import { waitsFor } from "../evaluate/names.ts";
@@ -43,7 +44,7 @@ export const decide: Handler<Input<"decide">> = {
         a.spec.outcomes.map((o) => o.name),
       );
     }
-    if (outcome.effect !== "satisfies" && !ctx.input.rationale?.trim()) {
+    if (needsRationale(outcome.effect) && !ctx.input.rationale?.trim()) {
       return refusals.rationaleRequired(outcome.name, a.spec.name);
     }
     for (const id of ctx.input.evidenceIds ?? []) {

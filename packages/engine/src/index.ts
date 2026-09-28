@@ -2,8 +2,13 @@
 
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { migrationPlan as plan } from "./commands/lifecycle.ts";
-import { analyzeEvidence, type StaleReason, staleSentence } from "./evaluate/evidence.ts";
-import { analyze, ordered, requirementNameOf } from "./evaluate/requirements.ts";
+import {
+  analyzeEvidence,
+  type StaleReason,
+  staleSentence,
+  supersededSentence,
+} from "./evaluate/evidence.ts";
+import { analyze, ordered, requirementNameOf, requirementOrder } from "./evaluate/requirements.ts";
 import { type Assignment, assignments as project } from "./projections.ts";
 import type { CaseState } from "./state.ts";
 
@@ -27,12 +32,12 @@ export {
   targetsJudgement,
 } from "./commands/run.ts";
 export type { Normalized, NormalizedRequirement } from "./definition.ts";
-export { defaultOutcomes, normalize, normalizeRequirement } from "./definition.ts";
-export { difference, NOTHING_ELSE_CHANGES, noDifference } from "./difference.ts";
+export { defaultOutcomes, needsRationale, normalize, normalizeRequirement } from "./definition.ts";
+export { type Act, consequence, difference, noDifference } from "./difference.ts";
 export { isPerson } from "./evaluate/actions.ts";
 export type { StaleReason } from "./evaluate/evidence.ts";
-/** The sentences a page shows beside an evaluation: a Decision, and a deadline, for a reader. */
-export { decisionSentence, dueSentence } from "./evaluate/explain.ts";
+/** The sentence a page shows for a Decision, for a reader, and an explanation with its deadline. */
+export { decisionSentence, explanationWithDue } from "./evaluate/explain.ts";
 export { evaluate } from "./evaluate/index.ts";
 export { policiesInForce } from "./evaluate/policies.ts";
 export { storedStatus } from "./evaluate/requirements.ts";
@@ -75,12 +80,30 @@ export function migrationPlan(state: CaseState, definition: ProcessDefinition, n
   return plan(state, analyze(state, now), definition);
 }
 
+/**
+ * Every current Evidence item on a Case, which a decision cites in every channel (docs/api-surface
+ * .md, `decide`): each item no later one supersedes, those bound toward no Requirement first, then
+ * by Requirement in the Case's order, each group in the order the items were added.
+ */
+export function decisionEvidenceIds(state: CaseState): string[] {
+  const s = ordered(state);
+  const superseded = analyzeEvidence(s).superseded;
+  const rank = new Map(requirementOrder(s).map((id, i) => [id, i + 1]));
+  const rankOf = (id: string | undefined) => (id ? (rank.get(id) ?? rank.size + 1) : 0);
+  return s.evidence
+    .filter((e) => !superseded.has(e.id))
+    .sort((a, b) => rankOf(a.requirementId) - rankOf(b.requirementId))
+    .map((e) => e.id);
+}
+
 /** Where one Evidence item stands: why it is stale, if it is, and the item that superseded it. */
 export interface EvidenceStanding {
   stale: StaleReason | null;
   /** Why it is stale as a person reads it, naming the Requirement it was bound toward, if any. */
   staleSentence: string | null;
   supersededBy: string | null;
+  /** "The quote was replaced by a newer version.", for an item a later one superseded. */
+  supersededSentence: string | null;
 }
 
 /**
@@ -106,6 +129,9 @@ export function evidenceStanding(state: CaseState): Map<string, EvidenceStanding
               )
             : null,
           supersededBy: analysis.superseded.get(item.id)?.id ?? null,
+          supersededSentence: analysis.superseded.has(item.id)
+            ? supersededSentence(item, state.names)
+            : null,
         },
       ];
     }),

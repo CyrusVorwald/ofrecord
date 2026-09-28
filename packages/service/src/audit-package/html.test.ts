@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { htmlText } from "@ofrecord/ports/testing";
-import { AuditBundle, type HistoryEntryPublic } from "@ofrecord/schemas";
+import { AuditBundle } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { unresolvedIds } from "../testing/audit-scenario.ts";
 import { escapeHtml } from "../text.ts";
@@ -52,13 +52,15 @@ const definition = (extra: { id: string; name: string }[] = []) => ({
   milestones: [{ id: "done", name: "Done", requires: ["budget"] }],
 });
 
+type Entry = AuditBundle["cases"][number]["history"][number];
+
 const entry = (
   sequence: number,
   historyId: string,
-  command: HistoryEntryPublic["command"],
+  command: Entry["command"],
   version: string,
-  extra: Partial<HistoryEntryPublic> = {},
-): HistoryEntryPublic => ({
+  extra: Partial<Entry> = {},
+): Entry => ({
   id: historyId,
   case_id: CASE,
   sequence,
@@ -289,7 +291,7 @@ describe("the package HTML", () => {
     expect(html).toContain("Budget &lt;review&gt; &amp; sign-off");
     expect(text).toContain("Pens <and> paper");
     expect(text).toContain(
-      "Budget <review> & sign-off waived by Sam Lee via web, reason: Covered by the <annual> contract & more.",
+      "Sam Lee waived Budget <review> & sign-off: Covered by the <annual> contract & more.",
     );
     expect(html).not.toMatch(/<script|<link|<img|src=|href=|url\(/i);
     expect(html).toContain(
@@ -345,7 +347,7 @@ describe("the package HTML", () => {
     expect(text).toContain("Entry 4: moved from version 1 to version 2 by Ana Ruiz.");
     expect(text).toContain("Inventory check is now required.");
     expect(text).toContain(
-      "Case moved to Purchase request version 2 by Ana Ruiz. Inventory check added by the new version.",
+      "Ana Ruiz moved the case to Purchase request version 2. Inventory check was added by the new version.",
     );
     expect(text).toContain("History sequence numbers for Case 42 are not contiguous. Missing: 3.");
     expect(html).toContain('class="gap"');
@@ -364,7 +366,7 @@ describe("the package HTML", () => {
 
   it("leaves no id unnamed", () => {
     expect(unresolvedIds(bundle)).toEqual([]);
-    expect(timelineSentences(bundle).get(H1)?.sentence).toBe("Case started by Ana Ruiz via web.");
+    expect(timelineSentences(bundle).get(H1)?.sentence).toBe("Ana Ruiz started the case.");
   });
 
   it("finds a gap, a repeat, and a history that does not start at 1", () => {

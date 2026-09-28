@@ -50,7 +50,24 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
         sql`SELECT payload FROM events WHERE type = 'case.command_applied' AND case_id = ${s.caseId} ORDER BY id`,
       ),
     );
-    expect(payloads.map((p) => HistoryEntryPublic.parse(p.payload))).toEqual(items);
+    // The payload names everyone, as a read as of an instant does; the live read calls its reader you.
+    const everyone = await history(new Date(items.at(-1)?.occurred_at ?? 0));
+    expect(payloads.map((p) => HistoryEntryPublic.parse(p.payload))).toEqual(everyone.items);
+    expect(items.map(({ sentence: _, ...e }) => e)).toEqual(
+      everyone.items.map(({ sentence: _, ...e }) => e),
+    );
+    const reviewed = items.find(
+      (e) => e.command === "decide" && e.requirement_name === "Legal review",
+    );
+    expect(reviewed?.sentence).toBe("You chose Approve on Legal review through test.");
+    // One implementation: the read names each entry as the Audit package's timeline does.
+    const bundle = await h.sql("admin", (tx) =>
+      buildBundle(tx, { caseId: s.caseId, projectId: s.projectId, asOf: s.at.approved }),
+    );
+    const timeline = timelineSentences(bundle);
+    expect(everyone.items.map((e) => e.sentence)).toEqual(
+      everyone.items.map((e) => timeline.get(e.id)?.sentence),
+    );
   });
 
   it("cuts get-case-history and get-case at the instant, with the case, assignments, and decisions as they stood", async () => {
@@ -200,7 +217,7 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
     );
     expect(unresolvedIds(bundle)).toEqual([]);
     const sentences = [...timelineSentences(bundle).values()].map((x) => x.sentence);
-    expect(sentences).toContain("Priority set to High by Riley Requester via test.");
-    expect(sentences).toContain("Priority set to Low by Riley Requester via test.");
+    expect(sentences).toContain("Riley Requester set Priority to High through test.");
+    expect(sentences).toContain("Riley Requester set Priority to Low through test.");
   });
 });

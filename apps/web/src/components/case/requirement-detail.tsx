@@ -1,0 +1,275 @@
+import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
+import { buttonVariants } from "@ofrecord/ui/components/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@ofrecord/ui/components/collapsible";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { ChevronRightIcon, XIcon } from "lucide-react";
+import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { ActorName } from "@/components/actor-name";
+import { Section } from "@/components/section";
+import { Overdue, RequirementStatusBadge } from "@/components/status";
+import { formatDate } from "@/lib/format";
+import { useSession } from "@/lib/session";
+import { DecisionPanel } from "./decision-panel";
+import { EvidenceList } from "./evidence-list";
+import { ReconfirmButton } from "./reconfirm-button";
+
+export const REQUIREMENT_HEADING = "requirement-heading";
+export const requirementRowId = (id: string) => `requirement-${id}`;
+
+/**
+ * One requirement in the emailed page's order: where it stands and why the reader may act, the
+ * deadline, the evidence a decision cites, then the decision. `facts` sits before the evidence in
+ * the one-column view. Escape closes it and returns to its row.
+ */
+export function RequirementDetail({
+  detail,
+  requirement,
+  facts,
+  closable,
+}: {
+  detail: CaseDetail;
+  requirement: RequirementEvaluation;
+  facts?: ReactNode;
+  closable: boolean;
+}) {
+  const navigate = useNavigate();
+  const reader = useSession().actor.id;
+  const [announcement, setAnnouncement] = useState("");
+  const { evaluation } = detail;
+  const cited = detail.decision_evidence_ids.flatMap((id) => {
+    const item = detail.evidence.find((e) => e.id === id);
+    return item ? [item] : [];
+  });
+  const decisions = detail.decisions.filter((d) => d.requirement_id === requirement.id);
+  const deciding = evaluation.actions.some(
+    (a) => a.command === "decide" && a.requirementId === requirement.id,
+  );
+  const reconfirmable = new Set(
+    evaluation.actions
+      .filter((a) => a.command === "reconfirm" && a.requirementId === requirement.id)
+      .map((a) => a.decisionId),
+  );
+  const barredReader = requirement.barred.find((b) => b.actorId === reader);
+  const others = requirement.waitingOn.filter((id) => id !== reader);
+  const { missing, stale, superseded } = requirement.evidence;
+
+  const close = async () => {
+    await navigate({ to: ".", search: ({ requirement: _requirement, ...prev }) => prev });
+    document.getElementById(requirementRowId(requirement.id))?.focus();
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (event.key !== "Escape" || target.isContentEditable || target.matches("input, textarea")) {
+      return;
+    }
+    event.preventDefault();
+    void close();
+  };
+
+  return (
+    <section
+      aria-labelledby={REQUIREMENT_HEADING}
+      onKeyDown={onKeyDown}
+      className="flex flex-col gap-6"
+    >
+      <div className="flex flex-col gap-2">
+        <div className="flex items-start gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <h2
+              id={REQUIREMENT_HEADING}
+              tabIndex={-1}
+              className="text-lg font-semibold tracking-tight outline-none"
+            >
+              {requirement.name}
+            </h2>
+            <RequirementStatusBadge status={requirement.status} />
+          </div>
+          {closable && (
+            <Link
+              to="."
+              search={({ requirement: _requirement, ...prev }) => prev}
+              aria-label="Close"
+              className={buttonVariants({ variant: "ghost", size: "icon-sm", className: "-mr-2" })}
+            >
+              <XIcon aria-hidden />
+            </Link>
+          )}
+        </div>
+        <p className="text-pretty">{requirement.explanation}</p>
+        {requirement.whyYouMayAct && (
+          <p className="text-sm text-pretty text-muted-foreground">{requirement.whyYouMayAct}</p>
+        )}
+        {requirement.whyRequired && (
+          <p className="text-sm text-pretty text-muted-foreground">{requirement.whyRequired}</p>
+        )}
+        {requirement.dueSentence && (
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            {requirement.dueSentence}
+            {requirement.overdue && <Overdue />}
+          </p>
+        )}
+        {others.length > 0 && (
+          <p className="text-sm">
+            <span className="text-muted-foreground">Waiting on </span>
+            <Names ids={others} />
+          </p>
+        )}
+        {missing.length > 0 && (
+          <div className="flex flex-col gap-1 text-sm">
+            <p>Still needed</p>
+            <ul className="list-disc pl-5">
+              {missing.map((sentence) => (
+                <li key={sentence}>{sentence}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {stale.map((sentence) => (
+          <p key={sentence} className="text-sm text-pretty">
+            {sentence}
+          </p>
+        ))}
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
+      </div>
+
+      {facts}
+
+      {cited.length > 0 && (
+        <Section title="Evidence" level={3}>
+          <EvidenceList items={cited} requirements={evaluation.requirements} />
+          {superseded.map((sentence) => (
+            <p key={sentence} className="text-sm text-pretty text-muted-foreground">
+              {sentence}
+            </p>
+          ))}
+        </Section>
+      )}
+
+      {barredReader ? (
+        <p className="text-pretty">{barredReader.reason}</p>
+      ) : (
+        deciding && (
+          <DecisionPanel
+            detail={detail}
+            requirement={requirement}
+            onDecided={(result) => {
+              const now = result.evaluation.requirements.find((r) => r.id === requirement.id);
+              setAnnouncement(now?.explanation ?? "");
+              document.getElementById(REQUIREMENT_HEADING)?.focus();
+            }}
+          />
+        )
+      )}
+
+      {(deciding || requirement.waitingOn.length > 0) &&
+        (requirement.eligible.length > 0 || requirement.barred.length > 0) && (
+          <WhoMayDecide requirement={requirement} />
+        )}
+
+      {decisions.length > 0 && (
+        <Section title="Decisions" level={3}>
+          <ul className="flex flex-col divide-y">
+            {decisions.map((decision) => (
+              <DecisionRecord
+                key={decision.id}
+                decision={decision}
+                triggers={requirement.needsReconfirmation
+                  .filter((n) => n.decision.id === decision.id)
+                  .map((n) => n.trigger)}
+              >
+                {reconfirmable.has(decision.id) && (
+                  <ReconfirmButton detail={detail} decisionId={decision.id} />
+                )}
+              </DecisionRecord>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </section>
+  );
+}
+
+function Names({ ids }: { ids: string[] }) {
+  return ids.map((id, index) => (
+    <span key={id}>
+      {index > 0 && ", "}
+      <ActorName id={id} />
+    </span>
+  ));
+}
+
+/** Who is asked, and who may not decide with the engine's reasons, folded away. */
+function WhoMayDecide({ requirement }: { requirement: RequirementEvaluation }) {
+  return (
+    <Collapsible className="flex flex-col gap-2 text-sm">
+      <CollapsibleTrigger className="group flex w-fit items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11">
+        Who may decide
+        <ChevronRightIcon
+          aria-hidden
+          className="size-3.5 transition-transform group-data-panel-open:rotate-90"
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="flex flex-col gap-1">
+        {requirement.eligible.length > 0 && (
+          <p>
+            <Names ids={requirement.eligible} />
+          </p>
+        )}
+        {requirement.barred.map((b) => (
+          <p key={b.actorId} className="text-pretty text-muted-foreground">
+            {b.reason}
+          </p>
+        ))}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function DecisionRecord({
+  decision,
+  triggers,
+  children,
+}: {
+  decision: CaseDetail["decisions"][number];
+  triggers: string[];
+  children: ReactNode;
+}) {
+  const replaced = decision.superseded_by_history_id !== null;
+  return (
+    <li className="flex flex-col gap-1 py-2.5 text-sm">
+      <p className="flex flex-wrap items-baseline gap-x-2">
+        <span className={replaced ? "text-muted-foreground" : "font-medium"}>
+          {decision.outcome}
+        </span>
+        <span className="text-xs text-muted-foreground">
+          <ActorName id={decision.actor_id} />,{" "}
+          <time dateTime={decision.occurred_at}>{formatDate(decision.occurred_at)}</time>
+        </span>
+        {decision.reconfirms_decision_id && (
+          <span className="text-xs text-muted-foreground">Reconfirmation</span>
+        )}
+        {replaced && <span className="text-xs text-muted-foreground">Replaced</span>}
+      </p>
+      {decision.rationale && (
+        <p className="text-pretty whitespace-pre-line wrap-anywhere">{decision.rationale}</p>
+      )}
+      {decision.policy_versions.map((p) => (
+        <p key={p.policy_version_id} className="text-xs text-muted-foreground">
+          {p.text}
+        </p>
+      ))}
+      {triggers.map((sentence) => (
+        <p key={sentence} className="text-pretty text-warning">
+          {sentence}
+        </p>
+      ))}
+      {children}
+    </li>
+  );
+}

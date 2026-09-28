@@ -113,6 +113,20 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(new URL(url ?? "").origin).toBe(new URL(t.profile.publicUrl).origin);
   });
 
+  it("cites the evidence get-case gives the same person, and says what it says", async () => {
+    const page = await (await t.app.request(`/email/${secret}`)).text();
+    const detail = await t.harness.run<{
+      decision_evidence_ids: string[];
+      evaluation: {
+        requirements: { id: string; whyYouMayAct: string | null; reasonHelp: string }[];
+      };
+    }>("get-case", "approver", { project_id: link.projectId, case_id: caseId });
+    expect(evidenceIdsIn(page)).toEqual(detail.decision_evidence_ids);
+    const approval = detail.evaluation.requirements.find((r) => r.id === "approval");
+    expect(page).toContain(escapeHtml(approval?.whyYouMayAct ?? "missing"));
+    expect(page).toContain(`>${escapeHtml(approval?.reasonHelp ?? "missing")}</p>`);
+  });
+
   it("shows the recipient, the Case, and the Evidence, and serves each file", async () => {
     const response = await t.app.request(`/email/${secret}`);
     expect(response.status).toBe(200);
@@ -122,8 +136,8 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     // The whole page as served uncompressed, its stylesheet included, stays small for a phone.
     expect(new TextEncoder().encode(page).byteLength).toBeLessThan(PAGE_LIMIT);
     const view = await t.service.emailLanding(link, secret);
-    expect(view.recipient.whyMayAct).toBeTruthy();
-    expect(page).toContain(escapeHtml(view.recipient.whyMayAct));
+    expect(view.recipient.whyMayAct).toBe("You hold the Approver role in Purchasing.");
+    expect(page).toContain(escapeHtml(view.recipient.whyMayAct ?? ""));
     expect(page).toContain("For Ada Approver");
     expect(page).toContain(`>${escapeHtml(view.case.title)}</h1>`);
     expect(page).toContain(`Purchase request, Case ${caseNumber}. Started by Riley Requester on`);
@@ -303,7 +317,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       expect(at).toBeGreaterThan(-1);
       if (firstForm > -1) expect(at).toBeLessThan(firstForm);
     }
-    expect(page).toContain(escapeHtml(view.recipient.whyMayAct));
+    expect(page).toContain(escapeHtml(view.recipient.whyMayAct ?? ""));
   });
 
   it("answers a link that does not exist with a page", async () => {

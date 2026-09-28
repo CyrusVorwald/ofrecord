@@ -1,6 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { settingNames } from "@ofrecord/db/session";
+import { type EventType, eventTypes } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { systemActorOf } from "./permissions.ts";
@@ -12,27 +13,7 @@ import { jsonb } from "./sql.ts";
  * The delivery outbox (docs/api-surface.md, Events): rows written in the same transaction as the
  * change, payloads in public API shapes, and a notification on commit for the stream to wake on.
  */
-export const eventTypes = [
-  "case.command_applied",
-  "case.requirement_changed",
-  "case.stage_changed",
-  "case.milestone_reached",
-  "case.milestone_lost",
-  "case.ended",
-  "assignment.created",
-  "assignment.reassigned",
-  "assignment.closed",
-  "assignment.overdue",
-  "document_version.ready",
-  "document_version.failed",
-  "document_version.stale",
-  "evidence.added",
-  "record.updated",
-  "comment.created",
-  "process_version.saved",
-  "audit_package.generated",
-] as const;
-export type EventType = (typeof eventTypes)[number];
+export { type EventType, eventTypes };
 
 const known = new Set<string>(eventTypes);
 
@@ -104,7 +85,8 @@ export interface StoredEvent {
   id: string;
   /** The stream's cursor; never sent. */
   sequence: number;
-  type: string;
+  /** One of `eventTypes`, the only types the service writes. */
+  type: EventType;
   subject_id: string;
   /** The Project the event belongs to; null for an Organization-level subject. */
   project_id: string | null;

@@ -27,12 +27,25 @@ export const AUDIT_BUNDLE_SCHEMA_VERSION = 1;
 
 const IdName = z.strictObject({ id: z.string(), name: z.string() });
 
-/** A Requirement at `as_of` as the engine evaluated it, without what today's grants decide. */
+/**
+ * A Requirement at `as_of` as the engine evaluated it, without what today's grants decide or what
+ * a page for a reader adds.
+ */
 export const AuditRequirement = RequirementEvaluation.omit({
   eligible: true,
   barred: true,
   waitingOn: true,
-}).extend({ case_requirement_id: z.string().nullable() });
+  stageId: true,
+  whyYouMayAct: true,
+  dueSentence: true,
+  reasonHelp: true,
+  outcomes: true,
+}).extend({
+  outcomes: z.array(z.object({ name: z.string(), effect: z.string() })),
+  /** The explanation with the deadline's sentence after it, as the package prints it. */
+  explanation: z.string(),
+  case_requirement_id: z.string().nullable(),
+});
 export type AuditRequirement = z.infer<typeof AuditRequirement>;
 
 export const AuditDecision = z.strictObject({
@@ -207,7 +220,7 @@ export const AuditCase = z.strictObject({
   requirements_as_of: z.array(AuditRequirement),
   milestones_as_of: z.array(MilestoneEvaluation),
   stages_as_of: z.array(StageEvaluation),
-  history: z.array(HistoryEntryPublic),
+  history: z.array(HistoryEntryPublic.omit({ sentence: true })),
   decisions: z.array(AuditDecision),
   evidence: z.array(AuditEvidence),
   form_responses: z.array(AuditFormResponse),

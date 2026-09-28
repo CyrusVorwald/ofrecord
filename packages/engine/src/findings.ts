@@ -1,5 +1,6 @@
 import type { Finding } from "@ofrecord/schemas";
-import { joinNames, withArticle } from "./text.ts";
+import { theMilestone } from "./evaluate/names.ts";
+import { capitalize, joinNames, withArticle } from "./text.ts";
 
 /** A named thing a finding points at. */
 export interface Named {
@@ -30,7 +31,7 @@ export const findings = {
   mandatoryBypass: (i: { milestone: Named; requirement: Named; enforcement: string }): Finding => ({
     code: "mandatory-bypass",
     level: "blocking",
-    message: `A case can reach ${i.milestone.name} without ${i.requirement.name}, which is marked as ${i.enforcement}.`,
+    message: `A case can reach ${theMilestone(i.milestone.name)} without ${i.requirement.name}, which is marked as ${i.enforcement}.`,
     requirementIds: [i.requirement.id],
     milestoneIds: [i.milestone.id],
   }),
@@ -78,14 +79,14 @@ export const findings = {
   unreachableMilestone: (i: { milestone: Named; requirement: Named }): Finding => ({
     code: "unreachable-milestone",
     level: "warning",
-    message: `${i.milestone.name} requires ${i.requirement.name}, which never applies.`,
+    message: `${capitalize(theMilestone(i.milestone.name))} requires ${i.requirement.name}, which never applies.`,
     requirementIds: [i.requirement.id],
     milestoneIds: [i.milestone.id],
   }),
   milestoneRequiresDiscretionary: (i: { milestone: Named; requirement: Named }): Finding => ({
     code: "milestone-requires-discretionary",
     level: "warning",
-    message: `${i.milestone.name} requires ${i.requirement.name}, which is only added when needed.`,
+    message: `${capitalize(theMilestone(i.milestone.name))} requires ${i.requirement.name}, which is only added when needed.`,
     requirementIds: [i.requirement.id],
     milestoneIds: [i.milestone.id],
   }),

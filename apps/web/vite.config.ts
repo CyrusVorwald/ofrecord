@@ -1,19 +1,12 @@
-import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
-import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { shared } from "./vite.shared.ts";
+
+const api = { target: process.env.API_URL ?? "http://localhost:3001", changeOrigin: true };
 
 export default defineConfig({
-  resolve: { tsconfigPaths: true },
-  plugins: [tailwindcss(), tanstackStart(), viteReact()],
-  server: {
-    proxy: {
-      "/api": { target: process.env.API_URL ?? "http://localhost:3001", changeOrigin: true },
-      "/auth": { target: process.env.API_URL ?? "http://localhost:3001", changeOrigin: true },
-      // The emailed pages, server-rendered by the API.
-      "/email": { target: process.env.API_URL ?? "http://localhost:3001", changeOrigin: true },
-      // Signed upload and download URLs from the local storage adapter.
-      "/storage": { target: process.env.API_URL ?? "http://localhost:3001", changeOrigin: true },
-    },
-  },
+  ...shared,
+  // Start's plugin comes before React's.
+  plugins: [tanstackStart(), ...shared.plugins],
+  server: { proxy: { "/api": api, "/auth": api, "/email": api, "/storage": api } },
 });

@@ -1,4 +1,4 @@
-import { byCodeUnit, evaluate, refusals } from "@ofrecord/engine";
+import { byCodeUnit, evaluate, explanationWithDue, refusals } from "@ofrecord/engine";
 import {
   type assignmentSorts,
   type CaseRow,
@@ -39,7 +39,7 @@ import {
   itemWithStanding,
   withStanding,
 } from "./evidence-items.ts";
-import { type HistoryNameFields, withHistoryNames } from "./history-names.ts";
+import { type HistoryNameFields, withHistorySentences } from "./history-names.ts";
 import { loadCase } from "./load-state.ts";
 import { assignmentColumns, caseColumnsOf, historyColumns } from "./rows.ts";
 
@@ -279,7 +279,7 @@ export const explainCase = implement(contracts.explainCase, {
         name: r.name,
         status: r.status,
         why_required: r.whyRequired,
-        explanation: r.explanation,
+        explanation: explanationWithDue(r),
         may_act: evaluation.actions.filter((a) => a.requirementId === r.id).map((a) => a.command),
       })),
       ended: evaluation.ended
@@ -298,7 +298,7 @@ export const getCaseHistory = implement(contracts.getCaseHistory, {
     );
     if (!c) throw notFound("That case was not found.");
     const found = await pagedRows<
-      Omit<z.input<typeof HistoryEntryPublic>, keyof HistoryNameFields>
+      Omit<z.input<typeof HistoryEntryPublic>, keyof HistoryNameFields | "sentence">
     >(
       ctx.tx,
       input,
@@ -312,7 +312,9 @@ export const getCaseHistory = implement(contracts.getCaseHistory, {
                    SELECT max(l.sequence) FROM case_history l WHERE l.case_id = h.case_id AND l.occurred_at <= ${input.as_of ?? null}::timestamptz))
              AND ${p.after} ${p.tail}`,
     );
-    return { ...found, items: await withHistoryNames(ctx.tx, c.id, found.items) };
+    // Addressed to the caller now; a read as of an instant, like an Audit package, names everyone.
+    const reader = input.as_of ? undefined : ctx.actor.id;
+    return { ...found, items: await withHistorySentences(ctx, c.id, found.items, reader) };
   },
 });
 

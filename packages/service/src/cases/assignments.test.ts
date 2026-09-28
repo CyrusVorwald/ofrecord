@@ -55,6 +55,7 @@ type Detail = {
       citation: string | null;
       version_number: number;
       effective_from: string;
+      text: string;
     }[];
   }[];
 };
@@ -626,6 +627,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         citation: "Procurement policy, section 3",
         version_number: 1,
         effective_from: "2024-01-01",
+        text: "Procurement policy, section 3, version 1",
       },
     ]);
   });

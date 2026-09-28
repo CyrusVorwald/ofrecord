@@ -1,0 +1,89 @@
+import type { CaseDetail } from "@ofrecord/schemas";
+import type { Output } from "@/lib/api";
+
+/** A command that changed nothing beyond itself. */
+export const noDifference = {
+  introduced: [],
+  withdrawn: [],
+  needsReconfirmation: [],
+  remainsValid: [],
+  reopened: [],
+  milestonesReached: [],
+  milestonesLost: [],
+  sentences: [],
+};
+
+/** A case as `get-case` answers it, the smallest the contract accepts. */
+export function caseDetail(overrides: { version?: number; title?: string } = {}) {
+  return {
+    case: {
+      id: "0190a000-0000-7000-8000-000000000001",
+      project_id: "0190a000-0000-7000-8000-0000000000aa",
+      process_id: "0190a000-0000-7000-8000-0000000000bb",
+      process_version_id: "0190a000-0000-7000-8000-0000000000cc",
+      record_id: "0190a000-0000-7000-8000-0000000000dd",
+      intake_form_response_id: null,
+      number: 4,
+      version: overrides.version ?? 3,
+      final_state: null,
+      started_at: "2026-09-27T10:00:00.000Z",
+      ended_at: null,
+      created_at: "2026-09-27T10:00:00.000Z",
+      updated_at: "2026-09-27T10:00:00.000Z",
+      created_by_actor_id: "0190a000-0000-7000-8000-0000000000ee",
+    },
+    title: overrides.title ?? "Northwind",
+    process_name: "Purchase request",
+    facts: [],
+    evaluation: {
+      requirements: [],
+      stages: [],
+      milestones: [],
+      blockers: [],
+      headline: null,
+      waitingOnYou: [],
+      actions: [],
+    },
+    assignments: [],
+    evidence: [],
+    decision_evidence_ids: [],
+    decisions: [],
+  } satisfies CaseDetail;
+}
+
+/** What a command answers: the case, the entry it recorded, and what changed. */
+export function commandResult(
+  detail: CaseDetail,
+  recorded: { history_id: string | null; xid: string | null } = {
+    history_id: "0190a000-0000-7000-8000-0000000000ff",
+    xid: "1234",
+  },
+): Output<"decide"> {
+  return { ...detail, ...recorded, difference: noDifference };
+}
+
+/** A JSON answer as the API sends it, with the envelope's `meta` beside the output. */
+export function json(status: number, body: unknown, headers: Record<string, string> = {}) {
+  const withMeta =
+    status < 400
+      ? {
+          ...(body as object),
+          meta: {
+            actor: { id: "a", kind: "member", display_name: "Ada" },
+            organization_id: "o",
+            channel: "web",
+            request_id: "req-1",
+          },
+        }
+      : body;
+  return new Response(JSON.stringify(withMeta), {
+    status,
+    headers: { "content-type": "application/json", "x-request-id": "req-1", ...headers },
+  });
+}
+
+/** An error body as the API sends it. */
+export const failure = (code: string, message: string, details: object = {}) => ({
+  error: { code, message, request_id: "req-1" },
+  ...details,
+});

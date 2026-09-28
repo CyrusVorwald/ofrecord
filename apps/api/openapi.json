@@ -417,6 +417,12 @@
           "case": {
             "$ref": "#/components/schemas/CaseRow"
           },
+          "decision_evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "decisions": {
             "items": {
               "$ref": "#/components/schemas/DecisionRow"
@@ -453,6 +459,7 @@
           "evaluation",
           "assignments",
           "evidence",
+          "decision_evidence_ids",
           "decisions"
         ],
         "type": "object"
@@ -847,6 +854,9 @@
           "policy_version_id": {
             "type": "string"
           },
+          "text": {
+            "type": "string"
+          },
           "version_number": {
             "type": "number"
           }
@@ -857,7 +867,8 @@
           "policy_name",
           "citation",
           "version_number",
-          "effective_from"
+          "effective_from",
+          "text"
         ],
         "type": "object"
       },
@@ -881,6 +892,12 @@
           },
           "case": {
             "$ref": "#/components/schemas/CaseRow"
+          },
+          "decision_evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "decisions": {
             "items": {
@@ -933,6 +950,7 @@
           "evaluation",
           "assignments",
           "evidence",
+          "decision_evidence_ids",
           "decisions",
           "history_id",
           "xid",
@@ -1007,12 +1025,36 @@
       },
       "ConflictError": {
         "properties": {
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
           "current": {
             "$ref": "#/components/schemas/CaseDetail"
           },
           "error": {
             "properties": {
               "code": {
+                "enum": [
+                  "invalid",
+                  "not_signed_in",
+                  "forbidden",
+                  "not_permitted",
+                  "not_found",
+                  "conflict",
+                  "in_flight",
+                  "answer_lost",
+                  "idempotency_mismatch",
+                  "refused",
+                  "too_large",
+                  "unsupported_media_type",
+                  "request_failed",
+                  "unavailable",
+                  "internal"
+                ],
                 "type": "string"
               },
               "message": {
@@ -1457,6 +1499,23 @@
           "error": {
             "properties": {
               "code": {
+                "enum": [
+                  "invalid",
+                  "not_signed_in",
+                  "forbidden",
+                  "not_permitted",
+                  "not_found",
+                  "conflict",
+                  "in_flight",
+                  "answer_lost",
+                  "idempotency_mismatch",
+                  "refused",
+                  "too_large",
+                  "unsupported_media_type",
+                  "request_failed",
+                  "unavailable",
+                  "internal"
+                ],
                 "type": "string"
               },
               "message": {
@@ -1519,6 +1578,12 @@
             ],
             "type": "object"
           },
+          "headline": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "milestones": {
             "items": {
               "$ref": "#/components/schemas/MilestoneEvaluation"
@@ -1536,6 +1601,12 @@
               "$ref": "#/components/schemas/StageEvaluation"
             },
             "type": "array"
+          },
+          "waitingOnYou": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -1543,6 +1614,8 @@
           "stages",
           "milestones",
           "blockers",
+          "headline",
+          "waitingOnYou",
           "actions"
         ],
         "type": "object"
@@ -1604,6 +1677,12 @@
             ]
           },
           "document_version_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_text": {
             "type": [
               "string",
               "null"
@@ -1693,6 +1772,12 @@
               "null"
             ]
           },
+          "superseded_sentence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "supersedes_evidence_id": {
             "type": [
               "string",
@@ -1713,6 +1798,12 @@
               "failed",
               null
             ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version_text": {
             "type": [
               "string",
               "null"
@@ -1746,9 +1837,12 @@
           "has_text",
           "form_id",
           "form_name",
+          "file_text",
+          "version_text",
           "stale",
           "stale_sentence",
-          "superseded_by_evidence_id"
+          "superseded_by_evidence_id",
+          "superseded_sentence"
         ],
         "type": "object"
       },
@@ -3360,6 +3454,9 @@
             },
             "type": "object"
           },
+          "sentence": {
+            "type": "string"
+          },
           "sequence": {
             "type": "integer"
           },
@@ -3393,7 +3490,8 @@
           "policy_version_ids",
           "xid",
           "occurred_at",
-          "detail"
+          "detail",
+          "sentence"
         ],
         "type": "object"
       },
@@ -3402,6 +3500,23 @@
           "error": {
             "properties": {
               "code": {
+                "enum": [
+                  "invalid",
+                  "not_signed_in",
+                  "forbidden",
+                  "not_permitted",
+                  "not_found",
+                  "conflict",
+                  "in_flight",
+                  "answer_lost",
+                  "idempotency_mismatch",
+                  "refused",
+                  "too_large",
+                  "unsupported_media_type",
+                  "request_failed",
+                  "unavailable",
+                  "internal"
+                ],
                 "type": "string"
               },
               "message": {
@@ -4514,6 +4629,23 @@
           "error": {
             "properties": {
               "code": {
+                "enum": [
+                  "invalid",
+                  "not_signed_in",
+                  "forbidden",
+                  "not_permitted",
+                  "not_found",
+                  "conflict",
+                  "in_flight",
+                  "answer_lost",
+                  "idempotency_mismatch",
+                  "refused",
+                  "too_large",
+                  "unsupported_media_type",
+                  "request_failed",
+                  "unavailable",
+                  "internal"
+                ],
                 "type": "string"
               },
               "message": {
@@ -4646,6 +4778,12 @@
           "dueAt": {
             "type": "string"
           },
+          "dueSentence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "eligible": {
             "items": {
               "type": "string"
@@ -4710,15 +4848,24 @@
             "items": {
               "properties": {
                 "effect": {
+                  "enum": [
+                    "satisfies",
+                    "returns",
+                    "rejects"
+                  ],
                   "type": "string"
                 },
                 "name": {
                   "type": "string"
+                },
+                "rationaleRequired": {
+                  "type": "boolean"
                 }
               },
               "required": [
                 "name",
-                "effect"
+                "effect",
+                "rationaleRequired"
               ],
               "type": "object"
             },
@@ -4726,6 +4873,9 @@
           },
           "overdue": {
             "type": "boolean"
+          },
+          "reasonHelp": {
+            "type": "string"
           },
           "remaining": {
             "$ref": "#/components/schemas/Remaining"
@@ -4735,6 +4885,12 @@
               "$ref": "#/components/schemas/DecisionRef"
             },
             "type": "array"
+          },
+          "stageId": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "enum": [
@@ -4776,6 +4932,12 @@
           },
           "whyRequired": {
             "type": "string"
+          },
+          "whyYouMayAct": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4785,17 +4947,21 @@
           "enforcement",
           "origin",
           "status",
+          "stageId",
           "whyRequired",
+          "whyYouMayAct",
           "blockedBy",
           "satisfiedBy",
           "needsReconfirmation",
           "remaining",
+          "dueSentence",
           "overdue",
           "waitingOn",
           "eligible",
           "barred",
           "evidence",
           "outcomes",
+          "reasonHelp",
           "explanation"
         ],
         "type": "object"
@@ -5974,7 +6140,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -6161,7 +6327,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -6321,7 +6487,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -6843,7 +7009,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -7003,7 +7169,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -7663,7 +7829,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -8296,7 +8462,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -8596,7 +8762,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -8756,7 +8922,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -9127,7 +9293,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -9317,7 +9483,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -9511,7 +9677,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -10094,7 +10260,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -10401,7 +10567,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -10579,7 +10745,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -11044,7 +11210,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -11224,7 +11390,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -11558,7 +11724,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -11892,7 +12058,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -13014,7 +13180,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -13055,7 +13221,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Start a case under {process}. {difference}",
+        "x-ofrecord-confirmation": "Starting a case under {process} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-tier": 2
       }
@@ -13359,7 +13525,7 @@
                 }
               }
             },
-            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`), or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -13400,7 +13566,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Add {document} to {case}. {difference}",
+        "x-ofrecord-confirmation": "Adding {document} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "evidence-target-closed",
@@ -13953,7 +14119,7 @@
                 }
               }
             },
-            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`), or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -13994,7 +14160,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Add {requirement} to {case}. {difference}",
+        "x-ofrecord-confirmation": "Adding {requirement} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "not-permitted",
@@ -14158,7 +14324,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -14356,7 +14522,7 @@
                 }
               }
             },
-            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`), or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -14397,7 +14563,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Close {case}: {reason}.",
+        "x-ofrecord-confirmation": "Closing {case} ends it as closed. Reason: {reason}.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -14574,7 +14740,7 @@
                 }
               }
             },
-            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`), or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -14615,7 +14781,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Choose {outcome} on {requirement} for {case}. {difference}",
+        "x-ofrecord-confirmation": "{outcome} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "not-permitted",
@@ -15298,7 +15464,7 @@
                 }
               }
             },
-            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`), or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -15339,7 +15505,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Move {case} to version {version} of its process. {difference}",
+        "x-ofrecord-confirmation": "Moving {case} to version {version} of its process {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "not-permitted",
@@ -15512,7 +15678,7 @@
                 }
               }
             },
-            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`), or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -15553,7 +15719,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Reassign {requirement} on {case}.",
+        "x-ofrecord-confirmation": "Reassigning {requirement} changes only who is asked.",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "reassign-not-eligible",
@@ -15718,7 +15884,7 @@
                 }
               }
             },
-            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`), or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -15759,7 +15925,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Reconfirm the decision on {requirement} for {case}.",
+        "x-ofrecord-confirmation": "Reconfirming the decision on {requirement} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "unknown-decision",
@@ -15929,7 +16095,7 @@
                 }
               }
             },
-            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`), or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -15970,7 +16136,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Remove {requirement} from {case}. {difference}",
+        "x-ofrecord-confirmation": "Removing {requirement} {difference}",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -16139,7 +16305,7 @@
                 }
               }
             },
-            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`), or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -16180,7 +16346,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Reopen {requirement} on {case}. {difference}",
+        "x-ofrecord-confirmation": "Reopening {requirement} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "not-permitted",
@@ -16344,7 +16510,7 @@
                 }
               }
             },
-            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`), or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -16385,7 +16551,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Change {attribute} on {case}. {difference}",
+        "x-ofrecord-confirmation": "Changing {attribute} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "unknown-attribute",
@@ -16552,7 +16718,7 @@
                 }
               }
             },
-            "description": "The case changed since the caller read it, and `current` is the case as it now stands; or a request with this Idempotency-Key is still in flight."
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`), or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -16593,7 +16759,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Waive {requirement} on {case}: {reason}. {difference}",
+        "x-ofrecord-confirmation": "Waiving {requirement} {difference} Reason: {reason}.",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "not-permitted",
@@ -16781,7 +16947,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -17397,7 +17563,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -17908,7 +18074,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -18264,7 +18430,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -18448,7 +18614,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -18763,7 +18929,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -19112,7 +19278,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {
@@ -19449,7 +19615,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight."
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`) or was applied and its answer lost (`answer_lost`)."
           },
           "413": {
             "content": {

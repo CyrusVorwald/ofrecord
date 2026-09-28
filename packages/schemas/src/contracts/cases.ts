@@ -70,6 +70,8 @@ export const CitedPolicyVersion = z
     version_number: z.number(),
     /** The day it took effect, `YYYY-MM-DD`. */
     effective_from: z.string(),
+    /** The version as the Audit package cites it: "Delegation of authority, schedule A, version 1". */
+    text: z.string(),
   })
   .meta({ id: "CitedPolicyVersion" });
 
@@ -124,8 +126,8 @@ export const staleReasons = ["newer_version", "source_changed"] as const;
 /**
  * An Evidence item with what a reader needs beside its row: the Document and Version it binds (null
  * when the caller cannot see the Document, and for Evidence that is not a Document Version), the
- * Form a response answers, and its standing as the evaluation reads it: stale, and the item that
- * superseded it.
+ * Form a response answers, the file and version as a person reads them, and its standing as the
+ * evaluation reads it: stale, and the item that superseded it.
  */
 export const EvidenceItem = EvidenceRow.extend({
   document_id: z.string().nullable(),
@@ -141,10 +143,16 @@ export const EvidenceItem = EvidenceRow.extend({
   has_text: z.boolean().nullable(),
   form_id: z.string().nullable(),
   form_name: z.string().nullable(),
+  /** The file's kind and size: "PDF, 240 KB". */
+  file_text: z.string().nullable(),
+  /** "Version 2, replaces version 1", when the Document has more than one Version. */
+  version_text: z.string().nullable(),
   stale: z.enum(staleReasons).nullable(),
-  /** Why it is stale as a person reads it, from the engine: "The quote changed after it was attached." */
+  /** Why it is stale as a person reads it, from the engine: "The quote changed after it was added." */
   stale_sentence: z.string().nullable(),
   superseded_by_evidence_id: z.string().nullable(),
+  /** "The quote was replaced by a newer version.", from the engine, when a later item superseded it. */
+  superseded_sentence: z.string().nullable(),
 }).meta({ id: "EvidenceItem" });
 export type EvidenceItem = z.infer<typeof EvidenceItem>;
 
@@ -156,7 +164,7 @@ export const CaseFact = z
 /**
  * The one representation of a Case (docs/api-surface.md, `get-case`): its row, the Record's display
  * name as its title, the Process's name, the facts as a person reads them, the evaluation, the open
- * Assignments, the Evidence, and the Decisions. `get-case` answers it, a command answers it with
+ * Assignments, the Evidence with the items a decision cites, and the Decisions. `get-case` answers it, a command answers it with
  * its history id, and a 409's `current` is it.
  */
 export const CaseDetail = z
@@ -168,6 +176,11 @@ export const CaseDetail = z
     evaluation: Evaluation,
     assignments: z.array(AssignmentRow),
     evidence: z.array(EvidenceItem),
+    /**
+     * The Evidence a decision cites, in every channel: every current item on the case, those added
+     * toward no requirement first, then by requirement in the case's order.
+     */
+    decision_evidence_ids: z.array(z.string()),
     decisions: z.array(DecisionRow),
   })
   .meta({ id: "CaseDetail" });

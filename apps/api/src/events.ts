@@ -1,5 +1,6 @@
 import { type Listener, listen } from "@ofrecord/db/notify";
 import type { Clock } from "@ofrecord/ports";
+import type { EventMessage } from "@ofrecord/schemas";
 import {
   EVENTS_CHANNEL,
   EventNotification,
@@ -184,7 +185,7 @@ function streamEvents(
                       ? row.occurred_at.toISOString()
                       : row.occurred_at,
                   payload: row.payload,
-                }),
+                } satisfies EventMessage),
               });
             }
           } while (rows.length === PAGE && alive);
@@ -196,7 +197,7 @@ function streamEvents(
             data: JSON.stringify({
               type: "heartbeat",
               occurred_at: deps.clock.now().toISOString(),
-            }),
+            } satisfies EventMessage),
           });
         }
         if (woken) continue;

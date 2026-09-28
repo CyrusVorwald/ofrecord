@@ -1,0 +1,194 @@
+import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
+import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@ofrecord/ui/components/field";
+import { Textarea } from "@ofrecord/ui/components/textarea";
+import { useQuery } from "@tanstack/react-query";
+import { useId, useState } from "react";
+import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
+import { ErrorMessage } from "@/components/error-message";
+import { ApiError } from "@/lib/api";
+import { casePreviewOptions, type Preview } from "@/lib/case";
+import { useCommand } from "@/lib/command";
+import { useOnline } from "@/lib/online";
+
+type Outcome = RequirementEvaluation["outcomes"][number];
+
+/**
+ * One decision, laid out as the emailed page: the satisfying Outcome alone, with the server's
+ * confirmation under it, then the reason and the other Outcomes, so a person who types a reason
+ * has Return and Reject under their hand. Another Outcome's confirmation is asked for when its
+ * button gains focus or the pointer rests on it, with the reason as typed then.
+ */
+export function DecisionPanel({
+  detail,
+  requirement,
+  onDecided,
+}: {
+  detail: CaseDetail;
+  requirement: RequirementEvaluation;
+  onDecided: (result: CaseDetail) => void;
+}) {
+  const id = useId();
+  const online = useOnline();
+  const { case: row, evaluation } = detail;
+  const command = useCommand("decide", { projectId: row.project_id, caseId: row.id });
+  const [reason, setReason] = useState("");
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [intent, setIntent] = useState<{ outcome: string; rationale: string } | null>(null);
+  const judgement = requirement.kind === "review" || requirement.kind === "approval";
+
+  const allowed = evaluation.actions.find(
+    (a) => a.command === "decide" && a.requirementId === requirement.id,
+  )?.outcomes;
+  const outcomes = requirement.outcomes.filter((o) => allowed?.includes(o.name));
+  const primary = outcomes.find((o) => o.effect === "satisfies");
+  const rest = outcomes.filter((o) => o !== primary);
+
+  const body = (outcome: string, rationale: string) => ({
+    requirement_id: requirement.id,
+    outcome,
+    ...(rationale.trim() ? { rationale } : {}),
+    evidence_ids: detail.decision_evidence_ids,
+  });
+  const previewOf = (outcome: string, rationale: string) =>
+    casePreviewOptions("decide", {
+      project_id: row.project_id,
+      case_id: row.id,
+      ...body(outcome, rationale),
+    });
+  const primaryPreview = useQuery({
+    ...previewOf(primary?.name ?? "", ""),
+    enabled: primary !== undefined && online,
+  });
+  const otherPreview = useQuery({
+    ...previewOf(intent?.outcome ?? "", intent?.rationale ?? ""),
+    enabled: intent !== null && judgement && online,
+  });
+  const confirmation = ({ data, error }: { data: Preview | undefined; error: unknown }) =>
+    data
+      ? judgement
+        ? data.confirmation
+        : data.difference.sentences.join(" ")
+      : error instanceof ApiError
+        ? error.message
+        : "";
+
+  const error = command.error;
+  const missingReason =
+    error instanceof ApiError && error.refusal?.code === "rationale-required"
+      ? error.refusal.message
+      : undefined;
+  const conflict = error instanceof ApiError && error.code === "conflict" ? error : undefined;
+
+  const choose = async (outcome: string) => {
+    setChosen(outcome);
+    const result = await command.send(body(outcome, reason), { expectedVersion: row.version });
+    setChosen(null);
+    if (!result) return;
+    setReason("");
+    setIntent(null);
+    onDecided(result);
+  };
+
+  const ids = {
+    confirm: `${id}-confirm`,
+    confirmOther: `${id}-confirm-other`,
+    reason: `${id}-reason`,
+    help: `${id}-help`,
+    offline: `${id}-offline`,
+  };
+  const button = (o: Outcome) => (
+    <CommandButton
+      key={o.name}
+      variant={o === primary ? "default" : o.effect === "rejects" ? "destructive" : "outline"}
+      pending={chosen === o.name && command.isPending}
+      disabled={command.isPending}
+      aria-describedby={
+        [
+          o === primary ? ids.confirm : judgement && ids.confirmOther,
+          o.rationaleRequired && ids.help,
+          !online && ids.offline,
+        ]
+          .filter(Boolean)
+          .join(" ") || undefined
+      }
+      onClick={() => void choose(o.name)}
+      onFocus={() => o !== primary && setIntent({ outcome: o.name, rationale: reason })}
+      onPointerEnter={() => o !== primary && setIntent({ outcome: o.name, rationale: reason })}
+      className="h-9 w-full max-md:h-11 max-md:text-base"
+    >
+      {o.name}
+    </CommandButton>
+  );
+  const primaryBlock = primary && (
+    <div className="flex flex-col gap-2">
+      {button(primary)}
+      <p id={ids.confirm} className="text-sm text-pretty text-muted-foreground empty:hidden">
+        {confirmation(primaryPreview)}
+      </p>
+    </div>
+  );
+  const reasonField = (
+    <Field data-invalid={missingReason ? true : undefined}>
+      <FieldLabel htmlFor={ids.reason}>Reason</FieldLabel>
+      <FieldDescription id={ids.help}>{requirement.reasonHelp}</FieldDescription>
+      {missingReason && <FieldError id={`${id}-error`}>{missingReason}</FieldError>}
+      <Textarea
+        id={ids.reason}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        rows={3}
+        aria-invalid={missingReason ? true : undefined}
+        aria-describedby={[ids.help, missingReason && `${id}-error`].filter(Boolean).join(" ")}
+      />
+    </Field>
+  );
+
+  return (
+    <div className="flex flex-col gap-3">
+      {conflict ? (
+        <Alert role="status">
+          <AlertTitle>{conflict.message}</AlertTitle>
+          <AlertDescription>
+            {conflict.changes?.map((sentence) => (
+              <p key={sentence}>{sentence}</p>
+            ))}
+            <p>Check the case and decide again.</p>
+          </AlertDescription>
+        </Alert>
+      ) : (
+        error && !missingReason && <ErrorMessage error={error} />
+      )}
+      {!online && (
+        <p id={ids.offline} className="text-sm text-muted-foreground">
+          {OFFLINE_REASON}
+        </p>
+      )}
+      <p role="status" className="sr-only">
+        {command.isPending ? "Sending" : ""}
+      </p>
+      {rest.length ? (
+        <>
+          {primaryBlock}
+          <div className="mt-3 flex flex-col gap-3 border-t pt-6">
+            {reasonField}
+            <div className="mt-1 flex flex-col gap-2">{rest.map(button)}</div>
+            {judgement && (
+              <p
+                id={ids.confirmOther}
+                className="text-sm text-pretty text-muted-foreground empty:hidden"
+              >
+                {intent ? confirmation(otherPreview) : ""}
+              </p>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          {reasonField}
+          {primaryBlock}
+        </>
+      )}
+    </div>
+  );
+}

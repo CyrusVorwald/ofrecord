@@ -1,0 +1,143 @@
+import { type EventMessage, type EventType, eventTypes } from "@ofrecord/schemas";
+import { QueryClient, type QueryKey } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FLUSH_MS, invalidationsFor, type StreamStatus, subscribeToEvents } from "./events";
+import { keys } from "./keys";
+
+const caseId = "case-1";
+const projectId = "project-1";
+const subject = "subject-1";
+
+const message = (type: EventType, caseScoped = true): EventMessage => ({
+  id: "event-1",
+  type,
+  subject_id: subject,
+  project_id: projectId,
+  case_id: caseScoped ? caseId : null,
+  occurred_at: "2026-09-27T10:00:00.000Z",
+  payload: {},
+});
+
+const theCase = keys.case(caseId);
+const projectCases = keys.lists("cases", { project_id: projectId });
+const caseChanged = [theCase, projectCases];
+const assignmentChanged = [theCase, projectCases, keys.lists("assignments")];
+
+/** What each event makes stale; a Record's reads are only reached through every case. */
+const expected: Record<EventType, QueryKey[]> = {
+  "case.command_applied": caseChanged,
+  "case.requirement_changed": caseChanged,
+  "case.stage_changed": caseChanged,
+  "case.milestone_reached": caseChanged,
+  "case.milestone_lost": caseChanged,
+  "case.ended": caseChanged,
+  "assignment.created": assignmentChanged,
+  "assignment.reassigned": assignmentChanged,
+  "assignment.closed": assignmentChanged,
+  "assignment.overdue": assignmentChanged,
+  "document_version.ready": [keys.documentVersion(subject)],
+  "document_version.failed": [keys.documentVersion(subject)],
+  "document_version.stale": [theCase, keys.documentVersion(subject)],
+  "evidence.added": [theCase],
+  "record.updated": [keys.everyCase(), projectCases],
+  "comment.created": [theCase],
+  "process_version.saved": [keys.lists("processes", { project_id: projectId })],
+  "audit_package.generated": [theCase],
+};
+
+describe("invalidationsFor", () => {
+  it.each(eventTypes)("%s marks its reads stale", (type) => {
+    expect(invalidationsFor(message(type))).toEqual(expected[type]);
+  });
+
+  it("marks nothing for a case it does not name", () => {
+    expect(invalidationsFor(message("comment.created", false))).toEqual([]);
+  });
+
+  it("marks nothing for a type this tab does not know", () => {
+    const unknown = {
+      ...message("comment.created"),
+      type: "case.renamed",
+    } as unknown as EventMessage;
+    expect(invalidationsFor(unknown)).toEqual([]);
+  });
+
+  it("marks nothing for a heartbeat", () => {
+    expect(
+      invalidationsFor({ type: "heartbeat", occurred_at: "2026-09-27T10:00:00.000Z" }),
+    ).toEqual([]);
+  });
+});
+
+/** The browser's EventSource, driven by the test. */
+class FakeSource {
+  static readonly CLOSED = 2;
+  static opened: FakeSource[] = [];
+  readyState = 0;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  readonly url: string;
+  constructor(url: string) {
+    this.url = url;
+    FakeSource.opened.push(this);
+  }
+  close() {
+    this.readyState = FakeSource.CLOSED;
+  }
+}
+
+describe("subscribeToEvents", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    FakeSource.opened = [];
+  });
+
+  it("applies each event, ignores a heartbeat, and invalidates everything once reopened", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("EventSource", FakeSource);
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const statuses: StreamStatus[] = [];
+    const close = subscribeToEvents(queryClient, (status) => statuses.push(status));
+    const first = FakeSource.opened[0] as FakeSource;
+    expect(first.url).toBe("/api/v1/events/stream");
+
+    first.onopen?.();
+    first.onmessage?.({ data: JSON.stringify({ type: "heartbeat", occurred_at: "" }) });
+    expect(invalidate).not.toHaveBeenCalled();
+    // A burst is marked stale once, after it, and cancels no refetch already running.
+    first.onmessage?.({ data: JSON.stringify(message("evidence.added")) });
+    first.onmessage?.({ data: JSON.stringify(message("case.command_applied")) });
+    expect(invalidate).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(FLUSH_MS);
+    expect(invalidate.mock.calls).toEqual([
+      [{ queryKey: theCase }, { cancelRefetch: false }],
+      [{ queryKey: projectCases }, { cancelRefetch: false }],
+    ]);
+
+    // A refused stream is not reopened by the browser, so the client does it.
+    first.readyState = FakeSource.CLOSED;
+    first.onerror?.();
+    expect(statuses).toEqual(["open", "down"]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const second = FakeSource.opened[1] as FakeSource;
+    invalidate.mockClear();
+    second.onopen?.();
+    expect(invalidate).toHaveBeenCalledWith();
+    expect(statuses).toEqual(["open", "down", "open"]);
+    close();
+  });
+
+  it("reopens a stream that falls silent", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("EventSource", FakeSource);
+    const close = subscribeToEvents(new QueryClient(), () => {});
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect((FakeSource.opened[0] as FakeSource).readyState).toBe(FakeSource.CLOSED);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(FakeSource.opened).toHaveLength(2);
+    close();
+  });
+});

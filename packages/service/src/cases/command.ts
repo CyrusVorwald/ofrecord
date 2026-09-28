@@ -2,6 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import {
   type CaseState,
   type CommandInput,
+  consequence,
   evaluate,
   historyCommand,
   isPerson,
@@ -43,6 +44,7 @@ import { RequirementCatalog } from "./catalog.ts";
 import { confirmationText } from "./confirmation.ts";
 import { caseDetail } from "./detail.ts";
 import { resolveEligibility } from "./eligibility.ts";
+import { changesSince } from "./history-names.ts";
 import { entryInstant } from "./instant.ts";
 import { type LoadedCase, loadCase, withDocumentName } from "./load-state.ts";
 import { currentXid, persistResult } from "./persist.ts";
@@ -187,13 +189,16 @@ async function mapFormEvidence(
   vars: ConfirmationVars,
 ): Promise<Mapped> {
   if (!b.form_response_id) throw invalid("Name the form response to add.");
-  const fr = await one<{ id: string; project_id: string; form_id: string }>(
+  const fr = await one<{ id: string; project_id: string; form_id: string; form_name: string }>(
     ctx.tx,
-    sql`SELECT fr.id, fr.project_id, fv.form_id FROM form_responses fr JOIN form_versions fv ON fv.id = fr.form_version_id WHERE fr.id = ${b.form_response_id}`,
+    sql`SELECT fr.id, fr.project_id, fv.form_id, fm.name AS form_name FROM form_responses fr
+          JOIN form_versions fv ON fv.id = fr.form_version_id JOIN forms fm ON fm.id = fv.form_id
+         WHERE fr.id = ${b.form_response_id}`,
   );
   if (!fr || fr.project_id !== loaded.projectId) {
     throw notFound("That form response was not found.");
   }
+  vars.document = `the ${fr.form_name} response`;
   return {
     input: {
       command: "add-evidence",
@@ -356,19 +361,33 @@ const unchangedAnswer = async (answer: {
   difference: answer.difference,
 });
 
-const previewAnswer = (
+/** A dry run's answer: its evaluations, its difference, and what it does, in its template's words. */
+function previewAnswer(
   before: Evaluation,
   after: Evaluation,
   difference: Difference,
   confirmation: string,
-  vars: ConfirmationVars,
-): Output => ({
-  dry_run: true,
-  before,
-  after,
-  difference,
-  confirmation: confirmationText(confirmation, vars, difference),
-});
+  mapped: Mapped,
+): Output {
+  const { input, confirmationVars: vars } = mapped;
+  const act = {
+    caseName: String(vars.case),
+    ...("requirementId" in input && input.requirementId
+      ? { requirementId: input.requirementId }
+      : {}),
+    ...(input.command === "decide" ? { outcome: input.outcome } : {}),
+  };
+  return {
+    dry_run: true,
+    before,
+    after,
+    difference,
+    confirmation: confirmationText(confirmation, {
+      ...vars,
+      difference: consequence(before, after, act),
+    }),
+  };
+}
 
 /** A refused command rolls back and is audited in a fresh transaction (docs/security.md, `command_refused`). */
 function refusedWithAudit(
@@ -412,14 +431,8 @@ async function emptyMigration(
   if (plan.added.length || plan.removed.length || plan.migrated.length) return null;
   const difference = noDifference();
   if (ctx.dryRun) {
-    const evaluation = evaluate(loaded.state, now, actorFor(ctx, loaded.projectId));
-    return previewAnswer(
-      evaluation,
-      evaluation,
-      difference,
-      command.confirmation,
-      mapped.confirmationVars,
-    );
+    const evaluation = evaluate(loaded.state, now, undefined, ctx.actor.id);
+    return previewAnswer(evaluation, evaluation, difference, command.confirmation, mapped);
   }
   await ctx.tx.execute(
     sql`UPDATE cases SET process_version_id = ${mapped.migration.versionId} WHERE id = ${loaded.row.id}`,
@@ -454,10 +467,12 @@ export async function runCaseCommand(
   const now = await entryInstant(ctx.tx, loaded.row.id, ctx.clock.now());
   const actor = actorFor(ctx, request.projectId);
   if (request.expectedVersion !== undefined && request.expectedVersion !== loaded.row.version) {
-    // `current` is the Case as `get-case` answers it, read under the lock this command holds.
+    // `current` is the Case as `get-case` answers it, read under the lock this command holds, and
+    // `changes` what happened since the version the client sent.
     const current = await caseDetail(ctx, { loaded, asOf: null, at: now });
     throw new ServiceError("conflict", "The case changed since you last saw it.", {
       current: CaseDetail.parse(serialize(current)),
+      changes: await changesSince(ctx, loaded.row.id, request.expectedVersion, ctx.actor.id),
     });
   }
   const mapped = await command.map(ctx, loaded, request.body, {
@@ -483,7 +498,7 @@ export async function runCaseCommand(
       result.after,
       result.difference,
       command.confirmation,
-      mapped.confirmationVars,
+      mapped,
     );
   }
   if (mapped.unchanged) return unchangedAnswer({ ctx, loaded, now, difference: noDifference() });

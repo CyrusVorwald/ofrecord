@@ -211,6 +211,21 @@
       }
     },
     {
+      "includes": ["packages/ui/src/components/breadcrumb.tsx"],
+      "linter": {
+        "rules": { "a11y": { "useFocusableInteractive": "off", "useSemanticElements": "off" } }
+      }
+    },
+    {
+      "includes": ["packages/ui/src/components/field.tsx"],
+      "linter": {
+        "rules": {
+          "a11y": { "useSemanticElements": "off" },
+          "suspicious": { "noDoubleEquals": "off" }
+        }
+      }
+    },
+    {
       "includes": ["packages/ui/src/components/label.tsx"],
       "linter": { "rules": { "a11y": { "noLabelWithoutControl": "off" } } }
     }

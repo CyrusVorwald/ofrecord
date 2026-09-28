@@ -1,0 +1,69 @@
+import "@ofrecord/ui/globals.css";
+import type { Decorator, Preview } from "@storybook/react-vite";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { useState } from "react";
+import { configure } from "storybook/test";
+
+// The first answer a story checks loads its contract to parse it, which can take a second.
+configure({ asyncUtilTimeout: 5000 });
+
+const withTheme: Decorator = (Story, { globals }) => {
+  document.documentElement.classList.toggle("dark", globals.theme === "dark");
+  return <Story />;
+};
+
+/** A cache and a router of their own for each story, so links resolve and reads can be seeded. */
+const withApp: Decorator = (Story, { parameters }) => {
+  const [queryClient] = useState(() => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    for (const [key, data] of parameters.queries ?? []) client.setQueryData(key, data);
+    return client;
+  });
+  const [router] = useState(() =>
+    createRouter({
+      routeTree: createRootRoute({ component: Story }),
+      history: createMemoryHistory({ initialEntries: [parameters.url ?? "/"] }),
+    }),
+  );
+  return (
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  );
+};
+
+const preview: Preview = {
+  decorators: [withApp, withTheme],
+  globalTypes: {
+    theme: {
+      description: "Colour theme",
+      toolbar: { title: "Theme", icon: "mirror", items: ["light", "dark"], dynamicTitle: true },
+    },
+  },
+  initialGlobals: { theme: "light" },
+  parameters: {
+    // Every story is checked with axe, and a violation fails its test.
+    a11y: { test: "error" },
+    viewport: {
+      options: {
+        phone: {
+          name: "Phone, 390 px",
+          styles: { width: "390px", height: "844px" },
+          type: "mobile",
+        },
+        wide: {
+          name: "Desktop, 1280 px",
+          styles: { width: "1280px", height: "800px" },
+          type: "desktop",
+        },
+      },
+    },
+  },
+};
+export default preview;

@@ -49,8 +49,11 @@ type EvidenceItem = {
   has_text: boolean | null;
   form_id: string | null;
   form_name: string | null;
+  file_text: string | null;
+  version_text: string | null;
   stale: string | null;
   superseded_by_evidence_id: string | null;
+  superseded_sentence: string | null;
 };
 type ListedCase = {
   id: string;
@@ -147,6 +150,22 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     const current = (refused as { details: { current: Detail } }).details.current;
     expect(current).toEqual(await getCase("reviewer"));
     expect(current.case.version).toBe(submitted.case.version);
+    // What changed since the version the client sent, as the history tells it to the reader.
+    const changes = (refused as { details: { changes: string[] } }).details.changes;
+    const history = await h.run<{ items: { sequence: number; sentence: string }[] }>(
+      "get-case-history",
+      "reviewer",
+      { project_id: projectId, case_id: caseId, limit: 200 },
+    );
+    expect(changes).toEqual(
+      history.items
+        .filter((e) => e.sequence > 1)
+        .slice(-5)
+        .map((e) => e.sentence),
+    );
+    expect(changes.at(-1)).toBe(
+      "Riley Requester chose Submit on Quote and justification through test.",
+    );
   });
 
   it("names each Evidence item's Document and standing: stale for a newer version or a change at its source, and superseded", async () => {
@@ -178,6 +197,12 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       superseded_by_evidence_id: null,
     });
     expect(firstItem.size_bytes).toBe(new TextEncoder().encode("Plan version 1").byteLength);
+    // A stale first version is shown with its number, and the file by its kind and size.
+    expect(firstItem).toMatchObject({
+      file_text: "Text, 14 bytes",
+      version_text: "Version 1",
+      superseded_sentence: null,
+    });
     const boundAt = h.clock.now();
     h.clock.advance(60_000);
     const second = await h.run<Answer>("add-evidence", "requester", {
@@ -194,7 +219,14 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       stale: "newer_version",
       superseded_by_evidence_id: secondItem.id,
     });
-    expect(secondItem).toMatchObject({ stale: null, superseded_by_evidence_id: null });
+    expect(secondItem).toMatchObject({
+      stale: null,
+      superseded_by_evidence_id: null,
+      version_text: "Version 2, replaces version 1",
+    });
+    expect(second.evidence.find((e) => e.id === firstItem.id)?.superseded_sentence).toBe(
+      "Plan was replaced by a newer version.",
+    );
     // As of before the second binding, nothing had superseded the first yet.
     const earlier = await getCase("requester", { as_of: boundAt.toISOString() });
     expect(earlier.evidence.find((e) => e.id === firstItem.id)).toMatchObject({

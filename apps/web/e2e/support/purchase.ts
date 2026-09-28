@@ -30,21 +30,15 @@ const documents = [
 ] as const;
 
 /**
- * Drives a purchase request of 30,000 USD to its Approval through the REST API, as the people the
- * dev seed grants Roles to: the requester starts it, uploads a quote and a justification, and
- * submits them; the reviewer approves the budget and legal reviews. Every name carries the run's
- * marker so this run's Case and email can be told apart from earlier runs.
+ * Starts a purchase request of 30,000 USD from Northwind as the requester, with the run's marker in
+ * its vendor and reason, so the case can be told apart from earlier runs' by its title.
  */
-export async function driveToApproval(options: {
+export async function startPurchase(options: {
   requester: APIRequestContext;
-  reviewer: APIRequestContext;
   marker: string;
-  baseURL: string;
-}): Promise<DrivenCase> {
-  const { marker, baseURL } = options;
+}): Promise<DrivenCase & { casePath: string }> {
+  const { marker } = options;
   const requester = api(options.requester);
-  const reviewer = api(options.reviewer);
-
   const projects = await requester.get<Page<{ id: string; slug: string }>>(
     "/api/v1/projects?limit=200",
   );
@@ -66,7 +60,28 @@ export async function driveToApproval(options: {
     },
   });
   const caseId = started.case.id;
-  const casePath = `/api/v1/projects/${projectId}/cases/${caseId}`;
+  return {
+    projectId,
+    caseId,
+    caseNumber: started.case.number,
+    casePath: `/api/v1/projects/${projectId}/cases/${caseId}`,
+  };
+}
+
+/**
+ * Drives a purchase request of 30,000 USD to its reviews through the REST API: the requester
+ * starts it, uploads a quote and a justification, and submits them, so the budget and legal
+ * reviews are open. Every name carries the run's marker so this run's Case and email can be told
+ * apart from earlier runs.
+ */
+export async function driveToReviews(options: {
+  requester: APIRequestContext;
+  marker: string;
+  baseURL: string;
+}): Promise<DrivenCase & { casePath: string }> {
+  const { marker, baseURL } = options;
+  const requester = api(options.requester);
+  const { projectId, caseId, caseNumber, casePath } = await startPurchase(options);
 
   for (const doc of documents) {
     const document = await requester.post<{ id: string }>("/api/v1/documents", {
@@ -122,12 +137,28 @@ export async function driveToApproval(options: {
     outcome: "Submit",
     evidence_ids: evidenceIds,
   });
+  return { projectId, caseId, caseNumber, casePath };
+}
+
+/**
+ * Drives a purchase request of 30,000 USD to its Approval, as the people the dev seed grants Roles
+ * to: to its reviews as `driveToReviews` does, then the reviewer approves the budget and legal
+ * reviews.
+ */
+export async function driveToApproval(options: {
+  requester: APIRequestContext;
+  reviewer: APIRequestContext;
+  marker: string;
+  baseURL: string;
+}): Promise<DrivenCase> {
+  const { projectId, caseId, caseNumber, casePath } = await driveToReviews(options);
+  const reviewer = api(options.reviewer);
   for (const requirement of ["budget", "legal"]) {
     await reviewer.post(`${casePath}/decide`, { requirement_id: requirement, outcome: "Approve" });
   }
 
-  const now = await requester.get<CaseRead>(casePath);
+  const now = await api(options.requester).get<CaseRead>(casePath);
   const approval = now.evaluation.requirements.find((r) => r.id === "approval");
   expect(approval?.status, "Approval is open after both reviews").toBe("open");
-  return { projectId, caseId, caseNumber: started.case.number };
+  return { projectId, caseId, caseNumber };
 }

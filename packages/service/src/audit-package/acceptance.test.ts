@@ -122,8 +122,13 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
     const c = bundle.cases[0];
     if (!c) throw new Error("no case");
     const sentences = timelineSentences(bundle);
+    // A row the text-only renderer breaks across a page has the running footer and header in it.
+    const body = pdfText.replace(
+      /\s*Package [0-9a-f]{64} · Page \d+ of \d+\s*Case \d+ · As of .*? UTC/g,
+      "",
+    );
     for (const entry of c.history) {
-      expect(pdfText).toContain(flat(sentences.get(entry.id)?.sentence ?? "missing"));
+      expect(body).toContain(flat(sentences.get(entry.id)?.sentence ?? "missing"));
     }
     for (const x of c.evidence) expect(pdfText).toContain(evidenceLabel(c, x));
     const compact = pdfText.replace(/\s+/g, "");

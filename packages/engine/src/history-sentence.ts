@@ -12,9 +12,10 @@ import { isWorkable } from "./status.ts";
 import { byCodeUnit, capitalize, joinNames, stop } from "./text.ts";
 
 /**
- * One line of the timeline for a history entry (docs/audit-package.md, PDF section 3): what was done,
- * by whom, on whose behalf, and through which channel, then what the command changed besides. The
- * caller resolves every name from the version in force at the entry, so this module looks nothing up.
+ * The sentence of a history entry (docs/audit-package.md, PDF section 3; `get-case-history`): who
+ * did what, on whose behalf, and through which channel when it was not the web, then what the
+ * command changed besides. The caller resolves every name from the version in force at the entry,
+ * so this module looks nothing up.
  */
 export type HistorySentenceEntry = Pick<
   HistoryEntryPublic,
@@ -87,106 +88,106 @@ export function historyNameFields(
   };
 }
 
+/**
+ * How an Actor acted, said only when it was not the web or the System: "by email", "through the
+ * API", or through a named client.
+ */
 const channels: Record<string, string> = {
-  web: " via web",
-  email: " via email",
-  api: " via the API",
+  web: "",
   system: "",
+  email: " by email",
+  api: " through the API",
 };
 
-const via = (channel: string): string => channels[channel] ?? ` via ${channel}`;
+const through = (channel: string): string => channels[channel] ?? ` through ${channel}`;
 
 const requirement = (names: HistoryNames, id: string | null): string =>
-  id === null ? "A requirement" : nameOrId(names.requirements, id);
+  id === null ? "a requirement" : nameOrId(names.requirements, id);
 
-/** "Sam Lee", or "Lee Park on behalf of Sam Lee", then the channel. */
-function by(entry: HistorySentenceEntry, names: HistoryNames): string {
-  const who = actorName(names.actors, entry.actor_id);
+/** Who acted, opening the sentence: "Sam Lee", "Lee Park on behalf of Sam Lee", or "You". */
+function who(entry: HistorySentenceEntry, names: HistoryNames, reader?: string): string {
+  const actor = actorName(names.actors, entry.actor_id, reader);
   const behalf =
     entry.on_behalf_of_actor_id && entry.on_behalf_of_actor_id !== entry.actor_id
-      ? ` on behalf of ${actorName(names.actors, entry.on_behalf_of_actor_id)}`
+      ? ` on behalf of ${actorName(names.actors, entry.on_behalf_of_actor_id, reader)}`
       : "";
-  return `${who}${behalf}${via(entry.channel)}`;
+  return capitalize(`${actor}${behalf}`);
 }
 
 const withReason = (entry: HistorySentenceEntry): string =>
-  entry.reason?.trim() ? `, reason: ${entry.reason.trim()}` : "";
+  entry.reason?.trim() ? `: ${entry.reason.trim()}` : "";
 
 const changedAttributes = (entry: HistorySentenceEntry, names: HistoryNames): string[] =>
   (entry.detail.changed_attributes ?? []).map((a) => attributeName(names.attributes, a));
 
-type Sentence = (entry: HistorySentenceEntry, names: HistoryNames, who: string) => string;
+/** What the Actor did, after their name and before the channel. */
+type Act = (entry: HistorySentenceEntry, names: HistoryNames, reader?: string) => string;
 
-/** The sentence of each command that has one; `who` is the Actor, on whose behalf, and the channel. */
-const sentences: Partial<Record<HistoryCommand, Sentence>> = {
-  start_case: (_entry, _names, who) => `Case started by ${who}`,
-  decide: (entry, names, who) => {
+/** The act of each command that has one. */
+const acts: Partial<Record<HistoryCommand, Act>> = {
+  start_case: () => "started the case",
+  decide: (entry, names) => {
     const req = requirement(names, entry.requirement_id);
     const outcome = entry.decision_id ? names.outcomes[entry.decision_id] : undefined;
-    return outcome ? `${req}: ${outcome}, by ${who}` : `${req} decided by ${who}`;
+    return outcome ? `chose ${outcome} on ${req}` : `decided ${req}`;
   },
-  reconfirm: (entry, names, who) =>
-    `${requirement(names, entry.requirement_id)} reconfirmed by ${who}`,
-  add_evidence: (entry, names, who) => {
+  reconfirm: (entry, names) =>
+    `reconfirmed the decision on ${requirement(names, entry.requirement_id)}`,
+  add_evidence: (entry, names) => {
     const id = entry.evidence_ids[0];
-    const label = (id && names.evidence[id]) || "Evidence";
+    const label = (id && names.evidence[id]) || "evidence";
     const target =
       entry.requirement_id === null ? "the case" : requirement(names, entry.requirement_id);
-    return `${label} added to ${target} by ${who}`;
+    return `added ${label} to ${target}`;
   },
-  set_fact: (entry, names, who) => {
+  set_fact: (entry, names) => {
     const value = entry.attribute_value_id ? names.values[entry.attribute_value_id] : undefined;
     if (value) {
       const name = attributeName(names.attributes, value.attribute);
-      return value.value === null
-        ? `${name} cleared by ${who}`
-        : `${name} set to ${value.value} by ${who}`;
+      return value.value === null ? `cleared ${name}` : `set ${name} to ${value.value}`;
     }
     const changed = changedAttributes(entry, names);
-    return `${changed.length ? joinNames(changed) : "Case details"} changed by ${who}`;
+    return `changed ${changed.length ? joinNames(changed) : "the case details"}`;
   },
-  reevaluate: (entry, names) => {
-    const changed = changedAttributes(entry, names);
-    return changed.length
-      ? `Requirements rechecked after ${joinNames(changed)} changed`
-      : "Requirements rechecked after a change to the record";
-  },
-  add_requirement: (entry, names, who) =>
-    `${requirement(names, entry.requirement_id)} added by ${who}${withReason(entry)}`,
-  remove_requirement: (entry, names, who) =>
-    `${requirement(names, entry.requirement_id)} removed by ${who}${withReason(entry)}`,
-  waive_requirement: (entry, names, who) =>
-    `${requirement(names, entry.requirement_id)} waived by ${who}${withReason(entry)}`,
-  reopen_requirement: (entry, names, who) =>
-    `${requirement(names, entry.requirement_id)} reopened by ${who}${withReason(entry)}`,
-  close_case: (entry, _names, who) => `Case closed by ${who}${withReason(entry)}`,
-  reassign: (entry, names, who) => {
+  add_requirement: (entry, names) => `added ${requirement(names, entry.requirement_id)}`,
+  remove_requirement: (entry, names) => `removed ${requirement(names, entry.requirement_id)}`,
+  waive_requirement: (entry, names) => `waived ${requirement(names, entry.requirement_id)}`,
+  reopen_requirement: (entry, names) => `reopened ${requirement(names, entry.requirement_id)}`,
+  close_case: () => "closed the case",
+  reassign: (entry, names, reader) => {
     const ids = entry.detail.reassignment?.actor_ids;
-    const to = ids ? joinNames(ids.map((id) => actorName(names.actors, id))) : "everyone eligible";
-    return `${requirement(names, entry.requirement_id)} reassigned to ${to} by ${who}`;
+    const to = ids
+      ? joinNames(ids.map((id) => actorName(names.actors, id, reader)))
+      : "everyone eligible";
+    return `reassigned ${requirement(names, entry.requirement_id)} to ${to}`;
   },
-  migrate_case: (entry, names) => {
-    const version = names.processVersions[entry.process_version_id] ?? "a new process version";
-    return `Case moved to ${version} by ${actorName(names.actors, entry.actor_id)}`;
-  },
+  migrate_case: (entry, names) =>
+    `moved the case to ${names.processVersions[entry.process_version_id] ?? "a new process version"}`,
 };
 
-/** The commands with their own sentence; anything else gets the fallback. */
-export const sentenceCommands = Object.keys(sentences) as HistoryCommand[];
+/** The commands with their own act; anything else gets the fallback. */
+export const sentenceCommands = [...Object.keys(acts), "reevaluate"] as HistoryCommand[];
 
-function command(entry: HistorySentenceEntry, names: HistoryNames): string {
-  const who = by(entry, names);
-  const sentence = sentences[entry.command];
-  return sentence
-    ? sentence(entry, names, who)
-    : `${capitalize(entry.command.replaceAll("_", " "))} recorded by ${who}`;
+function command(entry: HistorySentenceEntry, names: HistoryNames, reader?: string): string {
+  if (entry.command === "reevaluate") {
+    const changed = changedAttributes(entry, names);
+    return changed.length
+      ? `The requirements were rechecked after ${joinNames(changed)} changed`
+      : "The requirements were rechecked after a change to the record";
+  }
+  const act =
+    acts[entry.command]?.(entry, names, reader) ?? `recorded ${entry.command.replaceAll("_", " ")}`;
+  return `${who(entry, names, reader)} ${act}${through(entry.channel)}${withReason(entry)}`;
 }
 
 const ended: Record<FinalState, string> = {
-  approved: "Case approved.",
-  rejected: "Case rejected.",
-  closed: "Case closed.",
+  approved: "The case ended as approved.",
+  rejected: "The case ended as rejected.",
+  closed: "The case ended as closed.",
 };
+
+/** "was" or "were", after a list of names. */
+const were = (names: string[]): string => (names.length === 1 ? "was" : "were");
 
 /**
  * What a command changed besides its own act: Requirements sent back by a Return, Requirements the
@@ -198,16 +199,20 @@ function changeClauses(entry: HistorySentenceEntry, names: HistoryNames): string
   const req = (id: string) => requirement(names, id);
   const clauses: string[] = [];
   for (const c of changes) {
-    if (c.kind === "returned") clauses.push(`${req(c.requirementId)} sent back for resubmission.`);
+    if (c.kind === "returned") {
+      clauses.push(`${capitalize(req(c.requirementId))} was sent back for resubmission.`);
+    }
   }
   const added = changes.flatMap((c) =>
     c.kind === "added" && c.byMigration ? [req(c.requirementId)] : [],
   );
-  if (added.length) clauses.push(`${joinNames(added)} added by the new version.`);
+  if (added.length) clauses.push(`${joinNames(added)} ${were(added)} added by the new version.`);
   const removed = changes.flatMap((c) =>
     c.kind === "removed" && c.byMigration ? [req(c.requirementId)] : [],
   );
-  if (removed.length) clauses.push(`${joinNames(removed)} removed by the new version.`);
+  if (removed.length) {
+    clauses.push(`${joinNames(removed)} ${were(removed)} removed by the new version.`);
+  }
   const migrated = changes.flatMap((c) => (c.kind === "migrated" ? c.requirementIds.map(req) : []));
   if (migrated.length) {
     clauses.push(
@@ -219,9 +224,16 @@ function changeClauses(entry: HistorySentenceEntry, names: HistoryNames): string
   return clauses;
 }
 
-/** "Legal review: Approve, by Ana Ruiz via web. Case approved." */
-export function historySentence(entry: HistorySentenceEntry, names: HistoryNames): string {
-  return [stop(command(entry, names)), ...changeClauses(entry, names)].join(" ");
+/**
+ * "Ana Ruiz chose Approve on Legal review by email. The case ended as approved.", calling the
+ * reader, when given, "you". The instant is shown beside it, not in it.
+ */
+export function historySentence(
+  entry: HistorySentenceEntry,
+  names: HistoryNames,
+  reader?: string,
+): string {
+  return [stop(command(entry, names, reader)), ...changeClauses(entry, names)].join(" ");
 }
 
 /**

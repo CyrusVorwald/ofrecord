@@ -41,6 +41,9 @@ export interface Normalized {
   order: string[];
 }
 
+/** Every Outcome but a satisfying one needs a reason (docs/product-principles.md, 11). */
+export const needsRationale = (effect: Outcome["effect"]): boolean => effect !== "satisfies";
+
 /** Return is part of the default only when the Requirement has something to return to. */
 export function defaultOutcomes(kind: Requirement["kind"], canReturn: boolean): Outcome[] {
   const satisfies: Outcome = {

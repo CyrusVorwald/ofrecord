@@ -65,13 +65,13 @@ const say = (patch: Partial<HistorySentenceEntry>) =>
 
 describe("historySentence per command", () => {
   it("start_case", () => {
-    expect(say({ command: "start_case" })).toBe("Case started by Ana Ruiz via web.");
+    expect(say({ command: "start_case" })).toBe("Ana Ruiz started the case.");
   });
 
   it("decide", () => {
     expect(
       say({ command: "decide", requirement_id: "legal", decision_id: "d1", actor_id: "lee" }),
-    ).toBe("Legal review: Approve, by Lee Park via web.");
+    ).toBe("Lee Park chose Approve on Legal review.");
   });
 
   it("decide on behalf of someone", () => {
@@ -83,47 +83,45 @@ describe("historySentence per command", () => {
         actor_id: "kim",
         on_behalf_of_actor_id: "sam",
       }),
-    ).toBe("Approval: Approve, by Kim Chen on behalf of Sam Lee via web.");
+    ).toBe("Kim Chen on behalf of Sam Lee chose Approve on Approval.");
   });
 
   it("decide with an unknown Outcome", () => {
     expect(say({ command: "decide", requirement_id: "legal", decision_id: "dx" })).toBe(
-      "Legal review decided by Ana Ruiz via web.",
+      "Ana Ruiz decided Legal review.",
     );
   });
 
   it("reconfirm", () => {
     expect(
       say({ command: "reconfirm", requirement_id: "budget", decision_id: "d9", actor_id: "sam" }),
-    ).toBe("Budget review reconfirmed by Sam Lee via web.");
+    ).toBe("Sam Lee reconfirmed the decision on Budget review.");
   });
 
   it("add_evidence toward a Requirement, to the Case, and without a label", () => {
     expect(
       say({ command: "add_evidence", requirement_id: "documents", evidence_ids: ["e1"] }),
-    ).toBe("Quote version 2 added to Quote and justification by Ana Ruiz via web.");
+    ).toBe("Ana Ruiz added Quote version 2 to Quote and justification.");
     expect(say({ command: "add_evidence", evidence_ids: ["e1"] })).toBe(
-      "Quote version 2 added to the case by Ana Ruiz via web.",
+      "Ana Ruiz added Quote version 2 to the case.",
     );
     expect(say({ command: "add_evidence", requirement_id: "documents", evidence_ids: [] })).toBe(
-      "Evidence added to Quote and justification by Ana Ruiz via web.",
+      "Ana Ruiz added evidence to Quote and justification.",
     );
   });
 
   it("set_fact with a value, a cleared value, and only the changed Attributes", () => {
     expect(say({ command: "set_fact", attribute_value_id: "v1", actor_id: "sam" })).toBe(
-      "Amount set to 25,000 by Sam Lee via web.",
+      "Sam Lee set Amount to 25,000.",
     );
-    expect(say({ command: "set_fact", attribute_value_id: "v2" })).toBe(
-      "Vendor cleared by Ana Ruiz via web.",
-    );
+    expect(say({ command: "set_fact", attribute_value_id: "v2" })).toBe("Ana Ruiz cleared Vendor.");
     expect(
       say({
         command: "set_fact",
         detail: { changes: [], changed_attributes: ["amount", "colour"] },
       }),
-    ).toBe("Amount and colour changed by Ana Ruiz via web.");
-    expect(say({ command: "set_fact" })).toBe("Case details changed by Ana Ruiz via web.");
+    ).toBe("Ana Ruiz changed Amount and colour.");
+    expect(say({ command: "set_fact" })).toBe("Ana Ruiz changed the case details.");
   });
 
   it("reevaluate", () => {
@@ -134,9 +132,9 @@ describe("historySentence per command", () => {
         channel: "system",
         detail: { changes: [], changed_attributes: ["amount"] },
       }),
-    ).toBe("Requirements rechecked after Amount changed.");
+    ).toBe("The requirements were rechecked after Amount changed.");
     expect(say({ command: "reevaluate", actor_id: "system", channel: "system" })).toBe(
-      "Requirements rechecked after a change to the record.",
+      "The requirements were rechecked after a change to the record.",
     );
   });
 
@@ -148,9 +146,7 @@ describe("historySentence per command", () => {
         actor_id: "sam",
         reason: "The vendor handles personal data",
       }),
-    ).toBe(
-      "Security clearance added by Sam Lee via web, reason: The vendor handles personal data.",
-    );
+    ).toBe("Sam Lee added Security clearance: The vendor handles personal data.");
   });
 
   it("remove_requirement", () => {
@@ -160,19 +156,19 @@ describe("historySentence per command", () => {
         requirement_id: "legal",
         reason: "Covered by the MSA.",
       }),
-    ).toBe("Legal review removed by Ana Ruiz via web, reason: Covered by the MSA.");
+    ).toBe("Ana Ruiz removed Legal review: Covered by the MSA.");
   });
 
   it("waive_requirement", () => {
     expect(
       say({ command: "waive_requirement", requirement_id: "legal", reason: "Standard terms" }),
-    ).toBe("Legal review waived by Ana Ruiz via web, reason: Standard terms.");
+    ).toBe("Ana Ruiz waived Legal review: Standard terms.");
   });
 
   it("reopen_requirement", () => {
     expect(
       say({ command: "reopen_requirement", requirement_id: "budget", reason: "  New figures  " }),
-    ).toBe("Budget review reopened by Ana Ruiz via web, reason: New figures.");
+    ).toBe("Ana Ruiz reopened Budget review: New figures.");
   });
 
   it("close_case, whose own end is not repeated", () => {
@@ -183,11 +179,11 @@ describe("historySentence per command", () => {
         reason: "Withdrawn by the requester",
         detail: { changes: [change({ kind: "ended", state: "closed", by: "kim" })] },
       }),
-    ).toBe("Case closed by Kim Chen via web, reason: Withdrawn by the requester.");
+    ).toBe("Kim Chen closed the case: Withdrawn by the requester.");
   });
 
   it("a reason left blank adds nothing", () => {
-    expect(say({ command: "close_case", reason: "  " })).toBe("Case closed by Ana Ruiz via web.");
+    expect(say({ command: "close_case", reason: "  " })).toBe("Ana Ruiz closed the case.");
   });
 
   it("reassign to named people and back to everyone eligible", () => {
@@ -197,53 +193,78 @@ describe("historySentence per command", () => {
         requirement_id: "approval",
         detail: { changes: [], reassignment: { actor_ids: ["kim", "ana"] } },
       }),
-    ).toBe("Approval reassigned to Kim Chen and Ana Ruiz by Ana Ruiz via web.");
+    ).toBe("Ana Ruiz reassigned Approval to Kim Chen and Ana Ruiz.");
     expect(
       say({
         command: "reassign",
         requirement_id: "approval",
         detail: { changes: [], reassignment: { actor_ids: null } },
       }),
-    ).toBe("Approval reassigned to everyone eligible by Ana Ruiz via web.");
+    ).toBe("Ana Ruiz reassigned Approval to everyone eligible.");
   });
 
   it("migrate_case", () => {
     expect(say({ command: "migrate_case", process_version_id: "pv2", actor_id: "kim" })).toBe(
-      "Case moved to Purchase request version 2 by Kim Chen.",
+      "Kim Chen moved the case to Purchase request version 2.",
     );
     expect(say({ command: "migrate_case", process_version_id: "pv9" })).toBe(
-      "Case moved to a new process version by Ana Ruiz.",
+      "Ana Ruiz moved the case to a new process version.",
     );
   });
 
   it("an unknown command falls back to its name", () => {
     expect(say({ command: "override_veto", actor_id: "kim" })).toBe(
-      "Override veto recorded by Kim Chen via web.",
+      "Kim Chen recorded override veto.",
     );
   });
 });
 
 describe("historySentence channels and names", () => {
   it("names the channel, and none for the system", () => {
-    expect(say({ channel: "web" })).toBe("Case started by Ana Ruiz via web.");
-    expect(say({ channel: "email" })).toBe("Case started by Ana Ruiz via email.");
-    expect(say({ channel: "api" })).toBe("Case started by Ana Ruiz via the API.");
-    expect(say({ channel: "system", actor_id: "system" })).toBe("Case started by System.");
-    expect(say({ channel: "import" })).toBe("Case started by Ana Ruiz via import.");
+    expect(say({ channel: "web" })).toBe("Ana Ruiz started the case.");
+    expect(say({ channel: "email" })).toBe("Ana Ruiz started the case by email.");
+    expect(say({ channel: "api" })).toBe("Ana Ruiz started the case through the API.");
+    expect(say({ channel: "system", actor_id: "system" })).toBe("System started the case.");
+    expect(say({ channel: "mcp:claude" })).toBe("Ana Ruiz started the case through mcp:claude.");
+    expect(
+      say({ command: "waive_requirement", requirement_id: "legal", reason: "x", channel: "email" }),
+    ).toBe("Ana Ruiz waived Legal review by email: x.");
   });
 
   it("falls back to Someone for an unknown Actor and the id for an unknown Requirement", () => {
-    expect(say({ actor_id: "ghost" })).toBe("Case started by Someone via web.");
+    expect(say({ actor_id: "ghost" })).toBe("Someone started the case.");
     expect(say({ command: "waive_requirement", requirement_id: "gone", reason: "x" })).toBe(
-      "gone waived by Ana Ruiz via web, reason: x.",
+      "Ana Ruiz waived gone: x.",
     );
     expect(say({ command: "decide", decision_id: "d1" })).toBe(
-      "A requirement: Approve, by Ana Ruiz via web.",
+      "Ana Ruiz chose Approve on a requirement.",
     );
   });
 
+  it("calls the reader you, and names two items added apart", () => {
+    const reader = (patch: Partial<HistorySentenceEntry>) =>
+      historySentence(sentenceEntry(patch), historyNames, "lee");
+    expect(
+      reader({ command: "decide", requirement_id: "legal", decision_id: "d1", actor_id: "lee" }),
+    ).toBe("You chose Approve on Legal review.");
+    expect(
+      reader({
+        command: "reassign",
+        requirement_id: "legal",
+        detail: { changes: [], reassignment: { actor_ids: ["lee"] } },
+      }),
+    ).toBe("Ana Ruiz reassigned Legal review to you.");
+    const names = { ...historyNames, evidence: { e1: "Quote version 1", e2: "Quote version 2" } };
+    const added = (id: string) =>
+      historySentence(
+        sentenceEntry({ command: "add_evidence", requirement_id: "documents", evidence_ids: [id] }),
+        names,
+      );
+    expect(added("e1")).not.toBe(added("e2"));
+  });
+
   it("does not repeat an on-behalf-of Actor who is the Actor", () => {
-    expect(say({ on_behalf_of_actor_id: "ana" })).toBe("Case started by Ana Ruiz via web.");
+    expect(say({ on_behalf_of_actor_id: "ana" })).toBe("Ana Ruiz started the case.");
   });
 });
 
@@ -273,7 +294,7 @@ describe("historySentence change clauses", () => {
         },
       }),
     ).toBe(
-      "Approval: Return, by Kim Chen via web. Quote and justification sent back for resubmission. Budget review sent back for resubmission.",
+      "Kim Chen chose Return on Approval. Quote and justification was sent back for resubmission. Budget review was sent back for resubmission.",
     );
   });
 
@@ -285,9 +306,13 @@ describe("historySentence change clauses", () => {
         decision_id: "d1",
         detail: { changes: [change({ kind: "ended", state })] },
       });
-    expect(decided("approved")).toBe("Approval: Approve, by Ana Ruiz via web. Case approved.");
-    expect(decided("rejected")).toBe("Approval: Approve, by Ana Ruiz via web. Case rejected.");
-    expect(decided("closed")).toBe("Approval: Approve, by Ana Ruiz via web. Case closed.");
+    expect(decided("approved")).toBe(
+      "Ana Ruiz chose Approve on Approval. The case ended as approved.",
+    );
+    expect(decided("rejected")).toBe(
+      "Ana Ruiz chose Approve on Approval. The case ended as rejected.",
+    );
+    expect(decided("closed")).toBe("Ana Ruiz chose Approve on Approval. The case ended as closed.");
   });
 
   it("added and removed by migration, and migrated", () => {
@@ -306,7 +331,7 @@ describe("historySentence change clauses", () => {
         },
       }),
     ).toBe(
-      "Case moved to Purchase request version 2 by Kim Chen. Security clearance and Legal review added by the new version. Budget review removed by the new version. Approval asks more under the new version.",
+      "Kim Chen moved the case to Purchase request version 2. Security clearance and Legal review were added by the new version. Budget review was removed by the new version. Approval asks more under the new version.",
     );
     expect(
       say({
@@ -317,7 +342,7 @@ describe("historySentence change clauses", () => {
         },
       }),
     ).toBe(
-      "Case moved to Purchase request version 2 by Ana Ruiz. Approval and Legal review ask more under the new version.",
+      "Ana Ruiz moved the case to Purchase request version 2. Approval and Legal review ask more under the new version.",
     );
   });
 
@@ -329,7 +354,7 @@ describe("historySentence change clauses", () => {
         reason: "Data",
         detail: { changes: [change({ kind: "added", requirementId: "security", reason: "Data" })] },
       }),
-    ).toBe("Security clearance added by Ana Ruiz via web, reason: Data.");
+    ).toBe("Ana Ruiz added Security clearance: Data.");
     expect(
       say({
         command: "waive_requirement",
@@ -339,7 +364,7 @@ describe("historySentence change clauses", () => {
           changes: [change({ kind: "waived", requirementId: "legal", reason: "Covered" })],
         },
       }),
-    ).toBe("Legal review waived by Ana Ruiz via web, reason: Covered.");
+    ).toBe("Ana Ruiz waived Legal review: Covered.");
   });
 });
 

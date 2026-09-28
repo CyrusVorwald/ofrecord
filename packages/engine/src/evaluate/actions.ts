@@ -24,12 +24,16 @@ export const isPerson = (kind: ActorKind): boolean =>
 export const reassignAuthority = (actor: Actor): Authority =>
   actor.permissions.includes(permissions.manageAssignments) ? "assignments.manage" : "assignee";
 
+/** The reassignment in force since the Requirement's last reset, if any. */
+export const reassignmentOf = (a: RequirementAnalysis, state: CaseState) =>
+  [...state.reassignments]
+    .filter((r) => r.requirementId === a.id && r.sequence > a.decisions.lastReset)
+    .sort((x, y) => y.sequence - x.sequence)[0];
+
 /** Actor ids currently asked: reassignment first, else the eligible set. */
 export function askedOf(a: RequirementAnalysis, state: CaseState): string[] {
   const eligible = state.eligibility[a.id] ?? [];
-  const reassignment = [...state.reassignments]
-    .filter((r) => r.requirementId === a.id && r.sequence > a.decisions.lastReset)
-    .sort((x, y) => y.sequence - x.sequence)[0];
+  const reassignment = reassignmentOf(a, state);
   if (reassignment?.actorIds) return reassignment.actorIds.filter((id) => eligible.includes(id));
   return eligible;
 }

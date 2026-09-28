@@ -1,0 +1,208 @@
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@ofrecord/ui/components/dropdown-menu";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  useSidebar,
+} from "@ofrecord/ui/components/sidebar";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useMatchRoute, useNavigate } from "@tanstack/react-router";
+import { ChevronsUpDownIcon, XIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { type Session, signInHere } from "@/lib/session";
+import type { Project } from "@/lib/tables";
+
+/** How current the screen is: live, reconnecting, offline, or shown after the session ended. */
+export type Connection = "live" | "reconnecting" | "offline" | "signed-out";
+
+/**
+ * The signed-in frame: the Organization, the Project and its screens, who is signed in, and
+ * whether what is shown is live. On a phone the sidebar is a sheet the page header opens. From
+ * 768 px the frame is the screen's height and each page scrolls within it.
+ */
+export function AppShell({
+  session,
+  projects,
+  project,
+  connection,
+  children,
+}: {
+  session: Session;
+  projects: Project[];
+  /** The Project the page belongs to, or the first when it belongs to none. */
+  project: Project | undefined;
+  connection: Connection;
+  children: ReactNode;
+}) {
+  return (
+    <SidebarProvider>
+      {/* Outside the sidebar, so a press that closes the phone's sheet still has its form. */}
+      <form id="sign-out" method="post" action="/auth/sign-out" hidden />
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:ring-3 focus:ring-ring/50"
+      >
+        Skip to main content
+      </a>
+      <Sidebar>
+        <SidebarHeader>
+          <header className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 truncate px-2 pt-1 text-sm font-medium">
+              {session.organization.name}
+            </p>
+            <CloseSheet />
+          </header>
+        </SidebarHeader>
+        <SidebarContent>
+          {project && <ProjectNav projects={projects} project={project} />}
+        </SidebarContent>
+        <SidebarFooter>
+          <ConnectionStatus connection={connection} />
+          <UserMenu session={session} />
+        </SidebarFooter>
+      </Sidebar>
+      <SidebarInset
+        id="main"
+        tabIndex={-1}
+        className="outline-none md:h-svh md:min-h-0 md:overflow-hidden"
+      >
+        {children}
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
+function CloseSheet() {
+  const { isMobile, setOpenMobile } = useSidebar();
+  if (!isMobile) return null;
+  return (
+    <button
+      type="button"
+      aria-label="Close"
+      onClick={() => setOpenMobile(false)}
+      className="flex size-11 shrink-0 items-center justify-center rounded-md outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <XIcon aria-hidden className="size-4" />
+    </button>
+  );
+}
+
+function ProjectNav({ projects, project }: { projects: Project[]; project: Project }) {
+  const matchRoute = useMatchRoute();
+  const { setOpenMobile } = useSidebar();
+  const params = { projectSlug: project.slug };
+  return (
+    <nav aria-label="Main">
+      <SidebarGroup>
+        {projects.length > 1 ? (
+          <ProjectSwitcher projects={projects} project={project} />
+        ) : (
+          <SidebarGroupLabel>{project.name}</SidebarGroupLabel>
+        )}
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              render={<Link to="/projects/$projectSlug/cases" params={params} />}
+              isActive={!!matchRoute({ to: "/projects/$projectSlug/cases", params, fuzzy: true })}
+              onClick={() => setOpenMobile(false)}
+              className="max-md:h-11"
+            >
+              Cases
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+    </nav>
+  );
+}
+
+function ProjectSwitcher({ projects, project }: { projects: Project[]; project: Project }) {
+  const navigate = useNavigate();
+  const { setOpenMobile } = useSidebar();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<SidebarMenuButton className="mb-1 font-medium max-md:h-11" />}>
+        <span className="truncate">{project.name}</span>
+        <ChevronsUpDownIcon className="ml-auto text-muted-foreground" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="min-w-56">
+        <DropdownMenuRadioGroup
+          value={project.slug}
+          onValueChange={(slug: string) => {
+            setOpenMobile(false);
+            void navigate({ to: "/projects/$projectSlug/cases", params: { projectSlug: slug } });
+          }}
+        >
+          <DropdownMenuLabel>Projects</DropdownMenuLabel>
+          {projects.map((p) => (
+            <DropdownMenuRadioItem key={p.id} value={p.slug}>
+              {p.name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Quiet while the screen is live; says so when it is not, and why. */
+function ConnectionStatus({ connection }: { connection: Connection }) {
+  const queryClient = useQueryClient();
+  return (
+    <div role="status" className="px-2 text-xs text-muted-foreground empty:sr-only">
+      {connection === "signed-out" && (
+        <>
+          Your session ended.{" "}
+          <a
+            href={signInHere(queryClient)}
+            target="_blank"
+            rel="noopener"
+            className="underline underline-offset-4"
+          >
+            Sign in again
+          </a>
+          .
+        </>
+      )}
+      {connection === "offline" && "You are offline. What you see is what was loaded."}
+      {connection === "reconnecting" && "Reconnecting. Changes by others may not show yet."}
+    </div>
+  );
+}
+
+function UserMenu({ session }: { session: Session }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<SidebarMenuButton className="h-auto py-1.5 max-md:min-h-11" />}>
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate font-medium">{session.actor.display_name}</span>
+          {session.member && (
+            <span className="truncate text-xs text-muted-foreground">{session.member.email}</span>
+          )}
+        </span>
+        <ChevronsUpDownIcon className="ml-auto text-muted-foreground" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" className="min-w-56">
+        <DropdownMenuItem render={<button type="submit" form="sign-out" />} nativeButton>
+          Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

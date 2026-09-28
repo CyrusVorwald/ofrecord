@@ -10,6 +10,7 @@ import {
   reassignment,
   reconfirmation,
 } from "../fixtures/state.ts";
+import type { CaseState } from "../state.ts";
 import { evaluate } from "./index.ts";
 
 const now = at(50);
@@ -37,12 +38,97 @@ describe("evaluate", () => {
     ]);
     expect(e.ended).toBeUndefined();
     expect(e.blockers).toEqual([
-      "Approved waits for Approval.",
-      "Approval waits for the Reviewed milestone.",
-      "Quote and justification is still open.",
+      "The Approved milestone waits for Approval, which waits for the Reviewed milestone.",
+      "Quote and justification is waiting on Ana Ruiz.",
       "Budget review waits for Quote and justification.",
       "Legal review waits for Quote and justification.",
     ]);
+    expect(e.headline).toBe("Waiting on Ana Ruiz for Quote and justification.");
+    expect(e.requirements.map((r) => r.stageId)).toEqual([
+      "review",
+      "review",
+      "review",
+      "decision",
+    ]);
+  });
+
+  it("says once what a milestone waiting for several requirements waits for", () => {
+    const e = evaluate(
+      caseWith({ decisions: [decision(2, "documents", "ana")] }),
+      now,
+      undefined,
+      "sam",
+    );
+    expect(e.milestones.find((m) => m.id === "reviewed")?.explanation).toBe(
+      "The Reviewed milestone waits for Budget review and Legal review.",
+    );
+    expect(e.blockers).toEqual([
+      "The Approved milestone waits for Approval, which waits for the Reviewed milestone.",
+      "Budget review is waiting on you.",
+      "Legal review is waiting on Lee Park.",
+    ]);
+  });
+
+  it("heads the case with whom it waits on, the reader first, and marks what waits on the reader", () => {
+    const reviewing = caseWith({ decisions: [decision(2, "documents", "ana")] });
+    expect(evaluate(reviewing, now).headline).toBe(
+      "Waiting on Sam Lee for Budget review and on Lee Park for Legal review.",
+    );
+    const toLee = evaluate(reviewing, now, actors.lee, "lee");
+    expect(toLee.headline).toBe(
+      "Waiting on you for Legal review and on Sam Lee for Budget review.",
+    );
+    expect(toLee.waitingOnYou).toEqual(["legal"]);
+    const pool = caseWith({
+      ...reviewing,
+      eligibility: { ...reviewing.eligibility, budget: [], legal: [] },
+    });
+    expect(evaluate(pool, now).headline).toBe(
+      "Waiting on anyone with the Finance role for Budget review and on anyone with the Legal role for Legal review.",
+    );
+    const ended = caseWith({
+      changes: [change(2, { kind: "ended", state: "closed", reason: "Done." })],
+    });
+    expect(evaluate(ended, now, actors.ana, "ana")).toMatchObject({
+      headline: null,
+      waitingOnYou: [],
+    });
+  });
+
+  it("says why the reader may act, only to someone asked or able to decide", () => {
+    const named: CaseState = {
+      ...caseWith(),
+      names: { ...caseWith().names, project: "Purchasing" },
+    };
+    const documents = (state: CaseState, reader?: string) =>
+      evaluate(state, now, undefined, reader).requirements.find((r) => r.id === "documents");
+    expect(documents(named, "ana")?.whyYouMayAct).toBe(
+      "You hold the Requester role in Purchasing.",
+    );
+    expect(documents(caseWith(), "ana")?.whyYouMayAct).toBe("You hold the Requester role.");
+    expect(documents(named, "sam")?.whyYouMayAct).toBeNull();
+    expect(documents(named)?.whyYouMayAct).toBeNull();
+    const reassigned = caseWith({
+      eligibility: { ...caseWith().eligibility, documents: ["ana", "sam"] },
+      reassignments: [reassignment(2, "documents", ["sam"])],
+    });
+    expect(documents(reassigned, "sam")?.whyYouMayAct).toBe(
+      "This requirement was reassigned to you.",
+    );
+    const members = caseWith({
+      definition: withRequirement("documents", { assignment: { members: ["ana@example.org"] } }),
+    });
+    expect(documents(members, "ana")?.whyYouMayAct).toBe("You are named on this requirement.");
+  });
+
+  it("gives each outcome whether it needs a reason, and one sentence for the reason field", () => {
+    const budget = req(caseWith(), "budget");
+    expect(budget?.outcomes).toEqual([
+      { name: "Approve", effect: "satisfies", rationaleRequired: false },
+      { name: "Return", effect: "returns", rationaleRequired: true },
+    ]);
+    expect(budget?.reasonHelp).toBe("Needed for Return.");
+    expect(req(caseWith(), "documents")?.reasonHelp).toBe("Optional.");
   });
 
   it("does not apply Legal review below the threshold, and withdraws it once it opened", () => {
@@ -184,7 +270,7 @@ describe("evaluate", () => {
       "Vendor quote changed after Sam Lee decided Budget review on 1 May 2026.",
     );
     expect(r?.explanation).toBe(
-      "Vendor quote changed after Sam Lee decided Budget review on 1 May 2026. Budget review needs to be reconfirmed, or decided again. Waiting on Sam Lee. It is due on 4 May 2026.",
+      "Vendor quote changed after Sam Lee decided Budget review on 1 May 2026. Budget review needs to be reconfirmed, or decided again. Waiting on Sam Lee.",
     );
     const reconfirmed = caseWith({
       ...s,
@@ -270,7 +356,7 @@ describe("evaluate", () => {
       "Quote and justification was reopened after Sam Lee decided Budget review on 1 May 2026.",
     );
     expect(req(s, "budget")?.explanation).toBe(
-      "Budget review waits for Quote and justification. Quote and justification was reopened after Sam Lee decided Budget review on 1 May 2026. Budget review needs to be reconfirmed, or decided again. It is due on 4 May 2026.",
+      "Budget review waits for Quote and justification. Quote and justification was reopened after Sam Lee decided Budget review on 1 May 2026. Budget review needs to be reconfirmed, or decided again.",
     );
     const resubmitted = caseWith({
       ...s,
@@ -461,10 +547,12 @@ describe("evaluate", () => {
     expect(r?.overdue).toBe(false);
     const late = evaluate(s, at(80)).requirements.find((x) => x.id === "budget");
     expect(late?.overdue).toBe(true);
-    expect(late?.explanation).toContain("It was due today.");
-    expect(evaluate(s, at(120)).requirements.find((x) => x.id === "budget")?.explanation).toContain(
+    expect(late?.dueSentence).toBe("It was due today.");
+    expect(late?.explanation).not.toContain("due");
+    expect(evaluate(s, at(120)).requirements.find((x) => x.id === "budget")?.dueSentence).toBe(
       "It was due 1 day ago.",
     );
+    expect(r?.dueSentence).toBe("It is due on 4 May 2026.");
     const done = evaluate(
       caseWith({ ...s, decisions: [...s.decisions, decision(3, "budget", "sam")] }),
       at(80),

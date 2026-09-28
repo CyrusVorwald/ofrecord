@@ -4,7 +4,7 @@ import type {
   RequirementEvaluation,
   StageEvaluation,
 } from "@ofrecord/schemas";
-import { milestoneNode } from "../definition.ts";
+import { milestoneNode, needsRationale } from "../definition.ts";
 import type { Actor, CaseState, Decision } from "../state.ts";
 import { isActive, isWorkable } from "../status.ts";
 import { actionsFor } from "./actions.ts";
@@ -13,13 +13,17 @@ import {
   barredSentences,
   blockers,
   decisionRef,
+  dueSentenceOf,
+  headline,
   milestoneExplanation,
+  reasonHelp,
   remaining,
   stageExplanation,
   statusExplanation,
   triggerSentence,
   waitingOn,
   whyRequired,
+  whyYouMayAct,
 } from "./explain.ts";
 import { analyze, type CaseAnalysis, type RequirementAnalysis } from "./requirements.ts";
 
@@ -41,6 +45,7 @@ export function render(
   actor?: Actor,
   reader?: string,
 ): Evaluation {
+  const actions = actor ? actionsFor(analysis, state, actor, now) : [];
   const requirements: RequirementEvaluation[] = analysis.order.map((id) => {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
     const satisfying = satisfyingDecisions(a.decisions);
@@ -49,6 +54,17 @@ export function render(
     const barred = active ? barredSentences(a, analysis, state, reader) : [];
     const barredIds = new Set(barred.map((b) => b.actorId));
     const changedBy = a.removedBy ?? (a.addedBy && !a.addedBy.byMigration ? a.addedBy : undefined);
+    const waiting = active ? waitingOn(a, state).filter((x) => !barredIds.has(x)) : [];
+    const mayAct =
+      (reader !== undefined && waiting.includes(reader)) ||
+      actions.some(
+        (x) => x.requirementId === id && (x.command === "decide" || x.command === "reconfirm"),
+      );
+    const outcomes = a.spec.outcomes.map((o) => ({
+      name: o.name,
+      effect: o.effect,
+      rationaleRequired: needsRationale(o.effect),
+    }));
     return {
       id,
       name: a.spec.name,
@@ -56,7 +72,9 @@ export function render(
       enforcement: a.spec.enforcement,
       origin: a.origin,
       status: a.status,
+      stageId: a.spec.stageId ?? null,
       whyRequired: whyRequired(a, state, now, reader),
+      whyYouMayAct: whyYouMayAct(a, state, reader, mayAct),
       blockedBy: [
         ...a.blockedByRequirements,
         ...a.blockedByMilestones.map(milestoneNode),
@@ -91,8 +109,9 @@ export function render(
         : {}),
       remaining: remaining(a),
       ...(a.dueAt ? { dueAt: a.dueAt.toISOString() } : {}),
+      dueSentence: dueSentenceOf(a, now),
       overdue: a.overdue,
-      waitingOn: active ? waitingOn(a, state).filter((x) => !barredIds.has(x)) : [],
+      waitingOn: waiting,
       eligible: eligibleAll.filter((x) => !barredIds.has(x)),
       barred,
       evidence: {
@@ -101,8 +120,9 @@ export function render(
         stale: a.evidence.stale,
         superseded: a.evidence.superseded,
       },
-      outcomes: a.spec.outcomes.map((o) => ({ name: o.name, effect: o.effect })),
-      explanation: statusExplanation(a, analysis, state, now, reader),
+      outcomes,
+      reasonHelp: reasonHelp(outcomes),
+      explanation: statusExplanation(a, analysis, state, reader),
     };
   });
 
@@ -150,7 +170,8 @@ export function render(
           },
         }
       : {}),
-    blockers: blockers(analysis, state, now),
-    actions: actor ? actionsFor(analysis, state, actor, now) : [],
+    blockers: blockers(analysis, state, now, reader),
+    ...headline(analysis, state, reader),
+    actions,
   };
 }

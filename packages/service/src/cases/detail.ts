@@ -1,7 +1,7 @@
-import { type CaseState, evaluate } from "@ofrecord/engine";
+import { type CaseState, decisionEvidenceIds, evaluate } from "@ofrecord/engine";
 import type { AssignmentRow, CaseDetail, requirementKinds } from "@ofrecord/schemas";
 import type { z } from "zod";
-import { citedVersions } from "../policies/cited.ts";
+import { citedVersions, citedVersionText } from "../policies/cited.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { actorFor } from "./actor.ts";
@@ -85,6 +85,7 @@ export async function caseDetail(
         citation: v.policy_citation,
         version_number: v.version_number,
         effective_from: v.effective_from,
+        text: citedVersionText(v),
       },
     ]),
   );
@@ -119,6 +120,7 @@ export async function caseDetail(
       ),
     ),
     evidence: await evidenceItems(ctx, { caseId, state, asOf }),
+    decision_evidence_ids: decisionEvidenceIds(state),
     decisions: decisions.map((d) => ({
       ...d,
       policy_versions: d.policy_version_ids.flatMap((id) => cited.get(id) ?? []),

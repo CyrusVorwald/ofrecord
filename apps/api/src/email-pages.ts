@@ -1,4 +1,4 @@
-import { formatDate, joinNames } from "@ofrecord/engine";
+import { formatDate } from "@ofrecord/engine";
 import {
   type CaseHeading,
   EMAIL_UPLOAD_MAX_BYTES,
@@ -174,12 +174,11 @@ ${refused}
 function decisionForm(secret: string, view: LandingView, typed: Typed) {
   const first = view.outcomes.filter((o) => o.effect === "satisfies");
   const rest = view.outcomes.filter((o) => o.effect !== "satisfies");
-  const needReason = view.outcomes.filter((o) => o.rationaleRequired).map((o) => o.name);
   const missing = typed.refusal?.code === "rationale-required" ? typed.refusal.message : undefined;
   const button = (o: LandingView["outcomes"][number]) =>
     html`<button type="submit" name="outcome" value="${o.name}" class="${o.effect === "satisfies" ? ui.button : o.effect === "rejects" ? ui.buttonDestructive : ui.buttonOutline}">${o.name}</button>`;
   const reason = html`<div class="flex flex-col gap-2"><label for="reason" class="${ui.label}">Reason</label>
-<p id="reason-help" class="text-sm text-muted-foreground">${needReason.length ? `Needed for ${joinNames(needReason)}.` : "Optional."}</p>
+<p id="reason-help" class="text-sm text-muted-foreground">${view.reasonHelp}</p>
 ${missing ? html`<p id="reason-error" class="text-sm font-medium text-destructive">${missing}</p>` : ""}
 <textarea id="reason" name="rationale" rows="3" aria-describedby="reason-help${missing ? " reason-error" : ""}"${missing ? html` aria-invalid="true"` : ""} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>`;
   return html`<form method="post" action="${base(secret)}/decide#decision" id="decision" class="flex flex-col gap-3">

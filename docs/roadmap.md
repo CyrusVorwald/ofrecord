@@ -26,12 +26,16 @@ Must keep: evaluation never reads a model; reviews, approvals, waivers, and over
 - Organization tree with ownership and monitoring edges, Shares, roll-ups; the monitoring isolation test.
 - Case mailboxes: inbound email only to system-owned addresses; never mailbox read scopes on user mailboxes.
 - Escalation on overdue Requirements: an additional Assignment to a named assignment policy after a delay; never a state change.
+- Deadlines from a fact: a Requirement's deadline counted in calendar months from a date fact, such as six months from an audit's acceptance or nine from a fiscal year end; flagged and never enforced, like every deadline.
+- Public records sources: a port for public registries (the Federal Audit Clearinghouse, SAM exclusions) whose adapters set facts and add Evidence as the System and may add a discretionary Requirement, but never decide; boundary profiles read an imported file.
+- Across Cases: a Party's Cases in one view, a Case citing another Case's Decisions as Evidence, and an Audit package over several Cases.
+- Plans and entitlements: Free, Team, and Enterprise, under the rule in `DECISIONS.md` that a plan never gates the record and taking part is free; boundary installs read the offline entitlement file in [Deployment profiles](deployment-profiles.md).
 - Webhooks for every event type, signed, retried; the SSE stream.
 - Public REST with OpenAPI; first MCP release with safety tiers 1 to 4; API tokens intersected with the owner's live grants.
 - Microsoft Graph document source adapter; Drive and Box by demand.
-- Operational reporting: `run-report` and `query-sql` over tenant-scoped views, with `as_of`.
+- Operational reporting: `run-report` and `query-sql` over tenant-scoped views, with `as_of`; per Process, what the product saved, from the history: time from open to Decision, deadlines met, and time to export an Audit package.
 - Offices and office authority, delegation, vetoes and override, Conditions, rule tables, claim, `reopen-case`.
-- Templates: sub-recipient monitoring under 2 CFR 200, subcontract and vendor approval, purchase request variants per segment.
+- Templates: sub-recipient monitoring under 2 CFR 200, subcontract and vendor approval, 8(a) compliance (subcontract files against the purchasing-review criteria, consent to subcontract, and the self-performance ledger per contract, option, and order), purchase request variants per segment.
 
 ## Phase 3: automation and AI
 
@@ -39,11 +43,12 @@ Must keep: evaluation never reads a model; reviews, approvals, waivers, and over
 - Agents: goal, bounded tools, Policies to cite, budget; output lands as Evidence at a review a human decides; never a review or approval Decision. Runs retained with the Case, prompts and outputs verbatim. Checks on what is submitted are not Agents and ship earlier, in the assisted submission slice.
 - Model gateway: text completion joins the typed decisions the assisted submission slice ships; one internal gateway, provider and region per profile, zero retention; unavailable in profiles without an authorized endpoint.
 - Knowledge base: Policies and Organization documents indexed; `explain-requirement` and `ask-knowledge-base` answer only with citations.
-- Authoring: `draft-process`, `draft-form`, `draft-report`, `import-tracker` from XLSX or CSV with historic rows as closed Cases and `as_of` history; a conversational first run. All proposals until saved; saving verifies and records the source.
+- Authoring: `draft-process`, `draft-form`, `draft-report`, `import-tracker` from XLSX or CSV with historic rows as closed Cases and `as_of` history, and open applications gathered offline as new Cases with `channel = import`; a conversational first run. All proposals until saved; saving verifies and records the source.
 - Compliance reporting: Report templates mapping Case data to fields with the Policy satisfied; a Filing is a Case in a Process so its approval is in history; Schedules; failed scheduled reports raise an Assignment. Filings are the only artifact that crosses a deployment.
 - Point-in-time reporting: every Report, Filing, and SQL query accepts `as_of` and is deterministic; every Export is stamped with `as_of`, Actor, filters, and version and is logged.
 - Documents: Packages as versioned manifests for Filings; electronic signature and external issuance as Version events; retention, holds, and disposition as a policy layer; PDF conversion, embeddings, summaries as Renditions; structured work products authored as Forms with rich-text fields.
-- Templates: board resolution, scholarship or benefit application, IRB review, contract clearance.
+- Relationships between Parties: a typed relationship, such as descendant of or subsidiary of, with its own Evidence.
+- Templates: board resolution, scholarship or benefit application, shareholder enrollment and stock transfers, IRB review, contract clearance.
 
 ## Phase 4: deployment shapes and integrations
 

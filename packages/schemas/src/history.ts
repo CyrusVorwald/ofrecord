@@ -29,8 +29,8 @@ export const historyCommands = [
 export type HistoryCommand = (typeof historyCommands)[number];
 
 /**
- * A case history entry as the API returns it and the Audit package reproduces it (docs/data-model.md,
- * case_history). `requirement_id` is the Requirement's id in the Process definition. The three name
+ * A case history entry as the API returns it and the Audit package reproduces it, less its sentence,
+ * which the package prints in its timeline (docs/data-model.md, case_history). `requirement_id` is the Requirement's id in the Process definition. The three name
  * fields are read from the version in force at the entry (docs/audit-package.md, JSON), so an id
  * never appears without its name beside it.
  */
@@ -65,6 +65,12 @@ export const HistoryEntryPublic = z
     xid: z.string(),
     occurred_at: z.string(),
     detail: HistoryDetail,
+    /**
+     * What happened, as a person reads it: "Rowan Reviewer chose Approve on Legal review." The
+     * instant is `occurred_at`. A read made for a caller calls them "you"; the event payload and a
+     * read as of an instant name everyone.
+     */
+    sentence: z.string(),
   })
   .meta({ id: "HistoryEntryPublic" });
 export type HistoryEntryPublic = z.infer<typeof HistoryEntryPublic>;

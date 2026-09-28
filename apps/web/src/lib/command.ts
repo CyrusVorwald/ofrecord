@@ -1,102 +1,81 @@
-import type { commandBodies } from "@ofrecord/schemas";
+import type { CaseCommandName } from "@ofrecord/schemas";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
+import { ApiError, apiFetch, type Input, type Output } from "./api";
+import { writeCaseDetail } from "./case";
 import { uuidv7 } from "./ids";
-import { keys } from "./keys";
+import { filters, keys } from "./keys";
 
-/**
- * Commands that change a Case's legal state are server-authoritative: never applied optimistically and
- * never undone client-side. A command is armed once (the idempotency key is minted then) and the same
- * key is sent on every attempt, so a retry after a committed write cannot decide twice. The control
- * shows pending until the server answers; on success the canonical Case from the response is written
- * to the cache; on a version conflict the server's current Case replaces the stale one.
- */
+// A command on a case, never applied before the server confirms it (docs/client-architecture.md, write paths).
 
-/** The commands a Case takes after it starts; the bodies live in the schemas package. */
-export type CommandName = Exclude<keyof typeof commandBodies, "start-case">;
+type Body<N extends CaseCommandName> = Omit<
+  Input<N>,
+  "project_id" | "case_id" | "expected_version"
+>;
+/** What every command on a case answers once it is applied. */
+type Result = Extract<Output<"decide">, { history_id: string | null }>;
 
-export interface CommandInput<P> {
-  projectId: string;
-  caseId: string;
-  /** The Case version the client last saw; required on judgement commands, ignored on others. */
-  expectedVersion?: number;
-  payload: P;
-}
+/** How long a request the server still holds is given before it is asked again, once. */
+export const IN_FLIGHT_RETRY_MS = 1000;
 
-export interface CommandResult<C> {
-  case: C;
-  history_id: string;
-  xid: string;
-}
-
-export class CommandRefused extends Error {
-  readonly status: number;
-  readonly current: unknown;
-  constructor(status: number, message: string, current?: unknown) {
-    super(message);
-    this.status = status;
-    this.current = current;
-  }
-}
-
-async function postCommand<P, C>(
-  command: CommandName,
-  input: CommandInput<P>,
-  idempotencyKey: string,
-): Promise<CommandResult<C>> {
-  const body: Record<string, unknown> = { ...(input.payload as Record<string, unknown>) };
-  if (input.expectedVersion !== undefined) body.expected_version = input.expectedVersion;
-  const response = await fetch(
-    `/api/v1/projects/${input.projectId}/cases/${input.caseId}/${command}`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
-      body: JSON.stringify(body),
-    },
-  );
-  if (!response.ok) {
-    const parsed = (await response.json().catch(() => ({}))) as {
-      error?: { message?: string };
-      current?: unknown;
-    };
-    throw new CommandRefused(
-      response.status,
-      parsed.error?.message ?? "The command was refused.",
-      parsed.current,
-    );
-  }
-  return (await response.json()) as CommandResult<C>;
-}
-
-export function useCommand<P, C>(command: CommandName) {
+export function useCommand<N extends CaseCommandName>(
+  command: N,
+  { projectId, caseId }: { projectId: string; caseId: string },
+) {
   const queryClient = useQueryClient();
-  const armedKey = useRef<string | null>(null);
+  // The key lives as long as the body; the version a judgement is sent against is not the body.
+  const armed = useRef<{ key: string; body: string } | null>(null);
 
   const mutation = useMutation({
-    mutationFn: (input: CommandInput<P>) => {
-      armedKey.current ??= uuidv7();
-      return postCommand<P, C>(command, input, armedKey.current);
-    },
-    onSuccess: (result, input) => {
-      armedKey.current = null;
-      queryClient.setQueryData(keys.case(input.caseId), result.case);
-      void queryClient.invalidateQueries({ queryKey: keys.cases() });
-      void queryClient.invalidateQueries({ queryKey: keys.assignments() });
-    },
-    onError: (error, input) => {
-      if (error instanceof CommandRefused && error.status === 409) {
-        armedKey.current = null;
-        if (error.current !== undefined)
-          queryClient.setQueryData(keys.case(input.caseId), error.current);
+    // A command sent offline fails at once rather than waiting to replay (ADR 0003).
+    networkMode: "always",
+    mutationFn: async (input: Input<N>): Promise<Result> => {
+      const { expected_version: _version, ...rest } = input as Record<string, unknown>;
+      const body = JSON.stringify(rest);
+      if (armed.current?.body !== body) armed.current = { key: uuidv7(), body };
+      const { key } = armed.current;
+      const send = () => apiFetch(command, input, { idempotencyKey: key }) as Promise<Result>;
+      try {
+        return await send();
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === "in_flight")) throw error;
+        await new Promise((resolve) => setTimeout(resolve, IN_FLIGHT_RETRY_MS));
+        return send();
       }
+    },
+    onSuccess: async (result) => {
+      armed.current = null;
+      queryClient.removeQueries({ queryKey: keys.casePreviews(caseId) });
+      await writeCaseDetail(queryClient, result);
+      void queryClient.invalidateQueries({
+        queryKey: keys.lists("cases", { project_id: projectId }),
+      });
+      void queryClient.invalidateQueries({ queryKey: keys.lists("assignments") });
+      await queryClient.invalidateQueries(filters.caseLists(caseId));
+    },
+    onError: async (error) => {
+      if (!(error instanceof ApiError) || error.code === "network") return;
+      // A conflict and a lost answer end the key: the case moved, or the command was applied.
+      if (error.code === "conflict" || error.code === "answer_lost") armed.current = null;
+      if (error.current) await writeCaseDetail(queryClient, error.current);
+      void queryClient.invalidateQueries({ queryKey: keys.caseDetail(caseId) });
     },
   });
 
   return {
-    ...mutation,
-    /** Forget the armed key so the next attempt is a new command, for example after the user edits input. */
-    disarm: () => {
-      armedKey.current = null;
-    },
+    /** Resolves to the answer, or to null when the command failed, whose reason is in `error`. */
+    send: (body: Body<N>, options: { expectedVersion?: number } = {}) =>
+      mutation
+        .mutateAsync({
+          ...body,
+          project_id: projectId,
+          case_id: caseId,
+          ...(options.expectedVersion === undefined
+            ? {}
+            : { expected_version: options.expectedVersion }),
+        } as Input<N>)
+        .catch(() => null),
+    isPending: mutation.isPending,
+    error: mutation.error,
   };
 }

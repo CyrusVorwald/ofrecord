@@ -188,7 +188,9 @@ describe.skipIf(!hasDatabase())("cases", () => {
       { dryRun: true },
     );
     expect(preview.dry_run).toBe(true);
-    expect(preview.confirmation).toContain("Approve on Budget review for Case 1");
+    expect(preview.confirmation).toBe(
+      "Approve satisfies Budget review. Waiting on you for Legal review.",
+    );
     const after = await h.run<{ case: { version: number } }>("get-case", "reviewer", {
       project_id: projectId,
       case_id: c.case.id,

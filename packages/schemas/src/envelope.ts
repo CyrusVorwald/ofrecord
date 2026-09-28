@@ -20,9 +20,38 @@ export const Meta = z
   .meta({ id: "Meta" });
 export type Meta = z.infer<typeof Meta>;
 
+/**
+ * Every code an error body carries, a closed list (docs/api-surface.md, Errors): the service's and
+ * those the API answers before an operation runs. `in_flight` is a request still running, which a
+ * client asks again; `answer_lost` is one that was applied but whose answer was lost, after which a
+ * client reads the case again.
+ */
+export const errorCodes = [
+  "invalid",
+  "not_signed_in",
+  "forbidden",
+  "not_permitted",
+  "not_found",
+  "conflict",
+  "in_flight",
+  "answer_lost",
+  "idempotency_mismatch",
+  "refused",
+  "too_large",
+  "unsupported_media_type",
+  "request_failed",
+  "unavailable",
+  "internal",
+] as const;
+export type ErrorCode = (typeof errorCodes)[number];
+
 export const ErrorBody = z
   .object({
-    error: z.object({ code: z.string(), message: z.string(), request_id: z.string().nullable() }),
+    error: z.object({
+      code: z.enum(errorCodes),
+      message: z.string(),
+      request_id: z.string().nullable(),
+    }),
   })
   .meta({ id: "Error" });
 export type ErrorBody = z.infer<typeof ErrorBody>;
@@ -33,11 +62,19 @@ export const Issue = z
   .meta({ id: "Issue" });
 export type Issue = z.infer<typeof Issue>;
 
-/** What each field beside `error` holds: `issues` on 400, `current` on 409, `refusal` and `report` on 422. */
+/** The most `changes` a conflict lists: the latest entries after the version the client saw. */
+export const CONFLICT_CHANGES_LIMIT = 5;
+
+/**
+ * What each field beside `error` holds: `issues` on 400; `current` and `changes` on 409, the case
+ * as it now stands and what changed since the version the client sent, addressed to the reader;
+ * `refusal` and `report` on 422.
+ */
 export const errorDetails = {
   issues: z.array(Issue).optional(),
   refusal: Refusal.optional(),
   current: CaseDetail.optional(),
+  changes: z.array(z.string()).max(CONFLICT_CHANGES_LIMIT).optional(),
   report: VerificationReport.optional(),
 };
 export type ErrorDetailKey = keyof typeof errorDetails;
@@ -48,10 +85,15 @@ export const InvalidError = ErrorBody.extend({ issues: errorDetails.issues }).me
 });
 export type InvalidError = z.infer<typeof InvalidError>;
 
-/** 409 on a command: `current` is the Case as it now stands, as `get-case` reads it. */
-export const ConflictError = ErrorBody.extend({ current: errorDetails.current }).meta({
-  id: "ConflictError",
-});
+/**
+ * 409 on a command: `current` is the Case as it now stands, as `get-case` reads it, and `changes`
+ * the sentences of the entries recorded since the version the client sent, oldest first, at most
+ * the latest five: "Rowan Reviewer chose Approve on Legal review."
+ */
+export const ConflictError = ErrorBody.extend({
+  current: errorDetails.current,
+  changes: errorDetails.changes,
+}).meta({ id: "ConflictError" });
 export type ConflictError = z.infer<typeof ConflictError>;
 
 /** 422 on an operation that declares refusals: `refusal` says why, `report` holds blocking findings. */

@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { z } from "zod";
 import { commandBodies } from "../commands.ts";
-import type { ApiErrorBody, ConflictError, ErrorBody, Meta } from "../envelope.ts";
+import type { ApiErrorBody, ConflictError, ErrorBody, ErrorCode, Meta } from "../envelope.ts";
 import { pathFields } from "../registry.ts";
 import { listCases } from "./cases.ts";
 import { commandContracts, decide } from "./commands.ts";
@@ -49,11 +49,12 @@ describe("contracts", () => {
 
   it("type the envelope a client reads: the error body, its details, and `meta`", () => {
     expectTypeOf<ErrorBody["error"]>().toEqualTypeOf<{
-      code: string;
+      code: ErrorCode;
       message: string;
       request_id: string | null;
     }>();
     expectTypeOf<ConflictError["current"]>().toMatchTypeOf<{ case: { id: string } } | undefined>();
+    expectTypeOf<ConflictError["changes"]>().toEqualTypeOf<string[] | undefined>();
     expectTypeOf<ApiErrorBody>().toHaveProperty("refusal");
     expectTypeOf<ApiErrorBody>().toHaveProperty("issues");
     expectTypeOf<Meta["organization_id"]>().toEqualTypeOf<string>();

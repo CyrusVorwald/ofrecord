@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { authorities } from "./actors.ts";
-import { enforcements, milestoneFinals, requirementKinds } from "./process-definition.ts";
+import {
+  enforcements,
+  milestoneFinals,
+  outcomeEffects,
+  requirementKinds,
+} from "./process-definition.ts";
 
 /** The evaluation of one Case (docs/case-model.md, Evaluation); what `get-case` returns. */
 export const requirementStatuses = [
@@ -58,7 +63,11 @@ export const RequirementEvaluation = z
     enforcement: z.enum(enforcements),
     origin: z.enum(requirementOrigins),
     status: z.enum(requirementStatuses),
+    /** The Stage that holds it, whatever its status; null when the definition has no Stages. */
+    stageId: z.string().nullable(),
     whyRequired: z.string(),
+    /** Why the reader may act on it, when they are asked or may decide: "You hold the Approver role in Purchasing." */
+    whyYouMayAct: z.string().nullable(),
     blockedBy: z.array(z.string()),
     satisfiedBy: z.array(DecisionRef),
     needsReconfirmation: z.array(z.object({ decision: DecisionRef, trigger: z.string() })),
@@ -73,12 +82,23 @@ export const RequirementEvaluation = z
       .optional(),
     remaining: Remaining,
     dueAt: z.string().optional(),
+    /** The deadline of a Requirement still to be worked, as its own sentence: "It is due on 30 September 2026." */
+    dueSentence: z.string().nullable(),
     overdue: z.boolean(),
     waitingOn: z.array(z.string()),
     eligible: z.array(z.string()),
     barred: z.array(z.object({ actorId: z.string(), reason: z.string() })),
     evidence: EvidenceStatus,
-    outcomes: z.array(z.object({ name: z.string(), effect: z.string() })),
+    outcomes: z.array(
+      z.object({
+        name: z.string(),
+        effect: z.enum(outcomeEffects),
+        rationaleRequired: z.boolean(),
+      }),
+    ),
+    /** The reason field's help: "Needed for Return and Reject." or "Optional." */
+    reasonHelp: z.string(),
+    /** Why it stands as it does, without its deadline, which `dueSentence` says. */
     explanation: z.string(),
   })
   .meta({ id: "RequirementEvaluation" });
@@ -127,6 +147,13 @@ export const Evaluation = z
       .object({ state: z.enum(finalStates), reason: z.string().optional(), at: z.string() })
       .optional(),
     blockers: z.array(z.string()),
+    /**
+     * Who the Case waits on and for what, addressed to the reader: "Waiting on you for Approval."
+     * Null once it has ended.
+     */
+    headline: z.string().nullable(),
+    /** The Requirements waiting on the reader. */
+    waitingOnYou: z.array(z.string()),
     actions: z.array(Action),
   })
   .meta({ id: "Evaluation" });

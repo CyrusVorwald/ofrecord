@@ -1,6 +1,36 @@
-/** Query key factories. The only place keys are spelled; commands, events, and collections import them. */
+import type { QueryFilters } from "@tanstack/react-query";
+
+// Query keys, spelled here and nowhere else (keys.test.ts holds the rest of src to it).
+
+type Params = Record<string, unknown>;
+
+const underCaseOf = (params: Params) =>
+  typeof params.case_id === "string" ? ["case", params.case_id] : [];
+
 export const keys = {
+  session: () => ["session"] as const,
+  everyCase: () => ["case"] as const,
+  /** Everything one case's page reads: the case, its lists, and its previews. */
   case: (id: string) => ["case", id] as const,
-  cases: () => ["cases"] as const,
-  assignments: () => ["assignments"] as const,
-} as const;
+  caseDetail: (id: string) => ["case", id, "detail"] as const,
+  casePreviews: (id: string) => ["case", id, "preview"] as const,
+  casePreview: (id: string, command: string, body: Params) =>
+    ["case", id, "preview", command, body] as const,
+  /** A table's lists outside any case, or those whose parameters include `params`. */
+  lists: (table: string, params: Params = {}) => [table, params] as const,
+  list: (table: string, params: Params, paging: "all" | "pages") => [
+    ...underCaseOf(params),
+    table,
+    params,
+    paging,
+  ],
+  documentVersion: (id: string) => ["document-version", id] as const,
+};
+
+export const filters = {
+  /** The lists under a case, less its detail and its previews. */
+  caseLists: (id: string): QueryFilters => ({
+    queryKey: keys.case(id),
+    predicate: ({ queryKey: key }) => key[2] !== "detail" && key[2] !== "preview",
+  }),
+};

@@ -331,7 +331,13 @@ export async function engineContext(
   const requirements = RequirementCatalog.of(definition, added).all();
   const policies = await loadPolicies(tx, projectId, requirements);
   const eligibility = await resolveEligibility(tx, projectId, requirements);
-  const names = await loadNames(tx, { attributes, documentNames, policies, requirements });
+  const names = await loadNames(tx, {
+    projectId,
+    attributes,
+    documentNames,
+    policies,
+    requirements,
+  });
   return { requirements, policies, eligibility, names };
 }
 
@@ -384,12 +390,17 @@ export async function loadPolicies(
 export async function loadNames(
   tx: Tx,
   input: {
+    projectId: string;
     attributes: AttributeDef[];
     documentNames: Record<string, string>;
     policies: PolicyVersion[];
     requirements: Requirement[];
   },
 ): Promise<Names> {
+  const project = await one<{ name: string }>(
+    tx,
+    sql`SELECT name FROM projects WHERE id = ${input.projectId}`,
+  );
   const actors = await rows<{ id: string; display_name: string }>(
     tx,
     sql`SELECT id, display_name FROM actors`,
@@ -406,6 +417,7 @@ export async function loadNames(
     documents: input.documentNames,
     policies: Object.fromEntries(input.policies.map((p) => [p.slug, p.name])),
     roles: Object.fromEntries(roles.map((r) => [r.name, r.name])),
+    ...(project ? { project: project.name } : {}),
   };
 }
 

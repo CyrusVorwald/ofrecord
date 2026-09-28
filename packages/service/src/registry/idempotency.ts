@@ -87,7 +87,7 @@ export async function claimKey(
       );
       if (applied) {
         throw new ServiceError(
-          "in_flight",
+          "answer_lost",
           "This request was applied but its answer was lost. Read the case for its current state.",
         );
       }

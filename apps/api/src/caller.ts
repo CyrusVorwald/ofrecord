@@ -1,4 +1,10 @@
-import { type ApiErrorBody, type ErrorDetailKey, errorDetails, type Meta } from "@ofrecord/schemas";
+import {
+  type ApiErrorBody,
+  type ErrorCode,
+  type ErrorDetailKey,
+  errorDetails,
+  type Meta,
+} from "@ofrecord/schemas";
 import {
   type CallerContext,
   isServiceError,
@@ -61,7 +67,7 @@ export function emailCaller(link: ResolvedLink, signedIn: Caller | null): Caller
 /** The API error shape: `{ error: { code, message, request_id } }` plus whatever the service adds beside it. */
 export interface ApiError {
   status: number;
-  code: string;
+  code: ErrorCode;
   message: string;
   details?: Record<string, unknown>;
   replayed?: boolean;

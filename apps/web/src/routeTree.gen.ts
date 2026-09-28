@@ -9,50 +9,157 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as AppIndexRouteImport } from './routes/_app.index'
+import { Route as AppProjectsProjectSlugRouteImport } from './routes/_app.projects.$projectSlug'
+import { Route as AppProjectsProjectSlugCasesIndexRouteImport } from './routes/_app.projects.$projectSlug.cases.index'
+import { Route as AppProjectsProjectSlugCasesCaseIdRouteImport } from './routes/_app.projects.$projectSlug.cases.$caseId'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProjectsProjectSlugRoute = AppProjectsProjectSlugRouteImport.update({
+  id: '/projects/$projectSlug',
+  path: '/projects/$projectSlug',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProjectsProjectSlugCasesIndexRoute =
+  AppProjectsProjectSlugCasesIndexRouteImport.update({
+    id: '/cases/',
+    path: '/cases/',
+    getParentRoute: () => AppProjectsProjectSlugRoute,
+  } as any)
+const AppProjectsProjectSlugCasesCaseIdRoute =
+  AppProjectsProjectSlugCasesCaseIdRouteImport.update({
+    id: '/cases/$caseId',
+    path: '/cases/$caseId',
+    getParentRoute: () => AppProjectsProjectSlugRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof AppIndexRoute
+  '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
+  '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
+  '/projects/$projectSlug/cases/': typeof AppProjectsProjectSlugCasesIndexRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/': typeof AppIndexRoute
+  '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
+  '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
+  '/projects/$projectSlug/cases': typeof AppProjectsProjectSlugCasesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/_app/': typeof AppIndexRoute
+  '/_app/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
+  '/_app/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
+  '/_app/projects/$projectSlug/cases/': typeof AppProjectsProjectSlugCasesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/projects/$projectSlug'
+    | '/projects/$projectSlug/cases/$caseId'
+    | '/projects/$projectSlug/cases/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/projects/$projectSlug'
+    | '/projects/$projectSlug/cases/$caseId'
+    | '/projects/$projectSlug/cases'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/_app/'
+    | '/_app/projects/$projectSlug'
+    | '/_app/projects/$projectSlug/cases/$caseId'
+    | '/_app/projects/$projectSlug/cases/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/': {
+      id: '/_app/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/projects/$projectSlug': {
+      id: '/_app/projects/$projectSlug'
+      path: '/projects/$projectSlug'
+      fullPath: '/projects/$projectSlug'
+      preLoaderRoute: typeof AppProjectsProjectSlugRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/projects/$projectSlug/cases/': {
+      id: '/_app/projects/$projectSlug/cases/'
+      path: '/cases'
+      fullPath: '/projects/$projectSlug/cases/'
+      preLoaderRoute: typeof AppProjectsProjectSlugCasesIndexRouteImport
+      parentRoute: typeof AppProjectsProjectSlugRoute
+    }
+    '/_app/projects/$projectSlug/cases/$caseId': {
+      id: '/_app/projects/$projectSlug/cases/$caseId'
+      path: '/cases/$caseId'
+      fullPath: '/projects/$projectSlug/cases/$caseId'
+      preLoaderRoute: typeof AppProjectsProjectSlugCasesCaseIdRouteImport
+      parentRoute: typeof AppProjectsProjectSlugRoute
     }
   }
 }
 
+interface AppProjectsProjectSlugRouteChildren {
+  AppProjectsProjectSlugCasesCaseIdRoute: typeof AppProjectsProjectSlugCasesCaseIdRoute
+  AppProjectsProjectSlugCasesIndexRoute: typeof AppProjectsProjectSlugCasesIndexRoute
+}
+
+const AppProjectsProjectSlugRouteChildren: AppProjectsProjectSlugRouteChildren =
+  {
+    AppProjectsProjectSlugCasesCaseIdRoute:
+      AppProjectsProjectSlugCasesCaseIdRoute,
+    AppProjectsProjectSlugCasesIndexRoute:
+      AppProjectsProjectSlugCasesIndexRoute,
+  }
+
+const AppProjectsProjectSlugRouteWithChildren =
+  AppProjectsProjectSlugRoute._addFileChildren(
+    AppProjectsProjectSlugRouteChildren,
+  )
+
+interface AppRouteChildren {
+  AppIndexRoute: typeof AppIndexRoute
+  AppProjectsProjectSlugRoute: typeof AppProjectsProjectSlugRouteWithChildren
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppIndexRoute: AppIndexRoute,
+  AppProjectsProjectSlugRoute: AppProjectsProjectSlugRouteWithChildren,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

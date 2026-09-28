@@ -123,6 +123,18 @@ function requirementSet(state: CaseState, n: Normalized): Map<string, Base> {
   return set;
 }
 
+/** Requirement ids in display order: definition order, then additions in the order they came. */
+const displayOrder = (n: Normalized, ids: string[]): string[] => [
+  ...n.order.filter((id) => ids.includes(id)),
+  ...ids.filter((id) => !n.order.includes(id)),
+];
+
+/** The display order of a Case's Requirements, for what needs no evaluation. */
+export function requirementOrder(input: CaseState): string[] {
+  const n = normalize(input.definition);
+  return displayOrder(n, [...requirementSet(ordered(input), n).keys()]);
+}
+
 /** The analysis of one Requirement before dependencies are considered. */
 type Unblocked = Omit<
   RequirementAnalysis,
@@ -269,10 +281,7 @@ export function analyzeCase(input: CaseState, now: Date, n: Normalized): CaseAna
   for (const [id, a] of unblocked) {
     requirements.set(id, analyzeBlocking(a, state, now, unblocked, milestones));
   }
-  const order = [
-    ...n.order.filter((id) => requirements.has(id)),
-    ...[...requirements.keys()].filter((id) => !n.order.includes(id)),
-  ];
+  const order = displayOrder(n, [...requirements.keys()]);
   const ended = state.changes
     .filter((c): c is Change & { kind: "ended" } => c.kind === "ended")
     .at(-1);

@@ -1,4 +1,11 @@
-import { decisionSentence, dueSentence, evaluate, isWorkable, preview } from "@ofrecord/engine";
+import {
+  decisionEvidenceIds,
+  decisionSentence,
+  evaluate,
+  isWorkable,
+  preview,
+} from "@ofrecord/engine";
+import type { RequirementEvaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { Resolved, ResolvedLink } from "../auth/magic-links.ts";
 import { actorFor } from "../cases/actor.ts";
@@ -6,9 +13,8 @@ import { evidenceItems } from "../cases/evidence-items.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { loadRequirementSpec, requiresSignIn } from "../cases/sign-in.ts";
 import { caseSummary } from "../cases/summary.ts";
-import { fileText, signedFile } from "../documents/files.ts";
+import { signedFile } from "../documents/files.ts";
 import { activeMembers } from "../members.ts";
-import { activeGrants } from "../permissions.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import { runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
@@ -32,8 +38,8 @@ export interface LandingView {
     actorId: string;
     name: string;
     email: string;
-    /** Why this person may act, in plain words: "You hold the Approver role in Purchasing." */
-    whyMayAct: string;
+    /** Why this person may act, from the engine: "You hold the Approver role in Purchasing." */
+    whyMayAct?: string;
   };
   organization: { name: string; slug: string };
   case: CaseHeading & {
@@ -51,7 +57,7 @@ export interface LandingView {
     whyRequired: string;
     /**
      * The engine's explanation, addressed to the recipient, without the sentences for missing
-     * Evidence, which `missing` lists, and for the deadline, which `due` holds: who it waits on.
+     * Evidence, which `missing` lists: who it waits on.
      */
     explanation: string;
     status: string;
@@ -64,24 +70,26 @@ export interface LandingView {
     missing: string[];
   };
   /**
-   * Every current Evidence item on the Case, which a decision here cites, in the order the page
-   * lists them: those bound toward no Requirement first, then by Requirement in the Case's order.
+   * The Evidence a decision cites, as `get-case` gives it (`decision_evidence_ids`), in that order:
+   * every current item, those bound toward no Requirement first, then by Requirement.
    */
   evidence: {
     id: string;
     /** The Document's or the Form's name. */
     label: string;
     kind: "document" | "form_response";
-    /** "Version 2, replaces version 1", when the Document has more than one Version. */
+    /** The item's `version_text`: "Version 2, replaces version 1". */
     version?: string;
-    /** "PDF, 240 KB". */
+    /** The item's `file_text`: "PDF, 240 KB". */
     file?: string;
     towardName?: string;
     downloadable: boolean;
     /** The intake Form response, whose answers are the Case's facts. */
     inFacts: boolean;
   }[];
-  outcomes: { name: string; effect: string; rationaleRequired: boolean }[];
+  /** The Requirement's Outcomes, when this person may decide it, and the reason field's help. */
+  outcomes: RequirementEvaluation["outcomes"];
+  reasonHelp: string;
   /**
    * Attaching a file the Requirement asks for: `allowed` when it asks for documents, is still to be
    * worked, and this person may add Evidence here now. `missingTypes` are the types still short;
@@ -142,43 +150,28 @@ export async function emailLanding(
     const requirement = evaluation.requirements.find((r) => r.id === link.requirementId);
     if (!requirement) throw new Error("The link's requirement is not on its case.");
     const names = loaded.state.names.actors;
-    const assignment = await one<{ case_requirement_id: string; assignee_actor_id: string | null }>(
+    const assignment = await one<{ case_requirement_id: string }>(
       tx,
-      sql`SELECT case_requirement_id, assignee_actor_id FROM assignments WHERE id = ${link.assignmentId}`,
+      sql`SELECT case_requirement_id FROM assignments WHERE id = ${link.assignmentId}`,
     );
     if (!assignment) throw new Error("The link's assignment is not visible.");
     // The same source `consumeMagicLink` reads, so the page and the decision apply one sign-in rule.
     const spec = await loadRequirementSpec(tx, assignment.case_requirement_id);
-    const whyMayAct = await whyMayActSentence(tx, link, spec, assignment.assignee_actor_id);
 
     const summary = await caseSummary(tx, loaded);
     const heading = await caseHeading(tx, loaded, summary.processName);
-    const order = new Map(evaluation.requirements.map((r, i) => [r.id, i]));
     const requirementNames = new Map(evaluation.requirements.map((r) => [r.id, r.name]));
-    const items = await evidenceItems(ctx, {
-      caseId: link.caseId,
-      state: loaded.state,
-      asOf: null,
-    });
-    const byId = new Map(items.map((e) => [e.id, e]));
-    const evidence = items
-      .filter((e) => e.superseded_by_evidence_id === null)
-      .sort(
-        (a, b) =>
-          (a.requirement_id ? (order.get(a.requirement_id) ?? 0) + 1 : 0) -
-          (b.requirement_id ? (order.get(b.requirement_id) ?? 0) + 1 : 0),
-      );
+    const items = new Map(
+      (await evidenceItems(ctx, { caseId: link.caseId, state: loaded.state, asOf: null })).map(
+        (e) => [e.id, e],
+      ),
+    );
+    const evidence = decisionEvidenceIds(loaded.state).flatMap((id) => items.get(id) ?? []);
 
     const decide = evaluation.actions.find(
       (a) => a.command === "decide" && a.requirementId === link.requirementId,
     );
-    const outcomes = decide
-      ? requirement.outcomes.map((o) => ({
-          name: o.name,
-          effect: o.effect,
-          rationaleRequired: o.effect !== "satisfies",
-        }))
-      : [];
+    const outcomes = decide ? requirement.outcomes : [];
     const cannotDecide = decide ? undefined : whyNot(loaded.state, requirement, actor, now);
 
     const required = requiresSignIn(deps.defaults, spec);
@@ -215,18 +208,13 @@ export async function emailLanding(
       return_to: `/email/${secret}`,
       login_hint: link.email,
     });
-    // The deadline gets its own line on the page, so the explanation leaves its sentence out.
-    const due =
-      requirement.dueAt && isWorkable(requirement.status)
-        ? dueSentence(new Date(requirement.dueAt), now)
-        : undefined;
     return {
       link: { id: link.id, expiresAt: link.expiresAt },
       recipient: {
         actorId: link.actor.id,
         name: link.actor.displayName,
         email: link.email,
-        whyMayAct,
+        ...(requirement.whyYouMayAct ? { whyMayAct: requirement.whyYouMayAct } : {}),
       },
       organization: { name: link.organization.name, slug: link.organization.slug },
       case: {
@@ -242,12 +230,9 @@ export async function emailLanding(
         kind: requirement.kind,
         ...(spec?.description ? { description: spec.description } : {}),
         whyRequired: requirement.whyRequired,
-        explanation: without(requirement.explanation, [
-          ...requirement.evidence.missing,
-          ...(due ? [due] : []),
-        ]),
+        explanation: without(requirement.explanation, requirement.evidence.missing),
         status: requirement.status,
-        ...(due ? { due } : {}),
+        ...(requirement.dueSentence ? { due: requirement.dueSentence } : {}),
         overdue: requirement.overdue,
         waitingOn: requirement.waitingOn
           .filter((id) => id !== link.actor.id)
@@ -256,12 +241,6 @@ export async function emailLanding(
       },
       evidence: evidence.map((e) => {
         const towardName = e.requirement_id ? requirementNames.get(e.requirement_id) : undefined;
-        const replaced = e.supersedes_evidence_id ? byId.get(e.supersedes_evidence_id) : undefined;
-        const n = e.version_number;
-        const version =
-          n !== null && (n > 1 || e.current_version_id !== e.document_version_id)
-            ? `Version ${n}${replaced?.document_id === e.document_id && replaced?.version_number ? `, replaces version ${replaced.version_number}` : ""}`
-            : undefined;
         return {
           id: e.id,
           kind: e.kind as "document" | "form_response",
@@ -269,10 +248,8 @@ export async function emailLanding(
             e.kind === "document"
               ? (e.document_name ?? "Document")
               : (e.form_name ?? "Form response"),
-          ...(version ? { version } : {}),
-          ...(e.content_type && e.size_bytes !== null
-            ? { file: fileText(e.content_type, e.size_bytes) }
-            : {}),
+          ...(e.version_text ? { version: e.version_text } : {}),
+          ...(e.file_text ? { file: e.file_text } : {}),
           ...(towardName ? { towardName } : {}),
           downloadable: e.kind === "document" && e.document_id !== null,
           inFacts:
@@ -281,6 +258,7 @@ export async function emailLanding(
         };
       }),
       outcomes,
+      reasonHelp: requirement.reasonHelp,
       upload,
       ...(cannotDecide ? { cannotDecide } : {}),
       signIn: {
@@ -321,43 +299,13 @@ export async function caseHeading(
 }
 
 /**
- * Why this person may act on the Requirement, from its assignment policy and the person's grants:
- * named on it, holding its Role in the Project or across the Organization, or assigned it directly.
- */
-async function whyMayActSentence(
-  tx: Tx,
-  link: ResolvedLink,
-  spec: Awaited<ReturnType<typeof loadRequirementSpec>>,
-  assigneeActorId: string | null,
-): Promise<string> {
-  const policy = spec?.assignment;
-  if (policy && "members" in policy) return "You are named on this requirement.";
-  if (policy && "role" in policy && assigneeActorId === null) {
-    const grant = await one<{ project_name: string | null }>(
-      tx,
-      sql`SELECT p.name AS project_name
-            FROM ${activeGrants} LEFT JOIN projects p ON p.id = g.project_id
-           WHERE g.actor_id = ${link.actor.id} AND g.role = ${policy.role}
-             AND (g.project_id IS NULL OR g.project_id = ${link.projectId})
-           ORDER BY g.project_id NULLS LAST
-           LIMIT 1`,
-    );
-    if (grant) {
-      return `You hold the ${policy.role} role in ${grant.project_name ?? link.organization.name}.`;
-    }
-  }
-  if (assigneeActorId === link.actor.id) return "This requirement was reassigned to you.";
-  return "You were asked to act on this requirement.";
-}
-
-/**
  * The engine's own refusal for this person deciding now. An Outcome that needs no Evidence is
  * tried with a placeholder rationale, so the sentence names the real obstacle: who may decide,
  * what it waits for, or that the Case has ended.
  */
 function whyNot(
   state: Parameters<typeof preview>[0],
-  requirement: { id: string; outcomes: { name: string; effect: string }[] },
+  requirement: Pick<RequirementEvaluation, "id" | "outcomes">,
   actor: Parameters<typeof preview>[2],
   now: Date,
 ): string {

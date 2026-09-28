@@ -83,6 +83,8 @@ export interface Names {
   documents: Record<string, string>;
   policies?: Record<string, string>;
   roles?: Record<string, string>;
+  /** The Case's Project, which "You hold the Approver role in Purchasing." names. */
+  project?: string;
 }
 
 export interface CaseState {

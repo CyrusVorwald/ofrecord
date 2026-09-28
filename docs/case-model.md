@@ -7,23 +7,26 @@ A Case is a matter that must reach a defensible outcome. It accumulates facts, E
 One pure function:
 
 ```
-evaluate(state, now, actor?) →
-  requirements[]: { id, name, kind, enforcement, origin, status, whyRequired, blockedBy[], satisfiedBy[], needsReconfirmation[],
-                    waivedBy?, remaining: { needed, decided, pending, sentence }, dueAt?, overdue, waitingOn[], eligible[], barred[],
-                    evidence: { needs[], missing[], stale[], superseded[] }, explanation }
+evaluate(state, now, actor?, reader?) →
+  requirements[]: { id, name, kind, enforcement, origin, status, stageId, whyRequired, whyYouMayAct, blockedBy[], satisfiedBy[],
+                    needsReconfirmation[], waivedBy?, remaining: { needed, decided, pending, sentence }, dueAt?, dueSentence,
+                    overdue, waitingOn[], eligible[], barred[], evidence: { needs[], missing[], stale[], superseded[] },
+                    outcomes[]: { name, effect, rationaleRequired }, reasonHelp, explanation }
   conditions[]:   { id, text, owner, verifier, blocks, status }        // 2
   stages[]:       { id, status: not_entered | active | complete, open[], explanation }
   milestones[]:   { id, reached, blockedBy[], explanation }
   ended?:         { state, reason?, at }
-  blockers[]:     what blocks completion, as sentences
+  blockers[]:     what blocks completion, one sentence per fact
+  headline:       whom the Case waits on and for what, to the reader; null once ended
+  waitingOnYou[]: the Requirements waiting on the reader
   actions[]:      what the Actor may do now
 ```
 
-`state` holds the definition the Case runs under, its current facts and the history of fact changes, Evidence, Decisions, Requirement changes, reassignments, when each Requirement opened, the Policy versions with effective dates, the service-resolved eligible Actors per Requirement, and display names; `actor` is the acting Actor with the permissions it holds; `now` is supplied. Nothing else is read. Supersession of Decisions and Evidence is derived from the events in `state`; the stored pointers are projections the service writes from command results. When a Milestone was reached or lost is read from history entries, not recomputed. Evaluation never reads a model or a Check run (A): a Check's answer changes no applicability, no status, and no satisfaction, and the evaluation of a state is the same whether or not Checks ran.
+`state` holds the definition the Case runs under, its current facts and the history of fact changes, Evidence, Decisions, Requirement changes, reassignments, when each Requirement opened, the Policy versions with effective dates, the service-resolved eligible Actors per Requirement, and display names, the Project's among them; `actor` is the acting Actor with the permissions it holds; `reader` is the Actor the sentences address; `now` is supplied. Nothing else is read. Supersession of Decisions and Evidence is derived from the events in `state`; the stored pointers are projections the service writes from command results. When a Milestone was reached or lost is read from history entries, not recomputed. Evaluation never reads a model or a Check run (A): a Check's answer changes no applicability, no status, and no satisfaction, and the evaluation of a state is the same whether or not Checks ran.
 
 Requirement status is `not_applicable`, `blocked` (a dependency unsatisfied, a Stage not entered, or a Return it made still pending), `open`, `satisfied`, `waived`, `vetoed`, `needs_reconfirmation`, or `withdrawn` (it stopped applying, or was removed by command or migration). Blocking outranks needing reconfirmation: a Requirement whose Decision is affected while a dependency does not hold is `blocked`, and the affected Decision is still listed. `remaining` reads as decided and pending: "1 of 2 technical reviews; 1 pending". `eligible` excludes Actors a separation-of-duties rule bars, who are listed under `barred` with the reason, so no one is asked who would be refused.
 
-The same result drives worklists, progress, authorization to act, Milestone and Stage state, and the Case page. Every state is explainable: what blocks completion, why a Requirement applies (the tests or rule matched, the facts read, the Policy versions in force), why this person may act and under which authority, what a proposed change would invalidate, and what remains after a decision. An explanation shown to a reader calls that reader "you" ("Waiting on you and Sam Lee."); a read as of an instant and the Audit package name everyone.
+The sentences a page needs are part of the result, so a client composes none. `explanation` says why a Requirement stands as it does, and `dueSentence` its deadline, apart ("It is due on 30 September 2026."). `whyYouMayAct` says why the reader may act, for a Requirement they are asked on or may decide ("You hold the Approver role in Purchasing.", "This requirement was reassigned to you."). Each Outcome says whether it needs a reason, and `reasonHelp` says so for the reason field ("Needed for Return and Reject." or "Optional."). `stageId` names the Stage that holds a Requirement whatever its status. The blockers say each fact once ("The Approved milestone waits for Approval, which is waiting on you."), and `headline` says in one sentence whom the Case waits on and for what ("Waiting on you for Approval and on Rowan Reviewer for Legal review."). A Milestone is named in a sentence as "the Approved milestone". The same result drives worklists, progress, authorization to act, Milestone and Stage state, and the Case page. Every state is explainable: what blocks completion, why a Requirement applies (the tests or rule matched, the facts read, the Policy versions in force), why this person may act and under which authority, what a proposed change would invalidate, and what remains after a decision. An explanation shown to a reader calls that reader "you" ("Waiting on you and Sam Lee."); a read as of an instant and the Audit package name everyone.
 
 ## Case lifecycle
 

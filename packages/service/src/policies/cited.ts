@@ -34,3 +34,14 @@ export async function citedVersions(tx: Tx, ids: readonly string[]): Promise<Cit
          WHERE v.id = ANY(${uuidArray(unique)})`,
   );
 }
+
+/**
+ * A cited Policy version as the Audit package and the Case page name it: its citation, which already
+ * names the Policy, else the Policy's name, then its number: "Delegation of authority, schedule A,
+ * version 1".
+ */
+export const citedVersionText = (v: {
+  policy_name: string;
+  policy_citation: string | null;
+  version_number: number;
+}): string => `${v.policy_citation ?? v.policy_name}, version ${v.version_number}`;

@@ -97,7 +97,7 @@ describe.skipIf(!hasDatabase() || !chromium)("the audit package with Chromium", 
         expect(page).toContain(`Page ${i + 1} of ${pages.length}`);
         expect(page).toContain(`Case ${s.caseNumber}`);
       });
-      expect(text).toContain("Security review added by Avery Admin");
+      expect(text).toContain("Avery Admin added Security review");
       expect(text).toContain("[deleted by author at");
       for (const size of await pdfPageSizes(pdf)) {
         expect(Math.round(size.width)).toBe(612);

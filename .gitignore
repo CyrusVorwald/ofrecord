@@ -3,6 +3,7 @@ node_modules/
 .turbo/
 dist/
 .output/
+storybook-static/
 coverage/
 playwright-report/
 test-results/

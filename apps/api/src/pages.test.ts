@@ -86,6 +86,7 @@ const view: LandingView = {
     { name: "Approve", effect: "satisfies", rationaleRequired: false },
     { name: "Return", effect: "returns", rationaleRequired: true },
   ],
+  reasonHelp: "Needed for Reject and Return.",
   upload: {
     allowed: true,
     missingTypes: [{ slug: "quote", name: "Quote" }],
@@ -160,6 +161,7 @@ app.get("/landing/acknowledge", (c) =>
   landingPage(c, 200, "s", {
     ...view,
     outcomes: [{ name: "Acknowledge", effect: "satisfies", rationaleRequired: false }],
+    reasonHelp: "Optional.",
   }),
 );
 app.get("/decided", (c) =>
@@ -360,7 +362,7 @@ describe("the decision form", () => {
     }
   });
 
-  it("says a reason is optional when no Outcome needs one", async () => {
+  it("prints the engine's help for the reason field", async () => {
     const form = await formOf("/landing/acknowledge");
     expect(form).toContain(">Optional.</p>");
     expect(buttons(form).map((b) => b.value)).toEqual(["Acknowledge"]);

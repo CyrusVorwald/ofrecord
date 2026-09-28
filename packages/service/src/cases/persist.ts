@@ -12,9 +12,11 @@ import { emitEvents, eventType, type OutboundEvent } from "../events.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
+import { serialize } from "../serialize.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { RequirementCatalog } from "./catalog.ts";
+import { withHistorySentences } from "./history-names.ts";
 import type { LoadedCase } from "./load-state.ts";
 import {
   assignmentEvents,
@@ -22,6 +24,7 @@ import {
   type ReconcileInput,
   reconcileAssignments,
 } from "./projections.ts";
+import { historyColumns } from "./rows.ts";
 
 /**
  * Persists what the engine decided, in the order the keys allow (docs/data-model.md, History and
@@ -155,7 +158,7 @@ export async function persistResult(input: PersistInput): Promise<Persisted> {
   });
   return {
     requirementRowIds,
-    emit: () => emitCaseEvents(w, input, out, sequence, result.events, done, reconcile),
+    emit: () => emitCaseEvents(w, input, out, result.events, done, reconcile),
   };
 }
 
@@ -296,56 +299,27 @@ async function emitCaseEvents(
   w: Writer,
   input: PersistInput,
   out: Outputs,
-  sequence: number,
   derived: Result["events"],
   assignments: Reconciled,
   reconcile: ReconcileInput,
 ): Promise<string[]> {
-  const entry = out.entry;
-  const xid = await currentXid(w.tx, w.historyId);
-  // Named as a read of the entry names them: by the version in force and the specs added so far.
-  const names = RequirementCatalog.of(
-    input.result.state.definition,
-    input.result.state.changes,
-  ).historyNames({
-    requirement_id: entry.requirementId ?? null,
-    requirement_statuses_after: entry.requirementStatusesAfter,
-    milestones_after: entry.milestonesAfter,
-  });
+  // The entry as `get-case-history` reads it, naming everyone, so the payload is the read.
+  const [entry] = await withHistorySentences(
+    input.ctx,
+    w.caseId,
+    await rows<Parameters<typeof withHistorySentences>[2][number]>(
+      w.tx,
+      sql`SELECT ${historyColumns} FROM case_history h LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id WHERE h.id = ${w.historyId}`,
+    ),
+    undefined,
+  );
   const events: OutboundEvent[] = [
     {
       type: "case.command_applied",
       subjectId: w.caseId,
       projectId: w.projectId,
       caseId: w.caseId,
-      payload: {
-        id: w.historyId,
-        case_id: w.caseId,
-        sequence,
-        command: input.command,
-        process_version_id: input.processVersionId,
-        requirement_id: entry.requirementId ?? null,
-        requirement_name: names.requirement_name,
-        decision_id: entry.decisionId ?? null,
-        attribute_value_id: input.attributeValueId ?? null,
-        actor_id: w.scope.actorId,
-        authority: entry.authority,
-        on_behalf_of_actor_id: null,
-        channel: w.channel,
-        reason: entry.reason ?? null,
-        enforcement: entry.enforcement ?? null,
-        requirement_statuses_before: entry.requirementStatusesBefore,
-        requirement_statuses_after: entry.requirementStatusesAfter,
-        milestones_before: entry.milestonesBefore,
-        milestones_after: entry.milestonesAfter,
-        open_requirements_after: names.open_requirements_after,
-        milestone_names_after: names.milestone_names_after,
-        evidence_ids: entry.evidenceIds,
-        policy_version_ids: entry.policyVersionIds,
-        xid: xid ?? "",
-        occurred_at: w.occurredAt.toISOString(),
-        detail: entry.detail,
-      },
+      payload: serialize(entry) as Record<string, unknown>,
     },
   ];
   if (out.evidence) {

@@ -1,61 +1,45 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { OperationName } from "@ofrecord/schemas/operations";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { apiFetch, type Input, type Output } from "./api";
+import { keys } from "./keys";
 
-/**
- * A collection is one keyed set of rows from a per-table endpoint. The UI reads lists and rows only
- * through this facade; in Phase 3 the same definitions back replicated collections. Rows carry
- * `id` (UUIDv7) and `version`.
- */
-export interface Row {
-  id: string;
-  version: number;
-}
+// One table's rows as the UI reads them, the facade Phase 3 backs with replicated collections (docs/client-architecture.md).
 
-export interface CollectionDefinition<T extends Row> {
-  key: string;
-  path: string;
-  parse: (input: unknown) => T;
-}
-
-/** One page of a list endpoint. */
 export interface Page<T> {
   items: T[];
   next_cursor: string | null;
 }
 
-export function defineCollection<T extends Row>(definition: CollectionDefinition<T>) {
-  const listKey = (params: Record<string, string>) => [definition.key, "list", params] as const;
-  const rowKey = (id: string) => [definition.key, "row", id] as const;
+type RowOf<L extends OperationName> = Output<L> extends Page<infer R> ? R : never;
+/** A list's parameters: its input less the cursor, which the collection moves. */
+type ListParams<L extends OperationName> = Omit<Input<L>, "cursor">;
 
+export function defineCollection<L extends OperationName>(table: string, list: L) {
+  const page = (params: ListParams<L>, cursor: string | undefined, signal: AbortSignal) =>
+    apiFetch(list, { ...params, cursor } as Input<L>, { signal }) as Promise<Page<RowOf<L>>>;
   return {
-    ...definition,
-    listKey,
-    rowKey,
-    listOptions: (params: Record<string, string> = {}) => ({
-      queryKey: listKey(params),
-      queryFn: async (): Promise<Page<T>> => {
-        const search = new URLSearchParams(params).toString();
-        const response = await fetch(`${definition.path}${search ? `?${search}` : ""}`);
-        if (!response.ok) throw new Error(`Failed to load ${definition.key}`);
-        const page = (await response.json()) as { items: unknown[]; next_cursor: string | null };
-        return { items: page.items.map(definition.parse), next_cursor: page.next_cursor };
-      },
-    }),
-    rowOptions: (id: string) => ({
-      queryKey: rowKey(id),
-      queryFn: async (): Promise<T> => {
-        const response = await fetch(`${definition.path}/${id}`);
-        if (!response.ok) throw new Error(`Failed to load ${definition.key} ${id}`);
-        return definition.parse(await response.json());
-      },
-    }),
-    /** Apply a server-confirmed row to the row cache and to every loaded list that contains it. */
-    upsert: (queryClient: QueryClient, row: T) => {
-      queryClient.setQueryData(rowKey(row.id), row);
-      queryClient.setQueriesData<Page<T>>({ queryKey: [definition.key, "list"] }, (page) =>
-        page ? { ...page, items: page.items.map((r) => (r.id === row.id ? row : r)) } : page,
-      );
-    },
-    invalidate: (queryClient: QueryClient) =>
-      queryClient.invalidateQueries({ queryKey: [definition.key] }),
+    /** Every page, read in turn into one; for the small lists a screen needs whole. */
+    listOptions: (params: ListParams<L>) =>
+      queryOptions({
+        queryKey: keys.list(table, params, "all"),
+        queryFn: async ({ signal }): Promise<Page<RowOf<L>>> => {
+          const items: RowOf<L>[] = [];
+          let cursor: string | undefined;
+          do {
+            const next = await page(params, cursor, signal);
+            items.push(...next.items);
+            cursor = next.next_cursor ?? undefined;
+          } while (cursor);
+          return { items, next_cursor: null };
+        },
+      }),
+    /** Page by page, each read when the reader reaches it. */
+    infiniteListOptions: (params: ListParams<L>) =>
+      infiniteQueryOptions({
+        queryKey: keys.list(table, params, "pages"),
+        queryFn: ({ pageParam, signal }) => page(params, pageParam, signal),
+        initialPageParam: undefined as string | undefined,
+        getNextPageParam: (last: Page<RowOf<L>>) => last.next_cursor ?? undefined,
+      }),
   };
 }

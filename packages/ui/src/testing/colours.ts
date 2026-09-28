@@ -6,7 +6,6 @@ import { readFileSync } from "node:fs";
  * palette colour such as `bg-red-500`, or a colour the class spells out. Every double-quoted
  * string, a recipe's or a template's `class="..."`, is read as class names, so every variant
  * counts, not only the ones a component renders by default.
- * The recipes' test and the server pages' test both hold their sources to it.
  */
 const theme = readFileSync(new URL("../styles/theme.css", import.meta.url), "utf8");
 const tokens = new Set([...theme.matchAll(/--color-([\w-]+):/g)].map((m) => m[1]));
@@ -15,11 +14,22 @@ const tokens = new Set([...theme.matchAll(/--color-([\w-]+):/g)].map((m) => m[1]
 const notColour =
   /^(?:\d.*|\[.*|xs|sm|base|lg|\d?xl|left|right|center|start|end|justify|balance|pretty|wrap|nowrap|clip-.*|none|hidden|solid|dashed|dotted|double|transparent|current|inherit|[tblrxy]|[se]|offset-.*|inset)$/;
 
+const classNames = (source: string) =>
+  [...source.matchAll(/"([^"]*)"/g)]
+    .flatMap((m) => (m[1] as string).split(/\s+/))
+    .map((c) => c.split(":").at(-1) as string);
+
 export function coloursOutsideTheme(source: string): string[] {
-  return [...source.matchAll(/"([^"]*)"/g)]
-    .map((m) => m[1] as string)
-    .flatMap((literal) => literal.split(/\s+/))
-    .map((c) => c.split(":").at(-1) as string)
-    .map((c) => /^-?(?:bg|text|border|ring|outline|fill|stroke)-(.+?)(?:\/\d+)?!?$/.exec(c)?.[1])
+  return classNames(source)
+    .map(
+      (c) =>
+        /^-?(?:bg|text|border(?:-[trblxyse])?|ring|outline|fill|stroke)-(.+?)(?:\/[\w.]+)?!?$/.exec(
+          c,
+        )?.[1],
+    )
     .filter((v): v is string => v !== undefined && !notColour.test(v) && !tokens.has(v));
 }
+
+/** Classes whose value is written in brackets, `h-[42px]` or `[color:red]`, rather than a token. */
+export const arbitraryValues = (source: string): string[] =>
+  classNames(source).filter((c) => /^-?[\w-]*\[[^\]]+\]!?$/.test(c));

@@ -1,4 +1,5 @@
-import { type APIRequest, type APIRequestContext, expect } from "@playwright/test";
+import { type APIRequest, type APIRequestContext, expect, type Page } from "@playwright/test";
+import { organizationSlug } from "./env.ts";
 
 export interface SignedIn {
   ctx: APIRequestContext;
@@ -69,4 +70,21 @@ export function signer(
   organization: string,
 ): (username: string) => Promise<SignedIn> {
   return (username) => signIn(playwright, baseURL, organization, username);
+}
+
+/**
+ * Signs a realm user in through Keycloak and gives `page` their session cookie, so the page opens
+ * the app as them. Dispose of the returned context when done.
+ */
+export async function signedInPage(
+  {
+    playwright,
+    page,
+    baseURL,
+  }: { playwright: { request: APIRequest }; page: Page; baseURL: string },
+  username: string,
+): Promise<SignedIn & { page: Page }> {
+  const person = await signIn(playwright, baseURL, organizationSlug(), username);
+  await page.context().addCookies((await person.ctx.storageState()).cookies);
+  return { ...person, page };
 }

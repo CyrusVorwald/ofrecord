@@ -21,11 +21,14 @@ export const requirementName = (analysis: CaseAnalysis, id: string): string =>
 export const milestoneName = (analysis: CaseAnalysis, id: string): string =>
   analysis.normalized.milestones.get(id)?.name ?? id;
 
+/** "the Approved milestone": how every sentence names a Milestone. */
+export const theMilestone = (name: string): string => `the ${name} milestone`;
+
 /** The Requirements and Milestones a blocked Requirement waits for, as names. */
 export function dependencyNames(analysis: CaseAnalysis, a: RequirementAnalysis): string[] {
   return [
     ...a.blockedByRequirements.map((id) => requirementName(analysis, id)),
-    ...a.blockedByMilestones.map((id) => `the ${milestoneName(analysis, id)} milestone`),
+    ...a.blockedByMilestones.map((id) => theMilestone(milestoneName(analysis, id))),
   ];
 }
 

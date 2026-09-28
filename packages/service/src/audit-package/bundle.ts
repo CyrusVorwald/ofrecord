@@ -1,4 +1,4 @@
-import { byCodeUnit, evaluate, historyCommand } from "@ofrecord/engine";
+import { byCodeUnit, evaluate, explanationWithDue, historyCommand } from "@ofrecord/engine";
 import {
   AUDIT_BUNDLE_SCHEMA_VERSION,
   AuditBundle,
@@ -107,7 +107,7 @@ async function lockForRead(tx: Tx, input: BuildInput): Promise<void> {
 }
 
 type CaseRowAt = LoadedCase["row"] & { started_at: Date; ended_at: Date | null };
-type History = HistoryEntryPublic[];
+type History = Omit<HistoryEntryPublic, "sentence">[];
 type Details = { entry: History[number]; detail: HistoryDetail }[];
 
 /** The names the cover and every section print: the Organization, Project, Process, and Object. */
@@ -140,7 +140,7 @@ async function bundleHistory(tx: Tx, row: CaseRowAt, lastSequence: number) {
   const historyRows = await rows<
     Omit<
       HistoryEntryPublic,
-      "requirement_name" | "open_requirements_after" | "milestone_names_after"
+      "requirement_name" | "open_requirements_after" | "milestone_names_after" | "sentence"
     >
   >(
     tx,
@@ -578,12 +578,11 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
 
   // The evaluation at the instant, without what today's grants decide.
   const evaluation = evaluate(loaded.state, asOf);
-  const requirementsAsOf: AuditRequirement[] = evaluation.requirements.map(
-    ({ eligible: _e, barred: _b, waitingOn: _w, ...r }) => ({
-      ...r,
-      case_requirement_id: loaded.requirementRowIds.get(r.id) ?? null,
-    }),
-  );
+  const requirementsAsOf: AuditRequirement[] = evaluation.requirements.map((r) => ({
+    ...r,
+    explanation: explanationWithDue(r),
+    case_requirement_id: loaded.requirementRowIds.get(r.id) ?? null,
+  }));
 
   // Decisions, with the deadline each met or missed.
   const decisions = (await decisionsAsOf(tx, row.id, lastSequence))

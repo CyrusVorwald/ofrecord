@@ -45,7 +45,7 @@ export const startCase = contract({
   output: CommandOutput,
   status: 201,
   permissions: ["project.write"],
-  confirmation: "Start a case under {process}. {difference}",
+  confirmation: "Starting a case under {process} {difference}",
   phase: 1,
   description:
     "Starts a case from a record and an intake form response, or from inline values that create both.",
@@ -107,7 +107,7 @@ export const decide = commandContract({
   tier: 4,
   tierByRequirementKind: true,
   permissions: ["project.assignments.complete"],
-  confirmation: "Choose {outcome} on {requirement} for {case}. {difference}",
+  confirmation: "{outcome} {difference}",
   description:
     "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited.",
   errors: [
@@ -132,7 +132,7 @@ export const reconfirm = commandContract({
   tier: 4,
   tierByRequirementKind: true,
   permissions: ["project.assignments.complete"],
-  confirmation: "Reconfirm the decision on {requirement} for {case}.",
+  confirmation: "Reconfirming the decision on {requirement} {difference}",
   description: "Affirms an earlier decision against the current evidence.",
   errors: [
     "unknown-decision",
@@ -147,7 +147,7 @@ export const addEvidence = commandContract({
   name: "add-evidence",
   tier: 2,
   permissions: ["project.write"],
-  confirmation: "Add {document} to {case}. {difference}",
+  confirmation: "Adding {document} {difference}",
   description:
     "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Returns the impact preview.",
   errors: ["evidence-target-closed", "version-not-ready", "document-archived", "case-ended"],
@@ -157,7 +157,7 @@ export const setFact = commandContract({
   name: "set-fact",
   tier: 2,
   permissions: ["project.write"],
-  confirmation: "Change {attribute} on {case}. {difference}",
+  confirmation: "Changing {attribute} {difference}",
   description: "Changes a case attribute value. Returns the impact preview.",
   errors: ["unknown-attribute", "record-attribute", "case-ended"],
 });
@@ -166,7 +166,7 @@ export const addRequirement = commandContract({
   name: "add-requirement",
   tier: 3,
   permissions: ["project.route"],
-  confirmation: "Add {requirement} to {case}. {difference}",
+  confirmation: "Adding {requirement} {difference}",
   description:
     "Adds a requirement to the case: a discretionary one by id, or an inline definition verified like a saved one.",
   errors: [
@@ -183,7 +183,7 @@ export const removeRequirement = commandContract({
   name: "remove-requirement",
   tier: 3,
   permissions: ["project.route"],
-  confirmation: "Remove {requirement} from {case}. {difference}",
+  confirmation: "Removing {requirement} {difference}",
   description: "Removes a requirement from the case; mandatory requirements cannot be removed.",
   destructive: true,
   errors: ["not-permitted", "unknown-requirement", "mandatory", "case-ended"],
@@ -193,7 +193,7 @@ export const waiveRequirement = commandContract({
   name: "waive-requirement",
   tier: 4,
   permissions: ["project.waive"],
-  confirmation: "Waive {requirement} on {case}: {reason}. {difference}",
+  confirmation: "Waiving {requirement} {difference} Reason: {reason}.",
   description: "Excuses a requirement by authority, with a reason.",
   errors: ["not-permitted", "unknown-requirement", "waive-blocked", "case-ended"],
 });
@@ -202,7 +202,7 @@ export const reassign = commandContract({
   name: "reassign",
   tier: 2,
   permissions: ["project.assignments.manage"],
-  confirmation: "Reassign {requirement} on {case}.",
+  confirmation: "Reassigning {requirement} changes only who is asked.",
   description: "Changes who is asked to act on a requirement, without touching decisions.",
   errors: [
     "reassign-not-eligible",
@@ -217,7 +217,7 @@ export const reopenRequirement = commandContract({
   name: "reopen-requirement",
   tier: 3,
   permissions: ["project.route"],
-  confirmation: "Reopen {requirement} on {case}. {difference}",
+  confirmation: "Reopening {requirement} {difference}",
   description: "Reopens a satisfied, waived, or vetoed requirement; its decisions are superseded.",
   errors: ["not-permitted", "unknown-requirement", "not-open", "case-ended"],
 });
@@ -226,7 +226,7 @@ export const closeCase = commandContract({
   name: "close-case",
   tier: 3,
   permissions: ["project.route"],
-  confirmation: "Close {case}: {reason}.",
+  confirmation: "Closing {case} ends it as closed. Reason: {reason}.",
   description: "Ends the case as closed, with a reason.",
   destructive: true,
   errors: ["not-permitted", "close-blocked", "case-ended"],
@@ -236,7 +236,7 @@ export const migrateCase = commandContract({
   name: "migrate-case",
   tier: 3,
   permissions: ["project.route"],
-  confirmation: "Move {case} to version {version} of its process. {difference}",
+  confirmation: "Moving {case} to version {version} of its process {difference}",
   description: "Applies a newer process version's difference to the case. Preview first.",
   errors: ["not-permitted", "not-newer", "case-ended"],
 });

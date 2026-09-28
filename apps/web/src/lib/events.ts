@@ -1,45 +1,129 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { EventMessage, EventType } from "@ofrecord/schemas";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { keys } from "./keys";
+import { sessionOptions } from "./session";
 
-/**
- * One server-sent event stream per tab. Every message is JSON naming what changed; the client
- * invalidates the affected queries. After a reconnect everything is invalidated once, since events
- * may have been missed. Messages carry no `event:` name so a single listener receives them all.
- */
-export interface ServerEvent {
-  type: string;
-  subject_id?: string;
-  case_id?: string;
-  occurred_at?: string;
+type Event = Extract<EventMessage, { type: EventType }>;
+
+/** The reads each event makes stale, by the case and Project the message names. */
+const stale: Record<EventType, (event: Event) => QueryKey[]> = {
+  "case.command_applied": caseChanged,
+  "case.requirement_changed": caseChanged,
+  "case.stage_changed": caseChanged,
+  "case.milestone_reached": caseChanged,
+  "case.milestone_lost": caseChanged,
+  "case.ended": caseChanged,
+  "assignment.created": assignmentChanged,
+  "assignment.reassigned": assignmentChanged,
+  "assignment.closed": assignmentChanged,
+  "assignment.overdue": assignmentChanged,
+  "document_version.ready": (event) => [keys.documentVersion(event.subject_id)],
+  "document_version.failed": (event) => [keys.documentVersion(event.subject_id)],
+  "document_version.stale": (event) => [...ofCase(event), keys.documentVersion(event.subject_id)],
+  "evidence.added": ofCase,
+  // A Record's values are the facts and title of every case of it, and the event names none.
+  "record.updated": (event) => [keys.everyCase(), keys.lists("cases", ofProject(event))],
+  "comment.created": ofCase,
+  "process_version.saved": (event) => [keys.lists("processes", ofProject(event))],
+  "audit_package.generated": ofCase,
+};
+
+function ofCase(event: Event): QueryKey[] {
+  return event.case_id ? [keys.case(event.case_id)] : [];
+}
+function ofProject(event: Event): Record<string, string> {
+  return event.project_id ? { project_id: event.project_id } : {};
+}
+function caseChanged(event: Event): QueryKey[] {
+  return [...ofCase(event), keys.lists("cases", ofProject(event))];
+}
+function assignmentChanged(event: Event): QueryKey[] {
+  return [...caseChanged(event), keys.lists("assignments")];
 }
 
+/** The reads a message makes stale; a heartbeat, or a type this tab does not know, makes none. */
+export function invalidationsFor(message: EventMessage): QueryKey[] {
+  if (message.type === "heartbeat") return [];
+  return (stale as Partial<typeof stale>)[message.type]?.(message) ?? [];
+}
+
+/** Events arrive in bursts; their reads are marked stale together this long after the first. */
+export const FLUSH_MS = 100;
+
+export type StreamStatus = "open" | "down";
+
+/** A stream that has sent nothing, not even its heartbeat, for this long is taken as dropped. */
+const SILENCE_MS = 45_000;
+const RETRY_MS = [1_000, 5_000, 15_000, 30_000];
+
+/**
+ * Opens the stream and keeps it open: a stream the browser gave up on, or that fell silent, is
+ * opened again after a pause that grows, and the session is read again in case it ended. Once
+ * reopened, every read is invalidated, since events may have been missed. Returns its closer.
+ */
 export function subscribeToEvents(
   queryClient: QueryClient,
-  url = "/api/v1/events/stream",
+  onStatus: (status: StreamStatus) => void,
 ): () => void {
-  if (typeof EventSource === "undefined") return () => {};
-  const source = new EventSource(url, { withCredentials: true });
-  let connectedBefore = false;
-
-  source.onopen = () => {
-    if (connectedBefore) void queryClient.invalidateQueries();
-    connectedBefore = true;
+  let source: EventSource | undefined;
+  let silence: ReturnType<typeof setTimeout> | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let failures = 0;
+  let missed = false;
+  const due = new Map<string, QueryKey>();
+  let flush: ReturnType<typeof setTimeout> | undefined;
+  // One invalidation per read per burst, and none cancels a refetch already running.
+  const markStale = (queryKeys: QueryKey[]) => {
+    for (const queryKey of queryKeys) due.set(JSON.stringify(queryKey), queryKey);
+    flush ??= setTimeout(() => {
+      flush = undefined;
+      for (const queryKey of due.values()) {
+        void queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false });
+      }
+      due.clear();
+    }, FLUSH_MS);
   };
 
-  source.onmessage = (message) => {
-    let event: ServerEvent;
-    try {
-      event = JSON.parse(message.data) as ServerEvent;
-    } catch {
-      return;
-    }
-    if (event.type === "heartbeat") return;
-    if (event.case_id) void queryClient.invalidateQueries({ queryKey: keys.case(event.case_id) });
-    if (event.type.startsWith("case."))
-      void queryClient.invalidateQueries({ queryKey: keys.cases() });
-    if (event.type.startsWith("assignment."))
-      void queryClient.invalidateQueries({ queryKey: keys.assignments() });
+  const reopen = () => {
+    source?.close();
+    clearTimeout(silence);
+    onStatus("down");
+    missed = true;
+    void queryClient.invalidateQueries({ queryKey: sessionOptions.queryKey });
+    retry = setTimeout(open, RETRY_MS[Math.min(failures++, RETRY_MS.length - 1)]);
   };
+  const listen = () => {
+    clearTimeout(silence);
+    silence = setTimeout(reopen, SILENCE_MS);
+  };
+  function open() {
+    source = new EventSource("/api/v1/events/stream");
+    listen();
+    source.onopen = () => {
+      failures = 0;
+      onStatus("open");
+      if (missed) void queryClient.invalidateQueries();
+      missed = false;
+    };
+    source.onmessage = (message) => {
+      listen();
+      markStale(invalidationsFor(JSON.parse(message.data) as EventMessage));
+    };
+    // The browser reconnects by itself after a dropped connection, but not after a refused one.
+    source.onerror = () => {
+      if (source?.readyState === EventSource.CLOSED) reopen();
+      else {
+        onStatus("down");
+        missed = true;
+      }
+    };
+  }
 
-  return () => source.close();
+  open();
+  return () => {
+    source?.close();
+    clearTimeout(silence);
+    clearTimeout(retry);
+    clearTimeout(flush);
+  };
 }

@@ -12,7 +12,8 @@ export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   reporter: process.env.CI ? "github" : "list",
-  use: { baseURL, trace: "retain-on-failure" },
+  // Enter animations off, so a scan or a screenshot sees the settled page.
+  use: { baseURL, trace: "retain-on-failure", reducedMotion: "reduce" },
   ...(process.env.E2E_BASE_URL
     ? {}
     : {
@@ -40,6 +41,12 @@ export default defineConfig({
       testIgnore: /email-approve\.spec\.ts$/,
     },
     {
+      // The main app at the acceptance width, 390 px, on a phone with JavaScript.
+      name: "phone",
+      use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
+      testIgnore: /email-approve\.spec\.ts$/,
+    },
+    {
       // The emailed approval page and the portal must work here: a phone with no JavaScript.
       // 390 px is the acceptance width. Chromium only in CI.
       name: "phone-no-js",
@@ -48,6 +55,7 @@ export default defineConfig({
         viewport: { width: 390, height: 844 },
         javaScriptEnabled: false,
       },
+      testMatch: /email-approve\.spec\.ts$/,
     },
   ],
 });

@@ -1,0 +1,141 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, waitFor } from "storybook/test";
+import { commandResult, json } from "@/testing/fixtures";
+import {
+  caseQueries,
+  decision,
+  evidence,
+  mockApi,
+  previews,
+  requirementOf,
+  storyCase,
+} from "@/testing/stories";
+import { RequirementDetail } from "./requirement-detail";
+
+const detail = storyCase();
+
+const meta = {
+  title: "Case/Requirement",
+  component: RequirementDetail,
+  parameters: { queries: caseQueries() },
+  args: { detail, requirement: requirementOf(detail, "budget"), closable: true },
+  beforeEach: () => mockApi([previews]),
+  decorators: [
+    (Story) => (
+      <div className="max-w-md p-4">
+        <Story />
+      </div>
+    ),
+  ],
+} satisfies Meta<typeof RequirementDetail>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const changed = evidence(3, {
+  document_name: "Budget sheet",
+  file_text: "Sentinel spreadsheet, 3.1 MB.",
+  version_text: "Sentinel version 2, replaces version 1.",
+  stale: "source_changed",
+  stale_sentence: "Sentinel the budget changed at its source after it was added.",
+});
+
+/** An item that changed after it was added says so, in the engine's words. */
+export const EvidenceChanged: Story = {
+  name: "Evidence changed",
+  args: {
+    detail: storyCase({ evidence: [changed], decision_evidence_ids: [changed.id] }),
+    requirement: requirementOf(detail, "budget", {
+      evidence: {
+        needs: [],
+        missing: [],
+        stale: ["Sentinel the budget changed after it was added to Budget review."],
+        superseded: ["Sentinel the old quote was replaced."],
+      },
+    }),
+  },
+  play: async ({ canvas }) => {
+    for (const sentence of [
+      "Sentinel spreadsheet, 3.1 MB.",
+      "Sentinel version 2, replaces version 1.",
+      "Sentinel the budget changed at its source after it was added.",
+      "Sentinel the budget changed after it was added to Budget review.",
+      "Sentinel the old quote was replaced.",
+    ]) {
+      await expect(canvas.getByText(sentence, { exact: true })).toBeVisible();
+    }
+  },
+};
+
+/** Each decision made, with who and when, the reason, and the Policy versions it cited. */
+export const DecisionsMade: Story = {
+  name: "Decisions made",
+  args: {
+    detail: storyCase({
+      decisions: [
+        decision({
+          id: "0190a000-0000-7000-8000-000000000d02",
+          rationale: "Sentinel within the quarter's budget.",
+          superseded_by_history_id: "0190a000-0000-7000-8000-000000000f09",
+        }),
+      ],
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Sentinel within the quarter's budget.")).toBeVisible();
+    await expect(canvas.getByText(/Rowan Reviewer/)).toBeVisible();
+    await expect(
+      canvas.getByText("Sentinel procurement policy, section 4.2, version 3."),
+    ).toBeVisible();
+    await expect(canvas.getByText("Replaced")).toBeVisible();
+  },
+};
+
+/** Who may decide, opened: the people asked and the engine's reasons for those who may not. */
+export const WhoMayDecideOpen: Story = {
+  name: "Who may decide, open",
+  args: {
+    requirement: requirementOf(detail, "budget", {
+      barred: [
+        {
+          actorId: "0190a000-0000-7000-8000-0000000000e2",
+          reason: "Sentinel Riley Requester started this case.",
+        },
+      ],
+    }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Who may decide" }));
+    await expect(
+      await canvas.findByText("Sentinel Riley Requester started this case."),
+    ).toBeVisible();
+  },
+};
+
+/** After a decision the new explanation is announced and focus moves to the requirement's name. */
+export const AfterADecision: Story = {
+  name: "After a decision",
+  beforeEach: () =>
+    mockApi([
+      previews,
+      [
+        /POST .*\/decide$/,
+        () => {
+          const after = storyCase();
+          after.evaluation.requirements = after.evaluation.requirements.map((r) =>
+            r.id === "budget"
+              ? { ...r, status: "satisfied", explanation: "Sentinel you approved it." }
+              : r,
+          );
+          return json(200, commandResult(after));
+        },
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+    const heading = canvas.getByRole("heading", { level: 2, name: "Budget review" });
+    await waitFor(() => expect(heading).toHaveFocus());
+    await expect(canvas.getAllByRole("status").at(0)).toHaveTextContent(
+      "Sentinel you approved it.",
+    );
+  },
+};

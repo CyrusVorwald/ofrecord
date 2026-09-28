@@ -48,7 +48,9 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       { dryRun: true },
     );
     expect(preview.dry_run).toBe(true);
-    expect(preview.confirmation).toContain("Start a case under Purchase request");
+    expect(preview.confirmation).toBe(
+      "Starting a case under Purchase request introduces Quote and justification, Budget review, and Approval.",
+    );
     expect(preview.after.requirements.map((r) => r.id)).toContain("documents");
     const after = await h.run<{ items: unknown[] }>("list-cases", "admin", {
       project_id: projectId,
@@ -131,6 +133,39 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       rows(tx, sql`SELECT id FROM decisions WHERE case_id = ${c.case.id}`),
     );
     expect(decisions).toHaveLength(1);
+  });
+
+  it("tells a retry whose first answer was lost to read the case, apart from one still in flight", async () => {
+    const c = await start("100");
+    await bindDocuments(c.case.id);
+    const key = `lost-${Date.now()}`;
+    const input = {
+      project_id: projectId,
+      case_id: c.case.id,
+      requirement_id: "documents",
+      outcome: "Submit",
+    };
+    await h.runFull("decide", "requester", input, { idempotencyKey: key });
+    // The first request committed but never stored its answer, and was abandoned long ago.
+    await h.db.transaction(async (tx) => {
+      await tx.execute(sql`ALTER TABLE idempotency_keys NO FORCE ROW LEVEL SECURITY`);
+      await tx.execute(
+        sql`CREATE TEMP TABLE lost ON COMMIT DROP AS SELECT * FROM idempotency_keys WHERE key = ${key}`,
+      );
+      await tx.execute(sql`DELETE FROM idempotency_keys WHERE key = ${key}`);
+      await tx.execute(
+        sql`UPDATE lost SET state = 'in_flight', status = NULL, response = NULL,
+                   started_at = ${new Date(h.clock.now().getTime() - 3_600_000)}`,
+      );
+      await tx.execute(sql`INSERT INTO idempotency_keys SELECT * FROM lost`);
+      await tx.execute(sql`ALTER TABLE idempotency_keys FORCE ROW LEVEL SECURITY`);
+    });
+    const lost = await h.runFull("decide", "requester", input, { idempotencyKey: key }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(isServiceError(lost, "answer_lost")).toBe(true);
+    expect((lost as { status: number }).status).toBe(409);
   });
 
   it("refuses evidence that is not ready or belongs to another project, and a non-person deciding a review", async () => {

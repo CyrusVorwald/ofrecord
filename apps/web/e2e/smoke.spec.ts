@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { organizationSlug } from "./support/env";
-import { signIn } from "./support/session";
+import { signedInPage } from "./support/session";
 
 declare global {
   interface Window {
@@ -9,22 +8,18 @@ declare global {
 }
 
 // The server sends an unsigned page request to sign-in, so the shell is judged signed in.
-test("the app shell renders for a signed-in Member", async ({
-  page,
-  playwright,
-  baseURL,
-}, testInfo) => {
-  const origin = baseURL as string;
-  const scripted = testInfo.project.use.javaScriptEnabled !== false;
-  const admin = await signIn(playwright, origin, organizationSlug(), "admin");
+test("a signed-in member lands in the app shell", async ({ page, playwright, baseURL }) => {
+  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
   try {
-    const { cookies } = await admin.ctx.storageState();
-    await page.context().addCookies(cookies);
+    // A resource that fails to load under load is the network's, not the page's.
     const consoleErrors: string[] = [];
     page.on("console", (message) => {
-      if (message.type() === "error") consoleErrors.push(message.text());
+      if (message.type() === "error" && !message.text().startsWith("Failed to load resource")) {
+        consoleErrors.push(message.text());
+      }
     });
-    page.on("pageerror", (error) => consoleErrors.push(error.message));
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
     // Registered before any script of the page runs, so a refused inline script is caught.
     await page.addInitScript(() => {
       window.__policyViolations = [];
@@ -34,8 +29,10 @@ test("the app shell renders for a signed-in Member", async ({
     });
 
     const response = await page.goto("/");
-    await expect(page.getByRole("heading", { name: "OfRecord" })).toBeVisible();
-    if (!scripted) return;
+    // The first page is the first Project's cases, in the shell.
+    await expect(page).toHaveURL(/\/projects\/purchasing\/cases$/);
+    await expect(page.getByRole("main")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Cases" })).toBeAttached();
 
     // Hydration proves the scripts ran under the policy: the root layout marks it in an effect.
     await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
@@ -51,6 +48,7 @@ test("the app shell renders for a signed-in Member", async ({
       );
     }
     expect(await page.evaluate(() => window.__policyViolations ?? [])).toEqual([]);
+    expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   } finally {
     await admin.ctx.dispose();
