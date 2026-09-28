@@ -133,6 +133,11 @@ async function collectAtMost(
   return out;
 }
 
+const isAnswer = (message: unknown): message is PdfTextAnswer =>
+  typeof message === "object" &&
+  message !== null &&
+  ((message as { text?: unknown }).text !== undefined || "unsupported" in message);
+
 /**
  * One PDF in its own thread; every way the thread can fail answers unsupported. The answer comes
  * once the thread has ended, so a thread counts against the limit until its memory is gone.
@@ -164,9 +169,10 @@ function parsePdf(
     const timer = setTimeout(() => finish(UNSUPPORTED), limits.timeoutMs);
     worker.stdout.resume();
     worker.stderr.resume();
-    worker.once("message", (answer: PdfTextAnswer) =>
-      finish(answer && typeof answer === "object" && "text" in answer ? answer : UNSUPPORTED),
-    );
+    // Node's watch mode posts messages of its own from every thread, so only an answer settles it.
+    worker.on("message", (message: unknown) => {
+      if (isAnswer(message)) finish(message);
+    });
     worker.once("error", () => finish(UNSUPPORTED));
     worker.once("exit", () => finish(UNSUPPORTED));
   });

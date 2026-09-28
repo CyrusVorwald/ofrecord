@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { localDocumentProcessing } from "./document-processing.ts";
 
 /** Every PDF thread this file starts, counted while it is alive. */
-const threads = vi.hoisted(() => ({ alive: 0, peak: 0, started: 0 }));
+const threads = vi.hoisted(() => ({ alive: 0, peak: 0, started: 0, watchMode: false }));
 vi.mock("node:worker_threads", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:worker_threads")>();
   class CountedWorker extends actual.Worker {
@@ -12,6 +12,10 @@ vi.mock("node:worker_threads", async (importOriginal) => {
       threads.started++;
       threads.alive++;
       threads.peak = Math.max(threads.peak, threads.alive);
+      // Under `node --watch`, every thread posts the modules it loads to its parent first.
+      if (threads.watchMode) {
+        setImmediate(() => this.emit("message", { "watch:import": ["node:worker_threads"] }));
+      }
       this.once("exit", () => {
         threads.alive--;
       });
@@ -28,6 +32,16 @@ const pdf = (pages: string[][]) => ({
 });
 
 describe("local document processing", () => {
+  it("reads a PDF's text under node --watch, whose threads post messages of their own", async () => {
+    threads.watchMode = true;
+    try {
+      const answer = await localDocumentProcessing().extractText(pdf([["Under watch"]]));
+      expect(answer).toEqual({ text: "Under watch" });
+    } finally {
+      threads.watchMode = false;
+    }
+  });
+
   it("answers unsupported when a PDF takes longer than its time", async () => {
     const processing = localDocumentProcessing({ timeoutMs: 1 });
     expect(await processing.extractText(pdf([["Slow"]]))).toEqual({ unsupported: true });
