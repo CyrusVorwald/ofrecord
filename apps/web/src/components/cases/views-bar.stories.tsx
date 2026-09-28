@@ -1,0 +1,302 @@
+import type { ViewRow } from "@ofrecord/schemas";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { expect, fn, waitFor, within } from "storybook/test";
+import { validateCasesSearch } from "@/lib/case-list";
+import { failure, json } from "@/testing/fixtures";
+import { listQueries, mockApi, PROJECT_ID, people, viewRow } from "@/testing/stories";
+import { ViewsBar } from "./views-bar";
+
+const mine = viewRow({
+  id: "0190a000-0000-7000-8000-00000000e001",
+  name: "Sentinel my open cases",
+});
+const shared = viewRow({
+  id: "0190a000-0000-7000-8000-00000000e002",
+  name: "Sentinel team overdue",
+  owner_actor_id: people.riley.id,
+  is_shared: true,
+  may_change: false,
+  may_share: false,
+  definition: { ...mine.definition, filters: { overdue: true } },
+});
+
+/** The views the server holds, as a read of them answers after a write. */
+const listed = (items: ViewRow[]): Parameters<typeof mockApi>[0][number] => [
+  /GET .*\/views\?/,
+  () => json(200, { items, next_cursor: null }),
+];
+
+const meta = {
+  title: "Cases/Views",
+  component: ViewsBar,
+  parameters: { layout: "fullscreen", queries: listQueries([mine, shared]) },
+  args: { projectId: PROJECT_ID, search: {}, go: fn() },
+  // The bar reads the address and writes a new one, as the page has it do.
+  render: function Render(args) {
+    const location = useRouterState({ select: (state) => state.location });
+    const navigate = useNavigate();
+    return (
+      <main className="flex flex-col">
+        <ViewsBar
+          {...args}
+          search={validateCasesSearch(location.search)}
+          go={(next, options) => void navigate({ to: ".", search: next, ...options })}
+        />
+        <output aria-label="Address">{decodeURIComponent(location.searchStr)}</output>
+      </main>
+    );
+  },
+} satisfies Meta<typeof ViewsBar>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const wide = { viewport: { value: "wide" } };
+const tabs = (canvas: { getByRole: (role: string, options: object) => HTMLElement }) =>
+  within(canvas.getByRole("navigation", { name: "Views" }));
+const address = (canvas: { getByRole: (role: string, options: object) => HTMLElement }) =>
+  canvas.getByRole("status", { name: "Address" });
+
+/** Active first, then the other built-in Views, then the saved ones; a shared one is marked. */
+export const BuiltInAndSaved: Story = {
+  name: "Built-in and saved",
+  globals: wide,
+  play: async ({ canvas }) => {
+    await expect(
+      tabs(canvas)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([
+      "Active",
+      "Waiting on me",
+      "Overdue",
+      "All",
+      "Sentinel my open cases",
+      "Sentinel team overdue",
+    ]);
+    await expect(tabs(canvas).getByRole("link", { name: "All" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(tabs(canvas).getByRole("link", { name: "Active" })).toHaveAttribute(
+      "href",
+      "/?view=active&final_state=active",
+    );
+    await expect(
+      tabs(canvas).getByRole("link", { name: "Sentinel team overdue Shared" }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /Save|Reset/ })).toBeNull();
+  },
+};
+
+/** A changed View is marked, and offers quietly to reset, save to it, or save as a new View. */
+export const Changed: Story = {
+  name: "A changed view",
+  globals: wide,
+  parameters: { url: `/?view=${mine.id}&final_state=active&group=process` },
+  play: async ({ canvas }) => {
+    const tab = tabs(canvas).getByRole("link", { name: "Sentinel my open cases Changed" });
+    await expect(tab).toHaveAttribute("aria-current", "page");
+    await expect(
+      canvas.getAllByRole("button").map((button) => button.textContent || button.ariaLabel),
+    ).toEqual(["Reset", "Save changes", "Save as new view", "Options for Sentinel my open cases"]);
+  },
+};
+
+/** Reset returns the list to its View and focus to the View's tab. */
+export const Reset: Story = {
+  globals: wide,
+  parameters: { url: `/?view=${mine.id}&final_state=active&group=process` },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+    await expect(address(canvas)).toHaveTextContent(`?view=${mine.id}&final_state=active`);
+    await waitFor(() =>
+      expect(tabs(canvas).getByRole("link", { name: "Sentinel my open cases" })).toHaveFocus(),
+    );
+  },
+};
+
+/** Another's shared View is theirs to change, as the server says, so only a new View is offered. */
+export const SharedByAnother: Story = {
+  name: "Another's shared view",
+  globals: wide,
+  parameters: { url: `/?view=${shared.id}&overdue=true&final_state=active` },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("button", { name: "Save changes" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Save as new view" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /Options for/ })).toBeNull();
+  },
+};
+
+/** Saving changes sends the time the View was read, and leaves focus on its tab. */
+export const SavingChanges: Story = {
+  name: "Saving changes",
+  globals: wide,
+  parameters: { url: `/?view=${mine.id}&final_state=active&group=process` },
+  beforeEach: () => {
+    const saved = { ...mine, definition: { ...mine.definition, group: "process" as const } };
+    return mockApi([
+      listed([saved, shared]),
+      [
+        /PATCH .*\/views\//,
+        (_request, body) =>
+          body.expected_updated_at === mine.updated_at
+            ? json(200, saved)
+            : json(400, failure("invalid", "Sentinel the time was not sent.")),
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+    const tab = tabs(canvas).getByRole("link", { name: "Sentinel my open cases" });
+    await waitFor(() => expect(tab).toHaveFocus());
+    await waitFor(() => expect(canvas.queryByRole("button", { name: "Save changes" })).toBeNull());
+    await expect(canvas.queryByText("Sentinel the time was not sent.")).toBeNull();
+  },
+};
+
+/** A View changed since it was read is refused, not overwritten, and can be read again. */
+export const Conflict: Story = {
+  name: "A view changed since it was opened",
+  globals: wide,
+  parameters: { url: `/?view=${mine.id}&final_state=active&group=process` },
+  beforeEach: () =>
+    mockApi([
+      listed([{ ...mine, name: "Sentinel renamed by another" }, shared]),
+      [
+        /PATCH .*\/views\//,
+        () => json(409, failure("conflict", "Sentinel this view changed since you opened it.")),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+    await expect(
+      await canvas.findByText("Sentinel this view changed since you opened it."),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Reload view" }));
+    await waitFor(() =>
+      expect(canvas.queryByText("Sentinel this view changed since you opened it.")).toBeNull(),
+    );
+    await expect(
+      tabs(canvas).getByRole("link", { name: /^Sentinel renamed by another/ }),
+    ).toBeVisible();
+  },
+};
+
+/** A new View is named in place, appears at once, and the list is now it, its tab in focus. */
+export const SavingANewView: Story = {
+  name: "Saving a new view",
+  globals: wide,
+  parameters: { url: "/?view=active&final_state=active&overdue=true" },
+  beforeEach: () =>
+    mockApi([[/POST .*\/views$/, (_request, body) => json(201, viewRow(body as never))]]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "Name of the view" }),
+      "Sentinel late ones",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Save view" }));
+    const tab = await tabs(canvas).findByRole("link", { name: "Sentinel late ones" });
+    await expect(tab).toHaveAttribute("aria-current", "page");
+    await waitFor(() => expect(tab).toHaveFocus());
+    await expect(address(canvas)).toHaveTextContent(
+      /view=[0-9a-f-]{36}&final_state=active&overdue=true/,
+    );
+  },
+};
+
+/** A save the server refuses goes: the View disappears with the next read, the list is as it was. */
+export const SaveFails: Story = {
+  name: "A save the server refuses",
+  globals: wide,
+  parameters: { url: "/?view=active&final_state=active&overdue=true" },
+  beforeEach: () =>
+    mockApi([
+      listed([mine, shared]),
+      [
+        /POST .*\/views$/,
+        () => json(403, failure("not_permitted", "Sentinel you may not save views here.")),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "Name of the view" }),
+      "Sentinel late ones",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Save view" }));
+    await expect(await canvas.findByText("Sentinel you may not save views here.")).toBeVisible();
+    await expect(canvas.getByText("req-1")).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.queryByRole("link", { name: "Sentinel late ones" })).toBeNull(),
+    );
+    await expect(address(canvas)).toHaveTextContent("?view=active&final_state=active&overdue=true");
+  },
+};
+
+/** Deleting asks once, in place, since it cannot be undone. */
+export const Deleting: Story = {
+  name: "Deleting with its question",
+  globals: wide,
+  parameters: { url: `/?view=${mine.id}&final_state=active` },
+  beforeEach: () =>
+    mockApi([
+      listed([shared]),
+      [/DELETE .*\/views\//, () => json(200, { id: mine.id, deleted: true })],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Options for Sentinel my open cases" }),
+    );
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: "Delete view" }),
+    );
+    await expect(
+      canvas.getByText("Delete Sentinel my open cases? You cannot undo this."),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Keep it" })).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: "Delete view" }));
+    await waitFor(() =>
+      expect(canvas.queryByRole("link", { name: "Sentinel my open cases" })).toBeNull(),
+    );
+    await expect(address(canvas)).toHaveTextContent(/^\?view=active&final_state=active$/);
+  },
+};
+
+const many = Array.from({ length: 12 }, (_, n) =>
+  viewRow({
+    id: `0190a000-0000-7000-8000-00000000f0${String(n).padStart(2, "0")}`,
+    name: `Sentinel view ${String(n).padStart(2, "0")} with a name long enough to need room`,
+    ...(n % 3 === 0 ? { owner_actor_id: people.riley.id, is_shared: true, may_change: false } : {}),
+  }),
+);
+
+/** Saved Views past the first few wait under More views, the reader's own apart from the shared. */
+export const MoreViews: Story = {
+  name: "More views",
+  globals: wide,
+  parameters: { queries: listQueries(many) },
+  play: async ({ canvas, userEvent }) => {
+    await expect(tabs(canvas).getAllByRole("link")).toHaveLength(7);
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(1280);
+    await userEvent.click(canvas.getByRole("button", { name: "More views" }));
+    const menu = within(await within(document.body).findByRole("menu"));
+    const yours = menu.getByRole("group", { name: "Your views" });
+    const others = menu.getByRole("group", { name: "Shared" });
+    await expect(within(yours).getAllByRole("menuitem")).toHaveLength(6);
+    await expect(within(others).getAllByRole("menuitem")).toHaveLength(3);
+  },
+};
+
+/** A phone chooses its View from a select. */
+export const Phone: Story = {
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByRole("navigation", { name: "Views" })).toBeNull();
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "View" }), "Overdue");
+    await expect(address(canvas)).toHaveTextContent(
+      "?view=overdue&overdue=true&final_state=active",
+    );
+  },
+};

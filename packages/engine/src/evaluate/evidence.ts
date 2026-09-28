@@ -1,7 +1,7 @@
 import type { staleReasons } from "@ofrecord/schemas";
 import type { NormalizedRequirement } from "../definition.ts";
 import type { CaseState, EvidenceItem, Names } from "../state.ts";
-import { count, joinNames } from "../text.ts";
+import { capitalize, count, joinNames } from "../text.ts";
 
 /** Evidence supersession, staleness, and document requirement matching (docs/documents.md). */
 export interface EvidenceAnalysis {
@@ -58,6 +58,8 @@ export function supersedes(later: EvidenceItem, earlier: EvidenceItem): boolean 
 export interface RequirementEvidence {
   needs: string[];
   missing: string[];
+  /** What is missing as it follows a verb: "the quote", "2 more quotes". */
+  short: string[];
   stale: string[];
   superseded: string[];
   /** Whether every document and evidence minimum is met by unsuperseded items. */
@@ -90,6 +92,7 @@ export function requirementEvidence(
   const current = toward.filter((e) => !analysis.superseded.has(e.id));
   const needs: string[] = [];
   const missing: string[] = [];
+  const short: string[] = [];
   const typeName = (slug: string) => lower(state.names.documentTypes[slug] ?? slug);
   for (const entry of requirement.requires?.documents ?? []) {
     const min = entry.min ?? 1;
@@ -101,23 +104,21 @@ export function requirementEvidence(
         e.documentTypeSlug === entry.type &&
         (entry.role === undefined || e.role === entry.role),
     );
-    const short = min - matching.length;
-    if (short > 0) {
-      missing.push(
-        min === 1
-          ? `The ${label} is missing.`
-          : `${count(short, `more ${label}`)} ${short === 1 ? "is" : "are"} missing.`,
-      );
+    const lacking = min - matching.length;
+    if (lacking > 0) {
+      const what = min === 1 ? `the ${label}` : count(lacking, `more ${label}`);
+      short.push(what);
+      missing.push(`${capitalize(what)} ${lacking === 1 ? "is" : "are"} missing.`);
     }
   }
   const minimum = requirement.requires?.evidence?.min;
   if (minimum) {
     needs.push(`at least ${count(minimum, "piece of evidence", "pieces of evidence")}`);
     if (current.length < minimum) {
-      const short = minimum - current.length;
-      missing.push(
-        `${count(short, "more piece of evidence", "more pieces of evidence")} ${short === 1 ? "is" : "are"} missing.`,
-      );
+      const lacking = minimum - current.length;
+      const what = count(lacking, "more piece of evidence", "more pieces of evidence");
+      short.push(what);
+      missing.push(`${what} ${lacking === 1 ? "is" : "are"} missing.`);
     }
   }
   const stale = current.flatMap((e) => {
@@ -127,7 +128,7 @@ export function requirementEvidence(
   const superseded = toward
     .filter((e) => analysis.superseded.has(e.id))
     .map((e) => supersededSentence(e, state.names));
-  return { needs, missing, stale, superseded, complete: missing.length === 0 };
+  return { needs, missing, short, stale, superseded, complete: missing.length === 0 };
 }
 
 /** "The quote was replaced by a newer version.": an item a later one superseded. */

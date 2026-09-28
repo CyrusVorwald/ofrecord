@@ -6,6 +6,7 @@ import { CaseView } from "@/components/case/case-view";
 import { PageHeader } from "@/components/shell/page-header";
 import { ApiError } from "@/lib/api";
 import { caseOptions, validateCaseSearch } from "@/lib/case";
+import { firstView } from "@/lib/case-list";
 
 /** One case; one that does not exist, an id that is not one, and one hidden all read as not found. */
 export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId")({
@@ -78,7 +79,13 @@ function Page({
           { label: project.name },
           {
             label: "Cases",
-            link: <Link to="/projects/$projectSlug/cases" params={{ projectSlug: project.slug }} />,
+            link: (
+              <Link
+                to="/projects/$projectSlug/cases"
+                params={{ projectSlug: project.slug }}
+                search={firstView}
+              />
+            ),
           },
           ...caseCrumb,
           ...(requirement ? [{ label: requirement }] : []),

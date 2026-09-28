@@ -17,4 +17,4 @@ alert, badge, button, card, input, label, native select, and textarea keep their
 
 - `sheet.tsx`: the overlay is `bg-overlay`, a token equal to upstream's `bg-black/10`, so every colour a component names is a token.
 - `sidebar.tsx`: no `sidebar_state` cookie, which nothing reads, and no Ctrl or Cmd with B shortcut, which fired while a person typed.
-- Biome rules the shipped code breaks are off per file in `biome.json`: `breadcrumb.tsx`, `field.tsx`, and `label.tsx`.
+- Biome rules the shipped code breaks are off per file in `biome.json`: `breadcrumb.tsx`, `field.tsx`, `input-group.tsx`, and `label.tsx`.

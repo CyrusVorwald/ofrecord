@@ -1,14 +1,19 @@
 import type {
+  AssignmentListItem,
   CaseDetail,
+  CaseListItem,
   Evaluation,
   EvidenceItem,
   HistoryEntryPublic,
   RequirementEvaluation,
+  ViewRow,
 } from "@ofrecord/schemas";
 import type { Output } from "@/lib/api";
+import { processList } from "@/lib/case-list";
 import { keys } from "@/lib/keys";
 import type { Session } from "@/lib/session";
 import { actorDirectory } from "@/lib/tables";
+import { viewList } from "@/lib/views";
 import { caseDetail, json, noDifference } from "./fixtures";
 
 /**
@@ -35,7 +40,7 @@ const directory: Output<"list-actors"> = {
 export const CASE_ID = "0190a000-0000-7000-8000-000000000001";
 export const PROJECT_ID = "0190a000-0000-7000-8000-0000000000aa";
 
-/** Who reads the page, Ada Approver unless a story says otherwise. */
+/** Who reads the page, Ada Approver unless a story says otherwise, reading the Project alone. */
 export function session(reader: { id: string; name: string } = people.ada): Session {
   return {
     actor: { id: reader.id, kind: "member", display_name: reader.name },
@@ -140,6 +145,7 @@ export function decision(fields: Partial<Decision> = {}): Decision {
     authority: "eligibility",
     on_behalf_of_actor_id: null,
     channel: "web",
+    sentence: "Sentinel Rowan Reviewer chose Approve on 26 September 2026.",
     rationale: null,
     evidence_ids: [],
     policy_version_ids: ["0190a000-0000-7000-8000-000000000b01"],
@@ -200,6 +206,7 @@ export function storyCase(
         requirement_name_snapshot: "Quote and justification",
         outcome: "Submit",
         actor_id: people.riley.id,
+        sentence: "Sentinel Riley Requester chose Submit on 26 September 2026.",
         policy_version_ids: [],
         policy_versions: [],
       }),
@@ -372,3 +379,137 @@ export const previews: [RegExp, Handler] = [
 
 /** A request that never answers, to hold a control in its pending state. */
 export const never = () => new Promise<Response>(() => {});
+
+export const PROCESS_ID = "0190a000-0000-7000-8000-0000000000bb";
+export const GRANT_ID = "0190a000-0000-7000-8000-0000000000b2";
+
+type OpenRequirement = CaseListItem["summary"]["open_requirements"][number];
+/** An open requirement as a list row names it, waiting on its sentinel phrase. */
+export const openRequirement = (
+  fields: Partial<OpenRequirement> & Pick<OpenRequirement, "id" | "name">,
+): OpenRequirement => ({
+  due_at: null,
+  overdue: false,
+  waiting_on_actor_ids: [],
+  waiting_on_role: null,
+  waiting_on_you: false,
+  waiting_on: `sentinel waiting on whoever ${fields.name} asks`,
+  ...fields,
+});
+
+/** A case as `list-cases` lists it: active, in the Sentinel process, with nothing open. */
+export function caseRow(n: number, fields: Partial<CaseListItem> = {}): CaseListItem {
+  return {
+    id: `0190a000-0000-7000-8000-0000000c0${String(n).padStart(3, "0")}`,
+    project_id: PROJECT_ID,
+    process_id: PROCESS_ID,
+    process_version_id: "0190a000-0000-7000-8000-0000000000cc",
+    record_id: "0190a000-0000-7000-8000-0000000000dd",
+    intake_form_response_id: null,
+    number: n,
+    version: 1,
+    final_state: null,
+    started_at: "2026-09-20T09:00:00.000Z",
+    ended_at: null,
+    created_at: "2026-09-20T09:00:00.000Z",
+    updated_at: "2026-09-26T09:00:00.000Z",
+    created_by_actor_id: people.riley.id,
+    title: `Sentinel case title ${n}`,
+    process_name: "Sentinel purchase",
+    summary: { active_stages: [], open_requirements: [], overdue: false },
+    ...fields,
+  };
+}
+
+/** An assignment waiting on the reader, as `list-assignments` lists it, every sentence a sentinel. */
+export function assignmentRow(
+  n: number,
+  fields: Partial<AssignmentListItem> = {},
+): AssignmentListItem {
+  return {
+    id: `0190a000-0000-7000-8000-0000000a0${String(n).padStart(3, "0")}`,
+    project_id: PROJECT_ID,
+    case_id: `0190a000-0000-7000-8000-0000000c0${String(n).padStart(3, "0")}`,
+    case_number: n,
+    case_title: `Sentinel case title ${n}`,
+    case_requirement_id: "0190a000-0000-7000-8000-000000000c01",
+    requirement_id: "approval",
+    requirement_name: `Sentinel approval ${n}`,
+    requirement_kind: "approval",
+    assignee_actor_id: null,
+    assignee_role: "Approver",
+    due_at: null,
+    overdue: false,
+    status: "open",
+    completed_by_history_id: null,
+    created_at: "2026-09-20T09:00:00.000Z",
+    updated_at: "2026-09-20T09:00:00.000Z",
+    ask: `Sentinel decide on approval ${n}.`,
+    facts: [
+      { label: "Sentinel amount", text: `${n},000.00 USD` },
+      { label: "Sentinel reason", text: `Reason ${n}` },
+    ],
+    since: "2026-09-20T09:00:00.000Z",
+    due_sentence: null,
+    ...fields,
+  };
+}
+
+/** A View saved in the Project: Ada Approver's, private, and hers to change unless told otherwise. */
+export function viewRow(fields: Partial<ViewRow> & Pick<ViewRow, "id" | "name">): ViewRow {
+  return {
+    project_id: PROJECT_ID,
+    target: "cases",
+    process_id: null,
+    object_id: null,
+    definition: {
+      filters: { final_state: "active" },
+      sort: "updated",
+      direction: "desc",
+      group: "none",
+      columns: ["number", "title"],
+    },
+    definition_schema_version: 1,
+    owner_actor_id: people.ada.id,
+    is_shared: false,
+    created_at: "2026-09-20T09:00:00.000Z",
+    updated_at: "2026-09-20T09:00:00.000Z",
+    created_by_actor_id: people.ada.id,
+    may_change: true,
+    may_share: true,
+    ...fields,
+  };
+}
+
+const processRow = (id: string, name: string) => ({
+  id,
+  project_id: PROJECT_ID,
+  object_id: "0190a000-0000-7000-8000-0000000000d1",
+  name,
+  slug: name.toLowerCase().replaceAll(" ", "-"),
+  current_version_id: "0190a000-0000-7000-8000-0000000000cc",
+  archived_at: null,
+  created_at: "2026-09-01T09:00:00.000Z",
+  updated_at: "2026-09-01T09:00:00.000Z",
+});
+
+/**
+ * The reads a case list's stories seed: the reader and the directory, the Project's processes, and
+ * the Views saved in the Project.
+ */
+export const listQueries = (saved: ViewRow[] = []) =>
+  [
+    [actorDirectory.queryKey, directory],
+    [keys.session(), session()],
+    [
+      processList(PROJECT_ID).queryKey,
+      {
+        items: [
+          processRow(PROCESS_ID, "Sentinel purchase"),
+          processRow(GRANT_ID, "Sentinel grant"),
+        ],
+        next_cursor: null,
+      },
+    ],
+    [viewList(PROJECT_ID).queryKey, { items: saved, next_cursor: null }],
+  ] as const;

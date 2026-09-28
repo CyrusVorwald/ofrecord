@@ -16,7 +16,9 @@ type ListParams<L extends OperationName> = Omit<Input<L>, "cursor">;
 
 export function defineCollection<L extends OperationName>(table: string, list: L) {
   const page = (params: ListParams<L>, cursor: string | undefined, signal: AbortSignal) =>
-    apiFetch(list, { ...params, cursor } as Input<L>, { signal }) as Promise<Page<RowOf<L>>>;
+    apiFetch(list, { ...params, cursor } as Input<L>, { signal }) as Promise<
+      Output<L> & Page<RowOf<L>>
+    >;
   return {
     /** Every page, read in turn into one; for the small lists a screen needs whole. */
     listOptions: (params: ListParams<L>) =>
@@ -33,7 +35,7 @@ export function defineCollection<L extends OperationName>(table: string, list: L
           return { items, next_cursor: null };
         },
       }),
-    /** Page by page, each read when the reader reaches it. */
+    /** Page by page, each read when the reader reaches it; a counted list says its total on each. */
     infiniteListOptions: (params: ListParams<L>) =>
       infiniteQueryOptions({
         queryKey: keys.list(table, params, "pages"),

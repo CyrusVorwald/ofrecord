@@ -1,5 +1,5 @@
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Outlet, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
@@ -7,7 +7,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { type StreamStatus, subscribeToEvents } from "@/lib/events";
 import { useOnline } from "@/lib/online";
 import { isSignedOut, sessionOptions, useSession, useSessionEnded } from "@/lib/session";
-import { actorDirectory, projectList } from "@/lib/tables";
+import { actorDirectory, projectList, waitingCount } from "@/lib/tables";
 
 /** Every signed-in page, rendered in the browser, with the session, Projects, and event stream. */
 export const Route = createFileRoute("/_app")({
@@ -44,6 +44,7 @@ function AppLayout() {
   const session = useSession();
   const { items: projects } = useSuspenseQuery(projectList).data;
   const { projectSlug } = useParams({ strict: false });
+  const waiting = useQuery(waitingCount).data ?? undefined;
   const [stream, setStream] = useState<StreamStatus>("open");
   const online = useOnline();
   const sessionEnded = useSessionEnded();
@@ -54,6 +55,7 @@ function AppLayout() {
       session={session}
       projects={projects}
       project={projects.find((p) => p.slug === projectSlug) ?? projects[0]}
+      waiting={waiting}
       connection={
         sessionEnded
           ? "signed-out"

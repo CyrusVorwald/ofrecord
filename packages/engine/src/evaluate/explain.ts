@@ -1,4 +1,5 @@
 import type {
+  Action,
   DecisionRef,
   OutcomeEffect,
   RequirementEvaluation,
@@ -142,28 +143,52 @@ export function waitingOn(a: RequirementAnalysis, state: CaseState): string[] {
 const roleName = (state: CaseState, role: string): string => state.names.roles?.[role] ?? role;
 
 /**
- * Whom a Requirement waits on: "Sam Lee and Ada Approver", to Ada Approver as the reader "you and
- * Sam Lee"; a pool, "anyone with the Finance role"; null when no one can decide it.
+ * Whom a Requirement waits on, the one wording for the Case page and a list row: the Actors asked,
+ * the reader first as "you", then a pool's Role. "Sam Lee and Rowan Reviewer"; to Ada Approver,
+ * "you and Sam Lee"; a pool, "anyone with the Approver role", and to a reader it asks, "you and
+ * anyone else with the Approver role". A list row knows only the Actors its open Assignments name,
+ * the Role of its pool, and whether the pool asks the reader (`poolAsksReader`).
  */
-function waitingOnPhrase(a: RequirementAnalysis, state: CaseState, reader?: string): string | null {
+export function waitingOnWords(input: {
+  actorIds: readonly string[];
+  role: string | null;
+  poolAsksReader: boolean;
+  reader?: string | undefined;
+  actors: Record<string, string>;
+}): string {
+  const { actorIds, role, reader, actors } = input;
+  const ids = [...actorIds].sort((x, y) => Number(y === reader) - Number(x === reader));
+  const named = ids.map((id) => actorName(actors, id, reader));
+  const pooled = input.poolAsksReader && reader !== undefined && !actorIds.includes(reader);
+  if (pooled) named.unshift("you");
+  if (role !== null) named.push(`anyone ${pooled ? "else " : ""}with the ${role} role`);
+  return named.length ? joinNames(named) : "no one";
+}
+
+/** A list row's "waiting on you and Sam Lee", which follows the Requirement's name. */
+export const waitingOnPhrase = (input: Parameters<typeof waitingOnWords>[0]): string =>
+  `waiting on ${waitingOnWords(input)}`;
+
+/** Whom a Requirement waits on as the evaluation reads it; null when no one can decide it. */
+function whoIsAsked(a: RequirementAnalysis, state: CaseState, reader?: string): string | null {
   const asked = waitingOn(a, state);
-  if (asked.length > 0) {
-    const first = asked.filter((id) => id === reader);
-    return joinNames(
-      [...first, ...asked.filter((id) => id !== reader)].map((id) =>
-        actorName(state.names.actors, id, reader),
-      ),
-    );
-  }
-  if ("role" in a.spec.assignment) {
-    return `anyone with the ${roleName(state, a.spec.assignment.role)} role`;
-  }
-  return null;
+  const role =
+    asked.length === 0 && "role" in a.spec.assignment
+      ? roleName(state, a.spec.assignment.role)
+      : null;
+  if (asked.length === 0 && role === null) return null;
+  return waitingOnWords({
+    actorIds: asked,
+    role,
+    poolAsksReader: false,
+    reader,
+    actors: state.names.actors,
+  });
 }
 
 /** "Waiting on Sam Lee and Ada Approver."; to Ada Approver as the reader, "Waiting on you and Sam Lee." */
 function whoSentence(a: RequirementAnalysis, state: CaseState, reader?: string): string {
-  const who = waitingOnPhrase(a, state, reader);
+  const who = whoIsAsked(a, state, reader);
   return who ? `Waiting on ${who}.` : "No one is currently able to decide this.";
 }
 
@@ -220,7 +245,7 @@ export function headline(
   const groups = new Map<string, string[]>();
   const nobody: string[] = [];
   for (const a of pending) {
-    const who = waitingOnPhrase(a, state, reader);
+    const who = whoIsAsked(a, state, reader);
     if (who) groups.set(who, [...(groups.get(who) ?? []), a.spec.name]);
     else nobody.push(a.spec.name);
   }
@@ -345,6 +370,40 @@ export function statusExplanation(
 export const dueSentenceOf = (a: RequirementAnalysis, now: Date): string | null =>
   a.dueAt && isWorkable(a.status) ? dueSentence(a.dueAt, now) : null;
 
+/**
+ * What a Requirement asks of the reader, by its kind and state and the actions open to them:
+ * "Decide on Approval.", "Add the quote to Quote and justification.", "Submit Quote and
+ * justification.", "Acknowledge Delivery.", "Reconfirm your decision on Budget review."; one that
+ * waits says for what, "Approval waits for Budget review."; null when nothing is open to them.
+ */
+export function askSentence(
+  a: RequirementAnalysis,
+  analysis: CaseAnalysis,
+  state: CaseState,
+  actions: readonly Action[],
+  reader?: string,
+): string | null {
+  const name = a.spec.name;
+  if (a.status === "blocked") return `${name} waits for ${joinNames(waitsFor(analysis, a))}.`;
+  const open = actions.filter((x) => x.requirementId === a.id);
+  const reconfirms = open.flatMap((x) => (x.command === "reconfirm" ? [x.decisionId] : []));
+  if (reconfirms.length) {
+    const own = state.decisions.some((d) => reconfirms.includes(d.id) && d.deciderId === reader);
+    return `Reconfirm ${own ? "your" : "the"} decision on ${name}.`;
+  }
+  if (!open.some((x) => x.command === "decide")) return null;
+  switch (a.spec.kind) {
+    case "submission":
+      return a.evidence.short.length
+        ? `Add ${joinNames(a.evidence.short)} to ${name}.`
+        : `Submit ${name}.`;
+    case "acknowledgement":
+      return `Acknowledge ${name}.`;
+    default:
+      return `Decide on ${name}.`;
+  }
+}
+
 /** The explanation followed by its deadline, for a surface that prints the two as one paragraph. */
 export const explanationWithDue = (
   r: Pick<RequirementEvaluation, "explanation" | "dueSentence">,
@@ -407,7 +466,7 @@ export function blockers(
   const standing = (a: RequirementAnalysis): string => {
     if (a.status === "blocked") return `waits for ${joinNames(waitsFor(analysis, a))}`;
     if (a.status === "open") {
-      const who = waitingOnPhrase(a, state, reader);
+      const who = whoIsAsked(a, state, reader);
       return who ? `is waiting on ${who}` : "has no one able to decide it";
     }
     return statusPhrase[a.status];

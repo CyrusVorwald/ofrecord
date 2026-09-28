@@ -1,0 +1,100 @@
+import type { CaseListItem } from "@ofrecord/schemas";
+import { cn } from "@ofrecord/ui/lib/utils";
+import { Link } from "@tanstack/react-router";
+import { Overdue, WaitingOnYou } from "@/components/status";
+import type { useListNavigation } from "@/hooks/use-list-navigation";
+import { caseStateLabels, formatAge, formatDate, formatShortDate } from "@/lib/format";
+
+/**
+ * One case (product principle 1): its number and title, its process when the list holds several,
+ * its active stages, every open requirement with whom it waits on in the server's words and its
+ * deadline, and how long since it last changed. A line from 768 px, wrapping when the
+ * requirements do not fit; two lines on a phone. An ended case is quieter than work in progress.
+ */
+export function CaseRow({
+  row,
+  projectSlug,
+  showProcess,
+  ...props
+}: {
+  row: CaseListItem;
+  projectSlug: string;
+  showProcess: boolean;
+} & ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>) {
+  const { summary } = row;
+  const ended = row.final_state !== null;
+  const requirements = summary.open_requirements;
+  const waitsOnYou = requirements.some((r) => r.waiting_on_you);
+  const overdueMark = summary.overdue && !requirements.some((r) => r.overdue);
+  // Beside the title from 768 px, and first on the second line below it.
+  const marks = (waitsOnYou || overdueMark || ended) && (
+    <>
+      {waitsOnYou && <WaitingOnYou />}
+      {overdueMark && <Overdue />}
+      {ended && <span>{caseStateLabels[row.final_state ?? "active"]}</span>}
+    </>
+  );
+  return (
+    <Link
+      to="/projects/$projectSlug/cases/$caseId"
+      params={{ projectSlug, caseId: row.id }}
+      {...props}
+      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset md:flex-nowrap md:py-2"
+    >
+      <span className="w-22 shrink-0 text-muted-foreground tabular-nums">Case {row.number}</span>
+      <span className="flex min-w-0 flex-1 items-baseline gap-2 md:w-72 md:flex-none">
+        <span className={cn("min-w-0 truncate", ended ? "text-muted-foreground" : "font-medium")}>
+          {row.title}
+        </span>
+        {marks && (
+          <span className="flex shrink-0 items-baseline gap-1 text-muted-foreground max-md:hidden">
+            {marks}
+          </span>
+        )}
+      </span>
+      <time
+        dateTime={row.updated_at}
+        className="shrink-0 text-xs text-muted-foreground tabular-nums md:order-last md:w-8 md:text-right"
+      >
+        <span aria-hidden>{formatAge(row.updated_at)}</span>
+        <span className="sr-only">Last changed {formatDate(row.updated_at)}</span>
+      </time>
+      <span className="flex w-full min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-muted-foreground md:contents">
+        {marks && <span className="flex items-baseline gap-1 md:hidden">{marks}</span>}
+        {showProcess && <span className="md:w-32 md:shrink-0 md:truncate">{row.process_name}</span>}
+        <span className="max-md:empty:hidden md:w-24 md:shrink-0 md:truncate">
+          {summary.active_stages.map((stage) => stage.name).join(", ")}
+        </span>
+        <span className="max-md:contents md:flex md:min-w-0 md:flex-1 md:flex-wrap md:items-baseline md:gap-x-4 md:gap-y-0.5">
+          {requirements.map((r) => (
+            <span key={r.id} className="min-w-0">
+              <span className="text-foreground">{r.name}</span>
+              <Separator />
+              <span>{r.waiting_on}</span>
+              {r.due_at && (
+                <>
+                  <Separator />
+                  {r.overdue ? (
+                    <Overdue />
+                  ) : (
+                    <span className="tabular-nums">Due {formatShortDate(r.due_at)}</span>
+                  )}
+                </>
+              )}
+            </span>
+          ))}
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+/** A quiet dot between the parts of a requirement, a comma to a screen reader. */
+function Separator() {
+  return (
+    <>
+      <span aria-hidden> · </span>
+      <span className="sr-only">, </span>
+    </>
+  );
+}

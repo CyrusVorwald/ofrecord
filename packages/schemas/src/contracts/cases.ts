@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { authorities } from "../actors.ts";
 import { evidenceKinds } from "../commands.ts";
-import { Evaluation, finalStates, requirementStatuses } from "../evaluation.ts";
+import { Evaluation, requirementStatuses } from "../evaluation.ts";
 import { HistoryEntryPublic } from "../history.ts";
 import { actorOrMe, asOf, queryBoolean, rowId } from "../inputs.ts";
-import { page, pageInput } from "../pagination.ts";
+import { caseGroups, caseSorts, caseStates, finalStates, sortDirections } from "../lists.ts";
+import { countedPage, page, pageInput } from "../pagination.ts";
 import { outcomeEffects, requirementKinds } from "../process-definition.ts";
 import { contract } from "../registry.ts";
 import { versionStatuses } from "./documents.ts";
@@ -90,6 +91,8 @@ export const DecisionRow = z
     authority: z.enum(authorities),
     on_behalf_of_actor_id: z.string().nullable(),
     channel: z.string(),
+    /** The decision as the engine says it to the reader: "You chose Approve on 27 September 2026." */
+    sentence: z.string(),
     rationale: z.string().nullable(),
     evidence_ids: z.array(z.string()),
     policy_version_ids: z.array(z.string()),
@@ -202,6 +205,10 @@ export const CaseListSummary = z
         overdue: z.boolean(),
         waiting_on_actor_ids: z.array(z.string()),
         waiting_on_role: z.string().nullable(),
+        /** Whether it waits on the caller, as `assignee_actor_id=me` and the inbox decide it. */
+        waiting_on_you: z.boolean(),
+        /** Whom it waits on, from the engine, to follow its name: "waiting on you and Sam Lee". */
+        waiting_on: z.string(),
       }),
     ),
     overdue: z.boolean(),
@@ -215,18 +222,10 @@ export const CaseListItem = CaseRow.extend({
 }).meta({ id: "CaseListItem" });
 export type CaseListItem = z.infer<typeof CaseListItem>;
 
-/** The orders `list-cases` offers: by creation (the Case number) or by last change. */
-export const caseSorts = ["created", "updated"] as const;
-export const sortDirections = ["asc", "desc"] as const;
+export { caseGroups, caseSorts, caseStates, sortDirections };
 
-/**
- * How `list-cases` groups its rows, each group contiguous across pages: by Process (its name by
- * code unit, then its id), or by final state, active first, then `finalStates` in order.
- */
-export const caseGroups = ["none", "process", "final_state"] as const;
-
-/** A Case's state as `list-cases` filters and groups it: still active, or how it ended. */
-export const caseStates = ["active", ...finalStates] as const;
+/** A definition id a filter names: a Stage's, Requirement's, or Milestone's. */
+const definitionId = z.string().min(1).max(100);
 
 /** `list-cases` filters as a query string carries them; a saved View derives its own (views.ts). */
 export const caseFilters = {
@@ -234,9 +233,9 @@ export const caseFilters = {
   final_state: z.enum(caseStates).optional(),
   assignee_actor_id: actorOrMe.optional(),
   overdue: queryBoolean,
-  stage_id: z.string().min(1).optional(),
-  requirement_id: z.string().min(1).optional(),
-  milestone_id: z.string().min(1).optional(),
+  stage_id: definitionId.optional(),
+  requirement_id: definitionId.optional(),
+  milestone_id: definitionId.optional(),
   record_id: rowId.optional(),
   started_from: asOf,
   started_until: asOf,
@@ -252,16 +251,22 @@ export const listCases = contract({
   input: z.object({
     project_id: rowId,
     ...caseFilters,
+    q: z.string().min(1).max(100).optional(),
     sort: z.enum(caseSorts).default("created"),
     direction: z.enum(sortDirections).default("asc"),
     group: z.enum(caseGroups).default("none"),
     ...pageInput,
   }),
-  output: page(CaseListItem),
+  output: countedPage(CaseListItem).extend({
+    /** On the first page of a grouped list, how many cases each group holds, in group order. */
+    group_totals: z
+      .array(z.object({ key: z.string(), name: z.string(), total: z.number().int() }))
+      .nullable(),
+  }),
   permissions: ["project.read"],
   phase: 1,
   description:
-    "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, and whether anything is overdue. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on.",
+    "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, and whether anything is overdue. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A search matches a case's number, or text in its title.",
 });
 
 export const getCase = contract({

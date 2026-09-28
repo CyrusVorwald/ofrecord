@@ -24,6 +24,8 @@ export const keys = {
     params,
     paging,
   ],
+  /** How many assignments wait on the reader, under the assignments so their invalidation reaches it. */
+  waitingCount: () => ["assignments", { mine: true, status: "open" }, "count"] as const,
   documentVersion: (id: string) => ["document-version", id] as const,
 };
 

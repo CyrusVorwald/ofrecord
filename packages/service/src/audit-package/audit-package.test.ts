@@ -427,8 +427,9 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     };
     // The package prints each entry's sentence in its timeline, not beside the entry.
     drift(HistoryEntryPublic.omit({ sentence: true }), c.history);
-    // The package names each cited Policy version once, in `policy_versions`, not beside each Decision.
-    drift(DecisionRow.omit({ policy_versions: true }), c.decisions);
+    // The package names each cited Policy version once, in `policy_versions`, not beside each
+    // Decision, and prints each Decision's sentence in its timeline.
+    drift(DecisionRow.omit({ policy_versions: true, sentence: true }), c.decisions);
     drift(EvidenceRow, c.evidence);
     drift(ValueRow, c.attribute_history);
     // The package names a Case, a Requirement, and a Role once, elsewhere, so its Assignments carry

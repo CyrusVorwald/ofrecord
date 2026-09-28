@@ -16,6 +16,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -25,6 +26,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { firstView } from "@/lib/case-list";
 import { type Session, signInHere } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 
@@ -40,6 +42,7 @@ export function AppShell({
   session,
   projects,
   project,
+  waiting,
   connection,
   children,
 }: {
@@ -47,6 +50,8 @@ export function AppShell({
   projects: Project[];
   /** The Project the page belongs to, or the first when it belongs to none. */
   project: Project | undefined;
+  /** How many assignments wait on the reader, once read. */
+  waiting: number | undefined;
   connection: Connection;
   children: ReactNode;
 }) {
@@ -70,7 +75,10 @@ export function AppShell({
           </header>
         </SidebarHeader>
         <SidebarContent>
-          {project && <ProjectNav projects={projects} project={project} />}
+          <nav aria-label="Main">
+            <MyWork waiting={waiting} />
+            {project && <ProjectNav projects={projects} project={project} />}
+          </nav>
         </SidebarContent>
         <SidebarFooter>
           <ConnectionStatus connection={connection} />
@@ -103,32 +111,58 @@ function CloseSheet() {
   );
 }
 
+/** What waits on the reader, with its count; quiet when nothing does. */
+function MyWork({ waiting }: { waiting: number | undefined }) {
+  const matchRoute = useMatchRoute();
+  const { setOpenMobile } = useSidebar();
+  return (
+    <SidebarGroup>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            render={<Link to="/work" />}
+            isActive={!!matchRoute({ to: "/work" })}
+            onClick={() => setOpenMobile(false)}
+            className="max-md:h-11"
+          >
+            My work
+          </SidebarMenuButton>
+          {waiting !== undefined && waiting > 0 && (
+            <SidebarMenuBadge className="max-md:top-3!">
+              {waiting}
+              <span className="sr-only"> waiting</span>
+            </SidebarMenuBadge>
+          )}
+        </SidebarMenuItem>
+      </SidebarMenu>
+    </SidebarGroup>
+  );
+}
+
 function ProjectNav({ projects, project }: { projects: Project[]; project: Project }) {
   const matchRoute = useMatchRoute();
   const { setOpenMobile } = useSidebar();
   const params = { projectSlug: project.slug };
   return (
-    <nav aria-label="Main">
-      <SidebarGroup>
-        {projects.length > 1 ? (
-          <ProjectSwitcher projects={projects} project={project} />
-        ) : (
-          <SidebarGroupLabel>{project.name}</SidebarGroupLabel>
-        )}
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              render={<Link to="/projects/$projectSlug/cases" params={params} />}
-              isActive={!!matchRoute({ to: "/projects/$projectSlug/cases", params, fuzzy: true })}
-              onClick={() => setOpenMobile(false)}
-              className="max-md:h-11"
-            >
-              Cases
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarGroup>
-    </nav>
+    <SidebarGroup>
+      {projects.length > 1 ? (
+        <ProjectSwitcher projects={projects} project={project} />
+      ) : (
+        <SidebarGroupLabel>{project.name}</SidebarGroupLabel>
+      )}
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            render={<Link to="/projects/$projectSlug/cases" params={params} search={firstView} />}
+            isActive={!!matchRoute({ to: "/projects/$projectSlug/cases", params, fuzzy: true })}
+            onClick={() => setOpenMobile(false)}
+            className="max-md:h-11"
+          >
+            Cases
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    </SidebarGroup>
   );
 }
 
@@ -146,7 +180,11 @@ function ProjectSwitcher({ projects, project }: { projects: Project[]; project: 
           value={project.slug}
           onValueChange={(slug: string) => {
             setOpenMobile(false);
-            void navigate({ to: "/projects/$projectSlug/cases", params: { projectSlug: slug } });
+            void navigate({
+              to: "/projects/$projectSlug/cases",
+              params: { projectSlug: slug },
+              search: firstView,
+            });
           }}
         >
           <DropdownMenuLabel>Projects</DropdownMenuLabel>

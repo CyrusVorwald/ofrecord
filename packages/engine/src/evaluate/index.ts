@@ -10,6 +10,7 @@ import { isActive, isWorkable } from "../status.ts";
 import { actionsFor } from "./actions.ts";
 import { satisfyingDecisions } from "./decisions.ts";
 import {
+  askSentence,
   barredSentences,
   blockers,
   decisionRef,
@@ -36,6 +37,32 @@ export { analyze };
  */
 export function evaluate(state: CaseState, now: Date, actor?: Actor, reader?: string): Evaluation {
   return render(analyze(state, now), state, now, actor, reader);
+}
+
+/**
+ * What each active Requirement asks of `actor`, who reads it, and its deadline, as a list of their
+ * assignments shows them, from one analysis: `ask` as `askSentence` words it, and the deadline as
+ * the evaluation's `dueSentence`.
+ */
+export function asks(
+  state: CaseState,
+  now: Date,
+  actor: Actor,
+): Map<string, { ask: string | null; dueSentence: string | null }> {
+  const analysis = analyze(state, now);
+  const actions = actionsFor(analysis, state, actor, now);
+  return new Map(
+    analysis.order.map((id) => {
+      const a = analysis.requirements.get(id) as RequirementAnalysis;
+      return [
+        id,
+        {
+          ask: askSentence(a, analysis, state, actions, actor.id),
+          dueSentence: dueSentenceOf(a, now),
+        },
+      ];
+    }),
+  );
 }
 
 export function render(

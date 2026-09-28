@@ -37,6 +37,7 @@ function ofProject(event: Event): Record<string, string> {
 function caseChanged(event: Event): QueryKey[] {
   return [...ofCase(event), keys.lists("cases", ofProject(event))];
 }
+/** An assignment's change also reaches every list of Assignments and the sidebar's count. */
 function assignmentChanged(event: Event): QueryKey[] {
   return [...caseChanged(event), keys.lists("assignments")];
 }

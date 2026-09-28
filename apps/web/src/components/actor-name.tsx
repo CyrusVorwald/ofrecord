@@ -1,5 +1,5 @@
-import { useActorName } from "@/lib/tables";
+import { useActorNames } from "@/lib/tables";
 
 export function ActorName({ id }: { id: string }) {
-  return useActorName(id) ?? "Unknown";
+  return useActorNames()(id) ?? "Unknown";
 }

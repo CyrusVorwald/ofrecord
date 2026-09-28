@@ -1,4 +1,4 @@
-import { type CaseState, decisionEvidenceIds, evaluate } from "@ofrecord/engine";
+import { decisionEvidenceIds, decisionSentence, evaluate } from "@ofrecord/engine";
 import type { AssignmentRow, CaseDetail, requirementKinds } from "@ofrecord/schemas";
 import type { z } from "zod";
 import { citedVersions, citedVersionText } from "../policies/cited.ts";
@@ -18,8 +18,6 @@ import { caseSummary } from "./summary.ts";
  */
 interface DetailInput {
   loaded: LoadedCase;
-  /** The state to evaluate when it differs from the loaded one; the loaded one otherwise. */
-  state?: CaseState;
   /** Set for a read as of an instant; `loaded` was read as of the same instant. */
   asOf: Date | null;
   /** The instant the evaluation is read at: `asOf`, or the read's or the entry's instant. */
@@ -57,10 +55,10 @@ export async function caseDetail(
   input: DetailInput,
 ): Promise<z.input<typeof CaseDetail>> {
   const { loaded, asOf, at } = input;
-  const state = input.state ?? loaded.state;
+  const { state } = loaded;
   const caseId = loaded.row.id;
   const caseTitle = (await recordDisplayNames(ctx.tx, [loaded.row], asOf))(loaded.row);
-  const summary = await caseSummary(ctx.tx, loaded, asOf);
+  const summary = await caseSummary(ctx.tx, loaded);
   const catalog = RequirementCatalog.of(loaded.definition, state.changes);
   // As of an instant, Assignments and supersessions read back to what they were then.
   const assignments = asOf
@@ -94,18 +92,14 @@ export async function caseDetail(
     if (!spec) throw new Error("An assignment names a requirement its case does not know.");
     return spec;
   };
+  // Addressed to the caller now; a read as of an instant, like an Audit package, names everyone.
+  const reader = asOf ? undefined : ctx.actor.id;
   return {
     case: loaded.row,
     title: caseTitle,
     process_name: summary.processName,
     facts: summary.facts.map((f) => ({ slug: f.slug, label: f.label, text: f.value })),
-    // Addressed to the caller now; a read as of an instant, like an Audit package, names everyone.
-    evaluation: evaluate(
-      state,
-      at,
-      actorFor(ctx, loaded.projectId),
-      asOf ? undefined : ctx.actor.id,
-    ),
+    evaluation: evaluate(state, at, actorFor(ctx, loaded.projectId), reader),
     assignments: assignments.map((a) =>
       namedAssignment(
         a,
@@ -123,6 +117,19 @@ export async function caseDetail(
     decision_evidence_ids: decisionEvidenceIds(state),
     decisions: decisions.map((d) => ({
       ...d,
+      // As of an instant the decider is named as the Decision recorded them, as the Audit package does.
+      sentence: decisionSentence(
+        asOf
+          ? { ...state.names.actors, [d.actor_id]: d.actor_display_name_snapshot }
+          : state.names.actors,
+        {
+          actorId: d.actor_id,
+          deciderId: d.on_behalf_of_actor_id ?? d.actor_id,
+          outcome: d.outcome,
+          at: new Date(d.occurred_at),
+        },
+        reader,
+      ),
       policy_versions: d.policy_version_ids.flatMap((id) => cited.get(id) ?? []),
     })),
   };

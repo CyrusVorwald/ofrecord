@@ -4,7 +4,12 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { rows, type Tx } from "../session/index.ts";
 import type { AssignmentBase } from "./detail.ts";
-import { assignmentColumns, assignmentUpdatedAt, decisionColumns } from "./rows.ts";
+import {
+  assignmentColumns,
+  assignmentOpenedAt,
+  assignmentUpdatedAt,
+  decisionColumns,
+} from "./rows.ts";
 
 /**
  * Reads of a Case as of an instant (docs/api-surface.md, `as_of`; docs/audit-package.md,
@@ -41,13 +46,11 @@ export function caseRowAsOf<
 }
 
 /**
- * The Assignments of a Case as they stood at the instant: those created by then, with a later close
- * read back to open. `onlyOpen` keeps the ones open at the instant, as `get-case` shows them.
- * An Assignment is created in the transaction of a history entry, so it opened at that entry's
- * `occurred_at`: the entry whose `created_at`, the transaction's start, equals its own. One a
- * repair of the projections created has no entry and counts from its own `created_at`. It closed
- * at its `closed_at`, the clock's instant its closer recorded (a command's entry, or a repair's
- * own); a row closed before that column existed falls back to its closing entry's instant.
+ * The Assignments of a Case as they stood at the instant: those opened by then
+ * (`assignmentOpenedAt`), with a later close read back to open. `onlyOpen` keeps the ones open at
+ * the instant, as `get-case` shows them. An Assignment closed at its `closed_at`, the clock's
+ * instant its closer recorded (a command's entry, or a repair's own); a row closed before that
+ * column existed falls back to its closing entry's instant.
  */
 export function assignmentsAsOf(
   tx: Tx,
@@ -65,12 +68,7 @@ export function assignmentsAsOf(
           FROM assignments a
           JOIN case_requirements cr ON cr.id = a.case_requirement_id
           LEFT JOIN case_history ch ON ch.id = a.completed_by_history_id
-          LEFT JOIN LATERAL (
-            SELECT h.occurred_at FROM case_history h
-             WHERE h.case_id = a.case_id AND h.created_at = a.created_at
-             ORDER BY h.sequence LIMIT 1
-          ) opened ON true
-         WHERE a.case_id = ${caseId} AND COALESCE(opened.occurred_at, a.created_at) <= ${asOf}
+         WHERE a.case_id = ${caseId} AND ${assignmentOpenedAt} <= ${asOf}
            ${options.onlyOpen ? sql`AND (a.status = 'open' OR ${closedLater})` : sql``}
          ORDER BY a.created_at, a.id`,
   );
@@ -84,8 +82,8 @@ export const openAssignments = (tx: Tx, caseId: string) =>
          WHERE a.case_id = ${caseId} AND a.status = 'open' ORDER BY a.id`,
   );
 
-/** A Decision as its table holds it, before the Policy versions a read names beside their ids. */
-type StoredDecision = Omit<z.input<typeof DecisionRow>, "policy_versions">;
+/** A Decision as its table holds it, before its sentence and the Policy versions a read adds. */
+type StoredDecision = Omit<z.input<typeof DecisionRow>, "policy_versions" | "sentence">;
 
 /**
  * The Decisions recorded by the entry `lastSequence` or earlier, each with its sequence and, when a

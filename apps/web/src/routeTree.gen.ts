@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
+import { Route as AppWorkRouteImport } from './routes/_app.work'
 import { Route as AppProjectsProjectSlugRouteImport } from './routes/_app.projects.$projectSlug'
 import { Route as AppProjectsProjectSlugCasesIndexRouteImport } from './routes/_app.projects.$projectSlug.cases.index'
 import { Route as AppProjectsProjectSlugCasesCaseIdRouteImport } from './routes/_app.projects.$projectSlug.cases.$caseId'
@@ -22,6 +23,11 @@ const AppRoute = AppRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWorkRoute = AppWorkRouteImport.update({
+  id: '/work',
+  path: '/work',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProjectsProjectSlugRoute = AppProjectsProjectSlugRouteImport.update({
@@ -44,11 +50,13 @@ const AppProjectsProjectSlugCasesCaseIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/work': typeof AppWorkRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
   '/projects/$projectSlug/cases/': typeof AppProjectsProjectSlugCasesIndexRoute
 }
 export interface FileRoutesByTo {
+  '/work': typeof AppWorkRoute
   '/': typeof AppIndexRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
@@ -57,6 +65,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/_app/work': typeof AppWorkRoute
   '/_app/': typeof AppIndexRoute
   '/_app/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/_app/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
@@ -66,11 +75,13 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/work'
     | '/projects/$projectSlug'
     | '/projects/$projectSlug/cases/$caseId'
     | '/projects/$projectSlug/cases/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/work'
     | '/'
     | '/projects/$projectSlug'
     | '/projects/$projectSlug/cases/$caseId'
@@ -78,6 +89,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
+    | '/_app/work'
     | '/_app/'
     | '/_app/projects/$projectSlug'
     | '/_app/projects/$projectSlug/cases/$caseId'
@@ -102,6 +114,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/work': {
+      id: '/_app/work'
+      path: '/work'
+      fullPath: '/work'
+      preLoaderRoute: typeof AppWorkRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/projects/$projectSlug': {
@@ -147,11 +166,13 @@ const AppProjectsProjectSlugRouteWithChildren =
   )
 
 interface AppRouteChildren {
+  AppWorkRoute: typeof AppWorkRoute
   AppIndexRoute: typeof AppIndexRoute
   AppProjectsProjectSlugRoute: typeof AppProjectsProjectSlugRouteWithChildren
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppWorkRoute: AppWorkRoute,
   AppIndexRoute: AppIndexRoute,
   AppProjectsProjectSlugRoute: AppProjectsProjectSlugRouteWithChildren,
 }

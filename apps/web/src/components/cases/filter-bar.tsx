@@ -1,0 +1,485 @@
+import { caseGroups, caseStates } from "@ofrecord/schemas/lists";
+import { Button } from "@ofrecord/ui/components/button";
+import {
+  Combobox,
+  ComboboxCollection,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxGroup,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxLabel,
+  ComboboxList,
+  ComboboxTrigger,
+} from "@ofrecord/ui/components/combobox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@ofrecord/ui/components/dropdown-menu";
+import { Field, FieldLabel } from "@ofrecord/ui/components/field";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/components/input-group";
+import { Kbd } from "@ofrecord/ui/components/kbd";
+import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@ofrecord/ui/components/sheet";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { ListFilterIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type CasesSearch,
+  filterKeys,
+  hasFilters,
+  orderOf,
+  orders,
+  processList,
+  savedOnlyKeys,
+  withoutFilters,
+} from "@/lib/case-list";
+import { caseStateLabels } from "@/lib/format";
+import { useSession } from "@/lib/session";
+import { actorDirectory } from "@/lib/tables";
+
+type FilterKey = (typeof filterKeys)[number];
+/** One value a filter can take, as the Filter menu offers it, and the change choosing it makes. */
+type Option = { key: FilterKey; label: string; patch: Partial<CasesSearch> };
+
+const filterNames: Record<FilterKey, string> = {
+  process_id: "Process",
+  final_state: "State",
+  assignee_actor_id: "Waiting on",
+  overdue: "Deadline",
+};
+const groupNames: Record<(typeof caseGroups)[number], string> = {
+  none: "No grouping",
+  process: "By process",
+  final_state: "By state",
+};
+/** How long a search waits after the last key before it is read. */
+const SEARCH_MS = 250;
+
+/**
+ * The list's search and filters on Linear's pattern: a search field, one Filter control, and each
+ * set filter as a chip with its own clear control; at the right, how the list is ordered and
+ * grouped. On a phone the filters and the display open in a sheet. Every change is a new address,
+ * so Back and Forward move through them.
+ */
+export function FilterBar({
+  projectId,
+  search,
+  go,
+}: {
+  projectId: string;
+  search: CasesSearch;
+  go: (next: CasesSearch, options?: { replace?: boolean }) => void;
+}) {
+  const reader = useSession().actor.id;
+  const { items: processRows } = useSuspenseQuery(processList(projectId)).data;
+  const { items: actors } = useSuspenseQuery(actorDirectory).data;
+  const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
+  const unset = (key: keyof CasesSearch, options?: { replace?: boolean }) => {
+    const { [key]: _gone, ...rest } = search;
+    go(rest, options);
+  };
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const options: { value: string; items: Option[] }[] = [
+    {
+      value: filterNames.process_id,
+      items: processRows.map((p) => ({
+        key: "process_id",
+        label: p.name,
+        patch: { process_id: p.id },
+      })),
+    },
+    {
+      value: filterNames.final_state,
+      items: caseStates.map((s) => ({
+        key: "final_state",
+        label: caseStateLabels[s],
+        patch: { final_state: s },
+      })),
+    },
+    {
+      value: filterNames.assignee_actor_id,
+      items: [
+        { key: "assignee_actor_id", label: "Me", patch: { assignee_actor_id: "me" } },
+        ...actors
+          .filter((a) => a.kind === "member" && !a.disabled_at && a.id !== reader)
+          .map((a) => ({
+            key: "assignee_actor_id" as const,
+            label: a.display_name,
+            patch: { assignee_actor_id: a.id },
+          })),
+      ],
+    },
+    {
+      value: filterNames.overdue,
+      items: [{ key: "overdue", label: "Overdue", patch: { overdue: true } }],
+    },
+  ];
+  const labelOf = (key: FilterKey) =>
+    options.flatMap((group) => group.items).find((o) => o.patch[key] === search[key])?.label;
+  const setKeys = filterKeys.filter((key) => search[key] !== undefined);
+  const savedOnly = savedOnlyKeys.some((key) => search[key] !== undefined);
+  const clearAll = () => {
+    go(withoutFilters(search));
+    filterTrigger.current?.focus();
+  };
+
+  return (
+    <div className="contents md:flex md:flex-wrap md:items-center md:gap-1 md:px-4 md:py-2">
+      <SearchField
+        value={search.q}
+        onChange={(q, replace) =>
+          q === undefined ? unset("q") : go({ ...search, q }, { replace })
+        }
+      />
+      <div className="max-md:hidden">
+        <Combobox
+          items={options}
+          value={null}
+          onValueChange={(o: Option | null) => {
+            if (o) set(o.patch);
+          }}
+          itemToStringLabel={(o: Option) => o.label}
+          autoHighlight
+        >
+          <ComboboxTrigger
+            ref={filterTrigger}
+            aria-label="Filter"
+            render={<Button variant="ghost" size="sm" className="text-muted-foreground" />}
+          >
+            <ListFilterIcon aria-hidden />
+            Filter
+          </ComboboxTrigger>
+          <ComboboxContent className="w-64">
+            <ComboboxInput showTrigger={false} placeholder="Filter by" aria-label="Filter by" />
+            <ComboboxEmpty>No filter matches</ComboboxEmpty>
+            <ComboboxList>
+              {(group: (typeof options)[number]) => (
+                <ComboboxGroup key={group.value} items={group.items}>
+                  <ComboboxLabel>{group.value}</ComboboxLabel>
+                  <ComboboxCollection>
+                    {(o: Option) => (
+                      <ComboboxItem key={o.label + JSON.stringify(o.patch)} value={o}>
+                        {o.label}
+                      </ComboboxItem>
+                    )}
+                  </ComboboxCollection>
+                </ComboboxGroup>
+              )}
+            </ComboboxList>
+          </ComboboxContent>
+        </Combobox>
+      </div>
+      {setKeys.map((key) => (
+        <Chip
+          key={key}
+          label={
+            key === "overdue" ? "Overdue" : `${filterNames[key]}: ${labelOf(key) ?? search[key]}`
+          }
+          clear={`Clear ${filterNames[key].toLowerCase()}`}
+          onClear={() => {
+            unset(key);
+            filterTrigger.current?.focus();
+          }}
+        />
+      ))}
+      {savedOnly && <Chip label="More filters in this view" />}
+      {hasFilters(search) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={clearAll}
+          className="text-muted-foreground max-md:hidden"
+        >
+          Clear filters
+        </Button>
+      )}
+      <DisplayMenu search={search} set={set} />
+      <FilterSheet
+        search={search}
+        options={options}
+        count={setKeys.length + (savedOnly ? 1 : 0)}
+        set={set}
+        unset={unset}
+        clearAll={() => go(withoutFilters(search))}
+      />
+    </div>
+  );
+}
+
+/** A set filter: its name and value, and a control that clears it; a View's own is only named. */
+function Chip({ label, clear, onClear }: { label: string; clear?: string; onClear?: () => void }) {
+  return (
+    <span className="inline-flex h-7 max-w-64 shrink-0 items-center rounded-md border pl-2 text-xs max-md:hidden">
+      <span className="truncate">{label}</span>
+      {onClear ? (
+        <Button variant="ghost" size="icon-xs" aria-label={clear} onClick={onClear}>
+          <XIcon aria-hidden />
+        </Button>
+      ) : (
+        <span className="pr-2" />
+      )}
+    </span>
+  );
+}
+
+/**
+ * The search, bound to `q` a moment after the last key; "/" focuses it from anywhere but a field,
+ * and Escape clears it. On a phone it sits behind an icon until it holds a search.
+ */
+function SearchField({
+  value,
+  onChange,
+}: {
+  value: string | undefined;
+  onChange: (q: string | undefined, replace: boolean) => void;
+}) {
+  const [text, setText] = useState(value ?? "");
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const sent = useRef(value);
+  const send = useRef(onChange);
+  send.current = onChange;
+  // Back and Forward, or clearing from elsewhere, set the field to the address.
+  useEffect(() => {
+    if (value !== sent.current) {
+      sent.current = value;
+      setText(value ?? "");
+    }
+  }, [value]);
+  useEffect(() => {
+    const q = text.trim() || undefined;
+    if (q === sent.current) return;
+    const timer = setTimeout(() => {
+      // A search typed on top of another replaces it in the history.
+      send.current(q, sent.current !== undefined && q !== undefined);
+      sent.current = q;
+    }, SEARCH_MS);
+    return () => clearTimeout(timer);
+  }, [text]);
+  useEffect(() => {
+    const focusOnSlash = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const editing = target?.isContentEditable || target?.closest("input, textarea, select");
+      if (event.key !== "/" || editing) return;
+      event.preventDefault();
+      setOpen(true);
+      requestAnimationFrame(() => input.current?.focus());
+    };
+    document.addEventListener("keydown", focusOnSlash);
+    return () => document.removeEventListener("keydown", focusOnSlash);
+  }, []);
+  const shown = open || text !== "";
+  return (
+    <>
+      {!shown && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Search"
+          onClick={() => {
+            setOpen(true);
+            requestAnimationFrame(() => input.current?.focus());
+          }}
+          className="size-11 md:hidden"
+        >
+          <SearchIcon aria-hidden />
+        </Button>
+      )}
+      <InputGroup
+        className={shown ? "w-full max-md:order-last max-md:h-11 md:w-60" : "w-60 max-md:hidden"}
+      >
+        <InputGroupAddon>
+          <SearchIcon aria-hidden />
+        </InputGroupAddon>
+        <InputGroupInput
+          ref={input}
+          role="searchbox"
+          aria-label="Search cases"
+          placeholder="Search cases"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            setText("");
+            if (sent.current !== undefined) {
+              sent.current = undefined;
+              onChange(undefined, false);
+            }
+          }}
+          onBlur={() => setOpen(false)}
+          className="max-md:h-11 max-md:text-base"
+        />
+        <InputGroupAddon align="inline-end" className="max-md:hidden">
+          <Kbd aria-hidden>/</Kbd>
+        </InputGroupAddon>
+      </InputGroup>
+    </>
+  );
+}
+
+/** How the list is ordered and grouped; its button says the order. */
+function DisplayMenu({
+  search,
+  set,
+}: {
+  search: CasesSearch;
+  set: (patch: Partial<CasesSearch>) => void;
+}) {
+  const order = orderOf(search);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto text-muted-foreground max-md:hidden"
+          />
+        }
+      >
+        <SlidersHorizontalIcon aria-hidden />
+        Display · {order.words}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-56">
+        <DropdownMenuRadioGroup
+          value={order.words}
+          onValueChange={(words: string) => {
+            const chosen = orders.find((o) => o.words === words);
+            if (chosen) set({ sort: chosen.sort, direction: chosen.direction });
+          }}
+        >
+          <DropdownMenuLabel>Order</DropdownMenuLabel>
+          {orders.map((o) => (
+            <DropdownMenuRadioItem key={o.words} value={o.words}>
+              {o.words}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuRadioGroup
+          value={search.group ?? "none"}
+          onValueChange={(group: (typeof caseGroups)[number]) => set({ group })}
+        >
+          <DropdownMenuLabel>Grouping</DropdownMenuLabel>
+          {caseGroups.map((group) => (
+            <DropdownMenuRadioItem key={group} value={group}>
+              {groupNames[group]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The phone's filters and display, a select each, in a sheet the Filter button opens. */
+function FilterSheet({
+  search,
+  options,
+  count,
+  set,
+  unset,
+  clearAll,
+}: {
+  search: CasesSearch;
+  options: { value: string; items: Option[] }[];
+  count: number;
+  set: (patch: Partial<CasesSearch>) => void;
+  unset: (key: keyof CasesSearch) => void;
+  clearAll: () => void;
+}) {
+  const select = (
+    label: string,
+    value: string,
+    choices: { value: string; label: string }[],
+    onChange: (value: string) => void,
+  ): ReactNode => (
+    <Field key={label}>
+      <FieldLabel htmlFor={`sheet-${label}`}>{label}</FieldLabel>
+      <NativeSelect
+        id={`sheet-${label}`}
+        size="touch"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {choices.map((choice) => (
+          <NativeSelectOption key={choice.value} value={choice.value}>
+            {choice.label}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </Field>
+  );
+  const order = orderOf(search);
+  return (
+    <Sheet>
+      <SheetTrigger render={<Button variant="outline" size="touch" className="md:hidden" />}>
+        <ListFilterIcon aria-hidden />
+        Filter
+        {count > 0 && <span className="text-muted-foreground tabular-nums">{count}</span>}
+      </SheetTrigger>
+      <SheetContent side="bottom" className="max-h-svh overflow-y-auto">
+        <SheetHeader>
+          <SheetTitle>Filter and display</SheetTitle>
+        </SheetHeader>
+        <div className="flex flex-col gap-4 px-4">
+          {options.map((group) => {
+            const key = group.items[0]?.key ?? "process_id";
+            const chosen = group.items.findIndex((o) => o.patch[key] === search[key]);
+            return select(
+              group.value,
+              String(chosen),
+              [
+                { value: "-1", label: "Any" },
+                ...group.items.map((o, index) => ({ value: String(index), label: o.label })),
+              ],
+              (value) => {
+                const option = group.items[Number(value)];
+                if (option) set(option.patch);
+                else unset(key);
+              },
+            );
+          })}
+          {select(
+            "Order",
+            order.words,
+            orders.map((o) => ({ value: o.words, label: o.words })),
+            (words) => {
+              const chosen = orders.find((o) => o.words === words);
+              if (chosen) set({ sort: chosen.sort, direction: chosen.direction });
+            },
+          )}
+          {select(
+            "Grouping",
+            search.group ?? "none",
+            caseGroups.map((group) => ({ value: group, label: groupNames[group] })),
+            (group) => set({ group: group as (typeof caseGroups)[number] }),
+          )}
+        </div>
+        <SheetFooter className="flex-row">
+          {count > 0 && (
+            <Button variant="ghost" size="touch" onClick={clearAll}>
+              Clear filters
+            </Button>
+          )}
+          <SheetClose render={<Button size="touch" className="ml-auto" />}>Done</SheetClose>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
+}

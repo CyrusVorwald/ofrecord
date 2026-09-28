@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { authorities } from "./actors.ts";
+import { finalStates } from "./lists.ts";
 import {
   enforcements,
   milestoneFinals,
@@ -22,7 +23,7 @@ export type RequirementStatus = (typeof requirementStatuses)[number];
 
 export const requirementOrigins = ["definition", "added", "condition"] as const;
 export const stageStatuses = ["not_entered", "active", "complete"] as const;
-export const finalStates = ["approved", "closed", "rejected"] as const;
+export { finalStates };
 export type FinalState = (typeof finalStates)[number];
 
 export const DecisionRef = z

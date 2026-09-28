@@ -20,6 +20,9 @@ type View = {
   definition_schema_version: number;
   owner_actor_id: string;
   is_shared: boolean;
+  updated_at: string;
+  may_change: boolean;
+  may_share: boolean;
 };
 
 const definition = {
@@ -110,9 +113,14 @@ describe.skipIf(!hasDatabase())("views", () => {
       project_id: projectId,
     });
     expect(theirs.items.map((v) => v.id)).toEqual([shared.id]);
+    // What each may do with a View is the server's to say, by the rule its writes enforce.
+    expect(own.items.map((v) => [v.may_change, v.may_share])).toEqual([
+      [true, true],
+      [true, true],
+    ]);
     expect(
       await h.run<View>("get-view", "reviewer", { project_id: projectId, view_id: shared.id }),
-    ).toEqual(shared);
+    ).toEqual({ ...shared, may_change: false, may_share: false });
     await expect(
       h.run("get-view", "reviewer", { project_id: projectId, view_id: mine.id }),
     ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
@@ -170,6 +178,36 @@ describe.skipIf(!hasDatabase())("views", () => {
     await expect(
       h.run("get-view", "requester", { project_id: projectId, view_id: mine.id }),
     ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+  });
+
+  it("refuses a change sent against a view that changed since it was read, and changes nothing", async () => {
+    const view = await h.run<View>("create-view", "requester", {
+      project_id: projectId,
+      name: "Stale check",
+      definition,
+    });
+    const first = await h.run<View>("update-view", "requester", {
+      project_id: projectId,
+      view_id: view.id,
+      name: "Stale check, renamed",
+      expected_updated_at: view.updated_at,
+    });
+    expect(first.name).toBe("Stale check, renamed");
+    await expect(
+      h.run("update-view", "requester", {
+        project_id: projectId,
+        view_id: view.id,
+        name: "From an old copy",
+        expected_updated_at: view.updated_at,
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "conflict") && e.message === "This view changed since you opened it.",
+    );
+    expect(
+      await h.run<View>("get-view", "requester", { project_id: projectId, view_id: view.id }),
+    ).toMatchObject({ name: "Stale check, renamed" });
+    await h.run("delete-view", "requester", { project_id: projectId, view_id: view.id });
   });
 
   it("answers not found for a view asked for under another project, and for a project the caller holds nothing in", async () => {
@@ -308,7 +346,7 @@ describe.skipIf(!hasDatabase())("views", () => {
           view_id: own.id,
           name: "Still mine",
         }),
-      ).toMatchObject({ name: "Still mine", is_shared: false });
+      ).toMatchObject({ name: "Still mine", is_shared: false, may_change: true, may_share: false });
       const refusedShare = (e: unknown) =>
         isServiceError(e, "not_permitted") &&
         e.message ===
@@ -361,6 +399,8 @@ describe.skipIf(!hasDatabase())("views", () => {
         name: "Team queue, tidied",
         owner_actor_id: h.people.requester.id,
         is_shared: true,
+        may_change: true,
+        may_share: false,
       });
       await expect(
         h.run("update-view", "admin", {

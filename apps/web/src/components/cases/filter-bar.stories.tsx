@@ -1,0 +1,176 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
+import { expect, fn, waitFor, within } from "storybook/test";
+import type { CasesSearch } from "@/lib/case-list";
+import { listQueries, PROCESS_ID, PROJECT_ID, people } from "@/testing/stories";
+import { FilterBar } from "./filter-bar";
+
+const meta = {
+  title: "Cases/Filter bar",
+  component: FilterBar,
+  parameters: { layout: "fullscreen", queries: listQueries() },
+  args: { projectId: PROJECT_ID, search: {}, go: fn() },
+  // The bar reads the address the page holds; here, the story's own.
+  render: function Render(args) {
+    const [search, setSearch] = useState<CasesSearch>(args.search);
+    return (
+      <main className="flex flex-col">
+        <FilterBar
+          {...args}
+          search={search}
+          go={(next, options) => {
+            args.go(next, options);
+            setSearch(next);
+          }}
+        />
+      </main>
+    );
+  },
+} satisfies Meta<typeof FilterBar>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const wide = { viewport: { value: "wide" } };
+const option = (name: string) =>
+  waitFor(() => {
+    const item = [...document.querySelectorAll<HTMLElement>("[role=option]")].find(
+      (el) => el.textContent === name,
+    );
+    if (!item) throw new Error(`No option ${name}.`);
+    return item;
+  });
+
+/** Nothing set: the search, one Filter control, and the display with its order. */
+export const NoFilters: Story = {
+  name: "No filters",
+  globals: wide,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("searchbox", { name: "Search cases" })).toBeVisible();
+    await expect(canvas.getByRole("combobox", { name: "Filter" })).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Display · Last changed first" }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  },
+};
+
+/** The Filter menu finds a value as it is typed; the chosen one becomes a chip, and focus returns. */
+export const ChoosingAFilter: Story = {
+  name: "Choosing a filter",
+  globals: wide,
+  play: async ({ canvas, args, userEvent }) => {
+    const trigger = canvas.getByRole("combobox", { name: "Filter" });
+    await userEvent.click(trigger);
+    const find = await within(document.body).findByRole("combobox", { name: "Filter by" });
+    await waitFor(() => expect(find).toHaveFocus());
+    await userEvent.keyboard("Sam");
+    await expect(await option("Sam Lee")).toBeVisible();
+    await waitFor(() =>
+      expect([...document.querySelectorAll("[role=option]")].map((o) => o.textContent)).toEqual([
+        "Sam Lee",
+      ]),
+    );
+    await userEvent.keyboard("{Enter}");
+    await expect(args.go).toHaveBeenLastCalledWith({ assignee_actor_id: people.sam.id }, undefined);
+    await expect(canvas.getByText("Waiting on: Sam Lee")).toBeVisible();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+/** Each set filter is a chip that clears on its own; a View's own filter is named, not edited. */
+export const EachFilterSet: Story = {
+  name: "Each filter set and cleared",
+  globals: wide,
+  args: {
+    search: {
+      process_id: PROCESS_ID,
+      final_state: "active",
+      assignee_actor_id: people.sam.id,
+      overdue: true,
+      stage_id: "review",
+    },
+  },
+  play: async ({ canvas, args, userEvent }) => {
+    for (const chip of [
+      "Process: Sentinel purchase",
+      "State: Active",
+      "Waiting on: Sam Lee",
+      "Overdue",
+      "More filters in this view",
+    ]) {
+      await expect(canvas.getByText(chip)).toBeVisible();
+    }
+    await userEvent.click(canvas.getByRole("button", { name: "Clear state" }));
+    await expect(canvas.queryByText("State: Active")).toBeNull();
+    await expect(canvas.getByRole("combobox", { name: "Filter" })).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
+    await expect(args.go).toHaveBeenLastCalledWith({}, undefined);
+    await expect(canvas.queryByText(/^Process:/)).toBeNull();
+  },
+};
+
+/** A search is read a moment after the last key; "/" reaches it, and Escape clears it. */
+export const Search: Story = {
+  name: "A search",
+  globals: wide,
+  play: async ({ canvas, args, userEvent }) => {
+    const field = canvas.getByRole("searchbox", { name: "Search cases" });
+    await userEvent.keyboard("/");
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.keyboard("Northwind");
+    await waitFor(() =>
+      expect(args.go).toHaveBeenLastCalledWith({ q: "Northwind" }, { replace: false }),
+    );
+    await userEvent.keyboard("{Escape}");
+    await expect(field).toHaveValue("");
+    await expect(args.go).toHaveBeenLastCalledWith({}, undefined);
+  },
+};
+
+/** The order and the grouping share one menu, whose button says the order. */
+export const Display: Story = {
+  globals: wide,
+  play: async ({ canvas, args, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Display · Last changed first" }));
+    const menu = within(
+      await waitFor(() => document.querySelector<HTMLElement>("[role=menu]") ?? Promise.reject()),
+    );
+    await userEvent.click(menu.getByRole("menuitemradio", { name: "Started, oldest first" }));
+    await expect(args.go).toHaveBeenLastCalledWith(
+      { sort: "created", direction: "asc" },
+      undefined,
+    );
+    await expect(
+      canvas.getByRole("button", { name: "Display · Started, oldest first" }),
+    ).toBeVisible();
+  },
+};
+
+/**
+ * At 390 px the search sits behind an icon and the filters open in a sheet, a select each, with
+ * how many are set on the button.
+ */
+export const FilterSheet: Story = {
+  name: "The filter sheet, phone",
+  globals: { viewport: { value: "phone" } },
+  args: { search: { final_state: "active", overdue: true } },
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(canvas.getByRole("button", { name: "Search" })).toBeVisible();
+    await expect(canvas.queryByRole("searchbox")).toBeNull();
+    const open = canvas.getByRole("button", { name: "Filter 2" });
+    await expect(open.offsetHeight).toBe(44);
+    await userEvent.click(open);
+    const sheet = within(
+      await waitFor(() => document.querySelector<HTMLElement>("[role=dialog]") ?? Promise.reject()),
+    );
+    await expect(sheet.getByRole("combobox", { name: "State" })).toHaveValue("0");
+    await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Waiting on" }), "Me");
+    await expect(args.go).toHaveBeenLastCalledWith(
+      { final_state: "active", overdue: true, assignee_actor_id: "me" },
+      undefined,
+    );
+    await expect(document.querySelector("[role=dialog]")).toHaveAttribute("data-open");
+    await expect(sheet.getByRole("combobox", { name: "Order" })).toHaveValue("Last changed first");
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  },
+};

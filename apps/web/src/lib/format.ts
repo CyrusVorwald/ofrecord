@@ -1,4 +1,5 @@
-import type { FinalState, RequirementStatus, StageEvaluation } from "@ofrecord/schemas";
+import type { RequirementStatus, StageEvaluation } from "@ofrecord/schemas";
+import type { caseStates } from "@ofrecord/schemas/lists";
 
 // The little the client words itself: identifiers and instants, as the engine writes them.
 
@@ -11,6 +12,36 @@ const day = new Intl.DateTimeFormat("en-GB", {
 });
 export const formatDate = (instant: string): string => day.format(new Date(instant));
 
+const shortDay = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+const shortDayOfYear = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+/** A list's day: "3 May", with its year when that is not this one, in UTC. */
+export const formatShortDate = (instant: string, now: Date = new Date()): string => {
+  const date = new Date(instant);
+  return (date.getUTCFullYear() === now.getUTCFullYear() ? shortDay : shortDayOfYear).format(date);
+};
+
+/** How long ago an instant was, as a list's right edge says it: "now", "5m", "2h", "3d", "4mo", "2y". */
+export function formatAge(instant: string, now: Date = new Date()): string {
+  const minutes = Math.floor((now.getTime() - new Date(instant).getTime()) / 60_000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d`;
+  if (days < 365) return `${Math.floor(days / 30)}mo`;
+  return `${Math.floor(days / 365)}y`;
+}
+
 /** "3 May 2026, 14:05 UTC": a day and the time to the minute, as the engine writes an instant. */
 export const formatDateTime = (instant: string): string => {
   const date = new Date(instant);
@@ -18,7 +49,7 @@ export const formatDateTime = (instant: string): string => {
   return `${formatDate(instant)}, ${two(date.getUTCHours())}:${two(date.getUTCMinutes())} UTC`;
 };
 
-export const caseStateLabels: Record<FinalState | "active", string> = {
+export const caseStateLabels: Record<(typeof caseStates)[number], string> = {
   active: "Active",
   approved: "Approved",
   closed: "Closed",

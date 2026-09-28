@@ -1,11 +1,20 @@
 import { randomBytes } from "node:crypto";
-import { type APIRequestContext, test as base } from "@playwright/test";
+import { type APIRequestContext, test as base, type Page } from "@playwright/test";
 import { organizationSlug } from "./env.ts";
 import { type DrivenCase, driveToApproval, driveToReviews } from "./purchase.ts";
 import { type SignedIn, signedInPage, signIn } from "./session.ts";
 
 /** A marker for this test's case, in its title, so it can be told apart from every other run's. */
 export const marker = () => `e2e${randomBytes(4).toString("hex")}`;
+
+/** My work shows the assignments of this test's case alone, as the server lists them by case. */
+export async function onlyWorkOn(page: Page, caseId: string) {
+  await page.route(/\/api\/v1\/assignments\?/, (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.set("case_id", caseId);
+    return route.continue({ url: url.toString() });
+  });
+}
 
 /**
  * The cases the case page's tests start from, each driven through the API by the people the dev
@@ -15,8 +24,8 @@ export const marker = () => `e2e${randomBytes(4).toString("hex")}`;
  */
 export const test = base.extend<{
   person: (username: string) => Promise<SignedIn>;
-  atApproval: DrivenCase & { approver: SignedIn };
-  atReviews: DrivenCase & { casePath: string; reviewer: SignedIn };
+  atApproval: DrivenCase & { approver: SignedIn; run: string };
+  atReviews: DrivenCase & { casePath: string; reviewer: SignedIn; run: string };
 }>({
   person: async ({ playwright, baseURL }, use) => {
     const opened: APIRequestContext[] = [];
@@ -33,13 +42,14 @@ export const test = base.extend<{
       { playwright, page, baseURL: baseURL as string },
       "approver",
     );
+    const run = marker();
     const driven = await driveToApproval({
       requester: requester.ctx,
       reviewer: reviewer.ctx,
-      marker: marker(),
+      marker: run,
       baseURL: baseURL as string,
     });
-    await use({ ...driven, approver });
+    await use({ ...driven, approver, run });
     await approver.ctx.dispose();
   },
   atReviews: async ({ person, playwright, page, baseURL }, use) => {
@@ -48,12 +58,13 @@ export const test = base.extend<{
       { playwright, page, baseURL: baseURL as string },
       "reviewer",
     );
+    const run = marker();
     const driven = await driveToReviews({
       requester: requester.ctx,
-      marker: marker(),
+      marker: run,
       baseURL: baseURL as string,
     });
-    await use({ ...driven, reviewer });
+    await use({ ...driven, reviewer, run });
     await reviewer.ctx.dispose();
   },
 });

@@ -60,6 +60,9 @@ describe("View definitions", () => {
       { ...definition, filters: { owner: "me" } },
       { ...definition, filters: { assignee_actor_id: "someone" } },
       { ...definition, filters: { stage_id: "" } },
+      { ...definition, filters: { requirement_id: "r".repeat(101) } },
+      // A search is not a saved filter.
+      { ...definition, filters: { q: "Northwind" } },
       { ...definition, group: "active_stage" },
       { ...definition, columns: ["number", "number"] },
       { ...definition, columns: ["budget"] },

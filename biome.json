@@ -226,6 +226,12 @@
       }
     },
     {
+      "includes": ["packages/ui/src/components/input-group.tsx"],
+      "linter": {
+        "rules": { "a11y": { "useKeyWithClickEvents": "off", "useSemanticElements": "off" } }
+      }
+    },
+    {
       "includes": ["packages/ui/src/components/label.tsx"],
       "linter": { "rules": { "a11y": { "noLabelWithoutControl": "off" } } }
     }

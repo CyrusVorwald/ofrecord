@@ -98,6 +98,9 @@ describe.skipIf(!hasDatabase())("cases", () => {
           overdue: false,
           waiting_on_actor_ids: [],
           waiting_on_role: "Requester",
+          // The reviewer does not hold the Requester role.
+          waiting_on_you: false,
+          waiting_on: "waiting on anyone with the Requester role",
         },
       ],
       overdue: false,

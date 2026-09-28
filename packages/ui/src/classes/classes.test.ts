@@ -19,7 +19,21 @@ const components = read("../components/", ".tsx");
 
 /** The arbitrary values shadcn ships in the components copied here unchanged. */
 const shipped: Record<string, string[]> = {
+  combobox: [
+    "min-w-[calc(var(--anchor-width)+--spacing(7))]",
+    "max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))]",
+    "h-[calc(--spacing(5.25))]",
+  ],
   "dropdown-menu": ["min-w-[96px]"],
+  "input-group": [
+    "rounded-[calc(var(--radius)-5px)]",
+    "ml-[-0.3rem]",
+    "ml-[-0.15rem]",
+    "mr-[-0.3rem]",
+    "mr-[-0.15rem]",
+    "rounded-[calc(var(--radius)-3px)]",
+    "rounded-[calc(var(--radius)-3px)]",
+  ],
   sheet: [
     "translate-y-[2.5rem]",
     "translate-y-[2.5rem]",

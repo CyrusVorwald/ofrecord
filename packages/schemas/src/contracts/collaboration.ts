@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { asOf, clientId, rowId } from "../inputs.ts";
+import { asOf, clientId, instant, rowId } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { CaseViewDefinition, ViewRow, viewTargets } from "../views.ts";
@@ -179,13 +179,15 @@ export const updateView = contract({
     process_id: rowId.nullable().optional(),
     definition: CaseViewDefinition.optional(),
     is_shared: z.boolean().optional(),
+    /** The `updated_at` the caller last read; a view changed since is refused with a conflict. */
+    expected_updated_at: instant.optional(),
   }),
   output: ViewRow,
   permissions: ["project.read"],
   confirmation: "Change the view.",
   phase: 1,
   description:
-    "Changes a view: the caller's own, sharing it only with write access, or a shared one when the caller manages the project's definitions.",
+    "Changes a view: the caller's own, sharing it only with write access, or a shared one when the caller manages the project's definitions. With the time the caller last read it, a view changed since is refused rather than overwritten.",
 });
 
 export const deleteView = contract({

@@ -1,5 +1,5 @@
 import { byCodeUnit } from "@ofrecord/engine";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 
@@ -52,3 +52,16 @@ export async function recordDisplayNames(
   for (const v of found) byRecord.set(v.record_id, [...(byRecord.get(v.record_id) ?? []), v]);
   return (c) => recordDisplayName(byRecord.get(c.record_id) ?? [], c.number);
 }
+
+/**
+ * The same rule in SQL, for a search over titles without reading each Record: the Record's first
+ * text value now, of its Object's first `text` Attribute in creation order that holds one, else
+ * the Case's own label. `c` is the Case row's alias.
+ */
+export const displayNameSql = (c: SQL): SQL =>
+  sql`COALESCE((SELECT v.value #>> '{}'
+                  FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
+                 WHERE v.record_id = ${c}.record_id AND v.case_id IS NULL AND a.type = 'text'
+                   AND a.object_id IS NOT NULL AND v.active_until IS NULL
+                   AND jsonb_typeof(v.value) = 'string' AND v.value #>> '{}' ~ '\\S'
+                 ORDER BY v.attribute_id, v.ordinal LIMIT 1), 'Case ' || ${c}.number)`;

@@ -66,7 +66,7 @@ export const EvidenceChanged: Story = {
   },
 };
 
-/** Each decision made, with who and when, the reason, and the Policy versions it cited. */
+/** Each decision made in the engine's sentence, the reason, and the Policy versions it cited. */
 export const DecisionsMade: Story = {
   name: "Decisions made",
   args: {
@@ -82,7 +82,11 @@ export const DecisionsMade: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Sentinel within the quarter's budget.")).toBeVisible();
-    await expect(canvas.getByText(/Rowan Reviewer/)).toBeVisible();
+    await expect(
+      canvas.getByText("Sentinel Rowan Reviewer chose Approve on 26 September 2026.", {
+        exact: true,
+      }),
+    ).toBeVisible();
     await expect(
       canvas.getByText("Sentinel procurement policy, section 4.2, version 3."),
     ).toBeVisible();

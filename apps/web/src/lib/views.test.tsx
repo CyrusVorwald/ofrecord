@@ -1,0 +1,150 @@
+import type { CaseViewDefinition, ViewRow } from "@ofrecord/schemas";
+import { focusManager, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { failure, json } from "../testing/fixtures";
+import { renderHook } from "../testing/render-hook";
+import { uuidv7 } from "./ids";
+import type { Session } from "./session";
+import { useViewWrites, viewList } from "./views";
+
+const projectId = "0190a000-0000-7000-8000-0000000000aa";
+const reader = "0190a000-0000-7000-8000-0000000000ee";
+const session: Session = {
+  actor: { id: reader, kind: "member", display_name: "Ada Approver" },
+  organization: { id: "o", name: "Example", slug: "example" },
+  member: null,
+  channel: "web",
+  permissions: { organization: [], projects: { [projectId]: ["project.read"] } },
+};
+const definition: CaseViewDefinition = {
+  filters: {},
+  sort: "updated",
+  direction: "desc",
+  group: "none",
+  columns: ["number", "title"],
+};
+const view = (fields: Partial<ViewRow>): ViewRow => ({
+  id: uuidv7(),
+  project_id: projectId,
+  name: "Mine",
+  target: "cases",
+  process_id: null,
+  object_id: null,
+  definition,
+  definition_schema_version: 1,
+  owner_actor_id: reader,
+  is_shared: false,
+  created_at: "2026-09-27T10:00:00.000Z",
+  updated_at: "2026-09-27T10:00:00.000Z",
+  created_by_actor_id: reader,
+  may_change: true,
+  may_share: false,
+  ...fields,
+});
+const zeta = view({ name: "Zeta" });
+
+let queryClient: QueryClient;
+let fetch: ReturnType<typeof vi.fn>;
+/** Answers each call in turn; a read of the Views answers Zeta alone. */
+const answers = (...queue: (Response | Error | Promise<Response>)[]) => {
+  fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if ((init?.method ?? "GET") === "GET" && url.includes("/views")) {
+      return json(200, { items: [zeta], next_cursor: null });
+    }
+    const next = queue.shift() ?? json(500, failure("internal", "No answer left."));
+    if (next instanceof Error) throw next;
+    return next;
+  });
+  vi.stubGlobal("fetch", fetch);
+};
+const writesSent = () =>
+  (fetch.mock.calls as [string, RequestInit | undefined][]).filter(
+    ([, init]) => (init?.method ?? "GET") !== "GET",
+  );
+const keyOf = (call: [string, RequestInit | undefined] | undefined) =>
+  (call?.[1]?.headers as Record<string, string> | undefined)?.["idempotency-key"];
+const listed = () =>
+  queryClient
+    .getQueryData<{ items: ViewRow[] }>(viewList(projectId).queryKey)
+    ?.items.map((v) => v.name);
+
+function writes() {
+  return renderHook(
+    () => {
+      // The list is observed, as the page observes it, so a write's invalidation reads it again.
+      useQuery({ ...viewList(projectId), staleTime: Infinity });
+      return useViewWrites(projectId, session);
+    },
+    undefined,
+    (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+  ).result;
+}
+const create = (name: string) => ({
+  input: { project_id: projectId, id: uuidv7(), name, definition },
+  key: uuidv7(),
+});
+
+beforeEach(() => {
+  focusManager.setFocused(true);
+  queryClient = new QueryClient({ defaultOptions: { mutations: { retryDelay: 0 } } });
+  queryClient.setQueryData(viewList(projectId).queryKey, { items: [zeta], next_cursor: null });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  focusManager.setFocused(undefined);
+});
+
+describe("saving a view", () => {
+  it("shows the new view at once, in name order, and drops it with the read that follows a refusal", async () => {
+    let refuse = () => {};
+    answers(
+      new Promise<Response>((resolve) => {
+        refuse = () => resolve(json(403, failure("not_permitted", "You may not save views here.")));
+      }),
+    );
+    const result = writes();
+    let saving: Promise<unknown> = Promise.resolve();
+    act(() => {
+      saving = result.current.create.mutateAsync(create("Alpha")).catch(() => null);
+    });
+    await vi.waitFor(() => expect(listed()).toEqual(["Alpha", "Zeta"]));
+    refuse();
+    await act(async () => {
+      await saving;
+    });
+    await vi.waitFor(() => expect(listed()).toEqual(["Zeta"]));
+    await vi.waitFor(() =>
+      expect(result.current.create.error?.message).toBe("You may not save views here."),
+    );
+  });
+
+  it("sends a retry after a lost connection with the key minted for the save", async () => {
+    answers(new TypeError("Failed to fetch"), json(201, view({ name: "Alpha" })));
+    const result = writes();
+    await act(() => result.current.create.mutateAsync(create("Alpha")));
+    const [first, second] = writesSent();
+    expect(second).toBeDefined();
+    expect(keyOf(second)).toBe(keyOf(first));
+  });
+
+  it("sends one write after another, so a later one never lands first", async () => {
+    let answerFirst = () => {};
+    answers(
+      new Promise<Response>((resolve) => {
+        answerFirst = () => resolve(json(201, view({ name: "Alpha" })));
+      }),
+      json(201, view({ name: "Beta" })),
+    );
+    const result = writes();
+    act(() => {
+      void result.current.create.mutateAsync(create("Alpha"));
+      void result.current.create.mutateAsync(create("Beta"));
+    });
+    await vi.waitFor(() => expect(writesSent()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(writesSent()).toHaveLength(1);
+    answerFirst();
+    await vi.waitFor(() => expect(writesSent()).toHaveLength(2));
+  });
+});

@@ -12,7 +12,7 @@ import { Fragment, type ReactElement, type ReactNode } from "react";
 /**
  * The sidebar's trigger and where the page sits, from its Project down; each crumb above the page
  * is rendered by its `link`, and `children` follow. On a phone the Project, which the sidebar
- * names, is left out.
+ * names, is left out of a longer trail.
  */
 export function PageHeader({
   crumbs,
@@ -29,7 +29,9 @@ export function PageHeader({
           {crumbs.map((crumb, index) => (
             <Fragment key={crumb.label}>
               {index > 0 && <BreadcrumbSeparator className={index === 1 ? "max-md:hidden" : ""} />}
-              <BreadcrumbItem className={index === 0 ? "min-w-0 max-md:hidden" : "min-w-0"}>
+              <BreadcrumbItem
+                className={index === 0 && crumbs.length > 1 ? "min-w-0 max-md:hidden" : "min-w-0"}
+              >
                 {index === crumbs.length - 1 ? (
                   <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>
                 ) : crumb.link ? (

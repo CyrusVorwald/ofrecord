@@ -29,10 +29,10 @@ test("a signed-in member lands in the app shell", async ({ page, playwright, bas
     });
 
     const response = await page.goto("/");
-    // The first page is the first Project's cases, in the shell.
-    await expect(page).toHaveURL(/\/projects\/purchasing\/cases$/);
+    // The first page is what waits on the reader, in the shell.
+    await expect(page).toHaveURL(/\/work$/);
     await expect(page.getByRole("main")).toBeVisible();
-    await expect(page.getByRole("heading", { level: 1, name: "Cases" })).toBeAttached();
+    await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeAttached();
 
     // Hydration proves the scripts ran under the policy: the root layout marks it in an effect.
     await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");

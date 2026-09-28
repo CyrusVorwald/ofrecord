@@ -42,6 +42,8 @@ export interface LoadedCase {
   versionNumber: number;
   processObjectId: string;
   attributes: AttributeDef[];
+  /** Each Attribute's value, by slug, as the Case holds it at the instant read. */
+  values: Record<string, unknown>;
   state: CaseState;
   /** Definition Requirement id to the `case_requirements` row id. */
   requirementRowIds: Map<string, string>;
@@ -60,7 +62,14 @@ interface HistoryRow {
 
 export async function loadCase(
   tx: Tx,
-  input: { caseId: string; projectId?: string; forUpdate?: boolean; asOf?: Date },
+  input: {
+    caseId: string;
+    projectId?: string;
+    forUpdate?: boolean;
+    asOf?: Date;
+    /** The Organization's names, when a read of several Cases has read them once for all. */
+    names?: OrganizationNames;
+  },
 ): Promise<LoadedCase> {
   const row = await one<CaseRow & { started_at: Date; ended_at: Date | null }>(
     tx,
@@ -133,6 +142,7 @@ export async function loadCase(
     attributes,
     changes,
     documentNames,
+    input.names,
   );
 
   const ended = changes.findLast(
@@ -166,6 +176,7 @@ export async function loadCase(
     versionNumber: version.version_number,
     processObjectId: process.object_id,
     attributes,
+    values,
     state,
     requirementRowIds,
   };
@@ -327,17 +338,22 @@ export async function engineContext(
   attributes: AttributeDef[],
   added: readonly Change[],
   documentNames: Record<string, string> = {},
+  organization?: OrganizationNames,
 ) {
   const requirements = RequirementCatalog.of(definition, added).all();
   const policies = await loadPolicies(tx, projectId, requirements);
   const eligibility = await resolveEligibility(tx, projectId, requirements);
-  const names = await loadNames(tx, {
-    projectId,
-    attributes,
-    documentNames,
-    policies,
-    requirements,
-  });
+  const shared = organization ?? (await organizationNames(tx));
+  const project = shared.projects[projectId];
+  const names: Names = {
+    actors: shared.actors,
+    attributes: Object.fromEntries(attributes.map((a) => [a.slug, a.name])),
+    documentTypes: shared.documentTypes,
+    documents: documentNames,
+    policies: Object.fromEntries(policies.map((p) => [p.slug, p.name])),
+    roles: shared.roles,
+    ...(project ? { project } : {}),
+  };
   return { requirements, policies, eligibility, names };
 }
 
@@ -387,37 +403,23 @@ export async function loadPolicies(
     }));
 }
 
-export async function loadNames(
-  tx: Tx,
-  input: {
-    projectId: string;
-    attributes: AttributeDef[];
-    documentNames: Record<string, string>;
-    policies: PolicyVersion[];
-    requirements: Requirement[];
-  },
-): Promise<Names> {
-  const project = await one<{ name: string }>(
-    tx,
-    sql`SELECT name FROM projects WHERE id = ${input.projectId}`,
-  );
-  const actors = await rows<{ id: string; display_name: string }>(
-    tx,
-    sql`SELECT id, display_name FROM actors`,
-  );
-  const documentTypes = await rows<{ slug: string; name: string }>(
-    tx,
-    sql`SELECT slug, name FROM document_types`,
-  );
-  const roles = await rows<{ name: string }>(tx, sql`SELECT name FROM roles`);
+/** The names every Case of an Organization shares: its Projects, Actors, Roles, and document types. */
+export interface OrganizationNames {
+  projects: Record<string, string>;
+  actors: Record<string, string>;
+  roles: Record<string, string>;
+  documentTypes: Record<string, string>;
+}
+
+/** The Organization's names, in four statements, however many Cases a read then loads. */
+export async function organizationNames(tx: Tx): Promise<OrganizationNames> {
+  const byId = (found: { id: string; name: string }[]) =>
+    Object.fromEntries(found.map((f) => [f.id, f.name]));
   return {
-    actors: Object.fromEntries(actors.map((a) => [a.id, a.display_name])),
-    attributes: Object.fromEntries(input.attributes.map((a) => [a.slug, a.name])),
-    documentTypes: Object.fromEntries(documentTypes.map((d) => [d.slug, d.name])),
-    documents: input.documentNames,
-    policies: Object.fromEntries(input.policies.map((p) => [p.slug, p.name])),
-    roles: Object.fromEntries(roles.map((r) => [r.name, r.name])),
-    ...(project ? { project: project.name } : {}),
+    projects: byId(await rows(tx, sql`SELECT id, name FROM projects`)),
+    actors: byId(await rows(tx, sql`SELECT id, display_name AS name FROM actors`)),
+    roles: byId(await rows(tx, sql`SELECT name AS id, name FROM roles`)),
+    documentTypes: byId(await rows(tx, sql`SELECT slug AS id, name FROM document_types`)),
   };
 }
 

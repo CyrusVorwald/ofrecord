@@ -12,3 +12,10 @@ export const pageInput = {
 
 export const page = <T extends z.ZodType>(item: T) =>
   z.object({ items: z.array(item), next_cursor: z.string().nullable() });
+
+/**
+ * A page of a list a screen counts before reading it all: on the first page, `total` rows match its
+ * filters; null on a page read by cursor.
+ */
+export const countedPage = <T extends z.ZodType>(item: T) =>
+  page(item).extend({ total: z.number().int().nullable() });

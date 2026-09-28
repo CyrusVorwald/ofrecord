@@ -13,6 +13,7 @@ import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
 import { caseCommands, runCaseCommand } from "./command.ts";
 import { isClean, projectionReport, repairProjections } from "./projections.ts";
+import { listAssignments } from "./reads.ts";
 
 /**
  * Assignments as the command transaction and the projection repair keep them, and as the inbox
@@ -92,8 +93,20 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     });
   const listCases = (person: Person, input: Record<string, unknown> = {}) =>
     h.run<Page<ListedCase>>("list-cases", person, { project_id: projectId, limit: 200, ...input });
-  const mine = (person: Person) =>
-    h.run<Page<Row>>("list-assignments", person, { mine: true, limit: 200 });
+  /** Every open assignment waiting on the person, read page by page. */
+  const mine = async (person: Person) => {
+    const items: Row[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: Page<Row> = await h.run("list-assignments", person, {
+        mine: true,
+        ...(cursor ? { cursor } : {}),
+      });
+      items.push(...page.items);
+      cursor = page.next_cursor;
+    } while (cursor);
+    return { items };
+  };
   /** A purchase of 10, below Legal review's threshold, with its documents submitted. */
   async function smallSubmitted() {
     const started = await h.startPurchase({ amount: "10", vendor: "Fabrikam" });
@@ -573,6 +586,44 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       statements.slice(lock + 1).every((s) => /INSERT INTO events|pg_notify/.test(s)),
       statements.slice(lock + 1).join("\n"),
     ).toBe(true);
+  });
+
+  it("reads one inbox page of 25 cases in a bounded number of statements", async () => {
+    for (let n = 0; n < 25; n++) await h.startPurchase({ amount: "10", vendor: `Inbox ${n}` });
+    const dialect = new PgDialect();
+    const statements: string[] = [];
+    const page = await runInContext(
+      {
+        db: h.db,
+        ports: h.ports.ports,
+        clock: h.clock,
+        defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
+        publicUrl: h.publicUrl,
+      },
+      h.caller("requester"),
+      { auditSubject: { kind: "operation", detail: {} } },
+      (ctx) => {
+        const recording = new Proxy(ctx.tx, {
+          get(target, property, receiver) {
+            if (property !== "execute") return Reflect.get(target, property, receiver);
+            return (query: Parameters<Tx["execute"]>[0]) => {
+              if (query instanceof SQL) statements.push(dialect.sqlToQuery(query).sql);
+              return target.execute(query);
+            };
+          },
+        });
+        return listAssignments.handler(
+          { ...ctx, tx: recording },
+          { mine: true, status: "open", sort: "created", limit: 25 },
+        );
+      },
+    );
+    expect(new Set(page.items.map((a) => a.case_id)).size).toBe(25);
+    // The page, its count, titles, and definitions, the Organization's names once, then fifteen
+    // statements a case to read it whole.
+    expect(statements.length).toBeLessThanOrEqual(8 + 15 * 25);
+    // The Organization's names are read once, not once a case.
+    expect(statements.filter((s) => /FROM actors\b/.test(s))).toHaveLength(1);
   });
 
   it("lists a Case by assignee as the inbox does: a pool of a Role the person holds counts", async () => {

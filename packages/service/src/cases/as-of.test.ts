@@ -1,3 +1,4 @@
+import { formatDate } from "@ofrecord/engine";
 import { HistoryEntryPublic } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -112,6 +113,55 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
     }>("get-case", "reviewer", { project_id: s.projectId, case_id: s.caseId });
     expect(now.case).toMatchObject({ version: 11, final_state: "approved" });
     expect(now.assignments).toEqual([]);
+  });
+
+  it("names a decider as the decision recorded them on a read as of an instant, as the Audit package does", async () => {
+    type Decided = { id: string; actor_id: string; sentence: string };
+    const read = () =>
+      h.run<{ decisions: Decided[] }>("get-case", "admin", {
+        project_id: s.projectId,
+        case_id: s.caseId,
+        as_of: s.at.approved.toISOString(),
+      });
+    const before = await read();
+    const renamed = before.decisions[0] as Decided;
+    // No operation renames an Actor and `ofrecord_app` may not, so the owner does, as a migration
+    // writes past row-level security.
+    const rename = (suffix: string | null) =>
+      h.db.transaction(async (tx) => {
+        await tx.execute(sql`ALTER TABLE actors NO FORCE ROW LEVEL SECURITY`);
+        await tx.execute(
+          suffix === null
+            ? sql`UPDATE actors SET display_name = regexp_replace(display_name, ' Renamed$', '') WHERE id = ${renamed.actor_id}`
+            : sql`UPDATE actors SET display_name = display_name || ${suffix} WHERE id = ${renamed.actor_id}`,
+        );
+        await tx.execute(sql`ALTER TABLE actors FORCE ROW LEVEL SECURITY`);
+      });
+    await rename(" Renamed");
+    try {
+      const after = await read();
+      expect(after.decisions.map((d) => d.sentence)).toEqual(
+        before.decisions.map((d) => d.sentence),
+      );
+      const bundle = await h.sql("admin", (tx) =>
+        buildBundle(tx, { caseId: s.caseId, projectId: s.projectId, asOf: s.at.approved }),
+      );
+      for (const d of after.decisions) {
+        const packaged = bundle.cases[0]?.decisions.find((p) => p.id === d.id);
+        expect(d.sentence).toBe(
+          `${packaged?.actor_display_name_snapshot} chose ${packaged?.outcome} on ${formatDate(new Date(packaged?.occurred_at ?? 0))}.`,
+        );
+      }
+      expect(after.decisions.some((d) => d.sentence.includes("Renamed"))).toBe(false);
+      // A read now names the Actor as they are called today.
+      const now = await h.run<{ decisions: Decided[] }>("get-case", "admin", {
+        project_id: s.projectId,
+        case_id: s.caseId,
+      });
+      expect(now.decisions.some((d) => d.sentence.includes("Renamed"))).toBe(true);
+    } finally {
+      await rename(null);
+    }
   });
 
   it("reads comments and replies as they stood, a later deletion undone and a later post left out", async () => {

@@ -71,6 +71,142 @@
         ],
         "type": "object"
       },
+      "AssignmentListItem": {
+        "properties": {
+          "ask": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assignee_actor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assignee_role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "case_id": {
+            "type": "string"
+          },
+          "case_number": {
+            "type": "number"
+          },
+          "case_requirement_id": {
+            "type": "string"
+          },
+          "case_title": {
+            "type": "string"
+          },
+          "completed_by_history_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "due_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due_sentence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "facts": {
+            "items": {
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "text"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "requirement_id": {
+            "type": "string"
+          },
+          "requirement_kind": {
+            "enum": [
+              "review",
+              "approval",
+              "submission",
+              "acknowledgement"
+            ],
+            "type": "string"
+          },
+          "requirement_name": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "completed",
+              "no_longer_needed",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "case_id",
+          "case_number",
+          "case_title",
+          "case_requirement_id",
+          "requirement_id",
+          "requirement_name",
+          "requirement_kind",
+          "assignee_actor_id",
+          "assignee_role",
+          "due_at",
+          "overdue",
+          "status",
+          "completed_by_history_id",
+          "created_at",
+          "updated_at",
+          "ask",
+          "facts",
+          "since",
+          "due_sentence"
+        ],
+        "type": "object"
+      },
       "AssignmentRow": {
         "properties": {
           "assignee_actor_id": {
@@ -611,6 +747,9 @@
                 "overdue": {
                   "type": "boolean"
                 },
+                "waiting_on": {
+                  "type": "string"
+                },
                 "waiting_on_actor_ids": {
                   "items": {
                     "type": "string"
@@ -622,6 +761,9 @@
                     "string",
                     "null"
                   ]
+                },
+                "waiting_on_you": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -630,7 +772,9 @@
                 "due_at",
                 "overdue",
                 "waiting_on_actor_ids",
-                "waiting_on_role"
+                "waiting_on_role",
+                "waiting_on_you",
+                "waiting_on"
               ],
               "type": "object"
             },
@@ -809,6 +953,7 @@
             "type": "string"
           },
           "milestone_id": {
+            "maxLength": 100,
             "minLength": 1,
             "type": "string"
           },
@@ -816,10 +961,12 @@
             "type": "boolean"
           },
           "requirement_id": {
+            "maxLength": 100,
             "minLength": 1,
             "type": "string"
           },
           "stage_id": {
+            "maxLength": 100,
             "minLength": 1,
             "type": "string"
           },
@@ -1204,6 +1351,9 @@
           "requirement_name_snapshot": {
             "type": "string"
           },
+          "sentence": {
+            "type": "string"
+          },
           "superseded_by_history_id": {
             "type": [
               "string",
@@ -1225,6 +1375,7 @@
           "authority",
           "on_behalf_of_actor_id",
           "channel",
+          "sentence",
           "rationale",
           "evidence_ids",
           "policy_version_ids",
@@ -5189,6 +5340,12 @@
           "is_shared": {
             "type": "boolean"
           },
+          "may_change": {
+            "type": "boolean"
+          },
+          "may_share": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -5233,7 +5390,9 @@
           "is_shared",
           "created_at",
           "updated_at",
-          "created_by_actor_id"
+          "created_by_actor_id",
+          "may_change",
+          "may_share"
         ],
         "type": "object"
       },
@@ -5501,7 +5660,7 @@
     },
     "/api/v1/assignments": {
       "get": {
-        "description": "Assignments: mine, by case, or overdue, by creation or by deadline. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding.",
+        "description": "Assignments: mine, by case, or overdue, by creation or by deadline, 25 at most to a page, the first page saying how many match. Each says what its requirement asks of the caller, the case's lead facts, when it opened, and when it is due. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding.",
         "operationId": "list-assignments",
         "parameters": [
           {
@@ -5561,8 +5720,8 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 50,
-              "maximum": 200,
+              "default": 25,
+              "maximum": 25,
               "minimum": 1,
               "type": "integer"
             }
@@ -5586,7 +5745,7 @@
                       "properties": {
                         "items": {
                           "items": {
-                            "$ref": "#/components/schemas/AssignmentRow"
+                            "$ref": "#/components/schemas/AssignmentListItem"
                           },
                           "type": "array"
                         },
@@ -5595,11 +5754,18 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "total": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
                         "items",
-                        "next_cursor"
+                        "next_cursor",
+                        "total"
                       ],
                       "type": "object"
                     },
@@ -12746,7 +12912,7 @@
     },
     "/api/v1/projects/{project_id}/cases": {
       "get": {
-        "description": "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, and whether anything is overdue. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on.",
+        "description": "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, and whether anything is overdue. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A search matches a case's number, or text in its title.",
         "operationId": "list-cases",
         "parameters": [
           {
@@ -12802,6 +12968,7 @@
             "name": "stage_id",
             "required": false,
             "schema": {
+              "maxLength": 100,
               "minLength": 1,
               "type": "string"
             }
@@ -12811,6 +12978,7 @@
             "name": "requirement_id",
             "required": false,
             "schema": {
+              "maxLength": 100,
               "minLength": 1,
               "type": "string"
             }
@@ -12820,6 +12988,7 @@
             "name": "milestone_id",
             "required": false,
             "schema": {
+              "maxLength": 100,
               "minLength": 1,
               "type": "string"
             }
@@ -12848,6 +13017,16 @@
             "required": false,
             "schema": {
               "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
               "type": "string"
             }
           },
@@ -12919,6 +13098,31 @@
                   "allOf": [
                     {
                       "properties": {
+                        "group_totals": {
+                          "items": {
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "total": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "name",
+                              "total"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
+                        },
                         "items": {
                           "items": {
                             "$ref": "#/components/schemas/CaseListItem"
@@ -12930,11 +13134,19 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "total": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
                         "items",
-                        "next_cursor"
+                        "next_cursor",
+                        "total",
+                        "group_totals"
                       ],
                       "type": "object"
                     },
@@ -18779,7 +18991,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Changes a view: the caller's own, sharing it only with write access, or a shared one when the caller manages the project's definitions.",
+        "description": "Changes a view: the caller's own, sharing it only with write access, or a shared one when the caller manages the project's definitions. With the time the caller last read it, a view changed since is refused rather than overwritten.",
         "operationId": "update-view",
         "parameters": [
           {
@@ -18816,6 +19028,10 @@
                 "properties": {
                   "definition": {
                     "$ref": "#/components/schemas/CaseViewDefinition"
+                  },
+                  "expected_updated_at": {
+                    "format": "date-time",
+                    "type": "string"
                   },
                   "is_shared": {
                     "type": "boolean"

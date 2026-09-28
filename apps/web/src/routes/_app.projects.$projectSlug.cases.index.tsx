@@ -1,19 +1,49 @@
-import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { CaseList, CaseListSkeleton } from "@/components/case-list";
+import { CaseList, CaseListError, CaseListSkeleton } from "@/components/cases/case-list";
+import { FilterBar } from "@/components/cases/filter-bar";
+import { ViewsBar } from "@/components/cases/views-bar";
+import { NoCases, NoMatches } from "@/components/empty-states";
 import { PageHeader } from "@/components/shell/page-header";
+import {
+  type CasesSearch,
+  listInput,
+  openView,
+  processList,
+  sameList,
+  validateCasesSearch,
+  viewFrom,
+  withoutFilters,
+} from "@/lib/case-list";
 import { cases } from "@/lib/tables";
+import { viewList } from "@/lib/views";
 
-const list = (projectId: string) =>
-  cases.infiniteListOptions({ project_id: projectId, sort: "updated", direction: "desc" });
-
+/**
+ * A Project's cases as the address says: which View, which search and filters, what order and
+ * grouping. The page waits for its reads when it opens; a change of filter shows the list as it
+ * was until the new one is read, so the controls answer at once.
+ */
 export const Route = createFileRoute("/_app/projects/$projectSlug/cases/")({
-  loader: ({ context: { queryClient, project } }) =>
-    queryClient.ensureInfiniteQueryData(list(project.id)),
+  validateSearch: validateCasesSearch,
+  loaderDeps: ({ search }) => search,
+  loader: async ({ context: { queryClient, project }, deps, cause }) => {
+    const list = cases.infiniteListOptions(listInput(project.id, deps));
+    if (cause === "stay") return void queryClient.prefetchInfiniteQuery(list);
+    await Promise.all([
+      queryClient.ensureInfiniteQueryData(list),
+      queryClient.ensureQueryData(viewList(project.id)),
+      queryClient.ensureQueryData(processList(project.id)),
+    ]);
+  },
   pendingComponent: () => (
     <Page>
       <CaseListSkeleton />
+    </Page>
+  ),
+  errorComponent: ({ error }) => (
+    <Page>
+      <CaseListError error={error} />
     </Page>
   ),
   component: CasesPage,
@@ -21,37 +51,96 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/")({
 
 function CasesPage() {
   const { project } = Route.useRouteContext();
-  const { data, hasNextPage, fetchNextPage, isFetchingNextPage } = useSuspenseInfiniteQuery(
-    list(project.id),
-  );
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const go = (next: CasesSearch, options?: { replace?: boolean }) =>
+    void navigate({ search: next, ...options });
+  const input = listInput(project.id, search);
+  const { data, error, isPlaceholderData, hasNextPage, fetchNextPage, isFetchingNextPage } =
+    useInfiniteQuery({ ...cases.infiniteListOptions(input), placeholderData: keepPreviousData });
+  const view = viewFrom(search, useSuspenseQuery(viewList(project.id)).data.items);
+  if (!data) {
+    return <Page>{error ? <CaseListError error={error} /> : <CaseListSkeleton />}</Page>;
+  }
   const rows = data.pages.flatMap((page) => page.items);
+  const first = data.pages[0];
+  const empty = () => {
+    if (search.q) {
+      const { q: _q, ...rest } = search;
+      return (
+        <NoMatches
+          title="No cases match this search"
+          clear={{ label: "Clear search", onClick: () => go(rest) }}
+        />
+      );
+    }
+    if (!sameList(search, view.search)) {
+      return (
+        <NoMatches
+          title="No cases match these filters"
+          clear={{
+            label: "Clear filters",
+            onClick: () =>
+              go(view.id === "all" ? withoutFilters(search) : openView(view.id, view.search)),
+          }}
+        />
+      );
+    }
+    const inProject: Record<string, string> = {
+      active: `No active cases in ${project.name}`,
+      mine: `Nothing in ${project.name} is waiting on you`,
+      overdue: `No active case in ${project.name} is overdue`,
+    };
+    const title = view.row ? "No cases match this view" : inProject[view.id];
+    return title ? <NoMatches title={title} /> : <NoCases />;
+  };
   return (
-    <Page count={hasNextPage ? undefined : rows.length}>
-      <CaseList
-        projectSlug={project.slug}
-        rows={rows}
-        more={
-          hasNextPage
-            ? { loading: isFetchingNextPage, load: () => void fetchNextPage() }
-            : undefined
-        }
-      />
+    <Page total={first?.total ?? undefined}>
+      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:block md:border-b-0 md:p-0">
+        <ViewsBar projectId={project.id} search={search} go={go} />
+        <FilterBar projectId={project.id} search={search} go={go} />
+      </div>
+      <div
+        aria-busy={isPlaceholderData || undefined}
+        className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto"
+      >
+        {rows.length > 0 ? (
+          <CaseList
+            rows={rows}
+            list={JSON.stringify(input)}
+            pending={isPlaceholderData}
+            projectSlug={project.slug}
+            group={input.group ?? "none"}
+            groupTotals={first?.group_totals ?? null}
+            more={
+              hasNextPage && !isPlaceholderData
+                ? { loading: isFetchingNextPage, load: () => void fetchNextPage() }
+                : undefined
+            }
+          />
+        ) : (
+          <div className="flex flex-1 p-6">{empty()}</div>
+        )}
+      </div>
     </Page>
   );
 }
 
-/** The list's header names it, how many cases it holds once all are read, and its order. */
-function Page({ count, children }: { count?: number | undefined; children: ReactNode }) {
+/** The header names the list and how many cases match. */
+function Page({ total, children }: { total?: number | undefined; children: ReactNode }) {
   const { project } = Route.useRouteContext();
   return (
     <>
       <PageHeader crumbs={[{ label: project.name }, { label: "Cases" }]}>
-        {count !== undefined && (
-          <span className="text-sm text-muted-foreground tabular-nums">{count}</span>
+        {total !== undefined && (
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {total}
+            <span className="sr-only"> {total === 1 ? "case" : "cases"}</span>
+          </span>
         )}
-        <span className="ml-auto shrink-0 text-xs text-muted-foreground">Last changed first</span>
       </PageHeader>
-      <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">{children}</div>
+      <h1 className="sr-only">Cases</h1>
+      {children}
     </>
   );
 }

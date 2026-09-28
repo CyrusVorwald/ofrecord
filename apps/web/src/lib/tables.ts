@@ -1,22 +1,38 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
-import type { Output } from "./api";
+import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { apiFetch, type Output } from "./api";
 import { defineCollection } from "./collections";
+import { keys } from "./keys";
 
 export const projects = defineCollection("projects", "list-projects");
 export type Project = Output<"list-projects">["items"][number];
 export const projectList = projects.listOptions({ limit: 200 });
 export const cases = defineCollection("cases", "list-cases");
+export const views = defineCollection("views", "list-views");
+export const processes = defineCollection("processes", "list-processes");
+const assignments = defineCollection("assignments", "list-assignments");
 export const actors = defineCollection("actors", "list-actors");
 /** A case's history, which nests under the case since its input names it. */
 export const history = defineCollection("history", "get-case-history");
 
+/** What waits on the reader across every Project: overdue first, then by deadline, then oldest. */
+export const inbox = assignments.infiniteListOptions({ mine: true, status: "open", sort: "due" });
+
+/** How many wait on the reader, from the smallest page of the same list, for the sidebar. */
+export const waitingCount = queryOptions({
+  queryKey: keys.waitingCount(),
+  queryFn: async ({ signal }) =>
+    (await apiFetch("list-assignments", { mine: true, status: "open", limit: 1 }, { signal }))
+      .total,
+});
+
 /** The Organization's Actor directory, read whole; reads name Actors by bare id (DECISIONS.md). */
 export const actorDirectory = actors.listOptions({ limit: 200 });
 
-export function useActorName(id: string): string | null {
-  const { data } = useSuspenseQuery({
-    ...actorDirectory,
-    select: (page) => page.items.find((actor) => actor.id === id)?.display_name ?? null,
-  });
-  return data;
+const namesById = (page: Output<"list-actors">) =>
+  new Map(page.items.map((actor) => [actor.id, actor.display_name]));
+
+/** The directory's names by Actor id. */
+export function useActorNames(): (id: string) => string | null {
+  const { data } = useSuspenseQuery({ ...actorDirectory, select: namesById });
+  return (id) => data.get(id) ?? null;
 }

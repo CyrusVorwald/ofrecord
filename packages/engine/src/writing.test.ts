@@ -2,9 +2,10 @@ import type { ProcessDefinition } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { preview, run } from "./commands/run.ts";
 import { consequence } from "./difference.ts";
-import { evaluate } from "./evaluate/index.ts";
+import { waitingOnPhrase } from "./evaluate/explain.ts";
+import { asks, evaluate } from "./evaluate/index.ts";
 import { findings } from "./findings.ts";
-import { purchaseRequest, references, withMilestone } from "./fixtures/purchase-request.ts";
+import { names, purchaseRequest, references, withMilestone } from "./fixtures/purchase-request.ts";
 import {
   actors,
   at,
@@ -25,6 +26,7 @@ import {
 import { evidenceStanding } from "./index.ts";
 import { refusals } from "./refusals.ts";
 import type { CaseState } from "./state.ts";
+import { capitalize } from "./text.ts";
 import { verify } from "./verify.ts";
 
 /**
@@ -252,6 +254,11 @@ describe("how the engine writes", () => {
           sentences.push(...[r.whyYouMayAct, r.dueSentence].filter((x) => x !== null));
         }
         for (const x of [...e.stages, ...e.milestones]) sentences.push(x.explanation);
+        if (reader) {
+          for (const v of asks(s, at(80), reader).values()) {
+            sentences.push(...[v.ask].filter((x) => x !== null));
+          }
+        }
       }
       for (const standing of evidenceStanding(s).values()) {
         sentences.push(
@@ -309,6 +316,113 @@ describe("how the engine writes", () => {
       "you",
       "You",
     ]);
+  });
+
+  it("says what each requirement asks of the reader, by its kind and state", () => {
+    const quote = document(2, "documents", "doc-quote", "v1");
+    const justification = document(2, "documents", "doc-just", "v1", {
+      documentTypeSlug: "justification",
+    });
+    const ask = (s: CaseState, actor: (typeof actors)[keyof typeof actors], id: string) =>
+      asks(s, at(9), actor).get(id)?.ask;
+    const fresh = caseWith();
+    expect(ask(fresh, actors.ana, "documents")).toBe(
+      "Add the quote and the justification to Quote and justification.",
+    );
+    expect(ask(caseWith({ evidence: [quote] }), actors.ana, "documents")).toBe(
+      "Add the justification to Quote and justification.",
+    );
+    const submitted = caseWith({ evidence: [quote, justification] });
+    expect(ask(submitted, actors.ana, "documents")).toBe("Submit Quote and justification.");
+    expect(ask(fresh, actors.sam, "budget")).toBe(
+      "Budget review waits for Quote and justification.",
+    );
+    const reviewed = caseWith({
+      evidence: [quote, justification],
+      decisions: [decision(3, "documents", "ana"), decision(4, "budget", "sam")],
+    });
+    expect(ask(reviewed, actors.sam, "budget")).toBeNull();
+    expect(ask(reviewed, actors.lee, "legal")).toBe("Decide on Legal review.");
+    expect(ask(reviewed, actors.kim, "approval")).toBe(
+      "Approval waits for the Reviewed milestone.",
+    );
+    const replaced = caseWith({
+      evidence: [quote, justification, document(5, "documents", "doc-quote", "v2")],
+      decisions: [
+        decision(3, "documents", "ana"),
+        decision(4, "budget", "sam", { evidenceIds: [quote.id] }),
+      ],
+    });
+    expect(ask(replaced, actors.sam, "budget")).toBe("Reconfirm your decision on Budget review.");
+    expect(ask(replaced, actors.kim, "budget")).toBeNull();
+    const acknowledged = caseWith({
+      definition: {
+        ...purchaseRequest,
+        requirements: purchaseRequest.requirements.map((r) =>
+          r.id === "documents"
+            ? {
+                id: r.id,
+                name: "Delivery",
+                kind: "acknowledgement",
+                satisfiedBy: { any: true },
+                assignment: r.assignment,
+              }
+            : r,
+        ),
+      },
+    });
+    expect(ask(acknowledged, actors.ana, "documents")).toBe("Acknowledge Delivery.");
+    // Every kind in the closed list is asked in its own words.
+    const kinds = new Set(
+      [fresh, reviewed, acknowledged].flatMap((s) => s.definition.requirements.map((r) => r.kind)),
+    );
+    expect([...kinds].sort()).toEqual(["acknowledgement", "approval", "review", "submission"]);
+    const sentences = [fresh, submitted, reviewed, replaced, acknowledged].flatMap((s) =>
+      Object.values(actors).flatMap((actor) =>
+        [...asks(renamed(s), at(9), actor).values()].flatMap((v) => (v.ask ? [v.ask] : [])),
+      ),
+    );
+    expectWritten(sentences, [...stateNames(renamed(fresh)), "Zed Delivery"]);
+  });
+
+  it("words whom a list row's requirement waits on as the case page does", () => {
+    const phrase = (fields: Partial<Parameters<typeof waitingOnPhrase>[0]>) =>
+      waitingOnPhrase({
+        actorIds: [],
+        role: null,
+        poolAsksReader: false,
+        actors: names.actors,
+        ...fields,
+      });
+    expect(phrase({ actorIds: ["ana"], reader: "ana" })).toBe("waiting on you");
+    expect(phrase({ actorIds: ["kim", "ana"], reader: "ana" })).toBe("waiting on you and Kim Chen");
+    expect(phrase({ actorIds: ["sam", "lee"] })).toBe("waiting on Sam Lee and Lee Park");
+    expect(phrase({ role: "Approver" })).toBe("waiting on anyone with the Approver role");
+    expect(phrase({ role: "Approver", poolAsksReader: true, reader: "kim" })).toBe(
+      "waiting on you and anyone else with the Approver role",
+    );
+    // The same words as the case page's sentence for the same Actors.
+    const approval = caseWith({
+      evidence: [document(2, "documents", "doc-quote", "v1")],
+      decisions: [
+        decision(3, "documents", "ana"),
+        decision(4, "budget", "sam"),
+        decision(5, "legal", "lee"),
+      ],
+      eligibility: { ...caseWith().eligibility, approval: ["kim", "sam"] },
+    });
+    const approvalFor = (reader: string) =>
+      evaluate(approval, at(9), undefined, reader).requirements.find((r) => r.id === "approval");
+    expect(approvalFor("sam")?.explanation).toBe(
+      `${capitalize(phrase({ actorIds: ["kim", "sam"], reader: "sam" }))}.`,
+    );
+    const sentences = [
+      phrase({ actorIds: ["kim", "ana"], reader: "ana" }),
+      phrase({ actorIds: ["sam", "lee"] }),
+      phrase({ role: name.role }),
+      phrase({ role: name.role, poolAsksReader: true, reader: "kim" }),
+    ].map((p) => `${capitalize(p)}.`);
+    expectWritten(sentences, [...sampleNames, ...Object.values(names.actors)]);
   });
 
   it("writes every history sentence by the rules", () => {

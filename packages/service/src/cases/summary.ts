@@ -1,6 +1,6 @@
 import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
-import { effectiveValues, optionsOf, valueText } from "../records/values.ts";
+import { optionsOf, valueText } from "../records/values.ts";
 import { one, type Tx } from "../session/index.ts";
 import type { LoadedCase } from "./load-state.ts";
 
@@ -16,23 +16,36 @@ export interface CaseSummary {
   facts: { slug: string; label: string; value: string }[];
 }
 
-/** The summary now, or as of an instant: the values the Case held then. */
+/** The summary at the instant the Case was loaded: the values it held then. */
 export async function caseSummary(
   tx: Tx,
-  loaded: Pick<LoadedCase, "row" | "attributes" | "state">,
-  asOf: Date | null = null,
+  loaded: Pick<LoadedCase, "row" | "attributes" | "values" | "state">,
 ): Promise<CaseSummary> {
   const names = await one<{ process_name: string; object_name: string }>(
     tx,
     sql`SELECT p.name AS process_name, o.name AS object_name
           FROM processes p JOIN objects o ON o.id = p.object_id WHERE p.id = ${loaded.row.process_id}`,
   );
-  const shown = loaded.attributes.filter((a) => !a.archived_at);
-  const values = await effectiveValues(tx, loaded.row, shown, asOf);
+  return {
+    processName: names?.process_name ?? "",
+    objectName: names?.object_name ?? "",
+    facts: await caseFacts(tx, loaded),
+  };
+}
+
+/** The Case's facts as a person reads them, in the order the Audit package prints them. */
+export async function caseFacts(
+  tx: Tx,
+  loaded: Pick<LoadedCase, "row" | "attributes" | "values" | "state">,
+): Promise<CaseSummary["facts"]> {
   const actorName = (id: string) => loaded.state.names.actors[id] ?? "Someone";
   const facts: CaseSummary["facts"] = [];
-  for (const a of shown) {
-    const text = valueText(a.type, values[a.slug], { options: optionsOf(a.config), actorName });
+  for (const a of loaded.attributes) {
+    if (a.archived_at) continue;
+    const text = valueText(a.type, loaded.values[a.slug], {
+      options: optionsOf(a.config),
+      actorName,
+    });
     if (text) facts.push({ slug: a.slug, label: a.name, value: text });
   }
   if (loaded.row.intake_form_response_id) {
@@ -50,9 +63,5 @@ export async function caseSummary(
       if (text) facts.push({ slug: field.slug, label: field.label, value: text });
     }
   }
-  return {
-    processName: names?.process_name ?? "",
-    objectName: names?.object_name ?? "",
-    facts,
-  };
+  return facts;
 }

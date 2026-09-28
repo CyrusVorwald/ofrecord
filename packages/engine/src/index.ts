@@ -36,9 +36,12 @@ export { defaultOutcomes, needsRationale, normalize, normalizeRequirement } from
 export { type Act, consequence, difference, noDifference } from "./difference.ts";
 export { isPerson } from "./evaluate/actions.ts";
 export type { StaleReason } from "./evaluate/evidence.ts";
-/** The sentence a page shows for a Decision, for a reader, and an explanation with its deadline. */
-export { decisionSentence, explanationWithDue } from "./evaluate/explain.ts";
-export { evaluate } from "./evaluate/index.ts";
+/**
+ * The sentence a page shows for a Decision, for a reader, an explanation with its deadline, and
+ * whom a list row's Requirement waits on.
+ */
+export { decisionSentence, explanationWithDue, waitingOnPhrase } from "./evaluate/explain.ts";
+export { asks, evaluate } from "./evaluate/index.ts";
 export { policiesInForce } from "./evaluate/policies.ts";
 export { storedStatus } from "./evaluate/requirements.ts";
 export {

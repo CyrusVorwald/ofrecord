@@ -11,7 +11,6 @@ import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { Section } from "@/components/section";
 import { Overdue, RequirementStatusBadge } from "@/components/status";
-import { formatDate } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { DecisionPanel } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
@@ -244,13 +243,7 @@ function DecisionRecord({
   return (
     <li className="flex flex-col gap-1 py-2.5 text-sm">
       <p className="flex flex-wrap items-baseline gap-x-2">
-        <span className={replaced ? "text-muted-foreground" : "font-medium"}>
-          {decision.outcome}
-        </span>
-        <span className="text-xs text-muted-foreground">
-          <ActorName id={decision.actor_id} />,{" "}
-          <time dateTime={decision.occurred_at}>{formatDate(decision.occurred_at)}</time>
-        </span>
+        <span className={replaced ? "text-muted-foreground" : undefined}>{decision.sentence}</span>
         {decision.reconfirms_decision_id && (
           <span className="text-xs text-muted-foreground">Reconfirmation</span>
         )}

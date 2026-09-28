@@ -20,10 +20,14 @@ const message = (type: EventType, caseScoped = true): EventMessage => ({
 
 const theCase = keys.case(caseId);
 const projectCases = keys.lists("cases", { project_id: projectId });
+const everyAssignmentList = keys.lists("assignments");
 const caseChanged = [theCase, projectCases];
-const assignmentChanged = [theCase, projectCases, keys.lists("assignments")];
+const assignmentChanged = [theCase, projectCases, everyAssignmentList];
 
-/** What each event makes stale; a Record's reads are only reached through every case. */
+/**
+ * What each event makes stale; a Record's reads are only reached through every case, and the
+ * lists of Assignments and the sidebar's count only by an assignment's own events.
+ */
 const expected: Record<EventType, QueryKey[]> = {
   "case.command_applied": caseChanged,
   "case.requirement_changed": caseChanged,

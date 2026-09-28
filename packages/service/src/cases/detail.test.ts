@@ -17,7 +17,15 @@ type Detail = {
   title: string;
   process_name: string;
   facts: { slug: string; label: string; text: string }[];
-  evaluation: { requirements: { id: string; status: string }[] };
+  evaluation: {
+    requirements: {
+      id: string;
+      name: string;
+      status: string;
+      explanation: string;
+      dueSentence: string | null;
+    }[];
+  };
   assignments: {
     id: string;
     requirement_id: string;
@@ -31,7 +39,7 @@ type Detail = {
     overdue: boolean;
   }[];
   evidence: EvidenceItem[];
-  decisions: { id: string }[];
+  decisions: { id: string; requirement_id: string; sentence: string }[];
 };
 type Answer = Detail & { history_id: string | null; xid: string | null; difference: unknown };
 type EvidenceItem = {
@@ -59,7 +67,9 @@ type ListedCase = {
   id: string;
   number: number;
   title: string;
+  process_id: string;
   process_name: string;
+  final_state: string | null;
   summary: {
     active_stages: { id: string; name: string }[];
     open_requirements: {
@@ -69,11 +79,17 @@ type ListedCase = {
       overdue: boolean;
       waiting_on_actor_ids: string[];
       waiting_on_role: string | null;
+      waiting_on_you: boolean;
+      waiting_on: string;
     }[];
     overdue: boolean;
   };
 };
 type Page<T> = { items: T[]; next_cursor: string | null };
+type Counted<T> = Page<T> & { total: number | null };
+type Grouped = Counted<ListedCase> & {
+  group_totals: { key: string; name: string; total: number }[] | null;
+};
 
 const withoutCommand = ({ history_id: _h, xid: _x, difference: _d, ...detail }: Answer) => detail;
 
@@ -166,6 +182,13 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     expect(changes.at(-1)).toBe(
       "Riley Requester chose Submit on Quote and justification through test.",
     );
+  });
+
+  it("says each decision to its reader in the engine's sentence", async () => {
+    const [mine] = (await getCase("requester")).decisions;
+    expect(mine?.sentence).toMatch(/^You chose Submit on \d{1,2} [A-Z][a-z]+ \d{4}\.$/);
+    const [theirs] = (await getCase("reviewer")).decisions;
+    expect(theirs?.sentence).toBe(mine?.sentence.replace(/^You/, "Riley Requester"));
   });
 
   it("names each Evidence item's Document and standing: stale for a newer version or a change at its source, and superseded", async () => {
@@ -358,6 +381,8 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
         overdue: false,
         waiting_on_actor_ids: [h.people.reviewer.id],
         waiting_on_role: null,
+        waiting_on_you: true,
+        waiting_on: "waiting on you",
       },
       {
         id: "legal",
@@ -366,6 +391,8 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
         overdue: false,
         waiting_on_actor_ids: [],
         waiting_on_role: "Legal",
+        waiting_on_you: true,
+        waiting_on: "waiting on you and anyone else with the Legal role",
       },
       {
         id: "security",
@@ -374,19 +401,186 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
         overdue: false,
         waiting_on_actor_ids: [],
         waiting_on_role: "Legal",
+        waiting_on_you: true,
+        waiting_on: "waiting on you and anyone else with the Legal role",
       },
     ]);
+    // A pool of a Role the reader holds waits on them, as the inbox decides it; one that bars
+    // them, or whose Role they do not hold, does not.
+    const rowFor = async (person: Parameters<Harness["run"]>[1]) =>
+      (
+        await h.run<Page<ListedCase>>("list-cases", person, { project_id: projectId, limit: 200 })
+      ).items.find((c) => c.id === caseId) as ListedCase;
+    const waitsOn = (row: ListedCase) =>
+      Object.fromEntries(row.summary.open_requirements.map((r) => [r.id, r.waiting_on_you]));
+    expect(waitsOn(await rowFor("approver"))).toEqual({
+      budget: false,
+      legal: false,
+      security: false,
+    });
+    // Named for another reader as the case page names them, from one read of the page's Actors.
+    expect((await rowFor("approver")).summary.open_requirements.map((r) => r.waiting_on)).toEqual([
+      "waiting on Rowan Reviewer",
+      "waiting on anyone with the Legal role",
+      "waiting on anyone with the Legal role",
+    ]);
+    const legalPool = sql`FROM case_requirements cr WHERE cr.id = a.case_requirement_id AND a.case_id = ${caseId}
+           AND cr.requirement_id = 'legal' AND a.status = 'open'`;
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE assignments a SET barred_actor_ids = array_append(a.barred_actor_ids, ${h.people.reviewer.id}::uuid) ${legalPool}`,
+      ),
+    );
+    expect(waitsOn(await rowFor("reviewer"))).toEqual({
+      budget: true,
+      legal: false,
+      security: true,
+    });
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE assignments a SET barred_actor_ids = array_remove(a.barred_actor_ids, ${h.people.reviewer.id}::uuid) ${legalPool}`,
+      ),
+    );
     // `me` is the caller.
-    const mine = await h.run<Page<ListedCase>>("list-cases", "reviewer", {
+    const mine = await h.run<Counted<ListedCase>>("list-cases", "reviewer", {
       project_id: projectId,
       assignee_actor_id: "me",
     });
     expect(mine.items.map((c) => c.id)).toEqual([caseId]);
+    expect(mine.total).toBe(1);
+    // The count reads the same filters, those on the active Stage and reached Milestones too.
+    for (const filter of [{ stage_id: "review" }, { milestone_id: "reviewed" }, {}]) {
+      const found = await h.run<Counted<ListedCase>>("list-cases", "admin", {
+        project_id: projectId,
+        limit: 200,
+        ...filter,
+      });
+      expect(found.total, JSON.stringify(filter)).toBe(found.items.length);
+    }
     const theirs = await h.run<Page<ListedCase>>("list-cases", "approver", {
       project_id: projectId,
       assignee_actor_id: "me",
     });
     expect(theirs.items).toEqual([]);
+  });
+
+  it("searches by a case's number or by text in its title, whatever its case, with the count", async () => {
+    const mark = `Zq${uuidv7().slice(-6)}`;
+    const first = await h.startPurchase({ amount: "10", vendor: `${mark} Northwind` });
+    const second = await h.startPurchase({
+      amount: "10",
+      vendor: `Tailspin ${mark.toLowerCase()}`,
+      reason: `${mark}reason`,
+    });
+    const found = (q: string, filters: Record<string, unknown> = {}) =>
+      h.run<Counted<ListedCase>>("list-cases", "admin", { project_id: projectId, q, ...filters });
+    const both = await found(mark.toUpperCase());
+    expect(both.items.map((c) => c.id).sort()).toEqual([first.case.id, second.case.id].sort());
+    expect(both.total).toBe(2);
+    const byNumber = await found(String(first.case.number));
+    expect(byNumber.items.map((c) => c.id)).toEqual([first.case.id]);
+    expect(byNumber.total).toBe(1);
+    // A search composes with every filter, and reads the title alone.
+    expect((await found(mark, { final_state: "approved" })).total).toBe(0);
+    expect((await found(`${mark}reason`)).total).toBe(0);
+    for (const q of ["", "x".repeat(101)]) {
+      await expect(found(q)).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    }
+  });
+
+  it("counts each group on the first page of a grouped list, in group order", async () => {
+    const list = (input: Record<string, unknown>) =>
+      h.run<Grouped>("list-cases", "admin", { project_id: projectId, ...input });
+    const names: Record<string, string> = {
+      active: "Active",
+      approved: "Approved",
+      closed: "Closed",
+      rejected: "Rejected",
+    };
+    const keyOf = {
+      process: (c: ListedCase) => ({ key: c.process_id, name: c.process_name }),
+      final_state: (c: ListedCase) => {
+        const key = c.final_state ?? "active";
+        return { key, name: names[key] as string };
+      },
+    };
+    for (const group of ["process", "final_state"] as const) {
+      const all = await list({ group, limit: 200 });
+      const expected: { key: string; name: string; total: number }[] = [];
+      for (const c of all.items) {
+        const { key, name } = keyOf[group](c);
+        const last = expected.at(-1);
+        if (last?.key === key) last.total++;
+        else expected.push({ key, name, total: 1 });
+      }
+      expect(all.group_totals, group).toEqual(expected);
+      expect(all.total).toBe(all.items.length);
+      const firstPage = await list({ group, limit: 1 });
+      expect(firstPage.group_totals).toEqual(expected);
+      const next = await list({ group, limit: 1, cursor: firstPage.next_cursor });
+      expect([next.total, next.group_totals]).toEqual([null, null]);
+    }
+    expect((await list({})).group_totals).toBeNull();
+  });
+
+  it("says what each assignment asks of the reader, the case's lead facts, when it opened and is due, with how many match", async () => {
+    type Listed = {
+      requirement_id: string;
+      ask: string | null;
+      facts: { label: string; text: string }[];
+      since: string;
+      due_sentence: string | null;
+    };
+    const all = await h.run<Counted<Listed>>("list-assignments", "reviewer", {
+      mine: true,
+      case_id: caseId,
+    });
+    const detail = await getCase("reviewer");
+    const { requirements } = detail.evaluation;
+    const entries = await h.run<{ items: { occurred_at: string }[] }>(
+      "get-case-history",
+      "reviewer",
+      { project_id: projectId, case_id: caseId, limit: 200 },
+    );
+    expect(all.items.map((a) => a.requirement_id).sort()).toEqual(["budget", "legal", "security"]);
+    for (const a of all.items) {
+      const evaluated = requirements.find((r) => r.id === a.requirement_id);
+      expect(a.ask).toBe(`Decide on ${evaluated?.name}.`);
+      expect(a.due_sentence).toBe(evaluated?.dueSentence);
+      // The facts as the case page names them, less the title, the first two.
+      expect(a.facts).toEqual(
+        detail.facts
+          .filter((f) => f.text !== detail.title)
+          .slice(0, 2)
+          .map(({ label, text }) => ({ label, text })),
+      );
+      expect(a.facts).toHaveLength(2);
+      // Opened at the instant of the entry that created it, as a read as of an instant counts it.
+      expect(entries.items.map((e) => e.occurred_at)).toContain(a.since);
+    }
+    expect(all.items.find((a) => a.requirement_id === "budget")?.due_sentence).toMatch(
+      /^It is due on /,
+    );
+    const first = await h.run<Counted<unknown>>("list-assignments", "reviewer", {
+      mine: true,
+      case_id: caseId,
+      limit: 1,
+    });
+    expect(first.items).toHaveLength(1);
+    expect(first.total).toBe(3);
+    // The next page is read by cursor, which counts nothing.
+    const next = await h.run<Counted<unknown>>("list-assignments", "reviewer", {
+      mine: true,
+      case_id: caseId,
+      limit: 1,
+      cursor: first.next_cursor,
+    });
+    expect(next.items).toHaveLength(1);
+    expect(next.total).toBeNull();
+    // A page is at most 25, since each case on it is read whole.
+    await expect(
+      h.run("list-assignments", "reviewer", { mine: true, limit: 26 }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
   });
 
   it("pages by last change across rows with equal instants, each row once, and refuses a cursor from another sort", async () => {
@@ -411,13 +605,14 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     let cursor: string | null = null;
     let firstCursor: string | null = null;
     do {
-      const page: Page<ListedCase> = await h.run<Page<ListedCase>>("list-cases", "admin", {
+      const page: Counted<ListedCase> = await h.run<Counted<ListedCase>>("list-cases", "admin", {
         project_id: projectId,
         sort: "updated",
         direction: "desc",
         limit: 2,
         ...(cursor ? { cursor } : {}),
       });
+      expect(page.total).toBe(cursor ? null : all.items.length);
       firstCursor ??= page.next_cursor;
       seen.push(...page.items.map((c) => c.id));
       cursor = page.next_cursor;
@@ -479,7 +674,6 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
         "reviewer",
         {
           mine: true,
-          limit: 200,
           ...(cursor ? { cursor } : {}),
         },
       );
@@ -502,10 +696,9 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     // The approver holds no Finance or Legal: none of those pools is theirs, but their own rows are.
     const theirs = await h.run<Page<{ id: string }>>("list-assignments", "approver", {
       mine: true,
-      limit: 200,
     });
     expect(theirs.items.some((a) => a.id === pool)).toBe(false);
-    expect(theirs.items.filter((a) => others.includes(a.id))).toHaveLength(200);
+    expect(theirs.items.filter((a) => others.includes(a.id))).toHaveLength(25);
     // The rows added above are not what the Case projects; a repair closes them again.
     await h.sql("admin", (tx) =>
       repairProjections(

@@ -1,0 +1,371 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { APIRequestContext, Page } from "@playwright/test";
+import type { Page as ListPage } from "../src/lib/collections.ts";
+import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
+import { driveToApproval, driveToReviews, startPurchase } from "./support/purchase.ts";
+import { signedInPage } from "./support/session.ts";
+
+// The case list and its Views against the running app. Each test sees its own cases alone by
+// searching for its marker, which the server finds in their titles.
+
+const list = "/projects/purchasing/cases";
+const phone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
+const rowOf = (page: Page, caseNumber: number) =>
+  page.getByRole("link").filter({ hasText: new RegExp(`^Case ${caseNumber}\\D`) });
+
+/** Sets a filter as a person would: the Filter menu on a desktop, the sheet's select on a phone. */
+async function chooseFilter(page: Page, filter: string, value: string) {
+  if (phone(page)) {
+    await page.getByRole("button", { name: /^Filter/ }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("combobox", { name: filter })
+      .selectOption({ label: value });
+    await page.getByRole("button", { name: "Done" }).click();
+    return;
+  }
+  await page.getByRole("combobox", { name: "Filter", exact: true }).click();
+  await page.getByRole("combobox", { name: "Filter by" }).fill(value);
+  await page.getByRole("option", { name: value, exact: true }).click();
+}
+/** On a phone the Views are a select; on a desktop, tabs. */
+async function openView(page: Page, name: string) {
+  if (phone(page)) {
+    await page.getByRole("combobox", { name: "View" }).selectOption({ label: name });
+  } else {
+    await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name }).click();
+  }
+}
+const viewIsCurrent = (page: Page, name: string) =>
+  phone(page)
+    ? expect(page.getByRole("combobox", { name: "View" }).locator("option:checked")).toHaveText(
+        name,
+      )
+    : expect(
+        page
+          .getByRole("navigation", { name: "Views" })
+          .getByRole("link", { name: new RegExp(`^${name}`) }),
+      ).toHaveAttribute("aria-current", "page");
+
+/** Views a test saved are removed after it, so the Project's Views stay as they were. */
+async function deleteViews(ctx: APIRequestContext, run: string) {
+  const projects = (await (await ctx.get("/api/v1/projects?limit=200")).json()) as ListPage<{
+    id: string;
+    slug: string;
+  }>;
+  const project = projects.items.find((p) => p.slug === "purchasing");
+  if (!project) return;
+  const views = (await (
+    await ctx.get(`/api/v1/projects/${project.id}/views?limit=200`)
+  ).json()) as ListPage<{ id: string; name: string }>;
+  for (const view of views.items.filter((v) => v.name.includes(run))) {
+    // A write without a JSON content type is refused as a form post from another site.
+    const deleted = await ctx.delete(`/api/v1/projects/${project.id}/views/${view.id}`, {
+      headers: { "content-type": "application/json" },
+    });
+    expect(deleted.ok(), `deleting the view ${view.name}`).toBe(true);
+  }
+}
+
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
+test("the list shows each case's stage, every open requirement, whom each waits on, and how many match", async ({
+  page,
+  person,
+  playwright,
+  baseURL,
+}) => {
+  const run = marker();
+  const [requester, reviewer] = [await person("requester"), await person("reviewer")];
+  const atApproval = await driveToApproval({
+    requester: requester.ctx,
+    reviewer: reviewer.ctx,
+    marker: `${run}a`,
+    baseURL: baseURL as string,
+  });
+  const atReviews = await driveToReviews({
+    requester: requester.ctx,
+    marker: `${run}b`,
+    baseURL: baseURL as string,
+  });
+  const approver = await signedInPage({ playwright, page, baseURL: baseURL as string }, "approver");
+  await page.goto(`${list}?q=${run}`);
+
+  const approval = rowOf(page, atApproval.caseNumber);
+  // The Approval is a pool of the Approver role, which the approver holds: it waits on them.
+  await expect(
+    approval.getByText("Waiting on you", { exact: true }).filter({ visible: true }),
+  ).toHaveCount(1);
+  await expect(approval).toContainText("Decision");
+  await expect(approval).toContainText("Approval");
+  await expect(approval).toContainText("waiting on you and anyone else with the Approver role");
+  const reviews = rowOf(page, atReviews.caseNumber);
+  await expect(reviews).toContainText("Review");
+  await expect(reviews).toContainText("Budget review");
+  await expect(reviews).toContainText("waiting on anyone with the Finance role");
+  await expect(reviews).toContainText("Legal review");
+  await expect(reviews).toContainText("waiting on anyone with the Legal role");
+  await expect(reviews.getByText("Waiting on you", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Cases" }).getByText("Overdue")).toHaveCount(0);
+  // The server counts what the search matches.
+  await expect(page.locator("main header")).toContainText("2 cases");
+  // A whole number finds the case with that number.
+  await page.goto(`${list}?q=${atReviews.caseNumber}`);
+  await expect(rowOf(page, atReviews.caseNumber)).toBeVisible();
+  await expect(page.locator("main header")).toContainText("1 case");
+  await approver.ctx.dispose();
+});
+
+test("a search and a filter change the URL, and Back restores the list", async ({
+  page,
+  person,
+  playwright,
+  baseURL,
+}) => {
+  const run = marker();
+  const [requester, reviewer] = [await person("requester"), await person("reviewer")];
+  const atApproval = await driveToApproval({
+    requester: requester.ctx,
+    reviewer: reviewer.ctx,
+    marker: `${run}a`,
+    baseURL: baseURL as string,
+  });
+  const atReviews = await driveToReviews({
+    requester: requester.ctx,
+    marker: `${run}b`,
+    baseURL: baseURL as string,
+  });
+  const approver = await signedInPage({ playwright, page, baseURL: baseURL as string }, "approver");
+  await page.goto(list);
+  if (phone(page)) await page.getByRole("button", { name: "Search" }).click();
+  await page.getByRole("searchbox", { name: "Search cases" }).fill(run);
+  await expect(page).toHaveURL(new RegExp(`q=${run}`));
+  await expect(rowOf(page, atReviews.caseNumber)).toBeVisible();
+
+  await chooseFilter(page, "Waiting on", "Me");
+  await expect(page).toHaveURL(/assignee_actor_id=me/);
+  await expect(rowOf(page, atApproval.caseNumber)).toBeVisible();
+  await expect(rowOf(page, atReviews.caseNumber)).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page).not.toHaveURL(/assignee_actor_id=/);
+  await expect(rowOf(page, atReviews.caseNumber)).toBeVisible();
+  await page.goForward();
+  await expect(rowOf(page, atReviews.caseNumber)).toHaveCount(0);
+  await approver.ctx.dispose();
+});
+
+test("a View is saved, reopened after a reload, changed, and saved again", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const run = marker();
+  const approver = await signedInPage({ playwright, page, baseURL: baseURL as string }, "approver");
+  try {
+    await page.goto(`${list}?view=active&final_state=active&q=${run}`);
+    await chooseFilter(page, "Deadline", "Overdue");
+    await expect(page).toHaveURL(/overdue=true/);
+    await page.getByRole("button", { name: "Save as new view" }).click();
+    await page.getByRole("textbox", { name: "Name of the view" }).fill(`Late ${run}`);
+    const created = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith("/views"),
+    );
+    await page.getByRole("button", { name: "Save view" }).click();
+    await viewIsCurrent(page, `Late ${run}`);
+    expect((await created).status()).toBe(201);
+
+    await page.reload();
+    await viewIsCurrent(page, `Late ${run}`);
+    await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+
+    await page.goto(`${page.url()}&group=process`);
+    await expect(page.getByRole("button", { name: "Save changes" })).toBeVisible();
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === "PATCH" && r.url().includes("/views/"),
+    );
+    await page.getByRole("button", { name: "Save changes" }).click();
+    expect((await saved).status()).toBe(200);
+    await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+
+    await page.reload();
+    await expect(page).toHaveURL(/group=process/);
+    await viewIsCurrent(page, `Late ${run}`);
+    await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+  } finally {
+    await deleteViews(approver.ctx, run);
+    await approver.ctx.dispose();
+  }
+});
+
+test("a shared View appears for another member and they cannot change it", async ({
+  page,
+  browser,
+  playwright,
+  baseURL,
+}) => {
+  const run = marker();
+  const requester = await signedInPage(
+    { playwright, page, baseURL: baseURL as string },
+    "requester",
+  );
+  const other = await browser.newPage({ viewport: page.viewportSize() });
+  const approver = await signedInPage(
+    { playwright, page: other, baseURL: baseURL as string },
+    "approver",
+  );
+  try {
+    await page.goto(`${list}?view=active&final_state=active&overdue=true`);
+    await page.getByRole("button", { name: "Save as new view" }).click();
+    await page.getByRole("textbox", { name: "Name of the view" }).fill(`Team ${run}`);
+    const created = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith("/views"),
+    );
+    await page.getByRole("button", { name: "Save view" }).click();
+    await viewIsCurrent(page, `Team ${run}`);
+    expect((await created).status()).toBe(201);
+    const shared = page.waitForResponse(
+      (r) => r.request().method() === "PATCH" && r.url().includes("/views/"),
+    );
+    await page.getByRole("button", { name: `Options for Team ${run}` }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Shared with the project" }).click();
+    expect((await shared).status()).toBe(200);
+
+    await other.goto(list);
+    const more = other.getByRole("button", { name: "More views" });
+    if (!phone(other) && (await more.count()) > 0) {
+      await more.click();
+      await other.getByRole("menuitem", { name: new RegExp(`Team ${run}`) }).click();
+    } else {
+      await openView(other, `Team ${run}`);
+    }
+    await expect(other).toHaveURL(/overdue=true/);
+    await expect(other.getByRole("button", { name: `Options for Team ${run}` })).toHaveCount(0);
+    await other.goto(`${other.url()}&group=process`);
+    await expect(other.getByRole("button", { name: "Save as new view" })).toBeVisible();
+    await expect(other.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+  } finally {
+    await deleteViews(requester.ctx, run);
+    await Promise.all([requester.ctx.dispose(), approver.ctx.dispose(), other.close()]);
+  }
+});
+
+test("grouping by process counts each group and keeps it whole across Show more", async ({
+  page,
+  person,
+  playwright,
+  baseURL,
+}) => {
+  const run = marker();
+  const requester = await person("requester");
+  for (const n of [1, 2, 3])
+    await startPurchase({ requester: requester.ctx, marker: `${run}n${n}` });
+  const approver = await signedInPage({ playwright, page, baseURL: baseURL as string }, "approver");
+  // Two a page, so the group spans the server's pages.
+  await page.goto(`${list}?q=${run}&group=process&limit=2`);
+  const group = page.getByRole("list", { name: "Purchase request" });
+  await expect(group.getByRole("link")).toHaveCount(2);
+  await expect(page.getByRole("heading", { name: "Purchase request 3" })).toBeVisible();
+  await page.getByRole("button", { name: "Show more" }).click();
+  await expect(group.getByRole("link")).toHaveCount(3);
+  await expect(page.getByRole("heading", { name: /^Purchase request/ })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
+  // Focus waits on the first row Show more brought.
+  await expect(group.getByRole("link").nth(2)).toBeFocused();
+  await approver.ctx.dispose();
+});
+
+test("focus stays on the control a person used", async ({
+  page,
+  playwright,
+  baseURL,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Focus is judged on the desktop.");
+  const run = marker();
+  const approver = await signedInPage({ playwright, page, baseURL: baseURL as string }, "approver");
+  try {
+    await page.goto(`${list}?view=active&final_state=active&q=${run}`);
+    const filter = page.getByRole("combobox", { name: "Filter", exact: true });
+    await filter.click();
+    await page.getByRole("combobox", { name: "Filter by" }).fill("Overdue");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/overdue=true/);
+    await expect(filter).toBeFocused();
+    await page.getByRole("button", { name: "Clear deadline" }).click();
+    await expect(page).not.toHaveURL(/overdue=true/);
+    await expect(filter).toBeFocused();
+
+    await page.goto(`${list}?view=active&final_state=active&q=${run}&group=process`);
+    await page.getByRole("button", { name: "Save as new view" }).click();
+    await page.getByRole("textbox", { name: "Name of the view" }).fill(`Focus ${run}`);
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: `Focus ${run}` }),
+    ).toBeFocused();
+    await page.goto(`${page.url().replace("&group=process", "")}`);
+    await page.getByRole("button", { name: "Reset" }).click();
+    await expect(
+      page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: `Focus ${run}` }),
+    ).toBeFocused();
+  } finally {
+    await deleteViews(approver.ctx, run);
+    await approver.ctx.dispose();
+  }
+});
+
+test("the list and the inbox work with the keyboard alone", async ({
+  page,
+  atApproval,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Keyboard use is judged on the desktop.");
+  await onlyWorkOn(page, atApproval.caseId);
+  await page.goto(`${list}?q=${atApproval.run}`);
+  const tabTo = async (matches: () => Promise<boolean>) => {
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press("Tab");
+      if (await matches()) return;
+    }
+    throw new Error("Tab never reached the control.");
+  };
+  const focused = () =>
+    page.evaluate(
+      () =>
+        document.activeElement?.getAttribute("aria-label") ||
+        document.activeElement?.textContent ||
+        "",
+    );
+  await expect(page.getByRole("list", { name: "Cases" })).toBeVisible();
+  // A search from anywhere, then a filter: open it, type, choose.
+  await page.keyboard.press("/");
+  await expect(page.getByRole("searchbox", { name: "Search cases" })).toBeFocused();
+  await tabTo(async () => (await focused()) === "Filter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Me");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/assignee_actor_id=me/);
+  await tabTo(async () => (await focused()).startsWith(`Case ${atApproval.caseNumber}`));
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/cases/${atApproval.caseId}$`));
+
+  await page.goto("/work");
+  await expect(page.getByRole("list", { name: "Waiting on you" })).toBeVisible();
+  await tabTo(async () => (await focused()).includes("Approval"));
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/cases/${atApproval.caseId}\\?requirement=approval`));
+  await expect(page.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
+});
+
+test("the list and the inbox pass an accessibility scan", async ({ page, atApproval }) => {
+  await onlyWorkOn(page, atApproval.caseId);
+  const scan = async () => {
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+    const found = await new AxeBuilder({ page }).analyze();
+    return found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`);
+  };
+  await page.goto(`${list}?q=${atApproval.run}`);
+  await expect(page.getByRole("list", { name: "Cases" })).toBeVisible();
+  expect(await scan()).toEqual([]);
+  await page.goto("/work");
+  await expect(page.getByRole("list", { name: "Waiting on you" })).toBeVisible();
+  expect(await scan()).toEqual([]);
+});

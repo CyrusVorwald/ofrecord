@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { caseFilters, caseGroups, caseSorts, sortDirections } from "./contracts/cases.ts";
+import { caseFilters } from "./contracts/cases.ts";
 import { instant } from "./inputs.ts";
+import { caseGroups, caseSorts, sortDirections } from "./lists.ts";
 
 /**
  * A View's `definition` (docs/data-model.md, views: a saved `list-cases` query): the filters, the
@@ -81,6 +82,10 @@ export const ViewRow = z
     created_at: z.string(),
     updated_at: z.string(),
     created_by_actor_id: z.string(),
+    /** Whether the caller may change or delete it, as `update-view` and `delete-view` judge. */
+    may_change: z.boolean(),
+    /** Whether the caller may share it with the Project, or make it private again. */
+    may_share: z.boolean(),
   })
   .meta({ id: "ViewRow" });
 export type ViewRow = z.infer<typeof ViewRow>;

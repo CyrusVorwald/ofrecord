@@ -8,7 +8,7 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { idTaken, invalid, notFound, notPermitted } from "../errors.ts";
+import { idTaken, invalid, notFound, notPermitted, ServiceError } from "../errors.ts";
 import { idKey, pagedRowsBy, textKey } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
@@ -26,14 +26,25 @@ import { jsonb } from "../sql.ts";
  */
 const columns = sql`id, project_id, name, target, process_id, object_id, definition, definition_schema_version, owner_actor_id, is_shared, created_at, updated_at, created_by_actor_id`;
 
-type StoredView = Omit<z.input<typeof ViewRow>, "definition"> & { definition: unknown };
+type StoredView = Omit<z.input<typeof ViewRow>, "definition" | "may_change" | "may_share"> & {
+  definition: unknown;
+};
 
-/** A stored View with its definition read by the schema version it was stored under. */
-function parsed(row: StoredView): z.input<typeof ViewRow> {
+/**
+ * A stored View with its definition read by the schema version it was stored under, and what the
+ * caller may do with it by the rules `update-view` and `delete-view` enforce.
+ */
+function parsed(ctx: OperationContext, row: StoredView): z.input<typeof ViewRow> {
   const schema = viewDefinitionSchemas[row.definition_schema_version];
   if (!schema)
     throw new Error("A view is stored under a definition version this build does not know.");
-  return { ...row, definition: schema.parse(row.definition) };
+  const owner = row.owner_actor_id === ctx.actor.id;
+  return {
+    ...row,
+    definition: schema.parse(row.definition),
+    may_change: changeRefusal(ctx, row, row.is_shared) === null,
+    may_share: owner && mayShare(ctx, row.project_id),
+  };
 }
 
 async function loadView(ctx: OperationContext, projectId: string, viewId: string) {
@@ -42,7 +53,7 @@ async function loadView(ctx: OperationContext, projectId: string, viewId: string
     sql`SELECT ${columns} FROM views WHERE id = ${viewId} AND project_id = ${projectId} AND target = 'cases'`,
   );
   if (!row) throw notFound("That view was not found.");
-  return parsed(row);
+  return parsed(ctx, row);
 }
 
 const held = (ctx: OperationContext, projectId: string, permission: string) =>
@@ -56,10 +67,25 @@ const shareRefused = () =>
   notPermitted("Sharing a view, or changing a shared one, needs write access to the project.");
 
 /**
- * The View, when the caller may change it and leave it shared or private as `shared` says: its
- * owner, sharing only with write access; or, for a shared View that stays shared, whoever manages
- * the Project's definitions.
+ * Why the caller may not change a View and leave it shared or private as `shared` says, or null
+ * when they may: its owner, sharing only with write access; or, for a shared View that stays
+ * shared, whoever manages the Project's definitions. The check and every read judge by this.
  */
+function changeRefusal(
+  ctx: OperationContext,
+  view: Pick<StoredView, "project_id" | "owner_actor_id" | "is_shared">,
+  shared: boolean,
+) {
+  if (view.owner_actor_id === ctx.actor.id) {
+    return (view.is_shared || shared) && !mayShare(ctx, view.project_id) ? shareRefused() : null;
+  }
+  if (!held(ctx, view.project_id, "project.definitions.manage")) {
+    return notPermitted("Only the owner can change this view.");
+  }
+  return shared ? null : notPermitted("Only the owner can make a shared view private.");
+}
+
+/** The View, when the caller may change it and leave it shared or private as `shared` says. */
 async function changeableView(
   ctx: OperationContext,
   projectId: string,
@@ -67,14 +93,8 @@ async function changeableView(
   shared: (view: z.input<typeof ViewRow>) => boolean,
 ) {
   const view = await loadView(ctx, projectId, viewId);
-  if (view.owner_actor_id === ctx.actor.id) {
-    if ((view.is_shared || shared(view)) && !mayShare(ctx, projectId)) throw shareRefused();
-    return view;
-  }
-  if (!held(ctx, projectId, "project.definitions.manage")) {
-    throw notPermitted("Only the owner can change this view.");
-  }
-  if (!shared(view)) throw notPermitted("Only the owner can make a shared view private.");
+  const refusal = changeRefusal(ctx, view, shared(view));
+  if (refusal) throw refusal;
   return view;
 }
 
@@ -124,7 +144,7 @@ export const listViews = implement(contracts.listViews, {
            WHERE project_id = ${input.project_id} AND target = ${input.target}
              AND ${p.after} ${p.tail}`,
     );
-    return { ...found, items: found.items.map(parsed) };
+    return { ...found, items: found.items.map((row) => parsed(ctx, row)) };
   },
 });
 
@@ -167,12 +187,20 @@ export const updateView = implement(contracts.updateView, {
     const definition = input.definition ?? view.definition;
     requireProcessFor(definition, processId);
     await requireProcess(ctx, input.project_id, processId);
-    await ctx.tx.execute(
+    // A View carries no events, so a stale copy is refused rather than merged (DECISIONS.md).
+    const expected = input.expected_updated_at ?? null;
+    const updated = await rows<{ id: string }>(
+      ctx.tx,
       sql`UPDATE views SET name = ${input.name ?? view.name}, process_id = ${processId},
             definition = ${jsonb(definition)}, definition_schema_version = ${VIEW_DEFINITION_SCHEMA_VERSION},
             is_shared = ${input.is_shared ?? view.is_shared}
-           WHERE id = ${view.id}`,
+           WHERE id = ${view.id}
+             AND (${expected}::timestamptz IS NULL OR date_trunc('milliseconds', updated_at) = ${expected}::timestamptz)
+          RETURNING id`,
     );
+    if (updated.length === 0) {
+      throw new ServiceError("conflict", "This view changed since you opened it.");
+    }
     return loadView(ctx, input.project_id, view.id);
   },
 });

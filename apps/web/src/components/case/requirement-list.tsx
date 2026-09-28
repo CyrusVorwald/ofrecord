@@ -9,20 +9,21 @@ import { REQUIREMENT_HEADING, requirementRowId } from "./requirement-detail";
 export function RequirementList({ evaluation }: { evaluation: Evaluation }) {
   const navigate = useNavigate();
   const { requirements, waitingOnYou } = evaluation;
-  const { itemProps } = useListNavigation(requirements.length, async (index) => {
-    const requirement = requirements[index];
-    if (!requirement) return;
-    await navigate({ to: ".", search: (prev) => ({ ...prev, requirement: requirement.id }) });
-    document.getElementById(REQUIREMENT_HEADING)?.focus();
-  });
+  const { itemProps } = useListNavigation(
+    requirements.map((r) => r.id),
+    async (id) => {
+      await navigate({ to: ".", search: (prev) => ({ ...prev, requirement: id }) });
+      document.getElementById(REQUIREMENT_HEADING)?.focus();
+    },
+  );
   return (
     <ul className="-mx-3 flex flex-col divide-y">
-      {requirements.map((requirement, index) => (
+      {requirements.map((requirement) => (
         <li key={requirement.id}>
           <RequirementRow
             requirement={requirement}
             mine={waitingOnYou.includes(requirement.id)}
-            {...itemProps(index)}
+            {...itemProps(requirement.id)}
           />
         </li>
       ))}
