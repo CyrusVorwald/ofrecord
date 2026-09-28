@@ -1,5 +1,6 @@
+import type { EvidenceItem } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent as user, waitFor, within } from "storybook/test";
+import { expect, screen, userEvent as user, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import { history } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
@@ -7,15 +8,21 @@ import {
   CASE_ID,
   caseQueries,
   decision,
+  documentVersion,
+  evidence,
   historyEntry,
   mockApi,
   PROJECT_ID,
   people,
   previews,
+  quotePdf,
   requirement,
   requirementOf,
   storyCase,
+  textRendition,
+  watchEngines,
 } from "@/testing/stories";
+import { CommandPalette } from "../shell/command-palette";
 import { CaseError, CaseNotFound, CasePageSkeleton } from "./case-page-states";
 import { CaseView } from "./case-view";
 
@@ -140,12 +147,12 @@ export const RequirementOpenOnAPhone: Story = {
   globals: phone,
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole("tab", { name: "Requirements" })).toBeNull();
-    await expect(canvas.queryByText("Sentinel blocker one.")).toBeNull();
+    await expect(canvas.getByText("Sentinel blocker one.")).not.toBeVisible();
     const order = [
       canvas.getByRole("heading", { level: 2, name: "Budget review" }),
-      canvas.getByText("Sentinel Budget review explanation.", { exact: true }),
+      shown(canvas, "Sentinel Budget review explanation."),
       canvas.getByText("Sentinel why you may act on Budget review."),
-      canvas.getByText("30,000.00 USD"),
+      shown(canvas, "30,000.00 USD"),
       canvas.getByText("Laptop quote"),
       canvas.getByRole("button", { name: "Approve" }),
     ];
@@ -155,6 +162,89 @@ export const RequirementOpenOnAPhone: Story = {
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     }
+  },
+};
+
+const modK = /Mac|iPhone|iPad/.test(navigator.platform)
+  ? "{Meta>}k{/Meta}"
+  : "{Control>}k{/Control}";
+
+/**
+ * The command palette offers the case: the decision waiting on the reader, found by its Outcomes'
+ * names, and the tabs; then the requirements and the documents, each group under its own name and
+ * a document by its file line. A requirement opens with focus on its name, and the decision is
+ * reached with focus on its first control. A document opened from the palette is not offered
+ * again, and closed from it, focus lands on the page's content, never its body.
+ */
+export const FromThePalette: Story = {
+  name: "From the command palette",
+  globals: wide,
+  decorators: [
+    (Story) => (
+      <CommandPalette projects={[]} project={undefined}>
+        <div id="main" tabIndex={-1}>
+          <Story />
+        </div>
+      </CommandPalette>
+    ),
+  ],
+  beforeEach: () => withFiles(),
+  play: async ({ userEvent }) => {
+    const options = () => screen.getAllByRole("option").map((o) => o.textContent);
+    const field = () => screen.getByRole("combobox", { name: "Go to" });
+    await userEvent.keyboard(modK);
+    await screen.findByRole("combobox", { name: "Go to" });
+    await expect(options()).toEqual([
+      "Decide on Budget review",
+      "Show evidence",
+      "Show history",
+      "Open Quote and justification",
+      "Open Budget review",
+      "Open Legal review",
+      "Open Approval",
+      "Open Laptop quoteSentinel file 1.",
+      "Open Why we need laptopsSentinel file 2.",
+      "My work",
+      "Sign out",
+    ]);
+    // Once the palette has grown in.
+    await waitFor(() => expect(screen.getByRole("group", { name: "Requirements" })).toBeVisible());
+    await expect(screen.getByRole("group", { name: "Documents" })).toBeVisible();
+    await userEvent.keyboard("approve");
+    await waitFor(() => expect(options()[0]).toBe("Decide on Budget review"));
+    await userEvent.clear(field());
+    await userEvent.keyboard("file");
+    await waitFor(() => expect(options()).toContain("Open Why we need laptopsSentinel file 2."));
+    await userEvent.clear(field());
+    await userEvent.keyboard("open legal");
+    await waitFor(() => expect(options()[0]).toBe("Open Legal review"));
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: "Legal review" })).toHaveFocus(),
+    );
+
+    await userEvent.keyboard(modK);
+    await userEvent.click(await screen.findByRole("option", { name: "Decide on Budget review" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Approve" })).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Approve" })).toBeNull());
+
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard(modK);
+    await userEvent.keyboard("laptop quote");
+    await waitFor(() => expect(options()[0]).toBe("Open Laptop quoteSentinel file 1."));
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: "Laptop quote" })).toHaveFocus(),
+    );
+    await userEvent.keyboard(modK);
+    await screen.findByRole("combobox", { name: "Go to" });
+    await expect(options()).not.toContain("Open Laptop quoteSentinel file 1.");
+    await userEvent.keyboard("close");
+    await waitFor(() => expect(options()[0]).toBe("Close document"));
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Laptop quote" })).toBeNull());
+    await waitFor(() => expect(document.getElementById("main")).toHaveFocus());
   },
 };
 
@@ -225,7 +315,7 @@ export const EndedAsClosed: Story = {
   parameters: { url: "/?requirement=budget" },
   globals: wide,
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Sentinel this case ended as closed.")).toBeVisible();
+    await expect(shown(canvas, "Sentinel this case ended as closed.")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Approve" })).toBeNull();
   },
 };
@@ -448,6 +538,289 @@ export const EvidenceTab: Story = {
   },
 };
 
+const hidden = evidence(9, { document_id: null, document_name: null, file_text: null });
+
+/** An address naming an item the reader cannot see opens nothing, and its name is plain text. */
+export const LinkToAHiddenItem: Story = {
+  name: "Link to an item the reader cannot see",
+  parameters: { url: `/?tab=evidence&file=${hidden.id}` },
+  args: { detail: { ...storyCase(), evidence: [...storyCase().evidence, hidden] } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("A document you cannot see")).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: "A document you cannot see" })).toBeNull();
+    // No document opened: the list names each of its downloads, and the viewer's plain Download
+    // is absent.
+    await expect(canvas.queryByRole("button", { name: "Download" })).toBeNull();
+  },
+};
+
+const intakeId = "0190a000-0000-7000-8000-000000009001";
+const intake = evidence(8, {
+  kind: "form_response",
+  document_version_id: null,
+  form_response_id: intakeId,
+  document_id: null,
+  document_name: null,
+  document_type_slug: null,
+  document_type_name: null,
+  version_number: null,
+  current_version_id: null,
+  version_status: null,
+  content_type: null,
+  size_bytes: null,
+  original_name: null,
+  has_text: null,
+  form_id: "0190a000-0000-7000-8000-000000009000",
+  form_name: "Purchase request",
+  file_text: null,
+});
+const withIntake = (() => {
+  const base = storyCase();
+  return {
+    ...base,
+    case: { ...base.case, intake_form_response_id: intakeId },
+    evidence: [intake, ...base.evidence],
+    decision_evidence_ids: [intake.id, ...base.decision_evidence_ids],
+  };
+})();
+
+/**
+ * The case's intake form response is not among a requirement's evidence, since its answers are the
+ * case's facts, as the emailed page leaves it out.
+ */
+export const IntakeLeftOutOfARequirement: Story = {
+  name: "Intake form response left out of a requirement",
+  parameters: { url: "/?requirement=budget" },
+  args: { detail: withIntake },
+  globals: wide,
+  play: async ({ canvas }) => {
+    const cited = within(canvas.getByRole("region", { name: "Evidence" }));
+    await expect(cited.getByRole("link", { name: "Laptop quote" })).toBeVisible();
+    await expect(cited.queryByText("Purchase request")).toBeNull();
+  },
+};
+
+/** In the Evidence tab the intake form response is an item like the others, with its kind. */
+export const IntakeInTheEvidenceTab: Story = {
+  name: "Intake form response in the evidence tab",
+  parameters: { url: "/?tab=evidence" },
+  args: { detail: withIntake },
+  play: async ({ canvas }) => {
+    const name = within(canvas.getByRole("tabpanel")).getByText("Purchase request");
+    await expect(name).toBeVisible();
+    await expect(name.closest("li")).toHaveTextContent(/Form response/);
+  },
+};
+
+const [quote, justification] = storyCase().evidence as [EvidenceItem, EvidenceItem];
+const second = evidence(3, { document_name: "Second quote", requirement_id: "documents" });
+const threeFiles = storyCase({
+  evidence: [quote, second, justification],
+  decision_evidence_ids: [quote.id, second.id, justification.id],
+});
+
+/** Each read of a version answers a link of its own, which answers once, as a lapsing link would. */
+function files() {
+  let reads = 0;
+  const used = new Set<string>();
+  const restore = mockApi([
+    previews,
+    [/GET .*\/renditions\/text/, () => textRendition("Sentinel text of the file.")],
+    [/GET .*\/document-versions\//, () => documentVersion(quote, `/storage/${++reads}`)],
+    [
+      /GET \/storage\//,
+      (request) => {
+        const path = new URL(request.url).pathname;
+        if (used.has(path)) return new Response("", { status: 403 });
+        used.add(path);
+        return quotePdf();
+      },
+    ],
+  ]);
+  return { restore, reads: () => reads };
+}
+let reading = files();
+const withFiles = () => {
+  reading = files();
+  return reading.restore;
+};
+
+const region = (name: string) => screen.findByRole("region", { name });
+const drawn = async (name: string) => {
+  const page = await within(await region(name)).findByRole(
+    "img",
+    { name: "Page 1" },
+    { timeout: 15_000 },
+  );
+  await waitFor(
+    () => expect(page.querySelector("img")?.getBoundingClientRect().width).toBeGreaterThan(100),
+    { timeout: 15_000 },
+  );
+};
+/** The one element showing `text`, of those the page holds hidden at this width. */
+const shown = (canvas: { getAllByText: (text: string) => HTMLElement[] }, text: string) => {
+  const visible = canvas.getAllByText(text).filter((element) => element.checkVisibility());
+  expect(visible).toHaveLength(1);
+  return visible[0] as HTMLElement;
+};
+
+/**
+ * From 1280 px the document takes the case's main column under a strip that keeps the case in
+ * view, and the decision stays beside it; the document's row in the evidence is marked open.
+ */
+export const DocumentBesideTheDecision: Story = {
+  name: "Document beside the decision",
+  parameters: { url: `/?requirement=budget&file=${quote.id}` },
+  globals: wide,
+  beforeEach: withFiles,
+  play: async ({ canvas, userEvent }) => {
+    await drawn("Laptop quote");
+    await expect(
+      canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
+    ).toBeVisible();
+    await expect(shown(canvas, "Case 12")).toBeVisible();
+    await expect(shown(canvas, "30,000.00 USD")).toBeVisible();
+    await expect(canvas.queryByRole("tab", { name: "Requirements" })).toBeNull();
+    const approve = canvas.getByRole("button", { name: "Approve" });
+    await expect(approve.getBoundingClientRect().bottom).toBeLessThan(800);
+    await expect(canvas.queryByRole("button", { name: "Decide on Budget review" })).toBeNull();
+    await expect(document.querySelector('[role="dialog"], [aria-modal]')).toBeNull();
+    const open = canvas.getByRole("link", { name: "Laptop quote" });
+    await expect(open).toHaveAttribute("aria-current", "page");
+    await expect(open.closest("li")).toHaveClass("bg-muted");
+    await expect(canvas.getByRole("link", { name: "Why we need laptops" })).not.toHaveAttribute(
+      "aria-current",
+    );
+
+    // Escape in the requirement, whose row the document hides, puts focus on the document's name.
+    canvas.getByRole("heading", { level: 2, name: "Budget review" }).focus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(canvas.getByRole("heading", { level: 2, name: "Laptop quote" })).toHaveFocus(),
+    );
+  },
+};
+
+/**
+ * In one column the document takes the page, with the requirement hidden but kept, and one press
+ * returns to the decision.
+ */
+export const DocumentOnATablet: Story = {
+  name: "Document on a tablet",
+  parameters: { url: `/?requirement=budget&file=${quote.id}` },
+  globals: { viewport: { value: "tablet" } },
+  beforeEach: withFiles,
+  play: async ({ canvas, userEvent }) => {
+    await drawn("Laptop quote");
+    await expect(shown(canvas, "30,000.00 USD")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Approve" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Decide on Budget review" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus());
+    await expect(canvas.queryByRole("region", { name: "Laptop quote" })).toBeNull();
+  },
+};
+
+/**
+ * On a phone the document covers the page, which is inert and still behind it, and closing it
+ * gives the page back with focus on the name that opened it.
+ */
+export const DocumentOnAPhone: Story = {
+  name: "Document on a phone",
+  parameters: { url: "/?tab=evidence" },
+  globals: phone,
+  beforeEach: withFiles,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("link", { name: "Laptop quote" }));
+    const viewer = await region("Laptop quote");
+    await expect(within(viewer).getByRole("heading", { name: "Laptop quote" })).toHaveFocus();
+    const tab = canvas.getByText("Why we need laptops");
+    await waitFor(() => expect(tab.closest("[inert]")).not.toBeNull());
+    await expect(tab).toBeVisible();
+    await expect(document.documentElement.style.overflow).toBe("hidden");
+    await userEvent.click(within(viewer).getByRole("link", { name: "Close" }));
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Laptop quote" })).toHaveFocus());
+    await expect(tab.closest("[inert]")).toBeNull();
+    await expect(document.documentElement.style.overflow).toBe("");
+  },
+};
+
+/**
+ * Previous and next, and J and K, move through the evidence a decision cites; each item opens
+ * afresh, on its pages. Closed, focus goes to the name of the document shown last.
+ */
+export const MovingBetweenItems: Story = {
+  name: "Moving between items",
+  parameters: { url: "/?tab=evidence" },
+  args: { detail: threeFiles },
+  globals: wide,
+  beforeEach: withFiles,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("link", { name: "Laptop quote" }));
+    const first = within(await region("Laptop quote"));
+    await expect(first.getByRole("button", { name: "Previous document" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await userEvent.click(first.getByRole("button", { name: "Text" }));
+    await userEvent.keyboard("j");
+    const next = within(await region("Second quote"));
+    await expect(next.getByRole("heading", { name: "Second quote" })).toHaveFocus();
+    await expect(next.getByRole("button", { name: "Pages" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await drawn("Second quote");
+    await userEvent.click(next.getByRole("button", { name: "Next document" }));
+    const last = within(await region("Why we need laptops"));
+    await expect(last.getByRole("button", { name: "Next document" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await userEvent.keyboard("k");
+    await region("Second quote");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Second quote" })).toHaveFocus());
+  },
+};
+
+let engines = { workers: new Set<Worker>(), blobs: new Set<string>() };
+const countWorkers = () => {
+  const watched = watchEngines();
+  engines = watched;
+  const restore = withFiles();
+  return () => {
+    watched.restore();
+    restore();
+  };
+};
+
+/**
+ * A PDF's engine lives as long as its document is open: ten opened and closed leave no worker
+ * running and no blob URL held. Each opening reads the version's link again, so a link read
+ * before is never reused.
+ */
+export const TenOpenings: Story = {
+  name: "Ten openings leave no worker",
+  parameters: { url: "/?tab=evidence" },
+  globals: wide,
+  beforeEach: countWorkers,
+  play: async ({ canvas, userEvent }) => {
+    for (let time = 0; time < 10; time++) {
+      await userEvent.click(await canvas.findByRole("link", { name: "Laptop quote" }));
+      await drawn("Laptop quote");
+      await expect(reading.reads()).toBe(time + 1);
+      await expect(engines.workers.size).toBeGreaterThan(0);
+      await expect(engines.blobs.size).toBeGreaterThan(0);
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(screen.queryByRole("region", { name: "Laptop quote" })).toBeNull(),
+      );
+    }
+    await waitFor(() => expect(engines.workers.size).toBe(0));
+    await waitFor(() => expect([...engines.blobs]).toEqual([]));
+  },
+};
+
 export const HistoryTab: Story = {
   name: "History",
   parameters: { url: "/?tab=history" },
@@ -457,6 +830,26 @@ export const HistoryTab: Story = {
       await panel.findByText("Sentinel Rowan Reviewer chose Approve on Budget review."),
     ).toBeVisible();
     await user.click(panel.getByRole("button", { name: "Identifiers" }));
+  },
+};
+
+/** A history read that fails says so in the tab, and the rest of the case stays. */
+export const HistoryReadFailed: Story = {
+  name: "History read failed",
+  parameters: { url: "/?tab=history", queries: caseQueries() },
+  beforeEach: () =>
+    mockApi([
+      previews,
+      [/GET .*\/history/, () => json(401, failure("not_signed_in", "Sign in to continue."))],
+    ]),
+  play: async ({ canvas }) => {
+    const panel = within(canvas.getByRole("tabpanel"));
+    await expect(await panel.findByRole("alert")).toHaveTextContent(
+      "Your session ended. Sign in again, then try again.",
+    );
+    await expect(
+      canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
+    ).toBeVisible();
   },
 };
 

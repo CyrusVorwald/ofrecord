@@ -15,6 +15,7 @@ import type { Session } from "@/lib/session";
 import { actorDirectory } from "@/lib/tables";
 import { viewList } from "@/lib/views";
 import { caseDetail, json, noDifference } from "./fixtures";
+import quoteUrl from "./quote.pdf?url";
 
 /**
  * Data for the stories. Every sentence the server would write is a sentinel, a distinctive string a
@@ -513,3 +514,90 @@ export const listQueries = (saved: ViewRow[] = []) =>
     ],
     [viewList(PROJECT_ID).queryKey, { items: saved, next_cursor: null }],
   ] as const;
+
+/** `get-document-version` for an item, whose file is at `link`. */
+export function documentVersion(item: EvidenceItem, link = "/storage/file") {
+  return json(200, {
+    version: {
+      id: item.document_version_id,
+      document_id: item.document_id,
+      version_number: 1,
+      file_id: "0190a000-0000-7000-8000-000000009100",
+      status: "ready",
+      failure_reason: null,
+      source: "upload",
+      source_item_id: null,
+      source_version: null,
+      source_account: null,
+      source_changed_at: null,
+      ready_at: "2026-09-26T09:30:00.000Z",
+      channel: "web",
+      note: null,
+      created_at: "2026-09-26T09:30:00.000Z",
+      created_by_actor_id: item.created_by_actor_id,
+    },
+    file: {
+      id: "0190a000-0000-7000-8000-000000009100",
+      sha256: "0".repeat(64),
+      size_bytes: item.size_bytes,
+      content_type: item.content_type,
+      original_name: item.original_name,
+    },
+    download_url: link,
+    download_url_expires_at: "2099-01-01T00:00:00.000Z",
+  });
+}
+
+/** `get-rendition` for a version's text. */
+export const textRendition = (content: string) =>
+  json(200, {
+    rendition: { id: "r1", kind: "text", created_at: "2026-09-26T09:30:00.000Z" },
+    content,
+    download_url: null,
+    download_url_expires_at: null,
+  });
+
+const unmockedFetch = window.fetch;
+/** A real quote of three pages, printed by Chromium, whose text selects and searches. */
+export const quotePdf = () => unmockedFetch(quoteUrl);
+
+/**
+ * Watches the PDF engines a story starts: the workers alive and the blob URLs held. `init`, given
+ * the message that starts PDFium in a worker, answers the message to send instead, or nothing to
+ * drop it. Returns the sets and the function that restores the page.
+ */
+export function watchEngines(init?: (message: { wasmUrl: string }) => object | undefined) {
+  const workers = new Set<Worker>();
+  const blobs = new Set<string>();
+  const Original = window.Worker;
+  window.Worker = class extends Original {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url, options);
+      workers.add(this);
+    }
+    override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+      const start = (message as { type?: string } | null)?.type === "wasmInit";
+      const sent = start && init ? init(message as { wasmUrl: string }) : message;
+      if (sent) super.postMessage(sent, options as StructuredSerializeOptions);
+    }
+    override terminate() {
+      workers.delete(this);
+      super.terminate();
+    }
+  };
+  const { createObjectURL, revokeObjectURL } = URL;
+  URL.createObjectURL = (object) => {
+    const url = createObjectURL.call(URL, object);
+    blobs.add(url);
+    return url;
+  };
+  URL.revokeObjectURL = (url) => {
+    blobs.delete(url);
+    revokeObjectURL.call(URL, url);
+  };
+  const restore = () => {
+    window.Worker = Original;
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+  };
+  return { workers, blobs, restore };
+}

@@ -20,6 +20,10 @@ function block(selector: string): Map<string, string> {
   );
 }
 
+/** The tokens in force in a mode: `.dark` sits on the root, so what it leaves out is `:root`'s. */
+const tokensOf = (selector: string) =>
+  selector === ":root" ? block(":root") : new Map([...block(":root"), ...block(selector)]);
+
 type Rgb = [number, number, number];
 interface Colour {
   rgb: Rgb;
@@ -99,10 +103,12 @@ const pairs: Pair[] = [
   // Focus moves a control's edge from `--input` to `--ring`, a change the eye must see.
   { on: "ring", under: "input", min: 1.5 },
   { on: "sidebar-ring", under: "sidebar", min: NON_TEXT },
+  // The command palette marks its highlighted item with a bar in `--ring`.
+  { on: "ring", under: "popover", min: NON_TEXT },
 ];
 
 describe.each([":root", ".dark"])("the palette in %s", (selector) => {
-  const tokens = block(selector);
+  const tokens = tokensOf(selector);
   const colour = (name: string) => {
     const value = tokens.get(name);
     if (!value) throw new Error(`${selector} does not define --${name}`);
@@ -119,15 +125,41 @@ describe.each([":root", ".dark"])("the palette in %s", (selector) => {
   });
 });
 
+describe.each([":root", ".dark"])("a PDF page's highlights in %s", (selector) => {
+  const tokens = tokensOf(selector);
+  const paper = oklch(tokens.get("pdf-page") as string).rgb;
+  // A highlight is multiplied onto the page, so the page's black text stays black on it.
+  it.each(["pdf-selection", "pdf-search-match", "pdf-search-match-active"])(
+    "--%s keeps black text at 4.5:1",
+    (name) => {
+      const highlight = over(oklch(tokens.get(name) as string), paper);
+      expect(ratio([0, 0, 0], highlight)).toBeGreaterThanOrEqual(TEXT);
+    },
+  );
+  // The active match's outline sets it apart from the page and from its own highlight.
+  it.each(["pdf-page", "pdf-search-match-active"])(
+    "--pdf-search-match-outline stands out from --%s at 3:1",
+    (name) => {
+      const outline = oklch(tokens.get("pdf-search-match-outline") as string).rgb;
+      const beside = over(oklch(tokens.get(name) as string), paper);
+      expect(ratio(outline, beside)).toBeGreaterThanOrEqual(NON_TEXT);
+    },
+  );
+});
+
 describe("the theme", () => {
-  it("maps every --color-* to a variable defined in both modes", () => {
+  it("maps every --color-* to a variable :root defines", () => {
     const inline = theme.slice(theme.indexOf("@theme inline"), theme.indexOf("\n}\n"));
     const used = [...inline.matchAll(/--color-[\w-]+:\s*var\(--([\w-]+)\)/g)].map((m) => m[1]);
     expect(used.length).toBeGreaterThan(20);
+    const light = block(":root");
+    for (const name of used) expect(light.has(name as string), `:root --${name}`).toBe(true);
+  });
+
+  it("overrides in .dark only what :root defines, and no PDF token, which is paper in both", () => {
     const [light, dark] = [block(":root"), block(".dark")];
-    for (const name of used) {
-      expect(light.has(name as string), `:root --${name}`).toBe(true);
-      expect(dark.has(name as string), `.dark --${name}`).toBe(true);
-    }
+    expect(dark.size).toBeGreaterThan(20);
+    for (const name of dark.keys()) expect(light.has(name), `.dark --${name}`).toBe(true);
+    expect([...dark.keys()].filter((name) => name.startsWith("pdf-"))).toEqual([]);
   });
 });

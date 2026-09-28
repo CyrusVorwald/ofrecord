@@ -5,12 +5,14 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@ofrecord/ui/components/collapsible";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, type UseNavigateResult, useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, XIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { Section } from "@/components/section";
 import { Overdue, RequirementStatusBadge } from "@/components/status";
+import type { CaseSearch } from "@/lib/case";
+import { focusShown } from "@/lib/focus";
 import { useSession } from "@/lib/session";
 import { DecisionPanel } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
@@ -19,29 +21,41 @@ import { ReconfirmButton } from "./reconfirm-button";
 export const REQUIREMENT_HEADING = "requirement-heading";
 export const requirementRowId = (id: string) => `requirement-${id}`;
 
+/** Opens a requirement over the case's tabs and any open document, with focus on its name. */
+export async function openRequirement(navigate: UseNavigateResult<string>, id: string) {
+  await navigate({
+    to: ".",
+    search: ({ tab: _tab, file: _file, ...prev }: CaseSearch) => ({
+      ...prev,
+      requirement: id,
+    }),
+  });
+  focusShown(document.getElementById(REQUIREMENT_HEADING));
+}
+
 /**
  * One requirement in the emailed page's order: where it stands and why the reader may act, the
- * deadline, the evidence a decision cites, then the decision. `facts` sits before the evidence in
- * the one-column view. Escape closes it and returns to its row.
+ * deadline, the evidence a decision cites, then the decision. `facts` sits before the evidence.
+ * From 1280 px, beside the list, it has a close control; Escape closes it and returns to its row.
+ * The case's intake form response is not listed, since its answers are the case's facts.
  */
 export function RequirementDetail({
   detail,
   requirement,
   facts,
-  closable,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   facts?: ReactNode;
-  closable: boolean;
 }) {
   const navigate = useNavigate();
   const reader = useSession().actor.id;
   const [announcement, setAnnouncement] = useState("");
   const { evaluation } = detail;
+  const intake = detail.case.intake_form_response_id;
   const cited = detail.decision_evidence_ids.flatMap((id) => {
     const item = detail.evidence.find((e) => e.id === id);
-    return item ? [item] : [];
+    return item && (intake === null || item.form_response_id !== intake) ? [item] : [];
   });
   const decisions = detail.decisions.filter((d) => d.requirement_id === requirement.id);
   const deciding = evaluation.actions.some(
@@ -58,7 +72,7 @@ export function RequirementDetail({
 
   const close = async () => {
     await navigate({ to: ".", search: ({ requirement: _requirement, ...prev }) => prev });
-    document.getElementById(requirementRowId(requirement.id))?.focus();
+    focusShown(document.getElementById(requirementRowId(requirement.id)));
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
@@ -87,16 +101,18 @@ export function RequirementDetail({
             </h2>
             <RequirementStatusBadge status={requirement.status} />
           </div>
-          {closable && (
-            <Link
-              to="."
-              search={({ requirement: _requirement, ...prev }) => prev}
-              aria-label="Close"
-              className={buttonVariants({ variant: "ghost", size: "icon-sm", className: "-mr-2" })}
-            >
-              <XIcon aria-hidden />
-            </Link>
-          )}
+          <Link
+            to="."
+            search={({ requirement: _requirement, ...prev }) => prev}
+            aria-label="Close"
+            className={buttonVariants({
+              variant: "ghost",
+              size: "icon-sm",
+              className: "-mr-2 max-xl:hidden",
+            })}
+          >
+            <XIcon aria-hidden />
+          </Link>
         </div>
         <p className="text-pretty">{requirement.explanation}</p>
         {requirement.whyYouMayAct && (
@@ -141,7 +157,11 @@ export function RequirementDetail({
 
       {cited.length > 0 && (
         <Section title="Evidence" level={3}>
-          <EvidenceList items={cited} requirements={evaluation.requirements} />
+          <EvidenceList
+            items={cited}
+            requirements={evaluation.requirements}
+            within={requirement.id}
+          />
           {superseded.map((sentence) => (
             <p key={sentence} className="text-sm text-pretty text-muted-foreground">
               {sentence}

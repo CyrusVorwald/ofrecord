@@ -5,21 +5,32 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@ofrecord/ui/components/collapsible";
-import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { ErrorMessage } from "@/components/error-message";
 import { formatDateTime } from "@/lib/format";
 import { history } from "@/lib/tables";
 
-/** Every command applied to the case, in order, each in the engine's sentence; ids fold away. */
+/**
+ * Every command applied to the case, in order, each in the engine's sentence; ids fold away. A read
+ * that fails says so here and leaves the rest of the case.
+ */
 export function HistoryList({ detail }: { detail: CaseDetail }) {
-  const { data, hasNextPage, fetchNextPage, isFetchingNextPage } = useSuspenseInfiniteQuery(
+  const { data, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery(
     history.infiniteListOptions({
       project_id: detail.case.project_id,
       case_id: detail.case.id,
       limit: 25,
     }),
   );
+  if (!data) {
+    return error ? (
+      <ErrorMessage error={error} />
+    ) : (
+      <p className="text-sm text-muted-foreground">Loading</p>
+    );
+  }
   const rationales = new Map(detail.decisions.map((d) => [d.id, d.rationale]));
   return (
     <div className="flex flex-col gap-3">

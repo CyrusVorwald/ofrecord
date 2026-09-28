@@ -36,7 +36,8 @@ import {
 } from "@ofrecord/ui/components/sheet";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ListFilterIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { usePaletteGroups } from "@/components/shell/command-palette";
 import {
   type CasesSearch,
   filterKeys,
@@ -44,6 +45,7 @@ import {
   orderOf,
   orders,
   processList,
+  SEARCH_MS,
   savedOnlyKeys,
   withoutFilters,
 } from "@/lib/case-list";
@@ -66,9 +68,6 @@ const groupNames: Record<(typeof caseGroups)[number], string> = {
   process: "By process",
   final_state: "By state",
 };
-/** How long a search waits after the last key before it is read. */
-const SEARCH_MS = 250;
-
 /**
  * The list's search and filters on Linear's pattern: a search field, one Filter control, and each
  * set filter as a chip with its own clear control; at the right, how the list is ordered and
@@ -93,41 +92,44 @@ export function FilterBar({
     go(rest, options);
   };
   const filterTrigger = useRef<HTMLButtonElement>(null);
-  const options: { value: string; items: Option[] }[] = [
-    {
-      value: filterNames.process_id,
-      items: processRows.map((p) => ({
-        key: "process_id",
-        label: p.name,
-        patch: { process_id: p.id },
-      })),
-    },
-    {
-      value: filterNames.final_state,
-      items: caseStates.map((s) => ({
-        key: "final_state",
-        label: caseStateLabels[s],
-        patch: { final_state: s },
-      })),
-    },
-    {
-      value: filterNames.assignee_actor_id,
-      items: [
-        { key: "assignee_actor_id", label: "Me", patch: { assignee_actor_id: "me" } },
-        ...actors
-          .filter((a) => a.kind === "member" && !a.disabled_at && a.id !== reader)
-          .map((a) => ({
-            key: "assignee_actor_id" as const,
-            label: a.display_name,
-            patch: { assignee_actor_id: a.id },
-          })),
-      ],
-    },
-    {
-      value: filterNames.overdue,
-      items: [{ key: "overdue", label: "Overdue", patch: { overdue: true } }],
-    },
-  ];
+  const options: { value: string; items: Option[] }[] = useMemo(
+    () => [
+      {
+        value: filterNames.process_id,
+        items: processRows.map((p) => ({
+          key: "process_id",
+          label: p.name,
+          patch: { process_id: p.id },
+        })),
+      },
+      {
+        value: filterNames.final_state,
+        items: caseStates.map((s) => ({
+          key: "final_state",
+          label: caseStateLabels[s],
+          patch: { final_state: s },
+        })),
+      },
+      {
+        value: filterNames.assignee_actor_id,
+        items: [
+          { key: "assignee_actor_id", label: "Me", patch: { assignee_actor_id: "me" } },
+          ...actors
+            .filter((a) => a.kind === "member" && !a.disabled_at && a.id !== reader)
+            .map((a) => ({
+              key: "assignee_actor_id" as const,
+              label: a.display_name,
+              patch: { assignee_actor_id: a.id },
+            })),
+        ],
+      },
+      {
+        value: filterNames.overdue,
+        items: [{ key: "overdue", label: "Overdue", patch: { overdue: true } }],
+      },
+    ],
+    [processRows, actors, reader],
+  );
   const labelOf = (key: FilterKey) =>
     options.flatMap((group) => group.items).find((o) => o.patch[key] === search[key])?.label;
   const setKeys = filterKeys.filter((key) => search[key] !== undefined);
@@ -136,6 +138,63 @@ export function FilterBar({
     go(withoutFilters(search));
     filterTrigger.current?.focus();
   };
+  usePaletteGroups(
+    useMemo(() => {
+      const [processes, states] = options;
+      const choose = (
+        label: string,
+        current: boolean,
+        patch: Partial<CasesSearch>,
+        words: string[],
+      ) => ({
+        value: label,
+        label,
+        current,
+        keywords: words,
+        run: () => go({ ...search, ...patch }),
+      });
+      const order = orderOf(search);
+      return [
+        {
+          value: "Filter and display",
+          items: [
+            ...[...(states?.items ?? []), ...(processes?.items ?? [])].map((o) =>
+              choose(
+                `${filterNames[o.key]}: ${o.label}`,
+                o.patch[o.key] === search[o.key],
+                o.patch,
+                ["filter"],
+              ),
+            ),
+            ...(hasFilters(search)
+              ? [
+                  {
+                    value: "clear",
+                    label: "Clear filters",
+                    keywords: ["filter"],
+                    run: () => go(withoutFilters(search)),
+                  },
+                ]
+              : []),
+            ...orders.map((o) =>
+              choose(`Order: ${o.words}`, o === order, { sort: o.sort, direction: o.direction }, [
+                "sort",
+                "display",
+              ]),
+            ),
+            ...caseGroups.map((group) =>
+              choose(
+                group === "none" ? groupNames.none : `Group ${groupNames[group].toLowerCase()}`,
+                (search.group ?? "none") === group,
+                { group },
+                ["grouping", "display"],
+              ),
+            ),
+          ],
+        },
+      ];
+    }, [options, search, go]),
+  );
 
   return (
     <div className="contents md:flex md:flex-wrap md:items-center md:gap-1 md:px-4 md:py-2">
@@ -273,8 +332,10 @@ function SearchField({
   useEffect(() => {
     const focusOnSlash = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      const editing = target?.isContentEditable || target?.closest("input, textarea, select");
-      if (event.key !== "/" || editing) return;
+      // Not while a field has the key, nor from inside a dialog, which keeps focus to itself.
+      const elsewhere =
+        target?.isContentEditable || target?.closest('input, textarea, select, [role="dialog"]');
+      if (event.key !== "/" || elsewhere) return;
       event.preventDefault();
       setOpen(true);
       requestAnimationFrame(() => input.current?.focus());

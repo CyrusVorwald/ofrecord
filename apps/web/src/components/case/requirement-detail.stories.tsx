@@ -18,7 +18,7 @@ const meta = {
   title: "Case/Requirement",
   component: RequirementDetail,
   parameters: { queries: caseQueries() },
-  args: { detail, requirement: requirementOf(detail, "budget"), closable: true },
+  args: { detail, requirement: requirementOf(detail, "budget") },
   beforeEach: () => mockApi([previews]),
   decorators: [
     (Story) => (
@@ -141,5 +141,20 @@ export const AfterADecision: Story = {
     await expect(canvas.getAllByRole("status").at(0)).toHaveTextContent(
       "Sentinel you approved it.",
     );
+  },
+};
+
+/**
+ * The evidence added toward the requirement shown goes without the requirement's name above it,
+ * which the heading already says; evidence toward another requirement keeps its name.
+ */
+export const OwnEvidenceUnnamed: Story = {
+  name: "Own evidence unnamed",
+  args: { requirement: requirementOf(detail, "documents") },
+  play: async ({ canvas }) => {
+    await expect(canvas.getAllByText("Quote and justification")).toHaveLength(1);
+    await expect(canvas.getByRole("heading", { name: "Quote and justification" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Laptop quote" })).toBeVisible();
+    await expect(canvas.queryByRole("list", { name: "Quote and justification" })).toBeNull();
   },
 };

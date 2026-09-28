@@ -75,7 +75,9 @@ export function mountWebApp(app: Hono<Env>, options: WebAppOptions): void {
   const connect = { connectOrigins: options.connectOrigins ?? [] };
   const staticPolicy = webAppPolicy(undefined, connect);
   const serverPaths = [...ownPaths, ...(options.serverPaths ?? [])];
-  const serveFile = serveStatic({ root: options.root });
+  // A built file with a Brotli or gzip copy beside it (tools/precompress.ts) goes out as that copy
+  // to a browser that accepts it.
+  const serveFile = serveStatic({ root: options.root, precompressed: true });
 
   app.use("/*", async (c, next) => {
     if (c.req.method !== "GET" && c.req.method !== "HEAD") return next();
@@ -86,7 +88,9 @@ export function mountWebApp(app: Hono<Env>, options: WebAppOptions): void {
     if (missing || !(found instanceof Response)) return next();
     found.headers.set("Content-Security-Policy", staticPolicy);
     found.headers.set("X-Content-Type-Options", "nosniff");
-    found.headers.set("Cache-Control", c.req.path.startsWith("/assets/") ? IMMUTABLE : "no-cache");
+    const asset = c.req.path.startsWith("/assets/");
+    found.headers.set("Cache-Control", asset ? IMMUTABLE : "no-cache");
+    if (asset) found.headers.set("Vary", "Accept-Encoding");
     return found;
   });
 

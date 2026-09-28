@@ -138,4 +138,13 @@ describe("the list's read", () => {
       direction: "desc",
     });
   });
+
+  it("reads a case's number however it is typed, and other text as it is", () => {
+    const q = (text: string) => listInput(project, { q: text }).q;
+    for (const typed of ["Case 4", "case 4", "#4", " #4 ", "CASE4", "4"])
+      expect(q(typed)).toBe("4");
+    expect(q("case study")).toBe("case study");
+    expect(q("Case 4 laptops")).toBe("Case 4 laptops");
+    expect(q("#4b")).toBe("#4b");
+  });
 });

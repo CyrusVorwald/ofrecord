@@ -1,0 +1,128 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
+
+// The command palette against the running app: opened with Ctrl or Cmd with K on a desktop and
+// by the page header's control on a phone, it finds a case by its title, goes where its items say,
+// and leaves the page in place when the session has ended.
+
+const phone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
+const casePage = (caseId: string) => `/projects/purchasing/cases/${caseId}`;
+
+async function openPalette(page: Page) {
+  if (phone(page)) {
+    await page.getByRole("button", { name: "Go to" }).click();
+  } else {
+    await page.keyboard.press("ControlOrMeta+k");
+  }
+  const field = page.getByRole("combobox", { name: "Go to" });
+  await expect(field).toBeFocused();
+  return field;
+}
+
+test("finds a case by part of its vendor and opens it", async ({ page, atApproval }) => {
+  await page.goto("/projects/purchasing/cases");
+  await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();
+  const field = await openPalette(page);
+  // The list's "/" does not take the key from the palette's field.
+  await field.press("/");
+  await expect(field).toHaveValue("/");
+  await expect(field).toBeFocused();
+
+  await field.fill(atApproval.run);
+  const found = page.getByRole("option", { name: new RegExp(`^Case ${atApproval.caseNumber}\\D`) });
+  await expect(found).toBeVisible();
+  if (phone(page)) await found.click();
+  else await field.press("Enter");
+  await expect(page).toHaveURL(casePage(atApproval.caseId));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(atApproval.run);
+});
+
+test("goes to a requirement of the case and to its decision by the address", async ({
+  page,
+  atApproval,
+}) => {
+  await page.goto(casePage(atApproval.caseId));
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(atApproval.run);
+  const field = await openPalette(page);
+  await field.fill("open legal");
+  await field.press("Enter");
+  await expect(page).toHaveURL(`${casePage(atApproval.caseId)}?requirement=legal`);
+  await openPalette(page);
+  await page.getByRole("option", { name: "Decide on Approval" }).click();
+  await expect(page).toHaveURL(`${casePage(atApproval.caseId)}?requirement=approval`);
+});
+
+test("leaves out the page already shown and marks the view in force", async ({
+  page,
+  atApproval,
+}) => {
+  await onlyWorkOn(page, atApproval.caseId);
+  await page.goto("/work");
+  await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
+  await openPalette(page);
+  await expect(page.getByRole("option", { name: "Cases in Purchasing" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "My work" })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: new RegExp(atApproval.run) })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.goto("/projects/purchasing/cases?view=active&final_state=active");
+  await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();
+  await openPalette(page);
+  await expect(page.getByRole("option", { name: "My work" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Cases in Purchasing" })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "Active", exact: true })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(page.getByRole("option", { name: "Overdue", exact: true })).not.toHaveAttribute(
+    "aria-current",
+  );
+});
+
+test("a search after the session ended leaves the page and what was typed in place", async ({
+  page,
+  atApproval,
+}) => {
+  const here = `${casePage(atApproval.caseId)}?requirement=approval`;
+  await page.goto(here);
+  const reason = page.getByRole("textbox", { name: "Reason" });
+  await reason.fill("Checked against the quote.");
+  await page.context().clearCookies();
+  const field = await openPalette(page);
+  await field.fill("Case 1");
+  // The page says so, at every width.
+  await expect(page.getByText("Your session ended.").first()).toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(page).toHaveURL(here);
+  await expect(field).toHaveValue("Case 1");
+  await field.press("Escape");
+  await expect(reason).toHaveValue("Checked against the quote.");
+});
+
+test("Ctrl or Cmd with K pressed as the app loads opens the palette", async ({
+  page,
+  atApproval,
+  isMobile,
+}) => {
+  test.skip(isMobile, "A phone opens the palette by its control.");
+  await page.goto(casePage(atApproval.caseId));
+  await page.waitForFunction(() => document.documentElement.dataset.hydrated === "true");
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("combobox", { name: "Go to" })).toBeFocused();
+});
+
+test("the open palette passes an accessibility scan", async ({ page, atApproval }) => {
+  await page.goto(casePage(atApproval.caseId));
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(atApproval.run);
+  const field = await openPalette(page);
+  await field.fill("approval");
+  await expect(page.getByRole("option", { name: "Decide on Approval" })).toBeVisible();
+  const scan = await new AxeBuilder({ page }).analyze();
+  expect(scan.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual(
+    [],
+  );
+  await field.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

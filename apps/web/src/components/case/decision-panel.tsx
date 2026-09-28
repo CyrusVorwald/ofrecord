@@ -9,9 +9,16 @@ import { ErrorMessage } from "@/components/error-message";
 import { ApiError } from "@/lib/api";
 import { casePreviewOptions, type Preview } from "@/lib/case";
 import { useCommand } from "@/lib/command";
+import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 
 type Outcome = RequirementEvaluation["outcomes"][number];
+
+const DECISION = "decision";
+
+/** Puts focus on the decision's first control, for a reader who turns to decide. */
+export const focusDecision = () =>
+  focusShown(document.getElementById(DECISION)?.querySelector<HTMLElement>("button, textarea"));
 
 /**
  * One decision, laid out as the emailed page: the satisfying Outcome alone, with the server's
@@ -145,7 +152,7 @@ export function DecisionPanel({
   );
 
   return (
-    <div className="flex flex-col gap-3">
+    <div id={DECISION} className="flex flex-col gap-3">
       {conflict ? (
         <Alert role="status">
           <AlertTitle>{conflict.message}</AlertTitle>

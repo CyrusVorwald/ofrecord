@@ -47,17 +47,22 @@ export const casePreviewOptions = <N extends CaseCommandName>(
     staleTime: 0,
   });
 
-/** The case page's search: the tab open, absent for the requirements, and the requirement open. */
+/**
+ * The case page's search: the tab open, absent for the requirements, the requirement open, and the
+ * evidence item whose document is open.
+ */
 export interface CaseSearch {
   tab?: "evidence" | "history";
   requirement?: string;
+  file?: string;
 }
 
 /** Reads the case page's search, each field falling back to its absence on a value it cannot read. */
 export function validateCaseSearch(search: Record<string, unknown>): CaseSearch {
-  const { tab, requirement } = search;
+  const { tab, requirement, file } = search;
   return {
     ...(tab === "evidence" || tab === "history" ? { tab } : {}),
     ...(typeof requirement === "string" && requirement ? { requirement } : {}),
+    ...(typeof file === "string" && file ? { file } : {}),
   };
 }

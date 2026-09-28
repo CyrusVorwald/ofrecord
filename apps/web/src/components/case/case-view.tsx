@@ -1,35 +1,134 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ofrecord/ui/components/tabs";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, type UseNavigateResult, useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
-import { type ReactNode, Suspense } from "react";
+import { lazy, type ReactNode, Suspense, useMemo } from "react";
 import { ActorName } from "@/components/actor-name";
 import { Section } from "@/components/section";
+import { type PaletteGroup, usePaletteGroups } from "@/components/shell/command-palette";
 import { CaseStateBadge } from "@/components/status";
-import { useWide } from "@/hooks/use-wide";
 import type { CaseSearch } from "@/lib/case";
+import { canOpen } from "@/lib/files";
+import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
+import { focusDecision } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { HistoryList } from "./history-list";
-import { RequirementDetail } from "./requirement-detail";
+import { openRequirement, RequirementDetail } from "./requirement-detail";
 import { RequirementList } from "./requirement-list";
 
 type Fact = CaseDetail["facts"][number];
+
+// Loaded when a document first opens, with the PDF viewer beside it, so the case page carries neither.
+const DocumentViewer = lazy(() =>
+  import("./document-viewer").then((m) => ({ default: m.DocumentViewer })),
+);
+
+/** Shows a tab of the case, the requirements' by leaving `tab` out. */
+const showTab = (navigate: UseNavigateResult<string>, value: string) =>
+  navigate({
+    to: ".",
+    search: ({ tab: _tab, ...prev }: CaseSearch): CaseSearch =>
+      value === "evidence" || value === "history" ? { ...prev, tab: value } : prev,
+  });
+
+/**
+ * What the palette offers on a case: the decision on each requirement waiting on the reader and
+ * the tabs, then the requirements and the documents it can open, each but the one shown. It goes
+ * to the decision and never makes one.
+ */
+function paletteGroups(
+  detail: CaseDetail,
+  search: CaseSearch,
+  navigate: UseNavigateResult<string>,
+): PaletteGroup[] {
+  const { requirements, waitingOnYou, actions } = detail.evaluation;
+  const decide = (id: string) =>
+    waitingOnYou.includes(id)
+      ? actions.find((a) => a.command === "decide" && a.requirementId === id)
+      : undefined;
+  const tab = search.tab ?? "requirements";
+  const tabs = [
+    { value: "requirements", label: "Show requirements" },
+    { value: "evidence", label: "Show evidence" },
+    { value: "history", label: "Show history" },
+  ] as const;
+  return [
+    {
+      value: `Case ${detail.case.number}`,
+      items: [
+        ...requirements.flatMap((r) => {
+          const action = decide(r.id);
+          return action
+            ? [
+                {
+                  value: `decide:${r.id}`,
+                  label: `Decide on ${r.name}`,
+                  keywords: (action.command === "decide" && action.outcomes) || [],
+                  run: async () => {
+                    await openRequirement(navigate, r.id);
+                    focusDecision();
+                  },
+                },
+              ]
+            : [];
+        }),
+        ...tabs
+          .filter((t) => t.value !== tab)
+          .map((t) => ({
+            value: `tab:${t.value}`,
+            label: t.label,
+            keywords: ["tab"],
+            run: async () => {
+              await showTab(navigate, t.value);
+              focusShown(document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'));
+            },
+          })),
+      ],
+    },
+    {
+      value: "Requirements",
+      items: requirements
+        .filter((r) => !(tab === "requirements" && r.id === search.requirement))
+        .map((r) => ({
+          value: `requirement:${r.id}`,
+          label: `Open ${r.name}`,
+          keywords: ["requirement"],
+          run: () => openRequirement(navigate, r.id),
+        })),
+    },
+    {
+      value: "Documents",
+      items: detail.evidence
+        .filter(canOpen)
+        .filter((item) => item.id !== search.file)
+        .map((item) => ({
+          value: `file:${item.id}`,
+          label: `Open ${item.document_name}`,
+          detail: item.file_text ?? undefined,
+          keywords: ["document", "file", "evidence"],
+          run: () =>
+            navigate({ to: ".", search: (prev: CaseSearch) => ({ ...prev, file: item.id }) }),
+        })),
+    },
+  ];
+}
 
 /** How many facts the case's heading shows; the rest are in the rail's details. */
 const HEADING_FACTS = 4;
 
 /**
- * The case below its header. On a wide screen a main column (the case, where it stands, and the
- * requirements, evidence, and history) beside a rail that holds the record, or the requirement
- * open, each scrolling on its own. Narrower, an open requirement is a view of its own, in the
- * emailed page's order.
+ * The case below its header, in one layout whose parts keep their places at every width, so a
+ * reason being typed, an open document, and its engine survive a resize and each other; the
+ * stylesheet decides what shows.
  */
 export function CaseView({ detail }: { detail: CaseDetail }) {
   const search: CaseSearch = useSearch({ strict: false });
-  const wide = useWide();
   const navigate = useNavigate();
+  usePaletteGroups(
+    useMemo(() => paletteGroups(detail, search, navigate), [detail, search, navigate]),
+  );
   const { evaluation } = detail;
   const tab = search.tab ?? "requirements";
   const selected =
@@ -37,39 +136,41 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
       ? evaluation.requirements.find((r) => r.id === search.requirement)
       : undefined;
   const facts = detail.facts.filter((fact) => fact.text !== detail.title);
-
-  if (selected && !wide) {
-    return (
-      <div className="flex flex-col gap-6 px-4 py-6 md:min-h-0 md:flex-1 md:overflow-y-auto md:px-8">
-        <CaseTitle detail={detail} />
-        {evaluation.ended && <Standing detail={detail} />}
-        <RequirementDetail
-          key={selected.id}
-          detail={detail}
-          requirement={selected}
-          facts={<Facts facts={facts} />}
-          closable={false}
-        />
-      </div>
-    );
-  }
+  const found = detail.evidence.find((item) => item.id === search.file);
+  const file = found && canOpen(found) ? found : undefined;
 
   return (
-    <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto xl:flex-row xl:overflow-hidden">
-      <div className="@container min-w-0 xl:flex-1 xl:overflow-y-auto">
-        <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8">
+    <div
+      className={cn(
+        "flex flex-col md:min-h-0 md:flex-1 xl:flex-row xl:overflow-hidden",
+        file ? "md:overflow-hidden" : "md:overflow-y-auto",
+      )}
+    >
+      <div
+        className={cn(
+          "@container flex min-w-0 flex-col xl:flex-1 xl:overflow-y-auto",
+          file && "md:min-h-0 md:flex-1",
+        )}
+      >
+        {file && <CaseStrip detail={detail} facts={facts.slice(0, HEADING_FACTS)} />}
+        {file && (
+          <Suspense fallback={null}>
+            <DocumentViewer detail={detail} item={file} />
+          </Suspense>
+        )}
+        <div
+          className={cn(
+            "flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8",
+            selected && "max-xl:hidden",
+            file && "md:hidden",
+          )}
+        >
           <CaseTitle detail={detail} />
           <Standing detail={detail} />
           <Facts facts={facts.slice(0, HEADING_FACTS)} />
           <Tabs
             value={tab}
-            onValueChange={(value: string) =>
-              void navigate({
-                to: ".",
-                search: ({ tab: _tab, ...prev }) =>
-                  value === "evidence" || value === "history" ? { ...prev, tab: value } : prev,
-              })
-            }
+            onValueChange={(value: string) => void showTab(navigate, value)}
             className="gap-4"
           >
             <TabsList variant="line" className="-ml-1.5">
@@ -104,25 +205,55 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
             </TabsContent>
             <TabsContent value="history">
               <h2 className="sr-only">History</h2>
-              <Suspense fallback={<p className="text-sm text-muted-foreground">Loading</p>}>
-                <HistoryList detail={detail} />
-              </Suspense>
+              <HistoryList detail={detail} />
             </TabsContent>
           </Tabs>
         </div>
       </div>
       <div
         className={cn(
-          "border-t px-4 py-6 md:px-8 xl:overflow-y-auto xl:border-t-0 xl:border-l xl:px-6",
-          selected ? "xl:w-md" : "xl:w-80",
+          "px-4 py-6 md:px-8 xl:overflow-y-auto xl:border-l xl:px-6",
+          selected ? "flex flex-col gap-6 xl:w-md" : "border-t xl:w-80 xl:border-t-0",
+          file && "md:max-xl:hidden",
         )}
       >
         {selected ? (
-          <RequirementDetail key={selected.id} detail={detail} requirement={selected} closable />
+          <>
+            <div className="flex flex-col gap-6 xl:hidden">
+              <CaseTitle detail={detail} />
+              {evaluation.ended && <Standing detail={detail} />}
+            </div>
+            <RequirementDetail
+              key={selected.id}
+              detail={detail}
+              requirement={selected}
+              facts={
+                <div className="xl:hidden">
+                  <Facts facts={facts} />
+                </div>
+              }
+            />
+          </>
         ) : (
           <CaseRecord detail={detail} facts={facts.slice(HEADING_FACTS)} />
         )}
       </div>
+    </div>
+  );
+}
+
+/** The case kept in view above an open document: its number, its title, and the heading's facts. */
+function CaseStrip({ detail, facts }: { detail: CaseDetail; facts: Fact[] }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-b px-4 py-2.5 max-md:hidden md:px-6">
+      <div className="flex min-w-0 items-baseline gap-2">
+        <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+          Case {detail.case.number}
+        </span>
+        <h1 className="truncate text-sm font-semibold">{detail.title}</h1>
+        {detail.case.final_state && <CaseStateBadge state={detail.case.final_state} />}
+      </div>
+      <Facts facts={facts} inline />
     </div>
   );
 }
@@ -188,12 +319,24 @@ function Standing({ detail }: { detail: CaseDetail }) {
   );
 }
 
-function Facts({ facts }: { facts: Fact[] }) {
+/** The case's facts, label over value; `inline`, each on one line beside the next. */
+function Facts({ facts, inline = false }: { facts: Fact[]; inline?: boolean }) {
   if (!facts.length) return null;
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm @3xl:grid-cols-4">
+    <dl
+      className={
+        inline
+          ? "flex flex-wrap gap-x-4 gap-y-1 text-sm"
+          : "grid grid-cols-2 gap-x-6 gap-y-3 text-sm @3xl:grid-cols-4"
+      }
+    >
       {facts.map((fact) => (
-        <div key={fact.slug} className="flex min-w-0 flex-col gap-0.5">
+        <div
+          key={fact.slug}
+          className={
+            inline ? "flex min-w-0 items-baseline gap-1.5" : "flex min-w-0 flex-col gap-0.5"
+          }
+        >
           <dt className="text-xs text-muted-foreground">{fact.label}</dt>
           <dd className="wrap-anywhere">{fact.text}</dd>
         </div>

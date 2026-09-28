@@ -172,5 +172,17 @@ export const FilterSheet: Story = {
     await expect(document.querySelector("[role=dialog]")).toHaveAttribute("data-open");
     await expect(sheet.getByRole("combobox", { name: "Order" })).toHaveValue("Last changed first");
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+
+    // "/" pressed on a control in the sheet is not the list's: focus stays in the sheet, and the
+    // search stays behind its icon.
+    const done = sheet.getByRole("button", { name: "Done" });
+    done.focus();
+    await userEvent.keyboard("/");
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await expect(done).toHaveFocus();
+    await userEvent.click(done);
+    await waitFor(() => expect(document.querySelector("[role=dialog]")).toBeNull());
+    await expect(canvas.getByRole("button", { name: "Search" })).toBeVisible();
+    await expect(canvas.queryByRole("searchbox")).toBeNull();
   },
 };

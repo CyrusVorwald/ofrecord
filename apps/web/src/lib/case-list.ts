@@ -43,6 +43,9 @@ export const savedOnlyKeys = [
 /** What a View saves: every filter, the order, and the grouping; never the search. */
 const viewKeys = [...filterKeys, ...savedOnlyKeys, "sort", "direction", "group"] as const;
 
+/** How long a search waits after the last key before it is read. */
+export const SEARCH_MS = 250;
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PAGE = 50;
 
@@ -111,15 +114,19 @@ export function withoutFilters(search: CasesSearch): CasesSearch {
 export const sameList = (a: CasesSearch, b: CasesSearch) =>
   viewKeys.every((key) => a[key] === b[key]);
 
+/** A search as `list-cases` reads it, where "Case 4", "case 4", and "#4" are the number 4. */
+export const caseQuery = (q: string) => q.trim().replace(/^(?:case\s*|#\s*)(\d+)$/i, "$1");
+
 /** `list-cases`'s input: the search as it is, with the defaults it leaves out. */
 export function listInput(
   projectId: string,
   search: CasesSearch,
 ): Omit<Input<"list-cases">, "cursor"> {
-  const { view: _view, sort, direction, group, limit, ...filters } = search;
+  const { view: _view, sort, direction, group, limit, q, ...filters } = search;
   return {
     project_id: projectId,
     ...filters,
+    ...(q ? { q: caseQuery(q) } : {}),
     sort: sort ?? "updated",
     direction: direction ?? "desc",
     group: group ?? "none",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { failure } from "../testing/fixtures";
 import { ApiError } from "./api";
-import { afterSignedOutRead, signInUrl } from "./session";
+import { loadFoundSignedOut, signInUrl } from "./session";
 
 const signedOut = new ApiError(401, failure("not_signed_in", "Sign in to continue.") as never);
 
@@ -13,14 +13,13 @@ describe("the session", () => {
     expect(signInUrl("/", "example")).toBe("/auth/sign-in?return_to=%2F&organization=example");
   });
 
-  it("sends the browser to sign in only from a first read, never from a read already on screen", () => {
-    const read = (data: unknown, queryKey: unknown[] = ["case", "c", "detail"]) => ({
-      queryKey,
-      state: { data },
-    });
-    expect(afterSignedOutRead(signedOut, read(undefined))).toBe("redirect");
-    expect(afterSignedOutRead(signedOut, read({ title: "Northwind" }))).toBe("notice");
-    expect(afterSignedOutRead(signedOut, read(undefined, ["case", "c", "preview"]))).toBe("notice");
-    expect(afterSignedOutRead(new Error("other"), read(undefined))).toBeNull();
+  it("sends the browser to sign in only when a route's loader found the session over", () => {
+    expect(loadFoundSignedOut([{ status: "success" }, { status: "error", error: signedOut }])).toBe(
+      true,
+    );
+    expect(loadFoundSignedOut([{ status: "success" }, { status: "pending" }])).toBe(false);
+    expect(loadFoundSignedOut([{ status: "error", error: new Error("other") }])).toBe(false);
+    // A failed read the loader did not make leaves no match in error.
+    expect(loadFoundSignedOut([])).toBe(false);
   });
 });

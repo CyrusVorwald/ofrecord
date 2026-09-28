@@ -168,7 +168,7 @@ export const SessionEnded: Story = {
     await userEvent.type(reason, "Looks right.");
     await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
     const alert = await canvas.findByRole("alert");
-    await expect(alert).toHaveTextContent("Your session ended. Sign in again, then send this.");
+    await expect(alert).toHaveTextContent("Your session ended. Sign in again, then try again.");
     await expect(canvas.getByRole("link", { name: "Sign in again" })).toHaveAttribute(
       "target",
       "_blank",

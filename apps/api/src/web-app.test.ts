@@ -32,6 +32,8 @@ function webApp() {
   mkdirSync(join(root, "assets"));
   writeFileSync(join(root, "assets", "app-3f9a1c.js"), "console.log('app');");
   writeFileSync(join(root, "assets", "pdf-7b2e.wasm"), new Uint8Array([0, 97, 115, 109]));
+  writeFileSync(join(root, "assets", "pdf-7b2e.wasm.br"), "brotli bytes");
+  writeFileSync(join(root, "assets", "pdf-7b2e.wasm.gz"), "gzip bytes");
   writeFileSync(join(root, "robots.txt"), "User-agent: *\n");
   const received: (string | null)[] = [];
   const start = {
@@ -111,10 +113,25 @@ describe("the web app's responses", () => {
     expect(robots.headers.get("cache-control")).toBe("no-cache");
   });
 
-  it("serves WebAssembly as application/wasm", async () => {
-    const wasm = await app.request("/assets/pdf-7b2e.wasm");
-    expect(wasm.status).toBe(200);
-    expect(wasm.headers.get("content-type")).toBe("application/wasm");
+  it("serves WebAssembly as application/wasm, as the build compressed it", async () => {
+    for (const [accepted, encoding, body] of [
+      ["gzip, deflate, br, zstd", "br", "brotli bytes"],
+      ["gzip, deflate", "gzip", "gzip bytes"],
+    ]) {
+      const wasm = await app.request("/assets/pdf-7b2e.wasm", {
+        headers: { "accept-encoding": accepted as string },
+      });
+      expect(wasm.status).toBe(200);
+      expect(wasm.headers.get("content-type")).toBe("application/wasm");
+      expect(wasm.headers.get("content-encoding")).toBe(encoding);
+      expect(wasm.headers.get("vary")).toBe("Accept-Encoding");
+      expect(wasm.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+      expect(await wasm.text()).toBe(body);
+    }
+    const plain = await app.request("/assets/pdf-7b2e.wasm");
+    expect(plain.headers.get("content-encoding")).toBeNull();
+    expect(plain.headers.get("vary")).toBe("Accept-Encoding");
+    expect(new Uint8Array(await plain.arrayBuffer())).toEqual(new Uint8Array([0, 97, 115, 109]));
   });
 
   it("sends a page request without a session to sign-in with its path, and keeps the Organization it named", async () => {

@@ -137,7 +137,7 @@ test("a search and a filter change the URL, and Back restores the list", async (
   });
   const approver = await signedInPage({ playwright, page, baseURL: baseURL as string }, "approver");
   await page.goto(list);
-  if (phone(page)) await page.getByRole("button", { name: "Search" }).click();
+  if (phone(page)) await page.getByRole("button", { name: "Search", exact: true }).click();
   await page.getByRole("searchbox", { name: "Search cases" }).fill(run);
   await expect(page).toHaveURL(new RegExp(`q=${run}`));
   await expect(rowOf(page, atReviews.caseNumber)).toBeVisible();

@@ -22,6 +22,8 @@
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-overlay: var(--overlay);
+  --color-pdf-page: var(--pdf-page);
+  --color-pdf-search-match-outline: var(--pdf-search-match-outline);
   --color-success-foreground: var(--success-foreground);
   --color-success: var(--success);
   --color-warning-foreground: var(--warning-foreground);
@@ -67,6 +69,13 @@
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.55 0.21 27.325);
   --overlay: oklch(0 0 0 / 10%);
+  /* A PDF page is paper in both modes, so these are defined once, here; highlights are multiplied
+     onto it, so its text stays dark. */
+  --pdf-page: oklch(1 0 0);
+  --pdf-selection: oklch(0.86 0.08 250);
+  --pdf-search-match: oklch(0.93 0.15 100);
+  --pdf-search-match-active: oklch(0.82 0.15 65);
+  --pdf-search-match-outline: oklch(0.45 0.13 50);
   --success: oklch(0.5 0.13 150);
   --success-foreground: oklch(0.985 0 0);
   --warning: oklch(0.52 0.12 60);

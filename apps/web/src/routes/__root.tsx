@@ -1,6 +1,12 @@
 import appCss from "@ofrecord/ui/globals.css?url";
 import type { QueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import {
+  createRootRouteWithContext,
+  HeadContent,
+  Outlet,
+  ScriptOnce,
+  Scripts,
+} from "@tanstack/react-router";
 import { useEffect } from "react";
 
 /** The document the server renders for every page; signed-in pages render in the browser. */
@@ -32,10 +38,19 @@ function RootLayout() {
   return <Outlet />;
 }
 
+/**
+ * Dark mode follows the operating system's setting, before the first paint and as it changes. The
+ * tokens hang on the `dark` class, which Storybook's theme toggle sets too.
+ */
+// In a block, so its names are not globals.
+const followColorScheme = `{const m=matchMedia("(prefers-color-scheme: dark)"),s=()=>document.documentElement.classList.toggle("dark",m.matches);s();m.addEventListener("change",s)}`;
+
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    // The class is the script's, set before React hydrates.
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <ScriptOnce>{followColorScheme}</ScriptOnce>
         <HeadContent />
       </head>
       <body>

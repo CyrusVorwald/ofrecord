@@ -24,6 +24,7 @@ const shipped: Record<string, string[]> = {
     "max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))]",
     "h-[calc(--spacing(5.25))]",
   ],
+  dialog: ["max-w-[calc(100%-2rem)]"],
   "dropdown-menu": ["min-w-[96px]"],
   "input-group": [
     "rounded-[calc(var(--radius)-5px)]",

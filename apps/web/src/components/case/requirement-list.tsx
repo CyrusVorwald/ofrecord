@@ -3,7 +3,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Overdue, RequirementStatusBadge, WaitingOnYou } from "@/components/status";
 import { useListNavigation } from "@/hooks/use-list-navigation";
-import { REQUIREMENT_HEADING, requirementRowId } from "./requirement-detail";
+import { openRequirement, requirementRowId } from "./requirement-detail";
 
 /** The case's requirements; arrow keys move through them, and Enter opens one into the panel. */
 export function RequirementList({ evaluation }: { evaluation: Evaluation }) {
@@ -11,10 +11,7 @@ export function RequirementList({ evaluation }: { evaluation: Evaluation }) {
   const { requirements, waitingOnYou } = evaluation;
   const { itemProps } = useListNavigation(
     requirements.map((r) => r.id),
-    async (id) => {
-      await navigate({ to: ".", search: (prev) => ({ ...prev, requirement: id }) });
-      document.getElementById(REQUIREMENT_HEADING)?.focus();
-    },
+    (id) => openRequirement(navigate, id),
   );
   return (
     <ul className="-mx-3 flex flex-col divide-y">

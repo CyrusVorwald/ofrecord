@@ -36,7 +36,7 @@ A submission Requirement may require documents by type and role (schema in [Proc
 
 ## Access
 
-Visibility: [Tenancy and authorization](tenancy-and-authorization.md). Binding a Document to a second Case does not widen who can see the first, and preview, download, extracted text, and search consult the same visibility. `get-rendition` answers not found for a Version the caller cannot see, as `get-document-version` does. Evidence reads name the Document only for a caller who can see it.
+Visibility: [Tenancy and authorization](tenancy-and-authorization.md). Binding a Document to a second Case does not widen who can see the first, and viewing, download, extracted text, and search consult the same visibility. `get-rendition` answers not found for a Version the caller cannot see, as `get-document-version` does. Evidence reads name the Document only for a caller who can see it.
 
 ## Later
 

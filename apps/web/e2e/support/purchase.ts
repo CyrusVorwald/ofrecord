@@ -69,6 +69,63 @@ export async function startPurchase(options: {
 }
 
 /**
+ * Uploads a file as a new document's first version as `requester`, waits for the worker to process
+ * it, and adds it to the case, toward `requirementId` or toward no requirement.
+ */
+export async function addFile(options: {
+  requester: APIRequestContext;
+  baseURL: string;
+  projectId: string;
+  casePath: string;
+  type: string;
+  name: string;
+  fileName: string;
+  contentType: string;
+  bytes: Uint8Array;
+  requirementId?: string;
+}): Promise<void> {
+  const requester = api(options.requester);
+  const document = await requester.post<{ id: string }>("/api/v1/documents", {
+    project_id: options.projectId,
+    document_type_slug: options.type,
+    name: options.name,
+  });
+  const pending = await requester.post<{
+    file_id: string;
+    upload: { url: string; method: "PUT"; headers: Record<string, string> };
+  }>(`/api/v1/documents/${document.id}/versions`, {
+    content_type: options.contentType,
+    size_bytes: options.bytes.byteLength,
+  });
+  const put = await options.requester.put(new URL(pending.upload.url, options.baseURL).toString(), {
+    headers: pending.upload.headers,
+    data: Buffer.from(options.bytes),
+  });
+  expect(put.ok(), `the upload answered ${put.status()}: ${await put.text()}`).toBe(true);
+  const version = await requester.post<{ id: string }>(
+    `/api/v1/documents/${document.id}/versions/confirm`,
+    { file_id: pending.file_id, original_name: options.fileName },
+  );
+  // The worker processes each upload.
+  await expect
+    .poll(
+      async () =>
+        (
+          await requester.get<{ version: { status: string } }>(
+            `/api/v1/document-versions/${version.id}`,
+          )
+        ).version.status,
+      { message: `${options.name} is ready`, ...pollOptions },
+    )
+    .toBe("ready");
+  await requester.post(`${options.casePath}/add-evidence`, {
+    kind: "document",
+    document_version_id: version.id,
+    ...(options.requirementId ? { requirement_id: options.requirementId } : {}),
+  });
+}
+
+/**
  * Drives a purchase request of 30,000 USD to its reviews through the REST API: the requester
  * starts it, uploads a quote and a justification, and submits them, so the budget and legal
  * reviews are open. Every name carries the run's marker so this run's Case and email can be told
@@ -84,44 +141,17 @@ export async function driveToReviews(options: {
   const { projectId, caseId, caseNumber, casePath } = await startPurchase(options);
 
   for (const doc of documents) {
-    const document = await requester.post<{ id: string }>("/api/v1/documents", {
-      project_id: projectId,
-      document_type_slug: doc.type,
+    await addFile({
+      requester: options.requester,
+      baseURL,
+      projectId,
+      casePath,
+      type: doc.type,
       name: `${doc.name} ${marker}`,
-    });
-    const bytes = Buffer.from(`${doc.name} for the end-to-end run ${marker}.\n`);
-    const pending = await requester.post<{
-      file_id: string;
-      upload: { url: string; method: "PUT"; headers: Record<string, string> };
-    }>(`/api/v1/documents/${document.id}/versions`, {
-      content_type: "text/plain",
-      size_bytes: bytes.byteLength,
-    });
-    const put = await options.requester.put(new URL(pending.upload.url, baseURL).toString(), {
-      headers: pending.upload.headers,
-      data: bytes,
-    });
-    expect(put.ok(), `the upload answered ${put.status()}: ${await put.text()}`).toBe(true);
-    const version = await requester.post<{ id: string }>(
-      `/api/v1/documents/${document.id}/versions/confirm`,
-      { file_id: pending.file_id, original_name: `${doc.type}-${marker}.txt` },
-    );
-    // The worker processes each upload.
-    await expect
-      .poll(
-        async () =>
-          (
-            await requester.get<{ version: { status: string } }>(
-              `/api/v1/document-versions/${version.id}`,
-            )
-          ).version.status,
-        { message: `${doc.name} is ready`, ...pollOptions },
-      )
-      .toBe("ready");
-    await requester.post(`${casePath}/add-evidence`, {
-      kind: "document",
-      document_version_id: version.id,
-      requirement_id: "documents",
+      fileName: `${doc.type}-${marker}.txt`,
+      contentType: "text/plain",
+      bytes: Buffer.from(`${doc.name} for the end-to-end run ${marker}.\n`),
+      requirementId: "documents",
     });
   }
 

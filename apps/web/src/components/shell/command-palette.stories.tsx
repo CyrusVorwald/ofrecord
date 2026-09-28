@@ -1,0 +1,470 @@
+import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useRouterState } from "@tanstack/react-router";
+import { useSyncExternalStore } from "react";
+import { expect, screen, waitFor, within } from "storybook/test";
+import type { Project } from "@/lib/tables";
+import { failure, json } from "@/testing/fixtures";
+import { caseRow, listQueries, mockApi, never, PROJECT_ID, viewRow } from "@/testing/stories";
+import { CommandPalette, type PaletteGroup, usePaletteGroups } from "./command-palette";
+import { PageHeader } from "./page-header";
+
+// cmdk's tests (test/*.test.ts) as stories of the palette, which is cmdk's component on Base UI:
+// each names the cmdk test it ports. The scoring's own tests are in @ofrecord/ui.
+
+const purchasing: Project = {
+  id: PROJECT_ID,
+  name: "Purchasing",
+  slug: "purchasing",
+  archived_at: null,
+  created_at: "2026-09-01T09:00:00.000Z",
+  updated_at: "2026-09-01T09:00:00.000Z",
+};
+
+/** What the story's screen offers, changed by a test as a screen's data changes; and what ran. */
+let offered: PaletteGroup[][] = [];
+const listeners = new Set<() => void>();
+const ran: string[] = [];
+function offer(...groups: [heading: string, labels: string[]][]) {
+  offered = [
+    groups.map(([value, labels]) => ({
+      value,
+      items: labels.map((label) => ({ value: label, label, run: () => ran.push(label) })),
+    })),
+  ];
+  for (const listener of listeners) listener();
+}
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+function Offers({ groups }: { groups: PaletteGroup[] }) {
+  usePaletteGroups(groups);
+  return null;
+}
+
+let client: QueryClient | undefined;
+/** A page with a header, whose screen registers what `offer` says, and the address. */
+function Page() {
+  client = useQueryClient();
+  const groups = useSyncExternalStore(subscribe, () => offered);
+  const href = useRouterState({ select: (state) => state.location.href });
+  return (
+    <div className="flex w-full flex-col">
+      <PageHeader crumbs={[{ label: "Purchasing" }, { label: "Cases" }]} />
+      <main id="main" tabIndex={-1} className="p-6">
+        <output aria-label="Address">{decodeURIComponent(href)}</output>
+      </main>
+      {groups.map((group) => (
+        <Offers key="screen" groups={group} />
+      ))}
+    </div>
+  );
+}
+
+const found = (q: RegExp, rows: ReturnType<typeof caseRow>[]): [RegExp, () => Response] => [
+  new RegExp(`GET .*\\/projects\\/[^/]+\\/cases\\?.*q=${q.source}(&|$)`),
+  () => json(200, { items: rows, next_cursor: null, total: rows.length, group_totals: null }),
+];
+
+const meta = {
+  title: "Shell/Command palette",
+  component: CommandPalette,
+  parameters: {
+    layout: "fullscreen",
+    queries: listQueries([
+      viewRow({ id: "0190a000-0000-7000-8000-00000000e001", name: "Big spend" }),
+    ]),
+  },
+  args: { projects: [purchasing], project: purchasing, children: <Page /> },
+  beforeEach: () => {
+    ran.length = 0;
+    offer(["Case 12", ["Open Budget review", "Open Legal review", "Open Laptop quote"]]);
+    return mockApi([
+      found(/12/, [
+        caseRow(12, { title: "Laptops for the design team" }),
+        caseRow(4, { title: "Laptops for sales", final_state: "approved" }),
+      ]),
+      [
+        /GET .*\/cases\?/,
+        () => json(200, { items: [], next_cursor: null, total: 0, group_totals: null }),
+      ],
+    ]);
+  },
+  decorators: [
+    (Story) => (
+      <SidebarProvider>
+        <Story />
+      </SidebarProvider>
+    ),
+  ],
+} satisfies Meta<typeof CommandPalette>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const apple = /Mac|iPhone|iPad/.test(navigator.platform);
+const modK = apple ? "{Meta>}k{/Meta}" : "{Control>}k{/Control}";
+
+const palette = () => within(screen.getByRole("dialog", { name: "Go to" }));
+const field = () => screen.getByRole("combobox", { name: "Go to" });
+const options = () => screen.queryAllByRole("option").map((o) => o.textContent);
+/** The option the field's active descendant names: the one Enter presses. */
+const highlighted = () => {
+  const id = field().getAttribute("aria-activedescendant");
+  return id ? document.getElementById(id)?.textContent : undefined;
+};
+const opened = async (userEvent: { click: (element: Element) => Promise<void> }) => {
+  await userEvent.click(await screen.findByRole("button", { name: "Go to" }));
+  await waitFor(() => expect(field()).toHaveFocus());
+};
+/** The status region that says how many cases the search found; the other says nothing matches. */
+const count = () => palette().getAllByRole("status").at(-1);
+const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+/**
+ * cmdk's dialog and basic tests: the palette opens from the header's control in a dialog of its
+ * own, outside the page, with focus in its field and the first item highlighted, the screen's
+ * first. Escape closes it and focus goes back to the control; Ctrl or Cmd with K opens it from
+ * anywhere, by the key's place on any layout, once for a key held down, and closes it from its
+ * own field.
+ */
+export const Opens: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    await opened(userEvent);
+    const dialog = screen.getByRole("dialog", { name: "Go to" });
+    await expect(canvasElement.contains(dialog)).toBe(false);
+    await expect(field()).toHaveAttribute("placeholder", "Search or go to");
+    await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
+    await expect(palette().getByRole("group", { name: "Case 12" })).toBeVisible();
+    await expect(options()).toEqual([
+      "Open Budget review",
+      "Open Legal review",
+      "Open Laptop quote",
+      "My work",
+      "Cases in Purchasing",
+      "Active",
+      "Waiting on me",
+      "Overdue",
+      "All",
+      "Big spend",
+      "Sign out",
+    ]);
+
+    await userEvent.keyboard("{Escape}");
+    await closed();
+    const control = screen.getByRole("button", { name: "Go to" });
+    await expect(control).toHaveFocus();
+
+    await userEvent.keyboard(modK);
+    await waitFor(() => expect(field()).toHaveFocus());
+    await userEvent.keyboard(modK);
+    await closed();
+    await expect(control).toHaveFocus();
+
+    // A layout whose K is another letter, and a key held down.
+    const press = (init: KeyboardEventInit) =>
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          code: "KeyK",
+          [apple ? "metaKey" : "ctrlKey"]: true,
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        }),
+      );
+    press({ key: "л" });
+    await waitFor(() => expect(field()).toHaveFocus());
+    press({ key: "л", repeat: true });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await expect(field()).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await closed();
+  },
+};
+
+/**
+ * cmdk's basic and group tests: typing filters the items by their labels and keywords, best
+ * first, highlights the first match, and hides a group with none; nothing matching says so.
+ */
+export const Filters: Story = {
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    // Overdue matches too, by its keyword: "Overdue view".
+    await userEvent.keyboard("revi");
+    await waitFor(() =>
+      expect(options()).toEqual(["Open Budget review", "Open Legal review", "Overdue"]),
+    );
+    await expect(highlighted()).toBe("Open Budget review");
+    await expect(palette().queryByRole("group", { name: "Go to" })).toBeNull();
+
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(highlighted()).toBe("Open Legal review"));
+    // A new search highlights its first match again.
+    await userEvent.keyboard("{Backspace}");
+    await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
+
+    // A View is found by the word "view", which it is not called.
+    await userEvent.clear(field());
+    await userEvent.keyboard("view");
+    await waitFor(() => expect(options()).toContain("Active"));
+    await expect(options()).toContain("Big spend");
+    await expect(options()).not.toContain("My work");
+
+    await userEvent.clear(field());
+    await userEvent.keyboard("xqz");
+    await waitFor(() => expect(options()).toEqual([]));
+    await expect(await palette().findByText("Nothing matches.")).toBeVisible();
+    await expect(field()).not.toHaveAttribute("aria-activedescendant");
+    await userEvent.clear(field());
+    await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
+  },
+};
+
+/**
+ * cmdk's keybind and basic tests: the arrow keys move the highlight across groups and stop at
+ * either end, as cmdk's do, and Enter or a press runs an item and closes the palette.
+ */
+export const Keys: Story = {
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
+    await userEvent.keyboard("{ArrowUp}");
+    await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
+    for (const key of ["{ArrowDown}", "{ArrowDown}", "{ArrowDown}"]) await userEvent.keyboard(key);
+    await waitFor(() => expect(highlighted()).toBe("My work"));
+    for (let n = 0; n < 12; n++) await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(highlighted()).toBe("Sign out"));
+    for (let n = 0; n < 8; n++) await userEvent.keyboard("{ArrowUp}");
+    await waitFor(() => expect(highlighted()).toBe("Open Laptop quote"));
+    await userEvent.keyboard("{Enter}");
+    await closed();
+    await expect(ran).toEqual(["Open Laptop quote"]);
+
+    // An item chosen as the palette opens again, while it is still closing, still runs.
+    await opened(userEvent);
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard(modK);
+    await waitFor(() => expect(ran).toEqual(["Open Laptop quote", "Open Budget review"]));
+    await userEvent.keyboard("{Escape}");
+    await closed();
+    ran.length = 1;
+
+    await opened(userEvent);
+    await userEvent.click(palette().getByRole("option", { name: "Open Legal review" }));
+    await closed();
+    await expect(ran).toEqual(["Open Laptop quote", "Open Legal review"]);
+  },
+};
+
+/**
+ * What the palette lists is fixed as it opens: a screen that changes what it offers while the
+ * palette is open, as a live event makes it, moves nothing under the reader, and Enter runs what
+ * was highlighted. The next opening lists what the screen offers then.
+ */
+export const HeldWhileOpen: Story = {
+  name: "Held while open",
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(highlighted()).toBe("Open Legal review"));
+    offer(["Case 12", ["Open Approval", "Open Budget review", "Open Legal review"]]);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await expect(options().slice(0, 3)).toEqual([
+      "Open Budget review",
+      "Open Legal review",
+      "Open Laptop quote",
+    ]);
+    await expect(highlighted()).toBe("Open Legal review");
+    await userEvent.keyboard("{Enter}");
+    await closed();
+    await expect(ran).toEqual(["Open Legal review"]);
+
+    await opened(userEvent);
+    await expect(options().slice(0, 3)).toEqual([
+      "Open Approval",
+      "Open Budget review",
+      "Open Legal review",
+    ]);
+  },
+};
+
+/**
+ * cmdk's progressively rendered group: a number or a title is searched in the Project with the
+ * case list's own search, "#12" as 12, and the cases found arrive under "Matching cases", last,
+ * each with what the case list's row marks; the count is said. Enter goes to the case.
+ */
+export const FindsCases: Story = {
+  name: "Finds cases",
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    await expect(palette().queryByRole("group", { name: "Matching cases" })).toBeNull();
+    await userEvent.keyboard("#12");
+    const group = await palette().findByRole("group", { name: "Matching cases" });
+    const first = await within(group).findByRole("option", { name: /^Case 12/ });
+    await expect(first).toHaveTextContent("Case 12Laptops for the design team");
+    await expect(within(group).getByRole("option", { name: /^Case 4/ })).toHaveTextContent(
+      "Approved",
+    );
+    await expect(count()).toHaveTextContent("2 cases match");
+    await waitFor(() => expect(highlighted()).toBe(first.textContent));
+    await userEvent.keyboard("{Enter}");
+    await closed();
+    await expect(await screen.findByRole("status", { name: "Address" })).toHaveTextContent(
+      `/projects/purchasing/cases/${caseRow(12).id}`,
+    );
+  },
+};
+
+/**
+ * While the next search is read, the group says it is searching in place of the cases found for
+ * the last one, which cannot be chosen: Enter pressed at once runs nothing. The count waits for
+ * the answer, and the list keeps its height.
+ */
+export const Searching: Story = {
+  beforeEach: () =>
+    mockApi([
+      found(/12/, [caseRow(12, { title: "Laptops for the design team" })]),
+      [/GET .*\/cases\?/, never],
+    ]),
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    const list = screen.getByRole("listbox");
+    // Its layout height, which the dialog's zoom as it opens does not scale.
+    const height = list.offsetHeight;
+    await userEvent.keyboard("12");
+    const group = await palette().findByRole("group", { name: "Matching cases" });
+    await within(group).findByRole("option", { name: /^Case 12/ });
+    await userEvent.keyboard("zzz{Enter}");
+    await expect(group).toHaveTextContent("Searching");
+    await expect(within(group).queryByRole("option")).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect(screen.getByRole("dialog", { name: "Go to" })).toBeVisible();
+    await expect(
+      screen.getByRole("status", { name: "Address", hidden: true }),
+    ).not.toHaveTextContent("cases/");
+    await expect(group).toHaveTextContent("Searching");
+    await expect(count()).toHaveTextContent("");
+    await expect(list.offsetHeight).toBe(height);
+  },
+};
+
+let searches = 0;
+/** The cases found stay while a live event has them read again. */
+export const ReadAgain: Story = {
+  name: "Cases found, read again",
+  beforeEach: () => {
+    searches = 0;
+    return mockApi([
+      [
+        /GET .*\/cases\?/,
+        () =>
+          searches++ === 0
+            ? json(200, { items: [caseRow(12)], next_cursor: null, total: 1, group_totals: null })
+            : never(),
+      ],
+    ]);
+  },
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    await userEvent.keyboard("12");
+    const group = await palette().findByRole("group", { name: "Matching cases" });
+    await within(group).findByRole("option", { name: /^Case 12/ });
+    void client?.invalidateQueries();
+    await waitFor(() => expect(searches).toBe(2));
+    await expect(within(group).getByRole("option", { name: /^Case 12/ })).toBeVisible();
+  },
+};
+
+/** A search that fails says why, not that nothing matches. */
+export const SearchFailed: Story = {
+  name: "Search failed",
+  beforeEach: () =>
+    mockApi([
+      [/GET .*\/cases\?/, () => json(403, failure("forbidden", "Sentinel you cannot search."))],
+    ]),
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    await userEvent.keyboard("xqz");
+    await expect(await palette().findByRole("alert")).toHaveTextContent(
+      "Sentinel you cannot search.",
+    );
+    await expect(palette().queryByText("Nothing matches.")).toBeNull();
+  },
+};
+
+/** An item that leaves focus on the page's body sends it to the page's content. */
+export const FocusAfterAnItem: Story = {
+  name: "Focus after an item runs",
+  play: async ({ userEvent }) => {
+    offered = [
+      [
+        {
+          value: "Case 12",
+          items: [
+            {
+              value: "blur",
+              label: "Leave focus nowhere",
+              // As a page that goes away with the control focus went back to.
+              run: async () => {
+                await new Promise((resolve) => setTimeout(resolve, 100));
+                (document.activeElement as HTMLElement | null)?.blur();
+              },
+            },
+          ],
+        },
+      ],
+    ];
+    for (const listener of listeners) listener();
+    await opened(userEvent);
+    await userEvent.keyboard("{Enter}");
+    await closed();
+    await waitFor(() => expect(document.getElementById("main")).toHaveFocus());
+  },
+};
+
+/** A screen's group may have the heading of another; each keeps its items. */
+export const SameHeading: Story = {
+  name: "Two groups with one heading",
+  play: async ({ userEvent }) => {
+    const errors: unknown[] = [];
+    const error = console.error;
+    console.error = (...args: unknown[]) => errors.push(args.join(" "));
+    try {
+      offer(["Go to", ["Open Budget review"]]);
+      await opened(userEvent);
+      await expect(palette().getAllByRole("group", { name: "Go to" })).toHaveLength(2);
+      await userEvent.keyboard("r");
+      await waitFor(() => expect(options()).toContain("Open Budget review"));
+      await expect(options()).toContain("Cases in Purchasing");
+      await expect(errors.filter((e) => String(e).includes("same key"))).toEqual([]);
+    } finally {
+      console.error = error;
+    }
+  },
+};
+
+/**
+ * At 390 px the header's control and each item are 44 px, and the palette is a sheet over the
+ * whole screen with a Cancel that closes it and a list that fills it.
+ */
+export const Phone: Story = {
+  globals: { viewport: { value: "phone" } },
+  play: async ({ userEvent }) => {
+    const control = await screen.findByRole("button", { name: "Go to" });
+    await expect(control.getBoundingClientRect().height).toBe(44);
+    await opened(userEvent);
+    const first = palette().getAllByRole("option")[0] as HTMLElement;
+    const dialog = screen.getByRole("dialog", { name: "Go to" });
+    // Measured once the palette has grown in.
+    await waitFor(() => expect(first.getBoundingClientRect().height).toBeGreaterThanOrEqual(44));
+    await waitFor(() => expect(dialog.getBoundingClientRect().height).toBe(window.innerHeight));
+    await expect(dialog.getBoundingClientRect().top).toBe(0);
+    await expect(screen.getByRole("listbox").getBoundingClientRect().height).toBeGreaterThan(288);
+    const cancel = palette().getByRole("button", { name: "Cancel" });
+    await expect(cancel.getBoundingClientRect().height).toBe(44);
+    await userEvent.click(cancel);
+    await closed();
+  },
+};

@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { commandScore, rankGroups } from "./command-score.ts";
+
+// cmdk's filtering tests (test/basic, test/group, test/numeric) as scores, and the orderings the
+// constants in command-score.ts are chosen for.
+
+describe("commandScore", () => {
+  it("scores the whole string typed in order as 1, and no match as 0", () => {
+    expect(commandScore("Item", "Item")).toBe(1);
+    expect(commandScore("Item", "x")).toBe(0);
+  });
+
+  it("matches an item by its keywords", () => {
+    expect(commandScore("Item", "key", ["key"])).toBeGreaterThan(0);
+    expect(commandScore("Value", "key")).toBe(0);
+  });
+
+  it("filters numeric and non-numeric queries alike", () => {
+    expect(commandScore("foo.bar112.value", "112")).toBeGreaterThan(0);
+    expect(commandScore("removed", "112")).toBe(0);
+    expect(commandScore("foo.bar112.value", "bar")).toBeGreaterThan(0);
+    expect(commandScore("removed", "bar")).toBe(0);
+  });
+
+  it("ranks a complete match above a longer one", () => {
+    expect(commandScore("html", "html")).toBeGreaterThan(commandScore("html5", "html"));
+  });
+
+  it("ranks fewer skipped characters higher", () => {
+    expect(commandScore("bad", "bd")).toBeGreaterThan(commandScore("bard", "bd"));
+  });
+
+  it("ranks a match in the same case higher", () => {
+    expect(commandScore("HTML", "HM")).toBeGreaterThan(commandScore("haml", "HM"));
+  });
+
+  it("ranks a match in order above a transposition, and still finds the transposition", () => {
+    expect(commandScore("ouch", "uc")).toBeGreaterThan(commandScore("curtain", "uc"));
+    expect(commandScore("curtain", "uc")).toBeGreaterThan(0);
+  });
+
+  it("ranks the start of a word above the middle of one, and after a space above after a slash", () => {
+    const start = commandScore("Budget review", "re");
+    expect(start).toBeGreaterThan(commandScore("Budget pre", "re"));
+    expect(start).toBeGreaterThan(commandScore("Budget/review", "re"));
+  });
+
+  it("treats spaces and hyphens in the query and the string alike", () => {
+    expect(commandScore("multi-select", "multi select")).toBeCloseTo(1, 3);
+  });
+});
+
+describe("rankGroups", () => {
+  const groups = [
+    { value: "Animals", items: [{ label: "Giraffe" }, { label: "Chicken" }] },
+    { value: "Letters", items: [{ label: "A" }, { label: "B" }, { label: "Z" }] },
+  ];
+
+  it("keeps every item for an empty query, and no empty group", () => {
+    expect(rankGroups(groups, "  ")).toEqual(groups);
+    expect(rankGroups([...groups, { value: "Numbers", items: [] }], "")).toEqual(groups);
+  });
+
+  it("leaves out a group none of whose items match", () => {
+    expect(rankGroups(groups, "z").map((g) => g.value)).toEqual(["Letters"]);
+  });
+
+  it("orders a group's items best first and keeps the groups' order", () => {
+    const ranked = rankGroups(
+      [
+        { value: "Go to", items: [{ label: "Overdue" }, { label: "My work" }] },
+        { value: "Cases", items: [{ label: "Case 4 Demo" }, { label: "Case 12 Mouse" }] },
+      ],
+      "mo",
+    );
+    expect(ranked.map((g) => g.value)).toEqual(["Go to", "Cases"]);
+    expect(ranked[0]?.items.map((i) => i.label)).toEqual(["My work"]);
+    expect(ranked[1]?.items.map((i) => i.label)).toEqual(["Case 12 Mouse", "Case 4 Demo"]);
+  });
+
+  it("keeps a group found elsewhere as it is, even empty", () => {
+    const found = { value: "Matching cases", unfiltered: true, items: [{ label: "Case 4" }] };
+    const waiting = { value: "Matching cases", unfiltered: true, items: [] };
+    expect(rankGroups([...groups, found], "#4")).toEqual([found]);
+    expect(rankGroups([waiting], "")).toEqual([waiting]);
+  });
+});

@@ -30,23 +30,20 @@ export function signInHere(queryClient: QueryClient): string {
 }
 
 /**
- * What a read that found the session over does. A page's first read of something, as a route
- * loads, sends the browser to sign in. A read of something already on screen, or a preview asked
- * for while the person works, leaves the page and what they typed alone, and the shell says so.
+ * Whether a page's load found the session over, in a route's loader: the one read that sends the
+ * browser to sign in. Every other read leaves the page and what was typed alone, and the shell says
+ * the session ended.
  */
-export function afterSignedOutRead(
-  error: unknown,
-  query: { queryKey: readonly unknown[]; state: { data: unknown } },
-) {
-  if (!isSignedOut(error)) return null;
-  return query.state.data === undefined && query.queryKey[2] !== "preview" ? "redirect" : "notice";
-}
+export const loadFoundSignedOut = (matches: readonly { status: string; error?: unknown }[]) =>
+  matches.some((match) => match.status === "error" && isSignedOut(match.error));
 
 let sessionEnded = false;
 const listeners = new Set<() => void>();
 
-export function markSessionEnded() {
-  sessionEnded = true;
+/** Set when a read or a command finds the session over, and cleared by the next read that succeeds. */
+export function setSessionEnded(ended: boolean) {
+  if (ended === sessionEnded) return;
+  sessionEnded = ended;
   for (const listener of listeners) listener();
 }
 

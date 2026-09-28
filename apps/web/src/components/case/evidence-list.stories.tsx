@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import { failure, json } from "@/testing/fixtures";
-import { caseQueries, evidence, mockApi } from "@/testing/stories";
+import { caseQueries, documentVersion, evidence, mockApi } from "@/testing/stories";
 import { EvidenceList } from "./evidence-list";
 
 const old = evidence(1, {
@@ -79,7 +79,15 @@ export const EveryKind: Story = {
     }
     await expect(canvas.getByText("Replaced")).toBeVisible();
     await expect(canvas.getAllByText(/Added by Riley Requester/).length).toBeGreaterThan(0);
-    // Only a document the reader can see downloads.
+    // Only a document the reader can see opens, by its name, and downloads.
+    await expect(canvas.getAllByRole("link")).toHaveLength(3);
+    const opener = canvas.getByRole("link", { name: "Budget sheet" });
+    await expect(opener).toBeVisible();
+    // A name that opens its document is underlined at rest, not only under the pointer.
+    await expect(getComputedStyle(opener).textDecorationLine).toBe("underline");
+    await expect(canvas.getByText("Purchase request").closest("li")).toHaveTextContent(
+      /Form response/,
+    );
     await expect(canvas.getAllByRole("button", { name: /^Download/ })).toHaveLength(3);
   },
 };
@@ -112,36 +120,7 @@ export const DownloadLinkElsewhere: Story = {
     mockApi([
       [
         /GET .*\/document-versions\//,
-        () =>
-          json(200, {
-            version: {
-              id: sheet.document_version_id,
-              document_id: sheet.document_id,
-              version_number: 1,
-              file_id: "0190a000-0000-7000-8000-000000009100",
-              status: "ready",
-              failure_reason: null,
-              source: "upload",
-              source_item_id: null,
-              source_version: null,
-              source_account: null,
-              source_changed_at: null,
-              ready_at: "2026-09-26T09:30:00.000Z",
-              channel: "web",
-              note: null,
-              created_at: "2026-09-26T09:30:00.000Z",
-              created_by_actor_id: sheet.created_by_actor_id,
-            },
-            file: {
-              id: "0190a000-0000-7000-8000-000000009100",
-              sha256: "0".repeat(64),
-              size_bytes: 3_250_000,
-              content_type: "application/pdf",
-              original_name: "budget.pdf",
-            },
-            download_url: "http://files.example.net/budget.pdf",
-            download_url_expires_at: "2026-09-26T10:30:00.000Z",
-          }),
+        () => documentVersion(sheet, "http://files.example.net/budget.pdf"),
       ],
     ]),
   play: async ({ canvas, userEvent }) => {

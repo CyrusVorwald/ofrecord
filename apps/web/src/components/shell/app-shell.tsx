@@ -22,21 +22,25 @@ import {
   SidebarProvider,
   useSidebar,
 } from "@ofrecord/ui/components/sidebar";
-import { useQueryClient } from "@tanstack/react-query";
-import { Link, useMatchRoute, useNavigate } from "@tanstack/react-router";
+import { cn } from "@ofrecord/ui/lib/utils";
+import { Link, useMatchRoute, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { SignInAgain } from "@/components/error-message";
 import { firstView } from "@/lib/case-list";
-import { type Session, signInHere } from "@/lib/session";
+import { type Session, useSessionEnded } from "@/lib/session";
 import type { Project } from "@/lib/tables";
+import { CommandPalette } from "./command-palette";
 
 /** How current the screen is: live, reconnecting, offline, or shown after the session ended. */
 export type Connection = "live" | "reconnecting" | "offline" | "signed-out";
 
 /**
  * The signed-in frame: the Organization, the Project and its screens, who is signed in, and
- * whether what is shown is live. On a phone the sidebar is a sheet the page header opens. From
- * 768 px the frame is the screen's height and each page scrolls within it.
+ * whether what is shown is live, with the command palette over it. On a phone the sidebar is a
+ * sheet the page header opens. From 768 px the frame is the screen's height and each page scrolls
+ * within it, and the sidebar folds away while a document is open (`file` in the page's search)
+ * unless the reader opens it beside the documents.
  */
 export function AppShell({
   session,
@@ -55,43 +59,55 @@ export function AppShell({
   connection: Connection;
   children: ReactNode;
 }) {
+  const file = useSearch({ strict: false, select: (search: { file?: string }) => search.file });
+  const [open, setOpen] = useState(true);
+  // Opened beside a document, it stays open as the reader moves between documents, and folds away
+  // again with the next document opened after the last one closes.
+  const [openBeside, setOpenBeside] = useState(false);
+  if (!file && openBeside) setOpenBeside(false);
   return (
-    <SidebarProvider>
-      {/* Outside the sidebar, so a press that closes the phone's sheet still has its form. */}
-      <form id="sign-out" method="post" action="/auth/sign-out" hidden />
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:ring-3 focus:ring-ring/50"
-      >
-        Skip to main content
-      </a>
-      <Sidebar>
-        <SidebarHeader>
-          <header className="flex items-center gap-2">
-            <p className="min-w-0 flex-1 truncate px-2 pt-1 text-sm font-medium">
-              {session.organization.name}
-            </p>
-            <CloseSheet />
-          </header>
-        </SidebarHeader>
-        <SidebarContent>
-          <nav aria-label="Main">
-            <MyWork waiting={waiting} />
-            {project && <ProjectNav projects={projects} project={project} />}
-          </nav>
-        </SidebarContent>
-        <SidebarFooter>
-          <ConnectionStatus connection={connection} />
-          <UserMenu session={session} />
-        </SidebarFooter>
-      </Sidebar>
-      <SidebarInset
-        id="main"
-        tabIndex={-1}
-        className="outline-none md:h-svh md:min-h-0 md:overflow-hidden"
-      >
-        {children}
-      </SidebarInset>
+    <SidebarProvider
+      open={file ? openBeside : open}
+      onOpenChange={(next) => (file ? setOpenBeside(next) : setOpen(next))}
+    >
+      <CommandPalette projects={projects} project={project}>
+        {/* Outside the sidebar, so a press that closes the phone's sheet still has its form. */}
+        <form id="sign-out" method="post" action="/auth/sign-out" hidden />
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:ring-3 focus:ring-ring/50"
+        >
+          Skip to main content
+        </a>
+        <Sidebar>
+          <SidebarHeader>
+            <header className="flex items-center gap-2">
+              <p className="min-w-0 flex-1 truncate px-2 pt-1 text-sm font-medium">
+                {session.organization.name}
+              </p>
+              <CloseSheet />
+            </header>
+          </SidebarHeader>
+          <SidebarContent>
+            <nav aria-label="Main">
+              <MyWork waiting={waiting} />
+              {project && <ProjectNav projects={projects} project={project} />}
+            </nav>
+          </SidebarContent>
+          <SidebarFooter>
+            <ConnectionStatus connection={connection} />
+            <UserMenu session={session} />
+          </SidebarFooter>
+        </Sidebar>
+        <SidebarInset
+          id="main"
+          tabIndex={-1}
+          className="outline-none md:h-svh md:min-h-0 md:overflow-hidden"
+        >
+          <SessionNotice />
+          {children}
+        </SidebarInset>
+      </CommandPalette>
     </SidebarProvider>
   );
 }
@@ -199,25 +215,27 @@ function ProjectSwitcher({ projects, project }: { projects: Project[]; project: 
   );
 }
 
-/** Quiet while the screen is live; says so when it is not, and why. */
-function ConnectionStatus({ connection }: { connection: Connection }) {
-  const queryClient = useQueryClient();
+/**
+ * That the session ended, with a sign-in in a new tab: at the top of the main region, and where a
+ * document covers the page on a phone, in its message row too.
+ */
+export function SessionNotice({ className }: { className?: string }) {
+  const ended = useSessionEnded();
   return (
-    <div role="status" className="px-2 text-xs text-muted-foreground empty:sr-only">
-      {connection === "signed-out" && (
+    <p role="status" className={cn("border-b px-4 py-2 text-sm empty:sr-only", className)}>
+      {ended && (
         <>
-          Your session ended.{" "}
-          <a
-            href={signInHere(queryClient)}
-            target="_blank"
-            rel="noopener"
-            className="underline underline-offset-4"
-          >
-            Sign in again
-          </a>
-          .
+          Your session ended. <SignInAgain />.
         </>
       )}
+    </p>
+  );
+}
+
+/** Quiet while the screen is live; says so when it is not, and why. */
+function ConnectionStatus({ connection }: { connection: Connection }) {
+  return (
+    <div role="status" className="px-2 text-xs text-muted-foreground empty:sr-only">
       {connection === "offline" && "You are offline. What you see is what was loaded."}
       {connection === "reconnecting" && "Reconnecting. Changes by others may not show yet."}
     </div>

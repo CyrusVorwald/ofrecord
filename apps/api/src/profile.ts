@@ -10,6 +10,7 @@ import {
 } from "@ofrecord/adapter-local";
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
 import type { Clock, HttpSurface, KmsPort, Ports } from "@ofrecord/ports";
+import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { type Env, parseEmailAddress, parseEnv } from "./env.ts";
 import { type ProfileFile, parseProfileFile } from "./profile-file.ts";
 
@@ -124,7 +125,7 @@ async function buildDocumentSources(l: Loading): Promise<Ports["documentSources"
 /** Extend is the planned hosted choice (DECISIONS.md); no build includes it yet. */
 const buildDocumentProcessing = (l: Loading) =>
   build("document_processing", l.spec.adapters.document_processing, {
-    local: () => localDocumentProcessing(),
+    local: () => localDocumentProcessing({ maxPdfBytes: MAX_PDF_READ_BYTES }),
   });
 
 /** The Audit package PDF; the browser starts on the first render, in the worker. */

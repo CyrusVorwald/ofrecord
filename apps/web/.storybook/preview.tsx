@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 import { configure } from "storybook/test";
+import { retryRead } from "../src/lib/api";
 
 // The first answer a story checks loads its contract to parse it, which can take a second.
 configure({ asyncUtilTimeout: 5000 });
@@ -21,7 +22,9 @@ const withTheme: Decorator = (Story, { globals }) => {
 /** A cache and a router of their own for each story, so links resolve and reads can be seeded. */
 const withApp: Decorator = (Story, { parameters }) => {
   const [queryClient] = useState(() => {
-    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    const client = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity, retry: retryRead } },
+    });
     for (const [key, data] of parameters.queries ?? []) client.setQueryData(key, data);
     return client;
   });
@@ -56,6 +59,11 @@ const preview: Preview = {
           name: "Phone, 390 px",
           styles: { width: "390px", height: "844px" },
           type: "mobile",
+        },
+        tablet: {
+          name: "Tablet, 1024 px",
+          styles: { width: "1024px", height: "768px" },
+          type: "tablet",
         },
         wide: {
           name: "Desktop, 1280 px",

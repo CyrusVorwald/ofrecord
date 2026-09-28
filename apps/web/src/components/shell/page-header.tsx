@@ -8,11 +8,12 @@ import {
 } from "@ofrecord/ui/components/breadcrumb";
 import { SidebarTrigger } from "@ofrecord/ui/components/sidebar";
 import { Fragment, type ReactElement, type ReactNode } from "react";
+import { PaletteButton } from "./command-palette";
 
 /**
  * The sidebar's trigger and where the page sits, from its Project down; each crumb above the page
- * is rendered by its `link`, and `children` follow. On a phone the Project, which the sidebar
- * names, is left out of a longer trail.
+ * is rendered by its `link`, and `children` follow, then the command palette's control. On a
+ * phone the Project, which the sidebar names, is left out of a longer trail.
  */
 export function PageHeader({
   crumbs,
@@ -47,6 +48,7 @@ export function PageHeader({
         </BreadcrumbList>
       </Breadcrumb>
       {children}
+      <PaletteButton className="ml-auto" />
     </header>
   );
 }

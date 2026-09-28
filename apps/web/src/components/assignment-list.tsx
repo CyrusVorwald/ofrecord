@@ -2,10 +2,14 @@ import type { AssignmentListItem } from "@ofrecord/schemas";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Fragment } from "react";
+import { Fragment, useMemo } from "react";
+import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
 import { ShowMore } from "@/components/cases/case-list";
+import { usePaletteGroups } from "@/components/shell/command-palette";
+import { Overdue } from "@/components/status";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
+import { focusShown } from "@/lib/focus";
 import { formatAge, formatDate } from "@/lib/format";
 import type { Project } from "@/lib/tables";
 
@@ -44,6 +48,31 @@ export function AssignmentList({
       const row = shown.find((r) => r.id === id);
       if (row) void navigate(target(row));
     },
+  );
+  usePaletteGroups(
+    useMemo(
+      () => [
+        {
+          value: "Waiting on you",
+          items: shown.map((row) => ({
+            value: row.id,
+            label: row.case_title,
+            detail: row.requirement_name,
+            marks: row.overdue ? <Overdue /> : undefined,
+            keywords: [
+              row.ask ?? "",
+              `Case ${row.case_number}`,
+              ...row.facts.map((fact) => fact.text),
+            ],
+            run: async () => {
+              await navigate(target(row));
+              focusShown(document.getElementById(REQUIREMENT_HEADING));
+            },
+          })),
+        },
+      ],
+      [shown, projects, navigate],
+    ),
   );
   const overdue = shown.filter((row) => row.overdue);
   const sections = overdue.length

@@ -26,7 +26,9 @@ export const keys = {
   ],
   /** How many assignments wait on the reader, under the assignments so their invalidation reaches it. */
   waitingCount: () => ["assignments", { mine: true, status: "open" }, "count"] as const,
-  documentVersion: (id: string) => ["document-version", id] as const,
+  /** A version's bytes and its extracted text, which never change, so no event makes them stale. */
+  documentFile: (id: string) => ["document-file", id] as const,
+  textRendition: (id: string) => ["text-rendition", id] as const,
 };
 
 export const filters = {

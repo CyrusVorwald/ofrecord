@@ -6,8 +6,8 @@ import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { ErrorMessage } from "./components/error-message";
-import { ApiError } from "./lib/api";
-import { afterSignedOutRead, isSignedOut, markSessionEnded, signInHere } from "./lib/session";
+import { retryRead } from "./lib/api";
+import { isSignedOut, loadFoundSignedOut, setSessionEnded, signInHere } from "./lib/session";
 import { routeTree } from "./routeTree.gen";
 
 /** The response's Content Security Policy nonce, which the router puts on every inline script. */
@@ -16,27 +16,18 @@ const cspNonce = createIsomorphicFn()
   .client(() => undefined);
 
 export function getRouter() {
+  // A read or a command that finds the session over leaves the page, and what was typed, in place.
+  const signedOut = (error: unknown) => {
+    if (isSignedOut(error)) setSessionEnded(true);
+  };
   const queryClient: QueryClient = new QueryClient({
-    queryCache: new QueryCache({
-      onError: (error, query) => {
-        const action = afterSignedOutRead(error, query);
-        if (action === "redirect") window.location.assign(signInHere(queryClient));
-        else if (action === "notice") markSessionEnded();
-      },
-    }),
-    // A command that finds the session over says so beside its control and keeps what was typed.
-    mutationCache: new MutationCache({
-      onError: (error) => {
-        if (isSignedOut(error)) markSessionEnded();
-      },
-    }),
+    queryCache: new QueryCache({ onError: signedOut, onSuccess: () => setSessionEnded(false) }),
+    mutationCache: new MutationCache({ onError: signedOut }),
     defaultOptions: {
       queries: {
         staleTime: 60_000,
         refetchOnWindowFocus: false,
-        // Once more after a failure the server or the network may not repeat; never after a refusal.
-        retry: (failures, error) =>
-          failures < 1 && error instanceof ApiError && (error.status === 0 || error.status >= 500),
+        retry: retryRead,
       },
     },
   });
@@ -63,6 +54,10 @@ export function getRouter() {
   });
 
   setupRouterSsrQueryIntegration({ router, queryClient });
+  // Only a page's load sends the browser to sign in.
+  router.subscribe("onResolved", () => {
+    if (loadFoundSignedOut(router.state.matches)) window.location.assign(signInHere(queryClient));
+  });
   return router;
 }
 

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
+import { setSessionEnded } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { session } from "@/testing/stories";
 import { NoCases } from "../empty-states";
@@ -51,7 +52,7 @@ export const OneProject: Story = {
       "href",
       "/projects/purchasing/cases?view=active&final_state=active",
     );
-    await expect(canvas.getByRole("status")).toBeEmptyDOMElement();
+    for (const status of canvas.getAllByRole("status")) await expect(status).toBeEmptyDOMElement();
   },
 };
 
@@ -103,26 +104,61 @@ export const SeveralProjects: Story = {
 export const Offline: Story = {
   args: { connection: "offline" },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole("status")).toHaveTextContent(
-      "You are offline. What you see is what was loaded.",
-    );
+    await expect(
+      await canvas.findByText("You are offline. What you see is what was loaded."),
+    ).toBeVisible();
   },
 };
 
 export const Reconnecting: Story = { args: { connection: "reconnecting" } };
 
-/** A read found the session over: said quietly, with a sign-in that keeps this tab as it is. */
+/**
+ * A read found the session over: said once, above the page header, with a sign-in in a new tab
+ * that comes back to the page as it is when pressed.
+ */
 export const SessionEnded: Story = {
   name: "Session ended",
   args: { connection: "signed-out" },
+  beforeEach: () => {
+    setSessionEnded(true);
+    return () => setSessionEnded(false);
+  },
+  play: async ({ canvas, userEvent }) => {
+    const notice = await canvas.findByText(/^Your session ended\./);
+    await expect(notice).toHaveTextContent("Your session ended. Sign in again.");
+    await expect(canvas.getAllByText(/Your session ended/)).toHaveLength(1);
+    const header = canvas.getByRole("button", { name: "Toggle sidebar" });
+    await expect(notice.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      header.getBoundingClientRect().top,
+    );
+    const link = canvas.getByRole("link", { name: "Sign in again" });
+    await expect(link).toHaveAttribute("target", "_blank");
+
+    // The page's address changed after the notice was drawn.
+    const before = window.location.href;
+    window.history.replaceState(null, "", `${window.location.pathname}?moved=1`);
+    const hold = (event: MouseEvent) => event.preventDefault();
+    window.addEventListener("click", hold);
+    try {
+      await userEvent.click(link);
+      const returnTo = new URL(link.getAttribute("href") ?? "", before).searchParams.get(
+        "return_to",
+      );
+      await expect(returnTo).toBe(`${window.location.pathname}?moved=1`);
+    } finally {
+      window.removeEventListener("click", hold);
+      window.history.replaceState(null, "", before);
+    }
+  },
+};
+
+/** On a phone the notice is on the page, not in the sidebar's sheet. */
+export const SessionEndedOnAPhone: Story = {
+  ...SessionEnded,
+  name: "Session ended, phone",
+  globals: { viewport: { value: "phone" } },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole("status")).toHaveTextContent(
-      "Your session ended. Sign in again.",
-    );
-    await expect(canvas.getByRole("link", { name: "Sign in again" })).toHaveAttribute(
-      "target",
-      "_blank",
-    );
+    await expect(await canvas.findByText(/^Your session ended\./)).toBeVisible();
   },
 };
 

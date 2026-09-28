@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback } from "react";
 import { CaseList, CaseListError, CaseListSkeleton } from "@/components/cases/case-list";
 import { FilterBar } from "@/components/cases/filter-bar";
 import { ViewsBar } from "@/components/cases/views-bar";
@@ -53,8 +53,11 @@ function CasesPage() {
   const { project } = Route.useRouteContext();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const go = (next: CasesSearch, options?: { replace?: boolean }) =>
-    void navigate({ search: next, ...options });
+  const go = useCallback(
+    (next: CasesSearch, options?: { replace?: boolean }) =>
+      void navigate({ search: next, ...options }),
+    [navigate],
+  );
   const input = listInput(project.id, search);
   const { data, error, isPlaceholderData, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useInfiniteQuery({ ...cases.infiniteListOptions(input), placeholderData: keepPreviousData });

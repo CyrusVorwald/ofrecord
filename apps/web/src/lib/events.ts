@@ -17,9 +17,10 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "assignment.reassigned": assignmentChanged,
   "assignment.closed": assignmentChanged,
   "assignment.overdue": assignmentChanged,
-  "document_version.ready": (event) => [keys.documentVersion(event.subject_id)],
-  "document_version.failed": (event) => [keys.documentVersion(event.subject_id)],
-  "document_version.stale": (event) => [...ofCase(event), keys.documentVersion(event.subject_id)],
+  // A version is read fresh whenever it is used, so its own events make nothing stale.
+  "document_version.ready": () => [],
+  "document_version.failed": () => [],
+  "document_version.stale": ofCase,
   "evidence.added": ofCase,
   // A Record's values are the facts and title of every case of it, and the event names none.
   "record.updated": (event) => [keys.everyCase(), keys.lists("cases", ofProject(event))],

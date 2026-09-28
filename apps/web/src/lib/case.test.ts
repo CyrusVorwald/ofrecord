@@ -40,15 +40,16 @@ describe("writing a case the server answered", () => {
 
 describe("the case page's search", () => {
   it("reads a tab and a requirement", () => {
-    expect(validateCaseSearch({ tab: "history", requirement: "budget" })).toEqual({
+    expect(validateCaseSearch({ tab: "history", requirement: "budget", file: "e1" })).toEqual({
       tab: "history",
       requirement: "budget",
+      file: "e1",
     });
   });
 
   it("falls back to each field's absence on a value it cannot read", () => {
-    expect(validateCaseSearch({ tab: "requirements", requirement: "" })).toEqual({});
-    expect(validateCaseSearch({ tab: 3, requirement: ["budget"] })).toEqual({});
+    expect(validateCaseSearch({ tab: "requirements", requirement: "", file: "" })).toEqual({});
+    expect(validateCaseSearch({ tab: 3, requirement: ["budget"], file: 7 })).toEqual({});
     expect(validateCaseSearch({ tab: "nothing", requirement: "legal" })).toEqual({
       requirement: "legal",
     });

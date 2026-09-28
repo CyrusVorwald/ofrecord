@@ -24,16 +24,8 @@ export function CaseRow({
   const { summary } = row;
   const ended = row.final_state !== null;
   const requirements = summary.open_requirements;
-  const waitsOnYou = requirements.some((r) => r.waiting_on_you);
-  const overdueMark = summary.overdue && !requirements.some((r) => r.overdue);
   // Beside the title from 768 px, and first on the second line below it.
-  const marks = (waitsOnYou || overdueMark || ended) && (
-    <>
-      {waitsOnYou && <WaitingOnYou />}
-      {overdueMark && <Overdue />}
-      {ended && <span>{caseStateLabels[row.final_state ?? "active"]}</span>}
-    </>
-  );
+  const marks = caseMarks(row);
   return (
     <Link
       to="/projects/$projectSlug/cases/$caseId"
@@ -86,6 +78,27 @@ export function CaseRow({
         </span>
       </span>
     </Link>
+  );
+}
+
+/**
+ * What sets a case apart in a list: whether it waits on the reader, whether it is overdue where no
+ * requirement shown beside it says so, and how it ended; false when none holds.
+ */
+export function caseMarks(row: CaseListItem, requirementsShown = true) {
+  const requirements = row.summary.open_requirements;
+  const waitsOnYou = requirements.some((r) => r.waiting_on_you);
+  const overdue =
+    row.summary.overdue && !(requirementsShown && requirements.some((r) => r.overdue));
+  const ended = row.final_state !== null;
+  return (
+    (waitsOnYou || overdue || ended) && (
+      <>
+        {waitsOnYou && <WaitingOnYou />}
+        {overdue && <Overdue />}
+        {ended && <span>{caseStateLabels[row.final_state ?? "active"]}</span>}
+      </>
+    )
   );
 }
 

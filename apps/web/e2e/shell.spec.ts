@@ -61,6 +61,14 @@ test("the shell lists the project's cases and opens one", async ({ page, playwri
   }
 });
 
+test("the dark mode script leaves no names behind", async ({ page, playwright, baseURL }) => {
+  const person = await signedInPage({ playwright, page, baseURL: baseURL as string }, "requester");
+  await page.goto("/work");
+  await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
+  expect(await page.evaluate("[typeof m, typeof s]")).toEqual(["undefined", "undefined"]);
+  await person.ctx.dispose();
+});
+
 test("sign out ends the session", async ({ page, playwright, baseURL }) => {
   const reviewer = await signedInPage({ playwright, page, baseURL: baseURL as string }, "reviewer");
   try {
@@ -76,4 +84,29 @@ test("sign out ends the session", async ({ page, playwright, baseURL }) => {
   } finally {
     await reviewer.ctx.dispose();
   }
+});
+
+test.describe("with the system set to dark", () => {
+  test.use({ colorScheme: "dark" });
+
+  test("the app follows the system's dark setting, and its changes", async ({
+    page,
+    atApproval,
+  }) => {
+    const background = () =>
+      page.evaluate(() => {
+        const context = document.createElement("canvas").getContext("2d");
+        if (!context) throw new Error("No canvas.");
+        context.fillStyle = getComputedStyle(document.body).backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+        return context.getImageData(0, 0, 1, 1).data[0] ?? 255;
+      });
+    await page.goto(`/projects/purchasing/cases/${atApproval.caseId}`);
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+    expect(await background()).toBeLessThan(60);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(atApproval.run);
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+    expect(await background()).toBeGreaterThan(200);
+  });
 });

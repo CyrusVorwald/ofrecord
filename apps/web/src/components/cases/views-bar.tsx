@@ -16,6 +16,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, EllipsisIcon, UsersIcon } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
+import { usePaletteGroups } from "@/components/shell/command-palette";
 import { ApiError } from "@/lib/api";
 import {
   builtInViews,
@@ -140,6 +141,45 @@ export function ViewsBar({
     open(views[0] as View, { replace: true });
     settle(builtInViews[0]?.id ?? "active");
   };
+  // Registered again on each render, since what it runs changes with it.
+  usePaletteGroups(
+    changed
+      ? [
+          {
+            value: "This view",
+            items: [
+              {
+                value: "reset",
+                label: "Reset",
+                keywords: ["view", "filter"],
+                run: () => {
+                  open(current, { replace: true });
+                  settle(current.id);
+                },
+              },
+              ...(row?.may_change
+                ? [
+                    {
+                      value: "save",
+                      label: "Save changes",
+                      keywords: ["view"],
+                      run: () => {
+                        update(row, viewOf(search));
+                        settle(row.id);
+                      },
+                    },
+                  ]
+                : []),
+              {
+                value: "save-new",
+                label: "Save as new view",
+                run: () => setMode("naming"),
+              },
+            ],
+          },
+        ]
+      : [],
+  );
   const reload = async () => {
     await queryClient.invalidateQueries({ queryKey: viewList(projectId).queryKey });
     writes.update.reset();

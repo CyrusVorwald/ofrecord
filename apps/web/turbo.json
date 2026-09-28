@@ -1,5 +1,15 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "extends": ["//"],
-  "tags": ["web"]
+  "tags": ["web"],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tools/check-client.ts",
+        "$TURBO_ROOT$/tools/lib/files.ts",
+        "$TURBO_ROOT$/tools/precompress.ts"
+      ]
+    }
+  }
 }

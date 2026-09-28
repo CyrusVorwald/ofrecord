@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "@ofrecord/db";
@@ -114,14 +114,9 @@ describe("api", async () => {
     expect(JSON.parse(await gunzip(json))).toMatchObject({ openapi: "3.1.0" });
   });
 
-  it("compresses the web app's built files and never its rendered pages", async () => {
+  it("never compresses the web app's rendered pages", async () => {
     const root = mkdtempSync(join(tmpdir(), "ofrecord-web-"));
     try {
-      mkdirSync(join(root, "assets"));
-      const files = { "app-1.js": "console.log(1);", "app-1.css": "a{}", "logo.svg": "<svg/>" };
-      for (const [name, text] of Object.entries(files)) {
-        writeFileSync(join(root, "assets", name), text.padEnd(4096, " "));
-      }
       const web = createApp({ profile, db: createDb(profile.databaseUrl).db });
       // A rendered page streams its HTML and the router's data in chunks, which a compressor holds.
       const page = "<!doctype html><p>Cases</p>".padEnd(4096, " ");
@@ -131,11 +126,6 @@ describe("api", async () => {
         service: web.service,
         publicUrl: profile.publicUrl,
       });
-      for (const name of Object.keys(files)) {
-        const response = await web.app.request(`/assets/${name}`, { headers: gzip });
-        expect(response.headers.get("content-encoding"), name).toBe("gzip");
-        expect(response.headers.get("vary"), name).toMatch(/accept-encoding/i);
-      }
       const rendered = await web.app.request("/_serverFn/cases", { headers: gzip });
       expect(rendered.headers.get("content-type")).toMatch(/^text\/html/);
       expect(rendered.headers.get("content-encoding")).toBeNull();
