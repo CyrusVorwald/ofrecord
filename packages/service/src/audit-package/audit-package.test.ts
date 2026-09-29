@@ -6,6 +6,7 @@ import {
   CommentRow,
   DecisionRow,
   EvidenceRow,
+  EvidenceStatus,
   FileInfo,
   FormResponseRow,
   HistoryEntryPublic,
@@ -462,9 +463,13 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
         dueSentence: true,
         reasonHelp: true,
         outcomes: true,
-      }),
+      }).extend({ evidence: EvidenceStatus.omit({ accepts: true }) }),
       c.requirements_as_of,
     );
+    // What a file may still be added as, and what it would replace, is a page's, not the record's.
+    const documents = c.requirements_as_of.find((r) => r.id === "documents");
+    expect(documents?.evidence.missing).toBeDefined();
+    expect(documents?.evidence).not.toHaveProperty("accepts");
     drift(
       FileInfo,
       c.evidence.flatMap((x) => (x.document ? [x.document.file] : [])),

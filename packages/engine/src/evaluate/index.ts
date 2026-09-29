@@ -146,6 +146,7 @@ export function render(
         missing: a.evidence.missing,
         stale: a.evidence.stale,
         superseded: a.evidence.superseded,
+        accepts: a.evidence.accepts,
       },
       outcomes,
       reasonHelp: reasonHelp(outcomes),

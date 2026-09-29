@@ -289,13 +289,21 @@ export function analyzeCase(input: CaseState, now: Date, n: Normalized): CaseAna
 }
 
 /**
- * Each Requirement's name as the Case knows it, for sentences that need no evaluation: the spec it
- * was added or removed with, else its definition's, else the id.
+ * Each Requirement's spec as the Case knows it, for what needs no evaluation: the spec it was added
+ * or removed with, else its definition's.
  */
-export function requirementNameOf(input: CaseState): (id: string) => string {
+export function requirementSpecOf(
+  input: CaseState,
+): (id: string) => NormalizedRequirement | undefined {
   const n = normalize(input.definition);
   const set = requirementSet(ordered(input), n);
-  return (id) => set.get(id)?.spec.name ?? n.requirements.get(id)?.name ?? id;
+  return (id) => set.get(id)?.spec ?? n.requirements.get(id);
+}
+
+/** Each Requirement's name as the Case knows it, else the id. */
+export function requirementNameOf(input: CaseState): (id: string) => string {
+  const spec = requirementSpecOf(input);
+  return (id) => spec(id)?.name ?? id;
 }
 
 /** The analysis of a Case under its own definition, the one every command and read starts from. */

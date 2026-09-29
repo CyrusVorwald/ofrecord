@@ -1997,6 +1997,51 @@
       },
       "EvidenceStatus": {
         "properties": {
+          "accepts": {
+            "items": {
+              "properties": {
+                "missing": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "replaces": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "sentence": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "sentence"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "slug": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "slug",
+                "name",
+                "missing",
+                "replaces"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "missing": {
             "items": {
               "type": "string"
@@ -2026,7 +2071,8 @@
           "needs",
           "missing",
           "stale",
-          "superseded"
+          "superseded",
+          "accepts"
         ],
         "type": "object"
       },
@@ -13569,7 +13615,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/add-evidence": {
       "post": {
-        "description": "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Returns the impact preview.",
+        "description": "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Or adds a file uploaded through create-upload toward a requirement: the server records and processes it, and makes it a new document in the first entry of its type still short, or a new version of the document already added there. Returns the impact preview.",
         "operationId": "add-evidence",
         "parameters": [
           {
@@ -13612,12 +13658,19 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "document_type_slug": {
+                    "type": "string"
+                  },
                   "document_version_id": {
                     "format": "uuid",
                     "type": "string"
                   },
                   "expected_version": {
                     "type": "integer"
+                  },
+                  "file_id": {
+                    "format": "uuid",
+                    "type": "string"
                   },
                   "form_response_id": {
                     "format": "uuid",
@@ -13628,6 +13681,15 @@
                       "document",
                       "form_response"
                     ],
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "original_name": {
+                    "minLength": 1,
                     "type": "string"
                   },
                   "requirement_id": {
@@ -13784,7 +13846,11 @@
           "evidence-target-closed",
           "version-not-ready",
           "document-archived",
-          "case-ended"
+          "case-ended",
+          "unknown-requirement",
+          "type-not-needed",
+          "upload-missing",
+          "upload-confirmed"
         ],
         "x-ofrecord-tier": 2
       }
@@ -18340,6 +18406,227 @@
         "x-ofrecord-refusals": [
           "blocking-findings"
         ],
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/projects/{project_id}/uploads": {
+      "post": {
+        "description": "Starts an upload for a file to add to a case: answers a signed upload link, before any document exists. Send the file_id with add-evidence once the bytes are uploaded. A file that is empty or too large is refused here, before anything is uploaded. An upload never added is removed an hour after its link expires.",
+        "operationId": "create-upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "content_type": {
+                    "type": "string"
+                  },
+                  "size_bytes": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "content_type",
+                  "size_bytes"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "file_id": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "upload": {
+                          "properties": {
+                            "expires_at": {
+                              "type": "string"
+                            },
+                            "headers": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            "method": {
+                              "enum": [
+                                "PUT"
+                              ],
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "url",
+                            "method",
+                            "headers",
+                            "expires_at"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "file_id",
+                        "upload"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ],
+        "x-ofrecord-confirmation": "Upload a file.",
+        "x-ofrecord-kind": "write",
         "x-ofrecord-tier": 2
       }
     },

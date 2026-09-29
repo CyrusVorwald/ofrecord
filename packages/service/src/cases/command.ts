@@ -4,6 +4,7 @@ import {
   type CommandInput,
   consequence,
   evaluate,
+  fileTarget,
   historyCommand,
   isPerson,
   migrationPlan,
@@ -28,14 +29,30 @@ import {
   type SetFact,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/commands";
+import { fileName } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
+import {
+  confirmPendingUpload,
+  type ReadBack,
+  readStoredFile,
+  recordFile,
+  uploadMissing,
+} from "../documents/files.ts";
+import { insertDocument, insertVersion, loadDocument } from "../documents/operations.ts";
 import { scheduleSourceCheck } from "../documents/source-check.ts";
 import { invalid, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
 import { resolveReferences } from "../processes/references.ts";
 import { checkValue, readValues, setValues, toLiteral } from "../records/values.ts";
-import { implement, type Operation, type OperationContext } from "../registry/definition.ts";
+import {
+  type CallerContext,
+  implement,
+  type Operation,
+  type OperationContext,
+  type ServiceDeps,
+} from "../registry/definition.ts";
+import { runAs } from "../registry/execute.ts";
 import { scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
 import { one } from "../session/index.ts";
@@ -81,6 +98,8 @@ type Mapper<B> = (
   loaded: LoadedCase,
   body: B,
   vars: ConfirmationVars,
+  /** What the command's `prepare` read before its transaction opened. */
+  prepared?: unknown,
 ) => Promise<Mapped>;
 
 const requirementName = (loaded: LoadedCase, id: string | undefined) =>
@@ -180,6 +199,91 @@ async function mapDocumentEvidence(
         }
       : {}),
   };
+}
+
+type UploadBody = { project_id: string; case_id: string; file_id?: string | undefined };
+
+/**
+ * Reads an uploaded file back, hashes it, and extracts its text before the transaction opens, once
+ * the Case is found in the Project, the caller may write there, and the upload is theirs and not
+ * yet added.
+ */
+async function readUpload(
+  deps: ServiceDeps,
+  caller: CallerContext,
+  input: UploadBody,
+): Promise<ReadBack | undefined> {
+  const fileId = input.file_id;
+  if (!fileId) return undefined;
+  if (caller.dryRun) throw invalid("A file cannot be previewed. Send it without dry_run.");
+  const pending = await runAs(deps, caller, "add-evidence", async (ctx) => {
+    const seen = await one<{ id: string }>(
+      ctx.tx,
+      sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
+    );
+    if (!seen) throw notFound("That case was not found.");
+    ctx.require("project.write", input.project_id);
+    const upload = await one<{ storage_key: string; content_type: string }>(
+      ctx.tx,
+      sql`SELECT storage_key, content_type FROM pending_uploads
+           WHERE id = ${fileId} AND project_id = ${input.project_id}
+             AND document_id IS NULL AND confirmed_at IS NULL`,
+    );
+    if (!upload) throw uploadMissing();
+    return upload;
+  });
+  return readStoredFile(deps.ports, pending.storage_key, pending.content_type);
+}
+
+/** An uploaded file's body, whose contract requires these fields beside `file_id`. */
+type FileBody = z.output<typeof AddEvidence> &
+  Record<"file_id" | "document_type_slug" | "original_name" | "requirement_id", string>;
+
+/**
+ * An uploaded file toward a Requirement (docs/documents.md, Versions on Cases), where the engine's
+ * `fileTarget` puts it: a new Document, or a new Version of the Document it replaces, which keeps
+ * its name. The upload is confirmed, its File recorded, and its Version made ready with the text
+ * `prepared` read, then bound as a ready Version is. A refusal rolls back, so the upload stays
+ * unconfirmed and can be sent again with another type.
+ */
+async function mapUploadedEvidence(
+  ctx: OperationContext,
+  loaded: LoadedCase,
+  b: FileBody,
+  vars: ConfirmationVars,
+  prepared: ReadBack | undefined,
+): Promise<Mapped> {
+  if (!prepared) throw new Error("The upload was not read before the transaction.");
+  const originalName = fileName(b.original_name);
+  const target = fileTarget(loaded.state, b.requirement_id, b.document_type_slug);
+  if ("code" in target) throw refused(target);
+  const { key } = await confirmPendingUpload(ctx, { fileId: b.file_id, documentId: null });
+  const document = target.replaces
+    ? await loadDocument(ctx.tx, target.replaces.documentId)
+    : await insertDocument(ctx, {
+        projectId: loaded.projectId,
+        documentTypeSlug: b.document_type_slug,
+        name: b.name ?? originalName,
+      });
+  const fileId = await recordFile(ctx, {
+    fileId: b.file_id,
+    key,
+    sha256: prepared.sha256,
+    size: prepared.size,
+    contentType: prepared.contentType,
+    originalName,
+  });
+  const version = await insertVersion(ctx, document, {
+    fileId,
+    source: "upload",
+    extracted: prepared.extracted,
+  });
+  return mapDocumentEvidence(
+    ctx,
+    loaded,
+    { ...b, document_version_id: version.id, ...(target.role ? { role: target.role } : {}) },
+    vars,
+  );
 }
 
 async function mapFormEvidence(
@@ -341,6 +445,8 @@ export interface CommandRequest {
   caseId: string;
   body: Record<string, unknown>;
   expectedVersion?: number | undefined;
+  /** What the command's `prepare` read before the transaction opened. */
+  prepared?: unknown;
 }
 
 type Output = z.input<typeof CommandOutput>;
@@ -475,9 +581,13 @@ export async function runCaseCommand(
       changes: await changesSince(ctx, loaded.row.id, request.expectedVersion, ctx.actor.id),
     });
   }
-  const mapped = await command.map(ctx, loaded, request.body, {
-    case: `Case ${loaded.row.number}`,
-  });
+  const mapped = await command.map(
+    ctx,
+    loaded,
+    request.body,
+    { case: `Case ${loaded.row.number}` },
+    request.prepared,
+  );
   const state = mapped.state ?? loaded.state;
   if (
     command.tierByRequirementKind &&
@@ -552,6 +662,7 @@ export interface CaseCommand {
 function commandOperation<N extends CaseCommandName>(
   contract: CommandContract<N>,
   map: Mapper<z.output<(typeof commandBodies)[N]>>,
+  prepare?: Operation["prepare"],
 ): CaseCommand {
   // The entry for this command's own name, so its output is this command's body. TypeScript reads
   // an index by a generic name as the union of every entry, so the correlation needs this cast.
@@ -562,9 +673,16 @@ function commandOperation<N extends CaseCommandName>(
     name: contract.name,
     confirmation: contract.confirmation,
     ...(contract.tierByRequirementKind ? { tierByRequirementKind: true as const } : {}),
-    map: (ctx, loaded, raw, vars) => map(ctx, loaded, body.parse(raw), vars),
+    map: (ctx, loaded, raw, vars, prepared) => {
+      // The registry parsed the body already; a service method's body, such as the emailed page's
+      // file name, is refused here as the registry would refuse it.
+      const parsed = body.safeParse(raw);
+      if (!parsed.success) throw invalid("The request is not valid.", parsed.error.issues);
+      return map(ctx, loaded, parsed.data, vars, prepared);
+    },
     operation: implement(contract, {
-      async handler(ctx, raw) {
+      ...(prepare ? { prepare } : {}),
+      async handler(ctx, raw, prepared) {
         const { project_id, case_id, expected_version, ...rest } = raw as Record<
           string,
           unknown
@@ -578,6 +696,7 @@ function commandOperation<N extends CaseCommandName>(
           caseId: case_id,
           body: rest,
           expectedVersion: expected_version,
+          prepared,
         });
       },
     }),
@@ -610,12 +729,17 @@ export const caseCommands = {
       confirmationVars: vars,
     };
   }),
-  "add-evidence": commandOperation(contracts.addEvidence, async (ctx, loaded, b, vars) => {
-    vars.requirement = requirementName(loaded, b.requirement_id);
-    return b.kind === "document"
-      ? mapDocumentEvidence(ctx, loaded, b, vars)
-      : mapFormEvidence(ctx, loaded, b, vars);
-  }),
+  "add-evidence": commandOperation(
+    contracts.addEvidence,
+    async (ctx, loaded, b, vars, prepared) => {
+      vars.requirement = requirementName(loaded, b.requirement_id);
+      if (b.kind !== "document") return mapFormEvidence(ctx, loaded, b, vars);
+      return b.file_id
+        ? mapUploadedEvidence(ctx, loaded, b as FileBody, vars, prepared as ReadBack | undefined)
+        : mapDocumentEvidence(ctx, loaded, b, vars);
+    },
+    (deps, caller, input) => readUpload(deps, caller, input as UploadBody),
+  ),
   "set-fact": commandOperation(contracts.setFact, mapSetFact),
   "add-requirement": commandOperation(contracts.addRequirement, mapAddRequirement),
   "remove-requirement": commandOperation(

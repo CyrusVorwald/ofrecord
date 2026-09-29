@@ -4,6 +4,7 @@ import { evidenceKinds } from "./commands.ts";
 import { assignmentStatuses } from "./contracts/cases.ts";
 import { attributeOwnerKinds } from "./contracts/data.ts";
 import {
+  EvidenceStatus,
   finalStates,
   MilestoneEvaluation,
   RequirementEvaluation,
@@ -29,7 +30,7 @@ const IdName = z.strictObject({ id: z.string(), name: z.string() });
 
 /**
  * A Requirement at `as_of` as the engine evaluated it, without what today's grants decide or what
- * a page for a reader adds.
+ * a page for a reader adds, such as the document types a file may still be added as.
  */
 export const AuditRequirement = RequirementEvaluation.omit({
   eligible: true,
@@ -42,6 +43,7 @@ export const AuditRequirement = RequirementEvaluation.omit({
   outcomes: true,
 }).extend({
   outcomes: z.array(z.object({ name: z.string(), effect: z.string() })),
+  evidence: EvidenceStatus.omit({ accepts: true }),
   /** The explanation with the deadline's sentence after it, as the package prints it. */
   explanation: z.string(),
   case_requirement_id: z.string().nullable(),

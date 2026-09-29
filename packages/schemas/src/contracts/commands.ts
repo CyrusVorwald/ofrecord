@@ -54,7 +54,10 @@ export const startCase = contract({
 /** A command on a Case that exists: every one but `start-case`. */
 export type CaseCommandName = Exclude<keyof typeof commandBodies, "start-case">;
 
-/** A command's input: the Case it runs on, the version the caller last saw, and its body. */
+/**
+ * A command's input: the Case it runs on, the version the caller last saw, and its body, with the
+ * body's own checks.
+ */
 const commandInput = <B extends z.ZodRawShape>(body: z.ZodObject<B>) =>
   z
     .object({
@@ -62,7 +65,8 @@ const commandInput = <B extends z.ZodRawShape>(body: z.ZodObject<B>) =>
       case_id: rowId,
       expected_version: z.number().int().optional(),
     })
-    .extend(body.shape);
+    .extend(body.shape)
+    .check(...((body.def.checks ?? []) as never[]));
 type CommandInput<N extends CaseCommandName> = ReturnType<
   typeof commandInput<(typeof commandBodies)[N]["shape"]>
 >;
@@ -149,8 +153,17 @@ export const addEvidence = commandContract({
   permissions: ["project.write"],
   confirmation: "Adding {document} {difference}",
   description:
-    "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Returns the impact preview.",
-  errors: ["evidence-target-closed", "version-not-ready", "document-archived", "case-ended"],
+    "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Or adds a file uploaded through create-upload toward a requirement: the server records and processes it, and makes it a new document in the first entry of its type still short, or a new version of the document already added there. Returns the impact preview.",
+  errors: [
+    "evidence-target-closed",
+    "version-not-ready",
+    "document-archived",
+    "case-ended",
+    "unknown-requirement",
+    "type-not-needed",
+    "upload-missing",
+    "upload-confirmed",
+  ],
 });
 
 export const setFact = commandContract({

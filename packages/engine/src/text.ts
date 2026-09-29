@@ -93,6 +93,10 @@ export const literalType = (value: unknown): string =>
 
 export const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** A type's name in running text: "User guide" is "user guide"; "NDA" and "SOWs" stay. */
+export const lower = (s: string): string =>
+  /^\p{Lu}{2}/u.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1);
+
 /** Ends a sentence with a full stop unless it already ends with punctuation, as a typed reason may. */
 export const stop = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
 

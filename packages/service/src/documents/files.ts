@@ -1,9 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import type { StoragePort } from "@ofrecord/ports";
+import { type ExtractedText, isPortError, type Ports, type StoragePort } from "@ofrecord/ports";
 import type { FileInfo } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { refused } from "../errors.ts";
+import { invalidFields, refused, ServiceError } from "../errors.ts";
 import { sha256Hex, sha256Of } from "../hash.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -28,6 +28,25 @@ export function fileSizeText(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   const mb = bytes / (1024 * 1024);
   return `${mb < 10 ? Math.round(mb * 10) / 10 : Math.round(mb)} MB`;
+}
+
+/** The type a file is stored as when its sender names none. */
+export const UNKNOWN_CONTENT_TYPE = "application/octet-stream";
+
+const sizeIssue = (message: string, details: Record<string, unknown> = {}) =>
+  new ServiceError("invalid", message, {
+    ...details,
+    issues: [{ path: ["size_bytes"], message }],
+  });
+
+/** A file over `max`; `details.too_large` lets a page answer 413. */
+export const fileTooLarge = (max: number) =>
+  sizeIssue(`Choose a file up to ${fileSizeText(max)}.`, { too_large: true });
+
+/** Refuses an empty file or one over `max` before any of its bytes move. */
+export function checkFileSize(sizeBytes: number, max: number): void {
+  if (sizeBytes <= 0) throw sizeIssue("The file is empty.");
+  if (sizeBytes > max) throw fileTooLarge(max);
 }
 
 /** The kinds of file the product accepts, as a person names them. */
@@ -82,6 +101,34 @@ export async function hashStored(
 ): Promise<{ sha256: string; size: number } | null> {
   const body = await storage.read(key);
   return body ? sha256Of(body) : null;
+}
+
+/** Uploaded bytes as read back before a transaction opens: their type, hash, size, and text. */
+export interface ReadBack {
+  contentType: string;
+  sha256: string;
+  size: number;
+  extracted: ExtractedText;
+}
+
+/** Refuses an upload that is not there to add. */
+export const uploadMissing = (message = "That upload was not found. Start the upload again.") =>
+  refused({ code: "upload-missing", message });
+
+/**
+ * Stored bytes read back, hashed, and their text extracted, outside any transaction, so a large or
+ * slow file holds no lock; refused when nothing is stored under the key.
+ */
+export async function readStoredFile(
+  ports: Pick<Ports, "storage" | "documentProcessing">,
+  key: string,
+  contentType: string,
+): Promise<ReadBack> {
+  const hashed = await hashStored(ports.storage, key);
+  const forText = hashed && (await ports.storage.read(key));
+  if (!hashed || !forText) throw uploadMissing("The upload has not arrived yet.");
+  const extracted = await ports.documentProcessing.extractText({ body: forText, contentType });
+  return { contentType, ...hashed, extracted };
 }
 
 /**
@@ -206,6 +253,37 @@ export async function reservePendingUpload(
 }
 
 /**
+ * Reserves an upload and signs the link its bytes go to, as `create-document-version` and
+ * `create-upload` answer it: the link takes this type, at most this size, once.
+ */
+export async function reserveUpload(
+  ctx: OperationContext,
+  input: Parameters<typeof reservePendingUpload>[1],
+) {
+  const reserved = await reservePendingUpload(ctx, input);
+  const upload = await ctx.ports.storage
+    .signedUploadUrl({
+      key: reserved.key,
+      contentType: input.contentType,
+      maxSizeBytes: input.sizeBytes,
+      ttlSeconds: UPLOAD_TTL_SECONDS,
+    })
+    .catch((error: unknown) => {
+      if (!isPortError(error, "invalid_input")) throw error;
+      throw invalidFields([{ path: ["content_type"], message: "That file type is not valid." }]);
+    });
+  return {
+    file_id: reserved.id,
+    upload: {
+      url: upload.url,
+      method: upload.method,
+      headers: upload.headers,
+      expires_at: upload.expiresAt.toISOString(),
+    },
+  };
+}
+
+/**
  * Marks the caller's own reserved upload confirmed, under its row lock, and answers its storage
  * key. Only its creator sees the row, so another person's upload is missing, as is one for another
  * Document, and so is an expired one: the worker's purge is about to remove it, and its bytes with
@@ -228,12 +306,7 @@ export async function confirmPendingUpload(
     sql`SELECT id, document_id, storage_key, confirmed_at FROM pending_uploads
          WHERE id = ${input.fileId} AND expires_at > ${ctx.now} FOR UPDATE`,
   );
-  if (!row || row.document_id !== input.documentId) {
-    throw refused({
-      code: "upload-missing",
-      message: "That upload was not found. Start the upload again.",
-    });
-  }
+  if (!row || row.document_id !== input.documentId) throw uploadMissing();
   if (row.confirmed_at) {
     throw refused({ code: "upload-confirmed", message: "That upload was already recorded." });
   }
@@ -253,8 +326,7 @@ export async function recordUpload(
 ): Promise<string> {
   const stored = await ctx.ports.storage.head(input.key);
   const hashed = stored ? await hashStored(ctx.ports.storage, input.key) : null;
-  if (!stored || !hashed)
-    throw refused({ code: "upload-missing", message: "The upload has not arrived yet." });
+  if (!stored || !hashed) throw uploadMissing("The upload has not arrived yet.");
   return recordFile(ctx, {
     fileId: input.fileId,
     key: input.key,

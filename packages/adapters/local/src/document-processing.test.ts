@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { localDocumentProcessing } from "./document-processing.ts";
 
 /** Every PDF thread this file starts, counted while it is alive. */
-const threads = vi.hoisted(() => ({ alive: 0, peak: 0, started: 0, watchMode: false }));
+const threads = vi.hoisted(() => ({ alive: 0, peak: 0, started: 0, ended: 0, watchMode: false }));
 vi.mock("node:worker_threads", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:worker_threads")>();
   class CountedWorker extends actual.Worker {
@@ -18,6 +18,7 @@ vi.mock("node:worker_threads", async (importOriginal) => {
       }
       this.once("exit", () => {
         threads.alive--;
+        threads.ended++;
       });
     }
   }
@@ -85,6 +86,38 @@ describe("local document processing", () => {
     expect(threads.started - before).toBe(6);
     expect(threads.peak).toBeLessThanOrEqual(2);
     expect(threads.peak).toBeGreaterThan(0);
+  });
+
+  it("reads a waiting PDF only in its turn, so at most two are held at once", async () => {
+    const processing = localDocumentProcessing();
+    let read = 0;
+    let peak = 0;
+    const before = threads.ended;
+    const counted = (i: number) => {
+      const source = streamOf(minimalPdf([[`Held ${i}`]]), 4096).getReader();
+      let started = false;
+      const body = new ReadableStream<Uint8Array>(
+        {
+          async pull(controller) {
+            if (!started) {
+              started = true;
+              read++;
+              peak = Math.max(peak, read - (threads.ended - before));
+            }
+            const { done, value } = await source.read();
+            if (done) controller.close();
+            else controller.enqueue(value);
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      return { body, contentType: "application/pdf" };
+    };
+    const answers = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => processing.extractText(counted(i))),
+    );
+    expect(answers).toEqual(Array.from({ length: 6 }, (_, i) => ({ text: `Held ${i}` })));
+    expect(peak).toBe(2);
   });
 
   it("takes the limit as an option", async () => {

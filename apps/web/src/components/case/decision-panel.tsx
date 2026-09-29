@@ -29,10 +29,13 @@ export const focusDecision = () =>
 export function DecisionPanel({
   detail,
   requirement,
+  fileLeads = false,
   onDecided,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
+  /** Adding a file leads, so the satisfying Outcome is not the primary button. */
+  fileLeads?: boolean;
   onDecided: (result: CaseDetail) => void;
 }) {
   const id = useId();
@@ -107,7 +110,9 @@ export function DecisionPanel({
   const button = (o: Outcome) => (
     <CommandButton
       key={o.name}
-      variant={o === primary ? "default" : o.effect === "rejects" ? "destructive" : "outline"}
+      variant={
+        o === primary && !fileLeads ? "default" : o.effect === "rejects" ? "destructive" : "outline"
+      }
       pending={chosen === o.name && command.isPending}
       disabled={command.isPending}
       aria-describedby={

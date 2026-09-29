@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import type { ExtractedText } from "@ofrecord/ports";
 import type {
   DocumentRow,
   DocumentTypeRow,
@@ -6,6 +7,7 @@ import type {
   renditionKinds,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/documents";
+import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, notFound } from "../errors.ts";
@@ -15,15 +17,16 @@ import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, type Tx } from "../session/index.ts";
 import { nextVersionNumber } from "../versions.ts";
 import {
+  checkFileSize,
   confirmPendingUpload,
   recordUpload,
   requireNotArchived,
-  reservePendingUpload,
+  reserveUpload,
   signedFile,
   storeFile,
-  UPLOAD_TTL_SECONDS,
+  UNKNOWN_CONTENT_TYPE,
 } from "./files.ts";
-import { processVersion } from "./processing.ts";
+import { processDocumentVersion, processVersion } from "./processing.ts";
 import { scheduleSourceCheck } from "./source-check.ts";
 import { sourceNamed, translateSource } from "./sources.ts";
 
@@ -55,7 +58,10 @@ export async function loadVersion(tx: Tx, id: string) {
   return v;
 }
 
-/** Inserts a `received` Version, moves it to `processed`, and enqueues its processing. */
+/**
+ * Inserts a `received` Version, moves it to `processed`, and enqueues its processing, or, given the
+ * text already extracted from its bytes outside the transaction, makes it ready now.
+ */
 export async function insertVersion(
   ctx: OperationContext,
   document: z.input<typeof DocumentRow>,
@@ -66,6 +72,7 @@ export async function insertVersion(
     sourceVersion?: string;
     sourceAccount?: string;
     note?: string;
+    extracted?: ExtractedText;
   },
 ) {
   // The pointer moves when processing finishes, not here (docs/documents.md, processing states).
@@ -82,10 +89,12 @@ export async function insertVersion(
   );
   // Phase 1 document types accept every content type; processing is the worker's.
   await ctx.tx.execute(sql`UPDATE document_versions SET status = 'processed' WHERE id = ${id}`);
-  await processVersion.enqueue(ctx.tx, scopeOf(ctx), {
-    document_version_id: id,
-    document_id: document.id,
-  });
+  if (input.extracted) await processDocumentVersion(ctx, id, input.extracted);
+  else
+    await processVersion.enqueue(ctx.tx, scopeOf(ctx), {
+      document_version_id: id,
+      document_id: document.id,
+    });
   return loadVersion(ctx.tx, id);
 }
 
@@ -260,27 +269,30 @@ export const createDocumentVersion = implement(contracts.createDocumentVersion, 
     const document = await loadDocument(ctx.tx, input.document_id);
     ctx.permissions.requireOn(document.project_id, "write");
     requireNotArchived(document);
-    const reserved = await reservePendingUpload(ctx, {
+    return reserveUpload(ctx, {
       documentId: document.id,
       projectId: document.project_id,
       contentType: input.content_type,
       sizeBytes: input.size_bytes,
     });
-    const upload = await ctx.ports.storage.signedUploadUrl({
-      key: reserved.key,
-      contentType: input.content_type,
-      maxSizeBytes: input.size_bytes,
-      ttlSeconds: UPLOAD_TTL_SECONDS,
+  },
+});
+
+/**
+ * An upload for a file to add to a case, before any document exists (docs/documents.md): the file
+ * is refused here when it is empty or larger than the product reads in the request, and a browser
+ * that names no type sends it as the type the emailed page uses.
+ */
+export const createUpload = implement(contracts.createUpload, {
+  scope: "project",
+  async handler(ctx, input) {
+    checkFileSize(input.size_bytes, MAX_PDF_READ_BYTES);
+    return reserveUpload(ctx, {
+      documentId: null,
+      projectId: input.project_id,
+      contentType: input.content_type.trim() || UNKNOWN_CONTENT_TYPE,
+      sizeBytes: input.size_bytes,
     });
-    return {
-      file_id: reserved.id,
-      upload: {
-        url: upload.url,
-        method: upload.method,
-        headers: upload.headers,
-        expires_at: upload.expiresAt.toISOString(),
-      },
-    };
   },
 });
 
@@ -412,6 +424,7 @@ export const documentOperations = [
   listDocumentVersions,
   getDocumentVersion,
   createDocumentVersion,
+  createUpload,
   confirmDocumentVersion,
   getRendition,
   listSourceItems,

@@ -1,15 +1,24 @@
 /** Pure engine. No I/O. See docs/case-model.md and docs/process-definition.md. */
 
-import type { ProcessDefinition } from "@ofrecord/schemas";
+import type { ProcessDefinition, Refusal } from "@ofrecord/schemas";
 import { migrationPlan as plan } from "./commands/lifecycle.ts";
 import {
   analyzeEvidence,
+  type DocumentTarget,
+  documentTarget,
   type StaleReason,
   staleSentence,
   supersededSentence,
 } from "./evaluate/evidence.ts";
-import { analyze, ordered, requirementNameOf, requirementOrder } from "./evaluate/requirements.ts";
+import {
+  analyze,
+  ordered,
+  requirementNameOf,
+  requirementOrder,
+  requirementSpecOf,
+} from "./evaluate/requirements.ts";
 import { type Assignment, assignments as project } from "./projections.ts";
+import { refusals } from "./refusals.ts";
 import type { CaseState } from "./state.ts";
 
 export type {
@@ -35,7 +44,7 @@ export type { Normalized, NormalizedRequirement } from "./definition.ts";
 export { defaultOutcomes, needsRationale, normalize, normalizeRequirement } from "./definition.ts";
 export { type Act, consequence, difference, noDifference } from "./difference.ts";
 export { isPerson } from "./evaluate/actions.ts";
-export type { StaleReason } from "./evaluate/evidence.ts";
+export type { DocumentTarget, StaleReason } from "./evaluate/evidence.ts";
 /**
  * The sentence a page shows for a Decision, for a reader, an explanation with its deadline, and
  * whom a list row's Requirement waits on.
@@ -97,6 +106,24 @@ export function decisionEvidenceIds(state: CaseState): string[] {
     .filter((e) => !superseded.has(e.id))
     .sort((a, b) => rankOf(a.requirementId) - rankOf(b.requirementId))
     .map((e) => e.id);
+}
+
+/**
+ * Where a file of a document type goes toward a Requirement of a Case, the one rule every channel
+ * adds a file by (docs/documents.md, Versions on Cases), or why it cannot go there.
+ */
+export function fileTarget(
+  state: CaseState,
+  requirementId: string,
+  type: string,
+): DocumentTarget | Refusal {
+  const s = ordered(state);
+  const requirement = requirementSpecOf(s)(requirementId);
+  if (!requirement) return refusals.unknownRequirement();
+  return (
+    documentTarget(requirement, analyzeEvidence(s), s, type) ??
+    refusals.typeNotNeeded(requirement.name, s.names.documentTypes[type])
+  );
 }
 
 /** Where one Evidence item stands: why it is stale, if it is, and the item that superseded it. */

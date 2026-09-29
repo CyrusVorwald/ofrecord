@@ -104,6 +104,17 @@ export function actionsFor(
     if (pending && has(permissions.waive)) {
       out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
     }
+    // Offered to those it is asked of and those who manage the route; the command itself takes
+    // anyone who may write (OPEN_QUESTIONS.md, 23).
+    const addsFiles = askedOf(a, state).includes(actor.id) || has(permissions.route);
+    if (
+      isWorkable(a.status) &&
+      a.spec.requires?.documents?.length &&
+      has(permissions.write) &&
+      addsFiles
+    ) {
+      out.push({ command: "add-evidence", requirementId: id });
+    }
     if (isWorkable(a.status) && !("all" in a.spec.satisfiedBy)) {
       const assignee = a.spec.reassignableByAssignee && askedOf(a, state).includes(actor.id);
       if (has(permissions.manageAssignments) || assignee) {

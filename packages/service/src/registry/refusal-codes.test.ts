@@ -25,12 +25,6 @@ const sources = (dir: string): string[] =>
     return name.endsWith(".ts") && !name.endsWith(".test.ts") ? [path] : [];
   });
 
-/**
- * Codes refused outside any registry operation. `type-not-needed` is the emailed upload's refusal
- * (email/attach.ts): a service method the emailed page calls, which the registry does not describe.
- */
-const outsideTheRegistry = new Set(["type-not-needed"]);
-
 /** `refused({ code: "x" ... })` and a refusal built by hand, `refusal: { code: "x" ... }`. */
 const refusedCodes = (text: string): string[] =>
   [...text.matchAll(/(?:refused\(\s*\{|refusal:\s*\{)\s*code:\s*"([^"]+)"/g)].map(
@@ -101,19 +95,15 @@ describe("refusal codes", () => {
     expect(unlisted).toEqual([]);
   });
 
-  it("lists a code refused in a helper module in some operation's errors, or allows it by name", () => {
+  it("lists a code refused in a helper module in some operation's errors", () => {
     const listed = new Set(contracts.flatMap((c) => [...(c.errors ?? [])]));
     const unlisted: string[] = [];
-    const allowed: string[] = [];
     for (const file of files.filter((f) => !registers(f.text))) {
       for (const code of refusedCodes(file.text)) {
-        if (outsideTheRegistry.has(code)) allowed.push(code);
-        else if (!listed.has(code)) unlisted.push(`${file.path}: ${code}`);
+        if (!listed.has(code)) unlisted.push(`${file.path}: ${code}`);
       }
     }
     expect(unlisted).toEqual([]);
-    // The allow-list names only codes that are still refused somewhere.
-    expect(new Set(allowed)).toEqual(outsideTheRegistry);
   });
 
   it("refuses with every code an operation lists, in the service or in the engine", () => {

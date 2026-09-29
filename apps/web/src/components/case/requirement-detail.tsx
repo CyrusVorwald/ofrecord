@@ -14,12 +14,14 @@ import { Overdue, RequirementStatusBadge } from "@/components/status";
 import type { CaseSearch } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
 import { useSession } from "@/lib/session";
+import { AddFile } from "./add-file";
 import { DecisionPanel } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { ReconfirmButton } from "./reconfirm-button";
 
 export const REQUIREMENT_HEADING = "requirement-heading";
 export const requirementRowId = (id: string) => `requirement-${id}`;
+const heading = () => document.getElementById(REQUIREMENT_HEADING);
 
 /** Opens a requirement over the case's tabs and any open document, with focus on its name. */
 export async function openRequirement(navigate: UseNavigateResult<string>, id: string) {
@@ -30,12 +32,12 @@ export async function openRequirement(navigate: UseNavigateResult<string>, id: s
       requirement: id,
     }),
   });
-  focusShown(document.getElementById(REQUIREMENT_HEADING));
+  focusShown(heading());
 }
 
 /**
  * One requirement in the emailed page's order: where it stands and why the reader may act, the
- * deadline, the evidence a decision cites, then the decision. `facts` sits before the evidence.
+ * deadline, the evidence a decision cites, adding a file, `facts`, then the decision.
  * From 1280 px, beside the list, it has a close control; Escape closes it and returns to its row.
  * The case's intake form response is not listed, since its answers are the case's facts.
  */
@@ -50,7 +52,8 @@ export function RequirementDetail({
 }) {
   const navigate = useNavigate();
   const reader = useSession().actor.id;
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useState<string[]>([]);
+  const [added, setAdded] = useState<{ id: string; version: number } | null>(null);
   const { evaluation } = detail;
   const intake = detail.case.intake_form_response_id;
   const cited = detail.decision_evidence_ids.flatMap((id) => {
@@ -66,10 +69,25 @@ export function RequirementDetail({
       .filter((a) => a.command === "reconfirm" && a.requirementId === requirement.id)
       .map((a) => a.decisionId),
   );
+  const addingFile = evaluation.actions.some(
+    (a) => a.command === "add-evidence" && a.requirementId === requirement.id,
+  );
   const barredReader = requirement.barred.find((b) => b.actorId === reader);
   const others = requirement.waitingOn.filter((id) => id !== reader);
   const { missing, stale, superseded } = requirement.evidence;
+  // While documents are missing, adding a file leads where the reader may add one.
+  const fileLeads = addingFile && missing.length > 0;
 
+  /** Announces `lines` and the requirement's explanation in `result`, then focuses `target`. */
+  const announce = (result: CaseDetail, lines: string[], target?: string) => {
+    const now = result.evaluation.requirements.find((r) => r.id === requirement.id);
+    setAnnouncement([...lines, now?.explanation ?? ""]);
+    requestAnimationFrame(() =>
+      focusShown(
+        (target && heading()?.closest("section")?.querySelector<HTMLElement>(target)) || heading(),
+      ),
+    );
+  };
   const close = async () => {
     await navigate({ to: ".", search: ({ requirement: _requirement, ...prev }) => prev });
     focusShown(document.getElementById(requirementRowId(requirement.id)));
@@ -148,12 +166,12 @@ export function RequirementDetail({
             {sentence}
           </p>
         ))}
-        <p role="status" className="sr-only">
-          {announcement}
-        </p>
+        <div role="status" className="sr-only">
+          {announcement.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
       </div>
-
-      {facts}
 
       {cited.length > 0 && (
         <Section title="Evidence" level={3}>
@@ -161,6 +179,7 @@ export function RequirementDetail({
             items={cited}
             requirements={evaluation.requirements}
             within={requirement.id}
+            fresh={added?.version === detail.case.version ? added.id : undefined}
           />
           {superseded.map((sentence) => (
             <p key={sentence} className="text-sm text-pretty text-muted-foreground">
@@ -170,6 +189,23 @@ export function RequirementDetail({
         </Section>
       )}
 
+      {addingFile && (
+        <AddFile
+          detail={detail}
+          requirement={requirement}
+          leads={fileLeads}
+          onAdded={(result) => {
+            // The row the answer recorded, shown and announced as the page shows it.
+            const item = result.evidence.find((e) => e.history_id === result.history_id);
+            setAdded(item ? { id: item.id, version: result.case.version } : null);
+            const lines = item?.document_name ? [item.document_name, "Just added"] : [];
+            announce(result, lines, `[data-file-link="${item?.id}"]`);
+          }}
+        />
+      )}
+
+      {facts}
+
       {barredReader ? (
         <p className="text-pretty">{barredReader.reason}</p>
       ) : (
@@ -177,11 +213,8 @@ export function RequirementDetail({
           <DecisionPanel
             detail={detail}
             requirement={requirement}
-            onDecided={(result) => {
-              const now = result.evaluation.requirements.find((r) => r.id === requirement.id);
-              setAnnouncement(now?.explanation ?? "");
-              document.getElementById(REQUIREMENT_HEADING)?.focus();
-            }}
+            fileLeads={fileLeads}
+            onDecided={(result) => announce(result, [])}
           />
         )
       )}

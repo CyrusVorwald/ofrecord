@@ -74,18 +74,31 @@ export interface OperationContext extends CallerContext {
  */
 export type PermissionScope = "project" | "organization" | "handler";
 
+/**
+ * Work an operation does before its transaction opens, such as reading an uploaded file back, so no
+ * transaction or lock waits on it; what it answers reaches the handler. It runs once the
+ * idempotency key is claimed, so a replay does none of it.
+ */
+type Prepare<In> = (deps: ServiceDeps, caller: CallerContext, input: In) => Promise<unknown>;
+
 export interface Operation<In extends z.ZodType = z.ZodType, Out extends z.ZodType = z.ZodType>
   extends OperationDefinition<In, Out> {
   /** Required for reads and writes; ignored for commands. */
   scope?: PermissionScope;
-  handler(ctx: OperationContext, input: z.output<In>): Promise<z.output<Out>>;
+  prepare?: Prepare<z.output<In>>;
+  handler(ctx: OperationContext, input: z.output<In>, prepared?: unknown): Promise<z.output<Out>>;
 }
 
 /** What the service adds to a contract: where the permission check happens, and the handler. */
 export interface Implementation<C extends OperationDefinition> {
   /** Required for reads and writes; ignored for commands. */
   scope?: PermissionScope;
-  handler(ctx: OperationContext, input: z.output<C["input"]>): Promise<z.output<C["output"]>>;
+  prepare?: Prepare<z.output<C["input"]>>;
+  handler(
+    ctx: OperationContext,
+    input: z.output<C["input"]>,
+    prepared?: unknown,
+  ): Promise<z.output<C["output"]>>;
 }
 
 /**

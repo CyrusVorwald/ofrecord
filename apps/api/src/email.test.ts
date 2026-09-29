@@ -612,6 +612,8 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     ]);
     expect(form?.[2]).toContain('type="file" name="file" required');
     expect(form?.[2]).toContain("File, up to 32 MB");
+    expect(form?.[2]).toContain('>Name</label>\n<p id="upload-name-help"');
+    expect(form?.[2]).not.toContain("becomes a new version");
     expect(page.indexOf("enctype=")).toBeLessThan(page.indexOf('name="outcome"'));
     expect(page).not.toContain("<script");
   });
@@ -641,12 +643,12 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     });
     expect(response.status).toBe(422);
     const page = await response.text();
-    expect(page).toContain(">Quote and justification does not ask for Budget.</div>");
+    expect(page).toContain(">Quote and justification asks for no budget.</div>");
     expect(page).toContain('enctype="multipart/form-data"');
     expect(await documentEvidence()).toEqual([]);
   });
 
-  const tooLarge = ">The file is larger than 32 MB.</div>";
+  const tooLarge = ">Choose a file up to 32 MB.</div>";
 
   it("answers a request over the size limit with the page and its form, attaching nothing", async () => {
     const response = await upload(
@@ -692,6 +694,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(page).not.toContain("The quote is missing.");
     expect(page).toContain("The justification is missing.");
     expect(page).toContain("Add what is still needed: Justification.");
+    expect(page).toContain("Any quote added becomes a new version of Monitor quote.");
     const evidence = await documentEvidence();
     expect(evidence.map((e) => [e.name, e.channel])).toEqual([["Monitor quote", "email"]]);
     const link = await query<{ used_at: string | null }>(

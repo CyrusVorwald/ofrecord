@@ -75,7 +75,7 @@ const STYLE = `
   --muted-foreground: oklch(0.545 0 0);
   --border: oklch(0.922 0 0);
   --primary: oklch(0.205 0 0);
-  --destructive: oklch(0.55 0.21 27.325);
+  --destructive: oklch(0.53 0.21 27.325);
   --radius: 0.625rem;
   --font-sans: "Liberation Sans", "DejaVu Sans", Arial, Helvetica, sans-serif;
 }

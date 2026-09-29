@@ -24,7 +24,7 @@ import {
 import { askedOf, reassignmentOf } from "./actions.ts";
 import { factOf, matchesTests } from "./applicability.ts";
 import { satisfyingDecisions, type Trigger } from "./decisions.ts";
-import { evidenceLabel, needsSentence, the } from "./evidence.ts";
+import { evidenceLabel, the } from "./evidence.ts";
 import {
   actorName,
   attributeName,
@@ -355,9 +355,6 @@ export function statusExplanation(
     default: {
       parts.push(whoSentence(a, state, reader));
       if (a.decisions.needed > 1) parts.push(`${remaining(a).sentence}.`);
-      if (a.evidence.needs.length && a.evidence.missing.length < a.evidence.needs.length) {
-        parts.push(`${name} needs ${needsSentence(a.evidence.needs)}.`);
-      }
       parts.push(...a.evidence.missing);
     }
   }

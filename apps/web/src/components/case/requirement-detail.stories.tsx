@@ -50,6 +50,7 @@ export const EvidenceChanged: Story = {
         missing: [],
         stale: ["Sentinel the budget changed after it was added to Budget review."],
         superseded: ["Sentinel the old quote was replaced."],
+        accepts: [],
       },
     }),
   },
@@ -156,5 +157,64 @@ export const OwnEvidenceUnnamed: Story = {
     await expect(canvas.getByRole("heading", { name: "Quote and justification" })).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Laptop quote" })).toBeVisible();
     await expect(canvas.queryByRole("list", { name: "Quote and justification" })).toBeNull();
+  },
+};
+
+const submitting = storyCase({
+  evaluation: {
+    actions: [
+      {
+        command: "decide",
+        requirementId: "documents",
+        outcomes: ["Submit"],
+        authority: "eligibility",
+      },
+      { command: "add-evidence", requirementId: "documents" },
+    ],
+  },
+});
+const submission = (missing: string[]) =>
+  requirementOf(submitting, "documents", {
+    kind: "submission",
+    status: "open",
+    outcomes: [{ name: "Submit", effect: "satisfies", rationaleRequired: false }],
+    evidence: {
+      needs: [],
+      missing,
+      stale: [],
+      superseded: [],
+      accepts: [{ slug: "quote", name: "Quote", missing: missing.length > 0, replaces: null }],
+    },
+  });
+
+/**
+ * While documents are missing, adding a file is the primary button and Submit is not, and the
+ * case's facts come after the way to add what is missing.
+ */
+export const WhileDocumentsAreMissing: Story = {
+  name: "While documents are missing",
+  args: {
+    detail: submitting,
+    requirement: submission(["Sentinel the quote is missing."]),
+    facts: <p>Sentinel the case's facts.</p>,
+  },
+  play: async ({ canvas }) => {
+    const add = canvas.getByRole("button", { name: "Choose file" });
+    await expect(add).toHaveClass("bg-primary");
+    await expect(canvas.getByRole("button", { name: "Submit" })).not.toHaveClass("bg-primary");
+    const facts = canvas.getByText("Sentinel the case's facts.");
+    await expect(add.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  },
+};
+
+/** Once nothing is missing, Submit is the primary button again. */
+export const OnceNothingIsMissing: Story = {
+  name: "Once nothing is missing",
+  args: { detail: submitting, requirement: submission([]) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Submit" })).toHaveClass("bg-primary");
+    await expect(canvas.getByRole("button", { name: "Choose file" })).not.toHaveClass("bg-primary");
   },
 };

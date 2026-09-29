@@ -1,7 +1,7 @@
 import type { staleReasons } from "@ofrecord/schemas";
 import type { NormalizedRequirement } from "../definition.ts";
 import type { CaseState, EvidenceItem, Names } from "../state.ts";
-import { capitalize, count, joinNames } from "../text.ts";
+import { capitalize, count, lower } from "../text.ts";
 
 /** Evidence supersession, staleness, and document requirement matching (docs/documents.md). */
 export interface EvidenceAnalysis {
@@ -58,6 +58,14 @@ export function supersedes(later: EvidenceItem, earlier: EvidenceItem): boolean 
 export interface RequirementEvidence {
   needs: string[];
   missing: string[];
+  /** The document types it asks for, each once, those still short first. */
+  accepts: {
+    slug: string;
+    name: string;
+    missing: boolean;
+    /** The Document a file of the type becomes a new Version of, by `documentTarget`. */
+    replaces: { id: string; name: string; sentence: string } | null;
+  }[];
   /** What is missing as it follows a verb: "the quote", "2 more quotes". */
   short: string[];
   stale: string[];
@@ -77,11 +85,29 @@ export function evidenceLabel(item: EvidenceItem, names: Names): { text: string;
   return { text: "form response", named: false };
 }
 
-const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-
 /** A label at the start of a sentence: a Document's own name as is, else "The quote". */
 export const the = (label: { text: string; named: boolean }): string =>
   label.named ? label.text : `The ${label.text}`;
+
+type DocumentEntry = NonNullable<
+  NonNullable<NormalizedRequirement["requires"]>["documents"]
+>[number];
+
+/** The items toward a Requirement no later item superseded. */
+const currentToward = (id: string, analysis: EvidenceAnalysis, state: CaseState) =>
+  state.evidence.filter((e) => e.requirementId === id && !analysis.superseded.has(e.id));
+
+/** The items an entry counts: of its type, and in its role when it names one. */
+const matching = (entry: DocumentEntry, items: EvidenceItem[]) =>
+  items.filter(
+    (e) =>
+      e.kind === "document" &&
+      e.documentTypeSlug === entry.type &&
+      (entry.role === undefined || e.role === entry.role),
+  );
+
+const lackingFor = (entry: DocumentEntry, items: EvidenceItem[]) =>
+  (entry.min ?? 1) - matching(entry, items).length;
 
 export function requirementEvidence(
   requirement: NormalizedRequirement,
@@ -89,22 +115,18 @@ export function requirementEvidence(
   state: CaseState,
 ): RequirementEvidence {
   const toward = state.evidence.filter((e) => e.requirementId === requirement.id);
-  const current = toward.filter((e) => !analysis.superseded.has(e.id));
+  const current = currentToward(requirement.id, analysis, state);
   const needs: string[] = [];
   const missing: string[] = [];
   const short: string[] = [];
+  const types = new Map<string, boolean>();
   const typeName = (slug: string) => lower(state.names.documentTypes[slug] ?? slug);
   for (const entry of requirement.requires?.documents ?? []) {
     const min = entry.min ?? 1;
     const label = entry.role ?? typeName(entry.type);
     needs.push(min === 1 ? label : count(min, label));
-    const matching = current.filter(
-      (e) =>
-        e.kind === "document" &&
-        e.documentTypeSlug === entry.type &&
-        (entry.role === undefined || e.role === entry.role),
-    );
-    const lacking = min - matching.length;
+    const lacking = lackingFor(entry, current);
+    types.set(entry.type, (types.get(entry.type) ?? false) || lacking > 0);
     if (lacking > 0) {
       const what = min === 1 ? `the ${label}` : count(lacking, `more ${label}`);
       short.push(what);
@@ -128,7 +150,66 @@ export function requirementEvidence(
   const superseded = toward
     .filter((e) => analysis.superseded.has(e.id))
     .map((e) => supersededSentence(e, state.names));
-  return { needs, missing, short, stale, superseded, complete: missing.length === 0 };
+  const accepts = [...types]
+    .map(([slug, missing]) => {
+      const replaces = documentTarget(requirement, analysis, state, slug)?.replaces;
+      return {
+        slug,
+        name: state.names.documentTypes[slug] ?? slug,
+        missing,
+        replaces: replaces
+          ? {
+              id: replaces.documentId,
+              name: replaces.name,
+              sentence: `Any ${typeName(slug)} added becomes a new version of ${replaces.name}.`,
+            }
+          : null,
+      };
+    })
+    .sort((a, b) => Number(b.missing) - Number(a.missing));
+  return { needs, missing, accepts, short, stale, superseded, complete: missing.length === 0 };
+}
+
+/**
+ * Where a file of a document type goes toward a Requirement (docs/documents.md, Versions on
+ * Cases): a new Document in the first entry of its type still short, in that entry's role; when
+ * none is, a new Version of the most recent Document not archived bound in the first entry's role,
+ * in the earlier binding's own role so the new one supersedes it. Null when the Requirement does
+ * not ask for the type.
+ */
+export interface DocumentTarget {
+  role?: string;
+  replaces?: { documentId: string; name: string };
+}
+
+export function documentTarget(
+  requirement: NormalizedRequirement,
+  analysis: EvidenceAnalysis,
+  state: CaseState,
+  type: string,
+): DocumentTarget | null {
+  const entries = requirement.requires?.documents?.filter((e) => e.type === type) ?? [];
+  const [first] = entries;
+  if (!first) return null;
+  const current = currentToward(requirement.id, analysis, state);
+  const short = entries.find((e) => lackingFor(e, current) > 0);
+  const existing = short
+    ? undefined
+    : matching(first, current)
+        .reverse()
+        .find((e) => e.documentId && !e.documentArchived);
+  if (!existing?.documentId) {
+    const entry = short ?? first;
+    return entry.role ? { role: entry.role } : {};
+  }
+  const label = evidenceLabel(existing, state.names);
+  return {
+    ...(existing.role ? { role: existing.role } : {}),
+    replaces: {
+      documentId: existing.documentId,
+      name: label.named ? label.text : `the ${label.text}`,
+    },
+  };
 }
 
 /** "The quote was replaced by a newer version.": an item a later one superseded. */
@@ -152,6 +233,3 @@ export function staleSentence(
     ? `${label} changed at its source after it was ${added}.`
     : `${label} changed after it was ${added}.`;
 }
-
-/** "quote, justification, and at least 2 pieces of evidence" */
-export const needsSentence = (needs: string[]): string => joinNames(needs);

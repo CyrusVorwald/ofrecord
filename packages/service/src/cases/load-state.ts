@@ -283,6 +283,7 @@ async function readEvidence(
     document_type_slug: string | null;
     document_current_version_id: string | null;
     document_name: string | null;
+    document_archived: boolean | null;
     source_changed_at: Date | null;
     form_response_id: string | null;
     form_id: string | null;
@@ -290,7 +291,7 @@ async function readEvidence(
     tx,
     sql`SELECT e.id, h.sequence::int AS sequence, h.occurred_at, e.kind, cr.requirement_id, e.role, e.document_version_id, dv.document_id,
                d.document_type_slug, ${currentVersionAt(sql`d`, asOf)} AS document_current_version_id, d.name AS document_name,
-               dv.source_changed_at, e.form_response_id, fv.form_id
+               d.archived_at IS NOT NULL AS document_archived, dv.source_changed_at, e.form_response_id, fv.form_id
           FROM evidence e
           JOIN case_history h ON h.id = e.history_id
           LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
@@ -320,6 +321,7 @@ async function readEvidence(
         ? { documentCurrentVersionId: e.document_current_version_id }
         : {}),
       ...(sourceChanged ? { sourceChanged: true as const } : {}),
+      ...(e.document_archived ? { documentArchived: true as const } : {}),
       ...(e.form_id ? { formId: e.form_id } : {}),
       ...(e.form_response_id ? { formResponseId: e.form_response_id } : {}),
     };

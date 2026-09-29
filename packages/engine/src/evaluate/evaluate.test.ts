@@ -1,3 +1,4 @@
+import type { Refusal } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { purchaseRequest, withRequirement } from "../fixtures/purchase-request.ts";
 import {
@@ -10,7 +11,8 @@ import {
   reassignment,
   reconfirmation,
 } from "../fixtures/state.ts";
-import type { CaseState } from "../state.ts";
+import { fileTarget } from "../index.ts";
+import type { Actor, CaseState } from "../state.ts";
 import { evaluate } from "./index.ts";
 
 const now = at(50);
@@ -641,9 +643,149 @@ describe("evaluate", () => {
     expect(req(withQuote, "documents")?.evidence.missing).toEqual([
       "The justification is missing.",
     ]);
-    expect(req(withQuote, "documents")?.explanation).toContain(
-      "Quote and justification needs quote and justification.",
+    expect(req(withQuote, "documents")?.explanation).toBe(
+      "Waiting on Ana Ruiz. The justification is missing.",
     );
+    const withBoth = caseWith({
+      evidence: [
+        document(2, "documents", "doc-quote", "v1"),
+        document(3, "documents", "doc-why", "v1", { documentTypeSlug: "justification" }),
+      ],
+    });
+    expect(req(withBoth, "documents")?.explanation).toBe("Waiting on Ana Ruiz.");
+  });
+
+  it("lists the document types a requirement accepts, those still missing first, and the document each replaces", () => {
+    expect(req(caseWith(), "documents")?.evidence.accepts).toEqual([
+      { slug: "quote", name: "Quote", missing: true, replaces: null },
+      { slug: "justification", name: "Justification", missing: true, replaces: null },
+    ]);
+    const withQuote = caseWith({
+      evidence: [document(2, "documents", "doc-quote", "v1")],
+      names: { ...caseWith().names, documents: { "doc-quote": "Desk quote" } },
+    });
+    expect(req(withQuote, "documents")?.evidence.accepts).toEqual([
+      { slug: "justification", name: "Justification", missing: true, replaces: null },
+      {
+        slug: "quote",
+        name: "Quote",
+        missing: false,
+        replaces: {
+          id: "doc-quote",
+          name: "Desk quote",
+          sentence: "Any quote added becomes a new version of Desk quote.",
+        },
+      },
+    ]);
+    expect(req(caseWith(), "budget")?.evidence.accepts).toEqual([]);
+  });
+
+  it("lowers a type's name unless it begins with two capitals, and guesses no article for it", () => {
+    const types = { nda: "NDA", sow: "SOW", guide: "User guide", quote: "Quote" };
+    const slugs = Object.keys(types);
+    const definition = withRequirement("documents", {
+      requires: { documents: slugs.map((type) => ({ type })) },
+    });
+    const names = {
+      ...caseWith().names,
+      documentTypes: types,
+      documents: Object.fromEntries(slugs.map((t) => [`doc-${t}`, `Our ${t}`])),
+    };
+    expect(req(caseWith({ definition, names }), "documents")?.evidence.missing).toEqual([
+      "The NDA is missing.",
+      "The SOW is missing.",
+      "The user guide is missing.",
+      "The quote is missing.",
+    ]);
+    const evidence = slugs.map((t, i) =>
+      document(i + 2, "documents", `doc-${t}`, "v1", { documentTypeSlug: t }),
+    );
+    const full = caseWith({ definition, names, evidence });
+    expect(req(full, "documents")?.evidence.accepts.map((t) => t.replaces?.sentence)).toEqual([
+      "Any NDA added becomes a new version of Our nda.",
+      "Any SOW added becomes a new version of Our sow.",
+      "Any user guide added becomes a new version of Our guide.",
+      "Any quote added becomes a new version of Our quote.",
+    ]);
+    const budgetOnly = withRequirement("documents", {
+      requires: { documents: [{ type: "budget" }] },
+    });
+    const refused = caseWith({ definition: budgetOnly, names });
+    expect(slugs.map((t) => (fileTarget(refused, "documents", t) as Refusal).message)).toEqual([
+      "Quote and justification asks for no NDA.",
+      "Quote and justification asks for no SOW.",
+      "Quote and justification asks for no user guide.",
+      "Quote and justification asks for no quote.",
+    ]);
+  });
+
+  it("puts a file in the first entry of its type still short, else as a new version of the latest document bound in the first not archived", () => {
+    const twoQuotes = withRequirement("documents", {
+      requires: {
+        documents: [
+          { type: "quote", role: "first quote" },
+          { type: "quote", role: "second quote" },
+        ],
+      },
+    });
+    const first = document(2, "documents", "doc-a", "v1", { role: "first quote" });
+    expect(fileTarget(caseWith({ definition: twoQuotes }), "documents", "quote")).toEqual({
+      role: "first quote",
+    });
+    expect(
+      fileTarget(caseWith({ definition: twoQuotes, evidence: [first] }), "documents", "quote"),
+    ).toEqual({ role: "second quote" });
+    const second = document(3, "documents", "doc-b", "v1", { role: "second quote" });
+    const latest = document(4, "documents", "doc-c", "v1", { role: "first quote" });
+    const full = caseWith({ definition: twoQuotes, evidence: [first, second, latest] });
+    expect(fileTarget(full, "documents", "quote")).toEqual({
+      role: "first quote",
+      replaces: { documentId: "doc-c", name: "the quote" },
+    });
+    const archived = caseWith({
+      definition: twoQuotes,
+      evidence: [first, second, { ...latest, documentArchived: true }],
+    });
+    expect(fileTarget(archived, "documents", "quote")).toMatchObject({
+      replaces: { documentId: "doc-a" },
+    });
+    const allArchived = caseWith({
+      evidence: [document(2, "documents", "doc-a", "v1", { documentArchived: true })],
+    });
+    expect(fileTarget(allArchived, "documents", "quote")).toEqual({});
+    expect(fileTarget(caseWith(), "documents", "budget")).toEqual({
+      code: "type-not-needed",
+      message: "Quote and justification asks for no budget.",
+    });
+    expect(fileTarget(caseWith(), "nowhere", "quote")).toEqual({
+      code: "unknown-requirement",
+      message: "That requirement is not on this case.",
+    });
+  });
+
+  it("offers adding a file toward a workable requirement that asks for documents, to the person it asks and those who manage the route", () => {
+    const addFile = (s: CaseState, actor: Actor, id: string) =>
+      evaluate(s, now, actor).actions.some(
+        (a) => a.command === "add-evidence" && a.requirementId === id,
+      );
+    expect(addFile(caseWith(), actors.ana, "documents")).toBe(true);
+    expect(addFile(caseWith(), actors.ana, "budget")).toBe(false);
+    expect(addFile(caseWith(), actors.system, "documents")).toBe(false);
+    // A reviewer and an approver who may write are not offered the requester's documents.
+    expect(addFile(caseWith(), actors.sam, "documents")).toBe(false);
+    const approver = { ...actors.kim, permissions: actors.ana.permissions };
+    expect(addFile(caseWith(), approver, "documents")).toBe(false);
+    expect(addFile(caseWith(), actors.kim, "documents")).toBe(true);
+    const submitted = caseWith({ decisions: [decision(2, "documents", "ana")] });
+    expect(addFile(submitted, actors.ana, "documents")).toBe(false);
+    const legalAsks = withRequirement("legal", { requires: { documents: [{ type: "budget" }] } });
+    expect(addFile(caseWith({ definition: legalAsks }), actors.lee, "legal")).toBe(true);
+    expect(addFile(caseWith({ definition: legalAsks }), actors.ana, "legal")).toBe(false);
+    expect(
+      addFile(caseWith({ definition: legalAsks, facts: { amount: 1000 } }), actors.lee, "legal"),
+    ).toBe(false);
+    const ended = caseWith({ changes: [change(9, { kind: "ended", state: "closed", by: "kim" })] });
+    expect(addFile(ended, actors.ana, "documents")).toBe(false);
   });
 
   it("reports an ended Case from the recorded change and offers no actions", () => {

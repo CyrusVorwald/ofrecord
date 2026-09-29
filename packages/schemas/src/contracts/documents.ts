@@ -69,6 +69,18 @@ export const FileInfo = z
 /** The largest file one upload may carry. */
 export const MAX_UPLOAD_BYTES = 256 * 1024 * 1024;
 
+/** A reserved upload: the File id it will have, and the signed link to send its bytes to. */
+const UploadReserved = z.object({
+  file_id: rowId,
+  upload: z.object({
+    url: z.string(),
+    method: z.literal("PUT"),
+    /** The headers to send with the bytes, exactly. */
+    headers: z.record(z.string(), z.string()),
+    expires_at: z.string(),
+  }),
+});
+
 /**
  * The derived forms of a Version (docs/documents.md, Renditions), as the renditions table's own list
  * names them (packages/db); a service test holds the two lists equal.
@@ -252,15 +264,7 @@ export const createDocumentVersion = contract({
     content_type: z.string().min(1),
     size_bytes: z.number().int().min(1).max(MAX_UPLOAD_BYTES),
   }),
-  output: z.object({
-    file_id: rowId,
-    upload: z.object({
-      url: z.string(),
-      method: z.literal("PUT"),
-      headers: z.record(z.string(), z.string()),
-      expires_at: z.string(),
-    }),
-  }),
+  output: UploadReserved,
   status: 201,
   permissions: ["project.write"],
   confirmation: "Add a new version to the document.",
@@ -268,6 +272,28 @@ export const createDocumentVersion = contract({
   phase: 1,
   description:
     "Starts a new version by upload: answers a signed upload link; confirm the upload to create the version. An upload never confirmed is removed an hour after its link expires.",
+});
+
+export const createUpload = contract({
+  name: "create-upload",
+  group: "documents",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/projects/{project_id}/uploads",
+  input: z.object({
+    project_id: rowId,
+    /** The file's type as the browser gives it; empty when it gives none. */
+    content_type: z.string(),
+    size_bytes: z.number().int(),
+  }),
+  output: UploadReserved,
+  status: 201,
+  permissions: ["project.write"],
+  confirmation: "Upload a file.",
+  phase: 1,
+  description:
+    "Starts an upload for a file to add to a case: answers a signed upload link, before any document exists. Send the file_id with add-evidence once the bytes are uploaded. A file that is empty or too large is refused here, before anything is uploaded. An upload never added is removed an hour after its link expires.",
 });
 
 export const confirmDocumentVersion = contract({
@@ -384,6 +410,7 @@ export const documentContracts = [
   listDocumentVersions,
   getDocumentVersion,
   createDocumentVersion,
+  createUpload,
   confirmDocumentVersion,
   getRendition,
   listSourceItems,

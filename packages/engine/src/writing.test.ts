@@ -172,6 +172,8 @@ describe("how the engine writes", () => {
       refusals.notEligible(name.actor, r),
       refusals.separationOfDuties(name.actor, name.other, r),
       refusals.unknownRequirement(),
+      refusals.typeNotNeeded(r, "Budget"),
+      refusals.typeNotNeeded(r, undefined),
       refusals.removedRequirement(r, at(1)),
       refusals.notWorkable(r, "decided", "is already satisfied"),
       refusals.evidenceToward(r, "no longer applies"),
@@ -250,6 +252,7 @@ describe("how the engine writes", () => {
         for (const r of e.requirements) {
           sentences.push(r.whyRequired, r.explanation, ...r.evidence.missing, ...r.evidence.stale);
           sentences.push(...r.evidence.superseded, ...r.barred.map((b) => b.reason));
+          sentences.push(...r.evidence.accepts.flatMap((t) => t.replaces?.sentence ?? []));
           sentences.push(...r.needsReconfirmation.map((n) => n.trigger), r.reasonHelp);
           sentences.push(...[r.whyYouMayAct, r.dueSentence].filter((x) => x !== null));
         }

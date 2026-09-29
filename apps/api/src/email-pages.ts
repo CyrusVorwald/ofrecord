@@ -126,38 +126,38 @@ export interface Typed {
   done?: string;
 }
 
-export const fileTooLarge = `The file is larger than ${fileSizeText(EMAIL_UPLOAD_MAX_BYTES)}.`;
+export const fileTooLarge = `Choose a file up to ${fileSizeText(EMAIL_UPLOAD_MAX_BYTES)}.`;
 
 /**
  * The form to add a file the Requirement asks for, shown above the decision form. The types
- * still missing come first in the list, and the first of them is chosen.
+ * still missing come first in the list, and the first of them is chosen; a type whose file would
+ * be a new version of a document already added says so under the list. A name is asked for only
+ * when some type makes a new document.
  */
 function uploadForm(secret: string, view: LandingView, typed: Typed) {
   const { upload } = view;
   const refused = typed.uploadRefusal ? refusal("Not added", typed.uploadRefusal) : "";
   // Nothing more can be added now, but the reason the last file was not still shows.
   if (!upload.allowed) return refused;
-  const missing = new Set(upload.missingTypes.map((t) => t.slug));
-  const types = [
-    ...upload.missingTypes,
-    ...upload.acceptedTypes.filter((t) => !missing.has(t.slug)),
-  ];
+  const missing = upload.accepts.filter((t) => t.missing);
   return html`<form method="post" action="${base(secret)}/evidence" enctype="multipart/form-data" class="${ui.card}">
 <div class="${ui.cardContent} flex flex-col gap-5 text-base">
-${
-  upload.missingTypes.length
-    ? html`<p class="text-pretty">Add what is still needed: ${upload.missingTypes.map((t) => t.name).join(", ")}.</p>`
-    : html`<p class="text-pretty">Add a newer file if something changed.</p>`
-}
+${missing.length ? html`<p class="text-pretty">Add what is still needed: ${missing.map((t) => t.name).join(", ")}.</p>` : ""}
 ${refused}
 <div class="flex flex-col gap-2"><label for="upload-type" class="${ui.label}">What is it?</label>
-<div class="${ui.selectWrapper}" data-size="touch"><select id="upload-type" name="document_type_slug" data-size="touch" class="${ui.select}">${types.map(
+<div class="${ui.selectWrapper}" data-size="touch"><select id="upload-type" name="document_type_slug" data-size="touch" class="${ui.select}">${upload.accepts.map(
     (t, i) => html`<option value="${t.slug}"${i === 0 ? html` selected` : ""}>${t.name}</option>`,
-  )}</select>${raw(ui.selectIcon)}</div></div>
+  )}</select>${raw(ui.selectIcon)}</div>
+${upload.accepts.flatMap((t) => (t.replaces ? [html`<p class="text-sm text-pretty text-muted-foreground">${t.replaces.sentence}</p>`] : []))}</div>
 <div class="flex flex-col gap-2"><label for="upload-file" class="${ui.label}">File, up to ${fileSizeText(upload.maxBytes)}</label>
 <input id="upload-file" type="file" name="file" required data-size="touch" class="${ui.input}"></div>
-<div class="flex flex-col gap-2"><label for="upload-name" class="${ui.label}">Name, if not the file's own</label>
-<input id="upload-name" type="text" name="name" maxlength="200" data-size="touch" class="${ui.input}"></div>
+${
+  upload.accepts.some((t) => !t.replaces)
+    ? html`<div class="flex flex-col gap-2"><label for="upload-name" class="${ui.label}">Name</label>
+<p id="upload-name-help" class="text-sm text-muted-foreground">Leave it empty to use the file's name.</p>
+<input id="upload-name" type="text" name="name" maxlength="255" aria-describedby="upload-name-help" data-size="touch" class="${ui.input}"></div>`
+    : ""
+}
 <button type="submit" class="${ui.buttonOutline}">Add file</button>
 </div>
 </form>`;

@@ -89,10 +89,18 @@ const view: LandingView = {
   reasonHelp: "Needed for Reject and Return.",
   upload: {
     allowed: true,
-    missingTypes: [{ slug: "quote", name: "Quote" }],
-    acceptedTypes: [
-      { slug: "quote", name: "Quote" },
-      { slug: "budget", name: "Budget" },
+    accepts: [
+      { slug: "quote", name: "Quote", missing: true, replaces: null },
+      {
+        slug: "budget",
+        name: "Budget",
+        missing: false,
+        replaces: {
+          id: "d1",
+          name: "Budget sheet",
+          sentence: "Any budget added becomes a new version of Budget sheet.",
+        },
+      },
     ],
     maxBytes: 32 * 1024 * 1024,
   },
@@ -144,6 +152,12 @@ app.get("/landing/cannot-decide", (c) =>
   }),
 );
 app.get("/landing/outcomes", (c) => landingPage(c, 200, "s", view));
+app.get("/landing/replacing", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    upload: { ...view.upload, accepts: view.upload.accepts.filter((t) => t.replaces) },
+  }),
+);
 app.get("/landing/no-reason", (c) =>
   landingPage(c, 422, "s", view, {
     refusal: { code: "rationale-required", message: "Reject on Approval needs a reason." },
@@ -192,6 +206,7 @@ const paths = [
   "/landing/sign-in",
   "/landing/cannot-decide",
   "/landing/outcomes",
+  "/landing/replacing",
   "/landing/no-reason",
   "/landing/refused",
   "/landing/done",
@@ -295,6 +310,13 @@ describe("the decision page", () => {
       ">Version 2, replaces version 1</span>",
     ]);
     expect(page.match(/>Budget review</g)).toHaveLength(1);
+  });
+
+  it("asks for a name only when some type makes a new document", async () => {
+    expect(await text("/landing/outcomes")).toContain('<label for="upload-name"');
+    const replacing = await text("/landing/replacing");
+    expect(replacing).toContain("Any budget added becomes a new version of Budget sheet.");
+    expect(replacing).not.toContain("upload-name");
   });
 
   it("draws each alert with its icon, a title, and a description", async () => {

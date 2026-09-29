@@ -475,6 +475,13 @@ export const operations = {
     kind: "write",
     permissions: ["project.write"],
   },
+  "create-upload": {
+    method: "POST",
+    path: "/projects/{project_id}/uploads",
+    pathFields: ["project_id"],
+    kind: "write",
+    permissions: ["project.write"],
+  },
   "confirm-document-version": {
     method: "POST",
     path: "/documents/{document_id}/versions/confirm",

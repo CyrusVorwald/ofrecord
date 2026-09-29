@@ -1,10 +1,4 @@
-import {
-  decisionEvidenceIds,
-  decisionSentence,
-  evaluate,
-  isWorkable,
-  preview,
-} from "@ofrecord/engine";
+import { decisionEvidenceIds, decisionSentence, evaluate, preview } from "@ofrecord/engine";
 import type { RequirementEvaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { Resolved, ResolvedLink } from "../auth/magic-links.ts";
@@ -21,7 +15,6 @@ import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { one, type Tx, withSession } from "../session/index.ts";
 import { isUuid } from "../text.ts";
 import { EMAIL_UPLOAD_MAX_BYTES } from "./attach.ts";
-import { shortEntries } from "./entries.ts";
 
 /**
  * The read model of the emailed page (docs/product-principles.md, 3 and 5): one screen with the
@@ -91,14 +84,12 @@ export interface LandingView {
   outcomes: RequirementEvaluation["outcomes"];
   reasonHelp: string;
   /**
-   * Attaching a file the Requirement asks for: `allowed` when it asks for documents, is still to be
-   * worked, and this person may add Evidence here now. `missingTypes` are the types still short;
-   * `acceptedTypes` every type it asks for.
+   * Attaching a file the Requirement asks for: `allowed` when the evaluation lets this person add a
+   * file toward it now, and the types it accepts, as the evaluation gives them.
    */
   upload: {
     allowed: boolean;
-    missingTypes: { slug: string; name: string }[];
-    acceptedTypes: { slug: string; name: string }[];
+    accepts: RequirementEvaluation["evidence"]["accepts"];
     maxBytes: number;
   };
   /** Why this person cannot decide now, in the engine's words; absent when they can. */
@@ -178,29 +169,13 @@ export async function emailLanding(
     const wrong = signedInAs !== undefined && signedInAs !== link.actor.id;
     const signInSatisfied = !required || signedInAs === link.actor.id;
 
-    // What the Requirement asks for by type, and what is still short, counted as the engine does.
-    const typeName = (slug: string) => loaded.state.names.documentTypes[slug] ?? slug;
-    const entries = spec?.requires?.documents ?? [];
-    const toward = evidence.filter(
-      (e) => e.kind === "document" && e.requirement_id === link.requirementId,
-    );
-    const unique = (slugs: string[]) =>
-      [...new Set(slugs)].map((slug) => ({ slug, name: typeName(slug) }));
-    const acceptedTypes = unique(entries.map((e) => e.type));
-    const missingTypes = unique(
-      shortEntries(
-        entries,
-        toward.map((e) => ({ type: e.document_type_slug, role: e.role })),
-      ).map((e) => e.type),
-    );
     const upload = {
       allowed:
-        acceptedTypes.length > 0 &&
         signInSatisfied &&
-        isWorkable(requirement.status) &&
-        evaluation.actions.some((a) => a.command === "add-evidence"),
-      missingTypes,
-      acceptedTypes,
+        evaluation.actions.some(
+          (a) => a.command === "add-evidence" && a.requirementId === link.requirementId,
+        ),
+      accepts: requirement.evidence.accepts,
       maxBytes: EMAIL_UPLOAD_MAX_BYTES,
     };
     const params = new URLSearchParams({

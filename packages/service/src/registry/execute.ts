@@ -23,7 +23,8 @@ export interface Executor extends ServiceDeps {
 
 /**
  * Runs one operation for one caller: validates the input, resolves permissions, applies the
- * idempotency key, opens the transaction, and maps every failure to a ServiceError.
+ * idempotency key, does the operation's work that must not wait in a transaction, opens the
+ * transaction, and maps every failure to a ServiceError.
  */
 export async function execute(
   executor: Executor,
@@ -63,6 +64,7 @@ export async function execute(
   }
   const status = op.status ?? 200;
   try {
+    const prepared = await op.prepare?.(executor, caller, input);
     const body = await runAs(
       executor,
       caller,
@@ -93,7 +95,7 @@ export async function execute(
             channel: caller.channel,
           });
         }
-        const result = await op.handler(ctx, input);
+        const result = await op.handler(ctx, input, prepared);
         const body = op.output.parse(serialize(result));
         // The answer is stored in the transaction of its effect: both commit, or neither does.
         // A request that outlived its claim gives way to the retry that took the claim over.

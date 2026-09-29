@@ -12,6 +12,7 @@ import type { CaseSearch } from "@/lib/case";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
+import { focusAddFile } from "./add-file";
 import { focusDecision } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { HistoryList } from "./history-list";
@@ -34,9 +35,9 @@ const showTab = (navigate: UseNavigateResult<string>, value: string) =>
   });
 
 /**
- * What the palette offers on a case: the decision on each requirement waiting on the reader and
- * the tabs, then the requirements and the documents it can open, each but the one shown. It goes
- * to the decision and never makes one.
+ * What the palette offers on a case, each but the one shown. Adding a file to a requirement comes
+ * before deciding on it while its documents are missing. It goes to the decision and never makes
+ * one.
  */
 function paletteGroups(
   detail: CaseDetail,
@@ -60,19 +61,27 @@ function paletteGroups(
       items: [
         ...requirements.flatMap((r) => {
           const action = decide(r.id);
-          return action
-            ? [
-                {
-                  value: `decide:${r.id}`,
-                  label: `Decide on ${r.name}`,
-                  keywords: (action.command === "decide" && action.outcomes) || [],
-                  run: async () => {
-                    await openRequirement(navigate, r.id);
-                    focusDecision();
-                  },
-                },
-              ]
-            : [];
+          const items = [
+            action && {
+              value: `decide:${r.id}`,
+              label: `Decide on ${r.name}`,
+              keywords: (action.command === "decide" && action.outcomes) || [],
+              run: async () => {
+                await openRequirement(navigate, r.id);
+                focusDecision();
+              },
+            },
+            actions.some((a) => a.command === "add-evidence" && a.requirementId === r.id) && {
+              value: `add-file:${r.id}`,
+              label: `Add a file to ${r.name}`,
+              keywords: ["attach", "upload", "document", "file", "evidence"],
+              run: async () => {
+                await openRequirement(navigate, r.id);
+                focusAddFile();
+              },
+            },
+          ].filter((item) => typeof item === "object");
+          return r.evidence.missing.length ? items.reverse() : items;
         }),
         ...tabs
           .filter((t) => t.value !== tab)

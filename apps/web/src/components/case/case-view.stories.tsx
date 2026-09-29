@@ -1,5 +1,6 @@
 import type { EvidenceItem } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ReactNode } from "react";
 import { expect, screen, userEvent as user, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import { history } from "@/lib/tables";
@@ -152,8 +153,8 @@ export const RequirementOpenOnAPhone: Story = {
       canvas.getByRole("heading", { level: 2, name: "Budget review" }),
       shown(canvas, "Sentinel Budget review explanation."),
       canvas.getByText("Sentinel why you may act on Budget review."),
-      shown(canvas, "30,000.00 USD"),
       canvas.getByText("Laptop quote"),
+      shown(canvas, "30,000.00 USD"),
       canvas.getByRole("button", { name: "Approve" }),
     ];
     for (const [index, element] of order.slice(1).entries()) {
@@ -176,18 +177,18 @@ const modK = /Mac|iPhone|iPad/.test(navigator.platform)
  * reached with focus on its first control. A document opened from the palette is not offered
  * again, and closed from it, focus lands on the page's content, never its body.
  */
+const inPalette = (Story: () => ReactNode) => (
+  <CommandPalette projects={[]} project={undefined}>
+    <div id="main" tabIndex={-1}>
+      <Story />
+    </div>
+  </CommandPalette>
+);
+
 export const FromThePalette: Story = {
   name: "From the command palette",
   globals: wide,
-  decorators: [
-    (Story) => (
-      <CommandPalette projects={[]} project={undefined}>
-        <div id="main" tabIndex={-1}>
-          <Story />
-        </div>
-      </CommandPalette>
-    ),
-  ],
+  decorators: [inPalette],
   beforeEach: () => withFiles(),
   play: async ({ userEvent }) => {
     const options = () => screen.getAllByRole("option").map((o) => o.textContent);
@@ -245,6 +246,64 @@ export const FromThePalette: Story = {
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(screen.queryByRole("region", { name: "Laptop quote" })).toBeNull());
     await waitFor(() => expect(document.getElementById("main")).toHaveFocus());
+  },
+};
+
+/**
+ * While a requirement's documents are missing, adding a file to it comes before deciding on it,
+ * "attach" finds it, and it lands on the section's button.
+ */
+export const AddingAFileFromThePalette: Story = {
+  name: "Adding a file from the palette",
+  globals: wide,
+  decorators: [inPalette],
+  args: {
+    detail: (() => {
+      const d = storyCase({
+        evaluation: {
+          waitingOnYou: ["documents"],
+          actions: [
+            {
+              command: "decide",
+              requirementId: "documents",
+              outcomes: ["Submit"],
+              authority: "eligibility",
+            },
+            { command: "add-evidence", requirementId: "documents" },
+          ],
+        },
+      });
+      d.evaluation.requirements = d.evaluation.requirements.map((r) =>
+        r.id === "documents"
+          ? {
+              ...r,
+              kind: "submission",
+              outcomes: [{ name: "Submit", effect: "satisfies", rationaleRequired: false }],
+              evidence: {
+                ...r.evidence,
+                missing: ["Sentinel the justification is missing."],
+                accepts: [
+                  { slug: "justification", name: "Justification", missing: true, replaces: null },
+                ],
+              },
+            }
+          : r,
+      );
+      return d;
+    })(),
+  },
+  play: async ({ userEvent }) => {
+    const options = () => screen.getAllByRole("option").map((o) => o.textContent);
+    await userEvent.keyboard(modK);
+    await screen.findByRole("combobox", { name: "Go to" });
+    await expect(options().slice(0, 2)).toEqual([
+      "Add a file to Quote and justification",
+      "Decide on Quote and justification",
+    ]);
+    await userEvent.keyboard("attach");
+    await waitFor(() => expect(options()[0]).toBe("Add a file to Quote and justification"));
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Choose file" })).toHaveFocus());
   },
 };
 
@@ -342,6 +401,7 @@ export const ReturnedToTheRequester: Story = {
               missing: ["Sentinel a quote dated this month."],
               stale: [],
               superseded: [],
+              accepts: [],
             },
             outcomes: [{ name: "Submit", effect: "satisfies", rationaleRequired: false }],
             reasonHelp: "Sentinel optional.",

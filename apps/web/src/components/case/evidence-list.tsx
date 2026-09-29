@@ -1,4 +1,5 @@
 import type { EvidenceItem } from "@ofrecord/schemas";
+import { Badge } from "@ofrecord/ui/components/badge";
 import { Button } from "@ofrecord/ui/components/button";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { Tip } from "@ofrecord/ui/components/tip";
@@ -17,18 +18,20 @@ import { formatDate } from "@/lib/format";
  * see opens in the page by its name, and downloads beside it; while it is open its row is marked and
  * its link, as the router marks a link to the page shown, is `aria-current="page"`. `added` shows
  * who added each item and when, and the group of the requirement `within` names, the one shown,
- * goes without its name.
+ * goes without its name. The item `fresh` names, just added by the reader, is marked so.
  */
 export function EvidenceList({
   items,
   requirements,
   added = false,
   within,
+  fresh,
 }: {
   items: EvidenceItem[];
   requirements: { id: string; name: string }[];
   added?: boolean;
   within?: string;
+  fresh?: string | undefined;
 }) {
   const groups = [{ id: null, name: null }, ...requirements].flatMap((group) => {
     const toward = items
@@ -48,7 +51,7 @@ export function EvidenceList({
             className="flex flex-col divide-y"
           >
             {group.items.map((item) => (
-              <EvidenceRow key={item.id} item={item} added={added} />
+              <EvidenceRow key={item.id} item={item} added={added} fresh={item.id === fresh} />
             ))}
           </ul>
         </div>
@@ -57,7 +60,15 @@ export function EvidenceList({
   );
 }
 
-function EvidenceRow({ item, added }: { item: EvidenceItem; added: boolean }) {
+function EvidenceRow({
+  item,
+  added,
+  fresh,
+}: {
+  item: EvidenceItem;
+  added: boolean;
+  fresh: boolean;
+}) {
   const name =
     item.kind === "document"
       ? (item.document_name ?? "A document you cannot see")
@@ -95,6 +106,7 @@ function EvidenceRow({ item, added }: { item: EvidenceItem; added: boolean }) {
             <span className={nameClass}>{name}</span>
           )}
           {replaced && <span className="text-xs text-muted-foreground">Replaced</span>}
+          {fresh && <Badge variant="success">Just added</Badge>}
         </p>
         <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground wrap-anywhere">
           {item.document_type_name && <span>{item.document_type_name}</span>}

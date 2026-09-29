@@ -15,8 +15,9 @@ import type { PdfTextAnswer, PdfTextJob } from "./pdf-text.worker.ts";
  * UTF-8 while they stream, replacing what is not valid. A PDF is read in a worker thread with its
  * own heap limit and a timer that ends it, so a hostile file costs at most that thread: a parse
  * error, a timeout, running out of memory, or the thread exiting all answer unsupported. Anything
- * else is unsupported. At most `maxConcurrentPdfs` threads run at once per instance, so many
- * workers extracting together cannot take more memory than those threads' heaps; the rest wait.
+ * else is unsupported. At most `maxConcurrentPdfs` PDFs are read and parsed at once per instance, so
+ * many extracting together cannot take more memory than those files and threads; the rest wait
+ * unread.
  */
 export interface LocalDocumentProcessingOptions {
   /** A larger PDF answers unsupported without being parsed. Default 64 MiB. */
@@ -50,14 +51,16 @@ export function localDocumentProcessing(
         await body.cancel().catch(() => {});
         return UNSUPPORTED;
       }
-      const data = await collectAtMost(body, maxPdfBytes);
-      if (!data) return UNSUPPORTED;
-      const answer = await turn(() =>
-        parsePdf(
-          { data, maxPages, maxChars: EXTRACTED_TEXT_MAX_CHARS, packageDir },
-          { timeoutMs, maxHeapMb },
-        ),
-      );
+      // Read in its turn, so the files waiting hold no memory.
+      const answer = await turn(async () => {
+        const data = await collectAtMost(body, maxPdfBytes);
+        return data
+          ? parsePdf(
+              { data, maxPages, maxChars: EXTRACTED_TEXT_MAX_CHARS, packageDir },
+              { timeoutMs, maxHeapMb },
+            )
+          : UNSUPPORTED;
+      });
       return "text" in answer ? { text: cleanText(answer.text) } : UNSUPPORTED;
     },
   };

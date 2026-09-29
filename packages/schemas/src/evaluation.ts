@@ -53,6 +53,18 @@ export const EvidenceStatus = z
     missing: z.array(z.string()),
     stale: z.array(z.string()),
     superseded: z.array(z.string()),
+    /**
+     * The document types it asks for, those still missing first, each once, with the Document a
+     * file of the type becomes a new Version of and the sentence that says so.
+     */
+    accepts: z.array(
+      z.object({
+        slug: z.string(),
+        name: z.string(),
+        missing: z.boolean(),
+        replaces: z.object({ id: z.string(), name: z.string(), sentence: z.string() }).nullable(),
+      }),
+    ),
   })
   .meta({ id: "EvidenceStatus" });
 

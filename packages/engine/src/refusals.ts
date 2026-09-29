@@ -1,5 +1,5 @@
 import type { Refusal, RequirementStatus } from "@ofrecord/schemas";
-import { formatDate, joinNames } from "./text.ts";
+import { formatDate, joinNames, lower } from "./text.ts";
 
 /** Every reason a command is refused, as a sentence a non-technical admin understands (docs/case-model.md, Commands). */
 export const refusals = {
@@ -28,6 +28,11 @@ export const refusals = {
   unknownRequirement: (): Refusal => ({
     code: "unknown-requirement",
     message: "That requirement is not on this case.",
+  }),
+  /** "Quote and justification asks for no budget.", with no article to guess for "NDA". */
+  typeNotNeeded: (requirement: string, type: string | undefined): Refusal => ({
+    code: "type-not-needed",
+    message: `${requirement} asks for no ${type ? lower(type) : "document of that kind"}.`,
   }),
   removedRequirement: (requirement: string, at: Date): Refusal => ({
     code: "requirement-removed",

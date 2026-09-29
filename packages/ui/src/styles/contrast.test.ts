@@ -2,13 +2,14 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { badgeVariants } from "../classes/badge.ts";
 
 /**
  * The palette meets WCAG 2.2 AA in both modes: 4.5:1 for every text pair the product uses and
  * 3:1 for a focus ring and a control's border (non-text contrast). Colours are read from
  * theme.css, converted from oklch to linear sRGB (Björn Ottosson's OKLab matrices), and weighed by
- * WCAG relative luminance; a colour with alpha is composited over its surface in gamma sRGB, as a
- * browser paints it.
+ * WCAG relative luminance; a colour with alpha is composited over its surface in gamma sRGB, and
+ * every colour is rounded to 8 bits a channel, as a browser paints it and axe reads it.
  */
 const theme = readFileSync(new URL("./theme.css", import.meta.url), "utf8");
 
@@ -39,7 +40,7 @@ function oklch(value: string): Colour {
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  const clamp = (v: number) => byte(Math.min(1, Math.max(0, v)));
   return {
     rgb: [
       clamp(4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s),
@@ -52,12 +53,13 @@ function oklch(value: string): Colour {
 
 const encode = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 const decode = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const byte = (v: number) => decode(Math.round(encode(v) * 255) / 255);
 
 /** `colour` painted over the opaque `surface`, at `alpha` on top of the colour's own. */
 function over(colour: Colour, surface: Rgb, alpha = 1): Rgb {
   const a = colour.alpha * alpha;
   return colour.rgb.map((c, i) =>
-    decode(encode(c) * a + encode(surface[i] as number) * (1 - a)),
+    byte(decode(encode(c) * a + encode(surface[i] as number) * (1 - a))),
   ) as Rgb;
 }
 
@@ -69,7 +71,7 @@ const ratio = (x: Rgb, y: Rgb) => {
 
 /**
  * A pair of tokens: `on` drawn over `under`. With `tint`, `under` is painted over that surface at
- * the alpha the badge recipes give it: 10% in light mode and 20% in dark.
+ * the alpha the badge recipe of `under` gives it in the mode.
  */
 interface Pair {
   on: string;
@@ -93,8 +95,9 @@ const pairs: Pair[] = [
     ["background", "card"].map((under) => ({ on: c, under, min: TEXT })),
   ),
   // shadcn's destructive badge sets the colour as text on its own tint; success and warning follow it.
+  // A selected row is muted, and its badges keep their tint over it.
   ...["destructive", "success", "warning"].flatMap((c) =>
-    ["background", "card"].map((tint) => ({ on: c, under: c, min: TEXT, tint })),
+    ["background", "card", "muted"].map((tint) => ({ on: c, under: c, min: TEXT, tint })),
   ),
   // A field's and an outlined button's edge at rest (`--input`), and focused (`--ring`).
   ...["ring", "input"].flatMap((c) =>
@@ -118,8 +121,15 @@ describe.each([":root", ".dark"])("the palette in %s", (selector) => {
   const page = over(colour("background"), [1, 1, 1]);
   const opaque = (name: string): Rgb => over(colour(name), page);
 
+  const tintAlpha = (name: string) => {
+    const classes = badgeVariants({ variant: name as "success" }).split(" ");
+    const at = (prefix: string) =>
+      classes.find((c) => c.startsWith(`${prefix}bg-${name}/`))?.split("/")[1];
+    return Number((selector === ".dark" && at("dark:")) || at("")) / 100;
+  };
+
   it.each(pairs)("--$on over --$under meets $min:1", ({ on, under, min, tint }) => {
-    const alpha = selector === ".dark" ? 0.2 : 0.1;
+    const alpha = tint ? tintAlpha(under) : 1;
     const surface = tint ? over(colour(under), opaque(tint), alpha) : opaque(under);
     expect(ratio(over(colour(on), surface), surface)).toBeGreaterThanOrEqual(min);
   });

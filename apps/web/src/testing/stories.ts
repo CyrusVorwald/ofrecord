@@ -81,7 +81,7 @@ export function requirement(
     waitingOn: [],
     eligible: [],
     barred: [],
-    evidence: { needs: [], missing: [], stale: [], superseded: [] },
+    evidence: { needs: [], missing: [], stale: [], superseded: [], accepts: [] },
     outcomes: [{ name: "Approve", effect: "satisfies", rationaleRequired: false }],
     reasonHelp: `Sentinel ${name} reason help.`,
     explanation: `Sentinel ${name} explanation.`,

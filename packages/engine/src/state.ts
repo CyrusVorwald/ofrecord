@@ -28,6 +28,8 @@ export interface EvidenceItem {
   documentCurrentVersionId?: string;
   /** Set when the bound Version's item changed at its source provider after it was fetched. */
   sourceChanged?: true;
+  /** Set when the Document is archived, so a new file is not made its next Version. */
+  documentArchived?: true;
   formId?: string;
   formResponseId?: string;
 }

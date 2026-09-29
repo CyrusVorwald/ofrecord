@@ -75,7 +75,7 @@ describe("contracts", () => {
       const declared = contracts.find((c) => c.name === op.name);
       if (!declared) throw new Error(`${op.name} has no contract`);
       // The entry is the contract as declared, the same schemas included, plus scope and handler.
-      const { handler: _h, scope: _s, ...definition } = op;
+      const { handler: _h, scope: _s, prepare: _p, ...definition } = op;
       expect(Object.keys(definition).sort(), op.name).toEqual(Object.keys(declared).sort());
       for (const [key, value] of Object.entries(declared)) {
         expect((definition as Record<string, unknown>)[key], `${op.name} ${key}`).toBe(value);

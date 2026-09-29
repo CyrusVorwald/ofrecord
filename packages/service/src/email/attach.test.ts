@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { issueMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
 import { EMAIL_UPLOAD_MAX_BYTES } from "./attach.ts";
 
 /**
@@ -21,10 +21,11 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     await h.close();
   });
 
-  /** A link for the requester toward a Requirement of a Case, from its open Assignment. */
+  /** A link for a person, the requester unless named, toward a Requirement's open Assignment. */
   const linkFor = async (
     caseId: string,
     requirementId = "documents",
+    person: Person = "requester",
   ): Promise<{ link: ResolvedLink; secret: string }> => {
     const secret = await h.sql("admin", async (tx) => {
       const [assignment] = await rows<{ id: string; project_id: string }>(
@@ -42,7 +43,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
           now: h.clock.now(),
         },
         {
-          actorId: h.people.requester.id,
+          actorId: h.people[person].id,
           assignmentId: assignment.id,
           projectId: assignment.project_id,
           publicUrl: h.publicUrl,
@@ -134,13 +135,9 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     const before = await h.service.emailLanding(link, secret);
     expect(before.upload).toEqual({
       allowed: true,
-      missingTypes: [
-        { slug: "quote", name: "Quote" },
-        { slug: "justification", name: "Justification" },
-      ],
-      acceptedTypes: [
-        { slug: "quote", name: "Quote" },
-        { slug: "justification", name: "Justification" },
+      accepts: [
+        { slug: "quote", name: "Quote", missing: true, replaces: null },
+        { slug: "justification", name: "Justification", missing: true, replaces: null },
       ],
       maxBytes: EMAIL_UPLOAD_MAX_BYTES,
     });
@@ -196,7 +193,19 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     expect(pending?.confirmed_at).toEqual(h.clock.now());
 
     const after = await h.service.emailLanding(link, secret);
-    expect(after.upload.missingTypes).toEqual([{ slug: "justification", name: "Justification" }]);
+    expect(after.upload.accepts).toEqual([
+      { slug: "justification", name: "Justification", missing: true, replaces: null },
+      {
+        slug: "quote",
+        name: "Quote",
+        missing: false,
+        replaces: {
+          id: attached.documentId,
+          name: "Laptop quote",
+          sentence: "Any quote added becomes a new version of Laptop quote.",
+        },
+      },
+    ]);
     expect(after.requirement.missing).not.toContain("The quote is missing.");
     // The page lists the intake answers as the facts, then the quote with its kind and size and no
     // version, since its Document has one.
@@ -210,7 +219,8 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
       processName: "Purchase request",
       startedBy: "Riley Requester",
     });
-    expect(after.requirement.explanation).toMatch(/^Waiting on you\. /);
+    // What is still missing is listed on its own; the explanation says no more about documents.
+    expect(after.requirement.explanation).toBe("Waiting on you.");
 
     // The link still records the decision.
     await h.service.emailAttachEvidence(link, {
@@ -236,6 +246,14 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     expect(await linkUsed(link.id)).toBeTruthy();
   });
 
+  it("offers no upload to a person the requirement does not ask, though it asks for documents", async () => {
+    const started = await h.startPurchase({ amount: "700", vendor: "Not asked vendor" });
+    const { link, secret } = await linkFor(started.case.id, "documents", "reviewer");
+    const { upload } = await h.service.emailLanding(link, secret);
+    expect(upload.accepts.map((t) => t.slug)).toEqual(["quote", "justification"]);
+    expect(upload.allowed).toBe(false);
+  });
+
   it("refuses a type the Requirement does not need and stores nothing", async () => {
     const { link } = await submissionLink();
     const objects = h.ports.storage.objects.size;
@@ -248,11 +266,20 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     ).rejects.toSatisfy(
       (e) =>
         isServiceError(e, "refused") &&
-        e.message === "Quote and justification does not ask for Budget." &&
+        e.message === "Quote and justification asks for no budget." &&
         (e.details.refusal as { code: string }).code === "type-not-needed",
     );
     expect(h.ports.storage.objects.size).toBe(objects);
     expect(await pendingOf("requester")).toHaveLength(pending);
+  });
+
+  it("adds a file named with a tab and 300 characters under its name as the product stores it", async () => {
+    const { link } = await submissionLink();
+    const attached = await h.service.emailAttachEvidence(link, {
+      file: file("Quote with a long name.", "text/plain", `quote\t${"q".repeat(300)}.txt`),
+      documentTypeSlug: "quote",
+    });
+    expect(attached.name).toBe(`quote${"q".repeat(246)}.txt`);
   });
 
   it("reads the file with no lock on the Case, so a decision on the Case waits for nothing", async () => {
