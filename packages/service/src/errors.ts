@@ -14,7 +14,6 @@ export type ServiceErrorCode = Extract<
   | "conflict"
   | "idempotency_mismatch"
   | "in_flight"
-  | "answer_lost"
   | "unavailable"
 >;
 
@@ -26,7 +25,6 @@ const statuses: Record<ServiceErrorCode, number> = {
   conflict: 409,
   idempotency_mismatch: 422,
   in_flight: 409,
-  answer_lost: 409,
   unavailable: 503,
 };
 

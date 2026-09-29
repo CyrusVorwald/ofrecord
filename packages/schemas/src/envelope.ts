@@ -23,8 +23,7 @@ export type Meta = z.infer<typeof Meta>;
 /**
  * Every code an error body carries, a closed list (docs/api-surface.md, Errors): the service's and
  * those the API answers before an operation runs. `in_flight` is a request still running, which a
- * client asks again; `answer_lost` is one that was applied but whose answer was lost, after which a
- * client reads the case again.
+ * client asks again.
  */
 export const errorCodes = [
   "invalid",
@@ -34,7 +33,6 @@ export const errorCodes = [
   "not_found",
   "conflict",
   "in_flight",
-  "answer_lost",
   "idempotency_mismatch",
   "refused",
   "too_large",

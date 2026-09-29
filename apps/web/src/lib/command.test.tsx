@@ -139,24 +139,6 @@ describe("useCommand", () => {
     expect(invalidated(keys.caseDetail(caseId))).toBe(true);
   });
 
-  it("reads the case again after a lost answer, shows its message, and sends nothing more", async () => {
-    queryClient.setQueryData(keys.caseDetail(caseId), caseDetail());
-    answers(
-      json(409, failure("answer_lost", "It was recorded, but its answer was lost.")),
-      new TypeError("Failed to fetch"),
-    );
-    const result = command();
-    await send(result);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(result.current.error).toMatchObject({
-      code: "answer_lost",
-      message: "It was recorded, but its answer was lost.",
-    });
-    expect(invalidated(keys.caseDetail(caseId))).toBe(true);
-    await send(result);
-    expect(keyOf(1)).not.toBe(keyOf(0));
-  });
-
   it("marks nothing stale after a network failure", async () => {
     queryClient.setQueryData(keys.caseDetail(caseId), caseDetail());
     answers(new TypeError("Failed to fetch"));

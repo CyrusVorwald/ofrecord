@@ -55,8 +55,8 @@ export function useCommand<N extends CaseCommandName>(
     },
     onError: async (error) => {
       if (!(error instanceof ApiError) || error.code === "network") return;
-      // A conflict and a lost answer end the key: the case moved, or the command was applied.
-      if (error.code === "conflict" || error.code === "answer_lost") armed.current = null;
+      // A conflict ends the key: the case moved.
+      if (error.code === "conflict") armed.current = null;
       if (error.current) await writeCaseDetail(queryClient, error.current);
       void queryClient.invalidateQueries({ queryKey: keys.caseDetail(caseId) });
     },

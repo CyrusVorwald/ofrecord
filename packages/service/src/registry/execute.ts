@@ -4,6 +4,7 @@ import { consumeMagicLink } from "../auth/magic-links.ts";
 import { invalid, isServiceError, notFound, notPermitted, ServiceError } from "../errors.ts";
 import { scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
+import { withSession } from "../session/index.ts";
 import { runInContext } from "./context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "./definition.ts";
 import { claimKey, completeKey, releaseKey, requestHash } from "./idempotency.ts";
@@ -46,19 +47,21 @@ export async function execute(
   }
   const now = executor.clock.now();
   const key = op.kind !== "read" && !caller.dryRun ? caller.idempotencyKey : undefined;
+  let claim: string | undefined;
   if (key !== undefined) {
-    const stored = await claimKey(executor.db, caller.session, {
+    const claimed = await claimKey(executor.db, caller.session, {
       key,
       operation: op.name,
       hash: requestHash(op.name, input),
       now,
-      command: op.kind === "command",
     });
-    if (stored) {
-      if (stored.status >= 400) throw fromStored(stored.body);
-      return { status: stored.status, body: stored.body, replayed: true };
+    if (typeof claimed !== "string") {
+      if (claimed.status >= 400) throw fromStored(claimed.body);
+      return { status: claimed.status, body: claimed.body, replayed: true };
     }
+    claim = claimed;
   }
+  const status = op.status ?? 200;
   try {
     const body = await runAs(
       executor,
@@ -91,22 +94,25 @@ export async function execute(
           });
         }
         const result = await op.handler(ctx, input);
-        return op.output.parse(serialize(result));
+        const body = op.output.parse(serialize(result));
+        // The answer is stored in the transaction of its effect: both commit, or neither does.
+        // A request that outlived its claim gives way to the retry that took the claim over.
+        if (claim !== undefined && !(await completeKey(tx, claim, { status, body }))) {
+          throw new ServiceError("in_flight", "This request is still being processed.");
+        }
+        return body;
       },
       now,
     );
-    const status = op.status ?? 200;
-    if (key !== undefined) await completeKey(executor.db, caller.session, key, { status, body });
     return { status, body, replayed: false };
   } catch (error) {
-    if (key !== undefined) {
+    if (claim !== undefined) {
       if (isServiceError(error)) {
-        await completeKey(executor.db, caller.session, key, {
-          status: error.status,
-          body: toStored(error),
-        });
+        await withSession(executor.db, caller.session, (tx) =>
+          completeKey(tx, claim, { status: error.status, body: toStored(error) }),
+        );
       } else {
-        await releaseKey(executor.db, caller.session, key);
+        await releaseKey(executor.db, caller.session, claim);
       }
     }
     throw error;
