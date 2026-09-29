@@ -1,5 +1,5 @@
 import { type EventMessage, type EventType, eventTypes } from "@ofrecord/schemas";
-import { QueryClient, type QueryKey } from "@tanstack/react-query";
+import { partialMatchKey, QueryClient, type QueryKey } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLUSH_MS, invalidationsFor, type StreamStatus, subscribeToEvents } from "./events";
 import { keys } from "./keys";
@@ -52,6 +52,16 @@ const expected: Record<EventType, QueryKey[]> = {
 describe("invalidationsFor", () => {
   it.each(eventTypes)("%s marks its reads stale", (type) => {
     expect(invalidationsFor(message(type))).toEqual(expected[type]);
+  });
+
+  it("reaches what the new case page reads when a process version is saved", () => {
+    const [saved] = invalidationsFor(message("process_version.saved"));
+    for (const read of [
+      keys.process(projectId, "process-1"),
+      keys.list("processes", { project_id: projectId, startable: true, limit: 200 }, "all"),
+    ]) {
+      expect(saved && partialMatchKey(read, saved)).toBe(true);
+    }
   });
 
   it("marks nothing for a case it does not name", () => {

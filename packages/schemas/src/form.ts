@@ -31,6 +31,15 @@ export const FormField = z
     options: SelectOptions.optional(),
     /** Attribute slug of the Process's Object the value is written to on `start-case`. */
     attribute: z.string().optional(),
+    /** A currency field's one currency, as an ISO 4217 code; a value in another is refused. */
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/, "must be three capital letters")
+      .optional(),
+  })
+  .refine((f) => (f.currency !== undefined) === (f.type === "currency"), {
+    message: "A currency field names its currency, and no other field takes one.",
+    path: ["currency"],
   })
   .meta({ id: "FormField" });
 export type FormField = z.infer<typeof FormField>;

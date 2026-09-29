@@ -329,7 +329,7 @@ export const idempotencyStates = ["in_flight", "completed"] as const;
 /**
  * Stored responses for writes that carry an `Idempotency-Key` (docs/api-surface.md): the first
  * request's status and body are replayed to a repeat with the same request hash. A row is written
- * in flight before the effect and completed once after it.
+ * in flight before the effect and completed in the effect's transaction.
  */
 export const idempotencyKeys = pgTable(
   "idempotency_keys",

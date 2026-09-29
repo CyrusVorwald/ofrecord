@@ -156,9 +156,9 @@ export interface Scored {
 }
 
 /**
- * The items of each group that match `query`, best first and otherwise in their order; a group
- * with none is left out, and the groups keep their order. An empty query keeps every item. An
- * `unfiltered` group, found elsewhere, is kept as it is, even empty.
+ * The items of each group that match `query`, best first, and the groups by their best item, as
+ * cmdk orders them; a group with none is left out. An empty query keeps every item and the groups'
+ * order. An `unfiltered` group, found elsewhere, is kept as it is, even empty, after the rest.
  */
 export function rankGroups<
   Item extends Scored,
@@ -166,13 +166,17 @@ export function rankGroups<
 >(groups: readonly Group[], query: string): Group[] {
   const typed = query.trim();
   if (typed === "") return groups.filter((group) => group.items.length > 0 || group.unfiltered);
-  return groups.flatMap((group) => {
-    if (group.unfiltered) return [group];
-    const items = group.items
-      .map((item) => ({ item, score: commandScore(item.label, typed, item.keywords) }))
-      .filter(({ score }) => score > 0)
-      .sort((a, b) => b.score - a.score)
-      .map(({ item }) => item);
-    return items.length > 0 ? [{ ...group, items }] : [];
-  });
+  const ranked = groups
+    .filter((group) => !group.unfiltered)
+    .map((group) => {
+      const scored = group.items
+        .map((item) => ({ item, score: commandScore(item.label, typed, item.keywords) }))
+        .filter(({ score }) => score > 0)
+        .sort((a, b) => b.score - a.score);
+      return { group: { ...group, items: scored.map(({ item }) => item) }, best: scored[0]?.score };
+    })
+    .filter((entry): entry is typeof entry & { best: number } => entry.best !== undefined)
+    .sort((a, b) => b.best - a.best)
+    .map(({ group }) => group);
+  return [...ranked, ...groups.filter((group) => group.unfiltered)];
 }

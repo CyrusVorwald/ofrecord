@@ -107,7 +107,8 @@ export async function execute(
     return { status, body, replayed: false };
   } catch (error) {
     if (claim !== undefined) {
-      if (isServiceError(error)) {
+      // An answer that would differ on a retry (a port that is away) is not stored.
+      if (isServiceError(error) && error.status < 500) {
         await withSession(executor.db, caller.session, (tx) =>
           completeKey(tx, claim, { status: error.status, body: toStored(error) }),
         );

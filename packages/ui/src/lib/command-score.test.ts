@@ -65,22 +65,32 @@ describe("rankGroups", () => {
     expect(rankGroups(groups, "z").map((g) => g.value)).toEqual(["Letters"]);
   });
 
-  it("orders a group's items best first and keeps the groups' order", () => {
+  it("orders a group's items best first, and the groups by their best item", () => {
     const ranked = rankGroups(
       [
-        { value: "Go to", items: [{ label: "Overdue" }, { label: "My work" }] },
+        { value: "Order", items: [{ label: "Order: Started, newest first" }] },
         { value: "Cases", items: [{ label: "Case 4 Demo" }, { label: "Case 12 Mouse" }] },
+        { value: "Go to", items: [{ label: "Overdue" }, { label: "New case" }] },
       ],
+      "new",
+    );
+    expect(ranked.map((g) => g.value)).toEqual(["Go to", "Order"]);
+    expect(ranked[0]?.items.map((i) => i.label)).toEqual(["New case"]);
+    const mo = rankGroups(
+      [{ value: "Cases", items: [{ label: "Case 4 Demo" }, { label: "Case 12 Mouse" }] }],
       "mo",
     );
-    expect(ranked.map((g) => g.value)).toEqual(["Go to", "Cases"]);
-    expect(ranked[0]?.items.map((i) => i.label)).toEqual(["My work"]);
-    expect(ranked[1]?.items.map((i) => i.label)).toEqual(["Case 12 Mouse", "Case 4 Demo"]);
+    expect(mo[0]?.items.map((i) => i.label)).toEqual(["Case 12 Mouse", "Case 4 Demo"]);
   });
 
   it("keeps a group found elsewhere as it is, even empty", () => {
     const found = { value: "Matching cases", unfiltered: true, items: [{ label: "Case 4" }] };
     const waiting = { value: "Matching cases", unfiltered: true, items: [] };
+    expect(rankGroups([found, ...groups], "a").map((g) => g.value)).toEqual([
+      "Letters",
+      "Animals",
+      "Matching cases",
+    ]);
     expect(rankGroups([...groups, found], "#4")).toEqual([found]);
     expect(rankGroups([waiting], "")).toEqual([waiting]);
   });

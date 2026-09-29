@@ -4,7 +4,7 @@ import * as contracts from "@ofrecord/schemas/contracts/data";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { afterRecordChange } from "../cases/reevaluate.ts";
-import { invalid, notFound } from "../errors.ts";
+import { invalid, invalidFields, notFound } from "../errors.ts";
 import { emitEvents } from "../events.ts";
 import { pagedRows } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -15,7 +15,7 @@ import {
   type AttributeDef,
   attributesOfObject,
   readValues,
-  requireValues,
+  recordIssues,
   setValues,
   toLiteral,
 } from "./values.ts";
@@ -372,7 +372,8 @@ export const createRecord = implement(contracts.createRecord, {
     // A Record of an Organization-level Object needs `project.write` held Organization-wide.
     ctx.require("project.write", projectId);
     const attributes = await attributesOfObject(ctx.tx, object.id);
-    requireValues(attributes, input.values);
+    const issues = recordIssues(attributes, input.values);
+    if (issues.length) throw invalidFields(issues);
     const id = uuidv7();
     await ctx.tx.execute(
       sql`INSERT INTO records (id, organization_id, project_id, object_id, created_by_actor_id)

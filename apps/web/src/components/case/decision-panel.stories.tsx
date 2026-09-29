@@ -141,7 +141,7 @@ export const MissingReason: Story = {
   },
 };
 
-/** Another refusal is shown at the panel with its reference. */
+/** Another refusal is shown at the panel, without a reference: there is nothing to report. */
 export const Refused: Story = {
   beforeEach: decideAnswers(() =>
     json(
@@ -155,7 +155,7 @@ export const Refused: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
     const alert = await canvas.findByRole("alert");
     await expect(alert).toHaveTextContent("Sentinel the case has ended.");
-    await expect(alert).toHaveTextContent("Reference req-1");
+    await expect(alert).not.toHaveTextContent("Reference");
   },
 };
 

@@ -1,3 +1,4 @@
+import { type OperationName, operations } from "@ofrecord/schemas/operations";
 import type { QueryClient } from "@tanstack/react-query";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
@@ -12,6 +13,18 @@ export const sessionOptions = queryOptions({
 });
 
 export const useSession = () => useSuspenseQuery(sessionOptions).data;
+
+/**
+ * Whether the reader holds every permission the operation lists in the Project, across the
+ * Organization and in the Project together, as the server reads grants. That answers for the reads
+ * and soft writes, whose permissions the registry checks, and for `start-case`, which checks its
+ * own; another command is judged by the engine, and a case's `evaluation.actions` answers for it.
+ */
+export function mayRun(session: Session, projectId: string, operation: OperationName): boolean {
+  const { organization, projects } = session.permissions;
+  const held = new Set([...organization, ...(projects[projectId] ?? [])]);
+  return operations[operation].permissions.every((permission) => held.has(permission));
+}
 
 /** Sign-in, coming back to `returnTo`, in the Organization the last session named if there was one. */
 export function signInUrl(returnTo: string, organization?: string): string {

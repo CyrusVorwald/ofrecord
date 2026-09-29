@@ -36,6 +36,24 @@ export const eventProjectBackfill: readonly string[] = [
   ...eventSubjects.map((t) => `ALTER TABLE "${t}" FORCE ROW LEVEL SECURITY;`),
 ];
 
+/**
+ * A currency field of a Form version saved before a currency field had to name its currency
+ * names USD (migration 0014), the currency every amount was in. Row-level security is lifted, as
+ * above, for the update and for the owner-scope trigger's read of the Form.
+ */
+const formTables = ["form_versions", "forms"] as const;
+const unnamed = `f->>'type' = 'currency' AND NOT f ? 'currency'`;
+
+export const formCurrencyBackfill: readonly string[] = [
+  ...formTables.map((t) => `ALTER TABLE "${t}" NO FORCE ROW LEVEL SECURITY;`),
+  `UPDATE "form_versions" v
+   SET schema = jsonb_set(v.schema, '{fields}', (
+         SELECT jsonb_agg(CASE WHEN ${unnamed} THEN f || '{"currency": "USD"}' ELSE f END ORDER BY n)
+         FROM jsonb_array_elements(v.schema->'fields') WITH ORDINALITY AS t(f, n)))
+ WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(v.schema->'fields') AS t(f) WHERE ${unnamed});`,
+  ...formTables.map((t) => `ALTER TABLE "${t}" FORCE ROW LEVEL SECURITY;`),
+];
+
 /** Statements as a migration file separates them. */
 export const migrationText = (statements: readonly string[]): string =>
   statements.join("--> statement-breakpoint\n");

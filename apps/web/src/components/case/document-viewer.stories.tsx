@@ -147,7 +147,8 @@ export const Pdf: Story = {
     const first = outlined();
     await userEvent.click(viewer.getByRole("button", { name: "Next match" }));
     await expect((await viewer.findAllByText("2 of 2"))[0]).toBeVisible();
-    await expect(viewer.getByRole("textbox", { name: "Page" })).toHaveValue("2");
+    // The page follows the match once the viewer has scrolled to it.
+    await waitFor(() => expect(viewer.getByRole("textbox", { name: "Page" })).toHaveValue("2"));
     await expect(document.querySelectorAll("[data-active-match]").length).toBeGreaterThan(0);
     await waitFor(() => expect(outlined()?.top).not.toBe(first?.top));
     await userEvent.click(viewer.getByRole("button", { name: "Previous match" }));

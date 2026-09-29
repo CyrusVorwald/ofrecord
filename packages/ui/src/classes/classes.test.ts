@@ -19,6 +19,7 @@ const components = read("../components/", ".tsx");
 
 /** The arbitrary values shadcn ships in the components copied here unchanged. */
 const shipped: Record<string, string[]> = {
+  checkbox: ["rounded-[4px]"],
   combobox: [
     "min-w-[calc(var(--anchor-width)+--spacing(7))]",
     "max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))]",

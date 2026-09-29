@@ -9,20 +9,22 @@ import {
 import {
   type CaseRow,
   type CommandOutput,
+  type Issue,
   type PreviewResult,
   ProcessDefinition,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/commands";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid, notFound } from "../errors.ts";
+import { invalid, invalidFields, notFound } from "../errors.ts";
 import { checkFormValues, findIntakeForm, loadFormVersion } from "../forms/index.ts";
+import { startable } from "../processes/index.ts";
 import {
   type AttributeDef,
   attributesOfObject,
   attributesOfProcess,
   readValues,
-  requireValues,
+  recordIssues,
   setValues,
   toLiteral,
 } from "../records/values.ts";
@@ -72,7 +74,7 @@ type Process = { id: string; object_id: string; current_version_id: string | nul
 
 /**
  * The intake response: the one given, checked to answer the intake Form, or one created from
- * inline values against the intake Form's current version.
+ * inline values against the intake Form's current version, with each field's problem.
  */
 async function resolveIntake(
   ctx: OperationContext,
@@ -91,26 +93,28 @@ async function resolveIntake(
     );
     if (!response || response.form_id !== form.id)
       throw notFound("That intake form response was not found.");
-    return {
-      formId: form.id,
-      formVersion,
-      responseId: input.intake_form_response_id,
-      values: response.values,
-    };
+    const responseId = input.intake_form_response_id;
+    return { formId: form.id, formVersion, responseId, values: response.values, issues: [] };
   }
   if (!input.intake_values) throw invalid("Give an intake form response or intake values.");
-  const values = checkFormValues(formVersion.schema, input.intake_values);
+  const { values, issues } = checkFormValues(
+    formVersion.schema,
+    input.intake_values,
+    "intake_values",
+  );
   const responseId = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO form_responses (id, organization_id, project_id, form_version_id, values, submitted_by_actor_id, channel, submitted_at, created_by_actor_id)
         VALUES (${responseId}, ${ctx.session.organizationId}, ${input.project_id}, ${formVersion.id}, ${jsonb(values)}, ${ctx.actor.id}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
   );
-  return { formId: form.id, formVersion, responseId, values };
+  return { formId: form.id, formVersion, responseId, values, issues };
 }
 
 /**
  * The Record: the one given, locked, of the Process's Object and in the Project or the
- * Organization; or one created from inline values plus the intake fields that name an Attribute.
+ * Organization; or one created from inline values over the intake fields that name an Attribute.
+ * Every problem, the intake's and the new Record's, is answered at once; a Record's value that an
+ * intake field gave, missing or of the wrong type, is named at that field.
  */
 async function resolveRecord(
   ctx: OperationContext,
@@ -119,6 +123,23 @@ async function resolveRecord(
   objectAttributes: AttributeDef[],
   intake: Awaited<ReturnType<typeof resolveIntake>>,
 ): Promise<string> {
+  const fields = intake.formVersion.schema.fields;
+  const values: Record<string, unknown> = { ...input.values };
+  for (const field of fields) {
+    if (field.attribute) values[field.attribute] ??= intake.values[field.slug];
+  }
+  const issues: Issue[] = [...intake.issues];
+  for (const issue of input.record_id ? [] : recordIssues(objectAttributes, values)) {
+    const slug = issue.path[1] as string;
+    // A value the reader gave and can fix; a problem with the setup stays at the value.
+    const fixable =
+      (input.values?.[slug] ?? null) === null &&
+      objectAttributes.some((a) => a.slug === slug && !a.archived_at);
+    const feeder = fixable && fields.find((f) => f.attribute === slug);
+    const path = feeder ? ["intake_values", feeder.slug] : issue.path;
+    if (!issues.some((i) => i.path.join() === path.join())) issues.push({ ...issue, path });
+  }
+  if (issues.length) throw invalidFields(issues);
   if (input.record_id) {
     const record = await one<{ id: string; object_id: string; project_id: string | null }>(
       ctx.tx,
@@ -133,13 +154,6 @@ async function resolveRecord(
     }
     return input.record_id;
   }
-  const seeded: Record<string, unknown> = {};
-  for (const field of intake.formVersion.schema.fields) {
-    if (field.attribute && intake.values[field.slug] !== undefined)
-      seeded[field.attribute] = intake.values[field.slug];
-  }
-  const values = { ...seeded, ...(input.values ?? {}) };
-  requireValues(objectAttributes, values);
   const recordId = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO records (id, organization_id, project_id, object_id, created_by_actor_id) VALUES (${recordId}, ${ctx.session.organizationId}, ${input.project_id}, ${process.object_id}, ${ctx.actor.id})`,
@@ -179,11 +193,9 @@ async function start(
   ctx.require("project.write", input.project_id);
   const process = await one<Process>(
     ctx.tx,
-    sql`SELECT id, object_id, current_version_id, name FROM processes WHERE id = ${input.process_id} AND project_id = ${input.project_id} AND archived_at IS NULL`,
+    sql`SELECT id, object_id, current_version_id, name FROM processes WHERE id = ${input.process_id} AND project_id = ${input.project_id} AND ${startable}`,
   );
-  if (!process) throw notFound("That process was not found.");
-  if (!process.current_version_id)
-    throw invalid("The process has no version to start a case under.");
+  if (!process) throw notFound("That process was not found, or cannot start cases yet.");
   const version = await one<{ id: string; definition: unknown }>(
     ctx.tx,
     sql`SELECT id, definition FROM process_versions WHERE id = ${process.current_version_id}`,

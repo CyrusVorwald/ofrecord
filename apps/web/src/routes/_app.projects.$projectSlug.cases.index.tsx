@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useCallback } from "react";
 import { CaseList, CaseListError, CaseListSkeleton } from "@/components/cases/case-list";
 import { FilterBar } from "@/components/cases/filter-bar";
+import { NewCaseLink } from "@/components/cases/new-case-link";
 import { ViewsBar } from "@/components/cases/views-bar";
 import { NoCases, NoMatches } from "@/components/empty-states";
 import { PageHeader } from "@/components/shell/page-header";
@@ -16,6 +17,7 @@ import {
   viewFrom,
   withoutFilters,
 } from "@/lib/case-list";
+import { mayRun, useSession } from "@/lib/session";
 import { cases } from "@/lib/tables";
 import { viewList } from "@/lib/views";
 
@@ -62,6 +64,7 @@ function CasesPage() {
   const { data, error, isPlaceholderData, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useInfiniteQuery({ ...cases.infiniteListOptions(input), placeholderData: keepPreviousData });
   const view = viewFrom(search, useSuspenseQuery(viewList(project.id)).data.items);
+  const mayStart = mayRun(useSession(), project.id, "start-case");
   if (!data) {
     return <Page>{error ? <CaseListError error={error} /> : <CaseListSkeleton />}</Page>;
   }
@@ -95,7 +98,11 @@ function CasesPage() {
       overdue: `No active case in ${project.name} is overdue`,
     };
     const title = view.row ? "No cases match this view" : inProject[view.id];
-    return title ? <NoMatches title={title} /> : <NoCases />;
+    return title ? (
+      <NoMatches title={title} />
+    ) : (
+      <NoCases start={mayStart && <NewCaseLink projectSlug={project.slug} />} />
+    );
   };
   return (
     <Page total={first?.total ?? undefined}>
@@ -129,12 +136,16 @@ function CasesPage() {
   );
 }
 
-/** The header names the list and how many cases match. */
+/** The header names the list and how many cases match, and offers a new case to a reader who may. */
 function Page({ total, children }: { total?: number | undefined; children: ReactNode }) {
   const { project } = Route.useRouteContext();
+  const mayStart = mayRun(useSession(), project.id, "start-case");
   return (
     <>
-      <PageHeader crumbs={[{ label: project.name }, { label: "Cases" }]}>
+      <PageHeader
+        crumbs={[{ label: project.name }, { label: "Cases" }]}
+        actions={mayStart && <NewCaseLink projectSlug={project.slug} header />}
+      >
         {total !== undefined && (
           <span className="text-sm text-muted-foreground tabular-nums">
             {total}

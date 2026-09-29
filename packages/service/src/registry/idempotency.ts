@@ -82,7 +82,9 @@ export async function claimKey(
     if (age < IN_FLIGHT_TAKEOVER_MS)
       throw new ServiceError("in_flight", "This request is still being processed.");
     // Abandoned by an interrupted request, whose effect never committed: this retry takes it over.
-    await tx.execute(sql`DELETE FROM idempotency_keys WHERE id = ${existing.id}`);
+    await tx.execute(
+      sql`DELETE FROM idempotency_keys WHERE id = ${existing.id} AND state = 'in_flight'`,
+    );
     const [retaken] = await insert();
     if (!retaken) throw new ServiceError("in_flight", "This request is still being processed.");
     return retaken.id;

@@ -99,6 +99,13 @@
       "when": 1790528981097,
       "tag": "0013_column_update_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1790640913270,
+      "tag": "0014_form_currency",
+      "breakpoints": true
     }
   ]
 }

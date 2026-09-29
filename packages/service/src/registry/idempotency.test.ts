@@ -1,10 +1,11 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { PortError } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
-import { claimKey, completeKey, requestHash } from "./idempotency.ts";
+import { claimKey, requestHash } from "./idempotency.ts";
 
 /** The stored answer commits with its effect (DECISIONS.md, Idempotency). */
 describe.skipIf(!hasDatabase())("idempotency keys", () => {
@@ -127,25 +128,44 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
     expect(await decisionsOn(input.case_id)).toHaveLength(0);
   });
 
-  it("stores an answer under its own claim, not under the claim of a retry that took it over", async () => {
+  it("rolls back a request that outlived its claim and stores nothing under the retry's claim", async () => {
     const key = fresh("outlived");
-    const session = {
-      organizationId: h.organization.organizationId,
-      actorId: h.people.requester.id,
-    };
-    const claimed = { key, operation: "create-document", hash: "h" };
-    const first = await claimKey(h.db, session, { ...claimed, now: new Date(0) });
-    const retry = await claimKey(h.db, session, { ...claimed, now: new Date(3_600_000) });
-    expect(typeof first).toBe("string");
-    expect(typeof retry).toBe("string");
-    expect(retry).not.toBe(first);
-    const answer = { status: 201, body: { id: "x" } };
-    const complete = (claim: unknown) =>
-      h.sql("requester", (tx) => completeKey(tx, claim as string, answer));
-    expect(await complete(first)).toBe(false);
-    expect(await keyRow("requester", key)).toMatchObject([{ state: "in_flight" }]);
-    expect(await complete(retry)).toBe(true);
-    expect(await keyRow("requester", key)).toMatchObject([{ state: "completed", status: 201 }]);
+    const input = { project_id: projectId, document_type_slug: "quote", name: key };
+    const fn = `slow_${key.replaceAll("-", "_")}`;
+    await h.db.execute(
+      sql.raw(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN IF NEW.name = '${key}' THEN PERFORM pg_sleep(1.5); END IF; RETURN NEW; END $$;
+        CREATE TRIGGER ${fn} AFTER INSERT ON documents FOR EACH ROW EXECUTE FUNCTION ${fn}();`),
+    );
+    try {
+      const original = h
+        .runFull("create-document", "requester", input, { idempotencyKey: key })
+        .then(
+          () => null,
+          (e: unknown) => e,
+        );
+      await new Promise((r) => setTimeout(r, 500));
+      const parsed = h.service.registry.get("create-document")?.input.parse(input);
+      const taker = await claimKey(
+        h.db,
+        { organizationId: h.organization.organizationId, actorId: h.people.requester.id },
+        {
+          key,
+          operation: "create-document",
+          hash: requestHash("create-document", parsed),
+          now: new Date(h.clock.now().getTime() + 3_600_000),
+        },
+      );
+      expect(isServiceError(await original, "in_flight")).toBe(true);
+      expect(await documentsNamed(key)).toHaveLength(0);
+      expect(
+        await h.sql("requester", (tx) =>
+          rows(tx, sql`SELECT id, state FROM idempotency_keys WHERE key = ${key}`),
+        ),
+      ).toEqual([{ id: taker, state: "in_flight" }]);
+    } finally {
+      await h.db.execute(sql.raw(`DROP TRIGGER ${fn} ON documents; DROP FUNCTION ${fn}();`));
+    }
   });
 
   it("stores a refusal and replays it", async () => {
@@ -159,5 +179,78 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
       (e) => refusal(e) && e.replayed === true,
     );
     expect((await keyRow("approver", key))[0]).toMatchObject({ state: "completed", status: 422 });
+  });
+
+  it("stores no answer when a port is away, so the retry with the key runs the operation", async () => {
+    const name = fresh("away");
+    const document = await h.run<{ id: string }>("create-document", "requester", {
+      project_id: projectId,
+      document_type_slug: "quote",
+      name,
+    });
+    const bytes = new TextEncoder().encode(name);
+    h.ports.source.files[name] = { name: "away.txt", bytes, contentType: "text/plain" };
+    const listed = await h.run<{ items: { id: string; version?: string }[] }>(
+      "list-source-items",
+      "requester",
+      { provider: "memory" },
+    );
+    const version = listed.items.find((i) => i.id === name)?.version;
+    const input = { document_id: document.id, provider: "memory", item_id: name, version };
+    const key = fresh("away");
+    const { fetch } = h.ports.source;
+    h.ports.source.fetch = async () => {
+      throw new PortError("provider_error", "The source is away.");
+    };
+    try {
+      await expect(
+        h.runFull("import-source-item", "requester", input, { idempotencyKey: key }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "unavailable") && e.status === 503);
+    } finally {
+      h.ports.source.fetch = fetch;
+    }
+    expect(await keyRow("requester", key)).toEqual([]);
+    const retried = await h.runFull("import-source-item", "requester", input, {
+      idempotencyKey: key,
+    });
+    expect(retried).toMatchObject({ status: 201, replayed: false });
+  });
+
+  it("takes over only a row still in flight, not one its request completes meanwhile", async () => {
+    const key = fresh("completing");
+    const input = { project_id: projectId, document_type_slug: "quote", name: key };
+    await inFlight("requester", "create-document", input, key, 3_600_000);
+    const parsed = h.service.registry.get("create-document")?.input.parse(input);
+    const fn = `pause_${key.replaceAll("-", "_")}`;
+    // The retry reads the row in flight, then its delete waits while the original completes it.
+    await h.db.execute(
+      sql.raw(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN PERFORM pg_sleep(0.6); RETURN NULL; END $$;
+        CREATE TRIGGER ${fn} BEFORE DELETE ON idempotency_keys FOR EACH STATEMENT EXECUTE FUNCTION ${fn}();`),
+    );
+    try {
+      const taking = claimKey(
+        h.db,
+        { organizationId: h.organization.organizationId, actorId: h.people.requester.id },
+        {
+          key,
+          operation: "create-document",
+          hash: requestHash("create-document", parsed),
+          now: h.clock.now(),
+        },
+      ).catch((e: unknown) => e);
+      await new Promise((r) => setTimeout(r, 300));
+      await h.sql("requester", (tx) =>
+        tx.execute(
+          sql`UPDATE idempotency_keys SET state = 'completed', status = 201, response = '{}'::jsonb WHERE key = ${key}`,
+        ),
+      );
+      expect(isServiceError(await taking, "in_flight")).toBe(true);
+    } finally {
+      await h.db.execute(sql.raw(`DROP TRIGGER ${fn} ON idempotency_keys; DROP FUNCTION ${fn}();`));
+    }
+    expect(await keyRow("requester", key)).toEqual([
+      { state: "completed", status: 201, response: {} },
+    ]);
   });
 });

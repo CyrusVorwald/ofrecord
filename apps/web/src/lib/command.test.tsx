@@ -124,7 +124,7 @@ describe("useCommand", () => {
     expect(keyOf(1)).not.toBe(keyOf(0));
   });
 
-  it("reads the case again after a refusal, so the next press is judged on it", async () => {
+  it("reads the case again after a refusal, and judges the next press afresh with a new key", async () => {
     queryClient.setQueryData(keys.caseDetail(caseId), caseDetail());
     answers(
       json(
@@ -133,10 +133,25 @@ describe("useCommand", () => {
           refusal: { code: "not-open", message: "Approval is not open." },
         }),
       ),
+      new TypeError("Failed to fetch"),
     );
     const result = command();
     await send(result);
     expect(invalidated(keys.caseDetail(caseId))).toBe(true);
+    await send(result);
+    expect(keyOf(1)).not.toBe(keyOf(0));
+  });
+
+  it.each([
+    [400, "invalid", "Approve needs a reason."],
+    [403, "not_permitted", "You do not have permission to do that."],
+  ])("ends the key after a %i, which the server stored", async (status, code, message) => {
+    answers(json(status, failure(code, message)), new TypeError("Failed to fetch"));
+    const result = command();
+    await send(result);
+    expect(result.current.error).toMatchObject({ code });
+    await send(result);
+    expect(keyOf(1)).not.toBe(keyOf(0));
   });
 
   it("marks nothing stale after a network failure", async () => {
@@ -162,6 +177,30 @@ describe("useCommand", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(keyOf(1)).toBe(keyOf(0));
     expect(result.current.error).toBeNull();
+  });
+
+  it("keeps the key through a request in flight twice and through an answer it cannot read", async () => {
+    vi.useFakeTimers();
+    const inFlight = () =>
+      json(409, failure("in_flight", "This request is still being processed."));
+    answers(
+      inFlight(),
+      inFlight(),
+      new Response("<html>", { status: 200 }),
+      json(200, commandResult(caseDetail())),
+    );
+    const result = command();
+    for (const expected of ["in_flight", "unreadable", null]) {
+      const sending = start(result);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(IN_FLIGHT_RETRY_MS);
+        await sending;
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(result.current.error).toEqual(expected && expect.objectContaining({ code: expected }));
+    }
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(new Set([0, 1, 2, 3].map(keyOf)).size).toBe(1);
   });
 
   it("writes the case on success, drops its previews, and stays pending until its lists are read", async () => {
@@ -216,5 +255,68 @@ describe("useCommand", () => {
     respond(json(200, commandResult(caseDetail({ version: 4 }))));
     await settle(sending);
     expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(caseDetail({ version: 4 }));
+  });
+});
+
+describe("useCommand for start-case", () => {
+  const intake = {
+    process_id: "0190a000-0000-7000-8000-0000000000bb",
+    intake_values: { vendor: "Northwind" },
+  };
+  function starting() {
+    return renderHook(
+      () => useCommand("start-case", { projectId }),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    ).result;
+  }
+  const url = (call: number) => (fetch.mock.calls[call] as unknown as [string])[0];
+
+  it("posts to the project's cases, with no case, and keeps its key across a network failure", async () => {
+    answers(new TypeError("Failed to fetch"), json(201, commandResult(caseDetail())));
+    const result = starting();
+    await act(async () => {
+      await result.current.send(intake);
+      await tick();
+    });
+    expect(result.current.error).toMatchObject({ code: "network" });
+    await act(async () => {
+      await result.current.send(intake);
+      await tick();
+    });
+    expect(url(0)).toBe(`/api/v1/projects/${projectId}/cases`);
+    expect(JSON.parse(sentAt(0).body as string)).toEqual(intake);
+    expect(keyOf(1)).toBe(keyOf(0));
+  });
+
+  it("writes the case it answers and marks the project's lists stale", async () => {
+    const started = caseDetail({ version: 1, title: "Northwind" });
+    queryClient.setQueryData(keys.lists("cases", { project_id: projectId }), { items: [] });
+    queryClient.setQueryData(keys.lists("assignments"), { items: [] });
+    answers(json(201, commandResult(started)));
+    const result = starting();
+    let answer: unknown;
+    await act(async () => {
+      answer = await result.current.send(intake);
+      await tick();
+    });
+    expect(answer).toMatchObject({ case: { id: started.case.id } });
+    expect(queryClient.getQueryData(keys.caseDetail(started.case.id))).toEqual(started);
+    expect(invalidated(keys.lists("cases", { project_id: projectId }))).toBe(true);
+    expect(invalidated(keys.lists("assignments"))).toBe(true);
+  });
+
+  it("gives each field's problem as the server names it", async () => {
+    const issues = [
+      { path: ["intake_values", "amount"], message: "Amount is required." },
+      { path: ["intake_values", "reason"], message: "Reason for the purchase is required." },
+    ];
+    answers(json(400, failure("invalid", "2 fields need changes.", { issues })));
+    const result = starting();
+    await act(async () => {
+      await result.current.send(intake);
+      await tick();
+    });
+    expect(result.current.error).toMatchObject({ code: "invalid", issues });
   });
 });

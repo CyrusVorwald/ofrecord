@@ -1,0 +1,24 @@
+import { buttonVariants } from "@ofrecord/ui/components/button";
+import { cn } from "@ofrecord/ui/lib/utils";
+import { Link } from "@tanstack/react-router";
+import { PlusIcon } from "lucide-react";
+
+/**
+ * The way to a new case in the Project, shown only to a reader who may start one: a link drawn as
+ * a button. In the page header a phone shows its icon alone, at touch size, with the same name.
+ */
+export function NewCaseLink({ projectSlug, header }: { projectSlug: string; header?: boolean }) {
+  return (
+    <Link
+      to="/projects/$projectSlug/cases/new"
+      params={{ projectSlug }}
+      className={cn(
+        buttonVariants({ variant: "outline" }),
+        header ? "max-md:size-11 max-md:px-0" : "max-md:h-11",
+      )}
+    >
+      <PlusIcon aria-hidden />
+      <span className={header ? "max-md:sr-only" : undefined}>New case</span>
+    </Link>
+  );
+}

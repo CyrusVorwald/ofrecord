@@ -15,6 +15,7 @@ import { Route as AppWorkRouteImport } from './routes/_app.work'
 import { Route as AppProjectsProjectSlugRouteImport } from './routes/_app.projects.$projectSlug'
 import { Route as AppProjectsProjectSlugCasesIndexRouteImport } from './routes/_app.projects.$projectSlug.cases.index'
 import { Route as AppProjectsProjectSlugCasesCaseIdRouteImport } from './routes/_app.projects.$projectSlug.cases.$caseId'
+import { Route as AppProjectsProjectSlugCasesNewRouteImport } from './routes/_app.projects.$projectSlug.cases.new'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -47,12 +48,19 @@ const AppProjectsProjectSlugCasesCaseIdRoute =
     path: '/cases/$caseId',
     getParentRoute: () => AppProjectsProjectSlugRoute,
   } as any)
+const AppProjectsProjectSlugCasesNewRoute =
+  AppProjectsProjectSlugCasesNewRouteImport.update({
+    id: '/cases/new',
+    path: '/cases/new',
+    getParentRoute: () => AppProjectsProjectSlugRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/work': typeof AppWorkRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
+  '/projects/$projectSlug/cases/new': typeof AppProjectsProjectSlugCasesNewRoute
   '/projects/$projectSlug/cases/': typeof AppProjectsProjectSlugCasesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -60,6 +68,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
+  '/projects/$projectSlug/cases/new': typeof AppProjectsProjectSlugCasesNewRoute
   '/projects/$projectSlug/cases': typeof AppProjectsProjectSlugCasesIndexRoute
 }
 export interface FileRoutesById {
@@ -69,6 +78,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/_app/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
+  '/_app/projects/$projectSlug/cases/new': typeof AppProjectsProjectSlugCasesNewRoute
   '/_app/projects/$projectSlug/cases/': typeof AppProjectsProjectSlugCasesIndexRoute
 }
 export interface FileRouteTypes {
@@ -78,6 +88,7 @@ export interface FileRouteTypes {
     | '/work'
     | '/projects/$projectSlug'
     | '/projects/$projectSlug/cases/$caseId'
+    | '/projects/$projectSlug/cases/new'
     | '/projects/$projectSlug/cases/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -85,6 +96,7 @@ export interface FileRouteTypes {
     | '/'
     | '/projects/$projectSlug'
     | '/projects/$projectSlug/cases/$caseId'
+    | '/projects/$projectSlug/cases/new'
     | '/projects/$projectSlug/cases'
   id:
     | '__root__'
@@ -93,6 +105,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/projects/$projectSlug'
     | '/_app/projects/$projectSlug/cases/$caseId'
+    | '/_app/projects/$projectSlug/cases/new'
     | '/_app/projects/$projectSlug/cases/'
   fileRoutesById: FileRoutesById
 }
@@ -144,11 +157,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsProjectSlugCasesCaseIdRouteImport
       parentRoute: typeof AppProjectsProjectSlugRoute
     }
+    '/_app/projects/$projectSlug/cases/new': {
+      id: '/_app/projects/$projectSlug/cases/new'
+      path: '/cases/new'
+      fullPath: '/projects/$projectSlug/cases/new'
+      preLoaderRoute: typeof AppProjectsProjectSlugCasesNewRouteImport
+      parentRoute: typeof AppProjectsProjectSlugRoute
+    }
   }
 }
 
 interface AppProjectsProjectSlugRouteChildren {
   AppProjectsProjectSlugCasesCaseIdRoute: typeof AppProjectsProjectSlugCasesCaseIdRoute
+  AppProjectsProjectSlugCasesNewRoute: typeof AppProjectsProjectSlugCasesNewRoute
   AppProjectsProjectSlugCasesIndexRoute: typeof AppProjectsProjectSlugCasesIndexRoute
 }
 
@@ -156,6 +177,7 @@ const AppProjectsProjectSlugRouteChildren: AppProjectsProjectSlugRouteChildren =
   {
     AppProjectsProjectSlugCasesCaseIdRoute:
       AppProjectsProjectSlugCasesCaseIdRoute,
+    AppProjectsProjectSlugCasesNewRoute: AppProjectsProjectSlugCasesNewRoute,
     AppProjectsProjectSlugCasesIndexRoute:
       AppProjectsProjectSlugCasesIndexRoute,
   }

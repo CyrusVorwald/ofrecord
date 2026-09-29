@@ -14,7 +14,7 @@ import { DialogClose } from "@ofrecord/ui/components/dialog";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { type NavigateOptions, useMatch, useNavigate } from "@tanstack/react-router";
+import { type NavigateOptions, useMatch, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { CheckIcon, CompassIcon } from "lucide-react";
 import {
   createContext,
@@ -37,6 +37,7 @@ import {
   viewFrom,
 } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
+import { mayRun, useSession } from "@/lib/session";
 import { cases, type Project } from "@/lib/tables";
 import { viewList } from "@/lib/views";
 
@@ -84,7 +85,7 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-const apple = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+export const apple = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 const shortcut = apple ? "⌘K" : "Ctrl K";
 
 if (typeof document !== "undefined") {
@@ -230,8 +231,10 @@ function PaletteList({
   });
   const onWork = useMatch({ from: "/_app/work", shouldThrow: false }) !== undefined;
   const list = useMatch({ from: "/_app/projects/$projectSlug/cases/", shouldThrow: false });
+  const onNew = !!useMatchRoute()({ to: "/projects/$projectSlug/cases/new" });
+  const session = useSession();
   // What the palette lists is fixed as it opens, so nothing moves under a reader about to press Enter.
-  const [fixed] = useState(() => ({ registered, saved, onWork, list }));
+  const [fixed] = useState(() => ({ registered, saved, onWork, list, onNew }));
 
   const go = (to: NavigateOptions) => () => navigate(to);
   const listShown = (p: Project) => fixed.list?.params.projectSlug === p.slug;
@@ -249,6 +252,26 @@ function PaletteList({
 
   const groups: PaletteGroup[] = [
     ...fixed.registered,
+    ...(project && !fixed.onNew && mayRun(session, project.id, "start-case")
+      ? [
+          {
+            value: "Create",
+            items: [
+              {
+                value: "new-case",
+                label: "New case",
+                detail: project.name,
+                keywords: ["new", "start", "create"],
+                // The form, where the case is started; the palette sends no command.
+                run: go({
+                  to: "/projects/$projectSlug/cases/new",
+                  params: { projectSlug: project.slug },
+                }),
+              },
+            ],
+          },
+        ]
+      : []),
     {
       value: "Go to",
       items: [
@@ -325,7 +348,7 @@ function PaletteList({
       <CommandList>
         {(group: PaletteGroup, index: number) => (
           <CommandGroup
-            // By place, which is fixed while the palette is open: a heading may repeat.
+            // By place: a heading may repeat, as a document's group is named after the document.
             key={index}
             items={group.items}
             heading={group.value}

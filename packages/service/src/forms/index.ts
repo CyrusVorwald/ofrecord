@@ -5,11 +5,12 @@ import type {
   FormRow,
   FormSchema,
   FormVersionRow,
+  Issue,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/forms";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid, notFound } from "../errors.ts";
+import { invalid, invalidFields, isServiceError, notFound } from "../errors.ts";
 import { pagedRows } from "../pagination.ts";
 import { checkElement, type TypedField } from "../records/values.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -52,32 +53,52 @@ export function findIntakeForm(tx: Tx, projectId: string, slug: string) {
   );
 }
 
-/** Values against a Form schema: required fields present, each value of its field's type. */
+/**
+ * Values against a Form schema, every field checked: required fields present, each value of its
+ * field's type. Answers the values as stored and each field's problem at `[prefix, slug]`, in the
+ * form's order, then any value for a field the form lacks.
+ */
 export function checkFormValues(
   schema: FormSchema,
   values: Record<string, unknown>,
-): Record<string, unknown> {
+  prefix: string,
+): { values: Record<string, unknown>; issues: Issue[] } {
   const out: Record<string, unknown> = {};
-  const fields = new Map(schema.fields.map((f) => [f.slug, f]));
-  for (const key of Object.keys(values)) {
-    if (!fields.has(key)) throw invalid(`The form has no field named ${key}.`);
-  }
+  const issues: Issue[] = [];
   for (const f of schema.fields) {
     const v = values[f.slug];
-    if (v === undefined || v === null || v === "") {
-      if (f.required) throw invalid(`${f.label} is required.`);
+    if (isEmpty(v, f.type)) {
+      if (f.required) issues.push({ path: [prefix, f.slug], message: `${f.label} is required.` });
       continue;
     }
-    out[f.slug] = f.type === "multi_select" ? checkMulti(f, v) : checkElement(typed(f), v);
+    try {
+      out[f.slug] = f.type === "multi_select" ? checkMulti(f, v) : checkElement(typed(f), v);
+    } catch (error) {
+      if (!isServiceError(error, "invalid")) throw error;
+      issues.push({ path: [prefix, f.slug], message: error.message });
+    }
   }
-  return out;
+  const slugs = new Set(schema.fields.map((f) => f.slug));
+  for (const key of Object.keys(values)) {
+    if (!slugs.has(key))
+      issues.push({ path: [prefix, key], message: `The form has no field named ${key}.` });
+  }
+  return { values: out, issues };
 }
 
-/** A Form field checks its values by the same type rules as an Attribute. */
+/** No answer: nothing, blank text, no option chosen, or an amount without one. */
+const isEmpty = (v: unknown, type: string): boolean =>
+  v === undefined ||
+  v === null ||
+  (typeof v === "string" && v.trim() === "") ||
+  (Array.isArray(v) && v.length === 0) ||
+  (type === "currency" && typeof v === "object" && isEmpty((v as { amount?: unknown }).amount, ""));
+
+/** A Form field checks its values by the same type rules as an Attribute, its currency in its configuration. */
 const typed = (f: FormField): TypedField => ({
   name: f.label,
   type: f.type,
-  config: { options: f.options ?? [] },
+  config: { options: f.options ?? [], currency: f.currency },
 });
 
 function checkMulti(f: FormField, v: unknown) {
@@ -193,7 +214,8 @@ export const submitForm = implement(contracts.submitForm, {
       throw notFound("That form was not found.");
     if (!form.current_version_id) throw invalid("The form has no version to respond to.");
     const version = await loadFormVersion(ctx.tx, form.current_version_id);
-    const values = checkFormValues(version.schema, input.values);
+    const { values, issues } = checkFormValues(version.schema, input.values, "values");
+    if (issues.length) throw invalidFields(issues);
     const id = uuidv7();
     await ctx.tx.execute(
       sql`INSERT INTO form_responses (id, organization_id, project_id, form_version_id, values, submitted_by_actor_id, channel, submitted_at, created_by_actor_id)

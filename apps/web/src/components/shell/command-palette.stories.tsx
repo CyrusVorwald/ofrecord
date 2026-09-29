@@ -4,9 +4,18 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
+import { keys } from "@/lib/keys";
 import type { Project } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
-import { caseRow, listQueries, mockApi, never, PROJECT_ID, viewRow } from "@/testing/stories";
+import {
+  caseRow,
+  listQueries,
+  mockApi,
+  never,
+  PROJECT_ID,
+  session,
+  viewRow,
+} from "@/testing/stories";
 import { CommandPalette, type PaletteGroup, usePaletteGroups } from "./command-palette";
 import { PageHeader } from "./page-header";
 
@@ -421,6 +430,49 @@ export const FocusAfterAnItem: Story = {
     await userEvent.keyboard("{Enter}");
     await closed();
     await waitFor(() => expect(document.getElementById("main")).toHaveFocus());
+  },
+};
+
+/**
+ * For a reader who may start a case, New case leads the palette, so "new" or "start" finds it
+ * above an order or a view that holds the word; it goes to the form and sends nothing, and is not
+ * offered on the form's page.
+ */
+export const NewCase: Story = {
+  name: "New case",
+  parameters: {
+    queries: [
+      ...listQueries(),
+      [
+        keys.session(),
+        {
+          ...session(),
+          permissions: { organization: [], projects: { [PROJECT_ID]: ["project.write"] } },
+        },
+      ],
+    ],
+  },
+  play: async ({ userEvent }) => {
+    offer(["Order", ["Order: Started, newest first", "Order: Started, oldest first"]]);
+    for (const typed of ["new", "start"]) {
+      await opened(userEvent);
+      await userEvent.keyboard(typed);
+      await waitFor(() => expect(options()[0]).toBe("New casePurchasing"));
+      await expect(highlighted()).toBe("New casePurchasing");
+      await userEvent.keyboard("{Escape}");
+      await closed();
+    }
+    await opened(userEvent);
+    await userEvent.keyboard("new{Enter}");
+    await closed();
+    await expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent(
+      "/projects/purchasing/cases/new",
+    );
+    // Not on the new case page itself.
+    await opened(userEvent);
+    await userEvent.keyboard("new");
+    await waitFor(() => expect(options()).toContain("Order: Started, newest first"));
+    await expect(options()).not.toContain("New casePurchasing");
   },
 };
 

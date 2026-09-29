@@ -4,7 +4,7 @@ Phase 1 is done when every Phase 1 row in the acceptance table passes and a new 
 
 ## Work packages
 
-Packages 1–8 satisfy the acceptance criteria. Packages 9–14 make the result usable by one organization.
+Packages 1–8 satisfy the acceptance criteria. Packages 9–15 make the result usable by one organization.
 
 | # | Package | Delivers |
 |---|---|---|
@@ -16,14 +16,15 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–14 make the result 
 | 6 | REST and OpenAPI | router and document from the registry; envelopes, idempotency, pagination, errors; the server-sent event stream that invalidates client caches |
 | 7 | Email approve flow | notification templates; magic links; server-rendered landing page; Mailpit end-to-end test at phone width with JavaScript disabled |
 | 8 | Documents and Audit package | document types, Versions with processing states and source provenance, text Renditions in a worker; the Audit package ZIP with JSON, CSV, and PDF; determinism test; the Evidence upload form on the emailed page |
-| 9 | Web: Cases and Assignments | Case list with Views; Case page with Stages, Requirements, Milestones, explanations, history, Evidence; deciding with pending state shown until the server confirms; Evidence documents opened in the page, PDFs in our own viewer on EmbedPDF (PDFium in WebAssembly), with office formats waiting for office-to-PDF conversion; the design system: tokens defined once, a server stylesheet built from them for the sign-in and emailed pages, and email templates authored as build-time React Email with Tailwind, rendered to committed HTML with placeholders; starting a Case from its intake Form, adding Evidence by upload, the Audit package action, enabling a template, and the command palette. In three parts: 9a the server reads the web needs; 9b the design system and email; 9c the web client |
+| 9 | Web: Cases and Assignments | Case list with Views; Case page with Stages, Requirements, Milestones, explanations, history, Evidence; deciding with pending state shown until the server confirms; Evidence documents opened in the page, PDFs in our own viewer on EmbedPDF (PDFium in WebAssembly), with office formats waiting for office-to-PDF conversion; the design system: tokens defined once, a server stylesheet built from them for the sign-in and emailed pages, and email templates authored as build-time React Email with Tailwind, rendered to committed HTML with placeholders; starting a Case from its intake Form, adding Evidence by upload, the Audit package action, and the command palette. In three parts: 9a the server reads the web needs; 9b the design system and email; 9c the web client |
 | 10 | Web: Process editor | Requirement, Stage, and Milestone tables; live report via `check-process`; save refused on blocking findings; versions |
 | 11 | Web: Objects, Records, Forms, Policies | Attribute editor; Record pages with history; Form and Policy versions |
 | 12 | Purchase request template | definition, Forms, Policies with real citations, Roles, sample package, report; `enable-template` |
 | 13 | SSO | OIDC adapter against a real IdP; provisioning from claims |
 | 14 | Web: Comments and route commands | Comments on a Case; waive, add or remove a Requirement, reassign, close, and migrate, each with its preview |
+| 15 | Organization setup | Creating a Project; granting Roles to Members; `list-templates` saying what a Project has enabled; the web page that enables a template and shows its verification report |
 
-3 and 4 may run alongside 2. 9–11 may run in parallel after 6, and 14 follows 9.
+3 and 4 may run alongside 2. 9–11 may run in parallel after 6, and 14 follows 9. 15 follows 12, and the Phase 1 exit waits on it.
 
 ## Acceptance criteria
 

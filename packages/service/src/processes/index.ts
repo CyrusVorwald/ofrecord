@@ -31,6 +31,12 @@ import { resolveReferences } from "./references.ts";
 const processColumns = sql`id, project_id, object_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
 const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, source, saved_by_actor_id, created_at`;
 
+/**
+ * A Process a case can start under: not archived, with a current version. `start-case` finds its
+ * Process by it and `list-processes` filters by it, so the list never offers what start refuses.
+ */
+export const startable = sql`archived_at IS NULL AND current_version_id IS NOT NULL`;
+
 export async function loadProcess(tx: Tx, projectId: string, processId: string) {
   const process = await one<z.input<typeof ProcessRow>>(
     tx,
@@ -123,7 +129,8 @@ export const listProcesses = implement(contracts.listProcesses, {
       contracts.listProcesses.name,
       sql`id`,
       (p) =>
-        sql`SELECT ${processColumns} FROM processes WHERE project_id = ${input.project_id} AND ${p.after} ${p.tail}`,
+        sql`SELECT ${processColumns} FROM processes
+             WHERE project_id = ${input.project_id} AND ${input.startable ? startable : sql`true`} AND ${p.after} ${p.tail}`,
     );
   },
 });

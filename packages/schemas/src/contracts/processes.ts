@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { FormSchema } from "../form.ts";
-import { rowId, slug } from "../inputs.ts";
+import { queryBoolean, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { ProcessDefinition } from "../process-definition.ts";
 import { contract } from "../registry.ts";
@@ -43,11 +43,17 @@ export const listProcesses = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/processes",
-  input: z.object({ project_id: rowId, ...pageInput }),
+  input: z.object({
+    project_id: rowId,
+    /** Only the processes a case can start under: not archived, with a current version. */
+    startable: queryBoolean,
+    ...pageInput,
+  }),
   output: page(ProcessRow),
   permissions: ["project.read"],
   phase: 1,
-  description: "The processes of a project.",
+  description:
+    "The processes of a project, or only those a case can start under: not archived, with a current version.",
 });
 
 export const getProcess = contract({

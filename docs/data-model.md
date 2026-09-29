@@ -73,7 +73,7 @@ attribute_values
 |---|---|---|
 | `text` | string | searchable |
 | `number` | number | `config.precision` |
-| `currency` | `{ amount: string, currency }` | decimal string |
+| `currency` | `{ amount: string, currency }` | decimal string, not negative, of at most 15 digits, as typed less grouping commas and leading zeros (DECISIONS.md, an amount); `currency` is three capital letters |
 | `date` | `YYYY-MM-DD` | |
 | `timestamp` | ISO 8601 with offset | |
 | `checkbox` | boolean | |
@@ -120,7 +120,7 @@ attribute_values
 
 ### Form schema
 
-A Form version's `schema` is `{ schemaVersion: 1, fields[] }`. A field has a `slug`, a `label`, a `type` (`text`, `number`, `currency`, `date`, `timestamp`, `checkbox`, `select`, `multi_select`, `email`, `phone`), `required`, `options` for the select types, and optionally the `attribute` of the Process's Object it seeds when a response starts a Case. A response's `values` are keyed by field slug, checked against the field types, and refused when they name a field the schema lacks. Files are deduplicated by `sha256` within an Organization only, by lookup: the service reuses a File it can see with the same hash and otherwise inserts a new row. The hash is indexed, not unique, so a hash never reveals content the caller cannot see. Policy versions carry effective dates for `as_of` reads.
+A Form version's `schema` is `{ schemaVersion: 1, fields[] }`. A field has a `slug`, a `label`, a `type` (`text`, `number`, `currency`, `date`, `timestamp`, `checkbox`, `select`, `multi_select`, `email`, `phone`), `required`, `options` for the select types, optionally a `description` that says what it asks for, optionally the `attribute` of the Process's Object it seeds when a response starts a Case, and, on a currency field and no other, its `currency`, the ISO 4217 code of the one currency a value may be in. A response's `values` are keyed by field slug, checked against the field types, and refused when they name a field the schema lacks. Files are deduplicated by `sha256` within an Organization only, by lookup: the service reuses a File it can see with the same hash and otherwise inserts a new row. The hash is indexed, not unique, so a hash never reveals content the caller cannot see. Policy versions carry effective dates for `as_of` reads.
 
 ## History and Decisions
 

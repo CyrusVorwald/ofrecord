@@ -227,7 +227,8 @@ export const SaveFails: Story = {
     );
     await userEvent.click(canvas.getByRole("button", { name: "Save view" }));
     await expect(await canvas.findByText("Sentinel you may not save views here.")).toBeVisible();
-    await expect(canvas.getByText("req-1")).toBeVisible();
+    // A refusal is the reader's to act on, so it gives no reference to report.
+    await expect(canvas.queryByText("req-1")).toBeNull();
     await waitFor(() =>
       expect(canvas.queryByRole("link", { name: "Sentinel late ones" })).toBeNull(),
     );

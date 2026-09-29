@@ -1,0 +1,234 @@
+import type { FormSchema } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError, type ServiceError } from "../errors.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  type PurchaseRequest,
+} from "../testing/harness.ts";
+
+type Started = {
+  case: { id: string; record_id: string };
+  evaluation: { requirements: { id: string; status: string }[] };
+};
+
+/** The error an operation answers with, or throws when it succeeds. */
+async function failure(run: Promise<unknown>): Promise<ServiceError> {
+  try {
+    await run;
+  } catch (error) {
+    if (isServiceError(error)) return error;
+    throw error;
+  }
+  throw new Error("expected the operation to fail");
+}
+
+describe.skipIf(!hasDatabase())("start-case, field by field", () => {
+  let h: Harness;
+  let purchase: PurchaseRequest;
+  beforeAll(async () => {
+    h = await createHarness();
+    purchase = await h.installPurchaseRequest();
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  const start = (intake_values: Record<string, unknown>) =>
+    h.run<Started>("start-case", "requester", {
+      project_id: purchase.projectId,
+      process_id: purchase.processId,
+      intake_values,
+    });
+
+  it("names every bad field at its intake value, in the form's order", async () => {
+    const error = await failure(
+      start({ urgent: "yes", vendor: "Mugs", amount: { amount: "a lot", currency: "USD" } }),
+    );
+    expect(error.status).toBe(400);
+    expect(error.message).toBe("3 fields need changes.");
+    // Amount's attribute is required too; the field already says what is wrong with it.
+    expect(error.details.issues).toEqual([
+      { path: ["intake_values", "amount"], message: "Amount must be a number, such as 30,000.00." },
+      { path: ["intake_values", "urgent"], message: "Urgent must be yes or no." },
+      { path: ["intake_values", "reason"], message: "Reason for the purchase is required." },
+    ]);
+  });
+
+  it("answers one problem with its own message", async () => {
+    const error = await failure(start({ amount: { amount: "10", currency: "USD" }, vendor: "V" }));
+    expect(error.message).toBe("Reason for the purchase is required.");
+  });
+
+  it("refuses a currency other than the field's, and a code that is not one", async () => {
+    const base = { vendor: "V", reason: "R" };
+    const other = await failure(start({ ...base, amount: { amount: "10", currency: "EUR" } }));
+    expect(other.message).toBe("Amount must be an amount in USD.");
+    const lower = await failure(start({ ...base, amount: { amount: "10", currency: "usd" } }));
+    expect(lower.message).toBe("Amount needs a three-letter currency code.");
+  });
+
+  it("stores an amount grouped in threes without its commas, so thresholds read it", async () => {
+    const started = await start({
+      amount: { amount: "30,000.00", currency: "USD" },
+      vendor: "Grouped",
+      reason: "R",
+    });
+    // 30,000 is over the 25,000 Legal review threshold, so it applies and waits on the documents.
+    expect(started.evaluation.requirements.find((r) => r.id === "legal")?.status).toBe("blocked");
+    const record = await h.run<{ items: { values: Record<string, unknown> }[] }>(
+      "get-records-by-ids",
+      "requester",
+      { ids: [started.case.record_id] },
+    );
+    expect(record.items[0]?.values.amount).toEqual({ amount: "30000.00", currency: "USD" });
+    const decimalComma = await failure(
+      start({ amount: { amount: "30,00", currency: "USD" }, vendor: "V", reason: "R" }),
+    );
+    expect(decimalComma.message).toBe(
+      "Amount may have a comma only before each group of three digits.",
+    );
+  });
+
+  it("reports a required attribute at the intake field that feeds it, else at its value", async () => {
+    const got = await h.run<{ intake_form: { schema: FormSchema } }>("get-process", "requester", {
+      project_id: purchase.projectId,
+      process_id: purchase.processId,
+    });
+    const fields = got.intake_form.schema.fields;
+    const save = (schema: FormSchema) =>
+      h.run("save-form-version", "admin", { form_id: purchase.formId, schema });
+    // Vendor is optional on the form but required on the record.
+    await save({
+      schemaVersion: 1,
+      fields: fields.map((f) => (f.slug === "vendor" ? { ...f, required: false } : f)),
+    });
+    const fed = await failure(start({ amount: { amount: "10", currency: "USD" }, reason: "R" }));
+    expect(fed.details.issues).toEqual([
+      { path: ["intake_values", "vendor"], message: "Vendor is required." },
+    ]);
+    // No field feeds Vendor: the problem is at the record's value.
+    await save({ schemaVersion: 1, fields: fields.filter((f) => f.slug !== "vendor") });
+    const unfed = await failure(start({ amount: { amount: "10", currency: "USD" }, reason: "R" }));
+    expect(unfed.details.issues).toEqual([
+      { path: ["values", "vendor"], message: "Vendor is required." },
+    ]);
+    await save({ schemaVersion: 1, fields });
+  });
+
+  it("leaves a problem with the setup at the record's value, where the summary shows it", async () => {
+    const got = await h.run<{ intake_form: { schema: FormSchema } }>("get-process", "requester", {
+      project_id: purchase.projectId,
+      process_id: purchase.processId,
+    });
+    const fields = got.intake_form.schema.fields;
+    const finish = await h.run<{ id: string }>("create-attribute", "admin", {
+      object_id: purchase.objectId,
+      name: "Finish",
+      slug: "finish",
+      type: "text",
+    });
+    await h.run("save-form-version", "admin", {
+      form_id: purchase.formId,
+      schema: {
+        schemaVersion: 1,
+        fields: [...fields, { slug: "finish", label: "Finish", type: "text", attribute: "finish" }],
+      },
+    });
+    await h.run("archive-attribute", "admin", { attribute_id: finish.id });
+    const error = await failure(
+      start({
+        amount: { amount: "10", currency: "USD" },
+        vendor: "V",
+        reason: "R",
+        finish: "matte",
+      }),
+    );
+    await h.run("save-form-version", "admin", {
+      form_id: purchase.formId,
+      schema: { schemaVersion: 1, fields },
+    });
+    expect(error.details.issues).toEqual([
+      { path: ["values", "finish"], message: "Finish is archived." },
+    ]);
+  });
+
+  it("names a bad inline value at its value, and an empty one leaves the intake's", async () => {
+    const run = (values: Record<string, unknown>) =>
+      h.run<Started>("start-case", "requester", {
+        project_id: purchase.projectId,
+        process_id: purchase.processId,
+        values,
+        intake_values: { amount: { amount: "10", currency: "USD" }, vendor: "Fed", reason: "R" },
+      });
+    const bad = await failure(run({ amount: { amount: "-1", currency: "USD" }, colour: "red" }));
+    expect(bad.details.issues).toEqual([
+      { path: ["values", "amount"], message: "Amount cannot be negative." },
+      { path: ["values", "colour"], message: "There is no attribute named colour." },
+    ]);
+    const started = await run({ vendor: null });
+    const record = await h.run<{ items: { values: Record<string, unknown> }[] }>(
+      "get-records-by-ids",
+      "requester",
+      { ids: [started.case.record_id] },
+    );
+    expect(record.items[0]?.values.vendor).toBe("Fed");
+  });
+
+  it("lists only the processes a case can start under when asked", async () => {
+    const create = (slug: string) =>
+      h.run<{ id: string }>("create-process", "admin", {
+        project_id: purchase.projectId,
+        object_id: purchase.objectId,
+        name: slug,
+        slug,
+      });
+    const versionless = await create("versionless");
+    const archived = await create("archived");
+    // No operation archives a process yet; the database owner does, seeing the admin's rows.
+    const changed = await h.sql("admin", async (tx) => {
+      await tx.execute(sql`RESET ROLE`);
+      return tx.execute(
+        sql`UPDATE processes SET current_version_id = ${purchase.processVersionId}, archived_at = now() WHERE id = ${archived.id}`,
+      );
+    });
+    expect(changed.rowCount).toBe(1);
+    const list = (startable?: boolean) =>
+      h
+        .run<{ items: { id: string }[] }>("list-processes", "requester", {
+          project_id: purchase.projectId,
+          ...(startable === undefined ? {} : { startable }),
+        })
+        .then((page) => page.items.map((p) => p.id));
+    expect(await list()).toEqual(
+      expect.arrayContaining([purchase.processId, versionless.id, archived.id]),
+    );
+    expect(await list(true)).toEqual([purchase.processId]);
+    // What the list leaves out, start refuses.
+    for (const process_id of [versionless.id, archived.id]) {
+      const refused = await failure(
+        h.run("start-case", "requester", {
+          project_id: purchase.projectId,
+          process_id,
+          intake_values: {},
+        }),
+      );
+      expect(refused.code).toBe("not_found");
+    }
+  });
+
+  it("refuses a reader without project.write, whatever the form holds", async () => {
+    await h.revokeGrants("approver");
+    await h.grantRole("approver", "Viewer");
+    const refused = await failure(
+      h.run("start-case", "approver", {
+        project_id: purchase.projectId,
+        process_id: purchase.processId,
+        intake_values: {},
+      }),
+    );
+    expect(refused.code).toBe("not_permitted");
+  });
+});

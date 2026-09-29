@@ -6,24 +6,24 @@ import { writeCaseDetail } from "./case";
 import { uuidv7 } from "./ids";
 import { filters, keys } from "./keys";
 
-// A command on a case, never applied before the server confirms it (docs/client-architecture.md, write paths).
+// A command, never applied before the server confirms it (docs/client-architecture.md, write paths).
 
-type Body<N extends CaseCommandName> = Omit<
-  Input<N>,
-  "project_id" | "case_id" | "expected_version"
->;
-/** What every command on a case answers once it is applied. */
+/** A command on a case, or `start-case`, which has no case until it answers. */
+type CommandName = CaseCommandName | "start-case";
+type Body<N extends CommandName> = Omit<Input<N>, "project_id" | "case_id" | "expected_version">;
+/** What every command answers once it is applied: the case as it now stands. */
 type Result = Extract<Output<"decide">, { history_id: string | null }>;
 
 /** How long a request the server still holds is given before it is asked again, once. */
 export const IN_FLIGHT_RETRY_MS = 1000;
 
-export function useCommand<N extends CaseCommandName>(
+export function useCommand<N extends CommandName>(
   command: N,
-  { projectId, caseId }: { projectId: string; caseId: string },
+  { projectId, caseId }: { projectId: string; caseId?: string },
 ) {
   const queryClient = useQueryClient();
-  // The key lives as long as the body; the version a judgement is sent against is not the body.
+  // The key lives as long as the body, until the server stores an answer to it; the version a
+  // judgement is sent against is not the body.
   const armed = useRef<{ key: string; body: string } | null>(null);
 
   const mutation = useMutation({
@@ -45,20 +45,24 @@ export function useCommand<N extends CaseCommandName>(
     },
     onSuccess: async (result) => {
       armed.current = null;
-      queryClient.removeQueries({ queryKey: keys.casePreviews(caseId) });
+      const answered = result.case.id;
+      queryClient.removeQueries({ queryKey: keys.casePreviews(answered) });
       await writeCaseDetail(queryClient, result);
       void queryClient.invalidateQueries({
         queryKey: keys.lists("cases", { project_id: projectId }),
       });
       void queryClient.invalidateQueries({ queryKey: keys.lists("assignments") });
-      await queryClient.invalidateQueries(filters.caseLists(caseId));
+      await queryClient.invalidateQueries(filters.caseLists(answered));
     },
     onError: async (error) => {
       if (!(error instanceof ApiError) || error.code === "network") return;
-      // A conflict ends the key: the case moved.
-      if (error.code === "conflict") armed.current = null;
+      // Every answer the server stored ends the key, so the next press is judged afresh; it stores
+      // none for a server failure, a request still in flight, or an answer the app cannot read.
+      const stored =
+        error.status < 500 && error.code !== "in_flight" && error.code !== "unreadable";
+      if (stored) armed.current = null;
       if (error.current) await writeCaseDetail(queryClient, error.current);
-      void queryClient.invalidateQueries({ queryKey: keys.caseDetail(caseId) });
+      if (caseId) void queryClient.invalidateQueries({ queryKey: keys.caseDetail(caseId) });
     },
   });
 
@@ -69,7 +73,7 @@ export function useCommand<N extends CaseCommandName>(
         .mutateAsync({
           ...body,
           project_id: projectId,
-          case_id: caseId,
+          ...(caseId === undefined ? {} : { case_id: caseId }),
           ...(options.expectedVersion === undefined
             ? {}
             : { expected_version: options.expectedVersion }),

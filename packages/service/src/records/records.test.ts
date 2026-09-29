@@ -144,6 +144,15 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       code: null,
     });
 
+    // The same amount sent again is no change and writes no interval.
+    for (let i = 0; i < 2; i++) {
+      h.clock.advance(60_000);
+      await h.run("update-record", "requester", {
+        record_id: record.id,
+        values: { amount: { amount: "250.00", currency: "USD" } },
+      });
+    }
+
     const history = await h.run<{
       items: { attribute: string; value: unknown; active_until: string | null }[];
     }>("get-record-history", "reviewer", { record_id: record.id });
@@ -188,10 +197,27 @@ describe.skipIf(!hasDatabase())("data operations", () => {
   it("refuses values of the wrong type, a missing required value, and a duplicate unique value", async () => {
     await expect(
       h.run("create-record", "requester", { object_id: objectId, values: { amount: 5 } }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && /Amount must be/.test(e.message));
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && /Amount needs/.test(e.message));
     await expect(
       h.run("create-record", "requester", { object_id: objectId, values: {} }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && /required/.test(e.message));
+    // Every problem at once, each at its value: those refused, then those missing.
+    await expect(
+      h.run("create-record", "requester", {
+        object_id: objectId,
+        values: { tier: { option_id: "bronze" }, tags: "one" },
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "invalid") &&
+        e.message === "3 fields need changes." &&
+        JSON.stringify(e.details.issues) ===
+          JSON.stringify([
+            { path: ["values", "tier"], message: "Tier must be one of its options." },
+            { path: ["values", "tags"], message: "Tags takes a list of values." },
+            { path: ["values", "amount"], message: "Amount is required." },
+          ]),
+    );
     await expect(
       h.run("create-record", "requester", {
         object_id: objectId,
@@ -272,5 +298,48 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       { idempotencyKey: key },
     );
     expect(other.replayed).toBe(false);
+  });
+
+  it("never stores blank text or an empty list as a required value", async () => {
+    const object = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: "Site",
+      plural_name: "Sites",
+      slug: "site",
+    });
+    for (const [name, type, multi] of [
+      ["Name", "text", false],
+      ["Areas", "text", true],
+    ] as const) {
+      await h.run("create-attribute", "admin", {
+        object_id: object.id,
+        name,
+        slug: name.toLowerCase(),
+        type,
+        is_required: true,
+        is_multi_value: multi,
+      });
+    }
+    await expect(
+      h.run("create-record", "requester", {
+        object_id: object.id,
+        values: { name: "  ", areas: [] },
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "invalid") &&
+        JSON.stringify(e.details.issues) ===
+          JSON.stringify([
+            { path: ["values", "name"], message: "Name is required." },
+            { path: ["values", "areas"], message: "Areas is required." },
+          ]),
+    );
+    const record = await h.run<{ id: string }>("create-record", "requester", {
+      object_id: object.id,
+      values: { name: "North", areas: ["a"] },
+    });
+    await expect(
+      h.run("update-record", "requester", { record_id: record.id, values: { name: "" } }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && e.message === "Name is required.");
   });
 });

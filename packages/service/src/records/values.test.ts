@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkElement, valueText } from "./values.ts";
+import { type AttributeDef, checkElement, recordIssues, valueText } from "./values.ts";
 
 describe("a value as a person reads it", () => {
   const context = {
@@ -49,20 +49,104 @@ describe("a value as a person reads it", () => {
 
 describe("an amount as it is saved", () => {
   const amount = { name: "Amount", type: "currency", config: {} };
-  const save = (value: string) => () => checkElement(amount, { amount: value, currency: "USD" });
+  const save =
+    (value: unknown, currency = "USD") =>
+    () =>
+      checkElement(amount, { amount: value, currency });
+  const stored = (value: string, currency = "USD") =>
+    (save(value, currency)() as { amount: string }).amount;
+  const malformed = "Amount must be a number, such as 30,000.00.";
+  const commas = "Amount may have a comma only before each group of three digits.";
 
-  it("takes a plain amount of up to 15 digits", () => {
-    for (const ok of ["0", "0.50", "-0.5", "250", "9999999999999.99", "-999999999999999"]) {
-      expect(save(ok)()).toEqual({ amount: ok, currency: "USD" });
+  it("stores it as typed, less grouping commas and leading zeros", () => {
+    for (const [typed, want, currency] of [
+      ["0", "0"],
+      ["030", "30"],
+      ["0,100", "100"],
+      ["1250.5", "1250.5"],
+      ["30000", "30000"],
+      ["30,000.00", "30000.00"],
+      [" 1,234,567.5 ", "1234567.5"],
+      ["999999999999999", "999999999999999"],
+      ["1500.50", "1500.50", "HUF"],
+      ["1.5", "1.5", "JPY"],
+      ["-0", "0"],
+      ["-0.00", "0.00"],
+    ]) {
+      expect(stored(typed as string, currency)).toBe(want);
     }
   });
 
-  it("refuses leading zeros and more than 15 digits, naming the field", () => {
-    expect(save("007")).toThrow("Amount must be an amount without leading zeros.");
-    expect(save("-00.5")).toThrow("Amount must be an amount without leading zeros.");
-    expect(save("1234567890123456")).toThrow("Amount must be an amount of at most 15 digits.");
-    expect(save(`1${"0".repeat(999_999)}`)).toThrow(
-      "Amount must be an amount of at most 15 digits.",
+  it("answers one sentence for what is not an amount", () => {
+    for (const typed of [
+      "abc",
+      "$30,000",
+      "+5",
+      "1 000",
+      "1e5",
+      "３０",
+      "1.",
+      ".5",
+      "",
+      "1,000.00.00",
+    ]) {
+      expect(save(typed), typed).toThrow(malformed);
+    }
+    expect(save(30000)).toThrow(malformed);
+    expect(stored("30,000.00")).toBe("30000.00");
+  });
+
+  it("says where a comma may go when only the commas are wrong", () => {
+    for (const typed of ["1,00,000", "30,00", "1.000,00", "1,0000", ",100", "-30,00"]) {
+      expect(save(typed), typed).toThrow(commas);
+    }
+  });
+
+  it("refuses a negative amount and more digits than a double holds", () => {
+    expect(save("-5")).toThrow("Amount cannot be negative.");
+    expect(save("-0.01")).toThrow("Amount cannot be negative.");
+    expect(save("1234567890123456")).toThrow("Amount may have at most 15 digits.");
+    expect(save(`1${"0".repeat(999_999)}`)).toThrow("Amount may have at most 15 digits.");
+  });
+
+  it("asks for a currency code without naming another currency", () => {
+    const usd = { ...amount, config: { currency: "USD" } };
+    expect(() => checkElement(usd, { amount: "1", currency: "EUR" })).toThrow(
+      "Amount must be an amount in USD.",
     );
+    for (const value of [{ amount: "1", currency: "dollars" }, { amount: "1" }, 30000]) {
+      expect(() => checkElement(amount, value)).toThrow(
+        "Amount needs a three-letter currency code.",
+      );
+    }
+  });
+});
+
+describe("a required value", () => {
+  const attribute = (slug: string, type: string, multi = false): AttributeDef => ({
+    id: slug,
+    object_id: "o",
+    process_id: null,
+    slug,
+    name: slug[0]?.toUpperCase() + slug.slice(1),
+    type,
+    is_required: true,
+    is_unique: false,
+    is_multi_value: multi,
+    is_builtin: false,
+    config: { options: [{ id: "a", label: "A" }] },
+    archived_at: null,
+  });
+  const attributes = [attribute("vendor", "text"), attribute("areas", "multi_select", true)];
+  const messages = (values: Record<string, unknown>) =>
+    recordIssues(attributes, values).map((i) => `${i.path.join(".")}: ${i.message}`);
+  const required = ["values.vendor: Vendor is required.", "values.areas: Areas is required."];
+
+  it("is missing when absent, null, blank text, or an empty list, and named once", () => {
+    expect(messages({})).toEqual(required);
+    expect(messages({ vendor: null, areas: null })).toEqual(required);
+    for (const blank of ["", "  "])
+      expect(messages({ vendor: blank, areas: [] })).toEqual(required);
+    expect(messages({ vendor: "Northwind", areas: [{ option_id: "a" }] })).toEqual([]);
   });
 });

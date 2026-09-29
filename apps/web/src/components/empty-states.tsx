@@ -6,6 +6,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@ofrecord/ui/components/empty";
+import type { ReactNode } from "react";
 
 export function NoProjects({ organization }: { organization: string }) {
   return (
@@ -20,13 +21,41 @@ export function NoProjects({ organization }: { organization: string }) {
   );
 }
 
-export function NoCases() {
+/** A project with no cases, and the way to start one for a reader who may. */
+export function NoCases({ start }: { start?: ReactNode }) {
   return (
     <Empty>
       <EmptyHeader>
         <EmptyTitle>No cases yet</EmptyTitle>
         <EmptyDescription>Cases started in this project appear here.</EmptyDescription>
       </EmptyHeader>
+      {start && <EmptyContent>{start}</EmptyContent>}
+    </Empty>
+  );
+}
+
+export function NoProcessToStart({ project }: { project: string }) {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>Cases cannot be started here yet</EmptyTitle>
+        <EmptyDescription>Ask an administrator of {project} to set up a process.</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
+/** A reader who may not start a case, and the way `back` to the list. */
+export function MayNotStartCases({ project, back }: { project: string; back: ReactNode }) {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>You cannot start cases in {project}</EmptyTitle>
+        <EmptyDescription>
+          Ask an administrator of {project} for a role that can start cases.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>{back}</EmptyContent>
     </Empty>
   );
 }

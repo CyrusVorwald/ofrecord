@@ -1,6 +1,6 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eventProjectBackfill } from "./backfills.ts";
+import { eventProjectBackfill, formCurrencyBackfill } from "./backfills.ts";
 import { type TableName, tableGrants, tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
 import { grantShape, tableConfig } from "./policies.ts";
@@ -670,6 +670,46 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       expect(subjects.map((s) => [s.type, projectOf.get(s.id)])).toEqual(
         subjects.map((s) => [s.type, s.project]),
       );
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  });
+
+  it("names USD on each currency field of a form version saved without its currency", async () => {
+    const id = uuidv7();
+    const fields = [
+      { slug: "amount", label: "Amount", type: "currency" },
+      { slug: "fee", label: "Fee", type: "currency", currency: "EUR" },
+      { slug: "vendor", label: "Vendor", type: "text" },
+    ];
+    await client.query("BEGIN");
+    try {
+      await applySession(client, fx.B.admin);
+      const { text, values } = insertStatement("form_versions", {
+        id,
+        organization_id: fx.B.id,
+        project_id: null,
+        form_id: fx.B.formId,
+        version_number: 2,
+        schema: { schemaVersion: 1, fields },
+        schema_version: 1,
+        saved_by_actor_id: fx.B.adminActorId,
+        created_by_actor_id: fx.B.adminActorId,
+      });
+      await client.query(text, values);
+      for (const statement of formCurrencyBackfill) await client.query(statement);
+      await applySession(client, fx.B.admin);
+      const stored = await client.query<{ id: string; schema: { fields: unknown[] } }>(
+        "SELECT id, schema FROM form_versions WHERE id = ANY($1::uuid[])",
+        [[id, fx.B.formVersionId]],
+      );
+      const schemaOf = new Map(stored.rows.map((r) => [r.id, r.schema]));
+      expect(schemaOf.get(id)?.fields).toEqual([
+        { ...fields[0], currency: "USD" },
+        fields[1],
+        fields[2],
+      ]);
+      expect(schemaOf.get(fx.B.formVersionId)).toEqual({ fields: [] });
     } finally {
       await client.query("ROLLBACK");
     }

@@ -1,6 +1,48 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { checkFormValues } from "./index.ts";
+
+describe("a required field left empty", () => {
+  const schema = {
+    schemaVersion: 1 as const,
+    fields: [
+      {
+        slug: "amount",
+        label: "Amount",
+        type: "currency" as const,
+        currency: "USD",
+        required: true,
+      },
+      { slug: "vendor", label: "Vendor", type: "text" as const, required: true },
+      {
+        slug: "areas",
+        label: "Areas",
+        type: "multi_select" as const,
+        required: true,
+        options: [{ id: "a", label: "A" }],
+      },
+    ],
+  };
+  const issues = (values: Record<string, unknown>) =>
+    checkFormValues(schema, values, "values").issues.map((i) => i.message);
+  const required = ["Amount is required.", "Vendor is required.", "Areas is required."];
+
+  it("is required, whether missing, blank, or an amount without one", () => {
+    expect(issues({})).toEqual(required);
+    for (const blank of ["", " "]) {
+      expect(
+        issues({ amount: { amount: blank, currency: "USD" }, vendor: blank, areas: [] }),
+      ).toEqual(required);
+      expect(
+        issues({ amount: { amount: blank }, vendor: "V", areas: [{ option_id: "a" }] }),
+      ).toEqual(["Amount is required."]);
+    }
+    expect(
+      issues({ amount: { currency: "USD" }, vendor: "V", areas: [{ option_id: "a" }] }),
+    ).toEqual(["Amount is required."]);
+  });
+});
 
 describe.skipIf(!hasDatabase())("form operations", () => {
   let h: Harness;
@@ -16,7 +58,7 @@ describe.skipIf(!hasDatabase())("form operations", () => {
       schemaVersion: 1,
       fields: [
         { slug: "reason", label: "Reason", type: "text", required: true },
-        { slug: "amount", label: "Amount", type: "currency" },
+        { slug: "amount", label: "Amount", type: "currency", currency: "USD" },
         { slug: "when", label: "When", type: "date" },
       ],
     };
@@ -87,9 +129,17 @@ describe.skipIf(!hasDatabase())("form operations", () => {
       h.run("submit-form", "requester", {
         form_id: created.form.id,
         project_id: h.organization.projectId,
-        values: { reason: "x", when: "tomorrow" },
+        values: { when: "tomorrow", amount: { amount: "1", currency: "USD" } },
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "invalid") &&
+        JSON.stringify(e.details.issues) ===
+          JSON.stringify([
+            { path: ["values", "reason"], message: "Reason is required." },
+            { path: ["values", "when"], message: "When must be a date." },
+          ]),
+    );
     await expect(
       h.run("submit-form", "requester", {
         form_id: created.form.id,

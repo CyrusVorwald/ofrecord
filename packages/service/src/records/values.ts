@@ -1,9 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type Fact, groupDigits, type Scalar } from "@ofrecord/engine";
-import { SelectOptions } from "@ofrecord/schemas";
+import { type Issue, SelectOptions } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid } from "../errors.ts";
+import { invalid, isServiceError } from "../errors.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
@@ -160,24 +160,29 @@ export const attributeTypes = {
     text: plainText,
   },
   currency: {
+    // Stored as typed, less grouping commas and leading zeros: "01,250.5" is "1250.5".
     check(value, field) {
-      const v = value as { amount?: unknown; currency?: unknown } | null;
-      if (
-        !v ||
-        typeof v !== "object" ||
-        typeof v.amount !== "string" ||
-        !/^-?\d+(\.\d+)?$/.test(v.amount) ||
-        typeof v.currency !== "string"
-      ) {
-        throw bad(field, "an amount and a currency");
+      const { amount, currency } = (value ?? {}) as { amount?: unknown; currency?: unknown };
+      if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency))
+        throw invalid(`${field.name} needs a three-letter currency code.`);
+      const named = field.config.currency;
+      if (typeof named === "string" && currency !== named)
+        throw bad(field, `an amount in ${named}`);
+      const typed = typeof amount === "string" ? amount.trim() : "";
+      const [, sign, whole, fraction = ""] =
+        /^(-?)(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d+))?$/.exec(typed) ?? [];
+      if (whole === undefined) {
+        throw typed.includes(",") && /^-?\d+(\.\d+)?$/.test(typed.replaceAll(",", ""))
+          ? invalid(`${field.name} may have a comma only before each group of three digits.`)
+          : bad(field, "a number, such as 30,000.00");
       }
-      if (!/^-?(?:0|[1-9]\d*)(?:\.|$)/.test(v.amount)) {
-        throw bad(field, "an amount without leading zeros");
+      const digits = whole.replaceAll(",", "").replace(/^0+(?=\d)/, "");
+      if (sign && /[1-9]/.test(digits + fraction))
+        throw invalid(`${field.name} cannot be negative.`);
+      if (digits.length + fraction.length > AMOUNT_DIGITS) {
+        throw invalid(`${field.name} may have at most ${AMOUNT_DIGITS} digits.`);
       }
-      if (v.amount.replace(/\D/g, "").length > AMOUNT_DIGITS) {
-        throw bad(field, `an amount of at most ${AMOUNT_DIGITS} digits`);
-      }
-      return { amount: v.amount, currency: v.currency };
+      return { amount: fraction ? `${digits}.${fraction}` : digits, currency };
     },
     literal: (v) => Number((v as { amount: string }).amount),
     text(v) {
@@ -275,6 +280,18 @@ export function checkValue(a: AttributeDef, value: unknown): unknown[] {
   return [checkElement(a, value)];
 }
 
+/** The Attribute a value names, not archived, and the value's elements, present when required, or throws `invalid`. */
+function checkNamed(bySlug: ReadonlyMap<string, AttributeDef>, slug: string, raw: unknown) {
+  const a = bySlug.get(slug);
+  if (!a) throw invalid(`There is no attribute named ${slug}.`);
+  if (a.archived_at) throw invalid(`${a.name} is archived.`);
+  const elements = checkValue(a, raw);
+  // Missing: no element, or only blank text.
+  if (a.is_required && elements.every((e) => typeof e === "string" && e.trim() === ""))
+    throw invalid(`${a.name} is required.`);
+  return [a, elements] as const;
+}
+
 /** Who writes the values, where, and at what instant: the scope, the channel, and the Project. */
 export type ValueScope = Scope & { channel: string; projectId: string | null };
 
@@ -298,11 +315,7 @@ export async function setValues(
   const ownerColumn = "record_id" in owner ? sql`record_id` : sql`case_id`;
   const ownerId = "record_id" in owner ? owner.record_id : owner.case_id;
   for (const [slug, raw] of Object.entries(values)) {
-    const a = bySlug.get(slug);
-    if (!a) throw invalid(`There is no attribute named ${slug}.`);
-    if (a.archived_at) throw invalid(`${a.name} is archived.`);
-    const elements = checkValue(a, raw);
-    if (a.is_required && elements.length === 0) throw invalid(`${a.name} is required.`);
+    const [a, elements] = checkNamed(bySlug, slug, raw);
     const current = await rows<{ id: string; value: unknown; ordinal: number }>(
       tx,
       sql`SELECT id, value, ordinal FROM attribute_values
@@ -385,19 +398,29 @@ export async function effectiveValues(
   return out;
 }
 
-/** Refuses values that leave a required Attribute that is not archived without a value. */
-export function requireValues(
+/**
+ * Every problem with a new Record's values, each at `["values", slug]`: a value refused or, where
+ * required, missing, then a required Attribute, not archived, given no value.
+ */
+export function recordIssues(
   attributes: readonly AttributeDef[],
   values: Readonly<Record<string, unknown>>,
-): void {
-  for (const a of attributes) {
-    if (
-      a.is_required &&
-      !a.archived_at &&
-      (values[a.slug] === undefined || values[a.slug] === null)
-    )
-      throw invalid(`${a.name} is required.`);
+): Issue[] {
+  const bySlug = new Map(attributes.map((a) => [a.slug, a]));
+  const issues: Issue[] = [];
+  for (const [slug, raw] of Object.entries(values)) {
+    try {
+      checkNamed(bySlug, slug, raw);
+    } catch (error) {
+      if (!isServiceError(error, "invalid")) throw error;
+      issues.push({ path: ["values", slug], message: error.message });
+    }
   }
+  for (const a of attributes) {
+    if (a.is_required && !a.archived_at && !Object.hasOwn(values, a.slug))
+      issues.push({ path: ["values", a.slug], message: `${a.name} is required.` });
+  }
+  return issues;
 }
 
 /** Facts reach the engine as literals (DECISIONS.md); arrays for multi-value Attributes; null when unset. */

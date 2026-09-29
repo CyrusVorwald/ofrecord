@@ -2099,6 +2099,10 @@
           "attribute": {
             "type": "string"
           },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -17484,7 +17488,7 @@
     },
     "/api/v1/projects/{project_id}/processes": {
       "get": {
-        "description": "The processes of a project.",
+        "description": "The processes of a project, or only those a case can start under: not archived, with a current version.",
         "operationId": "list-processes",
         "parameters": [
           {
@@ -17494,6 +17498,14 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "startable",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {

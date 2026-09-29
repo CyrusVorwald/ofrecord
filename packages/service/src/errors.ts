@@ -1,4 +1,4 @@
-import type { ErrorCode, Refusal } from "@ofrecord/schemas";
+import type { ErrorCode, Issue, Refusal } from "@ofrecord/schemas";
 
 /**
  * How the service answers when it cannot do what was asked (docs/api-surface.md, Errors): the codes
@@ -56,6 +56,12 @@ export class ServiceError extends Error {
 export const notFound = (what = "That was not found.") => new ServiceError("not_found", what);
 export const invalid = (message: string, issues?: unknown) =>
   new ServiceError("invalid", message, issues === undefined ? {} : { issues });
+/** A 400 naming each field's problem; its message is the one problem's, else how many there are. */
+export const invalidFields = (issues: readonly Issue[]) =>
+  invalid(
+    issues.length === 1 && issues[0] ? issues[0].message : `${issues.length} fields need changes.`,
+    issues,
+  );
 export const notPermitted = (message = "You do not have permission to do that.") =>
   new ServiceError("not_permitted", message);
 export const refused = (refusal: Refusal) =>

@@ -163,7 +163,14 @@ export const purchaseRequestTemplate: Template = {
     schema: {
       schemaVersion: 1,
       fields: [
-        { slug: "amount", label: "Amount", type: "currency", required: true, attribute: "amount" },
+        {
+          slug: "amount",
+          label: "Amount",
+          type: "currency",
+          currency: "USD",
+          required: true,
+          attribute: "amount",
+        },
         { slug: "vendor", label: "Vendor", type: "text", required: true, attribute: "vendor" },
         { slug: "urgent", label: "Urgent", type: "checkbox", attribute: "urgent" },
         {
