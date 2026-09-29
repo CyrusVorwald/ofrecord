@@ -295,27 +295,33 @@ export async function signIn(
   // Only an address the provider vouches for may take an invitation.
   const email = emailVerified === true ? input.claims.email : undefined;
   let member = await memberByClaims(db, organization.id, { issuer, subject });
-  if (!member && email) {
-    const invited = await memberByClaims(db, organization.id, placeholder(email));
-    if (invited) {
-      const session: BoundSession = { organizationId: organization.id, actorId: invited.actor_id };
-      await withSession(db, session, async (tx) => {
-        await tx.execute(
-          sql`UPDATE members SET idp_issuer = ${issuer}, idp_subject = ${subject}, status = 'active' WHERE id = ${invited.id}`,
-        );
-        // An active Member is eligible at once: open Cases learn of them as `insertMember` does.
-        const grants = await rows<{ projectId: string | null }>(
-          tx,
-          sql`SELECT project_id AS "projectId" FROM role_grants WHERE member_id = ${invited.id} AND revoked_at IS NULL`,
-        );
-        await reprojectForGrants(
-          tx,
-          { organizationId: organization.id, actorId: invited.actor_id, now: input.now },
-          grants,
-        );
-      });
-      member = { ...invited, status: "active" };
-    }
+  const invitation = !member && email ? placeholder(email) : undefined;
+  const invited = invitation && (await memberByClaims(db, organization.id, invitation));
+  if (invitation && invited) {
+    const session: BoundSession = { organizationId: organization.id, actorId: invited.actor_id };
+    // Taken only while it is still the invitation, so two sign-ins that read it take it once.
+    const taken = await withSession(db, session, async (tx) => {
+      const claimed = await one<{ id: string }>(
+        tx,
+        sql`UPDATE members SET idp_issuer = ${issuer}, idp_subject = ${subject}, status = 'active'
+             WHERE id = ${invited.id} AND idp_issuer = ${invitation.issuer} AND idp_subject = ${invitation.subject} RETURNING id`,
+      );
+      if (!claimed) return false;
+      // An active Member is eligible at once: open Cases learn of them as `insertMember` does.
+      const grants = await rows<{ projectId: string | null }>(
+        tx,
+        sql`SELECT project_id AS "projectId" FROM role_grants WHERE member_id = ${invited.id} AND revoked_at IS NULL`,
+      );
+      await reprojectForGrants(
+        tx,
+        { organizationId: organization.id, actorId: invited.actor_id, now: input.now },
+        grants,
+      );
+      return true;
+    });
+    member = taken
+      ? { ...invited, status: "active" }
+      : await memberByClaims(db, organization.id, { issuer, subject });
   }
   if (!member) throw notFound("No member of that organization matches this sign-in.");
   if (member.status === "removed")

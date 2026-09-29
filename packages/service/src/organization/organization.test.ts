@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
@@ -164,6 +165,45 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
       },
     });
     expect(activated.member.email).toBe("New@Example.com");
+    // Two sign-ins that both read the invitation take it once: the first is held after its
+    // update, so the second reads the invitation before the first commits.
+    const race = async (email: string, subjects: [string, string]) => {
+      await h.service.createMember(h.caller("admin").session, {
+        email,
+        displayName: "Tam Twice",
+        grants: [{ roleId: h.organization.roles.Viewer, projectId: null }],
+      });
+      const fn = `hold_${subjects[0].replaceAll("-", "_")}`;
+      await h.db.execute(
+        sql.raw(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN IF NEW.idp_subject = '${subjects[0]}' THEN PERFORM pg_sleep(1.5); END IF; RETURN NEW; END $$;
+          CREATE TRIGGER ${fn} AFTER UPDATE ON members FOR EACH ROW EXECUTE FUNCTION ${fn}();`),
+      );
+      const signIn = (subject: string) =>
+        h.service
+          .signIn({
+            organizationSlug: h.slug,
+            claims: { issuer: "https://idp.test", subject, email, emailVerified: true },
+          })
+          .then(
+            (signed) => signed.actor.id,
+            (e: unknown) => (isServiceError(e, "not_found") ? null : Promise.reject(e)),
+          );
+      try {
+        const first = signIn(subjects[0]);
+        await new Promise((r) => setTimeout(r, 500));
+        return await Promise.all([first, signIn(subjects[1])]);
+      } finally {
+        await h.db.execute(sql.raw(`DROP TRIGGER ${fn} ON members; DROP FUNCTION ${fn}();`));
+      }
+    };
+    const [tam, tamAgain] = await race("twice@example.com", ["tam", "tam"]);
+    expect(tam).not.toBeNull();
+    expect(tamAgain).toBe(tam);
+    // Two identities with one verified email: exactly one takes the invitation.
+    const [sam, other] = await race("shared@example.com", ["sam-a", "sam-b"]);
+    expect(sam).not.toBeNull();
+    expect(other).toBeNull();
     // An address the provider does not vouch for takes no invitation.
     await h.service.createMember(h.caller("admin").session, {
       email: "quiet@example.com",
