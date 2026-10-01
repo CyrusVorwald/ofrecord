@@ -204,6 +204,21 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     const [sam, other] = await race("shared@example.com", ["sam-a", "sam-b"]);
     expect(sam).not.toBeNull();
     expect(other).toBeNull();
+    // Many sign-ins of one invited person at once: whichever read finds the invitation gone, none
+    // is refused. Unheld, so the invitation is taken between another sign-in's two reads.
+    for (const who of ["ann", "bo", "cy", "di"]) {
+      const email = `${who}@example.com`;
+      await h.service.createMember(h.caller("admin").session, {
+        email,
+        displayName: who,
+        grants: [{ roleId: h.organization.roles.Viewer, projectId: null }],
+      });
+      const claims = { issuer: "https://idp.test", subject: who, email, emailVerified: true };
+      const all = await Promise.all(
+        Array.from({ length: 8 }, () => h.service.signIn({ organizationSlug: h.slug, claims })),
+      );
+      expect(new Set(all.map((signed) => signed.actor.id)).size).toBe(1);
+    }
     // An address the provider does not vouch for takes no invitation.
     await h.service.createMember(h.caller("admin").session, {
       email: "quiet@example.com",
