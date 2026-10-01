@@ -42,12 +42,15 @@ export function formatAge(instant: string, now: Date = new Date()): string {
   return `${Math.floor(days / 365)}y`;
 }
 
-/** "3 May 2026, 14:05 UTC": a day and the time to the minute, as the engine writes an instant. */
+const two = (n: number) => String(n).padStart(2, "0");
+/** "3 May 2026, 14:05 UTC": a day and the time to the minute, as the engine's `formatDateTime`. */
 export const formatDateTime = (instant: string): string => {
   const date = new Date(instant);
-  const two = (n: number) => String(n).padStart(2, "0");
   return `${formatDate(instant)}, ${two(date.getUTCHours())}:${two(date.getUTCMinutes())} UTC`;
 };
+/** "3 May 2026, 14:05:07 UTC": to the second, as the engine's `formatInstant`. */
+export const formatInstant = (instant: string): string =>
+  formatDateTime(instant).replace(" UTC", `:${two(new Date(instant).getUTCSeconds())} UTC`);
 
 export const caseStateLabels: Record<(typeof caseStates)[number], string> = {
   active: "Active",

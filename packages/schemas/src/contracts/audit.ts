@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { auditPackageFormats, auditPackageStatuses } from "../audit-package.ts";
 import { asOf, rowId } from "../inputs.ts";
+import { sortDirections } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { FileInfo } from "./documents.ts";
@@ -118,11 +119,17 @@ export const listAuditPackages = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/audit-packages",
-  input: z.object({ project_id: rowId, case_id: rowId.optional(), ...pageInput }),
+  input: z.object({
+    project_id: rowId,
+    case_id: rowId.optional(),
+    direction: z.enum(sortDirections).default("asc"),
+    ...pageInput,
+  }),
   output: page(AuditPackageRow),
   permissions: ["project.read"],
   phase: 1,
-  description: "The audit packages asked for in a project, or for one case, oldest first.",
+  description:
+    "The audit packages asked for in a project, or for one case, oldest first, or newest first with direction desc.",
 });
 
 export const auditContracts = [

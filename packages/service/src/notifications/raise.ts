@@ -8,7 +8,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { createNotice, noticeKey, RAISED_REQUIREMENT_PREFIX } from "./index.ts";
-import { failureSentence } from "./templates.ts";
+import { ERROR_IN_AUDIT_LOG, failureSentence } from "./templates.ts";
 
 /**
  * A job that ran out of attempts is raised to a person (docs/product-principles.md, 2), in the
@@ -144,8 +144,7 @@ async function raiseOnCase(
     id: `${RAISED_REQUIREMENT_PREFIX}${job.id}`,
     name: subject.title,
     kind: "acknowledgement",
-    description:
-      "An administrator can see the error in the audit log. Acknowledge this once it is sorted out.",
+    description: `${ERROR_IN_AUDIT_LOG} Acknowledge this once it is sorted out.`,
     satisfiedBy: { any: true },
     assignment: { members: recipients.map((r) => r.email) },
     enforcement: "standard",

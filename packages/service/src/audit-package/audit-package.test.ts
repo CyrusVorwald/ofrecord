@@ -20,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { isServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
+import { recordJobFailure } from "../jobs/record-failure.ts";
 import { rows } from "../session/index.ts";
 import {
   type AuditScenario,
@@ -29,7 +30,11 @@ import {
 } from "../testing/audit-scenario.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { buildBundle } from "./bundle.ts";
-import { AUDIT_PACKAGE_FAILED_REASON, AUDIT_PACKAGE_REVOKED_REASON } from "./job.ts";
+import {
+  AUDIT_PACKAGE_FAILED_REASON,
+  AUDIT_PACKAGE_JOB,
+  AUDIT_PACKAGE_REVOKED_REASON,
+} from "./job.ts";
 import { AUDIT_PACKAGE_GENERATOR_VERSION } from "./manifest.ts";
 
 type PackageRow = {
@@ -78,6 +83,14 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     }
     await h.drain();
   };
+  /** The failure the stream announced for a package, as its case's page reads it. */
+  const failedEvents = (id: string) =>
+    h.sql("admin", (tx) =>
+      rows<{ project_id: string; case_id: string; payload: { failure_reason: string } }>(
+        tx,
+        sql`SELECT project_id, case_id, payload FROM events WHERE type = 'audit_package.failed' AND subject_id = ${id}`,
+      ),
+    );
   const zipOf = async (fileId: string) => {
     const file = await h.sql("admin", (tx) =>
       rows<{ storage_key: string }>(tx, sql`SELECT storage_key FROM files WHERE id = ${fileId}`),
@@ -129,7 +142,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       generator_version: AUDIT_PACKAGE_GENERATOR_VERSION,
       file: {
         content_type: "application/zip",
-        original_name: `case-${s.caseNumber}-audit-${s.at.approved.toISOString().slice(0, 10)}.zip`,
+        original_name: `case-${s.caseNumber}-audit-${s.at.approved.toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")}.zip`,
       },
     });
     expect(ready.package_hash).toMatch(/^[0-9a-f]{64}$/);
@@ -281,6 +294,25 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     });
     expect(all.items.length).toBeGreaterThan(3);
     expect(all.items.every((p) => p.case_id === s.caseId)).toBe(true);
+    const ids = all.items.map((p) => p.id);
+    const list = (input: Record<string, unknown>) =>
+      h.run<{ items: PackageRow[]; next_cursor: string | null }>(
+        "list-audit-packages",
+        "reviewer",
+        {
+          project_id: s.projectId,
+          case_id: s.caseId,
+          ...input,
+        },
+      );
+    // Newest first, a page at a time; a cursor from one order is refused by the other.
+    const newest = await list({ direction: "desc", limit: 2 });
+    expect(newest.items.map((p) => p.id)).toEqual(ids.slice(-2).reverse());
+    const next = await list({ direction: "desc", limit: 2, cursor: newest.next_cursor });
+    expect(next.items.map((p) => p.id)).toEqual(ids.slice(-4, -2).reverse());
+    await expect(list({ cursor: newest.next_cursor })).rejects.toSatisfy((e) =>
+      isServiceError(e, "invalid"),
+    );
     const other = await h.startPurchase({ amount: "100" });
     const none = await h.run<{ items: PackageRow[] }>("list-audit-packages", "reviewer", {
       project_id: s.projectId,
@@ -352,6 +384,14 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       package_hash: null,
     });
     expect((await get(jsonAndCsv.id)).status).toBe("ready");
+    expect(await failedEvents(failing.id)).toEqual([
+      {
+        project_id: s.projectId,
+        case_id: s.caseId,
+        payload: expect.objectContaining({ failure_reason: AUDIT_PACKAGE_FAILED_REASON }),
+      },
+    ]);
+    expect(await failedEvents(jsonAndCsv.id)).toEqual([]);
     const audits = await h.sql("admin", (tx) =>
       rows<{ detail: { kind: string; attempts: number } }>(
         tx,
@@ -371,6 +411,14 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       ),
     );
     expect(notices).toEqual([{ actor_id: h.people.approver.id, kind: "job_failed" }]);
+    // The row and the notice say one thing: that it failed, and where the error is read.
+    expect(AUDIT_PACKAGE_FAILED_REASON).toBe(
+      "The package could not be generated. An administrator can read the error in the audit log.",
+    );
+    const [notice] = (await h.mailTo("approver")).filter((m) =>
+      m.text.includes(`generate the audit package for Case ${s.caseNumber}`),
+    );
+    expect(notice?.text).toContain("An administrator can read the error in the audit log.");
     const requirementsAfter = await h.sql("admin", (tx) =>
       rows<{ id: string }>(
         tx,
@@ -378,6 +426,43 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       ),
     );
     expect(requirementsAfter).toEqual(requirementsBefore);
+  });
+
+  it("leaves a package that is no longer queued as it is, and announces no failure", async () => {
+    const ready = (await generate()).body as PackageRow;
+    await settle();
+    const [job] = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(tx, sql`SELECT id FROM jobs WHERE key = ${`audit-package:${ready.id}`}`),
+    );
+    // The generate job's attempts run out after another run made the package ready.
+    await h.sql("admin", (tx) =>
+      recordJobFailure.enqueue(
+        tx,
+        {
+          organizationId: h.organization.organizationId,
+          actorId: h.people.admin.id,
+          now: h.clock.now(),
+        },
+        {
+          job_id: job?.id as string,
+          job_kind: AUDIT_PACKAGE_JOB,
+          attempts: 3,
+          error: "Sentinel render failed.",
+          payload: { audit_package_id: ready.id },
+        },
+      ),
+    );
+    await h.drain();
+    const audited = await h.sql("admin", (tx) =>
+      rows<{ detail: Record<string, unknown> }>(
+        tx,
+        sql`SELECT detail FROM audit_events WHERE kind = 'job_failed' AND subject_id = ${job?.id}`,
+      ),
+    );
+    expect(audited).toHaveLength(1);
+    expect(audited[0]?.detail).not.toHaveProperty("on_failed_error");
+    expect((await get(ready.id)).status).toBe("ready");
+    expect(await failedEvents(ready.id)).toEqual([]);
   });
 
   it("fails at once, without retrying, when the requester lost the permission", async () => {
@@ -392,6 +477,16 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
         ),
       );
       expect(row).toEqual([{ status: "failed", failure_reason: AUDIT_PACKAGE_REVOKED_REASON }]);
+      expect(AUDIT_PACKAGE_REVOKED_REASON).toBe(
+        "The person who asked for this package may no longer generate one.",
+      );
+      expect(await failedEvents(queued.id)).toEqual([
+        {
+          project_id: s.projectId,
+          case_id: s.caseId,
+          payload: expect.objectContaining({ failure_reason: AUDIT_PACKAGE_REVOKED_REASON }),
+        },
+      ]);
       const attempts = await h.sql("admin", (tx) =>
         rows<{ attempts: number; completed_at: Date | null }>(
           tx,

@@ -18,7 +18,7 @@ import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
  */
 const chromium = requireService("CHROMIUM_PATH");
 const TIMEOUT = 120_000;
-const TITLES = SECTION_TITLES.map((title, i) => `${i + 1}. ${title}`);
+const TITLES = SECTION_TITLES.map((title, i) => `${i + 2}. ${title}`);
 
 describe.skipIf(!hasDatabase() || !chromium)("the audit package with Chromium", () => {
   let t: TestApp;
@@ -93,7 +93,7 @@ describe.skipIf(!hasDatabase() || !chromium)("the audit package with Chromium", 
       expectCriterionTwo(bundle, text);
       expect(uuidsIn(text)).toEqual([]);
       pages.forEach((page, i) => {
-        expect(page.replace(/\s+/g, "")).toContain(`Package${manifest.package_hash}`);
+        expect(page.replace(/\s+/g, "")).toContain(`Packagehash${manifest.package_hash}`);
         expect(page).toContain(`Page ${i + 1} of ${pages.length}`);
         expect(page).toContain(`Case ${s.caseNumber}`);
       });

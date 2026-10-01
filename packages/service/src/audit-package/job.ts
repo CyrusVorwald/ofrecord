@@ -8,10 +8,11 @@ import { emitEvents } from "../events.ts";
 import { sha256Hex } from "../hash.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/worker.ts";
+import { ERROR_IN_AUDIT_LOG } from "../notifications/templates.ts";
 import { holds } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { one } from "../session/index.ts";
+import { one, rows } from "../session/index.ts";
 import { buildBundle } from "./bundle.ts";
 import { canonicalJson } from "./canonical.ts";
 import { bundleCsvFiles } from "./csv.ts";
@@ -42,10 +43,9 @@ export const AUDIT_PACKAGE_JOB = "generate-audit-package";
 export const auditPackageJobKey = (id: string) => `audit-package:${id}`;
 
 /** What a failed package says to the requester; the error stays in the audit log. */
-export const AUDIT_PACKAGE_FAILED_REASON =
-  "The package could not be generated. An administrator can see the error in the audit log.";
+export const AUDIT_PACKAGE_FAILED_REASON = `The package could not be generated. ${ERROR_IN_AUDIT_LOG}`;
 export const AUDIT_PACKAGE_REVOKED_REASON =
-  "The person who asked for this package can no longer generate it.";
+  "The person who asked for this package may no longer generate one.";
 
 /** The page size every Audit package PDF uses. */
 export const PDF_FORMAT = "Letter" as const;
@@ -129,10 +129,23 @@ const loadForUpdate = (ctx: OperationContext, id: string) =>
     sql`SELECT id, project_id, case_id, as_of, formats, status, generated_by_actor_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
   );
 
+/** Fails a package still queued and announces it, as the ready package is announced. */
 async function markFailed(ctx: OperationContext, id: string, reason: string): Promise<void> {
-  await ctx.tx.execute(
-    sql`UPDATE audit_packages SET status = 'failed', failure_reason = ${reason} WHERE id = ${id} AND status = 'queued'`,
+  const [failed] = await rows<{ project_id: string; case_id: string }>(
+    ctx.tx,
+    sql`UPDATE audit_packages SET status = 'failed', failure_reason = ${reason} WHERE id = ${id} AND status = 'queued'
+        RETURNING project_id, case_id`,
   );
+  if (!failed) return;
+  await emitEvents(ctx.tx, scopeOf(ctx), [
+    {
+      type: "audit_package.failed",
+      subjectId: id,
+      projectId: failed.project_id,
+      caseId: failed.case_id,
+      payload: { audit_package_id: id, case_id: failed.case_id, failure_reason: reason },
+    },
+  ]);
 }
 
 /**

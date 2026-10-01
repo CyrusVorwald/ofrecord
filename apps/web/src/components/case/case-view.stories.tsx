@@ -3,7 +3,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { expect, screen, userEvent as user, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
-import { history } from "@/lib/tables";
+import { keys } from "@/lib/keys";
+import { history, packageList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
@@ -19,6 +20,7 @@ import {
   quotePdf,
   requirement,
   requirementOf,
+  session,
   storyCase,
   textRendition,
   watchEngines,
@@ -32,6 +34,45 @@ const historyKey = history.infiniteListOptions({
   case_id: CASE_ID,
   limit: 25,
 }).queryKey;
+const packagesKey = packageList(PROJECT_ID, CASE_ID).queryKey;
+/** The case's package list holding `n` ready packages, newest first. */
+const packages = (n: number) =>
+  [
+    packagesKey,
+    {
+      items: Array.from({ length: n }, (_, i) => ({
+        id: `0190a000-0000-7000-8000-0000000a000${n - i}`,
+        project_id: PROJECT_ID,
+        case_id: CASE_ID,
+        as_of: `2026-09-2${n - i}T14:05:07.000Z`,
+        formats: ["json", "pdf", "csv"],
+        status: "ready",
+        failure_reason: null,
+        file_id: `0190a000-0000-7000-8000-0000000af00${n - i}`,
+        package_hash: "9f2c".repeat(16),
+        manifest_hash: "9f2c".repeat(16),
+        generator_version: "ofrecord-audit-package/3",
+        generated_at: `2026-09-2${n - i}T14:05:30.000Z`,
+        generated_by_actor_id: people.ada.id,
+        created_at: `2026-09-2${n - i}T14:05:07.000Z`,
+        updated_at: `2026-09-2${n - i}T14:05:30.000Z`,
+      })),
+      next_cursor: null,
+    },
+  ] as const;
+const noPackages = packages(0);
+const onePackage = packages(1);
+/** A reader who may generate an audit package. */
+const generator = [
+  keys.session(),
+  {
+    ...session(),
+    permissions: {
+      organization: [],
+      projects: { [PROJECT_ID]: ["project.read", "project.audit_package.generate"] },
+    },
+  },
+] as const;
 
 const meta = {
   title: "Case/Case page",
@@ -41,6 +82,7 @@ const meta = {
     queries: [
       ...caseQueries(),
       [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
+      noPackages,
     ],
   },
   args: { detail: storyCase() },
@@ -246,6 +288,78 @@ export const FromThePalette: Story = {
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(screen.queryByRole("region", { name: "Laptop quote" })).toBeNull());
     await waitFor(() => expect(document.getElementById("main")).toHaveFocus());
+  },
+};
+
+/**
+ * "Audit package" is found by the words a reader may type for it, opens History, puts focus on
+ * Generate, and sends nothing.
+ */
+export const AuditPackageFromThePalette: Story = {
+  name: "Audit package from the command palette",
+  decorators: [inPalette],
+  parameters: { queries: [...caseQueries(), noPackages, generator] },
+  beforeEach: () => {
+    written.length = 0;
+    return mockApi([
+      previews,
+      [
+        /^(POST|PUT|PATCH|DELETE) /,
+        (request) => {
+          written.push(`${request.method} ${request.url}`);
+          return json(500, failure("internal", "Sentinel nothing is written."));
+        },
+      ],
+    ]);
+  },
+  play: async ({ userEvent }) => {
+    const field = () => screen.getByRole("combobox", { name: "Go to" });
+    await userEvent.keyboard(modK);
+    for (const word of ["audit", "generate", "report", "pdf", "hash"]) {
+      await userEvent.clear(field());
+      await userEvent.keyboard(word);
+      await waitFor(() =>
+        expect(screen.getByRole("option", { name: "Audit package" })).toBeVisible(),
+      );
+    }
+    await userEvent.click(screen.getByRole("option", { name: "Audit package" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Generate audit package" })).toHaveFocus(),
+    );
+    await expect(screen.getByRole("tab", { name: "History" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(written).toEqual([]);
+  },
+};
+
+/**
+ * A reader without the permission is offered "Audit package" once the case's list, as already
+ * read, has packages, and it puts focus on the section's heading.
+ */
+export const AuditPackageFromThePaletteToRead: Story = {
+  name: "Audit package from the command palette, to read",
+  decorators: [inPalette],
+  parameters: { queries: [...caseQueries(), onePackage] },
+  play: async ({ userEvent }) => {
+    await userEvent.keyboard(modK);
+    await userEvent.click(await screen.findByRole("option", { name: "Audit package" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 3, name: "Audit package" })).toHaveFocus(),
+    );
+  },
+};
+
+/** A reader without the permission, on a case with no packages, is not offered "Audit package". */
+export const NoAuditPackageInThePalette: Story = {
+  name: "No audit package in the command palette",
+  decorators: [inPalette],
+  parameters: { queries: [...caseQueries(), noPackages] },
+  play: async ({ userEvent }) => {
+    await userEvent.keyboard(modK);
+    await userEvent.keyboard("audit");
+    await waitFor(() => expect(screen.queryByRole("option", { name: "Audit package" })).toBeNull());
   },
 };
 
@@ -700,6 +814,9 @@ function files() {
   return { restore, reads: () => reads };
 }
 let reading = files();
+/** The writes a story sent, which the palette must not. */
+const written: string[] = [];
+
 const withFiles = () => {
   reading = files();
   return reading.restore;
@@ -883,20 +1000,66 @@ export const TenOpenings: Story = {
 
 export const HistoryTab: Story = {
   name: "History",
-  parameters: { url: "/?tab=history" },
+  parameters: {
+    url: "/?tab=history",
+    queries: [
+      ...caseQueries(),
+      [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
+      onePackage,
+    ],
+  },
   play: async ({ canvas }) => {
     const panel = within(canvas.getByRole("tabpanel"));
-    await expect(
-      await panel.findByText("Sentinel Rowan Reviewer chose Approve on Budget review."),
-    ).toBeVisible();
+    const entry = await panel.findByText("Sentinel Rowan Reviewer chose Approve on Budget review.");
+    await expect(entry).toBeVisible();
+    // The outline reads History, the audit package, then the entries.
+    await expect(panel.getAllByRole("heading").map((h) => `${h.tagName} ${h.textContent}`)).toEqual(
+      ["H2 History", "H3 Audit package", "H3 Entries"],
+    );
+    const section = panel.getByRole("region", { name: "Audit package" });
+    await expect(section.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     await user.click(panel.getByRole("button", { name: "Identifiers" }));
+  },
+};
+
+/**
+ * Five packages at 1440 px: the latest shows and four fold behind one control, so the first
+ * history entry stays within the first 600 px of the tab.
+ */
+export const HistoryWithFivePackages: Story = {
+  name: "History with five packages",
+  globals: { viewport: { value: "desktop" } },
+  parameters: {
+    url: "/?tab=history",
+    queries: [
+      ...caseQueries(),
+      [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
+      packages(5),
+      generator,
+    ],
+  },
+  play: async ({ canvas }) => {
+    const panel = canvas.getByRole("tabpanel");
+    const section = within(within(panel).getByRole("region", { name: "Audit package" }));
+    await expect(section.getAllByRole("listitem")).toHaveLength(1);
+    await expect(section.getByRole("button", { name: "4 earlier packages" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    const entry = await within(panel).findByText(
+      "Sentinel Rowan Reviewer chose Approve on Budget review.",
+    );
+    const top = panel.getBoundingClientRect().top;
+    await expect(entry.getBoundingClientRect().top - top).toBeLessThan(600);
   },
 };
 
 /** A history read that fails says so in the tab, and the rest of the case stays. */
 export const HistoryReadFailed: Story = {
   name: "History read failed",
-  parameters: { url: "/?tab=history", queries: caseQueries() },
+  parameters: { url: "/?tab=history", queries: [...caseQueries(), noPackages] },
   beforeEach: () =>
     mockApi([
       previews,

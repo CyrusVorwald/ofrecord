@@ -12558,7 +12558,7 @@
     },
     "/api/v1/projects/{project_id}/audit-packages": {
       "get": {
-        "description": "The audit packages asked for in a project, or for one case, oldest first.",
+        "description": "The audit packages asked for in a project, or for one case, oldest first, or newest first with direction desc.",
         "operationId": "list-audit-packages",
         "parameters": [
           {
@@ -12576,6 +12576,19 @@
             "required": false,
             "schema": {
               "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
               "type": "string"
             }
           },

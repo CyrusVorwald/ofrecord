@@ -61,9 +61,9 @@ export function packageHeaderHtml(bundle: AuditBundle): string {
   return `<div style="font-size:8px;width:100%;margin:0 16mm;color:#555;font-family:'Liberation Sans','DejaVu Sans',Arial,Helvetica,sans-serif">${e(c ? c.display_name : "")} · As of ${e(instant(bundle.as_of))}</div>`;
 }
 
-/** "Package {hash} · Page n of m", repeated at the bottom of every page. */
+/** "Package hash {hash} · Page n of m", repeated at the bottom of every page. */
 export function packageFooterHtml(packageHash: string): string {
-  return `<div style="font-size:8px;width:100%;margin:0 16mm;color:#555;font-family:'Liberation Sans','DejaVu Sans',Arial,Helvetica,sans-serif">Package ${e(packageHash)} · Page <span class="pageNumber"></span> of <span class="totalPages"></span></div>`;
+  return `<div style="font-size:8px;width:100%;margin:0 16mm;color:#555;font-family:'Liberation Sans','DejaVu Sans',Arial,Helvetica,sans-serif">Package hash ${e(packageHash)} · Page <span class="pageNumber"></span> of <span class="totalPages"></span></div>`;
 }
 
 /** The design system's tokens (packages/ui/src/styles/theme.css), declared for this page alone. */
@@ -240,8 +240,8 @@ function coverSection({ bundle, c, meta, index }: CaseView): string {
           : "Nothing open."
       }`;
   return `<section class="cover">
-<h1>Audit package</h1>
-<h2>1. Cover</h2>
+<p class="muted">Audit package</p>
+<h1>${e(c.record.display_name === c.display_name ? c.display_name : `${c.display_name}: ${c.record.display_name}`)}</h1>
 <p class="notice">This package reflects the record as of ${e(instant(bundle.as_of))}.</p>
 ${pairs([
   ["Organization", e(bundle.organization.name)],
@@ -252,17 +252,16 @@ ${pairs([
   ["Status", e(standing)],
   ["As of", e(instant(bundle.as_of))],
   ["Generated", e(`${when(meta.generatedAt)} by ${meta.generatedBy}`)],
-  ["Hash of package.json", `<span class="hash">${e(meta.packageHash)}</span>`],
+  ["Package hash", `<span class="hash">${e(meta.packageHash)}</span>`],
 ])}
 </section>`;
 }
 
-function summarySection({ c, actorName }: CaseView): string {
+function summarySection({ bundle, c, actorName }: CaseView): string {
   const commands = new Set<HistoryCommand>(c.history.map((h) => h.command));
   const changed = Object.entries(requirementChanges)
     .filter(([command]) => commands.has(command as HistoryCommand))
     .map(([, word]) => word);
-  const actorsNamed = new Set(c.history.map((h) => h.actor_id));
   return `<section>
 <h2>2. Summary</h2>
 ${pairs([
@@ -273,7 +272,7 @@ ${pairs([
   ],
   ["Decisions", String(c.decisions.length)],
   ["Evidence items", String(c.evidence.length)],
-  ["Distinct actors", String(actorsNamed.size)],
+  ["Distinct actors", String(bundle.actors.length)],
   [
     "Requirements changed",
     e(
@@ -364,7 +363,7 @@ ${c.decisions.length ? c.decisions.map((d) => decisionBlock(view, d)).join("\n")
 function evidenceBlock({ c, actorName, evidenceOf, entryAt }: CaseView, x: AuditEvidence): string {
   const superseded = x.supersedes_evidence_id ? evidenceOf(x.supersedes_evidence_id) : undefined;
   const common: [string, string][] = [
-    ["Requirement", e(x.requirement_name ?? "The case")],
+    ["Requirement", e(x.requirement_name ?? "")],
     ["Role", e(x.role ?? "None")],
     ["Kind", e(words(x.kind))],
     ["Supersedes", e(superseded ? evidenceLabel(c, superseded) : "Nothing")],
@@ -545,7 +544,7 @@ function collaborationSection({ c, actorName }: CaseView): string {
   return `<section>
 <h2>10. Shares and comments</h2>
 <h3>Shares</h3>
-<p>None. Shares arrive in a later phase.</p>
+<p>No shares by the as-of time.</p>
 <h3>Comments</h3>
 ${c.comments.length ? table(["Time", "Author", "Comment"], c.comments.map(commentLine)) : "<p>No comments by the as-of time.</p>"}
 </section>`;
@@ -555,14 +554,14 @@ function integritySection({ c, meta }: CaseView): string {
   const integrity = c.integrity;
   return `<section>
 <h2>11. Integrity</h2>
-${pairs([["Package hash (package.json)", `<span class="hash">${e(meta.packageHash)}</span>`]])}
+${pairs([["Package hash", `<span class="hash">${e(meta.packageHash)}</span>`]])}
 ${table(
   ["File", "SHA-256", "Size in bytes"],
   meta.files.map((f) =>
     row([e(f.path), `<span class="hash">${e(f.sha256)}</span>`, String(f.size_bytes)]),
   ),
 )}
-<p class="muted">package.pdf is this document; its hash is in manifest.json.</p>
+<p class="muted">The package hash is the SHA-256 of package.json. package.pdf is this document; its hash is in manifest.json.</p>
 <p${integrity.contiguous ? "" : ' class="gap"'}>${e(
     integrity.contiguous
       ? `History sequence numbers for ${c.display_name} are contiguous from 1 to ${integrity.last_sequence ?? 0}.`
@@ -571,7 +570,7 @@ ${table(
 </section>`;
 }
 
-/** Sections 1 to 11, in order. */
+/** The cover, then sections 2 to 11, in order. */
 const caseSections = [
   coverSection,
   summarySection,
@@ -586,7 +585,7 @@ const caseSections = [
   integritySection,
 ];
 
-/** The whole document, sections 1 to 11 for the one Case in a Phase 1 package. */
+/** The whole document, the cover and sections 2 to 11 for the one Case in a Phase 1 package. */
 export function renderPackageHtml(bundle: AuditBundle, meta: PackageMeta): string {
   const sentences = timelineSentences(bundle);
   const index = bundleIndex(bundle);

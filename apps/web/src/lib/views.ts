@@ -1,6 +1,6 @@
 import type { ViewRow } from "@ofrecord/schemas";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ApiError, apiFetch, type Input } from "./api";
+import { apiFetch, type Input, retryTransient } from "./api";
 import type { Page } from "./collections";
 import type { Session } from "./session";
 import { views } from "./tables";
@@ -29,8 +29,7 @@ function useViewWrite<N extends Write>(
     scope: { id: `views:${projectId}` },
     mutationFn: ({ input, key }: { input: Input<N>; key: string }) =>
       apiFetch(name, input, { idempotencyKey: key }),
-    retry: (failures, error) =>
-      failures < 1 && error instanceof ApiError && (error.status === 0 || error.status >= 500),
+    retry: retryTransient,
     onMutate: async ({ input }) => {
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData<Page<ViewRow>>(

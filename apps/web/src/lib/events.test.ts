@@ -3,6 +3,7 @@ import { partialMatchKey, QueryClient, type QueryKey } from "@tanstack/react-que
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLUSH_MS, invalidationsFor, type StreamStatus, subscribeToEvents } from "./events";
 import { keys } from "./keys";
+import { packageList } from "./tables";
 
 const caseId = "case-1";
 const projectId = "project-1";
@@ -23,6 +24,7 @@ const projectCases = keys.lists("cases", { project_id: projectId });
 const everyAssignmentList = keys.lists("assignments");
 const caseChanged = [theCase, projectCases];
 const assignmentChanged = [theCase, projectCases, everyAssignmentList];
+const packages = packageList(projectId, caseId).queryKey;
 
 /**
  * What each event makes stale; a Record's reads are only reached through every case, and the
@@ -46,7 +48,8 @@ const expected: Record<EventType, QueryKey[]> = {
   "record.updated": [keys.everyCase(), projectCases],
   "comment.created": [theCase],
   "process_version.saved": [keys.lists("processes", { project_id: projectId })],
-  "audit_package.generated": [theCase],
+  "audit_package.generated": [packages],
+  "audit_package.failed": [packages],
 };
 
 describe("invalidationsFor", () => {
@@ -63,6 +66,18 @@ describe("invalidationsFor", () => {
       expect(saved && partialMatchKey(read, saved)).toBe(true);
     }
   });
+
+  it.each(["audit_package.generated", "audit_package.failed"] as const)(
+    "%s reads the case's packages again and leaves the rest of the case",
+    (type) => {
+      const marked = invalidationsFor(message(type));
+      const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
+      expect(reaches(packages)).toBe(true);
+      expect(reaches(keys.caseDetail(caseId))).toBe(false);
+      expect(reaches(keys.casePreviews(caseId))).toBe(false);
+      expect(reaches(keys.list("history", { case_id: caseId }, "pages"))).toBe(false);
+    },
+  );
 
   it("marks nothing for a case it does not name", () => {
     expect(invalidationsFor(message("comment.created", false))).toEqual([]);

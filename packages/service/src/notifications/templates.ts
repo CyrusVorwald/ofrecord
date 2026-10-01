@@ -41,6 +41,9 @@ export interface RenderedNotice {
 /** "1 try", "3 tries". */
 export const tries = (n: number): string => (n === 1 ? "1 try" : `${n} tries`);
 
+/** Where the error of a failed job is read, since what a person reads never carries it. */
+export const ERROR_IN_AUDIT_LOG = "An administrator can read the error in the audit log.";
+
 /** The sentence saying why a job failure reached this person, without the error itself. */
 export const failureSentence = (what: string, attempts: number): string =>
   `OfRecord could not ${what} after ${tries(attempts)}.`;
@@ -98,12 +101,7 @@ const noticeWords: Record<NoticeKind, NoticeWords> = {
   job_failed: {
     subject: (c) => attention(caseNo(c)),
     lead: (c) =>
-      c.failure
-        ? [
-            failureSentence(c.failure.what, c.failure.attempts),
-            "An administrator can see the error in the audit log.",
-          ]
-        : [],
+      c.failure ? [failureSentence(c.failure.what, c.failure.attempts), ERROR_IN_AUDIT_LOG] : [],
     withoutRequirement: true,
   },
 };

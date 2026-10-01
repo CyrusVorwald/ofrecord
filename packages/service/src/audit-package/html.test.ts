@@ -262,10 +262,9 @@ describe("the package HTML", () => {
   const lines = htmlText(html);
   const text = lines.join("\n");
 
-  it("has sections 1 to 11 in order, each after the first on a new page", () => {
+  it("has the cover, then sections 2 to 11 in order, each on a new page", () => {
     const titles = lines.filter((l) => /^\d+\. /.test(l));
     expect(titles).toEqual([
-      "1. Cover",
       "2. Summary",
       "3. Timeline",
       "4. Decisions",
@@ -283,6 +282,51 @@ describe("the package HTML", () => {
     expect(text).toContain("Generated\n9 May 2026, 12:30 UTC by Ana Ruiz");
     expect(text).toContain("Case number\n42");
     expect(text).not.toContain("Case\nCase 42");
+    expect(html).toContain("<h1>Case 42: Pens &lt;and&gt; paper</h1>");
+  });
+
+  it("counts the actors the Actors section lists, and leaves an item toward no requirement unnamed", () => {
+    const base = syntheticBundle();
+    const [c] = base.cases;
+    if (!c) throw new Error("no case");
+    const item = {
+      id: id(30),
+      case_id: CASE,
+      case_requirement_id: null,
+      requirement_id: null,
+      kind: "form_response" as const,
+      document_version_id: null,
+      form_response_id: null,
+      role: null,
+      supersedes_evidence_id: null,
+      channel: "web",
+      history_id: H1,
+      created_at: "2026-05-01T09:00:00.000Z",
+      created_by_actor_id: ANA,
+      sequence: 1,
+      requirement_name: null,
+      document: null,
+    };
+    const system = {
+      id: id(31),
+      display_name: "OfRecord",
+      kind: "system" as const,
+      display_name_snapshots: [],
+      organization: { id: ORG, name: "Town of Example" },
+      roles_as_of: [],
+    };
+    const more = { ...base, cases: [{ ...c, evidence: [item] }], actors: [...base.actors, system] };
+    const shown = htmlText(renderPackageHtml(more, meta)).join("\n");
+    expect(shown).toContain("Distinct actors\n3");
+    expect(shown).toContain("Requirement\nRole\nNone");
+    expect(shown).not.toContain("The case");
+  });
+
+  it("names the package hash one way, says what it hashes once, and speaks of no later phase", () => {
+    expect(text.match(/Package hash\n/g)).toHaveLength(2);
+    expect(text).toContain("The package hash is the SHA-256 of package.json.");
+    expect(text).toContain("Shares\nNo shares by the as-of time.");
+    expect(text).not.toMatch(/Hash of|later phase/);
   });
 
   it("escapes every value and runs nothing", () => {
@@ -360,7 +404,7 @@ describe("the package HTML", () => {
     ]);
     expect(packageFooterHtml(meta.packageHash)).toContain('<span class="pageNumber"></span>');
     expect(htmlText(packageFooterHtml(meta.packageHash))).toEqual([
-      `Package ${"a".repeat(64)} · Page of`,
+      `Package hash ${"a".repeat(64)} · Page of`,
     ]);
   });
 

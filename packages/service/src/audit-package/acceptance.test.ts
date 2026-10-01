@@ -9,6 +9,7 @@ import {
   expectCriterionTwo,
   parseCsv,
   readZip,
+  SECTION_TITLES,
   uuidsIn,
 } from "../testing/audit-scenario.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
@@ -124,7 +125,7 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
     const sentences = timelineSentences(bundle);
     // A row the text-only renderer breaks across a page has the running footer and header in it.
     const body = pdfText.replace(
-      /\s*Package [0-9a-f]{64} · Page \d+ of \d+\s*Case \d+ · As of .*? UTC/g,
+      /\s*Package hash [0-9a-f]{64} · Page \d+ of \d+\s*Case \d+ · As of .*? UTC/g,
       "",
     );
     for (const entry of c.history) {
@@ -137,22 +138,9 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
       expect(pdfText).toContain(`${p.policy.name}, version ${p.version_number}`);
       expect(pdfText).toContain(flat(p.text));
     }
-    for (let n = 1; n <= 11; n++) {
-      const title = [
-        "Cover",
-        "Summary",
-        "Timeline",
-        "Decisions",
-        "Evidence",
-        "Attribute history",
-        "Actors",
-        "Policy versions",
-        "Requirements",
-        "Shares and comments",
-        "Integrity",
-      ][n - 1];
-      expect(pdfText).toContain(`${n}. ${title}`);
-    }
+    for (const [i, title] of SECTION_TITLES.entries())
+      expect(pdfText).toContain(`${i + 2}. ${title}`);
+    expect(pdfText).not.toContain("1. Cover");
     expect(pdfText).toContain("[deleted by author at");
     expect(pdfText).toContain("This package reflects the record as of");
   });

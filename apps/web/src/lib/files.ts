@@ -5,9 +5,10 @@ import { ApiError, apiFetch } from "./api";
 import { keys } from "./keys";
 
 // An evidence item's file: whether it opens in the page, its signed link, its bytes, its text, and
-// a download. The link is read for every use and never kept, since a link read earlier may have
-// lapsed whatever the client's clock says. A version's bytes and text never change, so their reads
-// are static: no invalidation reads them again, and a reconnecting event stream leaves them alone.
+// a download, which an audit package's file shares. The link is read for every use and never kept,
+// since a link read earlier may have lapsed whatever the client's clock says. A version's bytes and
+// text never change, so their reads are static: no invalidation reads them again, and a
+// reconnecting event stream leaves them alone.
 
 export type Openable = EvidenceItem & { document_version_id: string; document_name: string };
 
@@ -22,15 +23,20 @@ export const drawsPages = (item: EvidenceItem) =>
 const failure = (status: number, code: "network" | "unreadable", message: string) =>
   new ApiError(status, { error: { code, message, request_id: null } });
 
-/** The version's signed link, read now, if it is one the app may open: its own origin or https. */
-async function freshLink(id: string, signal?: AbortSignal) {
-  const { download_url } = await apiFetch(
-    "get-document-version",
-    { document_version_id: id },
-    signal ? { signal } : {},
-  );
-  const link = new URL(download_url, window.location.href);
-  if (link.origin === window.location.origin || link.protocol === "https:") return link.href;
+/** A read that answers a signed link: a version's, or a ready audit package's. */
+export type LinkRead = (signal?: AbortSignal) => Promise<{ download_url: string | null }>;
+
+export const versionLink =
+  (id: string): LinkRead =>
+  (signal) =>
+    apiFetch("get-document-version", { document_version_id: id }, signal ? { signal } : {});
+
+/** The signed link, read now, if it is one the app may open: its own origin or https. */
+async function freshLink(read: LinkRead, signal?: AbortSignal) {
+  const { download_url } = await read(signal);
+  const link = download_url === null ? null : new URL(download_url, window.location.href);
+  if (link && (link.origin === window.location.origin || link.protocol === "https:"))
+    return link.href;
   throw failure(0, "unreadable", "The download link is not one the app can open.");
 }
 
@@ -39,7 +45,7 @@ export const fileOptions = (id: string) =>
   queryOptions({
     queryKey: keys.documentFile(id),
     queryFn: async ({ signal }) => {
-      const link = await freshLink(id, signal);
+      const link = await freshLink(versionLink(id), signal);
       const response = await fetch(link, { signal }).catch((error) => {
         if (signal.aborted) throw error;
         throw failure(0, "network", "The file could not be reached. Check your connection.");
@@ -60,10 +66,12 @@ export const textOptions = (id: string) =>
     staleTime: "static",
   });
 
-/** Saves a version's file through its signed link. */
+/** Saves a file through the signed link its read answers, read at each press. */
 export function useDownload() {
   return useMutation({
-    mutationFn: (id: string) => freshLink(id),
+    // Offline, the read fails at once and says so, rather than waiting to download unannounced.
+    networkMode: "always",
+    mutationFn: (read: LinkRead) => freshLink(read),
     onSuccess: (href) => {
       const link = document.createElement("a");
       link.href = href;

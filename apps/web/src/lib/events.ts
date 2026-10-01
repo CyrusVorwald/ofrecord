@@ -2,6 +2,7 @@ import type { EventMessage, EventType } from "@ofrecord/schemas";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { keys } from "./keys";
 import { sessionOptions } from "./session";
+import { packageList } from "./tables";
 
 type Event = Extract<EventMessage, { type: EventType }>;
 
@@ -26,11 +27,18 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "record.updated": (event) => [keys.everyCase(), keys.lists("cases", ofProject(event))],
   "comment.created": ofCase,
   "process_version.saved": (event) => [keys.lists("processes", ofProject(event))],
-  "audit_package.generated": ofCase,
+  "audit_package.generated": packagesOf,
+  "audit_package.failed": packagesOf,
 };
 
 function ofCase(event: Event): QueryKey[] {
   return event.case_id ? [keys.case(event.case_id)] : [];
+}
+/** A package's events change the case's list of packages and nothing else it shows. */
+function packagesOf(event: Event): QueryKey[] {
+  return event.case_id && event.project_id
+    ? [packageList(event.project_id, event.case_id).queryKey]
+    : [];
 }
 function ofProject(event: Event): Record<string, string> {
   return event.project_id ? { project_id: event.project_id } : {};

@@ -16,9 +16,9 @@ import type { ZipEntry } from "./zip.ts";
  */
 export const AUDIT_PACKAGE_GENERATOR_VERSION = "ofrecord-audit-package/3";
 
-/** `case-12-audit-2026-05-03.zip`: the Case number and the UTC day of `as_of`. */
+/** `case-12-audit-2026-05-03-140507.zip`: the Case number and `as_of` in UTC, to the second. */
 export const packageFileName = (caseNumber: number, asOf: Date): string =>
-  `case-${caseNumber}-audit-${asOf.toISOString().slice(0, 10)}.zip`;
+  `case-${caseNumber}-audit-${asOf.toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")}.zip`;
 
 export const MANIFEST_PATH = "manifest.json";
 export const PACKAGE_JSON_PATH = "package.json";

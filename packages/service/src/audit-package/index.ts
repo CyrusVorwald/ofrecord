@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { signedFile } from "../documents/files.ts";
 import { invalid, notFound } from "../errors.ts";
-import { pagedRows } from "../pagination.ts";
+import { idKey, pagedRowsBy } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one } from "../session/index.ts";
@@ -95,11 +95,15 @@ export const getAuditPackage = implement(contracts.getAuditPackage, {
 export const listAuditPackages = implement(contracts.listAuditPackages, {
   scope: "project",
   async handler(ctx, input) {
-    return pagedRows<z.input<typeof AuditPackageRow>>(
+    const { direction } = input;
+    return pagedRowsBy<z.input<typeof AuditPackageRow>>(
       ctx.tx,
       input,
-      contracts.listAuditPackages.name,
-      sql`id`,
+      {
+        name: `${contracts.listAuditPackages.name}:${direction}`,
+        direction,
+        keys: [idKey(sql`id`)],
+      },
       (p) => sql`SELECT ${columns} FROM audit_packages
            WHERE project_id = ${input.project_id}
              AND (${input.case_id ?? null}::uuid IS NULL OR case_id = ${input.case_id ?? null}::uuid)

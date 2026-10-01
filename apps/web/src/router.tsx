@@ -6,7 +6,7 @@ import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { ErrorMessage } from "./components/error-message";
-import { retryRead } from "./lib/api";
+import { retryTransient } from "./lib/api";
 import { isSignedOut, loadFoundSignedOut, setSessionEnded, signInHere } from "./lib/session";
 import { routeTree } from "./routeTree.gen";
 
@@ -27,7 +27,7 @@ export function getRouter() {
       queries: {
         staleTime: 60_000,
         refetchOnWindowFocus: false,
-        retry: retryRead,
+        retry: retryTransient,
       },
     },
   });

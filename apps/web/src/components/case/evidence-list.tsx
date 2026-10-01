@@ -9,7 +9,7 @@ import { DownloadIcon } from "lucide-react";
 import { ActorName } from "@/components/actor-name";
 import { ErrorMessage } from "@/components/error-message";
 import type { CaseSearch } from "@/lib/case";
-import { canOpen, useDownload } from "@/lib/files";
+import { canOpen, useDownload, versionLink } from "@/lib/files";
 import { formatDate } from "@/lib/format";
 
 /**
@@ -135,7 +135,7 @@ function EvidenceRow({
             focusableWhenDisabled
             aria-busy={download.isPending || undefined}
             aria-label={`Download ${name}`}
-            onClick={() => download.mutate(item.document_version_id)}
+            onClick={() => download.mutate(versionLink(item.document_version_id))}
             className="shrink-0 max-md:size-11"
           >
             {download.isPending ? <Spinner aria-hidden /> : <DownloadIcon aria-hidden />}

@@ -1,6 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ofrecord/ui/components/tabs";
 import { cn } from "@ofrecord/ui/lib/utils";
+import { useQuery } from "@tanstack/react-query";
 import { Link, type UseNavigateResult, useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useMemo } from "react";
@@ -12,7 +13,10 @@ import type { CaseSearch } from "@/lib/case";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
+import { mayRun, useSession } from "@/lib/session";
+import { packageList } from "@/lib/tables";
 import { focusAddFile } from "./add-file";
+import { AuditPackages, focusAuditPackage } from "./audit-packages";
 import { focusDecision } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { HistoryList } from "./history-list";
@@ -37,12 +41,13 @@ const showTab = (navigate: UseNavigateResult<string>, value: string) =>
 /**
  * What the palette offers on a case, each but the one shown. Adding a file to a requirement comes
  * before deciding on it while its documents are missing. It goes to the decision and never makes
- * one.
+ * one. The audit package is offered when there is a section to go to.
  */
 function paletteGroups(
   detail: CaseDetail,
   search: CaseSearch,
   navigate: UseNavigateResult<string>,
+  offer: boolean,
 ): PaletteGroup[] {
   const { requirements, waitingOnYou, actions } = detail.evaluation;
   const decide = (id: string) =>
@@ -94,7 +99,16 @@ function paletteGroups(
               focusShown(document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'));
             },
           })),
-      ],
+        {
+          value: "audit-package",
+          label: "Audit package",
+          keywords: ["audit", "generate", "report", "pdf", "hash", "export", "zip", "history"],
+          run: async () => {
+            await showTab(navigate, "history");
+            focusAuditPackage();
+          },
+        },
+      ].filter((item) => offer || item.value !== "audit-package"),
     },
     {
       value: "Requirements",
@@ -135,8 +149,15 @@ const HEADING_FACTS = 4;
 export function CaseView({ detail }: { detail: CaseDetail }) {
   const search: CaseSearch = useSearch({ strict: false });
   const navigate = useNavigate();
+  // The package list as already read; the palette never reads it.
+  const read = useQuery({ ...packageList(detail.case.project_id, detail.case.id), enabled: false });
+  const offer =
+    mayRun(useSession(), detail.case.project_id, "generate-audit-package") || !!read.data?.items[0];
   usePaletteGroups(
-    useMemo(() => paletteGroups(detail, search, navigate), [detail, search, navigate]),
+    useMemo(
+      () => paletteGroups(detail, search, navigate, offer),
+      [detail, search, navigate, offer],
+    ),
   );
   const { evaluation } = detail;
   const tab = search.tab ?? "requirements";
@@ -214,7 +235,11 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
             </TabsContent>
             <TabsContent value="history">
               <h2 className="sr-only">History</h2>
-              <HistoryList detail={detail} />
+              <div className="flex flex-col gap-6">
+                <AuditPackages detail={detail} />
+                <h3 className="sr-only">Entries</h3>
+                <HistoryList detail={detail} />
+              </div>
             </TabsContent>
           </Tabs>
         </div>

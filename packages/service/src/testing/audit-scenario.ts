@@ -256,9 +256,8 @@ export function readZip(zip: Uint8Array): ReadEntry[] {
 export const zipText = (zip: Uint8Array): Record<string, string> =>
   Object.fromEntries(readZip(zip).map((e) => [e.path, new TextDecoder().decode(e.data)]));
 
-/** The eleven PDF section titles, in order. */
+/** The PDF's numbered section titles, 2 to 11, in order, after the cover. */
 export const SECTION_TITLES = [
-  "Cover",
   "Summary",
   "Timeline",
   "Decisions",
@@ -280,13 +279,13 @@ export function sectionsOf(text: string): Map<number, string> {
   const starts: number[] = [];
   let from = 0;
   SECTION_TITLES.forEach((title, i) => {
-    const at = flat.indexOf(`${i + 1}. ${title}`, from);
-    expect(at, `section ${i + 1}. ${title}`).toBeGreaterThanOrEqual(0);
+    const at = flat.indexOf(`${i + 2}. ${title}`, from);
+    expect(at, `section ${i + 2}. ${title}`).toBeGreaterThanOrEqual(0);
     starts.push(at);
     from = at + 1;
   });
   return new Map(
-    starts.map((start, i) => [i + 1, flat.slice(start, starts[i + 1] ?? flat.length)]),
+    starts.map((start, i) => [i + 2, flat.slice(start, starts[i + 1] ?? flat.length)]),
   );
 }
 

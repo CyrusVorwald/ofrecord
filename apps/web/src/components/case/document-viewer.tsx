@@ -31,6 +31,7 @@ import {
   type Openable,
   textOptions,
   useDownload,
+  versionLink,
 } from "@/lib/files";
 import { DOCUMENT_HEADING, focusShown } from "@/lib/focus";
 import { focusDecision } from "./decision-panel";
@@ -247,7 +248,7 @@ function ItemFile({
               value: "download",
               label: "Download",
               detail: item.file_text ?? undefined,
-              run: () => download.mutate(item.document_version_id),
+              run: () => download.mutate(versionLink(item.document_version_id)),
             },
             ...(pdf && item.has_text
               ? [
@@ -348,7 +349,7 @@ function ItemFile({
             focusableWhenDisabled
             aria-busy={download.isPending || undefined}
             aria-label="Download"
-            onClick={() => download.mutate(item.document_version_id)}
+            onClick={() => download.mutate(versionLink(item.document_version_id))}
             className="max-md:size-11"
           >
             {download.isPending ? <Spinner aria-hidden /> : <DownloadIcon aria-hidden />}

@@ -43,8 +43,8 @@ export class ApiError extends Error {
   }
 }
 
-/** A read is tried once more after a failure the server or the network may not repeat; never after a refusal. */
-export const retryRead = (failures: number, error: unknown) =>
+/** A read, or a write sent again with its key, is tried once more after a failure the server or the network may not repeat; never after a refusal. */
+export const retryTransient = (failures: number, error: Error) =>
   failures < 1 && error instanceof ApiError && (error.status === 0 || error.status >= 500);
 
 export interface FetchOptions {

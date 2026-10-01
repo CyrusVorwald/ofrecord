@@ -13,6 +13,14 @@ const assignments = defineCollection("assignments", "list-assignments");
 export const actors = defineCollection("actors", "list-actors");
 /** A case's history, which nests under the case since its input names it. */
 export const history = defineCollection("history", "get-case-history");
+/** A case's latest 200 audit packages, newest first, in one read, under the case like its history. */
+export const packageList = (projectId: string, caseId: string) => {
+  const params = { project_id: projectId, case_id: caseId, limit: 200, direction: "desc" } as const;
+  return queryOptions({
+    queryKey: keys.list("audit-packages", params, "pages"),
+    queryFn: ({ signal }) => apiFetch("list-audit-packages", params, { signal }),
+  });
+};
 
 /** What waits on the reader across every Project: overdue first, then by deadline, then oldest. */
 export const inbox = assignments.infiniteListOptions({ mine: true, status: "open", sort: "due" });

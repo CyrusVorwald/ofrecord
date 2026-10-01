@@ -807,7 +807,7 @@ async function seedProject(
     sha256: "2".repeat(64),
     size_bytes: 2048,
     content_type: "application/zip",
-    original_name: "case-1-audit-2026-05-03.zip",
+    original_name: "case-1-audit-2026-05-03-140500.zip",
     channel: "system",
   });
   const auditPackageId = await s.insert("audit_packages", {
