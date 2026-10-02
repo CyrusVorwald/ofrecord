@@ -113,6 +113,11 @@ overrides:
   "@embedpdf/fonts-latin": "-"
   "@embedpdf/fonts-sc": "-"
   "@embedpdf/fonts-tc": "-"
+  # Development tools' transitive advisories: the patched versions, pinned until each tool takes them.
+  "brace-expansion@>=4.0.0 <5.0.12": "5.0.12"
+  "fast-uri@<3.1.8": "3.1.8"
+  "ip-address@<=10.7.0": "10.7.1"
+  "@esbuild-kit/core-utils>esbuild": "0.25.12"
 
 ignoredOptionalDependencies:
   - "@napi-rs/canvas"
