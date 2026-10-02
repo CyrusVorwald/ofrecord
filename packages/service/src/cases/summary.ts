@@ -1,5 +1,7 @@
+import { formatDate } from "@ofrecord/engine";
 import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { recordDisplayNames } from "../records/display-name.ts";
 import { optionsOf, valueText } from "../records/values.ts";
 import { one, type Tx } from "../session/index.ts";
 import type { LoadedCase } from "./load-state.ts";
@@ -65,3 +67,35 @@ export async function caseFacts(
   }
   return facts;
 }
+
+/** How the emailed pages and notices name a Case: its title, then its Process, number, and start. */
+export interface CaseHeading {
+  /** The Record's display name (DECISIONS.md, a Record's display name is its first text value). */
+  title: string;
+  processName: string;
+  number: number;
+  startedBy: string;
+  startedAt: Date;
+}
+
+/** The Case's heading as the emailed pages and notices show it, read under the caller's session. */
+export async function caseHeading(
+  tx: Tx,
+  loaded: Pick<LoadedCase, "row" | "state">,
+  processName: string,
+): Promise<CaseHeading> {
+  const titleOf = await recordDisplayNames(tx, [loaded.row], null);
+  return {
+    title: titleOf(loaded.row),
+    processName,
+    number: loaded.row.number,
+    startedBy: loaded.state.names.actors[loaded.row.created_by_actor_id] ?? "Someone",
+    startedAt: new Date(loaded.row.started_at),
+  };
+}
+
+/** "Purchase request, Case 12. Started by Riley Requester on 1 October 2026." */
+export const startedBy = (c: CaseHeading): string =>
+  `Started by ${c.startedBy} on ${formatDate(c.startedAt)}.`;
+export const startedSentence = (c: CaseHeading): string =>
+  `${c.processName}, Case ${c.number}. ${startedBy(c)}`;

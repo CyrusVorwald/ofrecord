@@ -191,7 +191,7 @@ export type CaseDetail = z.infer<typeof CaseDetail>;
 
 /**
  * A `list-cases` row's summary, built from the projections, never from the evaluation
- * (DECISIONS.md): the active Stages, the Requirements someone is asked to act on with who is
+ * (docs/api-surface.md): the active Stages, the Requirements someone is asked to act on with who is
  * asked, and whether anything is overdue.
  */
 export const CaseListSummary = z

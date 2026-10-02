@@ -13,7 +13,8 @@
       "!**/.output",
       "!docs/research",
       "!apps/api/openapi.json",
-      "!apps/api/src/styles/*.gen.*"
+      "!apps/api/src/styles/*.gen.*",
+      "!packages/service/src/notifications/__notices__"
     ]
   },
   "formatter": {

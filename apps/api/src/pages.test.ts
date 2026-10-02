@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Clock } from "@ofrecord/ports";
 import type { LandingView } from "@ofrecord/service";
-import { coloursOutsideTheme } from "@ofrecord/ui/testing/colours";
+import { arbitraryValues, coloursOutsideTheme } from "@ofrecord/ui/testing/colours";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { type AuthDeps, bindAuth } from "./auth.ts";
@@ -266,6 +266,7 @@ describe("the page templates", () => {
   it.each(["pages.ts", "email-pages.ts", "auth.ts"])("%s names only design tokens", (file) => {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");
     expect(coloursOutsideTheme(source)).toEqual([]);
+    expect(arbitraryValues(source)).toEqual([]);
   });
 });
 

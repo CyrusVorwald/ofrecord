@@ -51,3 +51,16 @@ export function headers(url: string, id: string): Promise<Record<string, string[
     `${trim(url)}/api/v1/message/${encodeURIComponent(id)}/headers`,
   );
 }
+
+/** One CSS property or HTML element caniemail finds some client does not fully support. */
+export interface MailpitWarning {
+  Slug: string;
+  Title: string;
+}
+
+/** Mailpit's report of a message's HTML against caniemail's data. */
+export function htmlCheck(url: string, id: string): Promise<{ Warnings: MailpitWarning[] }> {
+  return read<{ Warnings: MailpitWarning[] }>(
+    `${trim(url)}/api/v1/message/${encodeURIComponent(id)}/html-check`,
+  );
+}

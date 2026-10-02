@@ -7,8 +7,8 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { issueMagicLink, linkByHash } from "../auth/magic-links.ts";
 import { hashSecret } from "../auth/secrets.ts";
-import { loadCase } from "../cases/load-state.ts";
-import { caseSummary } from "../cases/summary.ts";
+import { type LoadedCase, loadCase } from "../cases/load-state.ts";
+import { caseHeading, caseSummary } from "../cases/summary.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { activeMembers } from "../members.ts";
 import { holds, systemActorOf } from "../permissions.ts";
@@ -16,7 +16,12 @@ import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
-import { type NoticeContent, renderNotice } from "./templates.ts";
+import {
+  type AssignmentNotice,
+  type NoticeCase,
+  type NoticeContent,
+  renderNotice,
+} from "./templates.ts";
 
 /**
  * Notifications (DECISIONS.md, notifications are records): a row per notice, written in the
@@ -107,8 +112,8 @@ const recipientsOf = (
 
 /**
  * One notice per recipient for each Assignment a command opened: `reassigned` when a reassignment
- * opened it, `returned` when a Return reopened its Requirement, else `assigned`. The Actor whose
- * own command opened it is not told about it.
+ * opened it, to those its Requirement did not already wait on, `returned` when a Return reopened
+ * its Requirement, else `assigned`. The Actor whose own command opened it is not told about it.
  */
 export async function noticeOpenedAssignments(
   tx: Tx,
@@ -117,6 +122,8 @@ export async function noticeOpenedAssignments(
     projectId: string;
     caseId: string;
     opened: OpenedAssignment[];
+    /** The evaluation before the command, whose waiting on a reassignment does not tell again. */
+    before?: Evaluation;
     after: Evaluation;
     returning?: Returning | undefined;
     skipActorId?: string | undefined;
@@ -132,8 +139,10 @@ export async function noticeOpenedAssignments(
     const returned = input.returning?.requirementIds.includes(o.requirementId) === true;
     const kind: NoticeKind =
       o.via === "reassigned" ? "reassigned" : returned ? "returned" : "assigned";
+    const asked = input.before?.requirements.find((r) => r.id === o.requirementId)?.waitingOn;
     for (const actorId of recipientsOf(o.assigneeActorId, requirement)) {
       if (actorId === input.skipActorId || input.skipRecipient?.(o.id, actorId)) continue;
+      if (kind === "reassigned" && asked?.includes(actorId)) continue;
       const id = await createNotice(tx, scope, {
         kind,
         key: (input.keyOf ?? noticeKey.assignment)(kind, o.id, actorId),
@@ -238,12 +247,21 @@ interface NoticeRow {
 
 const hostOf = (publicUrl: string) => new URL(publicUrl).host;
 
+/** Text bound for a mail header, without the control characters that could end the header. */
+const headerText = (text: string) => text.replace(/\p{Cc}/gu, "");
+
+async function noticeCase(tx: Tx, loaded: LoadedCase): Promise<NoticeCase> {
+  const summary = await caseSummary(tx, loaded);
+  return { ...(await caseHeading(tx, loaded, summary.processName)), facts: summary.facts };
+}
+
 /** Why an Assignment notice no longer applies at send time, or null when it still does. */
 async function assignmentDrop(
   ctx: OperationContext,
   notice: NoticeRow,
 ): Promise<
-  { drop: DropReason } | { projectId: string; content: Pick<NoticeContent, "case" | "requirement"> }
+  | { drop: DropReason }
+  | { projectId: string; content: Pick<AssignmentNotice, "case" | "requirement"> }
 > {
   const assignment = await one<{
     status: string;
@@ -275,15 +293,13 @@ async function assignmentDrop(
     assignment.project_id,
   );
   if (!requirement || !asked || !mayComplete) return { drop: "not_eligible" };
-  const summary = await caseSummary(ctx.tx, loaded);
   return {
     projectId: assignment.project_id,
     content: {
-      case: { number: loaded.row.number, ...summary },
+      case: await noticeCase(ctx.tx, loaded),
       requirement: {
         name: requirement.name,
         raised: requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX),
-        whyRequired: requirement.whyRequired,
         ...(requirement.dueAt ? { dueAt: new Date(requirement.dueAt) } : {}),
         overdue: requirement.overdue,
       },
@@ -295,7 +311,7 @@ async function assignmentDrop(
 async function returnedContent(
   ctx: OperationContext,
   notice: NoticeRow,
-): Promise<NoticeContent["returned"]> {
+): Promise<AssignmentNotice["returned"]> {
   if (notice.kind !== "returned" || !notice.case_id) return undefined;
   const byActorId = notice.detail.by_actor_id as string | undefined;
   const from = notice.detail.from_requirement_id as string | undefined;
@@ -344,51 +360,54 @@ export const sendNotification = defineJobKind({
         sql`UPDATE notifications SET dropped_at = ${ctx.now}, drop_reason = ${reason} WHERE id = ${notice.id}`,
       );
     };
-    let content: Pick<NoticeContent, "case" | "requirement"> = {};
-    let linkProjectId: string | undefined;
-    if (notice.assignment_id) {
-      const checked = await assignmentDrop(ctx, notice);
-      if ("drop" in checked) return drop(checked.drop);
-      content = checked.content;
-      linkProjectId = checked.projectId;
-    } else if (notice.case_id) {
-      const loaded = await loadCase(ctx.tx, { caseId: notice.case_id });
-      content = { case: { number: loaded.row.number, ...(await caseSummary(ctx.tx, loaded)) } };
-    }
+    const checked = notice.assignment_id ? await assignmentDrop(ctx, notice) : undefined;
+    if (checked && "drop" in checked) return drop(checked.drop);
+    const failedOn =
+      !checked && notice.case_id
+        ? await noticeCase(ctx.tx, await loadCase(ctx.tx, { caseId: notice.case_id }))
+        : undefined;
     const [recipient] = await activeMembers(ctx.tx, [notice.actor_id]);
     if (!recipient) return drop("no_email");
-    const link =
-      notice.assignment_id && linkProjectId
-        ? await issueMagicLink(ctx.tx, scopeOf(ctx), {
-            actorId: notice.actor_id,
-            assignmentId: notice.assignment_id,
-            projectId: linkProjectId,
-            publicUrl: ctx.publicUrl,
-            notificationId: notice.id,
-          })
-        : undefined;
-    const returned = await returnedContent(ctx, notice);
-    const failure =
-      notice.kind === "job_failed"
-        ? {
-            what: String(notice.detail.what ?? "finish a background task"),
-            attempts: Number(notice.detail.attempts ?? 0),
-          }
-        : undefined;
-    const rendered = renderNotice({
-      kind: notice.kind,
+    const addressed = {
       recipientName: recipient.display_name,
       organizationName: recipient.organization,
-      ...content,
-      ...(link ? { link: { url: link.url, expiresAt: link.expiresAt } } : {}),
-      ...(returned ? { returned } : {}),
-      ...(failure ? { failure } : {}),
-    });
+    };
+    // The table's check holds a notice without an Assignment to `job_failed`, and only it.
+    let content: NoticeContent;
+    if (checked && notice.assignment_id && notice.kind !== "job_failed") {
+      const link = await issueMagicLink(ctx.tx, scopeOf(ctx), {
+        actorId: notice.actor_id,
+        assignmentId: notice.assignment_id,
+        projectId: checked.projectId,
+        publicUrl: ctx.publicUrl,
+        notificationId: notice.id,
+      });
+      const returned = await returnedContent(ctx, notice);
+      content = {
+        kind: notice.kind,
+        ...addressed,
+        ...checked.content,
+        link: { url: link.url, expiresAt: link.expiresAt },
+        ...(returned ? { returned } : {}),
+      };
+    } else {
+      content = {
+        kind: "job_failed",
+        ...addressed,
+        ...(failedOn ? { case: failedOn } : {}),
+        failure: {
+          what: String(notice.detail.what ?? "finish a background task"),
+          attempts: Number(notice.detail.attempts ?? 0),
+        },
+      };
+    }
+    const rendered = renderNotice(content);
     const host = hostOf(ctx.publicUrl);
     const thread = notice.case_id ? `<case-${notice.case_id}@${host}>` : undefined;
     const sent = await ctx.ports.email.send({
-      to: [{ address: recipient.email, name: recipient.display_name }],
+      to: [{ address: recipient.email, name: headerText(recipient.display_name) }],
       ...rendered,
+      subject: headerText(rendered.subject),
       headers: {
         "Message-ID": `<${notice.id}.${job.attempts}@${host}>`,
         ...(thread ? { References: thread, "In-Reply-To": thread } : {}),

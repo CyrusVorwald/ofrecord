@@ -1,0 +1,200 @@
+import { describe, expect, it } from "vitest";
+import { palette } from "../palette.ts";
+import { escapeHtml } from "../text.ts";
+import {
+  type AssignmentNotice,
+  type FailureNotice,
+  type NoticeCase,
+  type NoticeContent,
+  renderNotice,
+} from "./templates.ts";
+
+// Every kind of notice rendered whole, on a case of the purchase request template: the record's
+// display name is its vendor, and the facts are the intake form's, in its order.
+
+const addressed = { recipientName: "Ada Approver", organizationName: "Example" };
+const onCase: NoticeCase = {
+  number: 12,
+  processName: "Purchase request",
+  title: "Northwind Traders",
+  startedBy: "Riley Requester",
+  startedAt: new Date("2026-06-01T09:00:00Z"),
+  facts: [
+    { label: "Amount", value: "30,000.00 USD" },
+    { label: "Vendor", value: "Northwind Traders" },
+    { label: "Urgent", value: "Yes" },
+    { label: "Category", value: "Equipment" },
+    { label: "Reason for the purchase", value: "Three designers join in July." },
+  ],
+};
+const untitled: NoticeCase = {
+  ...onCase,
+  title: "Case 12",
+  facts: onCase.facts.filter((f) => f.label !== "Vendor"),
+};
+const link = {
+  url: "https://ofrecord.example.com/email/q3Jx0b5bJp7Yt2Vf1kZcQx9mWnR4sLhE8aGdUoTiPyA",
+  expiresAt: new Date("2026-07-01T09:00:00Z"),
+};
+const approval: AssignmentNotice["requirement"] = {
+  name: "Approval",
+  dueAt: new Date("2026-06-04T17:00:00Z"),
+  overdue: false,
+};
+const assignment = (
+  kind: AssignmentNotice["kind"],
+  extra: Partial<AssignmentNotice> = {},
+): AssignmentNotice => ({
+  kind,
+  ...addressed,
+  case: onCase,
+  requirement: approval,
+  link,
+  ...extra,
+});
+const failure = (extra: Partial<FailureNotice> = {}): FailureNotice => ({
+  kind: "job_failed",
+  ...addressed,
+  failure: { what: "generate the audit package for Case 12", attempts: 5 },
+  ...extra,
+});
+const returnedBy = { byName: "Ada Approver", fromName: "Approval" };
+const toRequester = { recipientName: "Riley Requester" };
+
+const notices: Record<string, NoticeContent> = {
+  assigned: assignment("assigned"),
+  reassigned: assignment("reassigned"),
+  returned: assignment("returned", {
+    ...toRequester,
+    requirement: { name: "Quote and justification" },
+    returned: { ...returnedBy, rationale: "We need a second quote" },
+  }),
+  "returned-without-reason": assignment("returned", {
+    ...toRequester,
+    case: untitled,
+    requirement: { name: "Quote and justification" },
+    returned: returnedBy,
+  }),
+  overdue: assignment("overdue", { requirement: { ...approval, overdue: true } }),
+  resent: assignment("resent"),
+  raised: assignment("assigned", {
+    ...toRequester,
+    requirement: { name: "Deadline tracking failed: Approval", raised: true },
+  }),
+  job_failed: failure({ case: onCase }),
+  "job_failed-without-case": failure({ failure: { what: "process Signed quote", attempts: 1 } }),
+};
+/** The three distinct shapes of the HTML; every kind's text is committed. */
+const htmlShapes = new Set(["assigned", "returned-without-reason", "job_failed-without-case"]);
+
+const entities: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+};
+/** The text a reader sees in the HTML, one line per element, in order. */
+const shown = (html: string) =>
+  (/<body[^>]*>([\s\S]*)<\/body>/.exec(html)?.[1] ?? "")
+    .replace(/<[^>]+>/g, "\n")
+    .replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => entities[e] ?? e)
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+describe("notice templates", () => {
+  for (const [name, content] of Object.entries(notices)) {
+    it(`renders ${name} as committed`, async () => {
+      const { subject, text, html } = renderNotice(content);
+      await expect(`${subject}\n${text}\n`).toMatchFileSnapshot(`./__notices__/${name}.txt`);
+      if (htmlShapes.has(name)) {
+        await expect(html).toMatchFileSnapshot(`./__notices__/${name}.html`);
+      }
+    });
+
+    it(`says the same in the same order in the text and the HTML of ${name}`, () => {
+      const { text, html } = renderNotice(content);
+      const facts = new Map(content.case?.facts.map((f) => [`${f.label}: ${f.value}`, f]));
+      const expected = text
+        .split("\n")
+        .filter(Boolean)
+        .flatMap((l) => {
+          const fact = facts.get(l);
+          return fact ? [fact.label, fact.value] : [l];
+        });
+      expect(shown(html).filter((l) => l !== "Or copy this link into your browser:")).toEqual(
+        expected,
+      );
+    });
+  }
+
+  it("names the case's process and number in the subject, never its title", () => {
+    const typed = { ...onCase, title: "Laptops\r\nBcc: x (Case 12)" };
+    expect(renderNotice(assignment("assigned", { case: typed })).subject).toBe(
+      "Purchase request (Case 12)",
+    );
+    expect(renderNotice(assignment("assigned", { case: untitled })).subject).toBe(
+      "Purchase request (Case 12)",
+    );
+    expect(renderNotice(notices.job_failed as NoticeContent).subject).toBe(
+      "Purchase request (Case 12)",
+    );
+    expect(renderNotice(notices["job_failed-without-case"] as NoticeContent).subject).toBe(
+      "OfRecord could not process Signed quote",
+    );
+  });
+
+  it("paints an overdue date in the warning colour", () => {
+    expect(renderNotice(notices.overdue as NoticeContent).html).toContain(
+      `color:${palette.light.warning};">It was due on 4 June 2026.</p>`,
+    );
+  });
+
+  it("escapes every value exactly once", () => {
+    const hostile = {
+      title: "R&D <laptops>",
+      processName: "P&L <review>",
+      requirement: "Q&A <sign-off>",
+      label: "Cost & <tax>",
+      value: "1 & <2>",
+      byName: "Sam & <Lee>",
+      fromName: "Final & <check>",
+      rationale: "Too & <much>",
+      what: "read A&B <file>",
+      recipient: 'Ada & "<Approver>"',
+      organization: "R&D <Ltd>",
+    };
+    const k: NoticeCase = {
+      ...onCase,
+      title: hostile.title,
+      processName: hostile.processName,
+      facts: [{ label: hostile.label, value: hostile.value }],
+    };
+    const people = { recipientName: hostile.recipient, organizationName: hostile.organization };
+    const rendered = [
+      assignment("returned", {
+        ...people,
+        case: k,
+        requirement: { name: hostile.requirement },
+        returned: {
+          byName: hostile.byName,
+          fromName: hostile.fromName,
+          rationale: hostile.rationale,
+        },
+      }),
+      failure({ ...people, failure: { what: hostile.what, attempts: 1 } }),
+    ].map(renderNotice);
+    const html = rendered.map((r) => r.html).join("\n");
+    const text = rendered.map((r) => r.text).join("\n");
+    for (const value of Object.values(hostile)) {
+      expect(html, value).toContain(escapeHtml(value));
+      expect(html, value).not.toContain(value);
+      expect(text, value).toContain(value);
+    }
+    expect(html).not.toMatch(/&amp;(?:amp|lt|gt|quot|#39);/);
+    for (const { subject, html: one } of rendered) {
+      expect(one).toContain(`<title>${escapeHtml(subject)}</title>`);
+    }
+  });
+});

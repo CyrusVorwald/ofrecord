@@ -406,6 +406,10 @@ describe("the package HTML", () => {
     expect(htmlText(packageFooterHtml(meta.packageHash))).toEqual([
       `Package hash ${"a".repeat(64)} · Page of`,
     ]);
+    // Chromium darkens light text in the header and footer bands unless told not to.
+    for (const band of [packageHeaderHtml(bundle), packageFooterHtml(meta.packageHash)]) {
+      expect(band).toContain("-webkit-print-color-adjust:exact;print-color-adjust:exact;");
+    }
   });
 
   it("leaves no id unnamed", () => {

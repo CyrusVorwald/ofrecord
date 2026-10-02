@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
 import type { HistoryEntryPublic } from "@ofrecord/schemas";
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import type { Page } from "../src/lib/collections.ts";
@@ -6,6 +7,7 @@ import { api } from "./support/api.ts";
 import { organizationSlug, requireService } from "./support/env.ts";
 import {
   headers,
+  htmlCheck,
   type MailpitMessage,
   type MailpitSummary,
   message,
@@ -29,6 +31,27 @@ type HistoryEntry = Pick<
 const approverAddress = "approver@example.com";
 const approverName = "Ada Approver";
 const outcomes = ["Approve", "Return", "Reject"] as const;
+// caniemail's slugs some client supports only in part, each a nicety the notice reads without.
+const partlySupported = [
+  "html-body",
+  "html-style",
+  "css-at-media",
+  "css-margin",
+  "css-padding",
+  "css-line-height",
+  "css-width",
+  "css-max-width",
+  "css-display",
+  "css-border",
+  "css-border-radius",
+  "css-background-color",
+  "css-font-weight",
+  "css-letter-spacing",
+  "css-text-decoration",
+  "css-overflow-wrap",
+  "css-word-break",
+];
+
 /** The sender the API is configured with; the default matches apps/api/src/env.ts. */
 const senderAddress = () =>
   /<([^<>]+)>\s*$/.exec(process.env.EMAIL_FROM ?? "")?.[1] ??
@@ -37,6 +60,7 @@ const senderAddress = () =>
 
 test("an approver approves from the emailed link at phone width with JavaScript off", async ({
   page,
+  browser,
   playwright,
   baseURL,
 }) => {
@@ -112,6 +136,34 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       return { mail, link: link as string };
     });
     const secretPath = new URL(link).pathname;
+
+    await test.step("the notice's HTML holds in mail clients and on a phone", async () => {
+      const check = await htmlCheck(inbox, mail.ID);
+      const unexpected = check.Warnings.filter((w) => !partlySupported.includes(w.Slug));
+      expect(unexpected.map((w) => `${w.Slug}: ${w.Title}`)).toEqual([]);
+      for (const colorScheme of ["light", "dark"] as const) {
+        // The project's pages run no script, and axe needs one.
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          colorScheme,
+          javaScriptEnabled: true,
+        });
+        try {
+          const notice = await context.newPage();
+          await notice.setContent(mail.HTML);
+          const scan = await new AxeBuilder({ page: notice })
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+            .analyze();
+          expect(scan.violations.map((v) => `${colorScheme} ${v.id}`)).toEqual([]);
+          const button = await notice.getByRole("link", { name: "Open Approval" }).boundingBox();
+          expect(button?.height, `the ${colorScheme} button's height`).toBeGreaterThanOrEqual(44);
+          const wide = await notice.evaluate(() => document.documentElement.scrollWidth);
+          expect(wide, `the ${colorScheme} notice's width`).toBeLessThanOrEqual(390);
+        } finally {
+          await context.close();
+        }
+      }
+    });
 
     await test.step("open the link on a phone with no session and no JavaScript", async () => {
       const cookies = await page.context().cookies();

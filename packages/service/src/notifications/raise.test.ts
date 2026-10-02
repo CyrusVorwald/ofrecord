@@ -137,12 +137,15 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     );
     // The worker with extra kinds still sends notices: the built-in kinds were kept.
     const mail = (await h.mailTo("requester")).filter(
-      (m) => m.subject === `Something needs your attention on Case ${c.number}`,
+      (m) =>
+        m.subject === `Purchase request (Case ${c.number})` &&
+        m.text.includes("Open Deadline tracking failed: Budget review\n"),
     );
     expect(mail).toHaveLength(1);
     const message = mail[0] as OutboundEmail;
-    expect(message.text).toContain(`Deadline tracking failed: Budget review (Case ${c.number}).`);
-    expect(message.text).toContain("An administrator can read the error in the audit log.");
+    expect(message.text).toMatch(
+      /^An administrator can read the error in the audit log\. Acknowledge this once it is sorted out\.\n/,
+    );
     // The error and the audit event stay in the audit log, out of what a person reads.
     expect(message.text).not.toContain(failed?.id as string);
     expect(message.text).not.toContain("The disk is full.");
@@ -159,7 +162,9 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
       const added = await addedRequirement(c.id, jobId);
       expect(added.map((a) => a.assignee_actor_id)).toEqual([h.people.admin.id]);
       const mail = (await h.mailTo("admin")).filter(
-        (m) => m.subject === `Something needs your attention on Case ${c.number}`,
+        (m) =>
+          m.subject === `Purchase request (Case ${c.number})` &&
+          m.text.includes("Open Deadline tracking failed: Budget review\n"),
       );
       expect(mail).toHaveLength(1);
     } finally {
@@ -193,12 +198,11 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     expect(notices[0]?.sent_at).toBeTruthy();
     expect(notices[0]?.detail).toMatchObject({ job_id: jobId, audit_event_id: failed?.id });
     const mail = (await h.mailTo("requester")).filter(
-      (m) => m.subject === `Something needs your attention on Case ${c.number}`,
+      (m) =>
+        m.subject === `Purchase request (Case ${c.number})` &&
+        m.text.includes("OfRecord could not track the deadline for Budget review after 1 try."),
     );
     expect(mail).toHaveLength(1);
-    expect(mail[0]?.text).toContain(
-      "OfRecord could not track the deadline for Budget review after 1 try.",
-    );
     expect(mail[0]?.text).toContain("An administrator can read the error in the audit log.");
     expect(mail[0]?.text).not.toContain(failed?.id as string);
     expect(mail[0]?.text).not.toMatch(/\/email\//);
@@ -223,7 +227,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     expect(failed).toBeDefined();
     const mail = (await h.mailTo("admin")).filter(
       (m) =>
-        m.subject === "Something needs your attention" &&
+        m.subject === "OfRecord could not process Signed quote" &&
         m.text.includes("OfRecord could not process Signed quote after 1 try."),
     );
     expect(mail).toHaveLength(1);

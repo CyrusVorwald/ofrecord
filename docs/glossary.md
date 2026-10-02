@@ -158,7 +158,7 @@ Every sentence a person reads follows one set of rules, the practice of Linear, 
 | sign in | log in | "Sign in to decide" |
 | link | magic link | "This link works once, until 3 May 2026." |
 | ended, then how: approved, rejected, or closed | finished | "This case ended on 3 May 2026 as closed." `close-case` closes it. |
-| overdue | late, past due | "Budget review on Case 12 is overdue." |
+| overdue | late, past due | "Budget review is overdue." |
 | waiting on (whose turn it is); asked (who may act) | assigned to | "Waiting on Sam Lee."; "not among the people asked"; `reassign` names the command: "was reassigned to you" |
 | case, or the link that was sent | request | "This link is for Ada Approver." A name may hold the word: the Process "Purchase request". |
 

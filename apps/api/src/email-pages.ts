@@ -7,6 +7,7 @@ import {
   type LinkRejection,
   linkRejectionMessages,
   type RejectedLinkView,
+  startedSentence,
 } from "@ofrecord/service";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
@@ -32,7 +33,7 @@ const header = (organization: string, recipient?: string) =>
 /** The Case as the page's heading: its title, then its Process, number, and who started it when. */
 const caseHeading = (c: CaseHeading) =>
   html`<div class="flex flex-col gap-1.5">${heading(c.title)}
-<p class="text-sm text-pretty text-muted-foreground">${c.processName}, Case ${c.number}. Started by ${c.startedBy} on ${formatDate(c.startedAt)}.</p></div>`;
+<p class="text-sm text-pretty text-muted-foreground">${startedSentence(c)}</p></div>`;
 
 /** The closing lines under a page's content. */
 const footer = (lines: string[]) =>

@@ -56,12 +56,12 @@ export interface Harness {
   /** The emailed link's secret in a message's text, or throws. */
   linkIn(message: OutboundEmail): string;
   /**
-   * The first message to a person whose subject includes `match`, with its link's secret and the
+   * The newest message to a person whose text opens with `lead`, with its link's secret and the
    * link it opens; throws when there is none or it does not open.
    */
   linkFor(
     person: Person,
-    match: string,
+    lead: string,
   ): Promise<{ message: OutboundEmail; secret: string; link: ResolvedLink }>;
   /** Records a decision as a person in the Organization's Project; `extra` adds to the body. */
   decide<T = StartedCase>(
@@ -445,9 +445,9 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     if (!found) throw new Error(`No emailed link in the message "${message.subject}".`);
     return found;
   };
-  const linkFor: Harness["linkFor"] = async (person, match) => {
-    const message = (await mailTo(person)).find((m) => m.subject.includes(match));
-    if (!message) throw new Error(`No message to the ${person} about "${match}".`);
+  const linkFor: Harness["linkFor"] = async (person, lead) => {
+    const message = (await mailTo(person)).findLast((m) => m.text.startsWith(`${lead}\n`));
+    if (!message) throw new Error(`No message to the ${person} opening "${lead}".`);
     const secret = linkIn(message);
     const resolved = await service.resolveMagicLink(secret);
     if (!resolved.ok) throw new Error(`The ${person}'s link did not open: ${resolved.reason}.`);

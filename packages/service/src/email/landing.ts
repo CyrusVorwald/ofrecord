@@ -4,15 +4,14 @@ import { sql } from "drizzle-orm";
 import type { Resolved, ResolvedLink } from "../auth/magic-links.ts";
 import { actorFor } from "../cases/actor.ts";
 import { evidenceItems } from "../cases/evidence-items.ts";
-import { type LoadedCase, loadCase } from "../cases/load-state.ts";
+import { loadCase } from "../cases/load-state.ts";
 import { loadRequirementSpec, requiresSignIn } from "../cases/sign-in.ts";
-import { caseSummary } from "../cases/summary.ts";
+import { type CaseHeading, caseHeading, caseSummary } from "../cases/summary.ts";
 import { signedFile } from "../documents/files.ts";
 import { activeMembers } from "../members.ts";
-import { recordDisplayNames } from "../records/display-name.ts";
 import { runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
-import { one, type Tx, withSession } from "../session/index.ts";
+import { one, withSession } from "../session/index.ts";
 import { isUuid } from "../text.ts";
 import { EMAIL_UPLOAD_MAX_BYTES } from "./attach.ts";
 
@@ -101,16 +100,6 @@ export interface LandingView {
     wrongActorName?: string;
     href: string;
   };
-}
-
-/** How a Case is named on the emailed pages: its title, then its Process, number, and start. */
-export interface CaseHeading {
-  /** The Record's display name (DECISIONS.md, a Record's display name is its first text value). */
-  title: string;
-  processName: string;
-  number: number;
-  startedBy: string;
-  startedAt: Date;
 }
 
 /** The link's own Actor on channel email, reading under the link's session. */
@@ -255,22 +244,6 @@ export function without(explanation: string, sentences: readonly string[]): stri
     .reduce((text, m) => text.replace(m, ""), explanation)
     .replace(/\s+/g, " ")
     .trim();
-}
-
-/** The Case's heading as the emailed pages show it, read under the caller's session. */
-export async function caseHeading(
-  tx: Tx,
-  loaded: Pick<LoadedCase, "row" | "state">,
-  processName: string,
-): Promise<CaseHeading> {
-  const titleOf = await recordDisplayNames(tx, [loaded.row], null);
-  return {
-    title: titleOf(loaded.row),
-    processName,
-    number: loaded.row.number,
-    startedBy: loaded.state.names.actors[loaded.row.created_by_actor_id] ?? "Someone",
-    startedAt: new Date(loaded.row.started_at),
-  };
 }
 
 /**

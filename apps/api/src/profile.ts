@@ -122,7 +122,7 @@ async function buildDocumentSources(l: Loading): Promise<Ports["documentSources"
   return sources;
 }
 
-/** Extend is the planned hosted choice (DECISIONS.md); no build includes it yet. */
+/** Extend is the planned hosted choice (docs/documents.md); no build includes it yet. */
 const buildDocumentProcessing = (l: Loading) =>
   build("document_processing", l.spec.adapters.document_processing, {
     local: () => localDocumentProcessing({ maxPdfBytes: MAX_PDF_READ_BYTES }),

@@ -5,8 +5,8 @@ import { uuidArray } from "../sql.ts";
 
 /**
  * A Record's display name (DECISIONS.md, a Record's display name is its first text value): the
- * value of the first `text` Attribute of its Object, in creation order, that holds one, else the
- * Case's own label. The Audit package names the Record by it, and every Case read titles the Case
+ * value of the first `text` Attribute of its Object, in creation order, that holds one, on one
+ * line, else the Case's own label. The Audit package names the Record by it, and every Case read titles the Case
  * by it.
  */
 
@@ -22,7 +22,7 @@ export function recordDisplayName(values: readonly TextValue[], caseNumber: numb
     .filter((v) => typeof v.value === "string" && v.value.trim() !== "")
     .sort((a, b) => byCodeUnit(a.attribute_id, b.attribute_id));
   const first = held[0]?.value;
-  return typeof first === "string" ? first.trim() : `Case ${caseNumber}`;
+  return typeof first === "string" ? first.replace(/\s+/g, " ").trim() : `Case ${caseNumber}`;
 }
 
 /**

@@ -101,21 +101,20 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       },
     )[0] as OutboundEmail;
     expect(budget.to).toEqual([{ address: "reviewer@example.com", name: "Rowan Reviewer" }]);
-    expect(budget.subject).toBe(
-      `Budget review is waiting on you: Case ${c.number}, Purchase request`,
+    expect(budget.subject).toBe(`Purchase request (Case ${c.number})`);
+    expect(budget.text).toMatch(
+      /^Budget review is waiting on you\.\nIt is due on 4 June 2026\.\n\nNorthwind Traders\n/,
     );
-    expect(budget.text).toContain("Vendor: Northwind Traders");
+    expect(budget.text).not.toContain("Vendor:");
     expect(budget.text).toContain("Amount: 30,000 USD");
     expect(budget.text).toContain("Reason for the purchase: New laptops");
     expect(budget.text).toContain("It is due on 4 June 2026.");
-    expect(budget.text).toContain(
-      "This link records one decision and stops working on 1 July 2026.",
-    );
-    expect(budget.text).toContain("Open this link to see the case and decide:");
-    expect(budget.html).toContain(">Open the case</a>");
-    expect(budget.text).toContain("Not you? Ignore this message.");
+    expect(budget.text).toContain("This link works once, until 1 July 2026.");
+    expect(budget.text).toContain(`Purchase request, Case ${c.number}. Started by Riley Requester`);
+    expect(budget.text).toContain("Open Budget review\nhttp");
+    expect(budget.html).toContain(">Open Budget review</a>");
+    expect(budget.text).toContain("Not Rowan Reviewer? Please ignore this email.");
     expect(budget.html).toContain("Northwind Traders");
-    expect(budget.text).not.toContain("—");
   });
 
   it("does not tell the acting Actor about an Assignment their own command opened", async () => {
@@ -265,7 +264,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       from_requirement_id: "approval",
     });
     const [message] = messageOf(returned[0] as NoticeRow);
-    expect(message?.subject).toBe(`Case ${at.case.number} was returned to you`);
+    expect(message?.subject).toBe(`Purchase request (Case ${at.case.number})`);
     expect(message?.text).toContain(
       `Ada Approver returned Case ${at.case.number} to you from Approval: We need a second quote.`,
     );
@@ -273,27 +272,52 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     h.linkIn(message as OutboundEmail);
   });
 
-  it("tells only the new assignee about a reassignment", async () => {
+  it("tells only a new assignee about a reassignment, not one the pool already asked", async () => {
     await h.grantRole("reviewer", "Approver");
     const at = await h.purchaseToApproval();
     await h.drain();
-    const before = (await notices(at.case.id)).length;
-    await h.run("reassign", "admin", {
-      project_id: projectId(),
-      case_id: at.case.id,
-      requirement_id: "approval",
-      assignee_actor_ids: [h.people.reviewer.id],
-    });
-    await h.drain();
-    const after = await notices(at.case.id);
-    const fresh = after.slice(before);
+    const reassign = async (to: "reviewer" | "approver") => {
+      const before = (await notices(at.case.id)).length;
+      await h.run("reassign", "admin", {
+        project_id: projectId(),
+        case_id: at.case.id,
+        requirement_id: "approval",
+        assignee_actor_ids: [h.people[to].id],
+      });
+      await h.drain();
+      return (await notices(at.case.id)).slice(before);
+    };
+    expect(await reassign("reviewer")).toEqual([]);
+    const fresh = await reassign("approver");
     expect(fresh.map((n) => `${n.kind}:${n.actor_id}`)).toEqual([
-      `reassigned:${h.people.reviewer.id}`,
+      `reassigned:${h.people.approver.id}`,
     ]);
     const [message] = messageOf(fresh[0] as NoticeRow);
-    expect(message?.subject).toBe(
-      `Approval was reassigned to you: Case ${at.case.number}, Purchase request`,
-    );
+    expect(message?.subject).toBe(`Purchase request (Case ${at.case.number})`);
+    expect(message?.text).toMatch(/^Approval was reassigned to you\.\n/);
+  });
+
+  it("strips control characters from a name bound for a header", async () => {
+    // `ofrecord_app` may not rename an Actor, so the owner does, past row-level security.
+    const rename = (name: string) =>
+      h.db.transaction(async (tx) => {
+        await tx.execute(sql`ALTER TABLE actors NO FORCE ROW LEVEL SECURITY`);
+        await tx.execute(
+          sql`UPDATE actors SET display_name = ${name} WHERE id = ${h.people.approver.id}`,
+        );
+        await tx.execute(sql`ALTER TABLE actors FORCE ROW LEVEL SECURITY`);
+      });
+    await rename("Ada\r\nBcc: someone@example.com");
+    try {
+      await h.purchaseToApproval();
+      await h.drain();
+      const { message } = await h.linkFor("approver", "Approval is waiting on you.");
+      expect(message.to).toEqual([
+        { address: "approver@example.com", name: "AdaBcc: someone@example.com" },
+      ]);
+    } finally {
+      await rename("Ada Approver");
+    }
   });
 
   it("sends nothing twice when the send job runs again after a send", async () => {
@@ -374,7 +398,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   it("resends one notice per link and answers the same for a link that does not exist", async () => {
     const at = await h.purchaseToApproval();
     await h.drain();
-    const { secret } = await h.linkFor("approver", `Case ${at.case.number},`);
+    const { secret } = await h.linkFor("approver", "Approval is waiting on you.");
     expect(await h.service.resendMagicLink(secret)).toBeUndefined();
     expect(await h.service.resendMagicLink(secret)).toBeUndefined();
     expect(await h.service.resendMagicLink(randomBytes(32).toString("base64url"))).toBeUndefined();
@@ -383,9 +407,8 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(resent).toHaveLength(1);
     expect(resent[0]?.sent_at).toBeTruthy();
     const [again] = messageOf(resent[0] as NoticeRow);
-    expect(again?.subject).toBe(
-      `A new link for Approval: Case ${at.case.number}, Purchase request`,
-    );
+    expect(again?.subject).toBe(`Purchase request (Case ${at.case.number})`);
+    expect(again?.text).toContain("Here is a new link for Approval.");
     expect(h.linkIn(again as OutboundEmail)).not.toBe(secret);
   });
 
@@ -400,7 +423,8 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       `budget:${h.people.reviewer.id}`,
     ]);
     const [message] = messageOf(overdue[0] as NoticeRow);
-    expect(message?.subject).toBe(`Budget review on Case ${c.number} is overdue`);
+    expect(message?.subject).toBe(`Purchase request (Case ${c.number})`);
+    expect(message?.text).toContain("Budget review is overdue.");
     expect(message?.text).toContain("It was due on 4 June 2026.");
   });
   it("tells a person who became eligible for an open pool Assignment later, once, and nobody else again", async () => {

@@ -1,0 +1,6 @@
+OfRecord could not process Signed quote
+OfRecord could not process Signed quote after 1 try.
+An administrator can read the error in the audit log.
+
+Not Ada Approver? Please ignore this email.
+Sent by OfRecord for Example.

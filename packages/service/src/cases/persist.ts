@@ -152,6 +152,7 @@ export async function persistResult(input: PersistInput): Promise<Persisted> {
     projectId: w.projectId,
     caseId: w.caseId,
     opened: done.opened,
+    before: out.before,
     after: out.after,
     returning: returningOf(out.decision, result.state.changes),
     skipActorId: w.scope.actorId,

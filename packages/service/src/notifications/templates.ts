@@ -1,36 +1,43 @@
 import { formatDate, stop } from "@ofrecord/engine";
+import { type CaseHeading, startedBy, startedSentence } from "../cases/summary.ts";
+import { palette, radius, type Token } from "../palette.ts";
 import { escapeHtml } from "../text.ts";
 import type { NoticeKind } from "./index.ts";
 
-/**
- * The emailed notices (docs/product-principles.md, 3 and 5): the Case summary, what is asked and
- * by when, and one link to the page that records the decision. Plain text first, with a small HTML
- * copy of the same words; the service renders them without a template library.
- */
-export interface NoticeContent {
-  kind: NoticeKind;
+// The emailed notices (docs/api-surface.md, Notices): `noticeParts` writes every sentence once, and
+// `noticeText` and `noticeHtml` lay the same parts out in the same order (DECISIONS.md, notices).
+
+/** The Case as a notice names it: the emailed page's heading and the summary's facts. */
+export type NoticeCase = CaseHeading & { facts: { label: string; value: string }[] };
+
+interface Addressed {
   recipientName: string;
   organizationName: string;
-  case?: {
-    number: number;
-    processName: string;
-    objectName: string;
-    facts: { label: string; value: string }[];
-  };
-  requirement?: {
+}
+
+/** A notice of an open Assignment, which always names its Case, its Requirement, and a fresh link. */
+export interface AssignmentNotice extends Addressed {
+  kind: Exclude<NoticeKind, "job_failed">;
+  case: NoticeCase;
+  requirement: {
     name: string;
     /** An acknowledgement OfRecord added because a job failed (raise.ts). */
     raised?: boolean;
-    /** The engine's sentence saying why it applies, with its description. */
-    whyRequired?: string;
     dueAt?: Date;
     overdue?: boolean;
   };
-  link?: { url: string; expiresAt: Date };
+  link: { url: string; expiresAt: Date };
   returned?: { byName: string; fromName: string; rationale?: string };
-  /** A failed job with no Case to raise it on: what could not be done, as a verb phrase. */
-  failure?: { what: string; attempts: number };
 }
+
+/** A failed job with no acknowledgement raised for it: what could not be done, as a verb phrase. */
+export interface FailureNotice extends Addressed {
+  kind: "job_failed";
+  case?: NoticeCase;
+  failure: { what: string; attempts: number };
+}
+
+export type NoticeContent = AssignmentNotice | FailureNotice;
 
 export interface RenderedNotice {
   subject: string;
@@ -39,155 +46,226 @@ export interface RenderedNotice {
 }
 
 /** "1 try", "3 tries". */
-export const tries = (n: number): string => (n === 1 ? "1 try" : `${n} tries`);
+const tries = (n: number): string => (n === 1 ? "1 try" : `${n} tries`);
 
 /** Where the error of a failed job is read, since what a person reads never carries it. */
 export const ERROR_IN_AUDIT_LOG = "An administrator can read the error in the audit log.";
+
+/** The description of an acknowledgement raised because a job failed, and its notices' lead. */
+export const ACKNOWLEDGE_FAILURE = `${ERROR_IN_AUDIT_LOG} Acknowledge this once it is sorted out.`;
 
 /** The sentence saying why a job failure reached this person, without the error itself. */
 export const failureSentence = (what: string, attempts: number): string =>
   `OfRecord could not ${what} after ${tries(attempts)}.`;
 
-const attention = (n: string) =>
-  n ? `Something needs your attention on ${n}` : "Something needs your attention";
-
-/** "Case 12", or nothing for a notice with no Case. */
-const caseNo = (c: NoticeContent) => (c.case ? `Case ${c.case.number}` : "");
-/** "Case 12, Purchase request", or nothing. */
-const onCase = (c: NoticeContent) => (c.case ? `${caseNo(c)}, ${c.case.processName}` : "");
-/** The Requirement's name; a subject says "A requirement" when there is none, a lead nothing. */
-const named = (c: NoticeContent, fallback = "") => c.requirement?.name ?? fallback;
-
-/** A kind's words: one subject, and the opening paragraphs, one sentence each. */
-interface NoticeWords {
-  subject(c: NoticeContent): string;
-  lead(c: NoticeContent): string[];
-  /** Keeps these words for a raised acknowledgement too, where others say what failed. */
-  ownWordsWhenRaised?: true;
-  /** Leaves out the Requirement's reason and due date after the lead. */
-  withoutRequirement?: true;
-}
-
-/** Every kind's words; the `Record` makes a new kind fail the build until it has them. */
-const noticeWords: Record<NoticeKind, NoticeWords> = {
-  assigned: {
-    subject: (c) => `${named(c, "A requirement")} is waiting on you: ${onCase(c)}`,
-    lead: (c) => [`${named(c)} on ${caseNo(c)} is waiting on you.`],
-  },
-  reassigned: {
-    subject: (c) => `${named(c, "A requirement")} was reassigned to you: ${onCase(c)}`,
-    lead: (c) => [`${named(c)} on ${caseNo(c)} was reassigned to you.`],
-  },
-  returned: {
-    subject: (c) => `${caseNo(c)} was returned to you`,
-    lead: (c) => [
-      ...(c.returned
-        ? [
-            `${c.returned.byName} returned ${caseNo(c)} to you from ${c.returned.fromName}${c.returned.rationale ? `: ${stop(c.returned.rationale)}` : "."}`,
-          ]
-        : []),
-      `${named(c)} is open again.`,
-    ],
-  },
-  overdue: {
-    subject: (c) => `${named(c, "A requirement")} on ${caseNo(c)} is overdue`,
-    lead: (c) => [`${named(c)} on ${caseNo(c)} is overdue.`],
-  },
-  resent: {
-    subject: (c) => `A new link for ${named(c, "A requirement")}: ${onCase(c)}`,
-    lead: (c) => [`Here is a new link for ${named(c)} on ${caseNo(c)}.`],
-    ownWordsWhenRaised: true,
-  },
-  job_failed: {
-    subject: (c) => attention(caseNo(c)),
-    lead: (c) =>
-      c.failure ? [failureSentence(c.failure.what, c.failure.attempts), ERROR_IN_AUDIT_LOG] : [],
-    withoutRequirement: true,
-  },
+/** What each kind of Assignment notice says first; the `Record` fails the build for a new kind. */
+const leads: Record<AssignmentNotice["kind"], (c: AssignmentNotice, name: string) => string[]> = {
+  assigned: (_, name) => [`${name} is waiting on you.`],
+  reassigned: (_, name) => [`${name} was reassigned to you.`],
+  returned: (c, name) => [
+    ...(c.returned
+      ? [
+          `${c.returned.byName} returned Case ${c.case.number} to you from ${c.returned.fromName}${c.returned.rationale ? `: ${stop(c.returned.rationale)}` : "."}`,
+        ]
+      : []),
+    `${name} is open again.`,
+  ],
+  overdue: (_, name) => [`${name} is overdue.`],
+  resent: (_, name) => [`Here is a new link for ${name}.`],
 };
 
-/**
- * A raised acknowledgement's name already says what failed, and its description what to do, so
- * its notices read "Something needs your attention on Case 12", as a failure with no Requirement
- * does, and open with its name.
- */
-const raisedWords: Pick<NoticeWords, "subject" | "lead"> = {
-  subject: (c) => attention(caseNo(c)),
-  lead: (c) => [`${named(c)} (${caseNo(c)}).`],
-};
-
-function wordsOf(c: NoticeContent): NoticeWords {
-  const words = noticeWords[c.kind];
-  return c.requirement?.raised && !words.ownWordsWhenRaised ? { ...words, ...raisedWords } : words;
-}
-
-/** The opening paragraphs, then why the Requirement applies and when it is due. */
-function lead(c: NoticeContent, words: NoticeWords): string[] {
-  const out = words.lead(c);
-  if (words.withoutRequirement) return out;
-  if (c.requirement?.whyRequired) out.push(c.requirement.whyRequired);
-  if (c.requirement?.dueAt) {
-    out.push(
-      c.requirement.overdue
-        ? `It was due on ${formatDate(c.requirement.dueAt)}.`
-        : `It is due on ${formatDate(c.requirement.dueAt)}.`,
-    );
+/** The opening sentences; a raised acknowledgement's notices open with its description. */
+function leadOf(c: NoticeContent): string[] {
+  if (c.kind === "job_failed") {
+    return [failureSentence(c.failure.what, c.failure.attempts), ERROR_IN_AUDIT_LOG];
   }
-  return out;
+  if (c.requirement.raised && c.kind !== "resent") return [ACKNOWLEDGE_FAILURE];
+  return leads[c.kind](c, c.requirement.name);
 }
 
-/**
- * How long the link lasts. Dates come from the engine's `formatDate`, the one function the engine's
- * sentences, these notices, and the API's emailed page all use.
- */
-const linkLife = (expiresAt: Date) =>
-  `This link records one decision and stops working on ${formatDate(expiresAt)}.`;
+/** A notice's parts in reading order, each plain text. */
+export interface NoticeParts {
+  subject: string;
+  lead: string[];
+  due?: { sentence: string; overdue: boolean } | undefined;
+  heading?: { title: string; started: string } | undefined;
+  facts: { label: string; value: string }[];
+  action?: { label: string; url: string; life: string } | undefined;
+  footer: string[];
+}
 
-export function renderNotice(c: NoticeContent): RenderedNotice {
-  const words = wordsOf(c);
-  const subject = words.subject(c);
-  const paragraphs = lead(c, words);
-  const caseLines = c.case
-    ? [
-        `${c.case.processName}, Case ${c.case.number}${c.case.objectName && c.case.objectName !== c.case.processName ? ` (${c.case.objectName})` : ""}`,
-        ...c.case.facts.map((f) => `${f.label}: ${f.value}`),
-      ]
-    : [];
-  const linkLines = c.link
-    ? ["Open this link to see the case and decide:", c.link.url, linkLife(c.link.expiresAt)]
-    : [];
-  const footer = [c.organizationName, "Not you? Ignore this message."];
-  const text = [
-    `Hello ${c.recipientName},`,
-    paragraphs.join("\n"),
-    caseLines.join("\n"),
-    linkLines.join("\n"),
-    footer.join("\n"),
+const caseSubject = (k: NoticeCase) => `${k.processName} (Case ${k.number})`;
+
+/**
+ * Every sentence of a notice. A notice about a Case has the one subject, its Process and number,
+ * so a mail client threads them and no text a person typed reaches a header.
+ */
+export function noticeParts(c: NoticeContent): NoticeParts {
+  const k = c.case;
+  // A record with no title is headed by its case line, which the started sentence then leaves out.
+  const untitled = k && k.title === `Case ${k.number}`;
+  const heading = k && {
+    title: untitled ? `${k.processName}, Case ${k.number}` : k.title,
+    started: untitled ? startedBy(k) : startedSentence(k),
+  };
+  const footer = [
+    `Not ${c.recipientName}? Please ignore this email.`,
+    `Sent by OfRecord for ${c.organizationName}.`,
+  ];
+  if (c.kind === "job_failed") {
+    const subject = k ? caseSubject(k) : `OfRecord could not ${c.failure.what}`;
+    return { subject, lead: leadOf(c), heading, facts: [], footer };
+  }
+  const { name, dueAt, overdue } = c.requirement;
+  return {
+    subject: caseSubject(c.case),
+    lead: leadOf(c),
+    due: dueAt && {
+      sentence: `${overdue ? "It was due" : "It is due"} on ${formatDate(dueAt)}.`,
+      overdue: overdue === true,
+    },
+    heading,
+    facts: c.case.facts.filter((f) => f.value !== c.case.title),
+    action: {
+      label: `Open ${name}`,
+      url: c.link.url,
+      life: `This link works once, until ${formatDate(c.link.expiresAt)}.`,
+    },
+    footer,
+  };
+}
+
+/** The plain text body: the parts in order, a blank line between groups. */
+export function noticeText(p: NoticeParts): string {
+  return [
+    [...p.lead, p.due?.sentence],
+    [p.heading?.title, p.heading?.started],
+    p.facts.map((f) => `${f.label}: ${f.value}`),
+    p.action ? [p.action.label, p.action.url, p.action.life] : [],
+    p.footer,
   ]
+    .map((lines) => lines.filter(Boolean).join("\n"))
     .filter(Boolean)
     .join("\n\n");
+}
 
-  const p = (s: string) => `<p style="margin:0 0 12px">${escapeHtml(s)}</p>`;
-  const facts = c.case
-    ? `<p style="margin:0 0 4px"><strong>${escapeHtml(caseLines[0] ?? "")}</strong></p>` +
-      (c.case.facts.length
-        ? `<table style="border-collapse:collapse;margin:0 0 12px">${c.case.facts
-            .map(
-              (f) =>
-                `<tr><td style="padding:2px 12px 2px 0;color:#555">${escapeHtml(f.label)}</td><td style="padding:2px 0">${escapeHtml(f.value)}</td></tr>`,
-            )
-            .join("")}</table>`
-        : "")
+/** The theme's font stack without Geist, which mail cannot load, and fonts every client has. */
+const FONT = "ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+/**
+ * A class per use of a token, prefixed so a webmail client's own classes are left alone; the
+ * light colour goes inline and the dark one in the style block.
+ */
+const roles = {
+  page: ["background-color", "background"],
+  text: ["color", "foreground"],
+  muted: ["color", "muted-foreground"],
+  warning: ["color", "warning"],
+  rule: ["border-top-color", "border"],
+  button: ["background-color", "primary"],
+  edge: ["border-color", "primary"],
+  "button-text": ["color", "primary-foreground"],
+} as const satisfies Record<string, readonly [string, Token]>;
+type Role = keyof typeof roles;
+
+/** The attributes giving an element its roles' light colours, after any other style it has. */
+const paint = (role: Role[], style = ""): string =>
+  `class="${role.map((r) => `n-${r}`).join(" ")}" style="${style}${role.map((r) => `${roles[r][0]}:${palette.light[roles[r][1]]};`).join("")}"`;
+
+/** Honoured where a client reads it; one that strips the block keeps the light colours inline. */
+const darkStyle = `:root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme: dark){${Object.entries(
+  roles,
+)
+  .map(([role, [property, token]]) => `.n-${role}{${property}:${palette.dark[token]} !important}`)
+  .join("")}}`;
+
+const type = (size: number, height: number) =>
+  `margin:0;font-family:${FONT};font-size:${size}px;line-height:${height}px;`;
+const small = type(14, 20);
+const body = type(16, 24);
+
+/** Text in its roles; `escapeHtml` is applied here, at the leaf, and nowhere else. */
+const line = (role: Role | Role[], style: string, text: string, tag = "p") =>
+  `<${tag} ${paint([role].flat(), style)}>${escapeHtml(text)}</${tag}>`;
+
+const section = (content: string, padding: string) =>
+  content ? `<tr><td style="padding:${padding}">${content}</td></tr>` : "";
+
+const table = (attributes: string, rows: string) =>
+  `<table role="presentation" cellpadding="0" cellspacing="0" border="0" ${attributes}>${rows}</table>`;
+
+/** A fact's label or value: a cell of a two-column table, divided from the row above. */
+const fact = (role: Role, style: string, text: string) =>
+  line(
+    [role, "rule"],
+    `${small}padding:8px 0;vertical-align:top;border-top:1px solid;${style}`,
+    text,
+    "td",
+  );
+
+/**
+ * The HTML body: Postmark's skeleton (a centred presentation table, the light colours inline)
+ * holding the emailed page's order at its width, 576 px, with its 20 px gutter.
+ */
+export function noticeHtml(p: NoticeParts): string {
+  const facts = p.facts.length
+    ? table(
+        'width="100%"',
+        p.facts
+          .map(
+            (f) =>
+              `<tr>${fact("muted", "width:40%;padding-right:16px;", f.label)}${fact("text", "overflow-wrap:anywhere;", f.value)}</tr>`,
+          )
+          .join("\n"),
+      )
     : "";
-  const link = c.link
-    ? `<p style="margin:16px 0"><a href="${escapeHtml(c.link.url)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;text-decoration:none;border-radius:4px">Open the case</a></p>` +
-      p(`Or copy this link: ${c.link.url}`) +
-      p(linkLife(c.link.expiresAt))
+  const href = p.action ? escapeHtml(p.action.url) : "";
+  const action = p.action
+    ? `${table('style="margin:0 0 20px"', `<tr><td ${paint(["button", "edge"], `border:1px solid;border-radius:${radius};`)} bgcolor="${palette.light.primary}"><a href="${href}" ${paint(["button-text"], `display:inline-block;padding:12px 20px;font-family:${FONT};font-size:16px;line-height:20px;font-weight:500;text-decoration:none;border-radius:${radius};`)}>${escapeHtml(p.action.label)}</a></td></tr>`)}
+${line("muted", small, "Or copy this link into your browser:")}
+<p style="${small}margin-bottom:12px;word-break:break-all;overflow-wrap:anywhere;"><a href="${href}" ${paint(["muted"], "text-decoration:underline;")}>${href}</a></p>
+${line("muted", small, p.action.life)}`
     : "";
-  const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.4;color:#111;max-width:560px">${p(
-    `Hello ${c.recipientName},`,
-  )}${paragraphs.map(p).join("")}${facts}${link}<p style="margin:24px 0 0;color:#555;font-size:13px">${escapeHtml(
-    c.organizationName,
-  )}<br>Not you? Ignore this message.</p></body></html>`;
-  return { subject, text, html };
+  const paragraph = `${body}margin-bottom:12px;`;
+  const rows = [
+    section(
+      [
+        ...p.lead.map((s) => line("text", paragraph, s)),
+        p.due ? line(p.due.overdue ? "warning" : "text", paragraph, p.due.sentence) : "",
+      ].join("\n"),
+      "0 0 20px",
+    ),
+    section(
+      p.heading
+        ? line(
+            "text",
+            `${type(24, 30)}font-weight:600;letter-spacing:-0.01em;margin-bottom:6px;`,
+            p.heading.title,
+            "h1",
+          ) + line("muted", small, p.heading.started)
+        : "",
+      "0 0 24px",
+    ),
+    section(facts, "0 0 32px"),
+    section(action, "0 0 32px"),
+    `<tr><td ${paint(["rule"], "padding:24px 0 0;border-top:1px solid;")}>${p.footer.map((l) => line("muted", small, l)).join("")}</td></tr>`,
+  ].join("\n");
+  const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${escapeHtml(p.subject)}</title><style>${darkStyle}</style>`;
+  const page = table(
+    `width="100%" bgcolor="${palette.light.background}" ${paint(["page"])}`,
+    `<tr><td align="center" style="padding:32px 20px">${table('width="100%" style="max-width:576px"', `\n${rows}\n`)}</td></tr>`,
+  );
+  return `<!doctype html>
+<html lang="en" dir="ltr">
+<head>${head}</head>
+<body ${paint(["page"], "margin:0;padding:0;-webkit-text-size-adjust:100%;")}>
+${page}
+</body>
+</html>
+`;
+}
+
+export function renderNotice(c: NoticeContent): RenderedNotice {
+  const parts = noticeParts(c);
+  return { subject: parts.subject, text: noticeText(parts), html: noticeHtml(parts) };
 }

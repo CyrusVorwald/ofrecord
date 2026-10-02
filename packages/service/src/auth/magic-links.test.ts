@@ -41,7 +41,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
   const approvalLink = async () => {
     const at = await h.purchaseToApproval();
     await h.drain();
-    const { secret, link, message } = await h.linkFor("approver", `Case ${at.case.number},`);
+    const { secret, link, message } = await h.linkFor("approver", "Approval is waiting on you.");
     return { caseId: at.case.id, number: at.case.number, secret, link, message };
   };
 
@@ -163,7 +163,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     await h.service.resendMagicLink(first.secret);
     await h.drain();
     const resent = (await h.mailTo("approver")).find((m) =>
-      m.subject.startsWith("A new link for Approval"),
+      m.text.includes("Here is a new link for Approval"),
     );
     if (!resent) throw new Error("No resent link.");
     const secondSecret = h.linkIn(resent);
@@ -269,7 +269,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     const at = await h.purchaseToApproval();
     await h.drain();
     const linkOf = async (person: "approver" | "admin") =>
-      (await h.linkFor(person, `Approval is waiting on you: Case ${at.case.number},`)).link;
+      (await h.linkFor(person, "Approval is waiting on you.")).link;
     return {
       caseId: at.case.id,
       approver: await linkOf("approver"),
@@ -314,10 +314,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       },
     });
     await h.drain();
-    const { secret, link } = await h.linkFor(
-      "approver",
-      `Contract sign-off is waiting on you: Case ${at.case.number},`,
-    );
+    const { secret, link } = await h.linkFor("approver", "Contract sign-off is waiting on you.");
     const page = await h.service.emailLanding(link, secret);
     expect(page.signIn).toMatchObject({ required: true, satisfied: false });
     expect(page.recipient.whyMayAct).toBe("You are named on this requirement.");
@@ -359,7 +356,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     await h.drain();
     const { secret, link: reviewLink } = await h.linkFor(
       "approver",
-      `Contract review is waiting on you: Case ${at.case.number},`,
+      "Contract review is waiting on you.",
     );
     const page = await h.service.emailLanding(reviewLink, secret);
     expect(page.requirement.missing.length).toBeGreaterThan(0);
@@ -468,9 +465,9 @@ describe.skipIf(!hasDatabase())("emailed links under a sign-in floor", () => {
   });
 
   it("refuses a decision without a session when the profile requires sign-in", async () => {
-    const at = await h.purchaseToApproval();
+    await h.purchaseToApproval();
     await h.drain();
-    const { link } = await h.linkFor("approver", `Case ${at.case.number},`);
+    const { link } = await h.linkFor("approver", "Approval is waiting on you.");
     await expect(
       h.service.execute("decide", emailCaller(link), {
         project_id: link.projectId,
@@ -491,9 +488,9 @@ describe.skipIf(!hasDatabase())("emailed links under a sign-in floor", () => {
   });
 
   it("refuses any operation but decide through an emailed link", async () => {
-    const at = await h.purchaseToApproval();
+    await h.purchaseToApproval();
     await h.drain();
-    const { link } = await h.linkFor("approver", `Case ${at.case.number},`);
+    const { link } = await h.linkFor("approver", "Approval is waiting on you.");
     await expect(
       h.service.execute("get-case", emailCaller(link), {
         project_id: link.projectId,

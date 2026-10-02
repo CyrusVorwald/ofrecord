@@ -33,7 +33,7 @@ A Project may add its own Policies, Objects, and Forms. Writing to Organization-
 | Check Actor (A) | internal; one per Organization | Requirements that carry a Check whose setting in force is `decide` | never; submissions and acknowledgements only, and only the satisfying Outcome |
 | System | internal | its Organization | never; it records re-evaluations and deadline events, adds an acknowledgement Requirement when a job fails, and sends notices |
 
-An MCP session acts as the Member; the client is recorded as the channel, never as the Actor. A magic link authorizes deciding one named Assignment; attaching Evidence from the emailed page follows in package 8.
+An MCP session acts as the Member; the client is recorded as the channel, never as the Actor. A magic link authorizes deciding one named Assignment; attaching Evidence from the emailed page runs the same command under that link.
 
 ## Permissions and Roles
 

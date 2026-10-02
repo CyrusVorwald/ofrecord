@@ -17,6 +17,7 @@ import type {
 } from "@ofrecord/schemas";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { historyEvidenceLabel, historyValueText } from "../cases/history-names.ts";
+import { palette } from "../palette.ts";
 import { citedVersionText } from "../policies/cited.ts";
 import { escapeHtml } from "../text.ts";
 import { type BundleIndex, bundleIndex } from "./lookup.ts";
@@ -55,16 +56,19 @@ const channels: Record<string, string> = {
 };
 const channel = (c: string): string => channels[c] ?? c;
 
+/** A line Chromium prints apart from the page, in the muted token it would otherwise darken. */
+const band = (content: string) =>
+  `<div style="font-size:8px;width:100%;margin:0 16mm;color:${palette.light["muted-foreground"]};-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:'Liberation Sans','DejaVu Sans',Arial,Helvetica,sans-serif">${content}</div>`;
+
 /** "Case 12 · As of 3 May 2026, 14:05:07 UTC", repeated at the top of every page. */
-export function packageHeaderHtml(bundle: AuditBundle): string {
-  const c = bundle.cases[0];
-  return `<div style="font-size:8px;width:100%;margin:0 16mm;color:#555;font-family:'Liberation Sans','DejaVu Sans',Arial,Helvetica,sans-serif">${e(c ? c.display_name : "")} · As of ${e(instant(bundle.as_of))}</div>`;
-}
+export const packageHeaderHtml = (bundle: AuditBundle): string =>
+  band(`${e(bundle.cases[0]?.display_name ?? "")} · As of ${e(instant(bundle.as_of))}`);
 
 /** "Package hash {hash} · Page n of m", repeated at the bottom of every page. */
-export function packageFooterHtml(packageHash: string): string {
-  return `<div style="font-size:8px;width:100%;margin:0 16mm;color:#555;font-family:'Liberation Sans','DejaVu Sans',Arial,Helvetica,sans-serif">Package hash ${e(packageHash)} · Page <span class="pageNumber"></span> of <span class="totalPages"></span></div>`;
-}
+export const packageFooterHtml = (packageHash: string): string =>
+  band(
+    `Package hash ${e(packageHash)} · Page <span class="pageNumber"></span> of <span class="totalPages"></span>`,
+  );
 
 /** The design system's tokens (packages/ui/src/styles/theme.css), declared for this page alone. */
 const STYLE = `

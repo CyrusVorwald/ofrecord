@@ -1,0 +1,9 @@
+Purchase request (Case 12)
+OfRecord could not generate the audit package for Case 12 after 5 tries.
+An administrator can read the error in the audit log.
+
+Northwind Traders
+Purchase request, Case 12. Started by Riley Requester on 1 June 2026.
+
+Not Ada Approver? Please ignore this email.
+Sent by OfRecord for Example.

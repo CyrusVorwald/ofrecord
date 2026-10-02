@@ -1,0 +1,18 @@
+Purchase request (Case 12)
+Approval is waiting on you.
+It is due on 4 June 2026.
+
+Northwind Traders
+Purchase request, Case 12. Started by Riley Requester on 1 June 2026.
+
+Amount: 30,000.00 USD
+Urgent: Yes
+Category: Equipment
+Reason for the purchase: Three designers join in July.
+
+Open Approval
+https://ofrecord.example.com/email/q3Jx0b5bJp7Yt2Vf1kZcQx9mWnR4sLhE8aGdUoTiPyA
+This link works once, until 1 July 2026.
+
+Not Ada Approver? Please ignore this email.
+Sent by OfRecord for Example.
