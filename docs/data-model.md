@@ -13,7 +13,7 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 - **Phase.** Tables marked 2 or 3 are named so Phase 1 migrations do not block them; no code is written for them in Phase 1. Tables, columns, and values marked A belong to the assisted submission slice, which follows Phase 1 ([Assisted submission](assisted-submission.md)); its migration adds them, and widens the value lists of `actors.kind`, `authority`, and `channel` by `check`.
 - **Denormalized scope.** Version tables, Renditions, Attributes, and every row that belongs to a Case, Record, or Process carries the `organization_id` and `project_id` of its owner, so every row-level policy is a local predicate. A pending upload carries its Document's scope, and an Audit package its Case's. A trigger refuses a row whose scope differs from its owner's, and an owner the session cannot see counts as not found. `sessions` is an Organization-scoped credential and carries no Project.
 - **References.** Every reference between rows is a composite key on `(organization_id, id)`, so a row can never name another Organization's Actor, Record, File, or history entry; foreign-key checks bypass row-level security, and a single-column key would accept an invisible parent. `updated_at` is maintained by trigger.
-- **Constraints.** Value lists are `CHECK` constraints and are complete from the start, Phase 2 values included; a list is data, not behavior. `case_history.idempotency_key` is unique per Actor and Organization. A Case is ended exactly when it has a final state; a Version has a failure reason exactly when it failed.
+- **Constraints.** Value lists are `CHECK` constraints on `text` columns, not Postgres enums, so a new value is a constraint change rather than an `ALTER TYPE`, and are complete from the start, Phase 2 values included; a list is data, not behavior. `case_history.idempotency_key` is unique per Actor and Organization. A Case is ended exactly when it has a final state; a Version has a failure reason exactly when it failed.
 
 ## Tenancy and actors
 
@@ -116,7 +116,7 @@ attribute_values
 | `policies` | `project_id` (nullable), `name`, `slug`, `citation`, `current_version_id`, `archived_at` | 1 |
 | `policy_versions` | `policy_id`, `version_number`, `text`, `effective_from`, `effective_until`, `source_url`, `saved_by_actor_id` | 1 |
 
-`policy_versions.effective_until` is the first day the version is no longer in force.
+`policy_versions.effective_until` is the first day the version is no longer in force. Both dates are UTC days from 00:00 UTC: a version is in force at an instant when its `effective_from` is at or before it and its `effective_until` is after it.
 
 ### Form schema
 
