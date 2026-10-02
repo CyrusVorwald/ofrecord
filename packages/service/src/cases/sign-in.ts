@@ -6,7 +6,7 @@ import { RequirementCatalog } from "./catalog.ts";
 
 /**
  * Whether deciding a Requirement from an emailed link needs a signed-in session as well
- * (docs/process-definition.md, `requireSignIn`; OPEN_QUESTIONS.md 3): the profile default is a
+ * (docs/process-definition.md, `requireSignIn`; DECISIONS.md): the profile default is a
  * floor, and a Requirement may raise it, never lower it.
  */
 export const requiresSignIn = (

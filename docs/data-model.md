@@ -28,6 +28,7 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 | `api_tokens` | `actor_id`, `token_hash`, `permissions[]`, `project_ids[]`, `expires_at`, `revoked_at` | org | 2 |
 | `roles` | `organization_id`, `name`, `permissions[]`, `is_builtin` | org | 1 |
 | `role_grants` | `member_id`, `role_id`, `organization_id` (the Organization granted in; the Member's own, or an owned descendant), `project_id` (null = Organization-wide), `revoked_at` | org (+project) | 1 |
+| `actor_grants` | `actor_id` (an Actor that is not a Member), `permission`, `organization_id`, `project_id` (null = Organization-wide), `revoked_at` | org (+project) | A |
 
 One `system` Actor exists per Organization, and one `check` Actor (A), created with the first Process version that sets a Check to `decide`. A person in two Organizations is two Members and two Actors.
 
@@ -73,7 +74,7 @@ attribute_values
 |---|---|---|
 | `text` | string | searchable |
 | `number` | number | `config.precision` |
-| `currency` | `{ amount: string, currency }` | decimal string, not negative, of at most 15 digits, as typed less grouping commas and leading zeros (DECISIONS.md, an amount); `currency` is three capital letters |
+| `currency` | `{ amount: string, currency }` | decimal string, not negative, zero allowed, of at most 15 digits and no more decimal places than the currency's minor unit in ISO 4217, stored as typed less grouping commas and leading zeros and shown with the currency's decimals ("1250.5" in USD is "1,250.50 USD"); the minor units are a table in `packages/schemas`, tested against the published list (DECISIONS.md, an amount); `currency` is three capital letters |
 | `date` | `YYYY-MM-DD` | |
 | `timestamp` | ISO 8601 with offset | |
 | `checkbox` | boolean | |
@@ -145,7 +146,8 @@ case_history                  -- append-only; one row per command applied
                               -- the attributes a re-evaluation read, and a migration's difference; shape in packages/schemas
   run_id            uuid      -- 3
   check_run_ids     uuid[]    -- A: the Check runs a submit rested on
-  check_overrides   jsonb     -- A: each run submitted past, with the reason: [{ check_run_id, reason }]
+  check_overrides   jsonb     -- A: each run submitted past, with the reason: [{ check_run_id, reason_kind, reason }]
+  subject_actor_id  uuid      -- A: the Actor whose session and grants the command ran under, beside actor_id, who issued it
   occurred_at, idempotency_key
 ```
 

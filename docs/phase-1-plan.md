@@ -18,11 +18,13 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–15 make the result 
 | 8 | Documents and Audit package | document types, Versions with processing states and source provenance, text Renditions in a worker; the Audit package ZIP with JSON, CSV, and PDF; determinism test; the Evidence upload form on the emailed page |
 | 9 | Web: Cases and Assignments | Case list with Views; Case page with Stages, Requirements, Milestones, explanations, history, Evidence; deciding with pending state shown until the server confirms; Evidence documents opened in the page, PDFs in our own viewer on EmbedPDF (PDFium in WebAssembly), with office formats waiting for office-to-PDF conversion; the design system: tokens defined once, a server stylesheet built from them for the sign-in and emailed pages, and the emailed notices in one layout styled from the tokens resolved to hex and held to `theme.css` by test, each kind's subject, text, and HTML committed as snapshots; starting a Case from its intake Form, adding Evidence by upload, the Audit package action, and the command palette. In three parts: 9a the server reads the web needs; 9b the design system and email; 9c the web client |
 | 10 | Web: Process editor | Requirement, Stage, and Milestone tables; live report via `check-process`; save refused on blocking findings; versions |
-| 11 | Web: Objects, Records, Forms, Policies | Attribute editor; Record pages with history; Form and Policy versions |
+| 11 | Web: Objects, Records, Forms, Policies | follows the first customer, but for adding or renaming a field on an existing Object, which is Phase 1; then the Attribute editor, Record pages with history, Form and Policy versions |
 | 12 | Purchase request template | definition, Forms, Policies with real citations, Roles, sample package, report; `enable-template` |
 | 13 | SSO | OIDC adapter against a real IdP; provisioning from claims |
 | 14 | Web: Comments and route commands | Comments on a Case; waive, add or remove a Requirement, reassign, close, and migrate, each with its preview |
-| 15 | Organization setup | Creating a Project; granting Roles to Members; `list-templates` saying what a Project has enabled; the web page that enables a template and shows its verification report |
+| 15 | Organization setup | Creating a Project; granting Roles to Members; `project.cases.read_all` and the ownership predicate in row-level security, so a requester reads their own Cases; `add-evidence` toward a Requirement narrowed to the person it is asked of and holders of `project.route`; `list-templates` saying what a Project has enabled; the web page that enables a template and shows its verification report |
+
+Two small changes stand on their own: the ISO 4217 minor-unit table in `packages/schemas` with its test, which limits an amount's decimal places and shows them, and the retention default per profile.
 
 3 and 4 may run alongside 2. 9–11 may run in parallel after 6, and 14 follows 9. 15 follows 12, and the Phase 1 exit waits on it.
 

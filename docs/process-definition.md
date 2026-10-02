@@ -53,7 +53,7 @@ type Requirement = {
 type Check = {                             // A: a typed question a model answers; see Assisted submission
   id: string;                              // unique in the definition; stable across versions
   name: string;
-  ask: string;                             // the question; never built from submitted content
+  question: string;                        // never built from submitted content
   answer: CheckAnswer;
   reads: CheckInput[];                     // at least one; nothing else reaches the model
   setting: "advise" | "require" | "decide";   // `decide`: Checks on submission and acknowledgement Requirements only

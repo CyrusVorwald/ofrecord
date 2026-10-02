@@ -73,6 +73,7 @@ A profile is a committed JSON file, since a YAML parser would be a dependency fo
   "defaults": {
     "require_sign_in_for_decisions": true,
     "mcp_tier4_enabled": false,
+    "retention_years": 6,
     "rate_limits": false,
     "call_home": false
   }
@@ -80,6 +81,18 @@ A profile is a committed JSON file, since a YAML parser would be a dependency fo
 ```
 
 Adapter names, per port: identity `oidc`, `workos`; identity_external `magic-link`, `none`; email_out `mailpit`, `postmark`, `ses`, `graph`, `smtp`; email_in `mailpit`, `graph`, `none`; storage `local`, `gcs`; kms `local`, `cloud-kms`; document_sources `local`, `graph`, `drive`, `box`; document_processing `local`, `extend`; pdf_renderer `chromium`; model_gateway `none`, `vertex`, `endpoint`; logs `stdout`, `otel`. The assisted submission slice (A) adds `adapters.model_decisions`, with the names `none`, `fixture`, `jev`, and `endpoint`, and three defaults: `checks_ceiling` (`off`, `advise`, `require`, or `decide`), `checks_timeout_ms` (2000), and `checks_sample_rate` (0.1). A name the file may use but the build does not include refuses to start. Phase 1 ships the loader and the `dev` profile; other profiles arrive with their adapters (roadmap; Phase 4 for the boundary shapes). Unselected adapters are excluded from the image at build time (Phase 4).
+
+### Defaults per shape
+
+| Shape | `require_sign_in_for_decisions` | `mcp_tier4_enabled` (2) | `retention_years` |
+|---|---|---|---|
+| Dev | false | true | none |
+| SaaS | false | true | none |
+| State and local | true | false | none |
+| Federal civilian | true | false | 6 |
+| IL5 | true | false | none |
+
+Each is the default of an Organization setting. Sign-in to decide from an emailed link is a floor a Requirement may raise and never lower (`requireSignIn`), and an emailed page renders on a GET and records a Decision only on a POST ([Security](security.md)). Deciding a review or approval over MCP follows the conditions in [API and MCP surface](api-surface.md), MCP. `retention_years` counts from the day a Case ends; none keeps everything until an administrator sets a period, and the product imposes no floor ([Security](security.md), Retention).
 
 ### Environment
 
@@ -104,15 +117,15 @@ Object stores sign URLs on their own hosts. The local storage adapter has no hos
 
 ### Checks per shape (A)
 
-`checks_ceiling` caps the setting of every Check in the deployment, as `require_sign_in_for_decisions` floors sign-in. An Organization may lower it for itself and never raise it. The defaults are the choice in force and an open question.
+`checks_ceiling` caps the setting of every Check in the deployment, as `require_sign_in_for_decisions` floors sign-in. In SaaS an Organization starts at the profile's value and may lower it for itself; in the boundary shapes every new Organization starts at `off` and an administrator raises it, never above the profile's value. Before an operator raises a profile's ceiling, each Organization it reaches is told, and the change is recorded in its audit log as a settings change. The defaults are open question 11.
 
 | Shape | Typed-decision adapters allowed | `checks_ceiling` default |
 |---|---|---|
 | Dev | `fixture`, `none` | `decide` |
 | SaaS | `jev` once adopted, `none` | `require` |
 | State and local | `endpoint` the customer authorized, `none` | `advise` |
-| Federal civilian | `endpoint` inside the boundary, `none` | `advise` |
-| IL5 | `endpoint` inside the boundary, `none` | `off` |
+| Federal civilian | `endpoint` inside the boundary, `none` | `require` |
+| IL5 | `endpoint` inside the boundary, `none` | `off`, since no endpoint is authorized there |
 
 `jev` is never selected outside SaaS: it is reached over the public internet, and its hosting and retention are not yet stated. It is selected in SaaS only once both are stated in writing and meet the zero-retention rule of the model row. An `endpoint` adapter reads `MODEL_DECISIONS_URL` and the secret `model-decisions-key` through the KMS port; a boundary profile lists the endpoint among its allowed calls, and CI asserts nothing else is called. An adapter whose model reports no confidence caps every Check at `advise`. The contract suite for typed decisions is in `packages/ports/src/testing`, and `pnpm adapter-contracts` checks every adapter runs it.
 

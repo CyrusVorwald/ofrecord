@@ -104,8 +104,8 @@ export function actionsFor(
     if (pending && has(permissions.waive)) {
       out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
     }
-    // Offered to those it is asked of and those who manage the route; the command itself takes
-    // anyone who may write (OPEN_QUESTIONS.md, 23).
+    // Offered to those it is asked of and those who manage the route; the command itself still
+    // takes anyone who may write until package 15 narrows it (DECISIONS.md).
     const addsFiles = askedOf(a, state).includes(actor.id) || has(permissions.route);
     if (
       isWorkable(a.status) &&

@@ -26,14 +26,14 @@ A Project may add its own Policies, Objects, and Forms. Writing to Organization-
 
 | Kind | Authenticates by | Acts within | Reviews and approvals |
 |---|---|---|---|
-| Member | OIDC session; OAuth as the user for MCP; magic link for one emailed Assignment. An invited Member has an email and no claims; the first sign-in whose provider vouches for that email takes the invitation and records the claims | Projects granted, per Role | yes, if eligible; for an office or under delegation (2) |
+| Member | OIDC session; OAuth as the user for MCP; magic link for one emailed Assignment. An invited Member has an email and no claims; the first sign-in whose provider vouches for that email takes the invitation and records the claims, and a decision from an emailed link does not | Projects granted, per Role | yes, if eligible; for an office or under delegation (2) |
 | External Participant (2) | magic link for one Assignment or a portal session | Cases shared with them | yes, if eligible and the Share makes the Requirement actable |
 | API token (2) | bearer token | the Projects and permissions on the token, intersected with the owner's current grants | never |
 | Agent, Automation (3) | internal | the Project that defines them | never; submissions and acknowledgements only |
-| Check Actor (A) | internal; one per Organization | Requirements that carry a Check whose setting in force is `decide` | never; submissions and acknowledgements only, and only the satisfying Outcome |
+| Check Actor (A) | internal; one per Organization, with a session of its own and one actor grant | Requirements that carry a Check whose setting in force is `decide` | never; submissions and acknowledgements only, and only the satisfying Outcome |
 | System | internal | its Organization | never; it records re-evaluations and deadline events, adds an acknowledgement Requirement when a job fails, and sends notices |
 
-An MCP session acts as the Member; the client is recorded as the channel, never as the Actor. A magic link authorizes deciding one named Assignment; attaching Evidence from the emailed page runs the same command under that link.
+An MCP session acts as the Member; the client is recorded as the channel, never as the Actor. Every history entry records its subject, the Actor whose grants the command ran under, apart from its actor, the Actor that issued it (A). A magic link authorizes deciding one named Assignment; attaching Evidence from the emailed page runs the same command under that link.
 
 ## Permissions and Roles
 
@@ -47,7 +47,8 @@ Permissions are flat strings and answer what an Actor may do to a Case. A Role i
 | `org.audit.read` | read and export the audit log |
 | `project.manage` | Project settings and membership |
 | `project.definitions.manage` | Processes and versions, Project-level Objects, Forms, Policies |
-| `project.read` | Cases, Records, Documents, history, Evidence, Comments, Views; save own private Views |
+| `project.read` | own Cases (those one started or is or was asked on) and what belongs to them; Records, Documents, Views; save own private Views |
+| `project.cases.read_all` | every Case of the Project, not only one's own, and what belongs to them |
 | `project.write` | start Cases, set facts, create Documents and Versions, add Evidence, comment, share own Views and change or delete own shared ones |
 | `project.assignments.complete` | decide Assignments one is eligible for |
 | `project.assignments.manage` | reassign any Assignment |
@@ -63,12 +64,14 @@ Built-in Roles, created with each Organization:
 | Role | Permissions |
 |---|---|
 | Admin | all |
-| Contributor | `project.read`, `project.write`, `project.assignments.complete` |
-| Viewer | `project.read`, `project.audit_package.generate` |
+| Contributor | `project.read`, `project.cases.read_all`, `project.write`, `project.assignments.complete` |
+| Viewer | `project.read`, `project.cases.read_all`, `project.audit_package.generate` |
 
-Templates create the Roles they name (Requester, Finance, Legal, Approver) with Contributor permissions; they exist as eligibility groups. `route` and `waive` are held by Admin only until granted.
+Templates create the Roles they name (Requester, Finance, Legal, Approver) with Contributor permissions, but for the Requester Role, which lacks `project.cases.read_all`, so a requester reads their own Cases and the reviewers, approvers, and administrators read them all; the Roles exist as eligibility groups. `route` and `waive` are held by Admin only until granted.
 
 A Role grant names the Organization it is granted in: the Member's own, or an owned descendant reached by accepted, unrevoked ownership edges. With `project_id` null it applies to every Project in that Organization. Office authority (2) comes from `member_offices`: a Member of the office Party holding the Role the assignment policy names.
+
+An Actor that is not a Member holds permissions through an actor grant (A), `actor_grants`: one Actor, one permission, the Organization it is granted in, and a Project or null for every Project, revocable like a Role grant. The visibility functions read actor grants beside Role grants. The Check Actor holds one, `project.assignments.complete`, Organization-wide, and its jobs run under a session bound to it, never the System Actor's.
 
 ## Shares (Phase 2)
 
@@ -96,7 +99,7 @@ Three SQL functions return id arrays from the settings and the grant tables in t
 | `visible_project_ids()` | Projects covered by those grants: Project grants, and every Project of an Organization where the Actor holds an Organization-wide grant; every Project of the session Organization when the bound Actor is its system Actor |
 | `visible_shared_case_ids()` | Cases with a Share whose `revoked_at` is null, whose recipient is this Actor or the home Organization, and whose Organization recipient still has an accepted, unrevoked edge to the owner |
 
-A fourth, `permitted_project_ids(permission)`, returns the Projects where the bound Actor holds a permission through an active grant covering them (the System Actor holds every one in its Organization). It serves the policies that depend on a permission rather than on visibility, such as `views`, is wrapped in a scalar subquery like the others, and runs with invoker rights, reading the grant tables under their own policies.
+A fourth, `permitted_project_ids(permission)`, returns the Projects where the bound Actor holds a permission through an active grant covering them (the System Actor holds every one in its Organization). It serves the policies that depend on a permission rather than on visibility, such as `views`, is wrapped in a scalar subquery like the others, and runs with invoker rights, reading the grant tables under their own policies. A fifth, `own_case_ids()`, returns the Cases of the session Organization that the bound Actor started or holds or held an Assignment on, in the same way; for the Check Actor (A), which is asked on nothing and decides only from runs, the Cases that hold a Check run.
 
 The grant tables the functions read (`members`, `role_grants`, `organization_edges`, `projects`, `shares`, `share_requirements`, `share_attributes`) carry policies keyed on the bound session Organization and never call the set functions. `role_grants` also shows a Member their own grants wherever granted, so Phase 2 grants in owned descendants are visible to their holder without a policy change. Removed Members and disabled Actors hold no visibility, whatever grants remain. Policies wrap a function in a scalar subquery so it is evaluated once per statement; the schema suite asserts from `EXPLAIN` that each policy plans as an initial subplan or index condition.
 
@@ -117,6 +120,8 @@ The grant tables the functions read (`members`, `role_grants`, `organization_edg
 | `case_history` | Project-scoped only; no Share branch | INSERT only, by grant |
 | `check_runs` (A) | Project-scoped where `case_id` is set, with the Share branch (2) joined to `share_requirements` on the run's Requirement; where `case_id` is null, Project-scoped and created by this Actor | Project-scoped; INSERT, and `case_id` once from null, by grant and trigger |
 | `shares` | owner's Project, or `recipient_organization_id = app.organization_id`, or `recipient_actor_id = app.actor_id` | owner's Project |
+
+**Case ownership.** A Case and every row that belongs to it (its Requirements, Assignments, Evidence, Decisions, history, Comments, Audit packages, Check runs (A), and events) are read through the Project branch only where the Project is in `permitted_project_ids('project.cases.read_all')` or the Case is in `own_case_ids()`. A Record that is a Case's subject, with its Attribute values, is read when one of its Cases is or with that permission; a Record no Case names is read as Project-scoped. The Share branch is unchanged, and writes keep their Project predicate, since the service and the engine check who may act. The System Actor holds the permission, so jobs see every Case.
 
 Project ids imply their Organization, so Project-scoped policies carry no `organization_id` conjunct and a parent Admin with grants over several children reads them in one statement. An External Participant has no home Organization and no grants, so only the Share branch applies. Share recipients never write under their own session: the service checks the Share scope and eligibility, then executes the command under the owning Organization's session with the recipient recorded as Actor, and the Audit package shows exactly that. Recipients read history through `decisions` on visible Requirements.
 
