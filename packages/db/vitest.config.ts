@@ -16,5 +16,8 @@ export default defineConfig({
     globalSetup: ["./src/testing/setup.ts"],
     fileParallelism: false,
     sequence: { sequencer: ImmutabilityFirst },
+    // The suite shares one client; a test cut off mid-transaction leaves its role set for the next.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });

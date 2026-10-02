@@ -1,4 +1,5 @@
 import type { FormSchema, ProcessDefinition } from "@ofrecord/schemas";
+import { builtinRoles } from "../permissions.ts";
 
 /**
  * A Template: a Process with the Forms, Policies, Roles, Object, and document types it names,
@@ -23,7 +24,8 @@ export interface Template {
       config?: Record<string, unknown>;
     }[];
   };
-  roles: string[];
+  /** Each Role by name, with the permissions it is created with where the Organization has none. */
+  roles: Record<string, readonly string[]>;
   documentTypes: { slug: string; name: string }[];
   policies: {
     slug: string;
@@ -108,7 +110,7 @@ const purchaseRequest: ProcessDefinition = {
   ],
 };
 
-export const purchaseRequestTemplate: Template = {
+export const purchaseRequestTemplate = {
   name: "purchase-request",
   title: "Purchase request",
   description:
@@ -135,7 +137,12 @@ export const purchaseRequestTemplate: Template = {
       },
     ],
   },
-  roles: ["Requester", "Finance", "Legal", "Approver"],
+  roles: {
+    Requester: ["project.read", "project.write", "project.assignments.complete"],
+    Finance: builtinRoles.Contributor,
+    Legal: builtinRoles.Contributor,
+    Approver: builtinRoles.Contributor,
+  },
   documentTypes: [
     { slug: "quote", name: "Quote" },
     { slug: "justification", name: "Justification" },
@@ -189,7 +196,7 @@ export const purchaseRequestTemplate: Template = {
     },
   },
   process: { slug: "purchase-request", name: "Purchase request", definition: purchaseRequest },
-};
+} satisfies Template;
 
 export const templates: Record<string, Template> = {
   [purchaseRequestTemplate.name]: purchaseRequestTemplate,

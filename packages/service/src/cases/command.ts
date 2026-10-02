@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
+  addFileRefusal,
   type CaseState,
   type CommandInput,
   consequence,
@@ -201,12 +202,18 @@ async function mapDocumentEvidence(
   };
 }
 
-type UploadBody = { project_id: string; case_id: string; file_id?: string | undefined };
+type UploadBody = {
+  project_id: string;
+  case_id: string;
+  requirement_id: string;
+  file_id?: string | undefined;
+};
 
 /**
  * Reads an uploaded file back, hashes it, and extracts its text before the transaction opens, once
- * the Case is found in the Project, the caller may write there, and the upload is theirs and not
- * yet added.
+ * the Case is found in the Project, the caller may write there and add a file toward the
+ * Requirement, and the upload is theirs and not yet added. The command refuses by the same rule
+ * under the lock.
  */
 async function readUpload(
   deps: ServiceDeps,
@@ -217,12 +224,11 @@ async function readUpload(
   if (!fileId) return undefined;
   if (caller.dryRun) throw invalid("A file cannot be previewed. Send it without dry_run.");
   const pending = await runAs(deps, caller, "add-evidence", async (ctx) => {
-    const seen = await one<{ id: string }>(
-      ctx.tx,
-      sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
-    );
-    if (!seen) throw notFound("That case was not found.");
+    const loaded = await loadCase(ctx.tx, { caseId: input.case_id, projectId: input.project_id });
     ctx.require("project.write", input.project_id);
+    const actor = actorFor(ctx, input.project_id);
+    const denied = addFileRefusal(loaded.state, input.requirement_id, actor, ctx.clock.now());
+    if (denied) throw refused(denied);
     const upload = await one<{ storage_key: string; content_type: string }>(
       ctx.tx,
       sql`SELECT storage_key, content_type FROM pending_uploads
@@ -384,7 +390,12 @@ async function mapAddRequirement(
   // may work toward it is resolved here; otherwise a `members` policy would ask nobody. A
   // Requirement the Case already knows keeps the eligibility the loader resolved.
   const eligibility = b.requirement
-    ? await resolveEligibility(ctx.tx, loaded.projectId, [b.requirement as Requirement])
+    ? await resolveEligibility(
+        ctx.tx,
+        loaded.projectId,
+        [b.requirement as Requirement],
+        loaded.row.created_by_actor_id,
+      )
     : undefined;
   return {
     input: {

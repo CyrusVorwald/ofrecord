@@ -30,9 +30,10 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     actorId: h.people.admin.id,
     now: h.clock.now(),
   });
+  let processId: string;
   beforeAll(async () => {
     h = await createHarness();
-    await h.installPurchaseRequest();
+    processId = (await h.installPurchaseRequest()).processId;
   });
   afterAll(async () => {
     await h.close();
@@ -270,6 +271,41 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     );
     expect(message?.text).toContain("Quote and justification is open again.");
     h.linkIn(message as OutboundEmail);
+  });
+
+  it("a requester is not told of another requester's quote and justification; the starter still is", async () => {
+    const sasha = await h.service.createMember(h.caller("admin").session, {
+      email: "sasha@example.com",
+      displayName: "Sasha Second",
+      issuer: "https://idp.test",
+      subject: "sasha",
+      status: "active",
+      grants: [{ roleId: await roleId("Requester"), projectId: projectId() }],
+    });
+    const intake_values = {
+      amount: { amount: "12.00", currency: "USD" },
+      vendor: "Tape",
+      reason: "Tape",
+    };
+    const theirs = await h.service.execute(
+      "start-case",
+      {
+        session: { organizationId: h.organization.organizationId, actorId: sasha.actorId },
+        actor: { id: sasha.actorId, kind: "member", displayName: "Sasha Second" },
+        channel: "test",
+      },
+      { project_id: projectId(), process_id: processId, intake_values },
+    );
+    await h.drain();
+    const caseOf = (body: unknown) => (body as { case: { id: string } }).case.id;
+    expect(await notices(caseOf(theirs.body))).toEqual([]);
+    // Returned, Riley's own case goes back to Riley and not to Sasha, who holds the same Role.
+    const at = await h.purchaseToApproval();
+    await h.drain();
+    await h.decide("approver", at.case.id, "approval", "Return", { rationale: "A second quote." });
+    await h.drain();
+    const returned = (await notices(at.case.id)).filter((n) => n.kind === "returned");
+    expect(returned.map((n) => n.actor_id)).toEqual([h.people.requester.id]);
   });
 
   it("tells only a new assignee about a reassignment, not one the pool already asked", async () => {

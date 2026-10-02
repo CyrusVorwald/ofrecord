@@ -145,6 +145,9 @@ export async function holds(
   );
 }
 
+/** Reading every Case of a Project, not only one's own (docs/tenancy-and-authorization.md). */
+export const readAllCases = "project.cases.read_all";
+
 /** The built-in Roles every Organization starts with (docs/tenancy-and-authorization.md, Roles). */
 export const builtinRoles = {
   Admin: [
@@ -155,6 +158,7 @@ export const builtinRoles = {
     "project.manage",
     "project.definitions.manage",
     "project.read",
+    readAllCases,
     "project.write",
     "project.assignments.complete",
     "project.assignments.manage",
@@ -162,8 +166,8 @@ export const builtinRoles = {
     "project.waive",
     "project.audit_package.generate",
   ],
-  Contributor: ["project.read", "project.write", "project.assignments.complete"],
-  Viewer: ["project.read", "project.audit_package.generate"],
+  Contributor: ["project.read", readAllCases, "project.write", "project.assignments.complete"],
+  Viewer: ["project.read", readAllCases, "project.audit_package.generate"],
 } as const;
 
 /** Every named permission: the Admin Role holds them all. */

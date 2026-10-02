@@ -10,7 +10,6 @@ import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { builtinRoles } from "../bootstrap.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
 import { invalid, notFound, ServiceError } from "../errors.ts";
 import { emitEvents } from "../events.ts";
@@ -262,7 +261,7 @@ export const listTemplates = implement(contracts.listTemplates, {
             object: t.object.name,
             forms: [t.form.name],
             policies: t.policies.map((p) => p.name),
-            roles: [...t.roles],
+            roles: Object.keys(t.roles),
             document_types: t.documentTypes.map((d) => d.name),
           },
         })),
@@ -297,10 +296,10 @@ async function insertProcess(
  * the Organization already has, then the Process and its first version.
  */
 async function installTemplate(ctx: OperationContext, projectId: string, t: Template) {
-  // Roles the template names exist as eligibility groups with Contributor permissions (docs/tenancy-and-authorization.md).
+  // Roles the template names exist as eligibility groups with the permissions it gives them (docs/tenancy-and-authorization.md).
   const role_ids: Record<string, string> = {};
-  for (const name of t.roles)
-    role_ids[name] = await ensureRole(ctx.tx, scopeOf(ctx), name, builtinRoles.Contributor);
+  for (const [name, permissions] of Object.entries(t.roles))
+    role_ids[name] = await ensureRole(ctx.tx, scopeOf(ctx), name, permissions);
   const document_type_slugs: string[] = [];
   for (const d of t.documentTypes) document_type_slugs.push(await ensureDocumentType(ctx, d));
   const policy_ids: Record<string, string> = {};

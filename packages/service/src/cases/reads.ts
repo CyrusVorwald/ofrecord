@@ -31,7 +31,6 @@ import {
   type SortKey,
   textKey,
 } from "../pagination.ts";
-import { activeGrants } from "../permissions.ts";
 import { displayNameSql, recordDisplayNames } from "../records/display-name.ts";
 import { implement } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -39,6 +38,7 @@ import { textArray, uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { type AssignmentBase, caseDetail, namedAssignment } from "./detail.ts";
+import { poolAsks } from "./eligibility.ts";
 import {
   type EvidenceItemRow,
   evidenceItemSelect,
@@ -111,18 +111,15 @@ function caseSort(input: {
 }
 
 /**
- * Whether open Assignment `a` waits on the Actor: it names them, or it is a pool waiting on a Role
- * they hold, as an active Member, through a grant in force that covers the Case's Project, and
- * they are not among those the pool does not ask (barred by separation of duties, or already
- * decided). One predicate for `list-assignments` with `mine` and `list-cases` by assignee, so the
- * inbox and the Case list agree.
+ * Whether open Assignment `a` waits on the Actor: it names them, or its pool asks them by the rule
+ * eligibility uses and does not bar them (separation of duties, or already decided). One predicate
+ * for `list-assignments` with `mine` and `list-cases` by assignee, so the inbox and the Case list
+ * agree.
  */
 const waitingOn = (actorId: string): SQL =>
   sql`(a.assignee_actor_id = ${actorId}::uuid OR (a.assignee_actor_id IS NULL AND a.status = 'open'
-        AND NOT (${actorId}::uuid = ANY(a.barred_actor_ids)) AND EXISTS (
-        SELECT 1 FROM ${activeGrants}
-         WHERE g.actor_id = ${actorId}::uuid AND g.member_status = 'active' AND g.role = a.assignee_role
-           AND (g.project_id IS NULL OR g.project_id = a.project_id))))`;
+        AND NOT (${actorId}::uuid = ANY(a.barred_actor_ids))
+        AND ${poolAsks(sql`${actorId}::uuid`, sql`a.assignee_role`, sql`a.project_id`, sql`(SELECT s.created_by_actor_id FROM cases s WHERE s.id = a.case_id)`)}))`;
 
 /**
  * Whether Case `c` is overdue: it has not ended and a Requirement still to be worked is past its

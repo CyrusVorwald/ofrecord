@@ -54,6 +54,23 @@ export const formCurrencyBackfill: readonly string[] = [
   ...formTables.map((t) => `ALTER TABLE "${t}" FORCE ROW LEVEL SECURITY;`),
 ];
 
+/**
+ * Roles made before `project.cases.read_all` existed gain it where they read every case
+ * (migration 0015): the built-in Admin, Contributor, and Viewer, and every Role a template made
+ * but its Requester. Phase 1 makes Roles only as built-ins and from templates, so every Role but
+ * Requester is one of those, and a template's Roles are found by name. Row-level security is
+ * lifted, as above, for the update.
+ */
+const readAll = "project.cases.read_all";
+
+export const readAllBackfill: readonly string[] = [
+  `ALTER TABLE "roles" NO FORCE ROW LEVEL SECURITY;`,
+  `UPDATE "roles"
+   SET permissions = array_append(permissions, '${readAll}')
+ WHERE name <> 'Requester' AND NOT '${readAll}' = ANY(permissions);`,
+  `ALTER TABLE "roles" FORCE ROW LEVEL SECURITY;`,
+];
+
 /** Statements as a migration file separates them. */
 export const migrationText = (statements: readonly string[]): string =>
   statements.join("--> statement-breakpoint\n");

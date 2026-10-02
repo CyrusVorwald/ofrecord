@@ -168,8 +168,8 @@ describe("how the engine writes", () => {
       refusals.ended("closed", at(1)),
       refusals.permission(name.actor, "close this case"),
       refusals.notHuman(name.actor, r),
-      refusals.notEligible(name.actor, r, name.role),
-      refusals.notEligible(name.actor, r),
+      refusals.notEligible(name.actor, `decide ${r}`),
+      refusals.notEligible(name.actor, `add evidence toward ${r}`),
       refusals.separationOfDuties(name.actor, name.other, r),
       refusals.unknownRequirement(),
       refusals.typeNotNeeded(r, "Budget"),
@@ -243,6 +243,8 @@ describe("how the engine writes", () => {
         eligibility: { ...caseWith().eligibility, documents: ["ana", "kim"] },
         reassignments: [reassignment(2, "documents", ["kim"])],
       }),
+      // A pool that asks no one.
+      state({ eligibility: { ...caseWith().eligibility, documents: [] } }),
     );
     const sentences: string[] = [];
     for (const s of states) {

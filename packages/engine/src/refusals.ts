@@ -15,11 +15,10 @@ export const refusals = {
     code: "not-a-person",
     message: `${actor} is not a person, so it cannot decide ${requirement}.`,
   }),
-  notEligible: (actor: string, requirement: string, role?: string): Refusal => ({
+  /** `act` as `permission` takes its verb: "decide Budget review", "add evidence toward Budget review". */
+  notEligible: (actor: string, act: string): Refusal => ({
     code: "not-eligible",
-    message: role
-      ? `${actor} may not decide ${requirement} because they do not hold the ${role} role.`
-      : `${actor} may not decide ${requirement} because they are not among the people asked.`,
+    message: `${actor} may not ${act} because they are not among the people asked.`,
   }),
   separationOfDuties: (actor: string, other: string, requirement: string): Refusal => ({
     code: "separation-of-duties",

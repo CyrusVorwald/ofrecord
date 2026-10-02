@@ -86,7 +86,7 @@ describe("evaluate", () => {
       eligibility: { ...reviewing.eligibility, budget: [], legal: [] },
     });
     expect(evaluate(pool, now).headline).toBe(
-      "Waiting on anyone with the Finance role for Budget review and on anyone with the Legal role for Legal review.",
+      "No one is able to decide Budget review and Legal review.",
     );
     const ended = caseWith({
       changes: [change(2, { kind: "ended", state: "closed", reason: "Done." })],
@@ -614,9 +614,10 @@ describe("evaluate", () => {
 
   it("names who is waiting under a Role policy and after a reassignment", () => {
     expect(req(caseWith(), "documents")?.explanation).toContain("Waiting on Ana Ruiz.");
+    // A pool that asks no one says so, as an unfilled members policy does.
     const role = caseWith({ eligibility: { ...caseWith().eligibility, documents: [] } });
     expect(req(role, "documents")?.explanation).toContain(
-      "Waiting on anyone with the Requester role.",
+      "No one is currently able to decide this.",
     );
     const re = caseWith({
       eligibility: { ...caseWith().eligibility, documents: ["ana", "sam"] },

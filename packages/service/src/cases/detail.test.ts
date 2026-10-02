@@ -198,7 +198,8 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       projectId,
       versions: 2,
     });
-    const first = await h.run<Answer>("add-evidence", "requester", {
+    // Toward Budget review, so by the reviewer it is asked of.
+    const first = await h.run<Answer>("add-evidence", "reviewer", {
       project_id: projectId,
       case_id: caseId,
       kind: "document",
@@ -228,7 +229,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     });
     const boundAt = h.clock.now();
     h.clock.advance(60_000);
-    const second = await h.run<Answer>("add-evidence", "requester", {
+    const second = await h.run<Answer>("add-evidence", "reviewer", {
       project_id: projectId,
       case_id: caseId,
       kind: "document",

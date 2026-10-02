@@ -138,6 +138,7 @@ export async function loadCase(
   const { policies, eligibility, names } = await engineContext(
     tx,
     row.project_id,
+    row.created_by_actor_id,
     definition,
     attributes,
     changes,
@@ -332,10 +333,12 @@ async function readEvidence(
 /**
  * What the engine reads beside a Case's own rows: the Requirements of the definition with those
  * added to it, the Policies they cite, who is eligible for each, and the names its sentences use.
+ * `starterId` is the Actor who started the Case, whom a Role pool asks as one who can read it.
  */
 export async function engineContext(
   tx: Tx,
   projectId: string,
+  starterId: string,
   definition: ProcessDefinition,
   attributes: AttributeDef[],
   added: readonly Change[],
@@ -344,7 +347,7 @@ export async function engineContext(
 ) {
   const requirements = RequirementCatalog.of(definition, added).all();
   const policies = await loadPolicies(tx, projectId, requirements);
-  const eligibility = await resolveEligibility(tx, projectId, requirements);
+  const eligibility = await resolveEligibility(tx, projectId, requirements, starterId);
   const shared = organization ?? (await organizationNames(tx));
   const project = shared.projects[projectId];
   const names: Names = {

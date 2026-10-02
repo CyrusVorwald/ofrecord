@@ -215,6 +215,7 @@ async function start(
   const { policies, eligibility, names } = await engineContext(
     ctx.tx,
     input.project_id,
+    ctx.actor.id,
     definition,
     attributes,
     [],

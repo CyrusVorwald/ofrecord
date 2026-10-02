@@ -209,6 +209,36 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
     await expect(add(caseId, fileId, "quote")).rejects.toSatisfy(refusedWith("upload-missing"));
   });
 
+  it("refuses a person not asked and without route, in the engine's words, and takes the starter and a route holder", async () => {
+    const started = await h.startPurchase({ amount: "700", vendor: "Asked vendor" });
+    const caseId = started.case.id;
+    // The reviewer may write but is not asked for the quote and does not manage the route.
+    const theirs = await upload("Not mine to give.", { person: "reviewer" });
+    // Refused before the file is read back.
+    const read = vi.spyOn(h.ports.storage, "read");
+    await expect(add(caseId, theirs, "quote", {}, {}, "reviewer")).rejects.toSatisfy(
+      (e) =>
+        refusedWith("not-eligible")(e) &&
+        (e as Error).message ===
+          "Rowan Reviewer may not add evidence toward Quote and justification because they are not among the people asked.",
+    );
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
+    expect(await confirmedAt(theirs, "reviewer")).toBeNull();
+    await add(caseId, await upload("The quote."), "quote");
+    await add(caseId, await upload("Why.", { person: "admin" }), "justification", {}, {}, "admin");
+    expect((await boundOf(caseId)).map((d) => d.name)).toEqual(["file.txt", "file.txt"]);
+    // Toward no requirement, writing to the project is enough.
+    const note = await h.seedDocument({ name: "Note", typeSlug: "quote", projectId: project() });
+    await h.run("add-evidence", "reviewer", {
+      project_id: project(),
+      case_id: caseId,
+      kind: "document",
+      document_version_id: note.versionIds[0],
+    });
+    expect(await boundOf(caseId)).toHaveLength(3);
+  });
+
   it("adds a file of a full type as a new version of the document there, which keeps its name, and says so beforehand", async () => {
     const started = await h.startPurchase({ amount: "700", vendor: "Newer version vendor" });
     const caseId = started.case.id;

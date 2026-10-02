@@ -239,8 +239,8 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
   it("seeds the development organization once and completes a partial seed on the next run", async () => {
     const slug = `seed-${t.harness.slug}`;
     const first = await seedDevelopment(t.service, slug);
-    // Contributor for each of the three, plus Requester, Finance and Legal, and Approver.
-    expect(first).toMatchObject({ created: true, slug, invited: 3, granted: 7 });
+    // The template's Roles only: Requester, Finance and Legal, and Approver.
+    expect(first).toMatchObject({ created: true, slug, invited: 3, granted: 4 });
     const again = await seedDevelopment(t.service, slug);
     expect(again).toMatchObject({
       created: false,
@@ -248,7 +248,8 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
       invited: 0,
       granted: 0,
     });
-    // The approver holds Approver on the Purchasing Project under the realm's name for them.
+    // Each holds the template's Roles on the Purchasing Project under the realm's name for them,
+    // so the requester holds Requester and nothing that reads every case.
     const seeded = await t.service.findOrganization(slug);
     if (!seeded) throw new Error("The seeded organization is missing.");
     const held = await withSession(
@@ -259,12 +260,13 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
           `SELECT a.display_name, r.name AS role, p.slug AS project FROM role_grants g
              JOIN members m ON m.id = g.member_id JOIN actors a ON a.id = m.actor_id
              JOIN roles r ON r.id = g.role_id JOIN projects p ON p.id = g.project_id
-            WHERE m.email = 'approver@example.com' AND g.revoked_at IS NULL ORDER BY r.name`,
+            WHERE m.email IN ('approver@example.com', 'requester@example.com') AND g.revoked_at IS NULL
+            ORDER BY a.display_name, r.name`,
         ),
     );
     expect(held.rows).toEqual([
       { display_name: "Ada Approver", role: "Approver", project: "purchasing" },
-      { display_name: "Ada Approver", role: "Contributor", project: "purchasing" },
+      { display_name: "Riley Requester", role: "Requester", project: "purchasing" },
     ]);
     const created = await createOrganizationCommand(t.service, {
       name: "Acme",

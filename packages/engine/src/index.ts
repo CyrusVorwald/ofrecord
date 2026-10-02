@@ -2,6 +2,7 @@
 
 import type { ProcessDefinition, Refusal } from "@ofrecord/schemas";
 import { migrationPlan as plan } from "./commands/lifecycle.ts";
+import { addEvidenceRefusal } from "./evaluate/actions.ts";
 import {
   analyzeEvidence,
   type DocumentTarget,
@@ -19,7 +20,7 @@ import {
 } from "./evaluate/requirements.ts";
 import { type Assignment, assignments as project } from "./projections.ts";
 import { refusals } from "./refusals.ts";
-import type { CaseState } from "./state.ts";
+import type { Actor, CaseState } from "./state.ts";
 
 export type {
   CommandInput,
@@ -124,6 +125,20 @@ export function fileTarget(
     documentTarget(requirement, analyzeEvidence(s), s, type) ??
     refusals.typeNotNeeded(requirement.name, s.names.documentTypes[type])
   );
+}
+
+/**
+ * Why the Actor may not add a file toward a Requirement, by `add-evidence`'s rule, so the service
+ * refuses before it reads the file; null when they may.
+ */
+export function addFileRefusal(
+  state: CaseState,
+  requirementId: string,
+  actor: Actor,
+  now: Date,
+): Refusal | null {
+  const a = analyze(state, now).requirements.get(requirementId);
+  return a ? addEvidenceRefusal(a, actor, state) : refusals.unknownRequirement();
 }
 
 /** Where one Evidence item stands: why it is stale, if it is, and the item that superseded it. */

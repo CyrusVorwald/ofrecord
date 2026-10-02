@@ -1,12 +1,19 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
+import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { isClean, projectionReport, repairProjections } from "./projections.ts";
 
 type Evaluation = {
-  requirements: { id: string; status: string; dueAt?: string; eligible: string[] }[];
+  requirements: {
+    id: string;
+    status: string;
+    dueAt?: string;
+    eligible: string[];
+    explanation: string;
+  }[];
   stages: { id: string; status: string }[];
   milestones: { id: string; reached: boolean }[];
   ended?: { state: string };
@@ -738,6 +745,106 @@ describe.skipIf(!hasDatabase())("cases", () => {
       },
     );
     expect(early.evaluation.ended).toBeUndefined();
+  });
+
+  it("a pool of a role asks only its holders who can read the case, and the starter", async () => {
+    // A second requester, who holds the Requester Role and reads only their own cases.
+    const [requesterRole] = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(tx, sql`SELECT id FROM roles WHERE name = 'Requester'`),
+    );
+    const sasha = await h.service.createMember(h.caller("admin").session, {
+      email: "sasha@example.com",
+      displayName: "Sasha Second",
+      issuer: "https://idp.test",
+      subject: "sasha",
+      status: "active",
+      grants: [{ roleId: requesterRole?.id as string, projectId }],
+    });
+    const intake_values = {
+      amount: { amount: "40.00", currency: "USD" },
+      vendor: "Ink Co",
+      reason: "Ink",
+    };
+    const eligible = (e: Evaluation, id: string) =>
+      e.requirements.find((r) => r.id === id)?.eligible;
+    const riley = await h.run<CommandResult>("start-case", "requester", {
+      project_id: projectId,
+      process_id: processId,
+      intake_values,
+    });
+    // The purchase request's documents pool asks the requester who started it and no other.
+    expect(eligible(riley.evaluation, "documents")).toEqual([h.people.requester.id]);
+    const asSasha: CallerContext = {
+      session: { organizationId: h.organization.organizationId, actorId: sasha.actorId },
+      actor: { id: sasha.actorId, kind: "member", displayName: "Sasha Second" },
+      channel: "test",
+    };
+    const theirs = (
+      await h.service.execute("start-case", asSasha, {
+        project_id: projectId,
+        process_id: processId,
+        intake_values,
+      })
+    ).body as CommandResult;
+    expect(eligible(theirs.evaluation, "documents")).toEqual([sasha.actorId]);
+    // The inbox and the case list wait on each requester for their own case only.
+    const waitingOn = async (caller: CallerContext) => {
+      const inbox = await h.service.execute("list-assignments", caller, { mine: true });
+      const cases = await h.service.execute("list-cases", caller, {
+        project_id: projectId,
+        assignee_actor_id: "me",
+      });
+      return [
+        ...(inbox.body as { items: { case_id: string }[] }).items.map((a) => a.case_id),
+        ...(cases.body as { items: { id: string }[] }).items.map((c) => c.id),
+      ];
+    };
+    const sashaWaits = await waitingOn(asSasha);
+    expect(sashaWaits.filter((id) => id === theirs.case.id)).toHaveLength(2);
+    expect(sashaWaits).not.toContain(riley.case.id);
+    const rileyWaits = await waitingOn(h.caller("requester"));
+    expect(rileyWaits.filter((id) => id === riley.case.id)).toHaveLength(2);
+    expect(rileyWaits).not.toContain(theirs.case.id);
+    // An inline Requirement's pool asks the starter too.
+    const added = await h.run<CommandResult>("add-requirement", "admin", {
+      project_id: projectId,
+      case_id: riley.case.id,
+      reason: "The requester confirms delivery.",
+      requirement: {
+        id: "received",
+        name: "Delivery received",
+        kind: "acknowledgement",
+        satisfiedBy: { any: true },
+        assignment: { role: "Requester" },
+      },
+    });
+    expect(eligible(added.evaluation, "received")).toEqual([h.people.requester.id]);
+    const told = await h.sql("admin", (tx) =>
+      rows<{ actor_id: string }>(
+        tx,
+        sql`SELECT actor_id FROM notifications WHERE case_id = ${riley.case.id} AND kind = 'assigned'`,
+      ),
+    );
+    expect(told.map((n) => n.actor_id)).toEqual([h.people.requester.id]);
+    // A case an administrator starts asks no requester, and says so.
+    const byAdmin = await h.run<CommandResult>("start-case", "admin", {
+      project_id: projectId,
+      process_id: processId,
+      intake_values,
+    });
+    const documents = byAdmin.evaluation.requirements.find((r) => r.id === "documents");
+    expect(documents?.eligible).toEqual([]);
+    expect(documents?.explanation).toContain("No one is currently able to decide this.");
+    // A holder who reads every case is asked though they did not start it.
+    await h.grantRole("reviewer", "Requester");
+    const read = await h.run<{ evaluation: Evaluation }>("get-case", "admin", {
+      project_id: projectId,
+      case_id: riley.case.id,
+    });
+    expect(eligible(read.evaluation, "documents")).toEqual(
+      [h.people.requester.id, h.people.reviewer.id].sort(),
+    );
+    await h.revokeGrants("reviewer", { role: "Requester" });
   });
 
   it("gives an inline Requirement with a members policy a named Assignment", async () => {

@@ -104,7 +104,7 @@ describe("decide", () => {
       "Budget review cannot be decided yet because it waits for Quote and justification.",
     );
     expect(refused(s, decideOn("budget", "Approve"), actors.lee).message).toBe(
-      "Lee Park may not decide Budget review because they do not hold the Finance role.",
+      "Lee Park may not decide Budget review because they are not among the people asked.",
     );
     expect(refused(s, decideOn("budget", "Approve"), actors.system).message).toBe(
       "System is not a person, so it cannot decide Budget review.",
@@ -408,6 +408,29 @@ describe("add-evidence and facts", () => {
         actors.system,
       ).code,
     ).toBe("not-permitted");
+  });
+
+  it("adds evidence toward a requirement for those it is asked of and those who manage the route", () => {
+    const toward = (requirementId?: string): CommandInput => ({
+      command: "add-evidence",
+      evidenceId: id("e"),
+      kind: "document",
+      ...(requirementId ? { requirementId } : {}),
+      documentId: "doc-quote",
+      documentVersionId: "v1",
+      documentCurrentVersionId: "v1",
+      documentTypeSlug: "quote",
+    });
+    const s = caseWith();
+    expect(refused(s, toward("documents"), actors.sam)).toEqual({
+      code: "not-eligible",
+      message:
+        "Sam Lee may not add evidence toward Quote and justification because they are not among the people asked.",
+    });
+    ok(s, toward("documents"), actors.ana);
+    ok(s, toward("documents"), actors.kim);
+    // Toward no requirement, writing to the project is enough.
+    ok(s, toward(), actors.sam);
   });
 
   it("previews what a fact change introduces or withdraws, and opens a Requirement once only", () => {

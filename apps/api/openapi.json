@@ -13856,6 +13856,7 @@
         "x-ofrecord-confirmation": "Adding {document} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
+          "not-eligible",
           "evidence-target-closed",
           "version-not-ready",
           "document-archived",

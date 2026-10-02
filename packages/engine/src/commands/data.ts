@@ -1,4 +1,4 @@
-import { permissions } from "../evaluate/actions.ts";
+import { addEvidenceRefusal, permissions } from "../evaluate/actions.ts";
 import { supersedes } from "../evaluate/evidence.ts";
 import { analyze } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
@@ -15,13 +15,11 @@ import {
 export const addEvidence: Handler<Input<"add-evidence">> = {
   check(ctx) {
     const denied = requirePermission(ctx, permissions.write, "add evidence");
-    if (denied) return denied;
-    if (ctx.input.requirementId) {
-      const a = requirementOf(ctx, ctx.input.requirementId);
-      if (isRefusal(a)) return a;
-      if (!a.applies) return refusals.evidenceToward(a.spec.name, statusPhrase[a.status]);
-    }
-    return null;
+    if (denied || !ctx.input.requirementId) return denied;
+    const a = requirementOf(ctx, ctx.input.requirementId);
+    if (isRefusal(a)) return a;
+    if (!a.applies) return refusals.evidenceToward(a.spec.name, statusPhrase[a.status]);
+    return addEvidenceRefusal(a, ctx.actor, ctx.state);
   },
   apply(ctx) {
     const { command, evidenceId, ...rest } = ctx.input;

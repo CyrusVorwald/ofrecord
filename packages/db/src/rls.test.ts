@@ -1,6 +1,6 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eventProjectBackfill, formCurrencyBackfill } from "./backfills.ts";
+import { eventProjectBackfill, formCurrencyBackfill, readAllBackfill } from "./backfills.ts";
 import { type TableName, tableGrants, tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
 import { grantShape, tableConfig } from "./policies.ts";
@@ -710,6 +710,49 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         fields[2],
       ]);
       expect(schemaOf.get(fx.B.formVersionId)).toEqual({ fields: [] });
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  });
+
+  it("gives project.cases.read_all to every role made before it but Requester, once", async () => {
+    const before = ["project.read", "project.write", "project.assignments.complete"];
+    const made = ["Contributor", "Viewer", "Requester", "Finance", "Legal", "Approver"].map(
+      (name) => ({ id: uuidv7(), name }),
+    );
+    await client.query("BEGIN");
+    try {
+      await applySession(client, fx.A.admin);
+      for (const r of made) {
+        const { text, values } = insertStatement("roles", {
+          id: r.id,
+          organization_id: fx.A.id,
+          name: r.name,
+          permissions: before,
+          created_by_actor_id: fx.A.adminActorId,
+        });
+        await client.query(text, values);
+      }
+      for (const statement of readAllBackfill) await client.query(statement);
+      await applySession(client, fx.A.admin);
+      const stored = await client.query<{ name: string; permissions: string[] }>(
+        "SELECT name, permissions FROM roles WHERE id = ANY($1::uuid[]) ORDER BY name",
+        [[...made.map((r) => r.id), fx.A.adminRoleId]],
+      );
+      const readAll = "project.cases.read_all";
+      expect(stored.rows.map((r) => [r.name, r.permissions.filter((p) => p === readAll)])).toEqual([
+        ["Admin", [readAll]],
+        ["Approver", [readAll]],
+        ["Contributor", [readAll]],
+        ["Finance", [readAll]],
+        ["Legal", [readAll]],
+        ["Requester", []],
+        ["Viewer", [readAll]],
+      ]);
+      expect(stored.rows.find((r) => r.name === "Legal")?.permissions).toEqual([
+        ...before,
+        readAll,
+      ]);
     } finally {
       await client.query("ROLLBACK");
     }

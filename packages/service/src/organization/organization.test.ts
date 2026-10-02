@@ -103,7 +103,13 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
       "requester",
       {},
     );
-    expect(roles.items.map((r) => r.name).sort()).toEqual(["Admin", "Contributor", "Viewer"]);
+    // Requester is the template's Role, which the harness makes for the requester.
+    expect(roles.items.map((r) => r.name).sort()).toEqual([
+      "Admin",
+      "Contributor",
+      "Requester",
+      "Viewer",
+    ]);
     const projects = await h.run<{ items: { id: string; slug: string }[] }>(
       "list-projects",
       "requester",

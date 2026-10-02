@@ -172,14 +172,10 @@ export const waitingOnPhrase = (input: Parameters<typeof waitingOnWords>[0]): st
 /** Whom a Requirement waits on as the evaluation reads it; null when no one can decide it. */
 function whoIsAsked(a: RequirementAnalysis, state: CaseState, reader?: string): string | null {
   const asked = waitingOn(a, state);
-  const role =
-    asked.length === 0 && "role" in a.spec.assignment
-      ? roleName(state, a.spec.assignment.role)
-      : null;
-  if (asked.length === 0 && role === null) return null;
+  if (asked.length === 0) return null;
   return waitingOnWords({
     actorIds: asked,
-    role,
+    role: null,
     poolAsksReader: false,
     reader,
     actors: state.names.actors,
@@ -227,7 +223,7 @@ export function reasonHelp(outcomes: readonly { name: string; effect: OutcomeEff
 /**
  * Who the Case waits on and for what, as one sentence addressed to the reader, with the
  * Requirements waiting on them: "Waiting on you for Approval and on Rowan Reviewer for Legal
- * review."; "Waiting on anyone with the Finance role for Budget review." Null once the Case has
+ * review."; "No one is able to decide Budget review." Null once the Case has
  * ended, whose end is its own sentence.
  */
 export function headline(

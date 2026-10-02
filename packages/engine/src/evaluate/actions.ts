@@ -61,14 +61,29 @@ export function decideRefusal(
     return refusals.permission(name, `decide ${a.spec.name}`);
   }
   if (!(state.eligibility[a.id] ?? []).includes(actor.id)) {
-    const role = "role" in a.spec.assignment ? a.spec.assignment.role : undefined;
-    return refusals.notEligible(name, a.spec.name, role);
+    return refusals.notEligible(name, `decide ${a.spec.name}`);
   }
   const other = a.barred.get(actor.id);
   if (other) {
     return refusals.separationOfDuties(name, requirementName(analysis, other), a.spec.name);
   }
   return null;
+}
+
+/**
+ * Why an Actor who may write may not add evidence toward a Requirement, or null when it is asked of
+ * them or they manage the route (DECISIONS.md). The actions list, the `add-evidence` refusal, and
+ * the check before an uploaded file is read all come from here.
+ */
+export function addEvidenceRefusal(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+): Refusal | null {
+  if (askedOf(a, state).includes(actor.id) || actor.permissions.includes(permissions.route))
+    return null;
+  const name = actorName(state.names.actors, actor.id);
+  return refusals.notEligible(name, `add evidence toward ${a.spec.name}`);
 }
 
 export function actionsFor(
@@ -104,14 +119,11 @@ export function actionsFor(
     if (pending && has(permissions.waive)) {
       out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
     }
-    // Offered to those it is asked of and those who manage the route; the command itself still
-    // takes anyone who may write until package 15 narrows it (DECISIONS.md).
-    const addsFiles = askedOf(a, state).includes(actor.id) || has(permissions.route);
     if (
       isWorkable(a.status) &&
       a.spec.requires?.documents?.length &&
       has(permissions.write) &&
-      addsFiles
+      addEvidenceRefusal(a, actor, state) === null
     ) {
       out.push({ command: "add-evidence", requirementId: id });
     }

@@ -6,8 +6,9 @@ import { loadProfile } from "./profile.ts";
 /**
  * The development Organization, matching the compose Keycloak realm (dev/keycloak): `example`,
  * with the realm users invited under the names the realm gives them, so each becomes a Member on
- * first sign-in, the purchase request template installed, and its Roles granted on the Purchasing
- * Project so an approver is eligible and the emailed request goes out. Every part is safe to run
+ * first sign-in, the purchase request template installed, and its Roles, and no others, granted on
+ * the Purchasing Project, so the requester reads their own cases, an approver is eligible, and the
+ * emailed request goes out. Every part is safe to run
  * again: what exists is left alone and what is missing is added, so a run that stopped half way,
  * or an older database, is completed by the next.
  */
@@ -55,8 +56,8 @@ export async function seedDevelopment(service: Service, slug = "example") {
   };
   let invited = 0;
   let granted = 0;
-  for (const [email, displayName, extra] of realmUsers) {
-    const grants = ["Contributor", ...extra].map((name) => ({
+  for (const [email, displayName, names] of realmUsers) {
+    const grants = names.map((name) => ({
       roleId: roleId(name),
       projectId: project.id,
     }));

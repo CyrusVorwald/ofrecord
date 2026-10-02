@@ -262,7 +262,13 @@ async function seedOrganization(
     await s.insert("roles", {
       id: adminRoleId,
       name: "Admin",
-      permissions: ["org.manage", "project.read", "project.write", "project.route"],
+      permissions: [
+        "org.manage",
+        "project.read",
+        "project.cases.read_all",
+        "project.write",
+        "project.route",
+      ],
       is_builtin: true,
       ...base,
     });

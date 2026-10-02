@@ -82,7 +82,8 @@ type Satisfaction =
   | { eachOffice: true };                  // 2: one per office; `offices` or collect-table policy only
 
 type AssignmentPolicy =
-  | { role: string }                       // any Member holding the Role in the Project
+  | { role: string }                       // any Member holding the Role in the Project who can read the Case:
+                                           // by `project.cases.read_all` there, or by having started it
   | { members: string[] }                  // designated Members, by email
   | { offices: string[]; role?: string }   // 2: Party slugs of kind organization
   | { partyAttribute: string }             // 2: the Party named by this Attribute on the Record

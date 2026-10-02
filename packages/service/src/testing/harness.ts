@@ -6,15 +6,17 @@ import { sql } from "drizzle-orm";
 import type { ResolvedLink } from "../auth/magic-links.ts";
 import { builtinRoles, type CreatedOrganization } from "../bootstrap.ts";
 import { createService, type Service, type Worker } from "../index.ts";
+import { ensureRole } from "../permissions.ts";
 import type { ActingActor, CallerContext, ServiceDefaults } from "../registry/definition.ts";
 import { type Tx, withSession } from "../session/index.ts";
+import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { recordCovered } from "./coverage.ts";
 import { fakeClock, fakePorts } from "./ports.ts";
 
 /**
- * One Organization with an Admin and three Contributors, on the shared test database from the
- * packages/db global setup. `run` executes an operation as one of them and records it for the
- * coverage check.
+ * One Organization with an Admin, a requester who holds the Requester Role, and a reviewer and an
+ * approver who hold Contributor, on the shared test database from the packages/db global setup.
+ * `run` executes an operation as one of them and records it for the coverage check.
  */
 export type Person = "admin" | "requester" | "reviewer" | "approver";
 
@@ -87,7 +89,7 @@ export interface Harness {
   publicUrl: string;
   /**
    * Installs the purchase request template in the Organization's Project and grants its Roles:
-   * the requester holds Requester, the reviewer Finance and Legal, the approver Approver.
+   * the reviewer Finance and Legal, the approver Approver; the requester holds Requester already.
    */
   installPurchaseRequest(): Promise<PurchaseRequest>;
   /** Starts a purchase request from inline intake values. */
@@ -205,10 +207,15 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       email: "admin@example.com",
     },
   } as Harness["people"];
-  for (const [person, name] of [
-    ["requester", "Riley Requester"],
-    ["reviewer", "Rowan Reviewer"],
-    ["approver", "Ada Approver"],
+  // The Requester Role as the template makes it, which installing the template then keeps, so a
+  // requester reads their own cases from the start.
+  const requesterRoleId = await withSession(db, session, (tx) =>
+    ensureRole(tx, session, "Requester", purchaseRequestTemplate.roles.Requester),
+  );
+  for (const [person, name, roleId] of [
+    ["requester", "Riley Requester", requesterRoleId],
+    ["reviewer", "Rowan Reviewer", organization.roles.Contributor],
+    ["approver", "Ada Approver", organization.roles.Contributor],
   ] as const) {
     const email = `${person}@example.com`;
     const created = await service.createMember(session, {
@@ -217,7 +224,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       issuer: "https://idp.test",
       subject: person,
       status: "active",
-      grants: [{ roleId: organization.roles.Contributor, projectId: organization.projectId }],
+      grants: [{ roleId, projectId: organization.projectId }],
     });
     people[person] = {
       id: created.actorId,
@@ -310,7 +317,6 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       form_id: string;
     };
     if (!purchase) {
-      await grantRole("requester", "Requester");
       await grantRole("reviewer", "Finance");
       await grantRole("reviewer", "Legal");
       await grantRole("approver", "Approver");

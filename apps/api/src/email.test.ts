@@ -567,53 +567,40 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
             JOIN case_history h ON h.id = e.history_id
             JOIN document_versions v ON v.id = e.document_version_id
             JOIN documents d ON d.id = v.document_id
-           WHERE e.case_id = ${caseId} ORDER BY e.id`,
+           WHERE e.case_id = ${caseId} AND h.channel = 'email' ORDER BY e.id`,
     );
 
   beforeAll(async () => {
     t = await testApp({ harnessClock: true });
     origin = new URL(t.profile.publicUrl).origin;
-    const purchase = await t.harness.installPurchaseRequest();
-    // Started by the Admin, so the requester is asked for the documents by email.
-    const started = await t.harness.run<{ case: { id: string; number: number } }>(
-      "start-case",
-      "admin",
-      {
-        project_id: purchase.projectId,
-        process_id: purchase.processId,
-        intake_values: {
-          amount: { amount: "800", currency: "USD" },
-          vendor: "Upload Mail",
-          reason: "Monitors",
-        },
-      },
-    );
+    // Returned to the requester who started it, so they are asked for the documents by email.
+    const started = await t.harness.purchaseToApproval({ vendor: "Upload Mail" });
     caseId = started.case.id;
+    await t.harness.decide("approver", caseId, "approval", "Return", {
+      rationale: "We need a second quote.",
+    });
     await t.harness.drain();
-    secret = t.harness.linkIn(
-      await messageTo(t, (m) => m.text.includes("Upload Mail"), "requester"),
-    );
+    secret = t.harness.linkIn(await messageTo(t, (m) => m.text.includes("returned"), "requester"));
   });
   afterAll(async () => {
     await t?.close();
   });
 
-  it("shows the upload form above the decision, listing what is still needed", async () => {
+  it("shows the upload form above the decision, saying what each file replaces", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
     const form =
       /<form method="post" action="([^"]+)" enctype="multipart\/form-data"[^>]*>([\s\S]*?)<\/form>/.exec(
         page,
       );
     expect(form?.[1]).toBe(`/email/${secret}/evidence`);
-    expect(form?.[2]).toContain("Add what is still needed: Quote, Justification.");
     expect([...(form?.[2] ?? "").matchAll(/<option value="([^"]+)"/g)].map((m) => m[1])).toEqual([
       "quote",
       "justification",
     ]);
     expect(form?.[2]).toContain('type="file" name="file" required');
     expect(form?.[2]).toContain("File, up to 32 MB");
-    expect(form?.[2]).toContain('>Name</label>\n<p id="upload-name-help"');
-    expect(form?.[2]).not.toContain("becomes a new version");
+    expect(form?.[2]).toContain("Any quote added becomes a new version of Quote.");
+    expect(form?.[2]).toContain("Any justification added becomes a new version of Justification.");
     expect(page.indexOf("enctype=")).toBeLessThan(page.indexOf('name="outcome"'));
     expect(page).not.toContain("<script");
   });
@@ -685,18 +672,14 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     const response = await upload({
       file: new File(["Four monitors at 200 each."], "monitors.txt", { type: "text/plain" }),
       document_type_slug: "quote",
-      name: "Monitor quote",
     });
     expect(response.status).toBe(200);
     const page = await response.text();
-    expect(page).toMatch(/role="status">[\s\S]*?>Added Monitor quote<\/div>/);
-    expect(page).toContain(">Monitor quote</a>");
-    expect(page).not.toContain("The quote is missing.");
-    expect(page).toContain("The justification is missing.");
-    expect(page).toContain("Add what is still needed: Justification.");
-    expect(page).toContain("Any quote added becomes a new version of Monitor quote.");
+    // A new version of the quote the case already had, which keeps its name.
+    expect(page).toMatch(/role="status">[\s\S]*?>Added Quote<\/div>/);
+    expect(page).toContain("Version 2, replaces version 1");
     const evidence = await documentEvidence();
-    expect(evidence.map((e) => [e.name, e.channel])).toEqual([["Monitor quote", "email"]]);
+    expect(evidence.map((e) => [e.name, e.channel])).toEqual([["Quote", "email"]]);
     const link = await query<{ used_at: string | null }>(
       t,
       sql`SELECT used_at FROM magic_links WHERE actor_id = ${t.harness.people.requester.id}

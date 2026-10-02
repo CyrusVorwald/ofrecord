@@ -155,6 +155,7 @@ export const addEvidence = commandContract({
   description:
     "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Or adds a file uploaded through create-upload toward a requirement: the server records and processes it, and makes it a new document in the first entry of its type still short, or a new version of the document already added there. Returns the impact preview.",
   errors: [
+    "not-eligible",
     "evidence-target-closed",
     "version-not-ready",
     "document-archived",

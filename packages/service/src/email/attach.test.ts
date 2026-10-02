@@ -254,6 +254,23 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     expect(upload.allowed).toBe(false);
   });
 
+  it("refuses a person not asked and without route, in the engine's words, and keeps nothing", async () => {
+    const started = await h.startPurchase({ amount: "700", vendor: "Not asked vendor" });
+    const { link } = await linkFor(started.case.id, "documents", "reviewer");
+    const objects = h.ports.storage.objects.size;
+    await expect(
+      h.service.emailAttachEvidence(link, { file: file("A quote."), documentTypeSlug: "quote" }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "refused") &&
+        e.message ===
+          "Rowan Reviewer may not add evidence toward Quote and justification because they are not among the people asked." &&
+        (e.details.refusal as { code: string }).code === "not-eligible",
+    );
+    expect(h.ports.storage.objects.size).toBe(objects);
+    expect(await boundToward(started.case.id, "documents")).toEqual([]);
+  });
+
   it("refuses a type the Requirement does not need and stores nothing", async () => {
     const { link } = await submissionLink();
     const objects = h.ports.storage.objects.size;

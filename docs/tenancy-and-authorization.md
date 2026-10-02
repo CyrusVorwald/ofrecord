@@ -37,7 +37,9 @@ An MCP session acts as the Member; the client is recorded as the channel, never 
 
 ## Permissions and Roles
 
-Permissions are flat strings and answer what an Actor may do to a Case. A Role is a named set of permissions and also an eligibility group: `{ role: "Legal" }` in an assignment policy means any Member holding a Role named Legal in the Project. The [Case model](case-model.md) names the kinds of authority a command can rest on.
+Permissions are flat strings and answer what an Actor may do to a Case. A Role is a named set of permissions and also an eligibility group: `{ role: "Legal" }` in an assignment policy means any Member holding a Role named Legal in the Project who can read the Case. The [Case model](case-model.md) names the kinds of authority a command can rest on.
+
+**Eligibility.** A Role pool asks only the holders of its Role who can read the Case: those who hold `project.cases.read_all` through a grant covering the Project, or who started it. So the purchase request's documents Requirement, a pool on the Requester Role, asks the requester who started the Case and no other requester. A Case an administrator or an integration starts for someone else asks no requester, and says no one is able to act on it, until an inline Requirement names one; a requested-for field is not in Phase 1. A `members` policy names its people, and being asked lets them read the Case.
 
 | Permission | Grants |
 |---|---|
@@ -67,7 +69,7 @@ Built-in Roles, created with each Organization:
 | Contributor | `project.read`, `project.cases.read_all`, `project.write`, `project.assignments.complete` |
 | Viewer | `project.read`, `project.cases.read_all`, `project.audit_package.generate` |
 
-Templates create the Roles they name (Requester, Finance, Legal, Approver) with Contributor permissions, but for the Requester Role, which lacks `project.cases.read_all`, so a requester reads their own Cases and the reviewers, approvers, and administrators read them all; the Roles exist as eligibility groups. `route` and `waive` are held by Admin only until granted.
+Templates create the Roles they name with the permissions the template gives each. A template never changes a Role the Organization already has: a Role of that name keeps its own permissions. The purchase request's Finance, Legal, and Approver Roles take Contributor's permissions; its Requester Role takes them without `project.cases.read_all`, so a requester reads their own Cases and the reviewers, approvers, and administrators read them all. `route` and `waive` are held by Admin only until granted.
 
 A Role grant names the Organization it is granted in: the Member's own, or an owned descendant reached by accepted, unrevoked ownership edges. With `project_id` null it applies to every Project in that Organization. Office authority (2) comes from `member_offices`: a Member of the office Party holding the Role the assignment policy names.
 

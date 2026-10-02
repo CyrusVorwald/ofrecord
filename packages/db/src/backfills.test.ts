@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { eventProjectBackfill, formCurrencyBackfill, migrationText } from "./backfills.ts";
+import {
+  eventProjectBackfill,
+  formCurrencyBackfill,
+  migrationText,
+  readAllBackfill,
+} from "./backfills.ts";
 
 const migration = (name: string) =>
   readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), "utf8");
@@ -9,5 +14,6 @@ describe("backfills", () => {
   it("run in their migration as the tests run them", () => {
     expect(migration("0012_web_reads_rls")).toContain(migrationText(eventProjectBackfill));
     expect(migration("0014_form_currency")).toContain(migrationText(formCurrencyBackfill));
+    expect(migration("0015_read_all")).toContain(migrationText(readAllBackfill));
   });
 });
