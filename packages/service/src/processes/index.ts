@@ -245,10 +245,28 @@ export const saveProcessVersion = implement(contracts.saveProcessVersion, {
   },
 });
 
-/** The templates `enable-template` installs, each with what it installs by name, by code unit. */
+/**
+ * The templates `enable-template` installs, each with what it installs by name, by code unit, and
+ * with a Project named, the Process each installed there: its slug, saved from that template.
+ */
 export const listTemplates = implement(contracts.listTemplates, {
   scope: "organization",
-  async handler() {
+  async handler(ctx, input) {
+    const enabled = new Map<string, string>();
+    if (input.project_id) {
+      const visible = await one(
+        ctx.tx,
+        sql`SELECT 1 FROM projects WHERE id = ${input.project_id} AND id = ANY((SELECT visible_project_ids())::uuid[])`,
+      );
+      if (!visible) throw notFound("That project was not found.");
+      const installed = await rows<{ id: string; slug: string; template: string }>(
+        ctx.tx,
+        sql`SELECT DISTINCT p.id, p.slug, v.source->>'name' AS template
+              FROM processes p JOIN process_versions v ON v.process_id = p.id
+             WHERE p.project_id = ${input.project_id} AND v.source->>'kind' = 'template'`,
+      );
+      for (const p of installed) enabled.set(`${p.template}:${p.slug}`, p.id);
+    }
     return {
       items: Object.values(templates)
         .sort((a, b) => byCodeUnit(a.name, b.name))
@@ -264,6 +282,7 @@ export const listTemplates = implement(contracts.listTemplates, {
             roles: Object.keys(t.roles),
             document_types: t.documentTypes.map((d) => d.name),
           },
+          enabled_process_id: enabled.get(`${t.name}:${t.process.slug}`) ?? null,
         })),
     };
   },

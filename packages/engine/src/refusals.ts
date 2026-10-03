@@ -141,6 +141,14 @@ export const refusals = {
     code: "unknown-attribute",
     message: `There is no attribute ${attribute} on this case.`,
   }),
+  projectArchived: (project: string): Refusal => ({
+    code: "project-archived",
+    message: `${project} is archived, so its cases can be read but no case changes or starts in it.`,
+  }),
+  projectHasOpenCases: (project: string, open: number): Refusal => ({
+    code: "project-has-open-cases",
+    message: `${project} has ${open} open ${open === 1 ? "case. Close it" : "cases. Close them"} before archiving it.`,
+  }),
 };
 
 /** How a status reads inside a refusal: "Budget review cannot be waived because it has been waived." */

@@ -211,6 +211,11 @@ export const RequirementOpenOnAPhone: Story = {
 const modK = /Mac|iPhone|iPad/.test(navigator.platform)
   ? "{Meta>}k{/Meta}"
   : "{Control>}k{/Control}";
+/** Opens the palette and waits for its field to take focus, so typing is never lost to the opening. */
+const openPalette = async (userEvent: { keyboard: (text: string) => Promise<void> }) => {
+  await userEvent.keyboard(modK);
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Go to" })).toHaveFocus());
+};
 
 /**
  * The command palette offers the case: the decision waiting on the reader, found by its Outcomes'
@@ -235,7 +240,7 @@ export const FromThePalette: Story = {
   play: async ({ userEvent }) => {
     const options = () => screen.getAllByRole("option").map((o) => o.textContent);
     const field = () => screen.getByRole("combobox", { name: "Go to" });
-    await userEvent.keyboard(modK);
+    await openPalette(userEvent);
     await screen.findByRole("combobox", { name: "Go to" });
     await expect(options()).toEqual([
       "Decide on Budget review",
@@ -266,21 +271,21 @@ export const FromThePalette: Story = {
       expect(screen.getByRole("heading", { level: 2, name: "Legal review" })).toHaveFocus(),
     );
 
-    await userEvent.keyboard(modK);
+    await openPalette(userEvent);
     await userEvent.click(await screen.findByRole("option", { name: "Decide on Budget review" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Approve" })).toHaveFocus());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("button", { name: "Approve" })).toBeNull());
 
     (document.activeElement as HTMLElement | null)?.blur();
-    await userEvent.keyboard(modK);
+    await openPalette(userEvent);
     await userEvent.keyboard("laptop quote");
     await waitFor(() => expect(options()[0]).toBe("Open Laptop quoteSentinel file 1."));
     await userEvent.keyboard("{Enter}");
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 2, name: "Laptop quote" })).toHaveFocus(),
     );
-    await userEvent.keyboard(modK);
+    await openPalette(userEvent);
     await screen.findByRole("combobox", { name: "Go to" });
     await expect(options()).not.toContain("Open Laptop quoteSentinel file 1.");
     await userEvent.keyboard("close");
@@ -314,7 +319,7 @@ export const AuditPackageFromThePalette: Story = {
   },
   play: async ({ userEvent }) => {
     const field = () => screen.getByRole("combobox", { name: "Go to" });
-    await userEvent.keyboard(modK);
+    await openPalette(userEvent);
     for (const word of ["audit", "generate", "report", "pdf", "hash"]) {
       await userEvent.clear(field());
       await userEvent.keyboard(word);
@@ -343,7 +348,7 @@ export const AuditPackageFromThePaletteToRead: Story = {
   decorators: [inPalette],
   parameters: { queries: [...caseQueries(), onePackage] },
   play: async ({ userEvent }) => {
-    await userEvent.keyboard(modK);
+    await openPalette(userEvent);
     await userEvent.click(await screen.findByRole("option", { name: "Audit package" }));
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 3, name: "Audit package" })).toHaveFocus(),
@@ -357,7 +362,7 @@ export const NoAuditPackageInThePalette: Story = {
   decorators: [inPalette],
   parameters: { queries: [...caseQueries(), noPackages] },
   play: async ({ userEvent }) => {
-    await userEvent.keyboard(modK);
+    await openPalette(userEvent);
     await userEvent.keyboard("audit");
     await waitFor(() => expect(screen.queryByRole("option", { name: "Audit package" })).toBeNull());
   },
@@ -408,7 +413,7 @@ export const AddingAFileFromThePalette: Story = {
   },
   play: async ({ userEvent }) => {
     const options = () => screen.getAllByRole("option").map((o) => o.textContent);
-    await userEvent.keyboard(modK);
+    await openPalette(userEvent);
     await screen.findByRole("combobox", { name: "Go to" });
     await expect(options().slice(0, 2)).toEqual([
       "Add a file to Quote and justification",

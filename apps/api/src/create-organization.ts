@@ -7,26 +7,20 @@ import { loadProfile } from "./profile.ts";
 /**
  * The first Organization of an install is created by its operator, not through the API: no session
  * exists before it (DECISIONS.md). The Admin is invited by email and becomes active on the first
- * sign-in that presents that email, so no identity provider subject needs to be known here.
+ * sign-in that presents that email, so no identity provider subject needs to be known here. No
+ * project is created unless `--project` names one: the Admin's first act is `create-project`.
  *
- *   node apps/api/src/create-organization.ts --name "Acme" --slug acme --project Purchasing \
- *     --admin-email admin@acme.example --admin-name "Avery Admin"
+ *   node apps/api/src/create-organization.ts --name "Acme" --slug acme \
+ *     --admin-email admin@acme.example --admin-name "Avery Admin" [--project Purchasing]
  */
 export interface CreateOrganizationArgs {
   name: string;
   slug: string;
-  project: string;
+  project?: string;
   projectSlug?: string;
   adminEmail: string;
   adminName: string;
 }
-
-/** A project name as a slug: lower-case words joined by dashes. */
-export const slugOf = (name: string) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "") || "project";
 
 export async function createOrganizationCommand(
   service: Pick<Service, "createOrganization" | "findOrganization">,
@@ -37,7 +31,7 @@ export async function createOrganizationCommand(
   const created = await service.createOrganization({
     name: args.name,
     slug: args.slug,
-    project: { name: args.project, slug: args.projectSlug ?? slugOf(args.project) },
+    ...(args.project ? { project: { name: args.project, slug: args.projectSlug } } : {}),
     admin: { email: args.adminEmail, displayName: args.adminName },
   });
   return { created: true as const, ...created };
@@ -48,15 +42,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     options: {
       name: { type: "string" },
       slug: { type: "string" },
-      project: { type: "string", default: "Default" },
+      project: { type: "string" },
       "project-slug": { type: "string" },
       "admin-email": { type: "string" },
       "admin-name": { type: "string" },
     },
   });
-  if (!values.name || !values.slug || !values["admin-email"] || !values["admin-name"]) {
+  if (
+    !values.name ||
+    !values.slug ||
+    !values["admin-email"] ||
+    !values["admin-name"] ||
+    (values["project-slug"] && !values.project)
+  ) {
     console.error(
-      "usage: create-organization --name <name> --slug <slug> [--project <name>] [--project-slug <slug>] --admin-email <email> --admin-name <name>",
+      "usage: create-organization --name <name> --slug <slug> [--project <name> [--project-slug <slug>]] --admin-email <email> --admin-name <name>",
     );
     process.exit(2);
   }
@@ -72,7 +72,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const result = await createOrganizationCommand(service, {
     name: values.name,
     slug: values.slug,
-    project: values.project ?? "Default",
+    ...(values.project ? { project: values.project } : {}),
     ...(values["project-slug"] ? { projectSlug: values["project-slug"] } : {}),
     adminEmail: values["admin-email"],
     adminName: values["admin-name"],

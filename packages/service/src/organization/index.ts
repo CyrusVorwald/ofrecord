@@ -7,6 +7,7 @@ import { pagedRows } from "../pagination.ts";
 import { implement } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
+import { adminOperations, projectColumns } from "./admin.ts";
 
 /** Organization group (docs/api-surface.md, Organization). */
 export const whoami = implement(contracts.whoami, {
@@ -83,8 +84,6 @@ export const listRoles = implement(contracts.listRoles, {
   },
 });
 
-const projectColumns = sql`id, name, slug, archived_at, created_at, updated_at`;
-
 export const listProjects = implement(contracts.listProjects, {
   scope: "organization",
   async handler(ctx, input) {
@@ -94,7 +93,8 @@ export const listProjects = implement(contracts.listProjects, {
       contracts.listProjects.name,
       sql`id`,
       (p) => sql`SELECT ${projectColumns} FROM projects
-           WHERE id = ANY((SELECT visible_project_ids())::uuid[]) AND ${p.after} ${p.tail}`,
+           WHERE id = ANY((SELECT visible_project_ids())::uuid[])
+             AND (${input.include_archived === true} OR archived_at IS NULL) AND ${p.after} ${p.tail}`,
     );
   },
 });
@@ -119,4 +119,5 @@ export const organizationOperations = [
   listRoles,
   listProjects,
   getProject,
+  ...adminOperations,
 ];

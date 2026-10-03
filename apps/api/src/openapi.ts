@@ -60,7 +60,7 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
         }
       : {
           description:
-            "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`).",
           body: ErrorBody,
         };
   }

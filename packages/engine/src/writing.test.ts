@@ -99,6 +99,7 @@ const name = {
   policy: "Records Policy",
   actor: "Ada Organization",
   attribute: "Form Amount",
+  project: "Case Purchasing",
 };
 const sampleNames = Object.values(name);
 
@@ -202,6 +203,9 @@ describe("how the engine writes", () => {
       refusals.closeBlocked([r]),
       refusals.closeBlocked([r, name.other]),
       refusals.unknownAttribute(name.attribute),
+      refusals.projectArchived(name.project),
+      refusals.projectHasOpenCases(name.project, 1),
+      refusals.projectHasOpenCases(name.project, 3),
     ];
     expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length);
     expectWritten(

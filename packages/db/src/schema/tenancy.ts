@@ -237,7 +237,8 @@ export const roleGrants = pgTable(
       ...c.scoped(),
       c.ref(t.memberId, (): Scoped => members),
       c.ref(t.roleId, (): Scoped => roles),
-      c.index(t.memberId).where(sql`${t.revokedAt} is null`),
+      // One grant in force per Member, Role, and Project; 0018 adds NULLS NOT DISTINCT, which Drizzle cannot say.
+      c.uniqueIndex(t.memberId, t.roleId, t.projectId).where(sql`${t.revokedAt} is null`),
       c.index(t.roleId),
     ];
   },

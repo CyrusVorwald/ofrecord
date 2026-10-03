@@ -3,7 +3,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { IdentityClaims } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { reprojectOpenCases } from "./cases/projections.ts";
-import { invalid, notFound } from "./errors.ts";
+import { invalid, notFound, ServiceError } from "./errors.ts";
 import { builtinRoles } from "./permissions.ts";
 import type { Scope } from "./scope.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
@@ -45,7 +45,8 @@ const partyAttributes: {
 export interface CreateOrganizationInput {
   name: string;
   slug: string;
-  project: { name: string; slug: string };
+  /** A first Project, when one is named; else a new administrator's first act is "New project". */
+  project?: { name: string; slug?: string | undefined };
   admin: { email: string; displayName: string; issuer?: string; subject?: string };
   now: Date;
 }
@@ -53,7 +54,7 @@ export interface CreateOrganizationInput {
 export interface CreatedOrganization {
   organizationId: string;
   systemActorId: string;
-  projectId: string;
+  projectId: string | null;
   partyObjectId: string;
   admin: { actorId: string; memberId: string };
   roles: Record<keyof typeof builtinRoles, string>;
@@ -96,11 +97,9 @@ export async function createOrganization(
             VALUES (${uuidv7()}, ${organizationId}, NULL, 'object', ${partyObjectId}, ${a.name}, ${a.slug}, ${a.type}, ${a.multi === true}, true, ${jsonb(a.config ?? {})}, ${by})`,
       );
     }
-    const projectId = uuidv7();
-    await tx.execute(
-      sql`INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id)
-          VALUES (${projectId}, ${organizationId}, ${input.project.name}, ${input.project.slug}, ${by})`,
-    );
+    const projectId = input.project
+      ? await insertProject(tx, { organizationId, actorId: by }, input.project)
+      : null;
     const admin = await insertMember(tx, {
       organizationId,
       by,
@@ -114,6 +113,35 @@ export async function createOrganization(
     });
     return { organizationId, systemActorId, projectId, partyObjectId, admin, roles };
   });
+}
+
+/** A name as a slug: lower-case words joined by dashes, opening with a letter. */
+export const slugOf = (name: string) => {
+  const words = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return (/^[a-z]/.test(words) ? words : `project${words ? `-${words}` : ""}`).slice(0, 100);
+};
+
+/** A Project, its slug derived from its name when none is given; a taken slug answers 409. */
+export async function insertProject(
+  tx: Tx,
+  scope: { organizationId: string; actorId: string },
+  input: { name: string; slug?: string | undefined },
+): Promise<string> {
+  const slug = input.slug ?? slugOf(input.name);
+  const inserted = await one<{ id: string }>(
+    tx,
+    sql`INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id)
+        VALUES (${uuidv7()}, ${scope.organizationId}, ${input.name}, ${slug}, ${scope.actorId})
+        ON CONFLICT (organization_id, slug) DO NOTHING RETURNING id`,
+  );
+  if (!inserted) {
+    const message = `Another project has the slug ${slug}.`;
+    throw new ServiceError("conflict", message, { issues: [{ path: ["slug"], message }] });
+  }
+  return inserted.id;
 }
 
 export interface MemberInput {
@@ -132,13 +160,13 @@ export interface MemberInput {
  * An invited Member has no claims yet; the placeholders keep `(issuer, subject)` unique per
  * Organization and stay non-empty, since the pre-session policy reads settings through NULLIF.
  */
-const placeholder = (email: string) => ({ issuer: "invited", subject: email.toLowerCase() });
+export const placeholder = (email: string) => ({ issuer: "invited", subject: email.toLowerCase() });
 
 /**
  * An active Member is eligible at once: the open Cases their grants reach learn of them, every
  * Project's when one grant is Organization-wide. Nothing happens without grants.
  */
-async function reprojectForGrants(
+export async function reprojectForGrants(
   tx: Tx,
   scope: Scope,
   grants: { projectId: string | null }[],
@@ -166,7 +194,7 @@ const memberByClaims = (
     ),
   );
 
-async function insertMember(
+export async function insertMember(
   tx: Tx,
   input: MemberInput & { organizationId: string; by: string },
 ): Promise<{ actorId: string; memberId: string }> {
@@ -184,19 +212,12 @@ async function insertMember(
     sql`INSERT INTO members (id, organization_id, actor_id, email, idp_issuer, idp_subject, status, created_by_actor_id)
         VALUES (${memberId}, ${input.organizationId}, ${actorId}, ${input.email}, ${claims.issuer}, ${claims.subject}, ${input.status ?? "invited"}, ${input.by})`,
   );
-  for (const g of input.grants) {
-    await tx.execute(
-      sql`INSERT INTO role_grants (id, organization_id, member_id, role_id, project_id, created_by_actor_id)
-          VALUES (${uuidv7()}, ${input.organizationId}, ${memberId}, ${g.roleId}, ${g.projectId}, ${input.by})`,
-    );
-  }
-  if (input.status === "active") {
-    await reprojectForGrants(
-      tx,
-      { organizationId: input.organizationId, actorId: input.by, now: input.now },
-      input.grants,
-    );
-  }
+  await addGrants(
+    tx,
+    { organizationId: input.organizationId, actorId: input.by, now: input.now },
+    memberId,
+    input.grants,
+  );
   return { actorId, memberId };
 }
 
@@ -212,10 +233,42 @@ export async function createMember(
 }
 
 /**
- * Grants Roles to an existing Member where no unrevoked identical grant exists, and re-projects the
- * open Cases the new grants reach when the Member is active, as inviting one does. Returns how many
- * grants were added; running it again adds none. The seed uses it on a Member already invited.
+ * Grants Roles to a Member where no identical grant is in force, and re-projects the open Cases the
+ * new grants reach when the Member is active. Answers each grant's row, and whether it was added;
+ * running it again adds none. Every grant is written here: inviting, the operations, and the seed.
  */
+export async function addGrants(
+  tx: Tx,
+  scope: Scope,
+  memberId: string,
+  grants: { roleId: string; projectId: string | null }[],
+): Promise<{ id: string; added: boolean }[]> {
+  const out: { id: string; added: boolean }[] = [];
+  const added: { projectId: string | null }[] = [];
+  for (const g of grants) {
+    const inserted = await one<{ id: string }>(
+      tx,
+      sql`INSERT INTO role_grants (id, organization_id, member_id, role_id, project_id, created_by_actor_id)
+          VALUES (${uuidv7()}, ${scope.organizationId}, ${memberId}, ${g.roleId}, ${g.projectId}, ${scope.actorId})
+          ON CONFLICT DO NOTHING RETURNING id`,
+    );
+    if (inserted) added.push(g);
+    const same = sql`member_id = ${memberId} AND role_id = ${g.roleId}
+      AND project_id IS NOT DISTINCT FROM ${g.projectId}::uuid AND revoked_at IS NULL`;
+    const id =
+      inserted?.id ??
+      (await one<{ id: string }>(tx, sql`SELECT id FROM role_grants WHERE ${same}`))?.id;
+    if (id) out.push({ id, added: inserted !== undefined });
+  }
+  const member = await one<{ status: string }>(
+    tx,
+    sql`SELECT status FROM members WHERE id = ${memberId}`,
+  );
+  if (member?.status === "active") await reprojectForGrants(tx, scope, added);
+  return out;
+}
+
+/** `addGrants` in a transaction of its own; answers how many were added. For the seed and tests. */
 export async function ensureRoleGrants(
   db: Db,
   session: BoundSession,
@@ -224,32 +277,8 @@ export async function ensureRoleGrants(
   now: Date,
 ): Promise<number> {
   return withSession(db, session, async (tx) => {
-    const added: { roleId: string; projectId: string | null }[] = [];
-    for (const g of grants) {
-      const inserted = await rows<{ id: string }>(
-        tx,
-        sql`INSERT INTO role_grants (id, organization_id, member_id, role_id, project_id, created_by_actor_id)
-            SELECT ${uuidv7()}, ${session.organizationId}, ${memberId}, ${g.roleId}, ${g.projectId}, ${session.actorId}
-             WHERE NOT EXISTS (
-               SELECT 1 FROM role_grants
-                WHERE member_id = ${memberId} AND role_id = ${g.roleId}
-                  AND project_id IS NOT DISTINCT FROM ${g.projectId}::uuid AND revoked_at IS NULL)
-            RETURNING id`,
-      );
-      if (inserted.length) added.push(g);
-    }
-    const member = await one<{ status: string }>(
-      tx,
-      sql`SELECT status FROM members WHERE id = ${memberId}`,
-    );
-    if (member?.status === "active") {
-      await reprojectForGrants(
-        tx,
-        { organizationId: session.organizationId, actorId: session.actorId, now },
-        added,
-      );
-    }
-    return added.length;
+    const done = await addGrants(tx, { ...session, now }, memberId, grants);
+    return done.filter((g) => g.added).length;
   });
 }
 

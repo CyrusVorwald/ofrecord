@@ -107,6 +107,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     expect(roles.items.map((r) => r.name).sort()).toEqual([
       "Admin",
       "Contributor",
+      "Project admin",
       "Requester",
       "Viewer",
     ]);

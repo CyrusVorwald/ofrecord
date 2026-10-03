@@ -35,7 +35,7 @@ import { jsonb } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { confirmationText } from "./confirmation.ts";
 import { caseDetail } from "./detail.ts";
-import { engineContext, loadCase } from "./load-state.ts";
+import { engineContext, loadCase, refuseArchived } from "./load-state.ts";
 import { currentXid, persistResult } from "./persist.ts";
 import { caseColumns } from "./rows.ts";
 
@@ -191,6 +191,7 @@ async function start(
   input: StartInput,
 ): Promise<z.input<typeof CommandOutput>> {
   ctx.require("project.write", input.project_id);
+  await refuseArchived(ctx.tx, input.project_id, true);
   const process = await one<Process>(
     ctx.tx,
     sql`SELECT id, object_id, current_version_id, name FROM processes WHERE id = ${input.process_id} AND project_id = ${input.project_id} AND ${startable}`,

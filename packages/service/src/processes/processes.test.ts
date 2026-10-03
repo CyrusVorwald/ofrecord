@@ -33,6 +33,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
           roles: ["Requester", "Finance", "Legal", "Approver"],
           document_types: ["Quote", "Justification", "Budget"],
         },
+        enabled_process_id: null,
       },
     ]);
     // Only whoever may install one reads the list.
@@ -54,6 +55,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       "Contributor",
       "Finance",
       "Legal",
+      "Project admin",
       "Requester",
       "Viewer",
     ]);

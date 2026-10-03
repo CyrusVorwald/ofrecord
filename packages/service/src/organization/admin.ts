@@ -1,0 +1,347 @@
+import { refusals } from "@ofrecord/engine";
+import type { Issue, MemberRow, ProjectRow, RoleGrantRow } from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/organization";
+import { sql } from "drizzle-orm";
+import type { z } from "zod";
+import { type AuditKind, audit } from "../audit/log.ts";
+import {
+  addGrants,
+  insertMember,
+  insertProject,
+  placeholder,
+  reprojectForGrants,
+} from "../bootstrap.ts";
+import { invalidFields, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
+import { pagedRows } from "../pagination.ts";
+import { activeGrants, asSystem } from "../permissions.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
+import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
+
+const memberColumns = sql`m.id, m.actor_id, m.email, a.display_name, m.status, m.created_at`;
+const grantColumns = sql`id, member_id, role_id, project_id, created_at, revoked_at`;
+export const projectColumns = sql`id, name, slug, archived_at, created_at, updated_at`;
+
+const memberRow = (tx: Tx, id: string) =>
+  exactlyOne<z.input<typeof MemberRow>>(
+    tx,
+    sql`SELECT ${memberColumns} FROM members m JOIN actors a ON a.id = m.actor_id WHERE m.id = ${id}`,
+    "member",
+  );
+type Rows = { projects: z.input<typeof ProjectRow>; role_grants: z.input<typeof RoleGrantRow> };
+const rowOf = <K extends keyof Rows>(tx: Tx, table: K, id: string) =>
+  exactlyOne<Rows[K]>(
+    tx,
+    sql`SELECT ${table === "projects" ? projectColumns : grantColumns} FROM ${sql.identifier(table)} WHERE id = ${id}`,
+    table,
+  );
+
+/** The audit entry of an administration write (docs/security.md, Application audit log). */
+const record = (
+  ctx: OperationContext,
+  kind: AuditKind,
+  subjectKind: string,
+  subjectId: string,
+  detail: Record<string, unknown>,
+) =>
+  audit(ctx.tx, scopeOf(ctx), {
+    kind,
+    actorId: ctx.actor.id,
+    channel: ctx.channel,
+    subjectKind,
+    subjectId,
+    detail,
+  });
+
+const MANAGE_MEMBERS = "org.members.manage";
+
+function requireAdministration(ctx: OperationContext, grants: { projectId: string | null }[]) {
+  if (ctx.permissions.organization.has(MANAGE_MEMBERS)) return;
+  for (const g of grants) {
+    if (g.projectId === null) throw notPermitted();
+    ctx.require("project.manage", g.projectId);
+  }
+}
+
+/**
+ * The grants a write asks for, checked: each Role and Project exists, a Role with an organization
+ * permission is granted across the Organization only, and the caller administers every grant.
+ */
+async function checkedGrants(
+  ctx: OperationContext,
+  grants: { role_id: string; project_id: string | null }[],
+  pathOf: (index: number) => Issue["path"],
+): Promise<{ roleId: string; projectId: string | null }[]> {
+  const roles = new Map(
+    (
+      await rows<{ id: string; name: string; permissions: string[] }>(
+        ctx.tx,
+        sql`SELECT id, name, permissions FROM roles WHERE id = ANY(${uuidArray(grants.map((g) => g.role_id))})`,
+      )
+    ).map((r) => [r.id, r]),
+  );
+  const named = grants.flatMap((g) => (g.project_id ? [g.project_id] : []));
+  const projects = new Set(
+    (
+      await rows<{ id: string }>(
+        ctx.tx,
+        sql`SELECT id FROM projects WHERE id = ANY(${uuidArray(named)})`,
+      )
+    ).map((p) => p.id),
+  );
+  const issues: Issue[] = [];
+  const checked = grants.map((g, i) => {
+    const role = roles.get(g.role_id);
+    if (!role) throw notFound("That role was not found.");
+    if (g.project_id !== null && !projects.has(g.project_id))
+      throw notFound("That project was not found.");
+    if (g.project_id !== null && role.permissions.some((p) => p.startsWith("org.")))
+      issues.push({ path: pathOf(i), message: `${role.name} is granted across the organization.` });
+    return { roleId: g.role_id, projectId: g.project_id };
+  });
+  if (issues.length) throw invalidFields(issues);
+  requireAdministration(ctx, checked);
+  return checked;
+}
+
+/** Serializes the writes that could leave no administrator, so each sees the other's commit. */
+const lockAdministrators = (ctx: OperationContext) =>
+  ctx.tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext(${`administrators:${ctx.session.organizationId}`}))`,
+  );
+
+/** Refuses unless an active Member still holds `org.members.manage` across the Organization. */
+async function requireAnAdministrator(tx: Tx): Promise<void> {
+  const left = await one(
+    tx,
+    sql`SELECT 1 FROM ${activeGrants}
+         WHERE g.project_id IS NULL AND g.member_status = 'active' AND ${MANAGE_MEMBERS} = ANY(g.permissions)
+         LIMIT 1`,
+  );
+  if (!left) {
+    throw refused({
+      code: "last-administrator",
+      message: "This would leave no active member who can manage members.",
+    });
+  }
+}
+
+async function setArchived(ctx: OperationContext, projectId: string, archived: boolean) {
+  const changed = await one(
+    ctx.tx,
+    sql`UPDATE projects SET archived_at = ${archived ? ctx.now : null}
+         WHERE id = ${projectId} AND (archived_at IS NULL) = ${archived} RETURNING id`,
+  );
+  if (changed) await record(ctx, "project.updated", "project", projectId, { archived });
+  return rowOf(ctx.tx, "projects", projectId);
+}
+
+export const createProject = implement(contracts.createProject, {
+  scope: "organization",
+  async handler(ctx, input) {
+    const id = await insertProject(ctx.tx, scopeOf(ctx), input);
+    const project = await rowOf(ctx.tx, "projects", id);
+    await record(ctx, "project.created", "project", id, { name: project.name, slug: project.slug });
+    return project;
+  },
+});
+
+export const updateProject = implement(contracts.updateProject, {
+  scope: "project",
+  async handler(ctx, input) {
+    await ctx.tx.execute(
+      sql`UPDATE projects SET name = ${input.name} WHERE id = ${input.project_id}`,
+    );
+    await record(ctx, "project.updated", "project", input.project_id, { name: input.name });
+    return rowOf(ctx.tx, "projects", input.project_id);
+  },
+});
+
+export const archiveProject = implement(contracts.archiveProject, {
+  scope: "project",
+  async handler(ctx, input) {
+    // The row lock `start-case` takes too, so no case starts while the open ones are counted.
+    const project = await exactlyOne<{ name: string }>(
+      ctx.tx,
+      sql`SELECT name FROM projects WHERE id = ${input.project_id} FOR UPDATE`,
+      "project",
+    );
+    const { open } = await asSystem(ctx.tx, ctx.session, (tx) =>
+      exactlyOne<{ open: number }>(
+        tx,
+        sql`SELECT count(*)::int AS open FROM cases WHERE project_id = ${input.project_id} AND final_state IS NULL`,
+        "count",
+      ),
+    );
+    if (open > 0) throw refused(refusals.projectHasOpenCases(project.name, open));
+    return setArchived(ctx, input.project_id, true);
+  },
+});
+
+export const restoreProject = implement(contracts.restoreProject, {
+  scope: "project",
+  handler: (ctx, input) => setArchived(ctx, input.project_id, false),
+});
+
+export const inviteMember = implement(contracts.inviteMember, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const grants = await checkedGrants(ctx, input.grants, (i) => ["grants", i, "project_id"]);
+    const scope = scopeOf(ctx);
+    const existing = await one<{ id: string; status: string; display_name: string }>(
+      ctx.tx,
+      sql`SELECT m.id, m.status, a.display_name FROM members m JOIN actors a ON a.id = m.actor_id
+           WHERE lower(m.email) = ${input.email.toLowerCase()}`,
+    );
+    let memberId: string;
+    if (existing) {
+      if (existing.status === "removed" && !ctx.permissions.organization.has(MANAGE_MEMBERS))
+        throw notPermitted();
+      const claims = placeholder(input.email);
+      const restored = await one(
+        ctx.tx,
+        sql`UPDATE members SET status = 'invited', idp_issuer = ${claims.issuer}, idp_subject = ${claims.subject}
+             WHERE id = ${existing.id} AND status = 'removed' RETURNING id`,
+      );
+      if (!restored) {
+        const message = `${existing.display_name} is already a member. Grant them a role instead.`;
+        throw new ServiceError("conflict", message);
+      }
+      await addGrants(ctx.tx, scope, existing.id, grants);
+      memberId = existing.id;
+    } else {
+      const created = await insertMember(ctx.tx, {
+        email: input.email,
+        displayName: input.display_name,
+        grants,
+        now: ctx.now,
+        organizationId: scope.organizationId,
+        by: ctx.actor.id,
+      });
+      memberId = created.memberId;
+    }
+    const member = await memberRow(ctx.tx, memberId);
+    await record(ctx, "member.invited", "member", memberId, {
+      email: member.email,
+      returning: existing !== undefined,
+      grants: input.grants,
+    });
+    return member;
+  },
+});
+
+export const removeMember = implement(contracts.removeMember, {
+  scope: "organization",
+  async handler(ctx, input) {
+    await lockAdministrators(ctx);
+    const before = await one<{ status: string }>(
+      ctx.tx,
+      sql`SELECT status FROM members WHERE id = ${input.member_id}`,
+    );
+    if (!before) throw notFound("That member was not found.");
+    if (before.status === "removed") return memberRow(ctx.tx, input.member_id);
+    await ctx.tx.execute(sql`UPDATE members SET status = 'removed' WHERE id = ${input.member_id}`);
+    const revoked = await rows<{ id: string }>(
+      ctx.tx,
+      sql`UPDATE role_grants SET revoked_at = ${ctx.now}
+           WHERE member_id = ${input.member_id} AND revoked_at IS NULL RETURNING id`,
+    );
+    await ctx.tx.execute(
+      sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE member_id = ${input.member_id} AND revoked_at IS NULL`,
+    );
+    if (before.status === "active") await requireAnAdministrator(ctx.tx);
+    // A Member change reaches every Project: a `members` policy may name them anywhere.
+    await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: null }]);
+    await record(ctx, "member.removed", "member", input.member_id, {
+      revoked_grant_ids: revoked.map((g) => g.id),
+    });
+    return memberRow(ctx.tx, input.member_id);
+  },
+});
+
+export const listRoleGrants = implement(contracts.listRoleGrants, {
+  scope: "organization",
+  async handler(ctx, input) {
+    const { member_id, project_id } = input;
+    return pagedRows<z.input<typeof RoleGrantRow>>(
+      ctx.tx,
+      input,
+      contracts.listRoleGrants.name,
+      sql`id`,
+      (p) => sql`SELECT ${grantColumns} FROM role_grants
+           WHERE organization_id = ${ctx.session.organizationId} AND revoked_at IS NULL
+             AND ${member_id ? sql`member_id = ${member_id}` : sql`true`}
+             AND ${project_id ? sql`(project_id = ${project_id} OR project_id IS NULL)` : sql`true`}
+             AND ${p.after} ${p.tail}`,
+    );
+  },
+});
+
+export const grantRole = implement(contracts.grantRole, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const member = await one<{ status: string }>(
+      ctx.tx,
+      sql`SELECT status FROM members WHERE id = ${input.member_id}`,
+    );
+    if (!member) throw notFound("That member was not found.");
+    const grants = await checkedGrants(ctx, [input], () => ["project_id"]);
+    if (member.status === "removed") {
+      throw invalidFields([
+        { path: ["member_id"], message: "That member was removed. Invite them again." },
+      ]);
+    }
+    const [done] = (await addGrants(ctx.tx, scopeOf(ctx), input.member_id, grants)) as [
+      { id: string; added: boolean },
+    ];
+    const { member_id, role_id, project_id } = input;
+    if (done.added)
+      await record(ctx, "role.granted", "role_grant", done.id, { member_id, role_id, project_id });
+    return rowOf(ctx.tx, "role_grants", done.id);
+  },
+});
+
+export const revokeRole = implement(contracts.revokeRole, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const grant = await one<{
+      member_id: string;
+      role_id: string;
+      project_id: string | null;
+      permissions: string[];
+    }>(
+      ctx.tx,
+      sql`SELECT g.member_id, g.role_id, g.project_id, r.permissions
+            FROM role_grants g JOIN roles r ON r.id = g.role_id
+           WHERE g.id = ${input.role_grant_id} AND g.organization_id = ${ctx.session.organizationId}`,
+    );
+    if (!grant) throw notFound("That role grant was not found.");
+    const { permissions, ...detail } = grant;
+    requireAdministration(ctx, [{ projectId: grant.project_id }]);
+    await lockAdministrators(ctx);
+    const revoked = await one(
+      ctx.tx,
+      sql`UPDATE role_grants SET revoked_at = ${ctx.now}
+           WHERE id = ${input.role_grant_id} AND revoked_at IS NULL RETURNING id`,
+    );
+    if (!revoked) return rowOf(ctx.tx, "role_grants", input.role_grant_id);
+    if (grant.project_id === null && permissions.includes(MANAGE_MEMBERS))
+      await requireAnAdministrator(ctx.tx);
+    await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: grant.project_id }]);
+    await record(ctx, "role.revoked", "role_grant", input.role_grant_id, detail);
+    return rowOf(ctx.tx, "role_grants", input.role_grant_id);
+  },
+});
+
+export const adminOperations = [
+  createProject,
+  updateProject,
+  archiveProject,
+  restoreProject,
+  inviteMember,
+  removeMember,
+  listRoleGrants,
+  grantRole,
+  revokeRole,
+];

@@ -19,7 +19,7 @@ import {
   type OpenedAssignment,
   replaceableDrops,
 } from "../notifications/index.ts";
-import { activeGrants } from "../permissions.ts";
+import { activeGrants, asSystem } from "../permissions.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
@@ -512,26 +512,27 @@ async function earlierNotices(
 /**
  * A Role grant or Member change re-projects Assignments on the open Cases it touches in the same
  * transaction (docs/data-model.md): every open Case of the Projects covered, or of the Organization
- * when the grant is Organization-wide. Their events are written once every Case is repaired.
+ * when the grant is Organization-wide. The System reads them, so a Case the caller does not read,
+ * such as a project administrator without `project.cases.read_all`, is repaired too; the rows
+ * record `scope`'s Actor. Their events are written once every Case is repaired.
  */
 export async function reprojectOpenCases(
   tx: Tx,
   scope: Scope,
   projectIds: string[] | null,
 ): Promise<number> {
-  const open = await rows<{ id: string }>(
-    tx,
-    projectIds === null
-      ? sql`SELECT id FROM cases WHERE final_state IS NULL ORDER BY id FOR UPDATE`
-      : sql`SELECT id FROM cases WHERE final_state IS NULL AND project_id IN (${sql.join(
-          projectIds.map((p) => sql`${p}::uuid`),
-          sql`, `,
-        )}) ORDER BY id FOR UPDATE`,
-  );
-  const repaired = [];
-  for (const c of open) repaired.push(await repairProjections(tx, scope, c.id));
-  for (const r of repaired) await r.emit();
-  return open.length;
+  return asSystem(tx, scope, async (inner) => {
+    const open = await rows<{ id: string }>(
+      inner,
+      projectIds === null
+        ? sql`SELECT id FROM cases WHERE final_state IS NULL ORDER BY id FOR UPDATE`
+        : sql`SELECT id FROM cases WHERE final_state IS NULL AND project_id = ANY(${uuidArray(projectIds)}) ORDER BY id FOR UPDATE`,
+    );
+    const repaired = [];
+    for (const c of open) repaired.push(await repairProjections(inner, scope, c.id));
+    for (const r of repaired) await r.emit();
+    return open.length;
+  });
 }
 
 export const isClean = (r: ProjectionReport) =>

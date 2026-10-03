@@ -182,6 +182,8 @@ export const TemplateSummary = z
       roles: z.array(z.string()),
       document_types: z.array(z.string()),
     }),
+    /** The process the template installed in the project `list-templates` named; null otherwise. */
+    enabled_process_id: z.string().nullable(),
   })
   .meta({ id: "TemplateSummary" });
 
@@ -192,12 +194,12 @@ export const listTemplates = contract({
   tier: 1,
   method: "GET",
   path: "/templates",
-  input: z.object({}),
+  input: z.object({ project_id: rowId.optional() }),
   output: z.object({ items: z.array(TemplateSummary) }),
   permissions: ["org.definitions.manage"],
   phase: 1,
   description:
-    "The templates a project can install with enable-template, each with the process, forms, policies, roles, and document types it installs.",
+    "The templates a project can install with enable-template, each with the process, forms, policies, roles, and document types it installs, and with project_id the process it installed there.",
 });
 
 export const enableTemplate = contract({

@@ -20,7 +20,11 @@ export interface TableGrant {
 
 export const tableGrants = {
   organizations: { policy: "self", update: false, delete: false },
-  projects: { policy: "settings", update: ["next_case_number"], delete: false },
+  projects: {
+    policy: "settings",
+    update: ["next_case_number", "name", "archived_at"],
+    delete: false,
+  },
   actors: { policy: "actors", update: false, delete: false },
   members: {
     policy: "settings",
@@ -28,7 +32,8 @@ export const tableGrants = {
     delete: false,
   },
   roles: { policy: "organization", update: false, delete: false },
-  role_grants: { policy: "settings", update: false, delete: false },
+  /** `revoked_at` once, from null, by trigger: a grant is revoked and never restored. */
+  role_grants: { policy: "settings", update: ["revoked_at"], delete: false },
   objects: { policy: "nullable_project", update: ["name", "plural_name"], delete: false },
   attributes: {
     policy: "nullable_project",

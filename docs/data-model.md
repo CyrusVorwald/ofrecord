@@ -27,7 +27,7 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 | `external_participants` | `actor_id`, `email`, `party_record_id`, `display_name` | org | 2 |
 | `api_tokens` | `actor_id`, `token_hash`, `permissions[]`, `project_ids[]`, `expires_at`, `revoked_at` | org | 2 |
 | `roles` | `organization_id`, `name`, `permissions[]`, `is_builtin` | org | 1 |
-| `role_grants` | `member_id`, `role_id`, `organization_id` (the Organization granted in; the Member's own, or an owned descendant), `project_id` (null = Organization-wide), `revoked_at` | org (+project) | 1 |
+| `role_grants` | `member_id`, `role_id`, `organization_id` (the Organization granted in; the Member's own, or an owned descendant), `project_id` (null = Organization-wide), `revoked_at` (set once; a later grant is a new row) | org (+project) | 1 |
 | `actor_grants` | `actor_id` (an Actor that is not a Member), `permission`, `organization_id`, `project_id` (null = Organization-wide), `revoked_at` | org (+project) | A |
 
 One `system` Actor exists per Organization, and one `check` Actor (A), created with the first Process version that sets a Check to `decide`. A person in two Organizations is two Members and two Actors.
@@ -99,7 +99,7 @@ attribute_values
 | `member_offices` | `member_id`, `party_record_id` | 2 |
 | `delegations` | `from_actor_id`, `to_actor_id`, `project_id`, `requirement_kinds[]`, `starts_at`, `ends_at`, `revoked_at` | 2 |
 
-`case_requirements` is the durable state of each obligation on a Case; `blocked` and `needs_reconfirmation` are derived, and Stage and Milestone state are derived from it and from history. Assignments are a projection: one per Case Requirement per designated Actor, or one with a null assignee under an `any` rule and a Role policy; a Role grant or Member change re-projects Assignments on the open Cases it touches in the same transaction.
+`case_requirements` is the durable state of each obligation on a Case; `blocked` and `needs_reconfirmation` are derived, and Stage and Milestone state are derived from it and from history. Assignments are a projection: one per Case Requirement per designated Actor, or one with a null assignee under an `any` rule and a Role policy; a Role grant or Member change re-projects Assignments on the open Cases it touches in the same transaction, read as the System, so a Case the person making the change does not read is repaired too.
 
 ## Evidence: Documents, Forms, Policies
 
@@ -227,8 +227,9 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `pending_uploads` | its creator, or the worker for expired rows | its creator, into a visible Project or none | `confirmed_at` once, by trigger | expired rows, by the worker |
 | `check_runs` (A) | rows with a Case, and own rows without one | yes | `case_id`, once, from null only, by trigger | no |
 | `audit_packages` | yes | yes | `status`, `failure_reason`, `file_id`, `package_hash`, `manifest_hash`, `generator_version`, `generated_at`, queued to ready or failed once, by trigger | no |
-| `organizations`, `actors`, `roles`, `role_grants`, `document_types` | yes | yes | no | no |
-| `projects` | yes | yes | `next_case_number` | no |
+| `organizations`, `actors`, `roles`, `document_types` | yes | yes | no | no |
+| `role_grants` | yes | yes | `revoked_at`, once, from null only, by trigger | no |
+| `projects` | yes | yes | `next_case_number`, `name`, `archived_at` | no |
 | `members` | yes | yes | `idp_issuer`, `idp_subject`, `status` | no |
 | `objects` | yes | yes | `name`, `plural_name` | no |
 | `attributes` | yes | yes | `name`, `is_required`, `is_unique`, `default_value`, `config`, `archived_at` | no |

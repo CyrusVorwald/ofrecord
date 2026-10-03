@@ -1,6 +1,6 @@
 import { withSession } from "@ofrecord/service";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createOrganizationCommand, slugOf } from "./create-organization.ts";
+import { createOrganizationCommand } from "./create-organization.ts";
 import { seedDevelopment } from "./seed.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
@@ -268,14 +268,14 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
       { display_name: "Ada Approver", role: "Approver", project: "purchasing" },
       { display_name: "Riley Requester", role: "Requester", project: "purchasing" },
     ]);
+    // No project unless one is named: the administrator's first act is "New project".
     const created = await createOrganizationCommand(t.service, {
       name: "Acme",
       slug: `acme-${t.harness.slug}`,
-      project: "Purchasing and Contracts",
       adminEmail: "admin@acme.example",
       adminName: "Avery Admin",
     });
-    expect(created.created).toBe(true);
+    expect(created).toMatchObject({ created: true, projectId: null });
     const twice = await createOrganizationCommand(t.service, {
       name: "Acme",
       slug: `acme-${t.harness.slug}`,
@@ -284,7 +284,5 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
       adminName: "Avery Admin",
     });
     expect(twice.created).toBe(false);
-    expect(slugOf("Purchasing and Contracts")).toBe("purchasing-and-contracts");
-    expect(slugOf("  ")).toBe("project");
   });
 });

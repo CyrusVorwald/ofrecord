@@ -370,6 +370,30 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await admin().state("DELETE FROM comments WHERE id = $1", [id])).toBe(DENIED);
   });
 
+  it("revokes a role grant once and changes nothing else", async () => {
+    const seeded = fx.rows.find((r) => r.table === "role_grants" && r.organizationId === fx.A.id);
+    if (!seeded) throw new Error("no fixture row for role_grants");
+    const held = await admin().one<{ member_id: string; role_id: string }>(
+      "SELECT member_id, role_id FROM role_grants WHERE id = $1",
+      [seeded.id],
+    );
+    const id = await fresh("role_grants", {
+      id: uuidv7(),
+      organization_id: fx.A.id,
+      ...held,
+      project_id: project().id,
+      created_by_actor_id: fx.A.adminActorId,
+    });
+    const set = admin().updater("role_grants", id);
+    expect(await set("revoked_at = NULL")).toBe(REFUSED);
+    expect(await set("role_id = role_id")).toBe(DENIED);
+    expect(await set("project_id = NULL")).toBe(DENIED);
+    expect(await set("revoked_at = now()")).toBeNull();
+    expect(await set("revoked_at = now()")).toBe(REFUSED);
+    expect(await set("revoked_at = NULL")).toBe(REFUSED);
+    expect(await admin().state("DELETE FROM role_grants WHERE id = $1", [id])).toBe(DENIED);
+  });
+
   it("deletes only completed jobs", async () => {
     const { openJobId, completedJobId } = project();
     expect(await removed(admin(), "jobs", openJobId)).toBe(0);

@@ -5163,6 +5163,43 @@
         ],
         "type": "object"
       },
+      "RoleGrantRow": {
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "member_id",
+          "role_id",
+          "project_id",
+          "created_at",
+          "revoked_at"
+        ],
+        "type": "object"
+      },
       "RoleRow": {
         "properties": {
           "created_at": {
@@ -5233,6 +5270,12 @@
           "description": {
             "type": "string"
           },
+          "enabled_process_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "installs": {
             "properties": {
               "document_types": {
@@ -5287,7 +5330,8 @@
           "slug",
           "name",
           "description",
-          "installs"
+          "installs",
+          "enabled_process_id"
         ],
         "type": "object"
       },
@@ -6352,7 +6396,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -6539,7 +6583,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -6699,7 +6743,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -7221,7 +7265,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -7381,7 +7425,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -8041,7 +8085,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -8674,7 +8718,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -8974,7 +9018,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -9134,7 +9178,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -9505,7 +9549,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -9695,7 +9739,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -9889,7 +9933,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -10472,7 +10516,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -10779,7 +10823,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -10957,7 +11001,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -11130,6 +11174,371 @@
         ],
         "x-ofrecord-kind": "read",
         "x-ofrecord-tier": 1
+      },
+      "post": {
+        "description": "Invites a person by email with the roles given; they become active on their first sign-in. A removed member's email brings that member back under the name they had. An email already invited or active answers 409.",
+        "operationId": "invite-member",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "display_name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "email": {
+                    "format": "email",
+                    "maxLength": 320,
+                    "type": "string"
+                  },
+                  "grants": {
+                    "items": {
+                      "properties": {
+                        "project_id": {
+                          "format": "uuid",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "role_id": {
+                          "format": "uuid",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "role_id",
+                        "project_id"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "email",
+                  "display_name",
+                  "grants"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/MemberRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-confirmation": "Invite {email}.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/members/{member_id}/remove": {
+      "post": {
+        "description": "Removes a member and revokes their roles; their history stays theirs. Refused when it would leave no active member who can manage members.",
+        "operationId": "remove-member",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/MemberRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-confirmation": "Remove this member. Their roles are revoked and they can no longer sign in.",
+        "x-ofrecord-destructive": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "last-administrator"
+        ],
+        "x-ofrecord-tier": 2
       }
     },
     "/api/v1/objects": {
@@ -11422,7 +11831,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -11602,7 +12011,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -11936,7 +12345,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -12270,7 +12679,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -12318,9 +12727,17 @@
     },
     "/api/v1/projects": {
       "get": {
-        "description": "The projects the caller can see.",
+        "description": "The projects the caller can see; archived ones only with include_archived.",
         "operationId": "list-projects",
         "parameters": [
+          {
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
           {
             "in": "query",
             "name": "limit",
@@ -12443,6 +12860,180 @@
         ],
         "x-ofrecord-kind": "read",
         "x-ofrecord-tier": 1
+      },
+      "post": {
+        "description": "Creates a project; its slug comes from its name unless given. A taken slug answers 409.",
+        "operationId": "create-project",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "slug": {
+                    "maxLength": 100,
+                    "pattern": "^[a-z][a-z0-9_-]*$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProjectRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-confirmation": "Create the project {name}.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-tier": 2
       }
     },
     "/api/v1/projects/{project_id}": {
@@ -12554,6 +13145,348 @@
         ],
         "x-ofrecord-kind": "read",
         "x-ofrecord-tier": 1
+      },
+      "patch": {
+        "description": "Renames a project.",
+        "operationId": "update-project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProjectRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-confirmation": "Change the project.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/projects/{project_id}/archive": {
+      "post": {
+        "description": "Archives a project: its cases are read and never changed, and no case starts in it. Refused while a case of the project is open.",
+        "operationId": "archive-project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProjectRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-confirmation": "Archive the project. Its cases stay readable and no case starts in it.",
+        "x-ofrecord-destructive": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-has-open-cases"
+        ],
+        "x-ofrecord-tier": 2
       }
     },
     "/api/v1/projects/{project_id}/audit-packages": {
@@ -13451,7 +14384,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -13477,11 +14410,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/RefusedError"
                 }
               }
             },
-            "description": "The Idempotency-Key was used before with a different body."
+            "description": "The command was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
           }
         },
         "security": [
@@ -13494,6 +14427,9 @@
         ],
         "x-ofrecord-confirmation": "Starting a case under {process} {difference}",
         "x-ofrecord-kind": "command",
+        "x-ofrecord-refusals": [
+          "project-archived"
+        ],
         "x-ofrecord-tier": 2
       }
     },
@@ -13864,7 +14800,8 @@
           "unknown-requirement",
           "type-not-needed",
           "upload-missing",
-          "upload-confirmed"
+          "upload-confirmed",
+          "project-archived"
         ],
         "x-ofrecord-tier": 2
       }
@@ -14460,7 +15397,8 @@
           "requirement-unnamed",
           "not-discretionary",
           "invalid-requirement",
-          "case-ended"
+          "case-ended",
+          "project-archived"
         ],
         "x-ofrecord-tier": 3
       }
@@ -14616,7 +15554,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -14861,7 +15799,8 @@
         "x-ofrecord-refusals": [
           "not-permitted",
           "close-blocked",
-          "case-ended"
+          "case-ended",
+          "project-archived"
         ],
         "x-ofrecord-tier": 3
       }
@@ -15088,7 +16027,8 @@
           "evidence-unknown",
           "evidence-missing",
           "no-policy-version",
-          "case-ended"
+          "case-ended",
+          "project-archived"
         ],
         "x-ofrecord-tier": 4,
         "x-ofrecord-tier-by-requirement-kind": true
@@ -15802,7 +16742,8 @@
         "x-ofrecord-refusals": [
           "not-permitted",
           "not-newer",
-          "case-ended"
+          "case-ended",
+          "project-archived"
         ],
         "x-ofrecord-tier": 3
       }
@@ -16018,7 +16959,8 @@
           "reassign-no-one",
           "reassign-all",
           "reassign-not-allowed",
-          "case-ended"
+          "case-ended",
+          "project-archived"
         ],
         "x-ofrecord-tier": 2
       }
@@ -16224,7 +17166,8 @@
           "reconfirm-not-needed",
           "decision-superseded",
           "not-eligible",
-          "case-ended"
+          "case-ended",
+          "project-archived"
         ],
         "x-ofrecord-tier": 4,
         "x-ofrecord-tier-by-requirement-kind": true
@@ -16435,7 +17378,8 @@
           "not-permitted",
           "unknown-requirement",
           "mandatory",
-          "case-ended"
+          "case-ended",
+          "project-archived"
         ],
         "x-ofrecord-tier": 3
       }
@@ -16644,7 +17588,8 @@
           "not-permitted",
           "unknown-requirement",
           "not-open",
-          "case-ended"
+          "case-ended",
+          "project-archived"
         ],
         "x-ofrecord-tier": 3
       }
@@ -16848,7 +17793,8 @@
         "x-ofrecord-refusals": [
           "unknown-attribute",
           "record-attribute",
-          "case-ended"
+          "case-ended",
+          "project-archived"
         ],
         "x-ofrecord-tier": 2
       }
@@ -17057,7 +18003,8 @@
           "not-permitted",
           "unknown-requirement",
           "waive-blocked",
-          "case-ended"
+          "case-ended",
+          "project-archived"
         ],
         "x-ofrecord-tier": 4
       }
@@ -17239,7 +18186,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -17863,7 +18810,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -18374,7 +19321,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -18420,6 +19367,166 @@
         "x-ofrecord-refusals": [
           "blocking-findings"
         ],
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/projects/{project_id}/restore": {
+      "post": {
+        "description": "Brings an archived project back.",
+        "operationId": "restore-project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProjectRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-confirmation": "Bring the project back.",
+        "x-ofrecord-kind": "write",
         "x-ofrecord-tier": 2
       }
     },
@@ -18598,7 +19705,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -18951,7 +20058,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -19135,7 +20242,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -19454,7 +20561,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -19803,7 +20910,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -20140,7 +21247,7 @@
                 }
               }
             },
-            "description": "A row with this id already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -20343,6 +21450,498 @@
         "x-ofrecord-tier": 1
       }
     },
+    "/api/v1/role-grants": {
+      "get": {
+        "description": "The role grants in force, of one member or in one project (organization-wide grants included) when named.",
+        "operationId": "list-role-grants",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "member_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/RoleGrantRow"
+                          },
+                          "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-tier": 1
+      },
+      "post": {
+        "description": "Grants a role to a member, in one project or across the organization; an identical grant in force is answered as it is. A role with an organization permission is granted across the organization only.",
+        "operationId": "grant-role",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "member_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "project_id": {
+                    "format": "uuid",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "role_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "member_id",
+                  "role_id",
+                  "project_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RoleGrantRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-confirmation": "Grant this role.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/role-grants/{role_grant_id}/revoke": {
+      "post": {
+        "description": "Revokes a role grant; who the open cases ask changes at once. Refused when it would leave no active member who can manage members.",
+        "operationId": "revoke-role",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_grant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RoleGrantRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-confirmation": "Revoke this role.",
+        "x-ofrecord-destructive": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "last-administrator"
+        ],
+        "x-ofrecord-tier": 2
+      }
+    },
     "/api/v1/roles": {
       "get": {
         "description": "The roles of the organization and the permissions each grants.",
@@ -20474,8 +22073,19 @@
     },
     "/api/v1/templates": {
       "get": {
-        "description": "The templates a project can install with enable-template, each with the process, forms, policies, roles, and document types it installs.",
+        "description": "The templates a project can install with enable-template, each with the process, forms, policies, roles, and document types it installs, and with project_id the process it installed there.",
         "operationId": "list-templates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

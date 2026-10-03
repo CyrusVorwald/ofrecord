@@ -43,11 +43,11 @@ Permissions are flat strings and answer what an Actor may do to a Case. A Role i
 
 | Permission | Grants |
 |---|---|
-| `org.manage` | Organization settings, edges, branding, Roles |
-| `org.members.manage` | invite and remove Members, grant Roles |
+| `org.manage` | Organization settings, edges, branding, Roles; create Projects |
+| `org.members.manage` | organization administration: invite and remove Members, grant and revoke any Role anywhere in the Organization |
 | `org.definitions.manage` | Organization-level Policies, Objects, Forms, Documents, document types |
 | `org.audit.read` | read and export the audit log |
-| `project.manage` | Project settings and membership |
+| `project.manage` | rename and archive the Project; invite Members into it; grant and revoke Roles in it that carry no `org.*` permission |
 | `project.definitions.manage` | Processes and versions, Project-level Objects, Forms, Policies |
 | `project.read` | own Cases (those one started or is or was asked on) and what belongs to them, with the Records and Documents they name; the Records and Documents one created; Views; save own private Views |
 | `project.cases.read_all` | every Case of the Project, not only one's own, and what belongs to them |
@@ -67,6 +67,7 @@ Built-in Roles, created with each Organization:
 |---|---|
 | Admin | all |
 | Contributor | `project.read`, `project.cases.read_all`, `project.write`, `project.assignments.complete` |
+| Project admin | Contributor's, and `project.manage` |
 | Viewer | `project.read`, `project.cases.read_all`, `project.audit_package.generate` |
 
 Templates create the Roles they name with the permissions the template gives each. A template never changes a Role the Organization already has: a Role of that name keeps its own permissions. The purchase request's Finance, Legal, and Approver Roles take Contributor's permissions; its Requester Role takes them without `project.cases.read_all`, so a requester reads their own Cases and the reviewers, approvers, and administrators read them all. `route` and `waive` are held by Admin only until granted.
@@ -74,6 +75,13 @@ Templates create the Roles they name with the permissions the template gives eac
 A Role grant names the Organization it is granted in: the Member's own, or an owned descendant reached by accepted, unrevoked ownership edges. With `project_id` null it applies to every Project in that Organization. Office authority (2) comes from `member_offices`: a Member of the office Party holding the Role the assignment policy names.
 
 An Actor that is not a Member holds permissions through an actor grant (A), `actor_grants`: one Actor, one permission, the Organization it is granted in, and a Project or null for every Project, revocable like a Role grant. The visibility functions read actor grants beside Role grants. The Check Actor holds one, `project.assignments.complete`, Organization-wide, and its jobs run under a session bound to it, never the System Actor's.
+
+## Administration
+
+Organization administration is `org.members.manage` held Organization-wide. Project administration is `project.manage` in a Project: its holder invites Members into that Project and grants and revokes Project grants there, but never of a Role that carries an `org.*` permission. A Role with an organization permission is granted Organization-wide only, so `grant-role` and `invite-member` answer 400 to a Project grant of Admin, whoever asks: "Admin is granted across the organization." The built-in Project admin Role is the project administrator: Contributor's permissions and `project.manage`. A grant, a revocation, and a removal each re-project the open Cases they touch in the same transaction, as the System, so a project administrator who reads none of the Project's Cases still changes who they ask.
+
+- **Members.** `invite-member` creates an invited Member with its grants; the Member becomes active on the first sign-in that vouches for the email. An email that is already an invited or active Member answers 409 naming them. A removed Member's email brings back the same Member and Actor, invited again with the placeholder claims and the grants asked for, so their history stays with one Actor; their display name is kept. Bringing a removed Member back takes `org.members.manage`. `remove-member` sets the status to removed, revokes every grant and every session, and ends their emailed links, which check the status when used. A revocation or removal that would leave no active Member holding `org.members.manage` Organization-wide is refused (`last-administrator`), removing oneself included.
+- **Projects.** `create-project` takes a name and a slug, derived from the name when absent; an operator's new Organization starts with none unless one is named. `update-project` renames a Project; its slug never changes. `archive-project` archives it, refused with `project-has-open-cases` while any of its Cases is open, and `restore-project` brings it back. An archived Project is left out of `list-projects` unless asked for; its Cases are read as before, no command changes them, and no Case starts in it (`project-archived`).
 
 ## Shares (Phase 2)
 

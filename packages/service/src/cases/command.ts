@@ -64,7 +64,7 @@ import { caseDetail } from "./detail.ts";
 import { resolveEligibility } from "./eligibility.ts";
 import { changesSince } from "./history-names.ts";
 import { entryInstant } from "./instant.ts";
-import { type LoadedCase, loadCase, withDocumentName } from "./load-state.ts";
+import { type LoadedCase, loadCase, refuseArchived, withDocumentName } from "./load-state.ts";
 import { currentXid, persistResult } from "./persist.ts";
 import { repairProjections } from "./projections.ts";
 
@@ -579,6 +579,7 @@ export async function runCaseCommand(
     projectId: request.projectId,
     forUpdate: true,
   });
+  await refuseArchived(ctx.tx, loaded.row.project_id);
   // The entry's one instant, read once the Case is locked (instant.ts, `entryInstant`): the engine
   // runs with it and every row and event the command writes records it.
   const now = await entryInstant(ctx.tx, loaded.row.id, ctx.clock.now());

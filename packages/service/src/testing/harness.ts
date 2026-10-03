@@ -25,7 +25,7 @@ export interface Harness {
   service: Service;
   clock: ReturnType<typeof fakeClock>;
   ports: ReturnType<typeof fakePorts>;
-  organization: CreatedOrganization;
+  organization: CreatedOrganization & { projectId: string };
   slug: string;
   people: Record<Person, ActingActor & { memberId: string; email: string }>;
   caller(person: Person, extra?: Partial<CallerContext>): CallerContext;
@@ -80,11 +80,14 @@ export interface Harness {
    * review and Legal review open. Jobs are run before the submission, none after.
    */
   submittedPurchase(input?: { vendor?: string }): Promise<StartedCase["case"]>;
-  /** Marks a person's membership removed; answers the function that makes it active again. */
+  /**
+   * Removes a person through `remove-member` as the Admin; answers the function that brings them
+   * back with the grants they held, through `invite-member`, and signs them in again.
+   */
   removeMember(person: Person): Promise<() => Promise<void>>;
   /**
-   * Revokes a person's grants in force: of one Role when `role` is given, and only the
-   * Organization-wide ones when `projectId` is null.
+   * Revokes a person's grants in force through `revoke-role` as the Admin: of one Role when `role`
+   * is given, and only the Organization-wide ones when `projectId` is null.
    */
   revokeGrants(person: Person, filter?: { role?: string; projectId?: null }): Promise<void>;
   /** The public origin links point at. */
@@ -185,7 +188,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     publicUrl,
   });
   const slug = `org-${randomBytes(3).toString("hex")}`;
-  const organization = await service.createOrganization({
+  const created = await service.createOrganization({
     name: `Org ${slug}`,
     slug,
     project: { name: "Purchasing", slug: "purchasing" },
@@ -196,6 +199,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       subject: "admin",
     },
   });
+  if (!created.projectId) throw new Error("The organization has no project.");
+  const organization = { ...created, projectId: created.projectId };
   const session = {
     organizationId: organization.organizationId,
     actorId: organization.admin.actorId,
@@ -400,37 +405,43 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     await decide("requester", started.case.id, "documents", "Submit");
     return started.case;
   };
+  type Grants = { items: { id: string; role_id: string; project_id: string | null }[] };
+  const grantsOf = async (person: Person) =>
+    (
+      await runFull("list-role-grants", "admin", {
+        member_id: people[person].memberId,
+        limit: 100,
+      })
+    ).body as Grants;
   const removeMember: Harness["removeMember"] = async (person) => {
-    const setStatus = (status: string) =>
-      runSql("admin", (tx) =>
-        tx.execute(
-          sql`UPDATE members SET status = ${status} WHERE id = ${people[person].memberId}`,
-        ),
-      );
-    await setStatus("removed");
+    const { memberId, email, displayName } = people[person];
+    const held = await grantsOf(person);
+    await runFull("remove-member", "admin", { member_id: memberId });
     return async () => {
-      await setStatus("active");
+      await runFull("invite-member", "admin", {
+        email,
+        display_name: displayName,
+        grants: held.items.map((g) => ({ role_id: g.role_id, project_id: g.project_id })),
+      });
+      await service.signIn({
+        organizationSlug: slug,
+        claims: { issuer: "https://idp.test", subject: person, email, emailVerified: true },
+      });
     };
   };
   const revokeGrants: Harness["revokeGrants"] = async (person, filter = {}) => {
-    const ofRole = filter.role
-      ? sql`AND role_id = (SELECT id FROM roles WHERE organization_id = ${organization.organizationId} AND name = ${filter.role})`
-      : sql``;
-    const wide = filter.projectId === null ? sql`AND project_id IS NULL` : sql``;
-    // No operation revokes a grant yet and `ofrecord_app` may not, so the owner role does, as a
-    // migration writes past row-level security.
-    await db.transaction(async (tx) => {
-      for (const table of ["role_grants", "roles"]) {
-        await tx.execute(sql`ALTER TABLE ${sql.identifier(table)} NO FORCE ROW LEVEL SECURITY`);
-      }
-      await tx.execute(
-        sql`UPDATE role_grants SET revoked_at = ${clock.now()}
-             WHERE member_id = ${people[person].memberId} AND revoked_at IS NULL ${ofRole} ${wide}`,
-      );
-      for (const table of ["role_grants", "roles"]) {
-        await tx.execute(sql`ALTER TABLE ${sql.identifier(table)} FORCE ROW LEVEL SECURITY`);
-      }
-    });
+    const roleId = filter.role
+      ? ((
+          await runSql("admin", (tx) =>
+            tx.execute(sql`SELECT id FROM roles WHERE name = ${filter.role}`),
+          )
+        ).rows[0]?.id as string | undefined)
+      : undefined;
+    for (const g of (await grantsOf(person)).items) {
+      if (filter.role && g.role_id !== roleId) continue;
+      if (filter.projectId === null && g.project_id !== null) continue;
+      await runFull("revoke-role", "admin", { role_grant_id: g.id });
+    }
   };
   const drain: Harness["drain"] = async () => {
     let ran = 0;

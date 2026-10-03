@@ -1,8 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { settingNames } from "@ofrecord/db/session";
 import { type Fact, historyCommand, run } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
-import { systemActorOf } from "../permissions.ts";
+import { asSystem } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { entryInstant } from "./instant.ts";
@@ -22,13 +21,8 @@ export async function afterRecordChange(
   /** The changed Attributes with their values before the change, as literals. */
   previous: Record<string, Fact>,
 ): Promise<void> {
-  const system = await systemActorOf(ctx.tx, ctx.session.organizationId);
-  if (!system) throw new Error("The organization has no system actor.");
-  const bind = (actorId: string) =>
-    sql`SELECT set_config(${settingNames.actorId}, ${actorId}, true)`;
-  await ctx.tx.transaction(async (tx) => {
-    await tx.execute(bind(system.id));
-    const asSystem: OperationContext = { ...ctx, tx, actor: { ...system, kind: "system" } };
+  await asSystem(ctx.tx, ctx.session, async (tx, system) => {
+    const systemCtx: OperationContext = { ...ctx, tx, actor: { ...system, kind: "system" } };
     const changedSlugs = Object.keys(previous);
     const open = await rows<{ id: string }>(
       tx,
@@ -57,7 +51,7 @@ export async function afterRecordChange(
       );
       if (!result.ok || !result.changed) continue;
       const persisted = await persistResult({
-        ctx: asSystem,
+        ctx: systemCtx,
         loaded,
         result,
         historyId: uuidv7(),
@@ -69,6 +63,5 @@ export async function afterRecordChange(
     }
     // The events last, once every Case is written (persist.ts, `Persisted.emit`).
     for (const emit of emits) await emit();
-    await tx.execute(bind(ctx.session.actorId));
   });
 }

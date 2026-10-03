@@ -46,6 +46,7 @@ export const startCase = contract({
   status: 201,
   permissions: ["project.write"],
   confirmation: "Starting a case under {process} {difference}",
+  errors: ["project-archived"],
   phase: 1,
   description:
     "Starts a case from a record and an intake form response, or from inline values that create both.",
@@ -99,7 +100,8 @@ export function commandContract<const N extends CaseCommandName>(spec: {
     permissions: spec.permissions,
     confirmation: spec.confirmation,
     ...(spec.destructive ? { destructive: true as const } : {}),
-    errors: spec.errors ?? [],
+    // No case of an archived Project changes (DECISIONS.md).
+    errors: [...(spec.errors ?? []), "project-archived"],
     phase: 1,
     description: spec.description,
   });

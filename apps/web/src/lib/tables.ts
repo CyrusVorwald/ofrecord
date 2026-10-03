@@ -5,7 +5,7 @@ import { keys } from "./keys";
 
 export const projects = defineCollection("projects", "list-projects");
 export type Project = Output<"list-projects">["items"][number];
-export const projectList = projects.listOptions({ limit: 200 });
+export const projectList = projects.listOptions({ include_archived: true, limit: 200 });
 export const cases = defineCollection("cases", "list-cases");
 export const views = defineCollection("views", "list-views");
 export const processes = defineCollection("processes", "list-processes");

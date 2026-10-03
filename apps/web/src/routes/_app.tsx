@@ -43,6 +43,8 @@ function AppLayout() {
   const queryClient = useQueryClient();
   const session = useSession();
   const { items: projects } = useSuspenseQuery(projectList).data;
+  // Archived projects are read by address, never offered or defaulted to.
+  const open = projects.filter((p) => !p.archived_at);
   const { projectSlug } = useParams({ strict: false });
   const waiting = useQuery(waitingCount).data ?? undefined;
   const [stream, setStream] = useState<StreamStatus>("open");
@@ -53,8 +55,8 @@ function AppLayout() {
   return (
     <AppShell
       session={session}
-      projects={projects}
-      project={projects.find((p) => p.slug === projectSlug) ?? projects[0]}
+      projects={open}
+      project={projects.find((p) => p.slug === projectSlug) ?? open[0]}
       waiting={waiting}
       connection={
         sessionEnded

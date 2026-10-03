@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { settingNames } from "@ofrecord/db/session";
 import { sql } from "drizzle-orm";
 import { notFound, notPermitted } from "./errors.ts";
 import { one, rows, type Tx } from "./session/index.ts";
@@ -57,6 +58,28 @@ export async function systemActorOf(
     sql`SELECT o.system_actor_id, a.display_name FROM organizations o JOIN actors a ON a.id = o.system_actor_id WHERE o.id = ${organizationId}`,
   );
   return found && { id: found.system_actor_id, displayName: found.display_name };
+}
+
+/**
+ * Runs `fn` in a savepoint bound to the System Actor, which reads every Case, then binds the Actor
+ * bound before; a throw rolls it all back. For work on Cases the caller may not read.
+ */
+export async function asSystem<T>(
+  tx: Tx,
+  session: { organizationId: string },
+  fn: (tx: Tx, system: { id: string; displayName: string }) => Promise<T>,
+): Promise<T> {
+  const system = await systemActorOf(tx, session.organizationId);
+  if (!system) throw new Error("The organization has no system actor.");
+  const name = settingNames.actorId;
+  const bind = (actorId: string) => sql`SELECT set_config(${name}, ${actorId}, true)`;
+  return tx.transaction(async (inner) => {
+    const saved = await one<{ id: string }>(inner, sql`SELECT current_setting(${name}) AS id`);
+    await inner.execute(bind(system.id));
+    const out = await fn(inner, system);
+    await inner.execute(bind(saved?.id ?? ""));
+    return out;
+  });
 }
 
 /**
@@ -167,6 +190,13 @@ export const builtinRoles = {
     "project.audit_package.generate",
   ],
   Contributor: ["project.read", readAllCases, "project.write", "project.assignments.complete"],
+  "Project admin": [
+    "project.read",
+    readAllCases,
+    "project.write",
+    "project.assignments.complete",
+    "project.manage",
+  ],
   Viewer: ["project.read", readAllCases, "project.audit_package.generate"],
 } as const;
 

@@ -20,6 +20,12 @@ export const auditKinds = [
   "job_failed",
   "after_commit_failed",
   "audit_package.generated",
+  "member.invited",
+  "member.removed",
+  "role.granted",
+  "role.revoked",
+  "project.created",
+  "project.updated",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];
