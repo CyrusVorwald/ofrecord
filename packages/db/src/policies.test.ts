@@ -12,6 +12,7 @@ import {
   type PolicySpec,
   policyCommands,
   policyExtras,
+  READ_ALL,
   renderPolicy,
   tableConfig,
   tablePolicies,
@@ -198,6 +199,8 @@ function split(condition: string, joiner: " OR " | " AND "): string[] {
   return out;
 }
 
+const PROJECTS_BRANCH = "project_id = ANY((SELECT visible_project_ids())::uuid[])";
+
 /** A branch only an unbound session or the worker can satisfy. */
 const unboundOrWorker = (branch: string) =>
   split(branch, " AND ").some((c) => c === "app_actor_id() IS NULL" || c === "app_is_worker()");
@@ -218,6 +221,7 @@ describe("policy extras", () => {
   );
 
   it("tells branches apart at the top level only", () => {
+    expect(split("((a OR b) AND (c)) OR d", " OR ")).toEqual(["(a OR b) AND (c)", "d"]);
     expect(split("a OR (b OR c) OR (d AND e)", " OR ")).toEqual(["a", "b OR c", "d AND e"]);
     expect(split("(a) AND (b)", " AND ")).toEqual(["a", "b"]);
     expect(unboundOrWorker("app_is_worker() AND expires_at < now()")).toBe(true);
@@ -230,12 +234,21 @@ describe("policy extras", () => {
       if (name in reviewedWidenings) return;
       const base: PolicySpec = classPolicy(table)[command as Command] ?? {};
       for (const key of ["using", "check"] as const) {
-        const extra = spec[key];
+        // A session function in a scalar subquery reads as the function, evaluated once.
+        const extra = spec[key]?.replace(
+          /\(SELECT ((?:app_actor_id|session_organization_id)\(\))\)/g,
+          "$1",
+        );
         const original = base[key];
         if (extra === undefined) continue;
         if (original !== undefined && extra.endsWith(` AND (${original})`)) continue;
         const kept = original === undefined ? [] : split(original, " OR ");
-        const added = split(extra, " OR ").filter((b) => !kept.includes(b));
+        // A branch kept, a kept branch narrowed as `(...) AND (kept)`, or the read_all branch
+        // beside the Project branch, whose Projects are among the visible ones.
+        const narrows = (b: string) =>
+          kept.some((k) => b === k || b.endsWith(` AND (${k})`)) ||
+          (b === READ_ALL && kept.includes(PROJECTS_BRANCH));
+        const added = split(extra, " OR ").filter((b) => !narrows(b));
         expect(
           added.filter((b) => !unboundOrWorker(b)),
           `${name} ${key}`,

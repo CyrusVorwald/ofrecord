@@ -4,6 +4,7 @@ import {
   eventProjectBackfill,
   formCurrencyBackfill,
   migrationText,
+  ownershipBackfill,
   readAllBackfill,
 } from "./backfills.ts";
 
@@ -15,5 +16,6 @@ describe("backfills", () => {
     expect(migration("0012_web_reads_rls")).toContain(migrationText(eventProjectBackfill));
     expect(migration("0014_form_currency")).toContain(migrationText(formCurrencyBackfill));
     expect(migration("0015_read_all")).toContain(migrationText(readAllBackfill));
+    expect(migration("0017_case_ownership_rls")).toContain(migrationText(ownershipBackfill));
   });
 });

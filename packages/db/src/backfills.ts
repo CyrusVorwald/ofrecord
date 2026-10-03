@@ -71,6 +71,35 @@ export const readAllBackfill: readonly string[] = [
   `ALTER TABLE "roles" FORCE ROW LEVEL SECURITY;`,
 ];
 
+/**
+ * Case ownership (migration 0017): the participants of every Case, as the triggers record them, and
+ * the Document of every Evidence item that cites a Version. Row-level security is lifted, as above.
+ */
+const ownershipTables = [
+  "case_participants",
+  "cases",
+  "assignments",
+  "decisions",
+  "evidence",
+  "document_versions",
+] as const;
+
+export const ownershipBackfill: readonly string[] = [
+  ...ownershipTables.map((t) => `ALTER TABLE "${t}" NO FORCE ROW LEVEL SECURITY;`),
+  `INSERT INTO "case_participants" (id, organization_id, project_id, case_id, actor_id, created_by_actor_id)
+SELECT s.id, s.organization_id, s.project_id, s.case_id, s.actor_id, s.created_by_actor_id
+  FROM (SELECT id, organization_id, project_id, id AS case_id, created_by_actor_id AS actor_id, created_by_actor_id FROM "cases"
+        UNION ALL
+        SELECT id, organization_id, project_id, case_id, assignee_actor_id, created_by_actor_id FROM "assignments" WHERE assignee_actor_id IS NOT NULL
+        UNION ALL
+        SELECT id, organization_id, project_id, case_id, actor_id, created_by_actor_id FROM "decisions") s
+    ON CONFLICT DO NOTHING;`,
+  `UPDATE "evidence" e SET document_id = v.document_id
+  FROM "document_versions" v
+ WHERE v.id = e.document_version_id AND e.document_id IS NULL;`,
+  ...ownershipTables.map((t) => `ALTER TABLE "${t}" FORCE ROW LEVEL SECURITY;`),
+];
+
 /** Statements as a migration file separates them. */
 export const migrationText = (statements: readonly string[]): string =>
   statements.join("--> statement-breakpoint\n");

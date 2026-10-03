@@ -406,6 +406,8 @@ describe("how the engine writes", () => {
     expect(phrase({ role: "Approver", poolAsksReader: true, reader: "kim" })).toBe(
       "waiting on you and anyone else with the Approver role",
     );
+    // A pool that asks no one, as the case page says of it.
+    expect(phrase({})).toBe("no one is currently able to act on this");
     // The same words as the case page's sentence for the same Actors.
     const approval = caseWith({
       evidence: [document(2, "documents", "doc-quote", "v1")],
@@ -426,6 +428,7 @@ describe("how the engine writes", () => {
       phrase({ actorIds: ["sam", "lee"] }),
       phrase({ role: name.role }),
       phrase({ role: name.role, poolAsksReader: true, reader: "kim" }),
+      phrase({}),
     ].map((p) => `${capitalize(p)}.`);
     expectWritten(sentences, [...sampleNames, ...Object.values(names.actors)]);
   });

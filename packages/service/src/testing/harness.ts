@@ -42,12 +42,14 @@ export interface Harness {
    * `ensureRoleGrants`: open Cases the grant reaches are re-projected.
    */
   grantRole(person: Person, role: string, projectId?: string | null): Promise<void>;
-  /** A Document with one ready Version, for tests that need Evidence before the documents module. */
+  /** A Document, or `documentId`, with ready Versions added by `by`, the requester unless named. */
   seedDocument(input: {
     name: string;
     typeSlug: string;
     projectId: string;
     versions?: number;
+    by?: Person;
+    documentId?: string;
   }): Promise<{ documentId: string; versionIds: string[] }>;
   /** The service's worker over the test database; `runOnce` drains due jobs. */
   worker: Worker;
@@ -275,24 +277,31 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     typeSlug,
     projectId,
     versions = 1,
+    by = "requester",
+    documentId: existing,
   }) => {
-    const document = await runFull("create-document", "admin", {
-      project_id: projectId,
-      document_type_slug: typeSlug,
-      name,
-    });
-    const documentId = (document.body as { id: string }).id;
+    const documentId =
+      existing ??
+      (
+        (
+          await runFull("create-document", by, {
+            project_id: projectId,
+            document_type_slug: typeSlug,
+            name,
+          })
+        ).body as { id: string }
+      ).id;
     const versionIds: string[] = [];
     for (let n = 1; n <= versions; n++) {
       const bytes = new TextEncoder().encode(`${name} version ${n}`);
-      const started = await runFull("create-document-version", "admin", {
+      const started = await runFull("create-document-version", by, {
         document_id: documentId,
         content_type: "text/plain",
         size_bytes: bytes.byteLength,
       });
       const fileId = (started.body as { file_id: string }).file_id;
       await ports.storage.put(`${organization.organizationId}/${fileId}`, bytes, "text/plain");
-      const confirmed = await runFull("confirm-document-version", "admin", {
+      const confirmed = await runFull("confirm-document-version", by, {
         document_id: documentId,
         file_id: fileId,
         original_name: `${name}-${n}.txt`,

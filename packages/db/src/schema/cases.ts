@@ -76,6 +76,34 @@ export const cases = pgTable(
 );
 
 /**
+ * Who a Case is their own to: its starter, everyone an Assignment named, and everyone who decided.
+ * Append-only, written by triggers on `cases`, `assignments`, and `decisions`; `own_case_ids()` reads
+ * it for the ownership predicate (docs/tenancy-and-authorization.md, Case ownership).
+ */
+export const caseParticipants = pgTable(
+  "case_participants",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("case_participants", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.actor(t.actorId),
+      c.unique(t.caseId, t.actorId),
+      c.index(t.actorId, t.caseId),
+    ];
+  },
+);
+
+/**
  * Append-only; one row per command applied. `case_requirement_id`, `decision_id`, and
  * `attribute_value_id` reference rows the same command creates, so their keys are added deferrable
  * in the custom migration and the ids are minted before the transaction writes.

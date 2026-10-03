@@ -147,7 +147,8 @@ const roleName = (state: CaseState, role: string): string => state.names.roles?.
  * the reader first as "you", then a pool's Role. "Sam Lee and Rowan Reviewer"; to Ada Approver,
  * "you and Sam Lee"; a pool, "anyone with the Approver role", and to a reader it asks, "you and
  * anyone else with the Approver role". A list row knows only the Actors its open Assignments name,
- * the Role of its pool, and whether the pool asks the reader (`poolAsksReader`).
+ * the Role of a pool that asks someone, and whether the pool asks the reader (`poolAsksReader`).
+ * Null when it waits on no one.
  */
 export function waitingOnWords(input: {
   actorIds: readonly string[];
@@ -155,37 +156,39 @@ export function waitingOnWords(input: {
   poolAsksReader: boolean;
   reader?: string | undefined;
   actors: Record<string, string>;
-}): string {
+}): string | null {
   const { actorIds, role, reader, actors } = input;
   const ids = [...actorIds].sort((x, y) => Number(y === reader) - Number(x === reader));
   const named = ids.map((id) => actorName(actors, id, reader));
   const pooled = input.poolAsksReader && reader !== undefined && !actorIds.includes(reader);
   if (pooled) named.unshift("you");
   if (role !== null) named.push(`anyone ${pooled ? "else " : ""}with the ${role} role`);
-  return named.length ? joinNames(named) : "no one";
+  return named.length ? joinNames(named) : null;
 }
 
+/** What the Case page and a list row say of a Requirement no one is able to act on. */
+const NO_ONE_ABLE = "no one is currently able to act on this";
+
 /** A list row's "waiting on you and Sam Lee", which follows the Requirement's name. */
-export const waitingOnPhrase = (input: Parameters<typeof waitingOnWords>[0]): string =>
-  `waiting on ${waitingOnWords(input)}`;
+export const waitingOnPhrase = (input: Parameters<typeof waitingOnWords>[0]): string => {
+  const who = waitingOnWords(input);
+  return who ? `waiting on ${who}` : NO_ONE_ABLE;
+};
 
 /** Whom a Requirement waits on as the evaluation reads it; null when no one can decide it. */
-function whoIsAsked(a: RequirementAnalysis, state: CaseState, reader?: string): string | null {
-  const asked = waitingOn(a, state);
-  if (asked.length === 0) return null;
-  return waitingOnWords({
-    actorIds: asked,
+const whoIsAsked = (a: RequirementAnalysis, state: CaseState, reader?: string): string | null =>
+  waitingOnWords({
+    actorIds: waitingOn(a, state),
     role: null,
     poolAsksReader: false,
     reader,
     actors: state.names.actors,
   });
-}
 
 /** "Waiting on Sam Lee and Ada Approver."; to Ada Approver as the reader, "Waiting on you and Sam Lee." */
 function whoSentence(a: RequirementAnalysis, state: CaseState, reader?: string): string {
   const who = whoIsAsked(a, state, reader);
-  return who ? `Waiting on ${who}.` : "No one is currently able to decide this.";
+  return who ? `Waiting on ${who}.` : `${capitalize(NO_ONE_ABLE)}.`;
 }
 
 /**
@@ -223,7 +226,7 @@ export function reasonHelp(outcomes: readonly { name: string; effect: OutcomeEff
 /**
  * Who the Case waits on and for what, as one sentence addressed to the reader, with the
  * Requirements waiting on them: "Waiting on you for Approval and on Rowan Reviewer for Legal
- * review."; "No one is able to decide Budget review." Null once the Case has
+ * review."; "No one is able to act on Budget review." Null once the Case has
  * ended, whose end is its own sentence.
  */
 export function headline(
@@ -252,7 +255,7 @@ export function headline(
   const text = ordered.length
     ? `Waiting on ${joinNames(ordered.map(([who, names], i) => `${i ? "on " : ""}${who} for ${joinNames(names)}`))}.`
     : nobody.length
-      ? `No one is able to decide ${joinNames(nobody)}.`
+      ? `No one is able to act on ${joinNames(nobody)}.`
       : null;
   return { headline: text, waitingOnYou };
 }
@@ -460,7 +463,7 @@ export function blockers(
     if (a.status === "blocked") return `waits for ${joinNames(waitsFor(analysis, a))}`;
     if (a.status === "open") {
       const who = whoIsAsked(a, state, reader);
-      return who ? `is waiting on ${who}` : "has no one able to decide it";
+      return who ? `is waiting on ${who}` : "has no one able to act on it";
     }
     return statusPhrase[a.status];
   };

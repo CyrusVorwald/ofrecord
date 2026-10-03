@@ -1,26 +1,47 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eventProjectBackfill, formCurrencyBackfill, readAllBackfill } from "./backfills.ts";
-import { type TableName, tableGrants, tableNames } from "./grants.ts";
+import {
+  eventProjectBackfill,
+  formCurrencyBackfill,
+  ownershipBackfill,
+  readAllBackfill,
+} from "./backfills.ts";
+import { type TableName, tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
 import { grantShape, tableConfig } from "./policies.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
-import { expectedVisible } from "./testing/oracle.ts";
+import { expectedVisible, type OracleSession } from "./testing/oracle.ts";
 import { inHours, rowOf } from "./testing/rows.ts";
 import { actingAs, applySession, insertStatement, type Session } from "./testing/session.ts";
 
 describe.skipIf(!databaseUrl())("row-level security", () => {
   let client: Client;
   let fx: Fixture;
+  /** A Member of B granted read and `project.cases.read_all` in B's first Project only. */
+  let reader: { actorId: string; organizationId: string };
   beforeAll(async () => {
     ({ client, fixture: fx } = await connectAndSeed());
+    reader = await memberWith(["project.read", "project.cases.read_all"]);
   });
   afterAll(async () => {
     await client.end();
   });
 
   const as = (session: Session) => actingAs(client, session);
+  /** A write `ofrecord_app` may not make, by the owner role past row-level security, as a migration writes. */
+  async function ownerWrite(table: TableName, text: string, values: unknown[]) {
+    await client.query("BEGIN");
+    try {
+      await client.query(`ALTER TABLE "${table}" NO FORCE ROW LEVEL SECURITY`);
+      await client.query(text, values);
+      await client.query(`ALTER TABLE "${table}" FORCE ROW LEVEL SECURITY`);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    }
+  }
   const mismatched = () => ({ actorId: fx.A.adminActorId, organizationId: fx.B.id });
   const signIn = () => ({
     organizationId: fx.A.id,
@@ -38,11 +59,8 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     return (await as(session).ids(table)).filter((id) => ids.has(id)).sort();
   }
 
-  const expectedIds = (
-    table: TableName,
-    s: { actorId: string; organizationId: string; visibleProjectIds: string[] },
-  ) =>
-    expectedVisible(fx.rows, table, s, tableGrants[table].policy)
+  const expectedIds = (table: TableName, s: OracleSession) =>
+    expectedVisible(fx.rows, table, s)
       .map((r) => r.id)
       .sort();
 
@@ -51,31 +69,59 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       .filter((r) => r.table === table && r.organizationId === fx.B.id)
       .some((r) => seen.includes(r.id));
 
+  /** A session of `org` whose grants reach every Project and read every Case there. */
+  const everything = (
+    org: { projects: { id: string }[] },
+    session: { actorId: string; organizationId: string },
+  ): OracleSession => {
+    const projects = org.projects.map((p) => p.id);
+    return { ...session, visibleProjectIds: projects, readAllProjectIds: projects };
+  };
+
   describe.each(tableNames)("%s", (table) => {
     it("shows A's Admin every A row and nothing of B", async () => {
-      const s = { ...fx.A.admin, visibleProjectIds: fx.A.projects.map((p) => p.id) };
+      const s = everything(fx.A, fx.A.admin);
       const seen = await visibleIds(table, s);
       expect(seen).toEqual(expectedIds(table, s));
       expect(seen.length, `A rows of ${table}`).toBeGreaterThan(0);
       expect(ofB(table, seen)).toBe(false);
     });
 
-    it("shows B's Project-only Member the granted Project and Organization-level rows only", async () => {
-      const s = { ...fx.B.limited.session, visibleProjectIds: [fx.B.limited.projectId] };
+    it("shows B's requester, who lacks read_all, only what belongs to the cases they started, were asked on, or decided on", async () => {
+      const s = {
+        ...fx.B.limited.session,
+        visibleProjectIds: [fx.B.limited.projectId],
+        readAllProjectIds: [],
+      };
+      expect(await visibleIds(table, s)).toEqual(expectedIds(table, s));
+    });
+
+    it("shows B's second requester only what belongs to their own case", async () => {
+      const s = {
+        ...fx.B.limited.other.session,
+        visibleProjectIds: [fx.B.limited.projectId],
+        readAllProjectIds: [],
+      };
+      expect(await visibleIds(table, s)).toEqual(expectedIds(table, s));
+    });
+
+    it("shows a holder of read_all in one Project every case of that Project only", async () => {
+      const [mine] = fx.B.projects;
+      const s = { ...reader, visibleProjectIds: [mine.id], readAllProjectIds: [mine.id] };
+      expect(await visibleIds(table, s)).toEqual(expectedIds(table, s));
+    });
+
+    it("shows B's Admin, who holds read_all everywhere, every case of B", async () => {
+      const s = everything(fx.B, fx.B.admin);
       expect(await visibleIds(table, s)).toEqual(expectedIds(table, s));
     });
 
     it("shows the system Actor every row of its Organization and nothing of another", async () => {
-      const s = {
-        actorId: fx.A.systemActorId,
-        organizationId: fx.A.id,
-        visibleProjectIds: fx.A.projects.map((p) => p.id),
-      };
+      const s = everything(fx.A, { actorId: fx.A.systemActorId, organizationId: fx.A.id });
       const seen = await visibleIds(table, s);
       expect(seen).toEqual(expectedIds(table, s));
       expect(ofB(table, seen)).toBe(false);
     });
-
     it("shows nothing when the settings were reset on a reused connection", async () => {
       expect(await visibleIds(table, {})).toEqual([]);
     });
@@ -189,20 +235,9 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
 
   it("shows a disabled Actor nothing", async () => {
     const s = fx.B.limited.session;
-    // No operation disables an Actor yet and `ofrecord_app` may not, so the owner role does, as a
-    // migration writes past row-level security.
-    const setDisabledAt = async (value: string | null) => {
-      await client.query("BEGIN");
-      try {
-        await client.query('ALTER TABLE "actors" NO FORCE ROW LEVEL SECURITY');
-        await client.query("UPDATE actors SET disabled_at = $2 WHERE id = $1", [s.actorId, value]);
-        await client.query('ALTER TABLE "actors" FORCE ROW LEVEL SECURITY');
-        await client.query("COMMIT");
-      } catch (error) {
-        await client.query("ROLLBACK");
-        throw error;
-      }
-    };
+    // No operation disables an Actor yet and `ofrecord_app` may not.
+    const setDisabledAt = (value: string | null) =>
+      ownerWrite("actors", "UPDATE actors SET disabled_at = $2 WHERE id = $1", [s.actorId, value]);
     await setDisabledAt(new Date().toISOString());
     try {
       expect(await visibleIds("cases", s)).toEqual([]);
@@ -245,16 +280,16 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await visibleIds("assignments", { magicLinkHash: p.magicLinkHash })).toEqual([]);
   });
 
-  it("shows a Project-only Member its Project's notices and the Organization-level ones", async () => {
+  it("shows a Project-only reader its Project's notices and the Organization-level ones", async () => {
     const [mine, other] = fx.B.projects;
-    const seen = await visibleIds("notifications", fx.B.limited.session);
+    const seen = await visibleIds("notifications", reader);
     expect(seen).toEqual([mine.notificationId, fx.B.orgNotificationId].sort());
     expect(seen).not.toContain(other.notificationId);
   });
 
-  it("keeps a Project-only Member out of the other Project's events", async () => {
+  it("keeps a Project-only reader out of the other Project's events", async () => {
     const [mine, other] = fx.B.projects;
-    const seen = await visibleIds("events", fx.B.limited.session);
+    const seen = await visibleIds("events", reader);
     expect(seen).toEqual([mine.eventId, fx.B.orgEventId].sort());
     expect(seen).not.toContain(other.eventId);
     // The Admin, whose grant is Organization-wide, sees both Projects' events.
@@ -263,14 +298,16 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     );
   });
 
-  it("shows a Project-only Member its Project's links only", async () => {
-    const { session: s, actorId } = fx.B.limited;
+  it("shows a Project-only reader its Project's links only", async () => {
     const [mine, other] = fx.B.projects;
-    expect(await visibleIds("magic_links", s)).toEqual([mine.magicLinkId]);
+    expect(await visibleIds("magic_links", reader)).toEqual([mine.magicLinkId]);
     expect(
-      await as(s).insert(
+      await as(reader).insert(
         "magic_links",
-        rowOf.magicLink(fx.B, other, { actor_id: actorId, created_by_actor_id: actorId }),
+        rowOf.magicLink(fx.B, other, {
+          actor_id: reader.actorId,
+          created_by_actor_id: reader.actorId,
+        }),
       ),
       // The Assignment is in a Project the Member cannot see, so it is not found.
     ).toBe("23503");
@@ -361,39 +398,254 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await object(fx.B.id, fx.A.projects[0].id)).toBe("42501");
   });
 
-  it("keeps a Project-only Member out of the other Project's Views and Files", async () => {
-    const s = fx.B.limited.session;
+  it("keeps a Project-only reader out of the other Project's Views and Files", async () => {
     const [mine, other] = fx.B.projects;
-    const seenViews = await visibleIds("views", s);
+    const seenViews = await visibleIds("views", reader);
     expect(seenViews).not.toContain(other.sharedViewId);
     expect(seenViews).not.toContain(other.ownViewId);
     expect(seenViews).toContain(mine.sharedViewId);
     expect(seenViews).not.toContain(mine.ownViewId);
-    const seenFiles = await visibleIds("files", s);
+    const seenFiles = await visibleIds("files", reader);
     expect(seenFiles).toContain(mine.fileId);
     expect(seenFiles).toContain(mine.renditionFileId);
     expect(seenFiles).not.toContain(other.fileId);
     expect(seenFiles).not.toContain(other.renditionFileId);
   });
 
-  it("shows a Project-only Member its Project's Audit packages and their Files only", async () => {
-    const { session: s, actorId } = fx.B.limited;
+  it("shows a Project-only reader its Project's Audit packages and their Files only", async () => {
     const [mine, other] = fx.B.projects;
-    expect(await visibleIds("audit_packages", s)).toEqual([mine.auditPackageId]);
-    const files = await visibleIds("files", s);
+    expect(await visibleIds("audit_packages", reader)).toEqual([mine.auditPackageId]);
+    const files = await visibleIds("files", reader);
     // Created by the Admin and named by no Version or Rendition: visible through the package alone.
     expect(files).toContain(mine.auditPackageFileId);
     expect(files).not.toContain(other.auditPackageFileId);
     expect(
-      await as(s).insert(
+      await as(reader).insert(
         "audit_packages",
         rowOf.auditPackage(fx.B, other, {
-          generated_by_actor_id: actorId,
-          created_by_actor_id: actorId,
+          generated_by_actor_id: reader.actorId,
+          created_by_actor_id: reader.actorId,
         }),
       ),
       // The Case is in a Project the Member cannot see, so it is not found.
     ).toBe("23503");
+  });
+
+  describe("case ownership", () => {
+    const lee = () => fx.B.limited;
+
+    it("lets a member without read_all read only the cases they started, were asked on, or decided on", async () => {
+      const { session, started, asked, loose, decided } = lee();
+      const [mine, other] = fx.B.projects;
+      expect(await visibleIds("cases", session)).toEqual(
+        [started.caseId, asked.caseId, decided.caseId].sort(),
+      );
+      expect(await visibleIds("records", session)).toEqual(
+        [
+          started.recordId,
+          asked.recordId,
+          decided.recordId,
+          loose.recordId,
+          fx.B.partyRecordId,
+        ].sort(),
+      );
+      // The Admin's Documents are read through the Evidence that cites them on their own cases.
+      expect(await visibleIds("documents", session)).toEqual(
+        [started.documentId, asked.documentId, decided.documentId, loose.documentId].sort(),
+      );
+      expect(await visibleIds("assignments", session)).toEqual([asked.assignmentId]);
+      expect(await visibleIds("decisions", session)).toEqual([decided.decisionId]);
+      for (const p of [mine, other]) {
+        expect(await visibleIds("cases", session)).not.toContain(p.caseId);
+        expect(await visibleIds("files", session)).not.toContain(p.fileId);
+      }
+    });
+
+    it("lets a holder of read_all read every case", async () => {
+      const { started, asked, shared, decided, other: kit } = lee();
+      const [mine, other] = fx.B.projects;
+      const first = [mine.caseId, started.caseId, asked.caseId, shared.caseId, decided.caseId];
+      expect(await visibleIds("cases", fx.B.admin)).toEqual(
+        [...first, kit.caseId, other.caseId].sort(),
+      );
+      expect(await visibleIds("cases", reader)).toEqual([...first, kit.caseId].sort());
+    });
+
+    it("shows each row the fixture shares between cases to exactly the sessions it belongs to", async () => {
+      const { session, started, asked, shared, decided, other: kit } = lee();
+      const sessions = { lee: session, kit: kit.session, admin: fx.B.admin, reader };
+      type Reader = keyof typeof sessions;
+      const rows: [TableName, string, Reader[], string][] = [
+        [
+          "cases",
+          shared.caseId,
+          ["admin", "reader"],
+          "the Admin's case about the requester's record",
+        ],
+        ["records", started.recordId, ["lee", "admin", "reader"], "a record two cases name"],
+        [
+          "document_versions",
+          asked.documentVersionId,
+          ["lee", "admin", "reader"],
+          "a version two cases cite",
+        ],
+        [
+          "document_versions",
+          started.newerVersionId,
+          ["lee", "admin", "reader"],
+          "an uncited newer version of the requester's document",
+        ],
+        ["cases", decided.caseId, ["lee", "admin", "reader"], "a case the requester decided on"],
+        ["decisions", decided.decisionId, ["lee", "admin", "reader"], "the requester's decision"],
+        ["cases", kit.caseId, ["kit", "admin", "reader"], "the second requester's case"],
+        ["records", kit.recordId, ["kit", "admin", "reader"], "the second requester's record"],
+        [
+          "documents",
+          kit.documentId,
+          ["kit", "admin", "reader"],
+          "the second requester's document",
+        ],
+        [
+          "document_versions",
+          kit.documentVersionId,
+          ["kit", "admin", "reader"],
+          "the second requester's version",
+        ],
+      ];
+      for (const [table, id, readers, what] of rows) {
+        const seenBy: Reader[] = [];
+        for (const [name, s] of Object.entries(sessions) as [Reader, Session][]) {
+          if ((await visibleIds(table, s)).includes(id)) seenBy.push(name);
+        }
+        expect(seenBy, what).toEqual(readers);
+      }
+    });
+
+    it("shows a removed member none of their own cases", async () => {
+      const { memberId, session } = lee();
+      const setStatus = (status: string) =>
+        as(fx.B.system).query("UPDATE members SET status = $2 WHERE id = $1", [memberId, status]);
+      await setStatus("removed");
+      try {
+        for (const table of ["cases", "case_requirements", "evidence", "records"] as const) {
+          expect(
+            (await visibleIds(table, session)).filter(
+              (id) => fx.rows.find((r) => r.id === id)?.projectId !== null,
+            ),
+            table,
+          ).toEqual([]);
+        }
+      } finally {
+        await setStatus("active");
+      }
+    });
+
+    it("lets only its creator and holders of read_all read a project record or document no case names", async () => {
+      const { session, loose } = lee();
+      const viewer = await memberWith(["project.read"]);
+      for (const [table, id] of [
+        ["records", loose.recordId],
+        ["documents", loose.documentId],
+      ] as const) {
+        expect(await visibleIds(table, session), table).toContain(id);
+        expect(await visibleIds(table, fx.B.admin), table).toContain(id);
+        expect(await visibleIds(table, reader), table).toContain(id);
+        expect(await visibleIds(table, viewer), table).not.toContain(id);
+      }
+    });
+
+    it("finds every Project of read_all among the visible ones, which lets read_all stand alone in a policy", async () => {
+      const holder = () => memberWith(["project.read", "project.cases.read_all"]);
+      const system = as(fx.B.system);
+      const removed = await holder();
+      await system.query("UPDATE members SET status = 'removed' WHERE id = $1", [removed.memberId]);
+      const disabled = await holder();
+      await ownerWrite("actors", "UPDATE actors SET disabled_at = now() WHERE id = $1", [
+        disabled.actorId,
+      ]);
+      const revoked = await holder();
+      await ownerWrite(
+        "role_grants",
+        "UPDATE role_grants SET revoked_at = now() WHERE member_id = $1",
+        [revoked.memberId],
+      );
+      // One person in both Organizations, bound to each in turn and to the wrong one.
+      const inB = await holder();
+      const inA = await memberWith(["project.read", "project.cases.read_all"], fx.A, inB.subject);
+      for (const s of [
+        fx.A.admin,
+        fx.B.admin,
+        fx.B.system,
+        fx.B.limited.session,
+        reader,
+        removed,
+        disabled,
+        revoked,
+        inB,
+        inA,
+        { actorId: inA.actorId, organizationId: fx.B.id },
+      ]) {
+        const [row] = await as(s).rows<{ inside: boolean }>(
+          "SELECT permitted_project_ids('project.cases.read_all') <@ visible_project_ids() AS inside",
+        );
+        expect(row?.inside, JSON.stringify(s)).toBe(true);
+      }
+    });
+
+    it("lets the participants trigger read the case its starter inserts before their row exists", async () => {
+      const { session, actorId, projectId } = lee();
+      const [mine] = fx.B.projects;
+      const id = uuidv7();
+      const participants = await as(session).tx(
+        async (c) => {
+          await c.query(
+            `INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, number, created_by_actor_id)
+             VALUES ($1, $2, $3, $4, $5, $6, 90, $7)`,
+            [
+              id,
+              fx.B.id,
+              projectId,
+              mine.processId,
+              mine.processVersionId,
+              lee().started.recordId,
+              actorId,
+            ],
+          );
+          return (await c.query("SELECT id FROM case_participants WHERE case_id = $1", [id])).rows;
+        },
+        { commit: false },
+      );
+      // The participant takes the id of the row it came from.
+      expect(participants).toEqual([{ id }]);
+    });
+
+    it("lets only the triggers write a participant", async () => {
+      const { session, actorId, other: kit } = lee();
+      const row = {
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: fx.B.limited.projectId,
+        case_id: lee().started.caseId,
+        actor_id: kit.session.actorId,
+        created_by_actor_id: actorId,
+      };
+      expect(await as(session).insert("case_participants", row)).toBe("42501");
+      // The trigger on cases wrote the starter's own row.
+      expect(await as(session).ids("case_participants")).toContain(lee().started.caseId);
+    });
+
+    it("shows a stored answer to its caller alone, and the expired ones to the worker", async () => {
+      const keyOf = (org: typeof fx.B) => org.inFlightKeyId;
+      const lees = as(lee().session);
+      expect(await lees.ids("idempotency_keys")).not.toContain(keyOf(fx.B));
+      expect(await as(fx.B.admin).ids("idempotency_keys")).toContain(keyOf(fx.B));
+      const touch = "UPDATE idempotency_keys SET status = status WHERE id = $1";
+      expect((await lees.query(touch, [keyOf(fx.B)])).rowCount).toBe(0);
+      expect(
+        (await lees.query("DELETE FROM idempotency_keys WHERE id = $1", [keyOf(fx.B)])).rowCount,
+      ).toBe(0);
+      expect(await as({ worker: true }).ids("idempotency_keys")).toContain(fx.B.completedKeyId);
+    });
   });
 
   describe("pending uploads", () => {
@@ -403,7 +655,8 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     };
 
     it("shows an upload to its creator only", async () => {
-      const { session: s, actorId } = fx.B.limited;
+      const { actorId } = reader;
+      const s = reader;
       const [mine] = fx.B.projects;
       const byMember = { created_by_actor_id: actorId };
       const own = await upload(s, rowOf.pendingUpload(fx.B, mine, byMember));
@@ -426,7 +679,8 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     });
 
     it("refuses an upload for another creator or into a Project the session cannot see", async () => {
-      const { session: s, actorId } = fx.B.limited;
+      const { actorId } = reader;
+      const s = reader;
       const [mine, other] = fx.B.projects;
       expect((await upload(s, rowOf.pendingUpload(fx.B, mine))).state).toBe("42501");
       expect(
@@ -526,12 +780,17 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
   });
 
   /** A new Member of B granted `permissions` in B's first Project only, written by B's System Actor. */
-  async function memberWith(permissions: string[]) {
+  /** A Member of `org` holding `permissions` in its first Project, signing in as `subject`. */
+  async function memberWith(
+    permissions: string[],
+    org: Fixture["A" | "B"] = fx.B,
+    subject = uuidv7(),
+  ) {
     const actorId = uuidv7();
     const memberId = uuidv7();
     const roleId = uuidv7();
-    const system = as(fx.B.system);
-    const base = { organization_id: fx.B.id, created_by_actor_id: fx.B.systemActorId };
+    const system = as(org.system);
+    const base = { organization_id: org.id, created_by_actor_id: org.systemActorId };
     for (const [table, row] of [
       ["actors", { id: actorId, kind: "member", display_name: "Val", ...base }],
       [
@@ -539,9 +798,9 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         {
           id: memberId,
           actor_id: actorId,
-          email: `${actorId}@b.example`,
+          email: `${actorId}@${org.slug}.example`,
           idp_issuer: "https://idp.example",
-          idp_subject: actorId,
+          idp_subject: subject,
           status: "active",
           ...base,
         },
@@ -553,14 +812,14 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
           id: uuidv7(),
           member_id: memberId,
           role_id: roleId,
-          project_id: fx.B.projects[0].id,
+          project_id: org.projects[0].id,
           ...base,
         },
       ],
     ] as const) {
       expect(await system.insert(table, row), table).toBeNull();
     }
-    return { actorId, organizationId: fx.B.id };
+    return { actorId, organizationId: org.id, memberId, subject };
   }
 
   const viewRow = (ownerActorId: string, isShared: boolean, id = uuidv7()) => ({
@@ -710,6 +969,58 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         fields[2],
       ]);
       expect(schemaOf.get(fx.B.formVersionId)).toEqual({ fields: [] });
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  });
+
+  it("records the participants and cited documents of every case made before ownership", async () => {
+    const { started, asked, actorId } = fx.B.limited;
+    const cases = [started.caseId, asked.caseId];
+    const state = async () => ({
+      participants: (
+        await client.query<{ id: string; case_id: string; actor_id: string }>(
+          "SELECT id, case_id, actor_id FROM case_participants WHERE case_id = ANY($1::uuid[]) ORDER BY case_id, actor_id",
+          [cases],
+        )
+      ).rows,
+      documents: (
+        await client.query<{ document_id: string }>(
+          "SELECT document_id FROM evidence WHERE case_id = ANY($1::uuid[]) ORDER BY case_id",
+          [cases],
+        )
+      ).rows.map((r) => r.document_id),
+    });
+    const lifted = ["case_participants", "evidence", "cases"];
+    const backfill = async () => {
+      for (const statement of ownershipBackfill) await client.query(statement);
+      for (const t of lifted) await client.query(`ALTER TABLE "${t}" NO FORCE ROW LEVEL SECURITY`);
+    };
+    await client.query("BEGIN");
+    try {
+      for (const t of lifted) await client.query(`ALTER TABLE "${t}" NO FORCE ROW LEVEL SECURITY`);
+      const before = await state();
+      expect(before.participants.map((p) => `${p.case_id} ${p.actor_id}`)).toEqual(
+        [
+          `${started.caseId} ${actorId}`,
+          `${asked.caseId} ${actorId}`,
+          `${asked.caseId} ${fx.B.adminActorId}`,
+        ].sort(),
+      );
+      expect(before.documents).toEqual(
+        [started, asked].sort((x, y) => x.caseId.localeCompare(y.caseId)).map((c) => c.documentId),
+      );
+      // As before migration 0017: the owner role writes past the grants and row-level security.
+      await client.query("DELETE FROM case_participants WHERE case_id = ANY($1::uuid[])", [cases]);
+      await client.query("ALTER TABLE evidence DROP CONSTRAINT evidence_payload_check");
+      await client.query("UPDATE evidence SET document_id = NULL WHERE case_id = ANY($1::uuid[])", [
+        cases,
+      ]);
+      await backfill();
+      expect(await state()).toEqual(before);
+      // A second run adds nothing.
+      await backfill();
+      expect(await state()).toEqual(before);
     } finally {
       await client.query("ROLLBACK");
     }

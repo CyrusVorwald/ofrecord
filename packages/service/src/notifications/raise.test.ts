@@ -213,6 +213,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
       name: "Signed quote",
       typeSlug: "quote",
       projectId: h.organization.projectId,
+      by: "admin",
     });
     const versionId = document.versionIds[0] as string;
     const jobId = await h.sql("admin", (tx) =>

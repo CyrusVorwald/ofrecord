@@ -95,6 +95,7 @@ attribute_values
 | `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `intake_form_response_id`, `number`, `version` (the sequence of the last history entry), `final_state`, `started_at`, `ended_at` | 1 |
 | `case_requirements` | `case_id`, `requirement_id`, `kind`, `enforcement`, `status` (`not_applicable` \| `open` \| `satisfied` \| `waived` \| `vetoed` \| `withdrawn`), `awaiting_reconfirmation` (the evaluation reads the Requirement as awaiting reconfirmation, which `status` stores as `satisfied`), `origin` (`definition` \| `added` \| `condition`), `spec` (jsonb, for added Requirements and Conditions), `opened_at`, `due_at`, `created_by_history_id`, `closed_by_history_id` | 1 |
 | `assignments` | `case_requirement_id`, `assignee_actor_id` (null = any eligible Actor), `assignee_role` (the Role a pool Assignment waits on; null when an Actor is named; a pool moved to another Role is a new row), `barred_actor_ids` (on a pool, the Actors it does not ask although they hold its Role: those separation of duties bars and those who already decided; empty when an Actor is named), `office_party_id` (2), `due_at`, `status` (`open` \| `completed` \| `no_longer_needed` \| `cancelled`), `completed_by_history_id`, `closed_at` (the clock's instant of the close: a command's entry, or a projection repair's own) | 1 |
+| `case_participants` | `case_id`, `actor_id`; who a Case is their own to: its starter, each Actor an Assignment named, each Actor who decided; one row per Case and Actor, keyed by the id of the row it came from, written by triggers on `cases`, `assignments`, and `decisions` and never changed; read by `own_case_ids()` ([Tenancy and authorization](tenancy-and-authorization.md), Case ownership) | 1 |
 | `member_offices` | `member_id`, `party_record_id` | 2 |
 | `delegations` | `from_actor_id`, `to_actor_id`, `project_id`, `requirement_kinds[]`, `starts_at`, `ends_at`, `revoked_at` | 2 |
 
@@ -113,7 +114,7 @@ attribute_values
 | `forms` | `project_id` (nullable), `name`, `slug`, `current_version_id`, `archived_at` | 1 |
 | `form_versions` | `form_id`, `version_number`, `schema` (jsonb: typed fields by slug, each optionally naming the Attribute an intake response seeds), `saved_by_actor_id` | 1 |
 | `form_responses` | `project_id`, `form_version_id`, `values` (jsonb), `submitted_by_actor_id`, `channel`, `submitted_at` | 1 |
-| `evidence` | `case_id`, `case_requirement_id` (nullable), `kind` (`document` \| `form_response`; `reference` is 2), `document_version_id` or `form_response_id` or `url`, `role`, `supersedes_evidence_id`, `channel`, `history_id` | 1 |
+| `evidence` | `case_id`, `case_requirement_id` (nullable), `kind` (`document` \| `form_response`; `reference` is 2), `document_version_id` with its `document_id` (one key to the Version's Document and id, which a Document's read policy reads), or `form_response_id`, or `url`, `role`, `supersedes_evidence_id`, `channel`, `history_id` | 1 |
 | `policies` | `project_id` (nullable), `name`, `slug`, `citation`, `current_version_id`, `archived_at` | 1 |
 | `policy_versions` | `policy_id`, `version_number`, `text`, `effective_from`, `effective_until`, `source_url`, `saved_by_actor_id` | 1 |
 
@@ -212,7 +213,7 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 
 | Table | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
-| `case_history`, `audit_events`, `evidence`, `form_responses`, `renditions`, `files`, `events`, `*_versions` except `document_versions` | yes | yes | no | no |
+| `case_history`, `audit_events`, `evidence`, `form_responses`, `renditions`, `files`, `events`, `case_participants`, `*_versions` except `document_versions` | yes | yes | no | no |
 | `document_versions` | yes | yes | `status`, `failure_reason`, forward only, `ready_at` once with the move to `ready`, and `source_changed_at` once, by trigger | no |
 | `decisions` | yes | yes | `superseded_by_history_id`, from null only | no |
 | `attribute_values` | yes | yes | `active_until` only | no |

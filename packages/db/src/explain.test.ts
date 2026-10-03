@@ -24,8 +24,9 @@ function* walk(node: PlanNode): Generator<PlanNode> {
   for (const child of node.Plans ?? []) yield* walk(child);
 }
 
-/** The set functions a policy wraps in a scalar subquery. `session_organization_id()` is scalar and cheap. */
-const SET_FUNCTION = /\b(visible_organization_ids|visible_project_ids|permitted_project_ids)\(/g;
+/** The set functions a policy wraps in a scalar subquery; the session functions are scalar. */
+const SET_FUNCTION =
+  /\b(visible_organization_ids|visible_project_ids|permitted_project_ids|own_case_ids)\(/g;
 
 /** The set functions the policy text of `commands` calls, read from policies.ts so this cannot drift. */
 function setFunctions(table: TableName, commands: Command[]): string[] {
@@ -102,8 +103,8 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
     expect("(ANY (files.id = (hashed SubPlan 3).col1))").not.toMatch(PER_ROW_SUBPLAN);
   });
 
-  it.each(cases)("%s: %s", async (table, sql, commands) => {
-    const plan = await actingAs(client, fx.A.admin).tx(
+  const planOf = (sql: string) =>
+    actingAs(client, fx.A.admin).tx(
       async (c) => {
         const r = await c.query<{ "QUERY PLAN": { Plan: PlanNode }[] }>(
           `EXPLAIN (FORMAT JSON, VERBOSE) ${sql}`,
@@ -112,6 +113,17 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
       },
       { commit: false },
     );
+
+  it("reads the participants with each session function evaluated once, as own_case_ids() does", async () => {
+    const plan = await planOf(
+      "SELECT p.case_id FROM case_participants p WHERE p.actor_id = (SELECT app_actor_id())",
+    );
+    const conditions = [...walk(plan)].flatMap((n) => [n.Filter, n["Index Cond"]]).join(" ");
+    expect(conditions).not.toMatch(/session_organization_id\(\)|app_actor_id\(\)/);
+  });
+
+  it.each(cases)("%s: %s", async (table, sql, commands) => {
+    const plan = await planOf(sql);
     const nodes = [...walk(plan)];
     const initPlanOutput = nodes
       .filter((n) => n["Parent Relationship"] === "InitPlan")
@@ -130,7 +142,9 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
       ] as const) {
         const text = n[key];
         if (!text) continue;
-        expect(text, `${key} on ${table}`).not.toMatch(/visible_/);
+        expect(text, `${key} on ${table}`).not.toMatch(
+          /visible_|permitted_project_ids|own_case_ids/,
+        );
         expect(text, `${key} on ${table}`).not.toMatch(PER_ROW_SUBPLAN);
         expect(text, `${key} on ${table}`).not.toMatch(perRowCall(table));
       }

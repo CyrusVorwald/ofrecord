@@ -113,6 +113,20 @@
       "when": 1790909727956,
       "tag": "0015_read_all",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1790957748495,
+      "tag": "0016_case_participants",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1790957772446,
+      "tag": "0017_case_ownership_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -834,7 +834,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
     });
     const documents = byAdmin.evaluation.requirements.find((r) => r.id === "documents");
     expect(documents?.eligible).toEqual([]);
-    expect(documents?.explanation).toContain("No one is currently able to decide this.");
+    expect(documents?.explanation).toContain("No one is currently able to act on this.");
     // A holder who reads every case is asked though they did not start it.
     await h.grantRole("reviewer", "Requester");
     const read = await h.run<{ evaluation: Evaluation }>("get-case", "admin", {

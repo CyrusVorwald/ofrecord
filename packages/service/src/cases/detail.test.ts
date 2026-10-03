@@ -318,6 +318,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       name: "Hold notice",
       typeSlug: "quote",
       projectId: elsewhere,
+      by: "admin",
     });
     const bound = await h.run<Answer>("add-evidence", "admin", {
       project_id: projectId,

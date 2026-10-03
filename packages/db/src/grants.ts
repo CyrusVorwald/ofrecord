@@ -49,8 +49,9 @@ export const tableGrants = {
     update: ["process_version_id", "version", "final_state", "ended_at"],
     delete: false,
   },
+  case_participants: { policy: "settings", update: false, delete: false },
   case_requirements: {
-    policy: "project",
+    policy: "case",
     update: [
       "kind",
       "enforcement",
@@ -65,7 +66,7 @@ export const tableGrants = {
     delete: false,
   },
   assignments: {
-    policy: "project",
+    policy: "case",
     update: ["assignee_role", "barred_actor_ids", "status", "completed_by_history_id", "closed_at"],
     delete: false,
   },
@@ -86,13 +87,13 @@ export const tableGrants = {
   forms: { policy: "nullable_project", update: ["current_version_id"], delete: false },
   form_versions: { policy: "nullable_project", update: false, delete: false },
   form_responses: { policy: "project", update: false, delete: false },
-  evidence: { policy: "project", update: false, delete: false },
+  evidence: { policy: "case", update: false, delete: false },
   policies: { policy: "nullable_project", update: ["current_version_id"], delete: false },
   policy_versions: { policy: "nullable_project", update: false, delete: false },
-  case_history: { policy: "project", update: false, delete: false },
-  decisions: { policy: "project", update: ["superseded_by_history_id"], delete: false },
+  case_history: { policy: "case", update: false, delete: false },
+  decisions: { policy: "case", update: ["superseded_by_history_id"], delete: false },
   audit_packages: {
-    policy: "project",
+    policy: "case",
     update: [
       "status",
       "failure_reason",

@@ -123,6 +123,7 @@ export const documentVersions = pgTable(
       c.check("failure_reason", sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`),
       c.check("source_changed", sql`${t.sourceChangedAt} is null or ${t.source} <> 'upload'`),
       c.unique(t.documentId, t.versionNumber),
+      c.unique(t.organizationId, t.documentId, t.id),
       c.index(t.fileId),
     ];
   },

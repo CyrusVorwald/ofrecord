@@ -66,7 +66,19 @@ const CREATOR = `${HOME} AND created_by_actor_id = app_actor_id()`;
  */
 const permitted = (permission: string) =>
   `project_id = ANY((SELECT permitted_project_ids('${permission}'))::uuid[])`;
+export const READ_ALL = permitted("project.cases.read_all");
+const ownCase = (column: string) => `${column} = ANY((SELECT own_case_ids())::uuid[])`;
+const OWN = ownCase("case_id");
+const CREATED = "created_by_actor_id = app_actor_id()";
+/** The Project branch, read with `read_all` or through `ownership`. */
+const owned = (ownership: string) => `${READ_ALL} OR ((${ownership}) AND (${PROJECTS}))`;
+/** The nullable-Project read with its Project branch owned. */
+const ownedNullable = (ownership: string) =>
+  `(project_id IS NULL AND ${ORGANIZATIONS}) OR ${owned(ownership)}`;
+/** A row about a Case or a Record: an own Case's, or a visible Record's. */
+const CASE_OR_RECORD = `${OWN} OR record_id IN (SELECT id FROM records)`;
 const OWNER = "owner_actor_id = app_actor_id()";
+const OWN_KEY = `actor_id = app_actor_id() AND (${HOME})`;
 /**
  * Views, as Linear and GitHub keep them: an owner keeps private Views with read access alone; a
  * shared View is changed by its owner with `project.write`, or by anyone who manages the Project's
@@ -114,6 +126,8 @@ const classPolicies = {
     update: both(NULLABLE_READ, NULLABLE_WRITE),
   },
   project: { select: read(PROJECTS), insert: write(PROJECTS), update: both(PROJECTS) },
+  /** A row of one Case: read as an own Case or with `read_all`, written as Project-scoped. */
+  case: { select: read(owned(OWN)), insert: write(PROJECTS), update: both(PROJECTS) },
   /** Project-scoped, and shared or owned by the Actor; changed and deleted as `VIEW_CHANGE` says. */
   views: {
     select: read(`${PROJECTS} AND (is_shared OR ${OWNER})`),
@@ -149,8 +163,8 @@ export type PolicyClass = keyof typeof classPolicies;
 
 /**
  * Tables whose policies deviate from their class; each entry replaces that command's policy. An
- * extra narrows its class's condition or adds branches for unbound or worker sessions only
- * (policies.test.ts holds the rule and its two exceptions).
+ * extra narrows its class's condition or one of its branches, or adds branches for unbound or
+ * worker sessions only (policies.test.ts holds the rule and its two exceptions).
  */
 export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   members: {
@@ -167,12 +181,14 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(`${HOME} OR ${byHash("token_hash", "sessionTokenHash")} OR (${WORKER_EXPIRED})`),
     delete: read(WORKER_EXPIRED),
   },
+  /** A stored answer carries what the request read, so only its caller reads it again. */
   idempotency_keys: {
-    select: read(`${HOME} OR (${WORKER_EXPIRED})`),
+    select: read(`(${OWN_KEY}) OR (${WORKER_EXPIRED})`),
+    update: both(OWN_KEY),
     // The worker branch reads in the migrated order; reordering it to WORKER_EXPIRED would change
     // the deparsed policy and need a migration.
     delete: read(
-      `(${HOME} AND (state = 'in_flight' OR expires_at < now())) OR (expires_at < now() AND ${WORKER})`,
+      `(${OWN_KEY} AND (state = 'in_flight' OR expires_at < now())) OR (expires_at < now() AND ${WORKER})`,
     ),
   },
   audit_events: {
@@ -180,20 +196,67 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
       `${HOME} OR (app_actor_id() IS NULL AND organization_id = app_organization_id())`,
     ),
   },
-  /** Read as the nullable-Project class; the worker reads events across Organizations. */
+  /**
+   * Read as the nullable-Project class, a Case's events as its Case; the worker reads events across
+   * Organizations.
+   */
   events: {
-    select: read(`${NULLABLE_READ} OR ${WORKER}`),
+    select: read(`${ownedNullable(`case_id IS NULL OR ${OWN}`)} OR ${WORKER}`),
   },
   comments: {
+    select: read(ownedNullable(CASE_OR_RECORD)),
     update: both(
       `author_actor_id = app_actor_id() AND (${NULLABLE_READ})`,
       `author_actor_id = app_actor_id() AND (${NULLABLE_WRITE})`,
     ),
   },
-  /** An emailed link is redeemed by its hash; only the worker deletes, and only expired rows. */
+  /**
+   * An emailed link is read with its Assignment, so a command that closes an Assignment revokes
+   * its links; it is redeemed by its hash; only the worker deletes, and only expired rows.
+   */
   magic_links: {
-    select: read(`${PROJECTS} OR ${byHash("token_hash", "magicLinkHash")} OR (${WORKER_EXPIRED})`),
+    select: read(
+      `${owned("assignment_id IN (SELECT id FROM assignments)")} OR ${byHash("token_hash", "magicLinkHash")} OR (${WORKER_EXPIRED})`,
+    ),
     delete: read(WORKER_EXPIRED),
+  },
+  /** The participants trigger reads its Case before the starter's row exists. */
+  cases: { select: read(owned(`${CREATED} OR ${ownCase("id")}`)) },
+  /** Each session function once per statement: an Admin may have started every Case. */
+  case_participants: {
+    select: read(
+      "actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id()))",
+    ),
+    insert: write(`pg_trigger_depth() > 0 AND (${HOME})`),
+  },
+  /** A Record is read by its creator and with the Cases it is the subject of. */
+  records: {
+    select: read(ownedNullable(`${CREATED} OR id IN (SELECT record_id FROM cases)`)),
+  },
+  attribute_values: { select: read(ownedNullable(CASE_OR_RECORD)) },
+  notifications: { select: read(ownedNullable(`case_id IS NULL OR ${OWN}`)) },
+  /** A Document is read by its creator and with the Evidence that cites it. */
+  documents: {
+    select: read(
+      ownedNullable(
+        `${CREATED} OR id IN (SELECT document_id FROM evidence WHERE document_id IS NOT NULL)`,
+      ),
+    ),
+  },
+  /** Every Version of a readable Document. */
+  document_versions: {
+    select: read(ownedNullable("document_id IN (SELECT id FROM documents)")),
+  },
+  renditions: {
+    select: read(ownedNullable("document_version_id IN (SELECT id FROM document_versions)")),
+  },
+  /** A response is read by its submitter, with the Evidence that cites it, and as a Case's intake. */
+  form_responses: {
+    select: read(
+      owned(
+        `${CREATED} OR id IN (SELECT form_response_id FROM evidence WHERE form_response_id IS NOT NULL) OR id IN (SELECT intake_form_response_id FROM cases WHERE intake_form_response_id IS NOT NULL)`,
+      ),
+    ),
   },
 };
 
@@ -301,6 +364,7 @@ export const ownerScopes: Partial<
   document_versions: [["document_id", "documents", "document"]],
   renditions: [["document_version_id", "document_versions", "version"]],
   cases: [["process_id", "processes", "process"]],
+  case_participants: [["case_id", "cases", "case"]],
   case_history: [["case_id", "cases", "case"]],
   case_requirements: [["case_id", "cases", "case"]],
   assignments: [["case_id", "cases", "case"]],

@@ -122,6 +122,16 @@ const waitingOn = (actorId: string): SQL =>
         AND ${poolAsks(sql`${actorId}::uuid`, sql`a.assignee_role`, sql`a.project_id`, sql`(SELECT s.created_by_actor_id FROM cases s WHERE s.id = a.case_id)`)}))`;
 
 /**
+ * Whether open Assignment `a` of Case `c` asks anyone: it names an Actor, or its pool asks an
+ * enabled Member it does not bar, by the rule eligibility uses. A pool that asks no one, on a Case
+ * an administrator started for someone else, reads as the Case page reads it.
+ */
+const asksAnyone = sql`(a.assignee_actor_id IS NOT NULL OR EXISTS (
+        SELECT 1 FROM members m JOIN actors ac ON ac.id = m.actor_id
+         WHERE ac.disabled_at IS NULL AND NOT (m.actor_id = ANY(a.barred_actor_ids))
+           AND ${poolAsks(sql`m.actor_id`, sql`a.assignee_role`, sql`a.project_id`, sql`c.created_by_actor_id`)}))`;
+
+/**
  * Whether Case `c` is overdue: it has not ended and a Requirement still to be worked is past its
  * deadline, as the evaluation reads one: open (blocked is stored as open) or awaiting
  * reconfirmation (stored as satisfied, with the flag beside it). One fragment for the row's summary
@@ -188,6 +198,7 @@ interface ListedCase {
     actor_ids: string[];
     role: string | null;
     waiting_on_you: boolean;
+    asks_anyone: boolean;
   }[];
   overdue: boolean;
 }
@@ -236,12 +247,13 @@ export const listCases = implement(contracts.listCases, {
              ${lastEntry}
              ${activeStages}
              LEFT JOIN LATERAL (
-               SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you)) AS open_requirements
+               SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'asks_anyone', q.asks_anyone)) AS open_requirements
                  FROM (
                    SELECT cr.requirement_id, cr.spec, cr.due_at,
                           COALESCE(array_agg(a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL), '{}') AS actor_ids,
                           max(a.assignee_role) AS role,
-                          bool_or(COALESCE(${waitingOn(ctx.actor.id)}, false)) AS waiting_on_you
+                          bool_or(COALESCE(${waitingOn(ctx.actor.id)}, false)) AS waiting_on_you,
+                          bool_or(${asksAnyone}) AS asks_anyone
                      FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
                     WHERE a.case_id = c.id AND a.status = 'open'
                     GROUP BY cr.id, cr.requirement_id, cr.spec, cr.due_at
@@ -298,7 +310,7 @@ export const listCases = implement(contracts.listCases, {
               waiting_on_you: q.waiting_on_you,
               waiting_on: waitingOnPhrase({
                 actorIds,
-                role: q.role,
+                role: q.asks_anyone ? q.role : null,
                 poolAsksReader: q.waiting_on_you,
                 reader: ctx.actor.id,
                 actors,

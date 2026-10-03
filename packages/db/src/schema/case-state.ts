@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -193,6 +194,8 @@ export const evidence = pgTable(
     caseRequirementId: uuid("case_requirement_id"),
     kind: text("kind", { enum: evidenceKinds }).notNull(),
     documentVersionId: uuid("document_version_id"),
+    /** The Version's Document, which the Document's read policy reads (docs/data-model.md). */
+    documentId: uuid("document_id"),
     formResponseId: uuid("form_response_id"),
     role: text("role"),
     supersedesEvidenceId: uuid("supersedes_evidence_id"),
@@ -203,18 +206,23 @@ export const evidence = pgTable(
   },
   (t) => {
     const c = constraints("evidence", t);
+    const v = documentVersions;
     return [
       ...c.scoped(),
       c.ref(t.caseId, (): Scoped => cases),
       c.ref(t.caseRequirementId, (): Scoped => caseRequirements),
-      c.ref(t.documentVersionId, (): Scoped => documentVersions),
+      foreignKey({
+        name: "evidence_document_version_id_fk",
+        columns: [t.organizationId, t.documentId, t.documentVersionId],
+        foreignColumns: [v.organizationId, v.documentId, v.id],
+      }),
       c.ref(t.formResponseId, (): Scoped => formResponses),
       c.ref(t.supersedesEvidenceId, (): Scoped => evidence),
       c.ref(t.historyId, (): Scoped => caseHistory),
       c.oneOf(t.kind, evidenceKinds),
       c.check(
         "payload",
-        sql`(${t.kind} = 'document' and ${t.documentVersionId} is not null and ${t.formResponseId} is null) or (${t.kind} = 'form_response' and ${t.formResponseId} is not null and ${t.documentVersionId} is null)`,
+        sql`(${t.kind} = 'document' and ${t.documentVersionId} is not null and ${t.documentId} is not null and ${t.formResponseId} is null) or (${t.kind} = 'form_response' and ${t.formResponseId} is not null and ${t.documentVersionId} is null and ${t.documentId} is null)`,
       ),
       c.index(t.caseId),
       c.index(t.caseRequirementId),

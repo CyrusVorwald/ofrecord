@@ -86,7 +86,7 @@ describe("evaluate", () => {
       eligibility: { ...reviewing.eligibility, budget: [], legal: [] },
     });
     expect(evaluate(pool, now).headline).toBe(
-      "No one is able to decide Budget review and Legal review.",
+      "No one is able to act on Budget review and Legal review.",
     );
     const ended = caseWith({
       changes: [change(2, { kind: "ended", state: "closed", reason: "Done." })],
@@ -617,7 +617,7 @@ describe("evaluate", () => {
     // A pool that asks no one says so, as an unfilled members policy does.
     const role = caseWith({ eligibility: { ...caseWith().eligibility, documents: [] } });
     expect(req(role, "documents")?.explanation).toContain(
-      "No one is currently able to decide this.",
+      "No one is currently able to act on this.",
     );
     const re = caseWith({
       eligibility: { ...caseWith().eligibility, documents: ["ana", "sam"] },
@@ -629,7 +629,7 @@ describe("evaluate", () => {
       eligibility: { ...caseWith().eligibility, documents: [] },
     });
     expect(req(nobody, "documents")?.explanation).toContain(
-      "No one is currently able to decide this.",
+      "No one is currently able to act on this.",
     );
   });
 

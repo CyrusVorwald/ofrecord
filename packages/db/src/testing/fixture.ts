@@ -5,9 +5,11 @@ import { actingAs, insertStatement, type Queryable, type Row, type Session } fro
 
 /**
  * Two Organizations, A with one Project and B with two, each with a row in every Phase 1 table,
- * written through `ofrecord_app` under the write policies. B also has a Member whose only grant is
- * Project-level on its first Project. Every row is recorded so a test can derive what each session
- * should see (docs/tenancy-and-authorization.md, "Monitoring isolation test", Phase 1 part).
+ * written through `ofrecord_app` under the write policies. B also has two requesters whose only
+ * grant is Project-level on its first Project and lacks `project.cases.read_all`, and the Cases
+ * `Limited` names. Every row is recorded, with the participants the triggers wrote, so
+ * a test can derive what each session should see (docs/tenancy-and-authorization.md, "Monitoring
+ * isolation test", Phase 1 part, and "Case ownership").
  */
 export interface SeededRow {
   table: TableName;
@@ -17,8 +19,8 @@ export interface SeededRow {
   createdByActorId: string;
   ownerActorId?: string;
   isShared?: boolean;
-  /** For files: the Projects of the Versions, Renditions, or Audit packages that reference it. */
-  referencingProjectIds?: string[];
+  /** The row as inserted, keyed by column. */
+  values: Row;
 }
 
 export interface ProjectFixture {
@@ -63,13 +65,38 @@ export interface ProjectFixture {
 /** A session with an Actor of the Organization bound. */
 export type BoundSession = Required<Pick<Session, "actorId" | "organizationId">>;
 
-/** B's Member whose only grant is Project-level on B's first Project. */
+/**
+ * B's requester: a Member whose only grant is Project-level on B's first Project and lacks
+ * `project.cases.read_all`, so they read their own Cases only.
+ */
 export interface Limited {
   /** Bound as the Member. */
   session: BoundSession;
   actorId: string;
   memberId: string;
   projectId: string;
+  /**
+   * A Case they started, about a Record they created, citing a Document they created; the Admin
+   * added a newer Version of that Document, which no Evidence cites.
+   */
+  started: SeededCase & { newerVersionId: string };
+  /** A Case B's Admin started that names them on an Assignment; its Evidence is the Admin's. */
+  asked: SeededCase & { assignmentId: string };
+  /** A Record and a Document they created that no Case names. */
+  loose: { recordId: string; documentId: string };
+  /** A Case B's Admin started about the Record of `started`, citing the Version `asked` cites. */
+  shared: { caseId: string };
+  /** A Case B's Admin started, with a Document of the Admin's, on which they decided. */
+  decided: SeededCase & { decisionId: string };
+  /** A second requester, granted as they are, with a Case of their own. */
+  other: SeededCase & { session: BoundSession };
+}
+
+export interface SeededCase {
+  caseId: string;
+  recordId: string;
+  documentId: string;
+  documentVersionId: string;
 }
 
 export interface OrgFixture<P extends ProjectFixture[] = ProjectFixture[]> {
@@ -133,6 +160,7 @@ class Seeder {
       organizationId: row.organization_id ?? row.id,
       projectId: (row.project_id as string | null | undefined) ?? null,
       createdByActorId: row.created_by_actor_id,
+      values: row,
       ...meta,
     });
     return row.id;
@@ -155,7 +183,8 @@ export async function seed(client: Queryable): Promise<Fixture> {
   const [a1] = a.projects;
   const [b1, b2] = b.projects;
   if (!a1 || !b1 || !b2) throw new Error("The fixture was not seeded in full.");
-  const limited = await seedLimitedMember(client, rows, b, b1.id);
+  const limited = await seedLimitedMember(client, rows, b, b1);
+  await recordParticipants(client, rows, [a.id, b.id]);
   return {
     rows,
     A: { ...a, projects: [a1] },
@@ -187,39 +216,305 @@ async function seedMember(
   });
 }
 
-/** B's Member with a Contributor grant on `projectId` only, written as the system Actor. */
+/**
+ * B's two requesters, granted the Requester Role on `project` only and written as the system Actor,
+ * with the Cases and rows `Limited` names: each requester's written under their own session, the
+ * Admin's under the Admin's.
+ */
 async function seedLimitedMember(
   client: Queryable,
   rows: SeededRow[],
   org: OrgFixture,
-  projectId: string,
+  project: ProjectFixture,
 ): Promise<Limited> {
-  const actorId = uuidv7();
-  const memberId = uuidv7();
+  const person = (handle: string, displayName: string) => ({
+    actorId: uuidv7(),
+    memberId: uuidv7(),
+    displayName,
+    handle,
+  });
+  const lee = person("lee", "Lee Limited");
+  const kit = person("kit", "Kit Other");
   await seeding(client, rows, org.system, async (s) => {
     const base = { organization_id: org.id, created_by_actor_id: org.systemActorId };
-    await seedMember(s, base, org.slug, {
-      actorId,
-      memberId,
-      displayName: "Lee Limited",
-      handle: "lee",
-    });
-    const contributorRoleId = await s.insert("roles", {
+    const requesterRoleId = await s.insert("roles", {
       id: uuidv7(),
-      name: "Contributor",
+      name: "Requester",
       permissions: ["project.read", "project.write"],
-      is_builtin: true,
       ...base,
     });
-    await s.insert("role_grants", {
-      id: uuidv7(),
-      member_id: memberId,
-      role_id: contributorRoleId,
-      project_id: projectId,
-      ...base,
-    });
+    for (const member of [lee, kit]) {
+      await seedMember(s, base, org.slug, member);
+      await s.insert("role_grants", {
+        id: uuidv7(),
+        member_id: member.memberId,
+        role_id: requesterRoleId,
+        project_id: project.id,
+        ...base,
+      });
+    }
   });
-  return { session: { actorId, organizationId: org.id }, actorId, memberId, projectId };
+  const ctx = { org, project };
+  const actor = (actorId: string): SeedActor => ({
+    actorId,
+    base: { ...projectBase(ctx), created_by_actor_id: actorId },
+  });
+  const session = (actorId: string) => ({ actorId, organizationId: org.id });
+  const asLee = actor(lee.actorId);
+  const started = await seeding(client, rows, session(lee.actorId), async (s) => {
+    const intake = await s.insert("form_responses", {
+      id: uuidv7(),
+      form_version_id: org.formVersionId,
+      values: { amount: 300 },
+      submitted_by_actor_id: lee.actorId,
+      channel: "web",
+      ...asLee.base,
+    });
+    const own = await seedCase(s, ctx, asLee, { number: 2, intakeFormResponseId: intake });
+    const loose = {
+      recordId: await s.insert("records", {
+        id: uuidv7(),
+        object_id: project.objectId,
+        ...asLee.base,
+      }),
+      documentId: (await seedDocument(s, ctx, asLee)).documentId,
+    };
+    return { own, loose };
+  });
+  const admin = actor(org.adminActorId);
+  const byAdmin = await seeding(client, rows, org.admin, async (s) => {
+    const asked = await seedCase(s, ctx, admin, { number: 3, assigneeActorId: lee.actorId });
+    const newer = await seedDocument(s, ctx, admin, {
+      documentId: started.own.documentId,
+      versionNumber: 2,
+    });
+    const shared = await seedCase(s, ctx, admin, {
+      number: 4,
+      recordId: started.own.recordId,
+      cites: asked,
+    });
+    const decided = await seedCase(s, ctx, admin, { number: 5, decidedBy: lee });
+    return { asked, newerVersionId: newer.documentVersionId, shared, decided };
+  });
+  const other = await seeding(client, rows, session(kit.actorId), (s) =>
+    seedCase(s, ctx, actor(kit.actorId), { number: 6 }),
+  );
+  return {
+    session: session(lee.actorId),
+    actorId: lee.actorId,
+    memberId: lee.memberId,
+    projectId: project.id,
+    started: { ...started.own, newerVersionId: byAdmin.newerVersionId },
+    asked: { ...byAdmin.asked, assignmentId: byAdmin.asked.assignmentId as string },
+    loose: started.loose,
+    shared: { caseId: byAdmin.shared.caseId },
+    decided: { ...byAdmin.decided, decisionId: byAdmin.decided.decisionId as string },
+    other: { ...other, session: session(kit.actorId) },
+  };
+}
+
+type SeedContext = { org: OrgFixture; project: ProjectFixture };
+type SeedActor = {
+  actorId: string;
+  base: Row & { organization_id: string; created_by_actor_id: string };
+};
+
+const projectBase = ({ org, project }: SeedContext) => ({
+  organization_id: org.id,
+  project_id: project.id,
+});
+
+/** A Document with one Version on a new File, created by `by`, or a later Version of `documentId`. */
+async function seedDocument(
+  s: Seeder,
+  { org }: SeedContext,
+  by: SeedActor,
+  later?: { documentId: string; versionNumber: number },
+) {
+  const fileId = await s.insert("files", {
+    id: uuidv7(),
+    organization_id: org.id,
+    storage_key: `files/${uuidv7()}`,
+    sha256: "4".repeat(64),
+    size_bytes: 9,
+    content_type: "application/pdf",
+    original_name: "quote.pdf",
+    channel: "web",
+    created_by_actor_id: by.actorId,
+  });
+  const documentId =
+    later?.documentId ??
+    (await s.insert("documents", {
+      id: uuidv7(),
+      document_type_slug: org.documentTypeSlug,
+      name: "Quote",
+      ...by.base,
+    }));
+  const documentVersionId = await s.insert("document_versions", {
+    id: uuidv7(),
+    document_id: documentId,
+    version_number: later?.versionNumber ?? 1,
+    file_id: fileId,
+    status: "received",
+    source: "upload",
+    channel: "web",
+    ...by.base,
+  });
+  return { documentId, documentVersionId };
+}
+
+/**
+ * A Case started by `by` about `recordId` or a new Record, with its start, one Requirement, and
+ * Evidence citing `cites` or a new Document of theirs; an Assignment naming `assigneeActorId` and a
+ * Decision by `decidedBy` when given.
+ */
+async function seedCase(
+  s: Seeder,
+  ctx: SeedContext,
+  by: SeedActor,
+  input: {
+    number: number;
+    recordId?: string;
+    intakeFormResponseId?: string;
+    assigneeActorId?: string;
+    cites?: { documentId: string; documentVersionId: string };
+    decidedBy?: { actorId: string; displayName: string };
+  },
+) {
+  const { project } = ctx;
+  const recordId =
+    input.recordId ??
+    (await s.insert("records", {
+      id: uuidv7(),
+      object_id: project.objectId,
+      ...by.base,
+    }));
+  const caseId = await s.insert("cases", {
+    id: uuidv7(),
+    process_id: project.processId,
+    process_version_id: project.processVersionId,
+    record_id: recordId,
+    intake_form_response_id: input.intakeFormResponseId ?? null,
+    number: input.number,
+    ...by.base,
+  });
+  const history = {
+    case_id: caseId,
+    process_version_id: project.processVersionId,
+    channel: "web",
+    ...by.base,
+  };
+  const historyId = await s.insert("case_history", {
+    id: uuidv7(),
+    sequence: 1,
+    command: "start_case",
+    actor_id: by.actorId,
+    authority: "project.write",
+    requirement_statuses_before: {},
+    requirement_statuses_after: { budget: "open" },
+    ...history,
+  });
+  const caseRequirementId = await s.insert("case_requirements", {
+    id: uuidv7(),
+    case_id: caseId,
+    requirement_id: "budget",
+    kind: "review",
+    enforcement: "standard",
+    status: "open",
+    origin: "definition",
+    opened_at: new Date(),
+    created_by_history_id: historyId,
+    ...by.base,
+  });
+  const assignmentId = input.assigneeActorId
+    ? await s.insert("assignments", {
+        id: uuidv7(),
+        case_id: caseId,
+        case_requirement_id: caseRequirementId,
+        assignee_actor_id: input.assigneeActorId,
+        status: "open",
+        ...by.base,
+      })
+    : undefined;
+  const { documentId, documentVersionId } = input.cites ?? (await seedDocument(s, ctx, by));
+  await s.insert("evidence", {
+    id: uuidv7(),
+    case_id: caseId,
+    case_requirement_id: caseRequirementId,
+    kind: "document",
+    document_version_id: documentVersionId,
+    document_id: documentId,
+    role: "quote",
+    channel: "web",
+    history_id: historyId,
+    ...by.base,
+  });
+  let decisionId: string | undefined;
+  if (input.decidedBy) {
+    decisionId = uuidv7();
+    const decideHistoryId = await s.insert("case_history", {
+      id: uuidv7(),
+      sequence: 2,
+      command: "decide",
+      case_requirement_id: caseRequirementId,
+      decision_id: decisionId,
+      actor_id: input.decidedBy.actorId,
+      authority: "eligibility",
+      requirement_statuses_before: { budget: "open" },
+      requirement_statuses_after: { budget: "satisfied" },
+      ...history,
+    });
+    await s.insert("decisions", {
+      id: decisionId,
+      case_id: caseId,
+      case_requirement_id: caseRequirementId,
+      history_id: decideHistoryId,
+      requirement_name_snapshot: "Budget review",
+      outcome: "Approve",
+      effect: "satisfies",
+      actor_id: input.decidedBy.actorId,
+      actor_display_name_snapshot: input.decidedBy.displayName,
+      authority: "eligibility",
+      channel: "web",
+      ...by.base,
+    });
+  }
+  return { caseId, recordId, assignmentId, decisionId, documentId, documentVersionId };
+}
+
+/**
+ * The participants the triggers wrote for the Organizations' Cases, read past row-level security
+ * as a migration reads, so the oracle sees every row of the table.
+ */
+async function recordParticipants(
+  client: Queryable,
+  rows: SeededRow[],
+  organizationIds: string[],
+): Promise<void> {
+  await client.query("BEGIN");
+  try {
+    await client.query('ALTER TABLE "case_participants" NO FORCE ROW LEVEL SECURITY');
+    const found = await client.query<
+      Row & { id: string; organization_id: string; project_id: string; created_by_actor_id: string }
+    >("SELECT * FROM case_participants WHERE organization_id = ANY($1::uuid[]) ORDER BY id", [
+      organizationIds,
+    ]);
+    await client.query('ALTER TABLE "case_participants" FORCE ROW LEVEL SECURITY');
+    await client.query("COMMIT");
+    for (const r of found.rows) {
+      rows.push({
+        table: "case_participants",
+        id: r.id,
+        organizationId: r.organization_id,
+        projectId: r.project_id,
+        createdByActorId: r.created_by_actor_id,
+        values: r,
+      });
+    }
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
 }
 
 async function seedOrganization(
@@ -490,10 +785,10 @@ async function seedOrganization(
   });
 }
 
-/** A File of the Project's Organization created by the Admin and referenced from the Project. */
+/** A File of the Project's Organization created by the Admin. */
 function seedFile(
   s: Seeder,
-  ctx: { organizationId: string; projectId: string; adminActorId: string },
+  ctx: { organizationId: string; adminActorId: string },
   file: {
     sha256: string;
     size_bytes: number;
@@ -502,17 +797,13 @@ function seedFile(
     channel: string;
   },
 ): Promise<string> {
-  return s.insert(
-    "files",
-    {
-      id: uuidv7(),
-      organization_id: ctx.organizationId,
-      storage_key: `files/${uuidv7()}`,
-      ...file,
-      created_by_actor_id: ctx.adminActorId,
-    },
-    { referencingProjectIds: [ctx.projectId] },
-  );
+  return s.insert("files", {
+    id: uuidv7(),
+    organization_id: ctx.organizationId,
+    storage_key: `files/${uuidv7()}`,
+    ...file,
+    created_by_actor_id: ctx.adminActorId,
+  });
 }
 
 async function seedProject(
@@ -708,6 +999,7 @@ async function seedProject(
     case_requirement_id: caseRequirementId,
     kind: "document",
     document_version_id: documentVersionId,
+    document_id: documentId,
     role: "quote",
     channel: "web",
     history_id: startHistoryId,

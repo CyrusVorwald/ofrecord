@@ -195,6 +195,150 @@ describe.skipIf(!databaseUrl())("triggers", () => {
     });
   });
 
+  describe("case participants", () => {
+    const b = () => actingAs(client, fx.B.admin);
+    const lee = () => actingAs(client, fx.B.limited.session);
+    const ownCases = async (s: ReturnType<typeof actingAs>) =>
+      (await s.rows<{ case_id: string }>("SELECT case_id FROM case_participants")).map(
+        (r) => r.case_id,
+      );
+    const count = async (caseId: string) =>
+      (await lee().rows("SELECT id FROM case_participants WHERE case_id = $1", [caseId])).length;
+
+    /** A Case B's Admin starts in B's first Project, with one open Requirement. */
+    async function startedByAdmin() {
+      const [p] = fx.B.projects;
+      const base = {
+        organization_id: fx.B.id,
+        project_id: p.id,
+        created_by_actor_id: fx.B.adminActorId,
+      };
+      const ids = { caseId: uuidv7(), historyId: uuidv7(), requirementId: uuidv7() };
+      for (const [table, row] of [
+        [
+          "cases",
+          {
+            id: ids.caseId,
+            process_id: p.processId,
+            process_version_id: p.processVersionId,
+            record_id: p.recordId,
+            number: Number.parseInt(ids.caseId.slice(-6), 16),
+          },
+        ],
+        [
+          "case_history",
+          {
+            id: ids.historyId,
+            case_id: ids.caseId,
+            process_version_id: p.processVersionId,
+            sequence: 1,
+            command: "start_case",
+            actor_id: fx.B.adminActorId,
+            authority: "project.write",
+            channel: "web",
+            requirement_statuses_before: {},
+            requirement_statuses_after: { budget: "open" },
+          },
+        ],
+        [
+          "case_requirements",
+          {
+            id: ids.requirementId,
+            case_id: ids.caseId,
+            requirement_id: "budget",
+            kind: "review",
+            enforcement: "standard",
+            status: "open",
+            origin: "definition",
+            created_by_history_id: ids.historyId,
+          },
+        ],
+      ] as const) {
+        expect(await b().insert(table, { ...base, ...row }), table).toBeNull();
+      }
+      return { ...ids, base };
+    }
+
+    it("records the starter, the Actor an Assignment names, and the Actor who decides, once each", async () => {
+      const asked = await startedByAdmin();
+      expect(await ownCases(b())).toContain(asked.caseId);
+      expect(await ownCases(lee())).not.toContain(asked.caseId);
+      const name = () =>
+        b().insert("assignments", {
+          ...asked.base,
+          id: uuidv7(),
+          case_id: asked.caseId,
+          case_requirement_id: asked.requirementId,
+          assignee_actor_id: fx.B.limited.actorId,
+        });
+      expect(await name()).toBeNull();
+      expect(await ownCases(lee())).toContain(asked.caseId);
+      // A second Assignment naming them, a reassignment back, adds nothing.
+      expect(await name()).toBeNull();
+      expect(await count(asked.caseId)).toBe(1);
+
+      const decided = await startedByAdmin();
+      const historyId = uuidv7();
+      const decisionId = uuidv7();
+      await b().tx(async (c) => {
+        for (const [table, row] of [
+          [
+            "case_history",
+            {
+              id: historyId,
+              case_id: decided.caseId,
+              process_version_id: fx.B.projects[0].processVersionId,
+              sequence: 2,
+              command: "decide",
+              case_requirement_id: decided.requirementId,
+              decision_id: decisionId,
+              actor_id: fx.B.limited.actorId,
+              authority: "eligibility",
+              channel: "web",
+              requirement_statuses_before: { budget: "open" },
+              requirement_statuses_after: { budget: "satisfied" },
+            },
+          ],
+          [
+            "decisions",
+            {
+              id: decisionId,
+              case_id: decided.caseId,
+              case_requirement_id: decided.requirementId,
+              history_id: historyId,
+              requirement_name_snapshot: "Budget review",
+              outcome: "Approve",
+              effect: "satisfies",
+              actor_id: fx.B.limited.actorId,
+              actor_display_name_snapshot: "Lee Limited",
+              authority: "eligibility",
+              channel: "web",
+            },
+          ],
+        ] as const) {
+          const { text, values } = insertStatement(table, { ...decided.base, ...row });
+          await c.query(text, values);
+        }
+      });
+      expect(await ownCases(lee())).toContain(decided.caseId);
+      expect(await count(decided.caseId)).toBe(1);
+    });
+
+    it("records no one for a pool Assignment", async () => {
+      const pooled = await startedByAdmin();
+      expect(
+        await b().insert("assignments", {
+          ...pooled.base,
+          id: uuidv7(),
+          case_id: pooled.caseId,
+          case_requirement_id: pooled.requirementId,
+          assignee_role: "Requester",
+        }),
+      ).toBeNull();
+      expect(await count(pooled.caseId)).toBe(0);
+    });
+  });
+
   it("refuses an Assignment that names both an Actor and a Role", async () => {
     const [p] = fx.A.projects;
     const assignment = (overrides: Record<string, unknown>) =>
