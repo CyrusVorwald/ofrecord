@@ -4,6 +4,7 @@ import { escapeHtml } from "../text.ts";
 import {
   type AssignmentNotice,
   type FailureNotice,
+  type InvitationNotice,
   type NoticeCase,
   type NoticeContent,
   renderNotice,
@@ -58,6 +59,13 @@ const failure = (extra: Partial<FailureNotice> = {}): FailureNotice => ({
   failure: { what: "generate the audit package for Case 12", attempts: 5 },
   ...extra,
 });
+const invitation = (extra: Partial<InvitationNotice> = {}): InvitationNotice => ({
+  kind: "invited",
+  ...addressed,
+  inviterName: "Riley Requester",
+  link: { url: "https://ofrecord.example.com/auth/sign-in?organization=example" },
+  ...extra,
+});
 const returnedBy = { byName: "Ada Approver", fromName: "Approval" };
 const toRequester = { recipientName: "Riley Requester" };
 
@@ -83,9 +91,15 @@ const notices: Record<string, NoticeContent> = {
   }),
   job_failed: failure({ case: onCase }),
   "job_failed-without-case": failure({ failure: { what: "process Signed quote", attempts: 1 } }),
+  invited: invitation(),
 };
-/** The three distinct shapes of the HTML; every kind's text is committed. */
-const htmlShapes = new Set(["assigned", "returned-without-reason", "job_failed-without-case"]);
+/** The four distinct shapes of the HTML; every kind's text is committed. */
+const htmlShapes = new Set([
+  "assigned",
+  "returned-without-reason",
+  "job_failed-without-case",
+  "invited",
+]);
 
 const entities: Record<string, string> = {
   "&amp;": "&",
@@ -115,7 +129,8 @@ describe("notice templates", () => {
 
     it(`says the same in the same order in the text and the HTML of ${name}`, () => {
       const { text, html } = renderNotice(content);
-      const facts = new Map(content.case?.facts.map((f) => [`${f.label}: ${f.value}`, f]));
+      const onCaseFacts = content.kind === "invited" ? [] : (content.case?.facts ?? []);
+      const facts = new Map(onCaseFacts.map((f) => [`${f.label}: ${f.value}`, f]));
       const expected = text
         .split("\n")
         .filter(Boolean)
@@ -143,6 +158,9 @@ describe("notice templates", () => {
     expect(renderNotice(notices["job_failed-without-case"] as NoticeContent).subject).toBe(
       "OfRecord could not process Signed quote",
     );
+    expect(renderNotice(notices.invited as NoticeContent).subject).toBe(
+      "Riley Requester invited you to Example",
+    );
   });
 
   it("paints an overdue date in the warning colour", () => {
@@ -164,6 +182,7 @@ describe("notice templates", () => {
       what: "read A&B <file>",
       recipient: 'Ada & "<Approver>"',
       organization: "R&D <Ltd>",
+      inviter: "Kim & <Co>",
     };
     const k: NoticeCase = {
       ...onCase,
@@ -184,6 +203,7 @@ describe("notice templates", () => {
         },
       }),
       failure({ ...people, failure: { what: hostile.what, attempts: 1 } }),
+      invitation({ ...people, inviterName: hostile.inviter }),
     ].map(renderNotice);
     const html = rendered.map((r) => r.html).join("\n");
     const text = rendered.map((r) => r.text).join("\n");

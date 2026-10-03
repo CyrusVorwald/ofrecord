@@ -1,0 +1,9 @@
+Riley Requester invited you to Example
+Riley Requester invited you to Example on OfRecord.
+Sign in with this email address to join.
+
+Sign in
+https://ofrecord.example.com/auth/sign-in?organization=example
+
+Not Ada Approver? Please ignore this email.
+Sent by OfRecord for Example.

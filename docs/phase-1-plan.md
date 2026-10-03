@@ -24,7 +24,7 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–15 make the result 
 | 14 | Web: Comments and route commands | Comments on a Case; waive, add or remove a Requirement, reassign, close, and migrate, each with its preview |
 | 15 | Organization setup | Creating, renaming, and archiving a Project; inviting and removing Members, and granting and revoking Roles, by an organization administrator or a project administrator in their Project; `project.cases.read_all` and the ownership predicate in row-level security, so a requester reads their own Cases; `add-evidence` toward a Requirement narrowed to the person it is asked of and holders of `project.route`; `list-templates` saying what a Project has enabled; the web page that enables a template and shows its verification report; the invitation email; the web settings area for Projects, Members, and Role grants, with a Playwright scenario that invites, grants, and archives |
 
-Two small changes stand on their own: the ISO 4217 minor-unit table in `packages/schemas` with its test, which limits an amount's decimal places and shows them, and the retention default per profile.
+Two small changes stand on their own: the ISO 4217 minor-unit table in `packages/schemas` with its test, which limits an amount's decimal places and shows them, and the retention default per profile. A sign-in that found no Member is retried with `prompt=login`, since a browser already signed in to the identity provider as someone else repeats the same silent sign-on.
 
 3 and 4 may run alongside 2. 9–11 may run in parallel after 6, and 14 follows 9. 15 follows 12, and the Phase 1 exit waits on it.
 

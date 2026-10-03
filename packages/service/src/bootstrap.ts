@@ -64,6 +64,11 @@ export async function createOrganization(
   db: Db,
   input: CreateOrganizationInput,
 ): Promise<CreatedOrganization> {
+  // The slug addresses the Organization's sign-in (apps/api/src/auth.ts reads the same form).
+  if (!/^[a-z][a-z0-9-]*$/.test(input.slug))
+    throw invalid(
+      "An organization slug is lower-case letters, digits, and dashes, opening with a letter.",
+    );
   const organizationId = uuidv7();
   const systemActorId = uuidv7();
   const session: BoundSession = { organizationId, actorId: systemActorId };

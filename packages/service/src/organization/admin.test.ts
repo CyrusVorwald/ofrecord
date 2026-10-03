@@ -5,7 +5,13 @@ import { isServiceError } from "../errors.ts";
 import { ensureRole } from "../permissions.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  noticeIdOf,
+  type Person,
+} from "../testing/harness.ts";
 
 interface Member {
   id: string;
@@ -67,6 +73,27 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
         sql`SELECT kind, assignment_id, sent_at, drop_reason FROM notifications WHERE actor_id = ${actorId} ORDER BY id`,
       ),
     );
+  /** The invitation emails sent to a Member, in the order their notices were recorded. */
+  const invitationsTo = async (member: Member) => {
+    const ids = (
+      await h.sql("admin", (tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`SELECT id FROM notifications WHERE actor_id = ${member.actor_id} AND kind = 'invited' ORDER BY id`,
+        ),
+      )
+    ).map((n) => n.id);
+    return h.ports.email.sent
+      .filter((m) => ids.includes(noticeIdOf(m) ?? ""))
+      .map((m) => ({ to: m.to.map((t) => t.address), subject: m.subject, text: m.text }));
+  };
+  const invitationFrom = (by: Person, to: string) => ({
+    to: [to],
+    subject: `${h.people[by].displayName} invited you to Org ${h.slug}`,
+    text: expect.stringContaining(
+      `http://localhost:3000/auth/sign-in?${new URLSearchParams({ organization: h.slug, login_hint: to })}\n`,
+    ),
+  });
   const grantsOf = async (memberId: string) =>
     (await h.run<Page<Grant>>("list-role-grants", "admin", { member_id: memberId })).items;
   const grant = (by: Person, memberId: string, role: string, project: string | null) =>
@@ -74,6 +101,13 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       member_id: memberId,
       role_id: roles[role],
       project_id: project,
+    });
+  // `ofrecord_app` may not rename an Actor, so the owner does, past row-level security.
+  const rename = (actorId: string, name: string) =>
+    h.db.transaction(async (tx) => {
+      await tx.execute(sql`ALTER TABLE actors NO FORCE ROW LEVEL SECURITY`);
+      await tx.execute(sql`UPDATE actors SET display_name = ${name} WHERE id = ${actorId}`);
+      await tx.execute(sql`ALTER TABLE actors FORCE ROW LEVEL SECURITY`);
     });
   const invite = (by: Person, email: string, role: string, project: string | null) =>
     h.run<Member>("invite-member", by, {
@@ -214,10 +248,27 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
         grants: [{ role_id: roles.Contributor, project_id: projectId }],
       },
     ]);
+    await h.drain();
+    expect(await invitationsTo(pat)).toEqual([invitationFrom("reviewer", "Pat@Example.com")]);
+    // Still invited, Pat is invited again, under a hostile inviter's name that no header carries.
+    await rename(h.people.admin.id, "Avery\r\nBcc: someone@example.com");
+    try {
+      expect((await invite("admin", "pat@example.com", "Viewer", projectId)).id).toBe(pat.id);
+      await h.drain();
+    } finally {
+      await rename(h.people.admin.id, h.people.admin.displayName);
+    }
+    expect((await invitationsTo(pat)).map((m) => m.subject)).toEqual([
+      `${h.people.reviewer.displayName} invited you to Org ${h.slug}`,
+      `AveryBcc: someone@example.com invited you to Org ${h.slug}`,
+    ]);
+    expect((await grantsOf(pat.id)).map((g) => g.role_id).sort()).toEqual(
+      [roles.Contributor, roles.Viewer].sort(),
+    );
     await fails(
-      invite("admin", "pat@example.com", "Viewer", projectId),
+      invite("admin", "approver@example.com", "Viewer", projectId),
       "conflict",
-      "Pat Planner is already a member. Grant them a role instead.",
+      `${h.people.approver.displayName} is already a member. Grant them a role instead.`,
     );
     // A project administrator invites into their own project, never across the organization.
     await fails(invite("reviewer", "quinn@example.com", "Contributor", facilities), "not_found");
@@ -236,13 +287,13 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     const browser = await h.service.sessions.create({ signedIn, channel: "web" });
     expect(await h.service.sessions.resolve(browser.token)).not.toBeNull();
     await fails(h.run("remove-member", "reviewer", { member_id: pat.id }), "not_permitted");
-    const [held] = await grantsOf(pat.id);
+    const held = await grantsOf(pat.id);
     const removed = await h.run<Member>("remove-member", "admin", { member_id: pat.id });
     expect(removed.status).toBe("removed");
     expect(await h.service.sessions.resolve(browser.token)).toBeNull();
     expect(await grantsOf(pat.id)).toEqual([]);
     expect((await auditOf("member.removed", pat.id)).map((a) => a.detail)).toEqual([
-      { revoked_grant_ids: [held?.id] },
+      { revoked_grant_ids: held.map((g) => g.id) },
     ]);
     // Removing again changes nothing.
     expect(await h.run<Member>("remove-member", "admin", { member_id: pat.id })).toEqual(removed);
@@ -260,7 +311,13 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     });
     expect((await auditOf("member.invited", pat.id)).map((a) => a.detail.returning)).toEqual([
       false,
+      false,
       true,
+    ]);
+    // Brought back, they are invited again.
+    await h.drain();
+    expect((await invitationsTo(pat)).slice(2)).toEqual([
+      invitationFrom("admin", "Pat@Example.com"),
     ]);
     // The next sign-in takes the invitation as the same Actor, with the grant asked for.
     expect((await signIn("pat-again", "pat@example.com")).actor.id).toBe(pat.actor_id);
@@ -272,6 +329,11 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
   it("only an organization administrator brings a removed member back, once, and a removed member is granted nothing", async () => {
     const sam = await invite("admin", "sam@example.com", "Contributor", projectId);
     await h.run("remove-member", "admin", { member_id: sam.id });
+    // Removed before it was sent, the invitation is dropped.
+    await h.drain();
+    expect(await noticesOf(sam.actor_id)).toEqual([
+      { kind: "invited", assignment_id: null, sent_at: null, drop_reason: "no_email" },
+    ]);
     await fails(invite("reviewer", "sam@example.com", "Contributor", projectId), "not_permitted");
     await fails(
       grant("admin", sam.id, "Viewer", projectId),
@@ -285,7 +347,8 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
         grants: [{ role_id: roles.Viewer, project_id: projectId }],
       }),
     );
-    expect((await settled(twice)).sort()).toEqual([201, "conflict"]);
+    // The second finds Sam invited again by the first and invites them once more.
+    expect(await settled(twice)).toEqual([201, 201]);
   });
 
   it("refuses to leave no active member who can manage members", async () => {
@@ -331,7 +394,12 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       display_name: "Lee Lead",
       grants: [{ role_id: roles.Membership, project_id: projectId }],
     });
+    // Lee signs in before the invitation is sent, and it is still sent.
     const signed = await signIn("lee", "lee@example.com");
+    await h.drain();
+    expect(
+      (await noticesOf(signed.actor.id)).map((n) => `${n.kind}:${n.sent_at !== null}`),
+    ).toEqual(["invited:true"]);
     const lee: CallerContext = { session: signed.session, actor: signed.actor, channel: "test" };
     const asLee = async <T>(operation: string, input: unknown) =>
       (await h.service.execute(operation, lee, input)).body as T;

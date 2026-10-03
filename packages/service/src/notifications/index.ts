@@ -10,7 +10,7 @@ import { hashSecret } from "../auth/secrets.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { caseHeading, caseSummary } from "../cases/summary.ts";
 import { defineJobKind } from "../jobs/define.ts";
-import { activeMembers } from "../members.ts";
+import { membersIn } from "../members.ts";
 import { holds, systemActorOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
@@ -54,6 +54,7 @@ export const noticeKey = {
     `${kind}:${assignmentId}:${actorId}:${n}`,
   resent: (linkId: string) => `resent:${linkId}`,
   jobFailed: (jobId: string, actorId: string) => `job_failed:${jobId}:${actorId}`,
+  invited: (auditEventId: string) => `invited:${auditEventId}`,
 };
 
 export interface NoticeInput {
@@ -307,25 +308,30 @@ async function assignmentDrop(
   };
 }
 
+/** The display name of the Actor a notice's detail names, "Someone" when it names none. */
+async function nameOf(tx: Tx, actorId: unknown): Promise<string> {
+  const actor =
+    typeof actorId === "string"
+      ? await one<{ display_name: string }>(
+          tx,
+          sql`SELECT display_name FROM actors WHERE id = ${actorId}`,
+        )
+      : undefined;
+  return actor?.display_name ?? "Someone";
+}
+
 /** The name of whoever returned a Case and of the Requirement they returned it from. */
 async function returnedContent(
   ctx: OperationContext,
   notice: NoticeRow,
 ): Promise<AssignmentNotice["returned"]> {
   if (notice.kind !== "returned" || !notice.case_id) return undefined;
-  const byActorId = notice.detail.by_actor_id as string | undefined;
   const from = notice.detail.from_requirement_id as string | undefined;
-  const by = byActorId
-    ? await one<{ display_name: string }>(
-        ctx.tx,
-        sql`SELECT display_name FROM actors WHERE id = ${byActorId}`,
-      )
-    : undefined;
   const loaded = await loadCase(ctx.tx, { caseId: notice.case_id });
   const fromName = evaluate(loaded.state, ctx.now).requirements.find((r) => r.id === from)?.name;
   const rationale = notice.detail.rationale;
   return {
-    byName: by?.display_name ?? "Someone",
+    byName: await nameOf(ctx.tx, notice.detail.by_actor_id),
     fromName: fromName ?? from ?? "a later review",
     ...(typeof rationale === "string" && rationale ? { rationale } : {}),
   };
@@ -366,15 +372,31 @@ export const sendNotification = defineJobKind({
       !checked && notice.case_id
         ? await noticeCase(ctx.tx, await loadCase(ctx.tx, { caseId: notice.case_id }))
         : undefined;
-    const [recipient] = await activeMembers(ctx.tx, [notice.actor_id]);
+    // An invited Member who signed in before the job ran is active and is still invited.
+    const [recipient] = await membersIn(
+      ctx.tx,
+      [notice.actor_id],
+      notice.kind === "invited" ? ["invited", "active"] : ["active"],
+    );
     if (!recipient) return drop("no_email");
     const addressed = {
       recipientName: recipient.display_name,
       organizationName: recipient.organization,
     };
-    // The table's check holds a notice without an Assignment to `job_failed`, and only it.
     let content: NoticeContent;
-    if (checked && notice.assignment_id && notice.kind !== "job_failed") {
+    if (notice.kind === "invited") {
+      // The sign-in link as the emailed page builds it, the address filled in.
+      const query = new URLSearchParams({
+        organization: recipient.organization_slug,
+        login_hint: recipient.email,
+      });
+      content = {
+        kind: "invited",
+        ...addressed,
+        inviterName: await nameOf(ctx.tx, notice.detail.by_actor_id),
+        link: { url: `${new URL(ctx.publicUrl).origin}/auth/sign-in?${query}` },
+      };
+    } else if (checked && notice.assignment_id && notice.kind !== "job_failed") {
       const link = await issueMagicLink(ctx.tx, scopeOf(ctx), {
         actorId: notice.actor_id,
         assignmentId: notice.assignment_id,

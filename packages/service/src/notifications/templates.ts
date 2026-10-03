@@ -17,7 +17,7 @@ interface Addressed {
 
 /** A notice of an open Assignment, which always names its Case, its Requirement, and a fresh link. */
 export interface AssignmentNotice extends Addressed {
-  kind: Exclude<NoticeKind, "job_failed">;
+  kind: Exclude<NoticeKind, "job_failed" | "invited">;
   case: NoticeCase;
   requirement: {
     name: string;
@@ -37,7 +37,14 @@ export interface FailureNotice extends Addressed {
   failure: { what: string; attempts: number };
 }
 
-export type NoticeContent = AssignmentNotice | FailureNotice;
+/** An invitation to the Organization, from the person who sent it, with a link to its sign-in. */
+export interface InvitationNotice extends Addressed {
+  kind: "invited";
+  inviterName: string;
+  link: { url: string };
+}
+
+export type NoticeContent = AssignmentNotice | FailureNotice | InvitationNotice;
 
 export interface RenderedNotice {
   subject: string;
@@ -75,7 +82,7 @@ const leads: Record<AssignmentNotice["kind"], (c: AssignmentNotice, name: string
 };
 
 /** The opening sentences; a raised acknowledgement's notices open with its description. */
-function leadOf(c: NoticeContent): string[] {
+function leadOf(c: AssignmentNotice | FailureNotice): string[] {
   if (c.kind === "job_failed") {
     return [failureSentence(c.failure.what, c.failure.attempts), ERROR_IN_AUDIT_LOG];
   }
@@ -90,7 +97,7 @@ export interface NoticeParts {
   due?: { sentence: string; overdue: boolean } | undefined;
   heading?: { title: string; started: string } | undefined;
   facts: { label: string; value: string }[];
-  action?: { label: string; url: string; life: string } | undefined;
+  action?: { label: string; url: string; life?: string } | undefined;
   footer: string[];
 }
 
@@ -101,6 +108,20 @@ const caseSubject = (k: NoticeCase) => `${k.processName} (Case ${k.number})`;
  * so a mail client threads them and no text a person typed reaches a header.
  */
 export function noticeParts(c: NoticeContent): NoticeParts {
+  const footer = [
+    `Not ${c.recipientName}? Please ignore this email.`,
+    `Sent by OfRecord for ${c.organizationName}.`,
+  ];
+  if (c.kind === "invited") {
+    const invited = `${c.inviterName} invited you to ${c.organizationName}`;
+    return {
+      subject: invited,
+      lead: [`${invited} on OfRecord.`, "Sign in with this email address to join."],
+      facts: [],
+      action: { label: "Sign in", url: c.link.url },
+      footer,
+    };
+  }
   const k = c.case;
   // A record with no title is headed by its case line, which the started sentence then leaves out.
   const untitled = k && k.title === `Case ${k.number}`;
@@ -108,10 +129,6 @@ export function noticeParts(c: NoticeContent): NoticeParts {
     title: untitled ? `${k.processName}, Case ${k.number}` : k.title,
     started: untitled ? startedBy(k) : startedSentence(k),
   };
-  const footer = [
-    `Not ${c.recipientName}? Please ignore this email.`,
-    `Sent by OfRecord for ${c.organizationName}.`,
-  ];
   if (c.kind === "job_failed") {
     const subject = k ? caseSubject(k) : `OfRecord could not ${c.failure.what}`;
     return { subject, lead: leadOf(c), heading, facts: [], footer };
@@ -224,7 +241,7 @@ export function noticeHtml(p: NoticeParts): string {
     ? `${table('style="margin:0 0 20px"', `<tr><td ${paint(["button", "edge"], `border:1px solid;border-radius:${radius};`)} bgcolor="${palette.light.primary}"><a href="${href}" ${paint(["button-text"], `display:inline-block;padding:12px 20px;font-family:${FONT};font-size:16px;line-height:20px;font-weight:500;text-decoration:none;border-radius:${radius};`)}>${escapeHtml(p.action.label)}</a></td></tr>`)}
 ${line("muted", small, "Or copy this link into your browser:")}
 <p style="${small}margin-bottom:12px;word-break:break-all;overflow-wrap:anywhere;"><a href="${href}" ${paint(["muted"], "text-decoration:underline;")}>${href}</a></p>
-${line("muted", small, p.action.life)}`
+${p.action.life ? line("muted", small, p.action.life) : ""}`
     : "";
   const paragraph = `${body}margin-bottom:12px;`;
   const rows = [

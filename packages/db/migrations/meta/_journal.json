@@ -134,6 +134,13 @@
       "when": 1791002571769,
       "tag": "0018_administration",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1791053845965,
+      "tag": "0019_invitation",
+      "breakpoints": true
     }
   ]
 }

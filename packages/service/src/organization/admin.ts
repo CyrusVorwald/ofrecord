@@ -12,6 +12,7 @@ import {
   reprojectForGrants,
 } from "../bootstrap.ts";
 import { invalidFields, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
+import { createNotice, noticeKey } from "../notifications/index.ts";
 import { pagedRows } from "../pagination.ts";
 import { activeGrants, asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -199,12 +200,13 @@ export const inviteMember = implement(contracts.inviteMember, {
       if (existing.status === "removed" && !ctx.permissions.organization.has(MANAGE_MEMBERS))
         throw notPermitted();
       const claims = placeholder(input.email);
-      const restored = await one(
+      // A Member still invited is invited again, with the grants asked for added to theirs.
+      const invited = await one(
         ctx.tx,
         sql`UPDATE members SET status = 'invited', idp_issuer = ${claims.issuer}, idp_subject = ${claims.subject}
-             WHERE id = ${existing.id} AND status = 'removed' RETURNING id`,
+             WHERE id = ${existing.id} AND status IN ('removed', 'invited') RETURNING id`,
       );
-      if (!restored) {
+      if (!invited) {
         const message = `${existing.display_name} is already a member. Grant them a role instead.`;
         throw new ServiceError("conflict", message);
       }
@@ -222,10 +224,19 @@ export const inviteMember = implement(contracts.inviteMember, {
       memberId = created.memberId;
     }
     const member = await memberRow(ctx.tx, memberId);
-    await record(ctx, "member.invited", "member", memberId, {
+    const invitation = await record(ctx, "member.invited", "member", memberId, {
       email: member.email,
-      returning: existing !== undefined,
+      returning: existing?.status === "removed",
       grants: input.grants,
+    });
+    await createNotice(ctx.tx, scope, {
+      kind: "invited",
+      key: noticeKey.invited(invitation),
+      actorId: member.actor_id,
+      projectId: null,
+      caseId: null,
+      assignmentId: null,
+      detail: { by_actor_id: ctx.actor.id },
     });
     return member;
   },

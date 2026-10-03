@@ -247,7 +247,7 @@ export const inviteMember = contract({
   confirmation: "Invite {email}.",
   phase: 1,
   description:
-    "Invites a person by email with the roles given; they become active on their first sign-in. A removed member's email brings that member back under the name they had. An email already invited or active answers 409.",
+    "Invites a person by email with the roles given; they become active on their first sign-in. A removed member's email brings that member back under the name they had, and one still invited is invited again. An active member's email answers 409.",
 });
 
 export const removeMember = contract({

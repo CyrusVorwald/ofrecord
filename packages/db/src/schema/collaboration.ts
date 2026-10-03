@@ -128,6 +128,7 @@ export const notificationKinds = [
   "overdue",
   "resent",
   "job_failed",
+  "invited",
 ] as const;
 export const notificationDropReasons = [
   "closed",
@@ -138,14 +139,15 @@ export const notificationDropReasons = [
 
 /**
  * A record per notice, sent by a job through the email port (DECISIONS.md, notifications). The key
- * dedupes one notice per recipient per kind per Assignment. A notice is sent or dropped once.
+ * dedupes one notice per recipient per kind per Assignment, and one per invitation. A notice is
+ * sent or dropped once.
  */
 export const notifications = pgTable(
   "notifications",
   {
     id: id(),
     organizationId: organizationId(),
-    /** Null only for a job-failure notice about an Organization-level Document. */
+    /** Null for an invitation and for a job-failure notice about an Organization-level Document. */
     projectId: uuid("project_id"),
     caseId: uuid("case_id"),
     assignmentId: uuid("assignment_id"),
@@ -176,7 +178,10 @@ export const notifications = pgTable(
       c.check("delivery", sql`${t.sentAt} is null or ${t.droppedAt} is null`),
       c.check("drop", sql`(${t.droppedAt} is null) = (${t.dropReason} is null)`),
       c.check("provider", sql`${t.providerMessageId} is null or ${t.sentAt} is not null`),
-      c.check("subject", sql`(${t.kind} = 'job_failed') = (${t.assignmentId} is null)`),
+      c.check(
+        "subject",
+        sql`(${t.kind} in ('job_failed', 'invited')) = (${t.assignmentId} is null)`,
+      ),
       c.check("case", sql`${t.assignmentId} is null or ${t.caseId} is not null`),
       c.unique(t.organizationId, t.key),
       c.index(t.assignmentId),

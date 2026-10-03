@@ -250,4 +250,14 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
       }),
     ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
   });
+
+  it("refuses an organization slug its sign-in address could not carry", async () => {
+    await expect(
+      h.service.createOrganization({
+        name: "Acme",
+        slug: "Acme_GSA",
+        admin: { email: "a@acme.example", displayName: "A" },
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+  });
 });
