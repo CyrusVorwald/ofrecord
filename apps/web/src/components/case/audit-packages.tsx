@@ -7,20 +7,20 @@ import {
   CollapsibleTrigger,
 } from "@ofrecord/ui/components/collapsible";
 import { Spinner } from "@ofrecord/ui/components/spinner";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronRightIcon } from "lucide-react";
 import { useId } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { apiFetch, type Output, retryTransient } from "@/lib/api";
+import { apiFetch, type Output } from "@/lib/api";
 import { type LinkRead, useDownload } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatInstant } from "@/lib/format";
-import { uuidv7 } from "@/lib/ids";
 import { useOnline } from "@/lib/online";
 import { mayRun, useSession } from "@/lib/session";
 import { packageList } from "@/lib/tables";
+import { useWrite } from "@/lib/writes";
 
 type AuditPackageRow = Output<"list-audit-packages">["items"][number];
 
@@ -38,23 +38,12 @@ export const focusAuditPackage = () =>
  */
 export function AuditPackages({ detail }: { detail: CaseDetail }) {
   const { project_id: projectId, id: caseId } = detail.case;
-  const may = mayRun(useSession(), projectId, "generate-audit-package");
+  const may = mayRun(useSession(), "generate-audit-package", projectId);
   const online = useOnline();
   const offline = useId();
-  const queryClient = useQueryClient();
   const list = packageList(projectId, caseId);
   const { data, error } = useQuery(list);
-  const generate = useMutation({
-    // A key per press, reused by the one retry after a failure the server stored no answer for.
-    mutationFn: (key: string) =>
-      apiFetch(
-        "generate-audit-package",
-        { project_id: projectId, case_id: caseId },
-        { idempotencyKey: key },
-      ),
-    retry: retryTransient,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: list.queryKey }),
-  });
+  const generate = useWrite("generate-audit-package", { invalidates: [list.queryKey] });
   const [latest, ...earlier] = data?.items ?? [];
   // The package this reader last asked for here, whose changes the status region announces.
   const asked = data?.items.find((row) => row.id === generate.data?.id);
@@ -80,7 +69,7 @@ export function AuditPackages({ detail }: { detail: CaseDetail }) {
             variant="outline"
             pending={generate.isPending}
             aria-describedby={online ? undefined : offline}
-            onClick={() => generate.mutate(uuidv7())}
+            onClick={() => generate.mutate({ project_id: projectId, case_id: caseId })}
             className="w-fit max-md:h-11 max-md:px-4 max-md:text-base"
           >
             Generate audit package

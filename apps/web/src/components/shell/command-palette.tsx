@@ -37,7 +37,7 @@ import {
   viewFrom,
 } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
-import { mayRun, useSession } from "@/lib/session";
+import { administers, mayRun, useSession } from "@/lib/session";
 import { cases, type Project } from "@/lib/tables";
 import { viewList } from "@/lib/views";
 
@@ -231,10 +231,12 @@ function PaletteList({
   });
   const onWork = useMatch({ from: "/_app/work", shouldThrow: false }) !== undefined;
   const list = useMatch({ from: "/_app/projects/$projectSlug/cases/", shouldThrow: false });
-  const onNew = !!useMatchRoute()({ to: "/projects/$projectSlug/cases/new" });
+  const matchRoute = useMatchRoute();
+  const onNew = !!matchRoute({ to: "/projects/$projectSlug/cases/new" });
+  const onSettings = !!matchRoute({ to: "/settings", fuzzy: true });
   const session = useSession();
   // What the palette lists is fixed as it opens, so nothing moves under a reader about to press Enter.
-  const [fixed] = useState(() => ({ registered, saved, onWork, list, onNew }));
+  const [fixed] = useState(() => ({ registered, saved, onWork, list, onNew, onSettings }));
 
   const go = (to: NavigateOptions) => () => navigate(to);
   const listShown = (p: Project) => fixed.list?.params.projectSlug === p.slug;
@@ -252,7 +254,7 @@ function PaletteList({
 
   const groups: PaletteGroup[] = [
     ...fixed.registered,
-    ...(project && !fixed.onNew && mayRun(session, project.id, "start-case")
+    ...(project && !fixed.onNew && mayRun(session, "start-case", project.id)
       ? [
           {
             value: "Create",
@@ -287,6 +289,16 @@ function PaletteList({
               search: firstView,
             }),
           })),
+        ...(administers(session) && !fixed.onSettings
+          ? [
+              {
+                value: "settings",
+                label: "Settings",
+                keywords: ["members", "invite", "roles"],
+                run: go({ to: "/settings/members" }),
+              },
+            ]
+          : []),
       ],
     },
     ...(project

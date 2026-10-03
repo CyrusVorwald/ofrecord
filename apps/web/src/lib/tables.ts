@@ -6,6 +6,13 @@ import { keys } from "./keys";
 export const projects = defineCollection("projects", "list-projects");
 export type Project = Output<"list-projects">["items"][number];
 export const projectList = projects.listOptions({ include_archived: true, limit: 200 });
+/** The Organization's members, Roles, and grants in force, each read whole for the settings. */
+export const memberList = defineCollection("members", "list-members").listOptions({ limit: 200 });
+export type Member = Output<"list-members">["items"][number];
+export const roleList = defineCollection("roles", "list-roles").listOptions({ limit: 200 });
+export const grantList = defineCollection("role-grants", "list-role-grants").listOptions({
+  limit: 200,
+});
 export const cases = defineCollection("cases", "list-cases");
 export const views = defineCollection("views", "list-views");
 export const processes = defineCollection("processes", "list-processes");

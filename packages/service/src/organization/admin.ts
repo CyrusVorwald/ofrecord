@@ -12,6 +12,7 @@ import {
   reprojectForGrants,
 } from "../bootstrap.ts";
 import { invalidFields, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
+import { emitEvents } from "../events.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
 import { pagedRows } from "../pagination.ts";
 import { activeGrants, asSystem } from "../permissions.ts";
@@ -38,15 +39,16 @@ const rowOf = <K extends keyof Rows>(tx: Tx, table: K, id: string) =>
     table,
   );
 
-/** The audit entry of an administration write (docs/security.md, Application audit log). */
-const record = (
+/** The audit entry of an administration write (docs/security.md, Application audit log), and its event. */
+async function record(
   ctx: OperationContext,
   kind: AuditKind,
-  subjectKind: string,
+  subjectKind: "member" | "role_grant" | "project",
   subjectId: string,
   detail: Record<string, unknown>,
-) =>
-  audit(ctx.tx, scopeOf(ctx), {
+) {
+  const scope = scopeOf(ctx);
+  const entry = await audit(ctx.tx, scope, {
     kind,
     actorId: ctx.actor.id,
     channel: ctx.channel,
@@ -54,6 +56,11 @@ const record = (
     subjectId,
     detail,
   });
+  await emitEvents(ctx.tx, scope, [
+    { type: `${subjectKind}.changed`, subjectId, projectId: null, payload: {} },
+  ]);
+  return entry;
+}
 
 const MANAGE_MEMBERS = "org.members.manage";
 
@@ -263,7 +270,8 @@ export const removeMember = implement(contracts.removeMember, {
     );
     if (before.status === "active") await requireAnAdministrator(ctx.tx);
     // A Member change reaches every Project: a `members` policy may name them anywhere.
-    await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: null }]);
+    if (before.status === "active")
+      await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: null }]);
     await record(ctx, "member.removed", "member", input.member_id, {
       revoked_grant_ids: revoked.map((g) => g.id),
     });
@@ -321,14 +329,15 @@ export const revokeRole = implement(contracts.revokeRole, {
       role_id: string;
       project_id: string | null;
       permissions: string[];
+      member_status: string;
     }>(
       ctx.tx,
-      sql`SELECT g.member_id, g.role_id, g.project_id, r.permissions
-            FROM role_grants g JOIN roles r ON r.id = g.role_id
+      sql`SELECT g.member_id, g.role_id, g.project_id, r.permissions, m.status AS member_status
+            FROM role_grants g JOIN roles r ON r.id = g.role_id JOIN members m ON m.id = g.member_id
            WHERE g.id = ${input.role_grant_id} AND g.organization_id = ${ctx.session.organizationId}`,
     );
     if (!grant) throw notFound("That role grant was not found.");
-    const { permissions, ...detail } = grant;
+    const { permissions, member_status, ...detail } = grant;
     requireAdministration(ctx, [{ projectId: grant.project_id }]);
     await lockAdministrators(ctx);
     const revoked = await one(
@@ -339,7 +348,9 @@ export const revokeRole = implement(contracts.revokeRole, {
     if (!revoked) return rowOf(ctx.tx, "role_grants", input.role_grant_id);
     if (grant.project_id === null && permissions.includes(MANAGE_MEMBERS))
       await requireAnAdministrator(ctx.tx);
-    await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: grant.project_id }]);
+    // As a grant does: only an active member's grants change who the open cases ask.
+    if (member_status === "active")
+      await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: grant.project_id }]);
     await record(ctx, "role.revoked", "role_grant", input.role_grant_id, detail);
     return rowOf(ctx.tx, "role_grants", input.role_grant_id);
   },

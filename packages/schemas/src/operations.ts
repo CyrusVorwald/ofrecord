@@ -1,9 +1,9 @@
 /**
- * Each operation's method, path, the input fields its path names, kind, and the permissions it
- * needs, as plain data with no zod, for the browser. Written from the contracts by `pnpm --filter
- * @ofrecord/schemas operations:write` and held equal to them by operations.test.ts. A client types
- * an operation's input and output with `InputOf` and `OutputOf` of its contract, which a
- * bundler erases.
+ * Each operation's method, path, the input fields its path names, kind, the permissions it needs,
+ * and a soft write's confirmation template, as plain data with no zod, for the browser. Written
+ * from the contracts by `pnpm --filter @ofrecord/schemas operations:write` and held equal to
+ * them by operations.test.ts. A client types an operation's input and output with `InputOf` and
+ * `OutputOf` of its contract, which a bundler erases.
  */
 export const operations = {
   whoami: {
@@ -54,6 +54,7 @@ export const operations = {
     pathFields: [],
     kind: "write",
     permissions: ["org.manage"],
+    confirmation: "Create the project {name}.",
   },
   "update-project": {
     method: "PATCH",
@@ -61,6 +62,7 @@ export const operations = {
     pathFields: ["project_id"],
     kind: "write",
     permissions: ["project.manage"],
+    confirmation: "Change the project.",
   },
   "archive-project": {
     method: "POST",
@@ -68,6 +70,7 @@ export const operations = {
     pathFields: ["project_id"],
     kind: "write",
     permissions: ["project.manage"],
+    confirmation: "Archive the project. Its cases stay readable and no case starts in it.",
   },
   "restore-project": {
     method: "POST",
@@ -75,6 +78,7 @@ export const operations = {
     pathFields: ["project_id"],
     kind: "write",
     permissions: ["project.manage"],
+    confirmation: "Bring the project back.",
   },
   "invite-member": {
     method: "POST",
@@ -82,6 +86,7 @@ export const operations = {
     pathFields: [],
     kind: "write",
     permissions: ["project.manage"],
+    confirmation: "Invite {email}.",
   },
   "remove-member": {
     method: "POST",
@@ -89,6 +94,7 @@ export const operations = {
     pathFields: ["member_id"],
     kind: "write",
     permissions: ["org.members.manage"],
+    confirmation: "Remove this member. Their roles are revoked and they can no longer sign in.",
   },
   "list-role-grants": {
     method: "GET",
@@ -103,6 +109,7 @@ export const operations = {
     pathFields: [],
     kind: "write",
     permissions: ["project.manage"],
+    confirmation: "Grant this role.",
   },
   "revoke-role": {
     method: "POST",
@@ -110,6 +117,7 @@ export const operations = {
     pathFields: ["role_grant_id"],
     kind: "write",
     permissions: ["project.manage"],
+    confirmation: "Revoke this role.",
   },
   "list-objects": {
     method: "GET",
@@ -131,6 +139,7 @@ export const operations = {
     pathFields: [],
     kind: "write",
     permissions: ["project.definitions.manage"],
+    confirmation: "Create the object {name}.",
   },
   "update-object": {
     method: "PATCH",
@@ -138,6 +147,7 @@ export const operations = {
     pathFields: ["object_id"],
     kind: "write",
     permissions: ["project.definitions.manage"],
+    confirmation: "Rename the object.",
   },
   "create-attribute": {
     method: "POST",
@@ -145,6 +155,7 @@ export const operations = {
     pathFields: [],
     kind: "write",
     permissions: ["project.definitions.manage"],
+    confirmation: "Add the attribute {name}.",
   },
   "update-attribute": {
     method: "PATCH",
@@ -152,6 +163,7 @@ export const operations = {
     pathFields: ["attribute_id"],
     kind: "write",
     permissions: ["project.definitions.manage"],
+    confirmation: "Change the attribute.",
   },
   "archive-attribute": {
     method: "POST",
@@ -159,6 +171,7 @@ export const operations = {
     pathFields: ["attribute_id"],
     kind: "write",
     permissions: ["project.definitions.manage"],
+    confirmation: "Archive the attribute. Its values stay readable.",
   },
   "list-records": {
     method: "GET",
@@ -187,6 +200,7 @@ export const operations = {
     pathFields: [],
     kind: "write",
     permissions: ["project.write"],
+    confirmation: "Create the record.",
   },
   "update-record": {
     method: "PATCH",
@@ -194,6 +208,7 @@ export const operations = {
     pathFields: ["record_id"],
     kind: "write",
     permissions: ["project.write"],
+    confirmation: "Change the record's values. Earlier values are kept.",
   },
   "list-processes": {
     method: "GET",
@@ -236,6 +251,7 @@ export const operations = {
     pathFields: ["project_id"],
     kind: "write",
     permissions: ["project.definitions.manage"],
+    confirmation: "Create the process {name}.",
   },
   "save-process-version": {
     method: "POST",
@@ -243,6 +259,8 @@ export const operations = {
     pathFields: ["project_id", "process_id"],
     kind: "write",
     permissions: ["project.definitions.manage"],
+    confirmation:
+      "Save a new version of the process. Cases in progress stay on their version until migrated.",
   },
   "list-templates": {
     method: "GET",
@@ -257,6 +275,8 @@ export const operations = {
     pathFields: ["project_id"],
     kind: "write",
     permissions: ["project.definitions.manage", "org.definitions.manage"],
+    confirmation:
+      "Install the {template} template: its process, forms, policies, roles, and document types.",
   },
   "start-case": {
     method: "POST",
@@ -418,6 +438,7 @@ export const operations = {
     pathFields: [],
     kind: "write",
     permissions: ["project.definitions.manage"],
+    confirmation: "Create the form {name}.",
   },
   "save-form-version": {
     method: "POST",
@@ -425,6 +446,7 @@ export const operations = {
     pathFields: ["form_id"],
     kind: "write",
     permissions: ["project.definitions.manage"],
+    confirmation: "Save a new version of the form.",
   },
   "submit-form": {
     method: "POST",
@@ -432,6 +454,7 @@ export const operations = {
     pathFields: ["form_id"],
     kind: "write",
     permissions: ["project.write"],
+    confirmation: "Submit the form.",
   },
   "get-form-response": {
     method: "GET",
@@ -460,6 +483,7 @@ export const operations = {
     pathFields: [],
     kind: "write",
     permissions: ["project.definitions.manage"],
+    confirmation: "Create the policy {name}.",
   },
   "save-policy-version": {
     method: "POST",
@@ -467,6 +491,7 @@ export const operations = {
     pathFields: ["policy_id"],
     kind: "write",
     permissions: ["project.definitions.manage"],
+    confirmation: "Save a new version of the policy, in force from {effective_from}.",
   },
   "list-document-types": {
     method: "GET",
@@ -481,6 +506,7 @@ export const operations = {
     pathFields: [],
     kind: "write",
     permissions: ["org.definitions.manage"],
+    confirmation: "Create the document type {name}.",
   },
   "list-documents": {
     method: "GET",
@@ -502,6 +528,7 @@ export const operations = {
     pathFields: [],
     kind: "write",
     permissions: ["project.write"],
+    confirmation: "Create the document {name}.",
   },
   "update-document": {
     method: "PATCH",
@@ -509,6 +536,7 @@ export const operations = {
     pathFields: ["document_id"],
     kind: "write",
     permissions: ["project.write"],
+    confirmation: "Rename the document to {name}.",
   },
   "archive-document": {
     method: "POST",
@@ -516,6 +544,8 @@ export const operations = {
     pathFields: ["document_id"],
     kind: "write",
     permissions: ["project.write"],
+    confirmation:
+      "Archive the document. It can no longer be added as evidence; existing evidence stays.",
   },
   "list-document-versions": {
     method: "GET",
@@ -537,6 +567,7 @@ export const operations = {
     pathFields: ["document_id"],
     kind: "write",
     permissions: ["project.write"],
+    confirmation: "Add a new version to the document.",
   },
   "create-upload": {
     method: "POST",
@@ -544,6 +575,7 @@ export const operations = {
     pathFields: ["project_id"],
     kind: "write",
     permissions: ["project.write"],
+    confirmation: "Upload a file.",
   },
   "confirm-document-version": {
     method: "POST",
@@ -551,6 +583,7 @@ export const operations = {
     pathFields: ["document_id"],
     kind: "write",
     permissions: ["project.write"],
+    confirmation: "Record the uploaded file as a new version of the document.",
   },
   "get-rendition": {
     method: "GET",
@@ -572,6 +605,7 @@ export const operations = {
     pathFields: ["document_id"],
     kind: "write",
     permissions: ["project.write"],
+    confirmation: "Import this exact version from {provider} as a new version of the document.",
   },
   "create-comment": {
     method: "POST",
@@ -579,6 +613,7 @@ export const operations = {
     pathFields: [],
     kind: "write",
     permissions: ["project.write"],
+    confirmation: "Post the comment.",
   },
   "list-comments": {
     method: "GET",
@@ -600,6 +635,7 @@ export const operations = {
     pathFields: ["comment_id"],
     kind: "write",
     permissions: ["project.write"],
+    confirmation: "Delete your comment.",
   },
   "list-views": {
     method: "GET",
@@ -621,6 +657,7 @@ export const operations = {
     pathFields: ["project_id"],
     kind: "write",
     permissions: ["project.read"],
+    confirmation: "Save the view {name}.",
   },
   "update-view": {
     method: "PATCH",
@@ -628,6 +665,7 @@ export const operations = {
     pathFields: ["project_id", "view_id"],
     kind: "write",
     permissions: ["project.read"],
+    confirmation: "Change the view.",
   },
   "delete-view": {
     method: "DELETE",
@@ -635,6 +673,7 @@ export const operations = {
     pathFields: ["project_id", "view_id"],
     kind: "write",
     permissions: ["project.read"],
+    confirmation: "Delete the view.",
   },
   "list-audit-events": {
     method: "GET",

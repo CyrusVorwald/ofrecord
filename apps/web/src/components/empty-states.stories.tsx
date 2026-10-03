@@ -1,6 +1,7 @@
+import { Button } from "@ofrecord/ui/components/button";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { NewCaseLink } from "./cases/new-case-link";
-import { NoCases, NoProcessToStart, NoProjects } from "./empty-states";
+import { NoCases, NoProcessToStart, NoProjects, NotAnAdministrator } from "./empty-states";
 
 const meta = { title: "Empty states" } satisfies Meta;
 export default meta;
@@ -14,4 +15,8 @@ export const NoCasesWithStart: StoryObj = {
 export const NoProcess: StoryObj = {
   name: "No process to start a case under",
   render: () => <NoProcessToStart project="Purchasing" />,
+};
+export const ForAdministrators: StoryObj = {
+  name: "Settings, for a reader who administers nothing",
+  render: () => <NotAnAdministrator back={<Button variant="outline">Back to my work</Button>} />,
 };

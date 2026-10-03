@@ -29,6 +29,9 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "process_version.saved": (event) => [keys.lists("processes", ofProject(event))],
   "audit_package.generated": packagesOf,
   "audit_package.failed": packagesOf,
+  "member.changed": keys.administration,
+  "role_grant.changed": keys.administration,
+  "project.changed": () => [keys.lists("projects")],
 };
 
 function ofCase(event: Event): QueryKey[] {

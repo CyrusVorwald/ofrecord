@@ -253,10 +253,8 @@ export const Deleting: Story = {
     await userEvent.click(
       await within(document.body).findByRole("menuitem", { name: "Delete view" }),
     );
-    await expect(
-      canvas.getByText("Delete Sentinel my open cases? You cannot undo this."),
-    ).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Keep it" })).toHaveFocus();
+    await expect(canvas.getByText("Delete the view.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Cancel" })).toHaveFocus();
     await userEvent.click(canvas.getByRole("button", { name: "Delete view" }));
     await waitFor(() =>
       expect(canvas.queryByRole("link", { name: "Sentinel my open cases" })).toBeNull(),

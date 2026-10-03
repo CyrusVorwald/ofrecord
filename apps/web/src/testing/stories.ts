@@ -41,16 +41,29 @@ const directory: Output<"list-actors"> = {
 export const CASE_ID = "0190a000-0000-7000-8000-000000000001";
 export const PROJECT_ID = "0190a000-0000-7000-8000-0000000000aa";
 
-/** Who reads the page, Ada Approver unless a story says otherwise, reading the Project alone. */
-export function session(reader: { id: string; name: string } = people.ada): Session {
+/**
+ * Who reads the page, Ada Approver unless a story says otherwise, reading the Project alone unless
+ * `permissions` says what else they hold.
+ */
+export function session(
+  reader: { id: string; name: string } = people.ada,
+  permissions: Session["permissions"] = {
+    organization: [],
+    projects: { [PROJECT_ID]: ["project.read"] },
+  },
+): Session {
   return {
     actor: { id: reader.id, kind: "member", display_name: reader.name },
     organization: { id: "0190a000-0000-7000-8000-0000000000ff", name: "Example", slug: "example" },
     member: { id: "0190a000-0000-7000-8000-0000000000dd", email: "approver@example.com" },
     channel: "web",
-    permissions: { organization: [], projects: { [PROJECT_ID]: ["project.read"] } },
+    permissions,
   };
 }
+
+/** An organization administrator: one who may invite, remove, grant, and revoke anywhere. */
+export const administrator = (reader = people.ada) =>
+  session(reader, { organization: ["org.members.manage", "project.manage"], projects: {} });
 
 /** The reads every case story seeds: the Actor directory, so names resolve, and the reader. */
 export const caseQueries = (reader?: { id: string; name: string }) =>

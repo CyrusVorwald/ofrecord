@@ -2,8 +2,8 @@ import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { IdentityClaims } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
-import { reprojectOpenCases } from "./cases/projections.ts";
 import { invalid, notFound, ServiceError } from "./errors.ts";
+import { reprojectOpenCases } from "./jobs/kinds/rebuild-projections.ts";
 import { builtinRoles } from "./permissions.ts";
 import type { Scope } from "./scope.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
@@ -168,8 +168,8 @@ export interface MemberInput {
 export const placeholder = (email: string) => ({ issuer: "invited", subject: email.toLowerCase() });
 
 /**
- * An active Member is eligible at once: the open Cases their grants reach learn of them, every
- * Project's when one grant is Organization-wide. Nothing happens without grants.
+ * An active Member's grants re-project the open Cases they reach, every Project's when one grant is
+ * Organization-wide, in a job run once the change commits. Nothing happens without grants.
  */
 export async function reprojectForGrants(
   tx: Tx,
@@ -177,11 +177,11 @@ export async function reprojectForGrants(
   grants: { projectId: string | null }[],
 ): Promise<void> {
   if (grants.length === 0) return;
-  await reprojectOpenCases(
-    tx,
-    scope,
-    grants.some((g) => g.projectId === null) ? null : grants.map((g) => g.projectId as string),
-  );
+  await reprojectOpenCases.enqueue(tx, scope, {
+    project_ids: grants.some((g) => g.projectId === null)
+      ? null
+      : grants.map((g) => g.projectId as string),
+  });
 }
 
 type ClaimedMember = { id: string; actor_id: string; email: string; status: string };

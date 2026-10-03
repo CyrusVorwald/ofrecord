@@ -22,6 +22,9 @@ export const eventTypes = [
   "process_version.saved",
   "audit_package.generated",
   "audit_package.failed",
+  "member.changed",
+  "role_grant.changed",
+  "project.changed",
 ] as const;
 export type EventType = (typeof eventTypes)[number];
 

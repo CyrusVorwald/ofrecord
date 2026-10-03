@@ -566,6 +566,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       status: "active",
       grants: [{ roleId: await roleId("Approver"), projectId: projectId() }],
     });
+    await h.drain();
     const told = await h.sql("admin", (tx) =>
       rows<{ send_after: Date }>(
         tx,

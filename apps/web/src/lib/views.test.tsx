@@ -80,10 +80,7 @@ function writes() {
     (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
   ).result;
 }
-const create = (name: string) => ({
-  input: { project_id: projectId, id: uuidv7(), name, definition },
-  key: uuidv7(),
-});
+const create = (name: string) => ({ project_id: projectId, id: uuidv7(), name, definition });
 
 beforeEach(() => {
   focusManager.setFocused(true);
@@ -146,5 +143,6 @@ describe("saving a view", () => {
     expect(writesSent()).toHaveLength(1);
     answerFirst();
     await vi.waitFor(() => expect(writesSent()).toHaveLength(2));
+    expect(keyOf(writesSent()[1])).not.toBe(keyOf(writesSent()[0]));
   });
 });

@@ -3,7 +3,6 @@ import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import {
   Field,
   FieldDescription,
-  FieldError,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -29,6 +28,7 @@ import {
 } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
+import { FieldProblem } from "@/components/field-problem";
 import { apple } from "@/components/shell/command-palette";
 import { ApiError } from "@/lib/api";
 import { useCommand } from "@/lib/command";
@@ -197,12 +197,7 @@ function IntakeField({
   const description = field.description && (
     <FieldDescription id={`${id}-description`}>{field.description}</FieldDescription>
   );
-  // A description tied to its control, not an alert: focus on the field reads it out.
-  const error = problem && (
-    <FieldError id={`${id}-error`} role="none">
-      {problem}
-    </FieldError>
-  );
+  const error = <FieldProblem id={id} problem={problem} />;
 
   if (field.type === "checkbox") {
     return (

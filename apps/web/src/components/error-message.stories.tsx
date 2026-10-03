@@ -64,21 +64,21 @@ export const ServerNotReached: Story = {
   },
 };
 
-/** A taken id is the app's to explain, so it gives the reference too. */
-export const AppsFailure: Story = {
-  name: "The app's failure",
+/** A conflict is the reader's to act on, by reading again, so it gives no reference. */
+export const Conflict: Story = {
   args: {
     error: new ApiError(409, {
       error: {
         code: "conflict",
-        message: "Sentinel that id is taken.",
+        message: "Sentinel that changed since you opened it.",
         request_id: "0190a8f2-5c1e-7a3b-9d4e-2f6a8b0c1d3e",
       },
     }),
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("alert")).toHaveTextContent(
-      "Reference 0190a8f2-5c1e-7a3b-9d4e-2f6a8b0c1d3e",
+      "Sentinel that changed since you opened it.",
     );
+    await expect(canvas.queryByText(/Reference/)).toBeNull();
   },
 };

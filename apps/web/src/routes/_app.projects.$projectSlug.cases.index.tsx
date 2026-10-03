@@ -64,7 +64,7 @@ function CasesPage() {
   const { data, error, isPlaceholderData, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useInfiniteQuery({ ...cases.infiniteListOptions(input), placeholderData: keepPreviousData });
   const view = viewFrom(search, useSuspenseQuery(viewList(project.id)).data.items);
-  const mayStart = mayRun(useSession(), project.id, "start-case");
+  const mayStart = mayRun(useSession(), "start-case", project.id);
   if (!data) {
     return <Page>{error ? <CaseListError error={error} /> : <CaseListSkeleton />}</Page>;
   }
@@ -139,7 +139,7 @@ function CasesPage() {
 /** The header names the list and how many cases match, and offers a new case to a reader who may. */
 function Page({ total, children }: { total?: number | undefined; children: ReactNode }) {
   const { project } = Route.useRouteContext();
-  const mayStart = mayRun(useSession(), project.id, "start-case");
+  const mayStart = mayRun(useSession(), "start-case", project.id);
   return (
     <>
       <PageHeader

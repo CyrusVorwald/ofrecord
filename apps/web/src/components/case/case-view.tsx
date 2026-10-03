@@ -152,7 +152,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
   // The package list as already read; the palette never reads it.
   const read = useQuery({ ...packageList(detail.case.project_id, detail.case.id), enabled: false });
   const offer =
-    mayRun(useSession(), detail.case.project_id, "generate-audit-package") || !!read.data?.items[0];
+    mayRun(useSession(), "generate-audit-package", detail.case.project_id) || !!read.data?.items[0];
   usePaletteGroups(
     useMemo(
       () => paletteGroups(detail, search, navigate, offer),

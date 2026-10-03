@@ -1,0 +1,52 @@
+import { Button } from "@ofrecord/ui/components/button";
+import { CommandButton } from "@/components/command-button";
+import { ErrorMessage } from "@/components/error-message";
+
+/**
+ * A destructive write confirmed in place: the registry's confirmation, the act, and Cancel, which
+ * has focus, as does Escape; the server's refusal shows under it.
+ */
+export function InlineConfirm({
+  text,
+  action,
+  pending = false,
+  error,
+  onConfirm,
+  onCancel,
+  describedBy,
+}: {
+  text: string;
+  action: string;
+  pending?: boolean;
+  error?: Error | null;
+  onConfirm: () => void;
+  onCancel: () => void;
+  /** What the act's button is described by, such as why it is disabled. */
+  describedBy?: string | undefined;
+}) {
+  return (
+    <fieldset
+      aria-label={action}
+      className="flex min-w-0 flex-col gap-2 text-sm"
+      onKeyDown={(event) => event.key === "Escape" && onCancel()}
+    >
+      <p>{text}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <CommandButton
+          variant="destructive"
+          size="sm"
+          pending={pending}
+          onClick={onConfirm}
+          aria-describedby={describedBy}
+          className="max-md:h-11"
+        >
+          {action}
+        </CommandButton>
+        <Button variant="ghost" size="sm" autoFocus onClick={onCancel} className="max-md:h-11">
+          Cancel
+        </Button>
+      </div>
+      {error && <ErrorMessage error={error} />}
+    </fieldset>
+  );
+}

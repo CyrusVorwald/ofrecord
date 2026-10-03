@@ -47,6 +47,7 @@ export const OneProject: Story = {
     const nav = within(await canvas.findByRole("navigation", { name: "Main" }));
     await expect(nav.getByRole("link", { name: "My work" })).toHaveAttribute("href", "/work");
     await expect(nav.queryByText("waiting")).toBeNull();
+    await expect(nav.queryByRole("link", { name: "Settings" })).toBeNull();
     // The list opens on its first View, Active.
     await expect(nav.getByRole("link", { name: "Cases" })).toHaveAttribute(
       "href",

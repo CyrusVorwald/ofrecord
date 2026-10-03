@@ -57,6 +57,15 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
         sql`SELECT detail, actor_id FROM audit_events WHERE kind = ${kind} AND subject_id = ${subjectId} ORDER BY id`,
       ),
     );
+  /** The events about a subject, each Organization-level with an empty payload. */
+  const eventsOf = (type: string, subjectId: string) =>
+    h.sql("admin", (tx) =>
+      rows<{ project_id: string | null; payload: Record<string, unknown> }>(
+        tx,
+        sql`SELECT project_id, payload FROM events WHERE type = ${type} AND subject_id = ${subjectId} ORDER BY sequence`,
+      ),
+    );
+  const organizationEvent = { project_id: null, payload: {} };
   const settled = async (calls: Promise<{ status: number; body: unknown }>[]) =>
     (await Promise.allSettled(calls)).map((r) =>
       r.status === "fulfilled" ? r.value.status : (r.reason as { code: string }).code,
@@ -154,6 +163,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect((await auditOf("project.created", project.id)).map((a) => a.detail)).toEqual([
       { name: "Facilities and Grounds", slug: "facilities-and-grounds" },
     ]);
+    expect(await eventsOf("project.changed", project.id)).toEqual([organizationEvent]);
     await expect(
       h.run("create-project", "admin", { name: "Facilities", slug: "facilities-and-grounds" }),
     ).rejects.toSatisfy(
@@ -181,6 +191,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect((await auditOf("role.granted", granted.id)).map((a) => a.detail)).toEqual([
       { member_id: approver, role_id: roles.Viewer, project_id: projectId },
     ]);
+    expect(await eventsOf("role_grant.changed", granted.id)).toEqual([organizationEvent]);
     await fails(grant("reviewer", approver, "Viewer", facilities), "not_found");
     await fails(grant("reviewer", approver, "Viewer", null), "not_permitted");
     for (const by of ["reviewer", "admin"] as const) {
@@ -226,6 +237,8 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect(revokes.map((r) => r.status)).toEqual([200, 200]);
     expect(revokes[0]?.body).toEqual(revokes[1]?.body);
     expect(await auditOf("role.revoked", only?.id as string)).toHaveLength(1);
+    // One event for the grant and one for the revocation.
+    expect(await eventsOf("role_grant.changed", only?.id as string)).toHaveLength(2);
   });
 
   it("invite-member records the member and its audit entry, and answers 409 for a member's email", async () => {
@@ -248,6 +261,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
         grants: [{ role_id: roles.Contributor, project_id: projectId }],
       },
     ]);
+    expect(await eventsOf("member.changed", pat.id)).toEqual([organizationEvent]);
     await h.drain();
     expect(await invitationsTo(pat)).toEqual([invitationFrom("reviewer", "Pat@Example.com")]);
     // Still invited, Pat is invited again, under a hostile inviter's name that no header carries.
@@ -288,6 +302,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect(await h.service.sessions.resolve(browser.token)).not.toBeNull();
     await fails(h.run("remove-member", "reviewer", { member_id: pat.id }), "not_permitted");
     const held = await grantsOf(pat.id);
+    const events = (await eventsOf("member.changed", pat.id)).length;
     const removed = await h.run<Member>("remove-member", "admin", { member_id: pat.id });
     expect(removed.status).toBe("removed");
     expect(await h.service.sessions.resolve(browser.token)).toBeNull();
@@ -297,6 +312,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     ]);
     // Removing again changes nothing.
     expect(await h.run<Member>("remove-member", "admin", { member_id: pat.id })).toEqual(removed);
+    expect(await eventsOf("member.changed", pat.id)).toHaveLength(events + 1);
     const back = await h.runFull("invite-member", "admin", {
       email: "pat@example.com",
       display_name: "Pat P",
@@ -403,20 +419,24 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     const lee: CallerContext = { session: signed.session, actor: signed.actor, channel: "test" };
     const asLee = async <T>(operation: string, input: unknown) =>
       (await h.service.execute(operation, lee, input)).body as T;
-    // Lee reads no case, yet granting the Approver role asks Pat on the open approval at once.
+    // Lee reads no case, yet granting the Approver role asks Pat on the open approval once the
+    // repair runs.
     const approverGrant = await asLee<Grant>("grant-role", {
       member_id: pat.id,
       role_id: roles.Approver,
       project_id: projectId,
     });
-    const asked = await noticesOf(pat.actor_id);
-    expect(asked.filter((n) => n.kind === "assigned")).toEqual([
+    const assigned = async () =>
+      (await noticesOf(pat.actor_id)).filter((n) => n.kind === "assigned");
+    // A round runs what the last one enqueued: the repair, then each case's rebuild, then a send.
+    for (let i = 0; i < 5 && (await assigned()).length === 0; i++) await h.worker.runOnce();
+    expect(await assigned()).toEqual([
       { kind: "assigned", assignment_id: expect.any(String), sent_at: null, drop_reason: null },
     ]);
     // Revoked before it was sent, the notice is dropped and never sent.
     await asLee("revoke-role", { role_grant_id: approverGrant.id });
     await h.drain();
-    expect((await noticesOf(pat.actor_id)).filter((n) => n.kind === "assigned")).toEqual([
+    expect(await assigned()).toEqual([
       {
         kind: "assigned",
         assignment_id: expect.any(String),
@@ -453,7 +473,48 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       );
     expect(await delivery()).toEqual([{ assignee_actor_id: pat.actor_id, status: "open" }]);
     await h.run("remove-member", "admin", { member_id: pat.id });
+    await h.drain();
     expect((await delivery()).map((a) => a.status)).not.toContain("open");
+  });
+
+  it("refuses a revoked approver at once, and closes their assignment once the repair runs", async () => {
+    const at = await h.purchaseToApproval();
+    // Reassigned to the approver, the approval is an assignment of their own.
+    await h.run("reassign", "admin", {
+      project_id: projectId,
+      case_id: at.case.id,
+      requirement_id: "approval",
+      assignee_actor_ids: [h.people.approver.id],
+    });
+    const approval = () =>
+      h.sql("admin", (tx) =>
+        rows<{ status: string }>(
+          tx,
+          sql`SELECT a.status FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+               WHERE a.case_id = ${at.case.id} AND cr.requirement_id = 'approval' AND a.assignee_actor_id = ${h.people.approver.id}`,
+        ),
+      );
+    expect(await approval()).toEqual([{ status: "open" }]);
+    for (const g of await grantsOf(h.people.approver.memberId))
+      if (g.role_id === roles.Approver)
+        await h.run("revoke-role", "admin", { role_grant_id: g.id });
+    await expect(h.decide("approver", at.case.id, "approval", "Approve")).rejects.toThrow();
+    expect(await approval()).toEqual([{ status: "open" }]);
+    await h.drain();
+    expect((await approval()).map((a) => a.status)).not.toContain("open");
+    await h.grantRole("approver", "Approver");
+  });
+
+  it("revoking an invited member's grant repairs no case", async () => {
+    const invited = await invite("admin", "rowan@example.com", "Approver", projectId);
+    const repairs = () =>
+      h.sql("admin", (tx) =>
+        rows(tx, sql`SELECT id FROM jobs WHERE kind = 'reproject-open-cases'`),
+      );
+    const before = (await repairs()).length;
+    const [held] = await grantsOf(invited.id);
+    await h.run("revoke-role", "admin", { role_grant_id: held?.id });
+    expect((await repairs()).length).toBe(before);
   });
 
   it("list-templates names the process a template installed in a project", async () => {

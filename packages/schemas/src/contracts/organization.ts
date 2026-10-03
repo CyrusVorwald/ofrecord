@@ -53,7 +53,7 @@ export const RoleGrantRow = z
   .meta({ id: "RoleGrantRow" });
 
 /** One grant a write asks for: a Role, in one Project or, with null, across the Organization. */
-const GrantInput = z.object({ role_id: rowId, project_id: rowId.nullable() });
+const GrantInput = z.object({ role_id: z.uuid("Choose a role."), project_id: rowId.nullable() });
 
 /** An Actor as the directory names it; ids elsewhere stay bare and a client joins them here. */
 export const ActorRow = z
@@ -237,8 +237,8 @@ export const inviteMember = contract({
   method: "POST",
   path: "/members",
   input: z.object({
-    email: z.email().max(320),
-    display_name: z.string().trim().min(1).max(200),
+    email: z.email("Enter an email address.").max(320),
+    display_name: z.string().trim().min(1, "Enter a name.").max(200),
     grants: z.array(GrantInput).min(1).max(50),
   }),
   output: MemberRow,

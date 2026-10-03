@@ -99,7 +99,7 @@ attribute_values
 | `member_offices` | `member_id`, `party_record_id` | 2 |
 | `delegations` | `from_actor_id`, `to_actor_id`, `project_id`, `requirement_kinds[]`, `starts_at`, `ends_at`, `revoked_at` | 2 |
 
-`case_requirements` is the durable state of each obligation on a Case; `blocked` and `needs_reconfirmation` are derived, and Stage and Milestone state are derived from it and from history. Assignments are a projection: one per Case Requirement per designated Actor, or one with a null assignee under an `any` rule and a Role policy; a Role grant or Member change re-projects Assignments on the open Cases it touches in the same transaction, read as the System, so a Case the person making the change does not read is repaired too.
+`case_requirements` is the durable state of each obligation on a Case; `blocked` and `needs_reconfirmation` are derived, and Stage and Milestone state are derived from it and from history. Assignments are a projection: one per Case Requirement per designated Actor, or one with a null assignee under an `any` rule and a Role policy; a Role grant or Member change enqueues `reproject-open-cases`, which the System runs once the change commits, enqueuing `rebuild-projections` for each open Case it touches, so a Case the person making the change does not read is repaired too. The change binds at once, since permissions are read live; who an open Case lists as asked catches up within seconds.
 
 ## Evidence: Documents, Forms, Policies
 
@@ -246,4 +246,4 @@ The schema test suite connects as `ofrecord_app` and asserts each forbidden stat
 
 ## Projections
 
-`case_requirements.status` and `awaiting_reconfirmation`, `assignments`, and the `cases` columns `version`, `final_state`, and `ended_at` are derived from history and Decisions. A rebuild job exists for each and runs in tests to prove the projection matches its source.
+`case_requirements.status` and `awaiting_reconfirmation`, `assignments`, and the `cases` columns `version`, `final_state`, and `ended_at` are derived from history and Decisions. A rebuild job, `rebuild-projections`, repairs one Case under its row lock and runs in tests to prove the projection matches its source; `reproject-open-cases` fans a Role grant or Member change out to it per open Case.

@@ -15,16 +15,26 @@ export const sessionOptions = queryOptions({
 export const useSession = () => useSuspenseQuery(sessionOptions).data;
 
 /**
- * Whether the reader holds every permission the operation lists in the Project, across the
- * Organization and in the Project together, as the server reads grants. That answers for the reads
- * and soft writes, whose permissions the registry checks, and for `start-case`, which checks its
- * own; another command is judged by the engine, and a case's `evaluation.actions` answers for it.
+ * Whether the reader holds every permission the operation lists, across the Organization and, when
+ * a Project is named, in it too, as the server reads grants. That answers for the reads and soft
+ * writes, whose permissions the registry checks, and for `start-case`, which checks its own; another
+ * command is judged by the engine, and a case's `evaluation.actions` answers for it.
  */
-export function mayRun(session: Session, projectId: string, operation: OperationName): boolean {
+export function mayRun(session: Session, operation: OperationName, projectId?: string): boolean {
   const { organization, projects } = session.permissions;
-  const held = new Set([...organization, ...(projects[projectId] ?? [])]);
+  const held = new Set([...organization, ...((projectId && projects[projectId]) || [])]);
   return operations[operation].permissions.every((permission) => held.has(permission));
 }
+
+const administering = ["org.manage", "org.members.manage", "org.definitions.manage"];
+
+/** Whether the reader grants roles somewhere: `project.manage` across the Organization or in a Project. */
+export const mayGrant = ({ permissions: { organization, projects } }: Session): boolean =>
+  [organization, ...Object.values(projects)].some((held) => held.includes("project.manage"));
+
+/** Whether the reader administers anything, and so sees the settings (docs/client-architecture.md, Settings). */
+export const administers = (session: Session): boolean =>
+  session.permissions.organization.some((p) => administering.includes(p)) || mayGrant(session);
 
 /** Sign-in, coming back to `returnTo`, in the Organization the last session named if there was one. */
 export function signInUrl(returnTo: string, organization?: string): string {

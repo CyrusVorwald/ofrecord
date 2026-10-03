@@ -267,7 +267,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     projectId = organization.projectId,
   ) => {
     // As the Admin would grant it: an identical grant is not added twice, and the open Cases the
-    // grant reaches are re-projected, so the person is eligible at once.
+    // grant reaches are re-projected once the repair jobs run.
     const found = await runSql("admin", (tx) =>
       tx.execute(sql`SELECT id FROM roles WHERE name = ${role}`),
     );
@@ -276,6 +276,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     await service.ensureRoleGrants(caller("admin").session, people[person].memberId, [
       { roleId, projectId },
     ]);
+    await drain();
   };
   const seedDocument: Harness["seedDocument"] = async ({
     name,
@@ -417,6 +418,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     const { memberId, email, displayName } = people[person];
     const held = await grantsOf(person);
     await runFull("remove-member", "admin", { member_id: memberId });
+    await drain();
     return async () => {
       await runFull("invite-member", "admin", {
         email,
@@ -427,6 +429,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
         organizationSlug: slug,
         claims: { issuer: "https://idp.test", subject: person, email, emailVerified: true },
       });
+      await drain();
     };
   };
   const revokeGrants: Harness["revokeGrants"] = async (person, filter = {}) => {
@@ -442,6 +445,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       if (filter.projectId === null && g.project_id !== null) continue;
       await runFull("revoke-role", "admin", { role_grant_id: g.id });
     }
+    await drain();
   };
   const drain: Harness["drain"] = async () => {
     let ran = 0;

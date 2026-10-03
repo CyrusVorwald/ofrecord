@@ -3,7 +3,7 @@ import { partialMatchKey, QueryClient, type QueryKey } from "@tanstack/react-que
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLUSH_MS, invalidationsFor, type StreamStatus, subscribeToEvents } from "./events";
 import { keys } from "./keys";
-import { packageList } from "./tables";
+import { grantList, memberList, packageList, projectList } from "./tables";
 
 const caseId = "case-1";
 const projectId = "project-1";
@@ -26,11 +26,14 @@ const caseChanged = [theCase, projectCases];
 const assignmentChanged = [theCase, projectCases, everyAssignmentList];
 const packages = packageList(projectId, caseId).queryKey;
 
+const administration = ["member.changed", "role_grant.changed", "project.changed"] as const;
+
 /**
  * What each event makes stale; a Record's reads are only reached through every case, and the
- * lists of Assignments and the sidebar's count only by an assignment's own events.
+ * lists of Assignments and the sidebar's count only by an assignment's own events. The
+ * administration events are held to the reads they reach below.
  */
-const expected: Record<EventType, QueryKey[]> = {
+const expected: Record<Exclude<EventType, (typeof administration)[number]>, QueryKey[]> = {
   "case.command_applied": caseChanged,
   "case.requirement_changed": caseChanged,
   "case.stage_changed": caseChanged,
@@ -53,9 +56,12 @@ const expected: Record<EventType, QueryKey[]> = {
 };
 
 describe("invalidationsFor", () => {
-  it.each(eventTypes)("%s marks its reads stale", (type) => {
-    expect(invalidationsFor(message(type))).toEqual(expected[type]);
-  });
+  it.each(eventTypes.filter((t) => t in expected) as (keyof typeof expected)[])(
+    "%s marks its reads stale",
+    (type) => {
+      expect(invalidationsFor(message(type))).toEqual(expected[type]);
+    },
+  );
 
   it("reaches what the new case page reads when a process version is saved", () => {
     const [saved] = invalidationsFor(message("process_version.saved"));
@@ -78,6 +84,14 @@ describe("invalidationsFor", () => {
       expect(reaches(keys.list("history", { case_id: caseId }, "pages"))).toBe(false);
     },
   );
+
+  it.each(administration)("%s reads again what the settings show of it", (type) => {
+    const marked = invalidationsFor(message(type, false));
+    const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
+    expect(reaches(projectList.queryKey)).toBe(true);
+    const settings = [memberList.queryKey, grantList.queryKey, keys.session()];
+    expect(settings.map(reaches)).toEqual(settings.map(() => type !== "project.changed"));
+  });
 
   it("marks nothing for a case it does not name", () => {
     expect(invalidationsFor(message("comment.created", false))).toEqual([]);

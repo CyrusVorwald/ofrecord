@@ -1,9 +1,10 @@
 import type { ViewRow } from "@ofrecord/schemas";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, type Input, retryTransient } from "./api";
+import { useQueryClient } from "@tanstack/react-query";
+import type { Input } from "./api";
 import type { Page } from "./collections";
 import type { Session } from "./session";
 import { views } from "./tables";
+import { useWrite } from "./writes";
 
 // Saving a View is a soft write: the list of Views changes at once and is read again once the
 // server answers, so a refused write disappears with the read (docs/client-architecture.md).
@@ -24,20 +25,16 @@ function useViewWrite<N extends Write>(
 ) {
   const queryClient = useQueryClient();
   const { queryKey } = viewList(projectId);
-  return useMutation({
-    // One after another, so a later write never lands before an earlier one.
-    scope: { id: `views:${projectId}` },
-    mutationFn: ({ input, key }: { input: Input<N>; key: string }) =>
-      apiFetch(name, input, { idempotencyKey: key }),
-    retry: retryTransient,
-    onMutate: async ({ input }) => {
+  return useWrite(name, {
+    invalidates: [queryKey],
+    scope: `views:${projectId}`,
+    onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData<Page<ViewRow>>(
         queryKey,
         (before) => before && { ...before, items: patch(before.items, input) },
       );
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
 }
 

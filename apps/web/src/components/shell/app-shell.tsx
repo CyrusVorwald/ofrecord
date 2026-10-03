@@ -28,7 +28,7 @@ import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { SignInAgain } from "@/components/error-message";
 import { firstView } from "@/lib/case-list";
-import { type Session, useSessionEnded } from "@/lib/session";
+import { administers, type Session, useSessionEnded } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { CommandPalette } from "./command-palette";
 
@@ -92,6 +92,7 @@ export function AppShell({
             <nav aria-label="Main">
               <MyWork waiting={waiting} />
               {project && <ProjectNav projects={projects} project={project} />}
+              {administers(session) && <NavItem to="/settings" label="Settings" />}
             </nav>
           </SidebarContent>
           <SidebarFooter>
@@ -129,6 +130,28 @@ function CloseSheet() {
 
 /** What waits on the reader, with its count; quiet when nothing does. */
 function MyWork({ waiting }: { waiting: number | undefined }) {
+  return (
+    <NavItem to="/work" label="My work">
+      {waiting !== undefined && waiting > 0 && (
+        <SidebarMenuBadge className="max-md:top-3!">
+          {waiting}
+          <span className="sr-only"> waiting</span>
+        </SidebarMenuBadge>
+      )}
+    </NavItem>
+  );
+}
+
+/** One place in the main navigation, marked while the page shown is under it. */
+function NavItem({
+  to,
+  label,
+  children,
+}: {
+  to: "/work" | "/settings";
+  label: string;
+  children?: ReactNode;
+}) {
   const matchRoute = useMatchRoute();
   const { setOpenMobile } = useSidebar();
   return (
@@ -136,19 +159,14 @@ function MyWork({ waiting }: { waiting: number | undefined }) {
       <SidebarMenu>
         <SidebarMenuItem>
           <SidebarMenuButton
-            render={<Link to="/work" />}
-            isActive={!!matchRoute({ to: "/work" })}
+            render={<Link to={to} />}
+            isActive={!!matchRoute({ to, fuzzy: true })}
             onClick={() => setOpenMobile(false)}
             className="max-md:h-11"
           >
-            My work
+            {label}
           </SidebarMenuButton>
-          {waiting !== undefined && waiting > 0 && (
-            <SidebarMenuBadge className="max-md:top-3!">
-              {waiting}
-              <span className="sr-only"> waiting</span>
-            </SidebarMenuBadge>
-          )}
+          {children}
         </SidebarMenuItem>
       </SidebarMenu>
     </SidebarGroup>

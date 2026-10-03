@@ -1,4 +1,5 @@
 import type { ViewRow } from "@ofrecord/schemas";
+import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
@@ -16,6 +17,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, EllipsisIcon, UsersIcon } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
+import { InlineConfirm } from "@/components/inline-confirm";
 import { usePaletteGroups } from "@/components/shell/command-palette";
 import { ApiError } from "@/lib/api";
 import {
@@ -103,16 +105,7 @@ export function ViewsBar({
     const before = search;
     const { process_id, definition } = viewOf(search);
     writes.create.mutate(
-      {
-        input: {
-          project_id: projectId,
-          id,
-          name,
-          definition,
-          ...(process_id ? { process_id } : {}),
-        },
-        key: uuidv7(),
-      },
+      { project_id: projectId, id, name, definition, ...(process_id ? { process_id } : {}) },
       { onError: () => go(before, { replace: true }) },
     );
     const { view: _view, ...list } = search;
@@ -124,18 +117,15 @@ export function ViewsBar({
     change: { definition?: ViewRow["definition"]; process_id?: string | null; is_shared?: boolean },
   ) =>
     writes.update.mutate({
-      input: {
-        project_id: projectId,
-        view_id: view.id,
-        expected_updated_at: view.updated_at,
-        ...change,
-      },
-      key: uuidv7(),
+      project_id: projectId,
+      view_id: view.id,
+      expected_updated_at: view.updated_at,
+      ...change,
     });
   const remove = (view: ViewRow) => {
     const before = search;
     writes.remove.mutate(
-      { input: { project_id: projectId, view_id: view.id }, key: uuidv7() },
+      { project_id: projectId, view_id: view.id },
       { onError: () => go(before, { replace: true }) },
     );
     open(views[0] as View, { replace: true });
@@ -271,26 +261,12 @@ export function ViewsBar({
                 </Button>
               </form>
             ) : mode === "deleting" && row ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm">Delete {row.name}? You cannot undo this.</p>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => remove(row)}
-                  className="max-md:h-11"
-                >
-                  Delete view
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setMode("idle")}
-                  autoFocus
-                  className="max-md:h-11"
-                >
-                  Keep it
-                </Button>
-              </div>
+              <InlineConfirm
+                text={operations["delete-view"].confirmation}
+                action="Delete view"
+                onConfirm={() => remove(row)}
+                onCancel={() => setMode("idle")}
+              />
             ) : (
               <>
                 {changed && (

@@ -60,6 +60,18 @@ export function MayNotStartCases({ project, back }: { project: string; back: Rea
   );
 }
 
+/** A reader who administers nothing and typed the settings' address, and the way `back`. */
+export function NotAnAdministrator({ back }: { back: ReactNode }) {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>Settings are for administrators</EmptyTitle>
+      </EmptyHeader>
+      <EmptyContent>{back}</EmptyContent>
+    </Empty>
+  );
+}
+
 /** A list with nothing in it: what is so, and a way back only from what the person set. */
 export function NoMatches({
   title,

@@ -3,7 +3,7 @@ import { ApiError } from "@/lib/api";
 import { isSignedOut, signInHere } from "@/lib/session";
 
 /** The answers that are the reader's own to act on, which have nothing to report. */
-const readersOwn: string[] = ["refused", "invalid", "not_permitted", "not_signed_in", "in_flight"];
+const readersOwn = "refused invalid not_permitted not_signed_in in_flight conflict".split(" ");
 
 /**
  * A failure shown where it happened: the server's message and, but for the reader's own, the

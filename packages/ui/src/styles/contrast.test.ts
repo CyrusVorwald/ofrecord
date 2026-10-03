@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { badgeVariants } from "../classes/badge.ts";
+import { buttonVariants } from "../classes/button.ts";
 
 /**
  * The palette meets WCAG 2.2 AA in both modes: 4.5:1 for every text pair the product uses and
@@ -127,6 +128,15 @@ describe.each([":root", ".dark"])("the palette in %s", (selector) => {
       classes.find((c) => c.startsWith(`${prefix}bg-${name}/`))?.split("/")[1];
     return Number((selector === ".dark" && at("dark:")) || at("")) / 100;
   };
+
+  it("--destructive over the destructive button's hover tint meets 4.5:1", () => {
+    const prefix = selector === ".dark" ? "dark:hover:bg-destructive/" : "hover:bg-destructive/";
+    const hover = buttonVariants({ variant: "destructive" })
+      .split(" ")
+      .find((c) => c.startsWith(prefix));
+    const surface = over(colour("destructive"), page, Number(hover?.slice(prefix.length)) / 100);
+    expect(ratio(over(colour("destructive"), surface), surface)).toBeGreaterThanOrEqual(TEXT);
+  });
 
   it.each(pairs)("--$on over --$under meets $min:1", ({ on, under, min, tint }) => {
     const alpha = tint ? tintAlpha(under) : 1;

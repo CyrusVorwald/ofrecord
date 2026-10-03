@@ -18,7 +18,7 @@ import { mayRun, useSession } from "@/lib/session";
  */
 export const Route = createFileRoute("/_app/projects/$projectSlug/cases/new")({
   loader: async ({ context: { queryClient, project, session } }) => {
-    if (!mayRun(session, project.id, "start-case")) return;
+    if (!mayRun(session, "start-case", project.id)) return;
     const [process] = (await queryClient.ensureQueryData(startableProcesses(project.id))).items;
     if (process) await queryClient.ensureQueryData(processOptions(project.id, process.id));
   },
@@ -51,7 +51,7 @@ function NewCasePage() {
   );
   return (
     <Page>
-      {mayRun(useSession(), project.id, "start-case") ? (
+      {mayRun(useSession(), "start-case", project.id) ? (
         <Start />
       ) : (
         <MayNotStartCases project={project.name} back={list} />
