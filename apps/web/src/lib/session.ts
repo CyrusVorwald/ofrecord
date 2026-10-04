@@ -36,6 +36,13 @@ export const mayGrant = ({ permissions: { organization, projects } }: Session): 
 export const administers = (session: Session): boolean =>
   session.permissions.organization.some((p) => administering.includes(p)) || mayGrant(session);
 
+/**
+ * Whether the reader configures the Project in the settings: renames it, or enables a template in
+ * it, which `list-templates` allows too since `enable-template` holds its permission.
+ */
+export const managesProject = (session: Session, projectId: string): boolean =>
+  mayRun(session, "update-project", projectId) || mayRun(session, "enable-template", projectId);
+
 /** Sign-in, coming back to `returnTo`, in the Organization the last session named if there was one. */
 export function signInUrl(returnTo: string, organization?: string): string {
   const query = new URLSearchParams({ return_to: returnTo });

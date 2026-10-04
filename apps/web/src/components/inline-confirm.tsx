@@ -1,10 +1,11 @@
 import { Button } from "@ofrecord/ui/components/button";
+import type { ReactNode } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 
 /**
  * A destructive write confirmed in place: the registry's confirmation, the act, and Cancel, which
- * has focus, as does Escape; the server's refusal shows under it.
+ * has focus, as does Escape; the server's refusal, then `errorAction`, shows under it.
  */
 export function InlineConfirm({
   text,
@@ -14,6 +15,7 @@ export function InlineConfirm({
   onConfirm,
   onCancel,
   describedBy,
+  errorAction,
 }: {
   text: string;
   action: string;
@@ -23,6 +25,7 @@ export function InlineConfirm({
   onCancel: () => void;
   /** What the act's button is described by, such as why it is disabled. */
   describedBy?: string | undefined;
+  errorAction?: ReactNode;
 }) {
   return (
     <fieldset
@@ -46,7 +49,7 @@ export function InlineConfirm({
           Cancel
         </Button>
       </div>
-      {error && <ErrorMessage error={error} />}
+      {error && <ErrorMessage error={error}>{errorAction}</ErrorMessage>}
     </fieldset>
   );
 }

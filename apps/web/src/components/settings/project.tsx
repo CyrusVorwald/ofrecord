@@ -1,0 +1,294 @@
+import type { VerificationReport } from "@ofrecord/schemas";
+import { operations } from "@ofrecord/schemas/operations";
+import { Button } from "@ofrecord/ui/components/button";
+import { Separator } from "@ofrecord/ui/components/separator";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { type FormEvent, type Ref, useEffect, useId, useRef, useState } from "react";
+import { CommandButton } from "@/components/command-button";
+import { NoMatches } from "@/components/empty-states";
+import { ErrorMessage } from "@/components/error-message";
+import { InlineConfirm } from "@/components/inline-confirm";
+import { Section } from "@/components/section";
+import { ApiError, type Output } from "@/lib/api";
+import { firstView } from "@/lib/case-list";
+import { focusShown, useFocusOn } from "@/lib/focus";
+import { keys } from "@/lib/keys";
+import { managesProject, mayRun, useSession } from "@/lib/session";
+import { type Project, projectList, templateList } from "@/lib/tables";
+import { useWrite } from "@/lib/writes";
+import { problemAt, TextField } from "./fields";
+import { SettingsLayout } from "./settings-layout";
+
+type Template = Output<"list-templates">["items"][number];
+
+const HEADING = "project-heading";
+const NAME = "project-name";
+const RENAME = "project-rename";
+const RESTORE = "project-restore";
+const ARCHIVE = "project-archive";
+const invalidates = [keys.lists("projects")];
+
+export function ProjectPage({ slug }: { slug: string }) {
+  const session = useSession();
+  const project = useSuspenseQuery({
+    ...projectList,
+    select: (page) => page.items.find((p) => p.slug === slug),
+  }).data;
+  return project && managesProject(session, project.id) ? (
+    <ProjectSettings project={project} />
+  ) : (
+    <SettingsLayout section="Projects">
+      <NoMatches title="This project does not exist, or you cannot configure it" />
+    </SettingsLayout>
+  );
+}
+
+function ProjectSettings({ project }: { project: Project }) {
+  const session = useSession();
+  const archived = project.archived_at !== null;
+  const mayRename = !archived && mayRun(session, "update-project", project.id);
+  const mayArchive = mayRun(session, "archive-project", project.id);
+  const [mode, setMode] = useState<"idle" | "renaming" | "archiving">("idle");
+  const rename = useWrite("update-project", { invalidates });
+  const archive = useWrite("archive-project", { invalidates });
+  const restore = useWrite("restore-project", { invalidates });
+  const focusOn = useFocusOn();
+  const settle = (on: string) => {
+    setMode("idle");
+    focusOn(on);
+  };
+
+  const submitName = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const name = String(new FormData(event.currentTarget).get("name") ?? "");
+    rename.mutate(
+      { project_id: project.id, name },
+      { onSuccess: () => settle(HEADING), onError: () => focusOn(NAME) },
+    );
+  };
+  const cancelRename = () => {
+    rename.reset();
+    settle(RENAME);
+  };
+  const nameProblem = problemAt(rename.error, "name");
+  const refusedOverCases =
+    archive.error instanceof ApiError && archive.error.refusal?.code === "project-has-open-cases";
+
+  return (
+    <SettingsLayout section="Projects" page={project.name}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h1
+          id={HEADING}
+          tabIndex={-1}
+          className="min-w-0 text-xl font-semibold tracking-tight break-words outline-none"
+        >
+          {project.name}
+        </h1>
+        {mayRename && mode !== "renaming" && (
+          <Button
+            id={RENAME}
+            variant="ghost"
+            size="sm"
+            onClick={() => setMode("renaming")}
+            className="max-md:h-11"
+          >
+            Rename
+          </Button>
+        )}
+      </div>
+      {mode === "renaming" && (
+        <form
+          noValidate
+          onSubmit={submitName}
+          onKeyDown={(event) => event.key === "Escape" && cancelRename()}
+          aria-label="Rename the project"
+          className="flex flex-col gap-3 md:flex-row md:items-start"
+        >
+          <TextField
+            id={NAME}
+            name="name"
+            label="Name"
+            defaultValue={project.name}
+            problem={nameProblem}
+            autoFocus
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          <div className="flex gap-2 md:mt-5.5">
+            <CommandButton type="submit" pending={rename.isPending} className="max-md:h-11">
+              Save
+            </CommandButton>
+            <Button variant="ghost" onClick={cancelRename} className="max-md:h-11">
+              Cancel
+            </Button>
+          </div>
+          {rename.error && !nameProblem && <ErrorMessage error={rename.error} />}
+        </form>
+      )}
+      {archived && (
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-sm text-muted-foreground">Archived</p>
+          {mayRun(session, "restore-project", project.id) && (
+            <CommandButton
+              id={RESTORE}
+              pending={restore.isPending}
+              onClick={() =>
+                restore.mutate({ project_id: project.id }, { onSuccess: () => settle(ARCHIVE) })
+              }
+              className="max-md:h-11 max-md:w-full"
+            >
+              Restore project
+            </CommandButton>
+          )}
+          {restore.error && <ErrorMessage error={restore.error} />}
+        </div>
+      )}
+      {!archived && mayRun(session, "enable-template", project.id) && (
+        <Templates project={project} />
+      )}
+      {!archived && mayArchive && (
+        <>
+          <Separator />
+          {mode === "archiving" ? (
+            <InlineConfirm
+              text={operations["archive-project"].confirmation}
+              action="Archive project"
+              pending={archive.isPending}
+              error={archive.error}
+              errorAction={
+                refusedOverCases && (
+                  <Link
+                    to="/projects/$projectSlug/cases"
+                    params={{ projectSlug: project.slug }}
+                    search={firstView}
+                    className="underline underline-offset-4"
+                  >
+                    Active cases
+                  </Link>
+                )
+              }
+              onConfirm={() =>
+                archive.mutate({ project_id: project.id }, { onSuccess: () => settle(RESTORE) })
+              }
+              onCancel={() => {
+                archive.reset();
+                settle(ARCHIVE);
+              }}
+            />
+          ) : (
+            <Button
+              id={ARCHIVE}
+              variant="outline"
+              onClick={() => setMode("archiving")}
+              className="self-start max-md:h-11 max-md:w-full"
+            >
+              Archive project
+            </Button>
+          )}
+        </>
+      )}
+    </SettingsLayout>
+  );
+}
+
+/** The templates the project may enable, for a reader who may enable one in it. */
+function Templates({ project }: { project: Project }) {
+  const templates = useSuspenseQuery(templateList(project.id)).data.items;
+  return (
+    <Section title="Templates">
+      <ul className="flex flex-col divide-y border-t">
+        {templates.map((t) => (
+          <TemplateRow key={t.slug} template={t} project={project} />
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+/**
+ * A template: its name and the server's description, then "Enabled" with the way to its cases, or
+ * Enable, described by the registry's confirmation, which names what it installs and that it
+ * cannot be undone. The verification report of the version it saved follows, with focus on its
+ * heading; a refusal over blocking findings shows its report under the server's message.
+ */
+function TemplateRow({ template: t, project }: { template: Template; project: Project }) {
+  const id = useId();
+  const enable = useWrite("enable-template", {
+    invalidates: [
+      templateList(project.id).queryKey,
+      keys.lists("processes", { project_id: project.id }),
+      // The roles a template adds, which the members page offers.
+      keys.lists("roles"),
+    ],
+  });
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (enable.data) focusShown(heading.current);
+  }, [enable.data]);
+  const report =
+    enable.data?.process_version.verification_report ??
+    (enable.error instanceof ApiError ? enable.error.report : undefined);
+  return (
+    <li className="flex flex-col gap-3 py-4 md:flex-row md:items-start">
+      <div className="flex min-w-0 flex-1 flex-col gap-2 text-sm">
+        <h3 className="font-medium">{t.name}</h3>
+        <p className="text-muted-foreground">{t.description}</p>
+        {!t.enabled_process_id && (
+          <p id={`${id}-confirmation`} className="text-muted-foreground">
+            {operations["enable-template"].confirmation.replace("{template}", t.name)}
+          </p>
+        )}
+        {enable.error && <ErrorMessage error={enable.error} />}
+        {report && <Report report={report} heading={heading} />}
+      </div>
+      {t.enabled_process_id ? (
+        <div className="flex items-center gap-3 text-sm md:flex-col md:items-end md:gap-1">
+          <span>Enabled</span>
+          <Link
+            to="/projects/$projectSlug/cases"
+            params={{ projectSlug: project.slug }}
+            search={{ process_id: t.enabled_process_id }}
+            className="underline underline-offset-4 max-md:py-3"
+          >
+            See cases
+          </Link>
+        </div>
+      ) : (
+        <CommandButton
+          pending={enable.isPending}
+          aria-describedby={`${id}-confirmation`}
+          onClick={() => enable.mutate({ project_id: project.id, template: t.slug })}
+          className="max-md:h-11 max-md:w-full"
+        >
+          Enable
+        </CommandButton>
+      )}
+    </li>
+  );
+}
+
+/** Each finding's message as the server wrote it, in its order: only `message` is shown. */
+function Report({
+  report,
+  heading,
+}: {
+  report: VerificationReport;
+  heading: Ref<HTMLHeadingElement>;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <h4 ref={heading} tabIndex={-1} className="font-medium outline-none">
+        Verification report
+      </h4>
+      {report.findings.length > 0 ? (
+        <ul className="list-disc pl-5">
+          {report.findings.map((f, i) => (
+            <li key={i}>{f.message}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>No findings.</p>
+      )}
+    </div>
+  );
+}

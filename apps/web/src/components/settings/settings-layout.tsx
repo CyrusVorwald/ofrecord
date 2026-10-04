@@ -3,24 +3,38 @@ import type { ReactNode } from "react";
 import { PageHeader } from "@/components/shell/page-header";
 
 /** The settings' sections, each a page of its own under the area's navigation. */
-const sections = [{ to: "/settings/members", label: "Members" }] as const;
+const sections = [
+  { to: "/settings/members", label: "Members" },
+  { to: "/settings/projects", label: "Projects" },
+] as const;
 
 /**
  * A settings section, as a workspace's settings are in Linear: its header and actions, then the
- * sections beside the page from 768 px, or a row of tabs above it on a phone, and the page.
+ * sections beside the page from 768 px, or a row of tabs above it on a phone, and the page. A
+ * page within the section, such as one project's, is the last crumb and names itself in its `h1`.
  */
 export function SettingsLayout({
   section,
+  page,
   actions,
   children,
 }: {
   section: (typeof sections)[number]["label"];
+  page?: string;
   actions?: ReactNode;
   children: ReactNode;
 }) {
+  const { to } = sections.find((s) => s.label === section) as (typeof sections)[number];
   return (
     <>
-      <PageHeader crumbs={[{ label: "Settings" }, { label: section }]} actions={actions} />
+      <PageHeader
+        crumbs={[
+          { label: "Settings" },
+          page === undefined ? { label: section } : { label: section, link: <Link to={to} /> },
+          ...(page === undefined ? [] : [{ label: page }]),
+        ]}
+        actions={actions}
+      />
       <div className="flex flex-col md:min-h-0 md:flex-1 md:flex-row">
         <nav
           aria-label="Settings"
@@ -38,7 +52,7 @@ export function SettingsLayout({
         </nav>
         <div className="flex min-w-0 flex-1 flex-col md:overflow-y-auto">
           <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8">
-            <h1 className="sr-only">{section}</h1>
+            {page === undefined && <h1 className="sr-only">{section}</h1>}
             {children}
           </div>
         </div>

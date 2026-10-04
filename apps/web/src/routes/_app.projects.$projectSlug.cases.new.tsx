@@ -62,11 +62,25 @@ function NewCasePage() {
 
 function Start() {
   const { project } = Route.useRouteContext();
+  const session = useSession();
   const [process] = useSuspenseQuery(startableProcesses(project.id)).data.items;
   return process ? (
     <StartForm processId={process.id} />
   ) : (
-    <NoProcessToStart project={project.name} />
+    <NoProcessToStart
+      project={project.name}
+      setUp={
+        mayRun(session, "enable-template", project.id) && (
+          <Link
+            to="/settings/projects/$slug"
+            params={{ slug: project.slug }}
+            className={buttonVariants()}
+          >
+            Enable a template
+          </Link>
+        )
+      }
+    />
   );
 }
 

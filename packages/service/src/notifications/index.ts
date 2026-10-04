@@ -54,7 +54,8 @@ export const noticeKey = {
     `${kind}:${assignmentId}:${actorId}:${n}`,
   resent: (linkId: string) => `resent:${linkId}`,
   jobFailed: (jobId: string, actorId: string) => `job_failed:${jobId}:${actorId}`,
-  invited: (auditEventId: string) => `invited:${auditEventId}`,
+  /** By the invitation's audit entry, or by the Member the operator's new organization invited. */
+  invited: (id: string) => `invited:${id}`,
 };
 
 export interface NoticeInput {
@@ -393,7 +394,9 @@ export const sendNotification = defineJobKind({
       content = {
         kind: "invited",
         ...addressed,
-        inviterName: await nameOf(ctx.tx, notice.detail.by_actor_id),
+        inviterName: notice.detail.by_actor_id
+          ? await nameOf(ctx.tx, notice.detail.by_actor_id)
+          : null,
         link: { url: `${new URL(ctx.publicUrl).origin}/auth/sign-in?${query}` },
       };
     } else if (checked && notice.assignment_id && notice.kind !== "job_failed") {

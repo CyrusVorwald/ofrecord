@@ -4,6 +4,13 @@ import { queryBoolean, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
+/** A project's name, as create and rename take it. */
+const projectName = z
+  .string()
+  .trim()
+  .min(1, "Enter a name.")
+  .max(200, "A name is at most 200 characters.");
+
 /** A Member's standing: invited until first sign-in, active, or removed. */
 export const memberStatuses = ["invited", "active", "removed"] as const;
 
@@ -170,7 +177,10 @@ export const createProject = contract({
   tier: 2,
   method: "POST",
   path: "/projects",
-  input: z.object({ name: z.string().trim().min(1).max(200), slug: slug.max(100).optional() }),
+  input: z.object({
+    name: projectName,
+    slug: slug.max(100, "A slug is at most 100 characters.").optional(),
+  }),
   output: ProjectRow,
   status: 201,
   permissions: ["org.manage"],
@@ -187,7 +197,7 @@ export const updateProject = contract({
   tier: 2,
   method: "PATCH",
   path: "/projects/{project_id}",
-  input: z.object({ project_id: rowId, name: z.string().trim().min(1).max(200) }),
+  input: z.object({ project_id: rowId, name: projectName }),
   output: ProjectRow,
   permissions: ["project.manage"],
   confirmation: "Change the project.",

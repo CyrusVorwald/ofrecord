@@ -37,10 +37,13 @@ export interface FailureNotice extends Addressed {
   failure: { what: string; attempts: number };
 }
 
-/** An invitation to the Organization, from the person who sent it, with a link to its sign-in. */
+/**
+ * An invitation to the Organization, from the person who sent it, or from no one when its operator
+ * created it, with a link to its sign-in.
+ */
 export interface InvitationNotice extends Addressed {
   kind: "invited";
-  inviterName: string;
+  inviterName: string | null;
   link: { url: string };
 }
 
@@ -115,8 +118,13 @@ export function noticeParts(c: NoticeContent): NoticeParts {
   if (c.kind === "invited") {
     const invited = `${c.inviterName} invited you to ${c.organizationName}`;
     return {
-      subject: invited,
-      lead: [`${invited} on OfRecord.`, "Sign in with this email address to join."],
+      subject: c.inviterName ? invited : `Join ${c.organizationName} on OfRecord`,
+      lead: c.inviterName
+        ? [`${invited} on OfRecord.`, "Sign in with this email address to join."]
+        : [
+            `You are the administrator of ${c.organizationName} on OfRecord.`,
+            "Sign in with this email address to set it up.",
+          ],
       facts: [],
       action: { label: "Sign in", url: c.link.url },
       footer,

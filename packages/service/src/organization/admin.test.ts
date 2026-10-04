@@ -545,6 +545,12 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       await h.run<Project>("update-project", "reviewer", { project_id: projectId, name: "Buying" }),
     ).toMatchObject({ name: "Buying", slug: "purchasing", archived_at: null });
     await h.run("update-project", "admin", { project_id: projectId, name: "Purchasing" });
+    expect(await eventsOf("project.changed", projectId)).toEqual([
+      organizationEvent,
+      organizationEvent,
+    ]);
+    const changes = async () => (await eventsOf("project.changed", facilities)).length;
+    const before = await changes();
     const start = () =>
       h.run<{ case: { id: string } }>("start-case", "admin", {
         project_id: facilities,
@@ -566,19 +572,27 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect((await auditOf("project.updated", facilities)).map((a) => a.detail)).toEqual([
       { archived: true },
     ]);
+    // The refused archive and the repeated one change nothing, so neither is an event.
+    expect(await changes()).toBe(before + 1);
     const listed = async (input: Record<string, unknown>) =>
       (await h.run<Page<Project>>("list-projects", "admin", input)).items.map((p) => p.id);
     expect(await listed({})).not.toContain(facilities);
     expect(await listed({ include_archived: true })).toContain(facilities);
     const sentence =
-      "Facilities and Grounds is archived, so its cases can be read but no case changes or starts in it.";
+      "Facilities and Grounds is archived, so its cases can be read but nothing starts or changes in it.";
     await fails(start(), "project-archived", sentence);
     await fails(h.run("close-case", "admin", { ...at, reason: "Again." }), "project-archived");
+    await fails(
+      h.run("enable-template", "admin", { project_id: facilities, template: "purchase-request" }),
+      "project-archived",
+      sentence,
+    );
     expect(await h.run("get-case", "admin", at)).toMatchObject({
       case: { id: started.case.id, final_state: "closed" },
     });
     expect(
       await h.run<Project>("restore-project", "admin", { project_id: facilities }),
     ).toMatchObject({ archived_at: null });
+    expect(await changes()).toBe(before + 2);
   });
 });

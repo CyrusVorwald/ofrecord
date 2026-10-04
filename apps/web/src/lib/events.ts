@@ -26,7 +26,10 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   // A Record's values are the facts and title of every case of it, and the event names none.
   "record.updated": (event) => [keys.everyCase(), keys.lists("cases", ofProject(event))],
   "comment.created": ofCase,
-  "process_version.saved": (event) => [keys.lists("processes", ofProject(event))],
+  "process_version.saved": (event) => [
+    keys.lists("processes", ofProject(event)),
+    keys.lists("templates", ofProject(event)),
+  ],
   "audit_package.generated": packagesOf,
   "audit_package.failed": packagesOf,
   "member.changed": keys.administration,

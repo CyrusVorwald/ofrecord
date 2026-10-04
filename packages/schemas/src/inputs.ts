@@ -15,7 +15,10 @@ export const isRowId = (value: string): boolean => rowId.safeParse(value).succes
 /** Lower-case letters, digits, dashes, and underscores; starts with a letter. */
 export const slug = z
   .string()
-  .regex(/^[a-z][a-z0-9_-]*$/, "must be lower-case letters, digits, dashes, or underscores");
+  .regex(
+    /^[a-z][a-z0-9_-]*$/,
+    "A slug is lower-case letters, digits, dashes, and underscores, and starts with a letter.",
+  );
 
 /** An ISO 8601 instant with its offset, as JSON carries one. */
 export const instant = z.iso.datetime({ offset: true });

@@ -16,6 +16,8 @@ import { Route as AppWorkRouteImport } from './routes/_app.work'
 import { Route as AppProjectsProjectSlugRouteImport } from './routes/_app.projects.$projectSlug'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app.settings.index'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app.settings.members'
+import { Route as AppSettingsProjectsIndexRouteImport } from './routes/_app.settings.projects.index'
+import { Route as AppSettingsProjectsSlugRouteImport } from './routes/_app.settings.projects.$slug'
 import { Route as AppProjectsProjectSlugCasesIndexRouteImport } from './routes/_app.projects.$projectSlug.cases.index'
 import { Route as AppProjectsProjectSlugCasesCaseIdRouteImport } from './routes/_app.projects.$projectSlug.cases.$caseId'
 import { Route as AppProjectsProjectSlugCasesNewRouteImport } from './routes/_app.projects.$projectSlug.cases.new'
@@ -54,6 +56,17 @@ const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsProjectsIndexRoute =
+  AppSettingsProjectsIndexRouteImport.update({
+    id: '/projects/',
+    path: '/projects/',
+    getParentRoute: () => AppSettingsRoute,
+  } as any)
+const AppSettingsProjectsSlugRoute = AppSettingsProjectsSlugRouteImport.update({
+  id: '/projects/$slug',
+  path: '/projects/$slug',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppProjectsProjectSlugCasesIndexRoute =
   AppProjectsProjectSlugCasesIndexRouteImport.update({
     id: '/cases/',
@@ -80,6 +93,8 @@ export interface FileRoutesByFullPath {
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
+  '/settings/projects/': typeof AppSettingsProjectsIndexRoute
   '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
   '/projects/$projectSlug/cases/new': typeof AppProjectsProjectSlugCasesNewRoute
   '/projects/$projectSlug/cases/': typeof AppProjectsProjectSlugCasesIndexRoute
@@ -90,6 +105,8 @@ export interface FileRoutesByTo {
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
+  '/settings/projects': typeof AppSettingsProjectsIndexRoute
   '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
   '/projects/$projectSlug/cases/new': typeof AppProjectsProjectSlugCasesNewRoute
   '/projects/$projectSlug/cases': typeof AppProjectsProjectSlugCasesIndexRoute
@@ -103,6 +120,8 @@ export interface FileRoutesById {
   '/_app/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/_app/settings/members': typeof AppSettingsMembersRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_app/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
+  '/_app/settings/projects/': typeof AppSettingsProjectsIndexRoute
   '/_app/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
   '/_app/projects/$projectSlug/cases/new': typeof AppProjectsProjectSlugCasesNewRoute
   '/_app/projects/$projectSlug/cases/': typeof AppProjectsProjectSlugCasesIndexRoute
@@ -116,6 +135,8 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug'
     | '/settings/members'
     | '/settings/'
+    | '/settings/projects/$slug'
+    | '/settings/projects/'
     | '/projects/$projectSlug/cases/$caseId'
     | '/projects/$projectSlug/cases/new'
     | '/projects/$projectSlug/cases/'
@@ -126,6 +147,8 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug'
     | '/settings/members'
     | '/settings'
+    | '/settings/projects/$slug'
+    | '/settings/projects'
     | '/projects/$projectSlug/cases/$caseId'
     | '/projects/$projectSlug/cases/new'
     | '/projects/$projectSlug/cases'
@@ -138,6 +161,8 @@ export interface FileRouteTypes {
     | '/_app/projects/$projectSlug'
     | '/_app/settings/members'
     | '/_app/settings/'
+    | '/_app/settings/projects/$slug'
+    | '/_app/settings/projects/'
     | '/_app/projects/$projectSlug/cases/$caseId'
     | '/_app/projects/$projectSlug/cases/new'
     | '/_app/projects/$projectSlug/cases/'
@@ -198,6 +223,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsMembersRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/projects/': {
+      id: '/_app/settings/projects/'
+      path: '/projects'
+      fullPath: '/settings/projects/'
+      preLoaderRoute: typeof AppSettingsProjectsIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/projects/$slug': {
+      id: '/_app/settings/projects/$slug'
+      path: '/projects/$slug'
+      fullPath: '/settings/projects/$slug'
+      preLoaderRoute: typeof AppSettingsProjectsSlugRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/projects/$projectSlug/cases/': {
       id: '/_app/projects/$projectSlug/cases/'
       path: '/cases'
@@ -225,11 +264,15 @@ declare module '@tanstack/react-router' {
 interface AppSettingsRouteChildren {
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
+  AppSettingsProjectsSlugRoute: typeof AppSettingsProjectsSlugRoute
+  AppSettingsProjectsIndexRoute: typeof AppSettingsProjectsIndexRoute
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
+  AppSettingsProjectsSlugRoute: AppSettingsProjectsSlugRoute,
+  AppSettingsProjectsIndexRoute: AppSettingsProjectsIndexRoute,
 }
 
 const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(

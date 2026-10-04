@@ -1,36 +1,27 @@
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import type { ComponentProps } from "react";
 import { FieldProblem } from "@/components/field-problem";
-import type { Output } from "@/lib/api";
+import { ApiError, type Output } from "@/lib/api";
 import type { Project } from "@/lib/tables";
 
 export type Role = Output<"list-roles">["items"][number];
 
+/** A labelled input whose problem, as the server named it, shows under it and describes it. */
 export function TextField({
   id,
-  name,
   label,
-  type,
   problem,
-  autoFocus,
-}: {
-  id: string;
-  name: string;
-  label: string;
-  type?: string;
-  problem: string | undefined;
-  autoFocus?: boolean;
-}) {
+  ...input
+}: { id: string; label: string; problem: string | undefined } & ComponentProps<typeof Input>) {
   return (
     <Field data-invalid={problem ? true : undefined} className="md:flex-1">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Input
         id={id}
-        name={name}
-        type={type}
-        autoFocus={autoFocus}
         autoComplete="off"
+        {...input}
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? `${id}-error` : undefined}
         className="max-md:h-11"
@@ -39,6 +30,12 @@ export function TextField({
     </Field>
   );
 }
+
+/** The problem the server named at a field's path, joined by dots. */
+export const problemAt = (error: unknown, path: string) =>
+  error instanceof ApiError
+    ? error.issues?.find((issue) => issue.path.join(".") === path)?.message
+    : undefined;
 
 /** The role, from every role of the organization, and where: an open project or the organization. */
 export function GrantFields({

@@ -7,6 +7,7 @@ import type {
   Issue,
   OutputOf,
   Refusal,
+  VerificationReport,
 } from "@ofrecord/schemas";
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
 
@@ -29,6 +30,8 @@ export class ApiError extends Error {
   readonly refusal: Refusal | undefined;
   readonly current: CaseDetail | undefined;
   readonly changes: string[] | undefined;
+  /** The findings that refused a process version, beside `blocking-findings`. */
+  readonly report: VerificationReport | undefined;
 
   constructor(status: number, body: Failure) {
     super(body.error.message);
@@ -40,6 +43,7 @@ export class ApiError extends Error {
     this.refusal = body.refusal;
     this.current = body.current;
     this.changes = body.changes;
+    this.report = body.report;
   }
 }
 

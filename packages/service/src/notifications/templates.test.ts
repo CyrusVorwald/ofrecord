@@ -161,6 +161,10 @@ describe("notice templates", () => {
     expect(renderNotice(notices.invited as NoticeContent).subject).toBe(
       "Riley Requester invited you to Example",
     );
+    // The operator's new organization invites its administrator from no one.
+    expect(renderNotice(invitation({ inviterName: null })).text).toContain(
+      "You are the administrator of Example on OfRecord.",
+    );
   });
 
   it("paints an overdue date in the warning colour", () => {

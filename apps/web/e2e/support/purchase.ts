@@ -36,14 +36,16 @@ const documents = [
 export async function startPurchase(options: {
   requester: APIRequestContext;
   marker: string;
+  /** The project to start it in, the seed's Purchasing unless named. */
+  projectSlug?: string;
 }): Promise<DrivenCase & { casePath: string }> {
-  const { marker } = options;
+  const { marker, projectSlug = "purchasing" } = options;
   const requester = api(options.requester);
   const projects = await requester.get<Page<{ id: string; slug: string }>>(
     "/api/v1/projects?limit=200",
   );
-  const project = projects.items.find((p) => p.slug === "purchasing");
-  expect(project, "the seed's purchasing project").toBeTruthy();
+  const project = projects.items.find((p) => p.slug === projectSlug);
+  expect(project, `the project ${projectSlug}`).toBeTruthy();
   const projectId = (project as { id: string }).id;
   const processes = await requester.get<Page<{ id: string; slug: string }>>(
     `/api/v1/projects/${projectId}/processes?limit=200`,

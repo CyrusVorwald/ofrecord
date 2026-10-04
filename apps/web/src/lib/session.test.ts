@@ -4,6 +4,7 @@ import { ApiError } from "./api";
 import {
   administers,
   loadFoundSignedOut,
+  managesProject,
   mayGrant,
   mayRun,
   type Session,
@@ -55,5 +56,15 @@ describe("the session", () => {
     expect(administers(reader(["org.audit.read", "project.write"], { p1: ["project.read"] }))).toBe(
       false,
     );
+  });
+
+  it("manages a project with project.manage, or with the permissions to enable a template in it", () => {
+    const projectAdministrator = reader([], { p1: ["project.read", "project.manage"] });
+    const definitions = reader(["org.definitions.manage"], { p1: ["project.definitions.manage"] });
+    const requester = reader([], { p1: ["project.read", "project.write"] });
+    expect(managesProject(projectAdministrator, "p1")).toBe(true);
+    expect(managesProject(projectAdministrator, "p2")).toBe(false);
+    expect(managesProject(definitions, "p1")).toBe(true);
+    expect(managesProject(requester, "p1")).toBe(false);
   });
 });

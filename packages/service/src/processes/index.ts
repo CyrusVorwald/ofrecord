@@ -10,6 +10,7 @@ import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
+import { refuseArchived } from "../cases/load-state.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
 import { invalid, notFound, ServiceError } from "../errors.ts";
 import { emitEvents } from "../events.ts";
@@ -293,6 +294,8 @@ export const enableTemplate = implement(contracts.enableTemplate, {
   async handler(ctx, input) {
     const template = templates[input.template];
     if (!template) throw invalid("There is no template by that name.");
+    // Under the row lock archiving takes, so no process arrives in a project as it is archived.
+    await refuseArchived(ctx.tx, input.project_id, true);
     return installTemplate(ctx, input.project_id, template);
   },
 });

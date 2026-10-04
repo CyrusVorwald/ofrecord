@@ -61,9 +61,45 @@ export function session(
   };
 }
 
-/** An organization administrator: one who may invite, remove, grant, and revoke anywhere. */
+/** An organization administrator, holding the built-in Admin's permissions across the organization. */
 export const administrator = (reader = people.ada) =>
-  session(reader, { organization: ["org.members.manage", "project.manage"], projects: {} });
+  session(reader, {
+    organization: [
+      "org.manage",
+      "org.members.manage",
+      "org.definitions.manage",
+      "project.manage",
+      "project.definitions.manage",
+      "project.read",
+      "project.write",
+    ],
+    projects: {},
+  });
+
+/** A project administrator: one who administers the story's project alone. */
+export const projectAdministrator = (reader = people.ada) =>
+  session(reader, {
+    organization: [],
+    projects: { [PROJECT_ID]: ["project.read", "project.write", "project.manage"] },
+  });
+
+type TemplateSummary = Output<"list-templates">["items"][number];
+/** The purchase request as `list-templates` names it, with a sentinel description. */
+export const template = (fields: Partial<TemplateSummary> = {}): TemplateSummary => ({
+  slug: "purchase-request",
+  name: "Purchase request",
+  description: "Sentinel a purchase reviewed by finance and legal, then approved.",
+  installs: {
+    process: "Purchase request",
+    object: "Purchase request",
+    forms: ["Purchase request"],
+    policies: ["Procurement policy", "Delegation of authority"],
+    roles: ["Requester", "Finance", "Legal", "Approver"],
+    document_types: ["Quote", "Justification", "Budget"],
+  },
+  enabled_process_id: null,
+  ...fields,
+});
 
 /** The reads every case story seeds: the Actor directory, so names resolve, and the reader. */
 export const caseQueries = (reader?: { id: string; name: string }) =>

@@ -1,0 +1,354 @@
+import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, waitFor, within } from "storybook/test";
+import { keys } from "@/lib/keys";
+import { projectList, templateList } from "@/lib/tables";
+import { failure, json } from "@/testing/fixtures";
+import {
+  administrator,
+  mockApi,
+  never,
+  PROCESS_ID,
+  PROJECT_ID,
+  projectAdministrator,
+  template,
+} from "@/testing/stories";
+import { ProjectPage } from "./project";
+
+const at = "2026-09-20T09:00:00.000Z";
+const purchasing = (archived = false) => ({
+  id: PROJECT_ID,
+  name: "Purchasing",
+  slug: "purchasing",
+  archived_at: archived ? at : null,
+  created_at: at,
+  updated_at: at,
+});
+const page = <T,>(items: T[]) => ({ items, next_cursor: null });
+const grant = template({
+  slug: "grant",
+  name: "Grant application",
+  description: "Sentinel a grant reviewed by the board.",
+  enabled_process_id: PROCESS_ID,
+});
+const queries = (
+  options: { archived?: boolean; reader?: ReturnType<typeof administrator> } = {},
+) => [
+  [projectList.queryKey, page([purchasing(options.archived)])],
+  [keys.session(), options.reader ?? administrator()],
+  [templateList(PROJECT_ID).queryKey, { items: [grant, template()] }],
+];
+
+/** What `enable-template` answers, the saved version carrying `findings`. */
+const enabled = (findings: { code: string; level: string; message: string }[]) => ({
+  template: "purchase-request",
+  object_id: "0190a000-0000-7000-8000-0000000000d1",
+  process: {
+    id: PROCESS_ID,
+    project_id: PROJECT_ID,
+    object_id: "0190a000-0000-7000-8000-0000000000d1",
+    name: "Purchase request",
+    slug: "purchase-request",
+    current_version_id: "0190a000-0000-7000-8000-0000000000cc",
+    archived_at: null,
+    created_at: at,
+    updated_at: at,
+  },
+  process_version: {
+    id: "0190a000-0000-7000-8000-0000000000cc",
+    process_id: PROCESS_ID,
+    version_number: 1,
+    definition: {
+      schemaVersion: 2,
+      name: "Purchase request",
+      intake: "purchase-request",
+      requirements: [],
+      milestones: [],
+    },
+    definition_schema_version: 2,
+    verification_report: { findings, blocking: false },
+    source: { kind: "template", name: "purchase-request" },
+    saved_by_actor_id: "0190a000-0000-7000-8000-0000000000ee",
+    created_at: at,
+  },
+  form_id: "0190a000-0000-7000-8000-0000000000f1",
+  role_ids: {},
+  policy_ids: {},
+  document_type_slugs: [],
+});
+const findings = ["Sentinel first finding.", "Sentinel second finding.", "Sentinel third."].map(
+  (message, n) => ({ code: `finding-${n}`, level: "ok", message }),
+);
+
+type Handler = Parameters<typeof mockApi>[0][number];
+/** The reads the page makes again after a write, answered as the story says, behind its writes. */
+const api =
+  (writes: Handler[] = [], after: { archived?: boolean; templateEnabled?: boolean } = {}) =>
+  () =>
+    mockApi([
+      ...writes,
+      [/GET \/api\/v1\/projects/, () => json(200, page([purchasing(after.archived)]))],
+      [
+        /GET \/api\/v1\/templates/,
+        () =>
+          json(200, {
+            items: [
+              grant,
+              template(after.templateEnabled ? { enabled_process_id: PROCESS_ID } : {}),
+            ],
+          }),
+      ],
+      [/GET \/api\/v1\/whoami/, () => json(200, administrator())],
+    ]);
+const enabling: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/enable-template$`);
+const archiving: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/archive$`);
+
+const meta = {
+  title: "Settings/Project",
+  component: ProjectPage,
+  args: { slug: "purchasing" },
+  parameters: { layout: "fullscreen", queries: queries() },
+  beforeEach: api(),
+  decorators: [
+    (Story) => (
+      <SidebarProvider>
+        <div className="flex w-full flex-col">
+          <Story />
+        </div>
+      </SidebarProvider>
+    ),
+  ],
+} satisfies Meta<typeof ProjectPage>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const row = (canvas: HTMLElement, name: string) =>
+  within(within(canvas).getByRole("heading", { name, level: 3 }).closest("li") as HTMLElement);
+
+/**
+ * An administrator's project: its name with Rename, its templates, one enabled with the way to
+ * its cases and one with Enable described by what it installs, and Archive at the end.
+ */
+export const Open: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByRole("heading", { name: "Purchasing", level: 1 })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Rename" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Templates", level: 2 })).toBeVisible();
+    const enabledRow = row(canvasElement, "Grant application");
+    await expect(enabledRow.getByText("Enabled")).toBeVisible();
+    await expect(enabledRow.getByRole("link", { name: "See cases" })).toHaveAttribute(
+      "href",
+      `/projects/purchasing/cases?process_id=${PROCESS_ID}`,
+    );
+    await expect(enabledRow.queryByRole("button", { name: "Enable" })).toBeNull();
+    const purchase = row(canvasElement, "Purchase request");
+    await expect(
+      purchase.getByText("Sentinel a purchase reviewed by finance and legal, then approved."),
+    ).toBeVisible();
+    await expect(purchase.getByRole("button", { name: "Enable" })).toHaveAccessibleDescription(
+      "Install the Purchase request template: its process, forms, policies, roles, and document types.",
+    );
+    await expect(canvas.getByRole("button", { name: "Archive project" })).toBeVisible();
+  },
+};
+
+/** Rename: the heading stays, the name in a field under it, selected; Escape returns to Rename. */
+export const Renaming: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Rename" }));
+    const field = canvas.getByRole("textbox", { name: "Name" });
+    await expect(field).toHaveFocus();
+    await expect(field).toHaveValue("Purchasing");
+    await expect((field as HTMLInputElement).selectionEnd).toBe("Purchasing".length);
+    await expect(canvas.getByRole("heading", { name: "Purchasing", level: 1 })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Save" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect(canvas.getByRole("button", { name: "Rename" })).toHaveFocus();
+  },
+};
+
+/** A name the server refuses: its message at the field, and no alert. */
+export const RenameProblem: Story = {
+  beforeEach: api([
+    [
+      new RegExp(`PATCH /api/v1/projects/${PROJECT_ID}$`),
+      () =>
+        json(
+          400,
+          failure("invalid", "1 field needs changes.", {
+            issues: [{ path: ["name"], message: "Sentinel enter a name." }],
+          }),
+        ),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Rename" }));
+    const field = canvas.getByRole("textbox", { name: "Name" });
+    await userEvent.clear(field);
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(field).toHaveAccessibleDescription("Sentinel enter a name."));
+    await expect(field).toHaveFocus();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
+/** Archive confirms in place with the registry's sentence, and Cancel has focus. */
+export const ConfirmArchive: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Archive project" }));
+    await expect(
+      canvas.getByText("Archive the project. Its cases stay readable and no case starts in it."),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect(canvas.getByRole("button", { name: "Archive project" })).toHaveFocus();
+  },
+};
+
+/** Open cases refuse the archive: the server's message and the way to the project's active cases. */
+export const OpenCases: Story = {
+  beforeEach: api([
+    [
+      archiving,
+      () =>
+        json(
+          422,
+          failure("refused", "Sentinel Purchasing has 1 open case.", {
+            refusal: { code: "project-has-open-cases", message: "Sentinel refusal." },
+          }),
+        ),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Archive project" }));
+    const confirm = within(canvas.getByRole("group", { name: "Archive project" }));
+    await userEvent.click(confirm.getByRole("button", { name: "Archive project" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Sentinel Purchasing has 1 open case.",
+    );
+    const link = canvas.getByRole("link", { name: "Active cases" });
+    await expect(link.getAttribute("href")).toContain("/projects/purchasing/cases");
+    await expect(link.getAttribute("href")).toContain("final_state=active");
+  },
+};
+
+/** Archived: the page says so and offers Restore alone, with focus on it once archived. */
+export const Archived: Story = {
+  beforeEach: api([[archiving, () => json(200, purchasing(true))]], { archived: true }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Archive project" }));
+    const confirm = within(canvas.getByRole("group", { name: "Archive project" }));
+    await userEvent.click(confirm.getByRole("button", { name: "Archive project" }));
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Restore project" })).toHaveFocus(),
+    );
+    await expect(canvas.getByText("Archived")).toBeVisible();
+    for (const gone of ["Rename", "Archive project", "Enable"]) {
+      await expect(canvas.queryByRole("button", { name: gone })).toBeNull();
+    }
+    await expect(canvas.queryByRole("heading", { name: "Templates" })).toBeNull();
+  },
+};
+
+/** A project administrator renames and archives, and sees no templates, which only an Admin enables. */
+export const ProjectAdministrator: Story = {
+  parameters: { queries: queries({ reader: projectAdministrator() }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Rename" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Archive project" })).toBeVisible();
+    await expect(canvas.queryByRole("heading", { name: "Templates" })).toBeNull();
+  },
+};
+
+/** Enabling on its way: the button says so and cannot be pressed again. */
+export const Enabling: Story = {
+  beforeEach: api([[enabling, never]]),
+  play: async ({ canvasElement, userEvent }) => {
+    const purchase = row(canvasElement, "Purchase request");
+    await userEvent.click(purchase.getByRole("button", { name: "Enable" }));
+    const sending = purchase.getByRole("button", { name: "Sending" });
+    await expect(sending).toHaveAttribute("aria-busy", "true");
+  },
+};
+
+/** Enabled: the row says so, and the report's findings follow in the server's order. */
+export const Report: Story = {
+  beforeEach: api([[enabling, () => json(201, enabled(findings))]], { templateEnabled: true }),
+  play: async ({ canvasElement, userEvent }) => {
+    const purchase = row(canvasElement, "Purchase request");
+    await userEvent.click(purchase.getByRole("button", { name: "Enable" }));
+    const heading = await purchase.findByRole("heading", { name: "Verification report" });
+    await waitFor(() => expect(heading).toHaveFocus());
+    await expect(purchase.getByText("Enabled")).toBeVisible();
+    await expect(
+      within(heading.parentElement as HTMLElement)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(findings.map((f) => f.message));
+  },
+};
+
+/** A report with nothing in it says so. */
+export const CleanReport: Story = {
+  beforeEach: api([[enabling, () => json(201, enabled([]))]], { templateEnabled: true }),
+  play: async ({ canvasElement, userEvent }) => {
+    const purchase = row(canvasElement, "Purchase request");
+    await userEvent.click(purchase.getByRole("button", { name: "Enable" }));
+    await expect(await purchase.findByText("No findings.")).toBeVisible();
+  },
+};
+
+/** Blocking findings refuse the template: the server's message, then its report; nothing installed. */
+export const BlockingFindings: Story = {
+  beforeEach: api([
+    [
+      enabling,
+      () =>
+        json(
+          422,
+          failure("refused", "Sentinel the process cannot be saved.", {
+            refusal: { code: "blocking-findings", message: "Sentinel refusal." },
+            report: {
+              findings: [{ code: "x", level: "blocking", message: "Sentinel Approval is lost." }],
+              blocking: true,
+            },
+          }),
+        ),
+    ],
+  ]),
+  play: async ({ canvasElement, userEvent }) => {
+    const purchase = row(canvasElement, "Purchase request");
+    await userEvent.click(purchase.getByRole("button", { name: "Enable" }));
+    await expect(await purchase.findByRole("alert")).toHaveTextContent(
+      "Sentinel the process cannot be saved.",
+    );
+    await expect(purchase.getByText("Sentinel Approval is lost.")).toBeVisible();
+    await expect(purchase.getByRole("button", { name: "Enable" })).toBeVisible();
+  },
+};
+
+/** A slug the reader does not configure, or no project has: not found, in the settings. */
+export const NotFound: Story = {
+  args: { slug: "elsewhere" },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("This project does not exist, or you cannot configure it"),
+    ).toBeVisible();
+    await expect(canvas.getByRole("navigation", { name: "Settings" })).toBeVisible();
+  },
+};
+
+/** At 390 px Enable, Archive, and Rename are at touch size, and nothing scrolls sideways. */
+export const Phone: Story = {
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas, canvasElement }) => {
+    const enable = row(canvasElement, "Purchase request").getByRole("button", { name: "Enable" });
+    const archive = canvas.getByRole("button", { name: "Archive project" });
+    for (const control of [enable, archive, canvas.getByRole("button", { name: "Rename" })]) {
+      await expect(control.getBoundingClientRect().height).toBe(44);
+    }
+    const page = document.documentElement;
+    await expect(page.scrollWidth).toBe(page.clientWidth);
+  },
+};

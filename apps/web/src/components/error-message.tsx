@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { ApiError } from "@/lib/api";
 import { isSignedOut, signInHere } from "@/lib/session";
 
@@ -6,10 +7,10 @@ import { isSignedOut, signInHere } from "@/lib/session";
 const readersOwn = "refused invalid not_permitted not_signed_in in_flight conflict".split(" ");
 
 /**
- * A failure shown where it happened: the server's message and, but for the reader's own, the
- * request's reference.
+ * A failure shown where it happened: the server's message, then `children`, such as a way to act
+ * on it, and, but for the reader's own, the request's reference.
  */
-export function ErrorMessage({ error }: { error: unknown }) {
+export function ErrorMessage({ error, children }: { error: unknown; children?: ReactNode }) {
   const known = error instanceof ApiError;
   const toReport = known && !readersOwn.includes(error.code);
   return (
@@ -24,6 +25,7 @@ export function ErrorMessage({ error }: { error: unknown }) {
         ) : (
           "Something went wrong. Reload the page and try again."
         )}
+        {children && <> {children}</>}
       </p>
       {toReport && error.requestId && (
         <p className="text-xs text-muted-foreground">

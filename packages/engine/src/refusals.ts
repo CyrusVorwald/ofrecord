@@ -143,7 +143,7 @@ export const refusals = {
   }),
   projectArchived: (project: string): Refusal => ({
     code: "project-archived",
-    message: `${project} is archived, so its cases can be read but no case changes or starts in it.`,
+    message: `${project} is archived, so its cases can be read but nothing starts or changes in it.`,
   }),
   projectHasOpenCases: (project: string, open: number): Refusal => ({
     code: "project-has-open-cases",

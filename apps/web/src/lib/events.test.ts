@@ -3,7 +3,7 @@ import { partialMatchKey, QueryClient, type QueryKey } from "@tanstack/react-que
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLUSH_MS, invalidationsFor, type StreamStatus, subscribeToEvents } from "./events";
 import { keys } from "./keys";
-import { grantList, memberList, packageList, projectList } from "./tables";
+import { grantList, memberList, packageList, projectList, templateList } from "./tables";
 
 const caseId = "case-1";
 const projectId = "project-1";
@@ -50,7 +50,11 @@ const expected: Record<Exclude<EventType, (typeof administration)[number]>, Quer
   "evidence.added": [theCase],
   "record.updated": [keys.everyCase(), projectCases],
   "comment.created": [theCase],
-  "process_version.saved": [keys.lists("processes", { project_id: projectId })],
+  // A template's row says whether it installed the process, so another tab shows it enabled.
+  "process_version.saved": [
+    keys.lists("processes", { project_id: projectId }),
+    keys.lists("templates", { project_id: projectId }),
+  ],
   "audit_package.generated": [packages],
   "audit_package.failed": [packages],
 };
@@ -63,13 +67,14 @@ describe("invalidationsFor", () => {
     },
   );
 
-  it("reaches what the new case page reads when a process version is saved", () => {
-    const [saved] = invalidationsFor(message("process_version.saved"));
+  it("reaches what the new case page and the project's templates read when a process version is saved", () => {
+    const marked = invalidationsFor(message("process_version.saved"));
     for (const read of [
       keys.process(projectId, "process-1"),
       keys.list("processes", { project_id: projectId, startable: true, limit: 200 }, "all"),
+      templateList(projectId).queryKey,
     ]) {
-      expect(saved && partialMatchKey(read, saved)).toBe(true);
+      expect(marked.some((key) => partialMatchKey(read, key))).toBe(true);
     }
   });
 

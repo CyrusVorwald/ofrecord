@@ -234,9 +234,18 @@ function PaletteList({
   const matchRoute = useMatchRoute();
   const onNew = !!matchRoute({ to: "/projects/$projectSlug/cases/new" });
   const onSettings = !!matchRoute({ to: "/settings", fuzzy: true });
+  const onProjects = !!matchRoute({ to: "/settings/projects" });
   const session = useSession();
   // What the palette lists is fixed as it opens, so nothing moves under a reader about to press Enter.
-  const [fixed] = useState(() => ({ registered, saved, onWork, list, onNew, onSettings }));
+  const [fixed] = useState(() => ({
+    registered,
+    saved,
+    onWork,
+    list,
+    onNew,
+    onSettings,
+    onProjects,
+  }));
 
   const go = (to: NavigateOptions) => () => navigate(to);
   const listShown = (p: Project) => fixed.list?.params.projectSlug === p.slug;
@@ -296,6 +305,16 @@ function PaletteList({
                 label: "Settings",
                 keywords: ["members", "invite", "roles"],
                 run: go({ to: "/settings/members" }),
+              },
+            ]
+          : []),
+        ...(administers(session) && !fixed.onProjects
+          ? [
+              {
+                value: "settings-projects",
+                label: "Projects",
+                keywords: ["settings", "new project", "create", "templates", "archive"],
+                run: go({ to: "/settings/projects" }),
               },
             ]
           : []),

@@ -4,6 +4,7 @@ import { organizationSlug, requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { message, search } from "./support/mailpit.ts";
 import { pollOptions } from "./support/poll.ts";
+import { startPurchase } from "./support/purchase.ts";
 import { type SignedIn, signedInPage } from "./support/session.ts";
 
 /** On a phone the sidebar is a sheet, opened from the page header. */
@@ -90,6 +91,105 @@ test("an administrator invites a member, grants and revokes a role, and removes 
     await expect(row).toHaveCount(0);
   } finally {
     await removeIfLeft(admin, email);
+    await admin.ctx.dispose();
+  }
+});
+
+test("an administrator creates a project, renames it, enables a template, and archives and restores it", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const run = marker();
+  const slug = `field-office-${run}`;
+  const name = `Field office ${run}`;
+  const renamed = `${name} North`;
+  const settings = page.getByRole("navigation", { name: "Settings" });
+  let started: Awaited<ReturnType<typeof startPurchase>> | undefined;
+  try {
+    await page.goto("/work");
+    await openSidebar(page);
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Settings" })
+      .click();
+    await settings.getByRole("link", { name: "Projects" }).click();
+    await expect(page).toHaveURL("/settings/projects");
+    await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeAttached();
+    await page.getByRole("button", { name: "New project" }).click();
+    const form = page.getByRole("form", { name: "New project" });
+    await form.getByRole("textbox", { name: "Name" }).fill(name);
+    await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue(slug);
+    await form.getByRole("button", { name: "Create project" }).click();
+    await expect(page).toHaveURL(`/settings/projects/${slug}`);
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toHaveText(name);
+    await expect(heading).toBeFocused();
+
+    await page.getByRole("button", { name: "Rename" }).click();
+    await page.getByRole("textbox", { name: "Name" }).fill(renamed);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(heading).toHaveText(renamed);
+
+    const purchase = page
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("heading", { name: "Purchase request", level: 3 }) });
+    await expect(purchase).toContainText("Install the Purchase request template:");
+    await purchase.getByRole("button", { name: "Enable" }).click();
+    await expect(purchase).toContainText("Enabled");
+    await expect(purchase.getByRole("heading", { name: "Verification report" })).toBeFocused();
+    await expect(purchase).toContainText("Every approved case passes Legal review.");
+
+    await page.goto("/work");
+    await openSidebar(page);
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("button", { name: "Purchasing" })
+      .click();
+    await expect(page.getByRole("menuitemradio", { name: renamed })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    started = await startPurchase({ requester: admin.ctx, marker: run, projectSlug: slug });
+    await page.goto(`/settings/projects/${slug}`);
+    await page.getByRole("button", { name: "Archive project" }).click();
+    const confirm = page.getByRole("group", { name: "Archive project" });
+    await expect(confirm).toContainText(
+      "Archive the project. Its cases stay readable and no case starts in it.",
+    );
+    await confirm.getByRole("button", { name: "Archive project" }).click();
+    await expect(confirm.getByRole("alert")).toContainText(
+      `${renamed} has 1 open case. Close it before archiving it.`,
+    );
+    const active = page.getByRole("link", { name: "Active cases" });
+    await expect(active).toHaveAttribute("href", new RegExp(`/projects/${slug}/cases\\?`));
+    await expect(active).toHaveAttribute("href", /final_state=active/);
+
+    await api(admin.ctx).post(`${started.casePath}/close-case`, { reason: `E2E ${run}` });
+    await confirm.getByRole("button", { name: "Archive project" }).click();
+    await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Restore project" })).toBeFocused();
+
+    await settings.getByRole("link", { name: "Projects" }).click();
+    const archived = page.getByRole("list", { name: "Archived projects" });
+    await expect(archived.getByText(renamed)).toBeVisible();
+    await expect(page.getByRole("list", { name: "Projects", exact: true })).not.toContainText(
+      renamed,
+    );
+
+    await page.goto("/settings/projects");
+    await archived.getByText(renamed).click();
+    await page.getByRole("button", { name: "Restore project" }).click();
+    await expect(page.getByRole("button", { name: "Archive project" })).toBeVisible();
+  } finally {
+    // Closed and archived, so no later run or parallel worker finds it open or in the switcher.
+    const calls = api(admin.ctx);
+    if (started)
+      await calls.post(`${started.casePath}/close-case`, { reason: `E2E ${run}` }).catch(() => {});
+    const read: { items: { id: string; slug: string; archived_at: string | null }[] } =
+      await calls.get("/api/v1/projects?limit=200");
+    const left = read.items.find((p) => p.slug === slug);
+    if (left) await calls.post(`/api/v1/projects/${left.id}/archive`).catch(() => {});
     await admin.ctx.dispose();
   }
 });

@@ -1,9 +1,11 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { IdentityClaims } from "@ofrecord/ports";
+import { slugOf } from "@ofrecord/schemas/slug";
 import { sql } from "drizzle-orm";
 import { invalid, notFound, ServiceError } from "./errors.ts";
 import { reprojectOpenCases } from "./jobs/kinds/rebuild-projections.ts";
+import { createNotice, noticeKey } from "./notifications/index.ts";
 import { builtinRoles } from "./permissions.ts";
 import type { Scope } from "./scope.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
@@ -105,29 +107,37 @@ export async function createOrganization(
     const projectId = input.project
       ? await insertProject(tx, { organizationId, actorId: by }, input.project)
       : null;
+    const { issuer, subject } = input.admin;
+    const invited = !(issuer && subject);
     const admin = await insertMember(tx, {
       organizationId,
       by,
       email: input.admin.email,
       displayName: input.admin.displayName,
-      ...(input.admin.issuer && input.admin.subject
-        ? { issuer: input.admin.issuer, subject: input.admin.subject, status: "active" as const }
-        : { status: "invited" as const }),
+      ...(invited
+        ? { status: "invited" as const }
+        : { issuer, subject, status: "active" as const }),
       grants: [{ roleId: roles.Admin, projectId: null }],
       now: input.now,
     });
+    // An invited administrator is emailed as anyone invited is, by no one in particular.
+    if (invited) {
+      await createNotice(
+        tx,
+        { organizationId, actorId: by, now: input.now },
+        {
+          kind: "invited",
+          key: noticeKey.invited(admin.memberId),
+          actorId: admin.actorId,
+          projectId: null,
+          caseId: null,
+          assignmentId: null,
+        },
+      );
+    }
     return { organizationId, systemActorId, projectId, partyObjectId, admin, roles };
   });
 }
-
-/** A name as a slug: lower-case words joined by dashes, opening with a letter. */
-export const slugOf = (name: string) => {
-  const words = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return (/^[a-z]/.test(words) ? words : `project${words ? `-${words}` : ""}`).slice(0, 100);
-};
 
 /** A Project, its slug derived from its name when none is given; a taken slug answers 409. */
 export async function insertProject(

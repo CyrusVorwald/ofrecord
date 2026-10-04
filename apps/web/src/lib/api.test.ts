@@ -104,6 +104,19 @@ describe("apiFetch", () => {
       }),
     ).rejects.toMatchObject({ status: 422, refusal });
 
+    const blocking = {
+      code: "blocking-findings",
+      message: "The process cannot be saved until its blocking findings are fixed.",
+    };
+    const report = {
+      findings: [{ code: "x", level: "blocking" as const, message: "Approval has no outcome." }],
+      blocking: true,
+    };
+    answer(json(422, failure("refused", blocking.message, { refusal: blocking, report })));
+    await expect(
+      apiFetch("enable-template", { project_id: projectId, template: "purchase-request" }),
+    ).rejects.toMatchObject({ status: 422, refusal: blocking, report });
+
     const current = caseDetail({ version: 9 });
     const changes = ["Rowan Reviewer chose Approve on Legal review."];
     answer(

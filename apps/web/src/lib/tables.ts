@@ -29,6 +29,15 @@ export const packageList = (projectId: string, caseId: string) => {
   });
 };
 
+/** The templates a Project can enable, each with the process it installed there, in one read. */
+export const templateList = (projectId: string) => {
+  const params = { project_id: projectId };
+  return queryOptions({
+    queryKey: keys.list("templates", params, "all"),
+    queryFn: ({ signal }) => apiFetch("list-templates", params, { signal }),
+  });
+};
+
 /** What waits on the reader across every Project: overdue first, then by deadline, then oldest. */
 export const inbox = assignments.infiniteListOptions({ mine: true, status: "open", sort: "due" });
 

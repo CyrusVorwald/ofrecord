@@ -8,15 +8,20 @@ import {
 } from "@ofrecord/ui/components/empty";
 import type { ReactNode } from "react";
 
-export function NoProjects({ organization }: { organization: string }) {
+/** No open project: for a reader who may create one, the way to; for anyone else, whom to ask. */
+export function NoProjects({ organization, create }: { organization: string; create?: ReactNode }) {
   return (
     <Empty>
       <EmptyHeader>
-        <EmptyTitle>You are not in a project yet</EmptyTitle>
-        <EmptyDescription>
-          An administrator of {organization} can add you to one. Its cases appear here once they do.
-        </EmptyDescription>
+        <EmptyTitle>{create ? "No open projects" : "You are not in a project yet"}</EmptyTitle>
+        {!create && (
+          <EmptyDescription>
+            An administrator of {organization} can add you to one. Its cases appear here once they
+            do.
+          </EmptyDescription>
+        )}
       </EmptyHeader>
+      {create && <EmptyContent>{create}</EmptyContent>}
     </Empty>
   );
 }
@@ -34,13 +39,19 @@ export function NoCases({ start }: { start?: ReactNode }) {
   );
 }
 
-export function NoProcessToStart({ project }: { project: string }) {
+/** A project with no process to start a case under: the way to `setUp` one, or whom to ask. */
+export function NoProcessToStart({ project, setUp }: { project: string; setUp?: ReactNode }) {
   return (
     <Empty>
       <EmptyHeader>
         <EmptyTitle>Cases cannot be started here yet</EmptyTitle>
-        <EmptyDescription>Ask an administrator of {project} to set up a process.</EmptyDescription>
+        {!setUp && (
+          <EmptyDescription>
+            Ask an administrator of {project} to set up a process.
+          </EmptyDescription>
+        )}
       </EmptyHeader>
+      {setUp && <EmptyContent>{setUp}</EmptyContent>}
     </Empty>
   );
 }

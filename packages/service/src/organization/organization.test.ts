@@ -251,6 +251,19 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
   });
 
+  it("emails the administrator a new organization invites, from no one", async () => {
+    const email = `admin-${h.slug}@acme.example`;
+    await h.service.createOrganization({
+      name: "Acme",
+      slug: `acme-${h.slug}`,
+      admin: { email, displayName: "Avery Admin" },
+    });
+    await h.drain();
+    const sent = h.ports.email.sent.filter((m) => m.to.some((t) => t.address === email));
+    expect(sent.map((m) => m.subject)).toEqual(["Join Acme on OfRecord"]);
+    expect(sent[0]?.text).toContain(`/auth/sign-in?organization=acme-${h.slug}&login_hint=`);
+  });
+
   it("refuses an organization slug its sign-in address could not carry", async () => {
     await expect(
       h.service.createOrganization({

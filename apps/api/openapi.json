@@ -18230,7 +18230,8 @@
         "x-ofrecord-confirmation": "Install the {template} template: its process, forms, policies, roles, and document types.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
-          "blocking-findings"
+          "blocking-findings",
+          "project-archived"
         ],
         "x-ofrecord-tier": 2
       }

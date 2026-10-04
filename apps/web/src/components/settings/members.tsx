@@ -7,8 +7,8 @@ import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { useListNavigation } from "@/hooks/use-list-navigation";
-import { ApiError, type Output } from "@/lib/api";
-import { focusShown } from "@/lib/focus";
+import type { Output } from "@/lib/api";
+import { focusShown, useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { useOnline } from "@/lib/online";
 import { mayGrant, mayRun, useSession } from "@/lib/session";
@@ -21,7 +21,7 @@ import {
   roleList,
 } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
-import { GrantFields, type Role, TextField } from "./fields";
+import { GrantFields, problemAt, type Role, TextField } from "./fields";
 import { SettingsLayout } from "./settings-layout";
 
 type Grant = Output<"list-role-grants">["items"][number];
@@ -31,12 +31,6 @@ const rowId = (memberId: string) => `member-${memberId}`;
 const OFFLINE = "members-offline";
 /** What shows only while a row is hovered or has focus, from 768 px. */
 const onRow = "md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100";
-
-/** The problem the server named at a field's path, joined by dots. */
-const problemAt = (error: unknown, path: string) =>
-  error instanceof ApiError
-    ? error.issues?.find((issue) => issue.path.join(".") === path)?.message
-    : undefined;
 
 /** A grant as the role and where selects give it; "Across the organization" is the empty value. */
 const grantOf = (data: FormData) => ({
@@ -69,14 +63,7 @@ export function MembersPage() {
     setInviting(false);
     inviteButton.current?.focus();
   };
-  // The row a write settled on, focused once the lists read again show it.
-  const [focusOn, setFocusOn] = useState<string | null>(null);
-  useEffect(() => {
-    const row = focusOn && document.getElementById(rowId(focusOn));
-    if (!row) return;
-    setFocusOn(null);
-    focusShown(row);
-  });
+  const focusOn = useFocusOn();
   const { itemProps } = useListNavigation(
     listed.map((m) => m.id),
     // Enter goes to the row's first control.
@@ -111,7 +98,7 @@ export function MembersPage() {
           projects={projects}
           onDone={(id) => {
             setInviting(false);
-            setFocusOn(id);
+            focusOn(rowId(id));
           }}
           onCancel={closeInvite}
         />
@@ -127,9 +114,10 @@ export function MembersPage() {
             grants={grants.filter((g) => g.member_id === member.id)}
             roles={roles}
             projects={projects}
-            onDone={(gone) =>
-              setFocusOn(gone ? ((listed[i + 1] ?? listed[i - 1])?.id ?? null) : member.id)
-            }
+            onDone={(gone) => {
+              const next = gone ? (listed[i + 1] ?? listed[i - 1]) : member;
+              if (next) focusOn(rowId(next.id));
+            }}
             item={itemProps(member.id)}
           />
         ))}
