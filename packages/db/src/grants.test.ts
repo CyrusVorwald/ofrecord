@@ -55,6 +55,14 @@ describe.skipIf(!databaseUrl())("grants", () => {
     expect(r.rows.filter((f) => f.ok).map((f) => f.proname)).toEqual([]);
   });
 
+  // A SQL function with a SET clause is planned again on every call; PL/pgSQL plans once per connection.
+  it("holds no SQL-language function, so no policy plans a body per call", async () => {
+    const r = await client.query<{ proname: string }>(
+      "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_language l ON l.oid = p.prolang WHERE n.nspname = 'public' AND l.lanname = 'sql'",
+    );
+    expect(r.rows.map((f) => f.proname)).toEqual([]);
+  });
+
   it.each(tableNames)("grants ofrecord_sql nothing on %s", async (table) => {
     for (const priv of ["SELECT", "INSERT", "UPDATE", "DELETE"]) {
       expect(await privilege(client, "ofrecord_sql", table, priv)).toBe(false);

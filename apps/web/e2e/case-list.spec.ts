@@ -298,10 +298,15 @@ test("focus stays on the control a person used", async ({
     await page.goto(`${list}?view=active&final_state=active&q=${run}&group=process`);
     await page.getByRole("button", { name: "Save as new view" }).click();
     await page.getByRole("textbox", { name: "Name of the view" }).fill(`Focus ${run}`);
+    const created = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith("/views"),
+    );
     await page.keyboard.press("Enter");
     await expect(
       page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: `Focus ${run}` }),
     ).toBeFocused();
+    // The tab shows before the server answers; the page read next must find the View saved.
+    expect((await created).status()).toBe(201);
     await page.goto(`${page.url().replace("&group=process", "")}`);
     await page.getByRole("button", { name: "Reset" }).click();
     await expect(

@@ -73,8 +73,8 @@ export function signer(
 }
 
 /**
- * Signs a realm user in through Keycloak and gives `page` their session cookie, so the page opens
- * the app as them. Dispose of the returned context when done.
+ * Signs a realm user in to `organization`, the seeded one unless named, and gives `page` their
+ * session cookie, so the page opens the app as them. Dispose of the returned context when done.
  */
 export async function signedInPage(
   {
@@ -83,8 +83,9 @@ export async function signedInPage(
     baseURL,
   }: { playwright: { request: APIRequest }; page: Page; baseURL: string },
   username: string,
+  organization = organizationSlug(),
 ): Promise<SignedIn & { page: Page }> {
-  const person = await signIn(playwright, baseURL, organizationSlug(), username);
+  const person = await signIn(playwright, baseURL, organization, username);
   await page.context().addCookies((await person.ctx.storageState()).cookies);
   return { ...person, page };
 }

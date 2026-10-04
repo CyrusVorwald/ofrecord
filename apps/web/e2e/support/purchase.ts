@@ -128,26 +128,21 @@ export async function addFile(options: {
 }
 
 /**
- * Drives a purchase request of 30,000 USD to its reviews through the REST API: the requester
- * starts it, uploads a quote and a justification, and submits them, so the budget and legal
- * reviews are open. Every name carries the run's marker so this run's Case and email can be told
- * apart from earlier runs.
+ * Adds a quote and a justification to a started case as `requester`, each name carrying the run's
+ * marker, and submits them, so the budget and legal reviews are open.
  */
-export async function driveToReviews(options: {
+export async function submitDocuments(options: {
   requester: APIRequestContext;
   marker: string;
   baseURL: string;
-}): Promise<DrivenCase & { casePath: string }> {
-  const { marker, baseURL } = options;
+  projectId: string;
+  casePath: string;
+}): Promise<void> {
+  const { marker, casePath } = options;
   const requester = api(options.requester);
-  const { projectId, caseId, caseNumber, casePath } = await startPurchase(options);
-
   for (const doc of documents) {
     await addFile({
-      requester: options.requester,
-      baseURL,
-      projectId,
-      casePath,
+      ...options,
       type: doc.type,
       name: `${doc.name} ${marker}`,
       fileName: `${doc.type}-${marker}.txt`,
@@ -169,7 +164,21 @@ export async function driveToReviews(options: {
     outcome: "Submit",
     evidence_ids: evidenceIds,
   });
-  return { projectId, caseId, caseNumber, casePath };
+}
+
+/**
+ * Drives a purchase request of 30,000 USD to its reviews through the REST API: the requester
+ * starts it and submits its documents. Every name carries the run's marker so this run's Case and
+ * email can be told apart from earlier runs.
+ */
+export async function driveToReviews(options: {
+  requester: APIRequestContext;
+  marker: string;
+  baseURL: string;
+}): Promise<DrivenCase & { casePath: string }> {
+  const started = await startPurchase(options);
+  await submitDocuments({ ...options, ...started });
+  return started;
 }
 
 /**
