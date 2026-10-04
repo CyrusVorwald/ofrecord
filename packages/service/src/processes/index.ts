@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { byCodeUnit, verify } from "@ofrecord/engine";
+import { byCodeUnit, definitionSentences, verify } from "@ofrecord/engine";
 import type {
   AttributeRow,
   ProcessDefinition,
@@ -31,7 +31,7 @@ import { resolveReferences } from "./references.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
 const processColumns = sql`id, project_id, object_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
-const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, source, saved_by_actor_id, created_at`;
+const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, source, saved_by_actor_id, created_at`;
 
 /**
  * A Process a case can start under: not archived, with a current version. `start-case` finds its
@@ -57,13 +57,17 @@ export async function loadProcessVersion(tx: Tx, versionId: string) {
   return version;
 }
 
-async function verifyFor(
+/** A definition's report and its sentences, against what the Project may refer to now. */
+async function check(
   ctx: OperationContext,
   scope: { projectId: string; objectId: string; processId?: string },
   definition: ProcessDefinition,
 ) {
   const references = await resolveReferences(ctx.tx, scope);
-  return verify(definition, references);
+  return {
+    ...verify(definition, references),
+    sentences: definitionSentences(definition, references),
+  };
 }
 
 /**
@@ -92,7 +96,7 @@ export async function saveVersion(
       });
     }
   }
-  const report = await verifyFor(
+  const { sentences, ...report } = await check(
     ctx,
     { projectId: process.project_id, objectId: process.object_id, processId: process.id },
     definition,
@@ -117,8 +121,8 @@ export async function saveVersion(
   });
   const id = uuidv7();
   await ctx.tx.execute(
-    sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, source, saved_by_actor_id, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${process.project_id}, ${process.id}, ${versionNumber}, ${jsonb(definition)}, ${definition.schemaVersion}, ${jsonb(report)}, ${source ? jsonb(source) : null}, ${ctx.actor.id}, ${ctx.actor.id})`,
+    sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, source, saved_by_actor_id, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${process.project_id}, ${process.id}, ${versionNumber}, ${jsonb(definition)}, ${definition.schemaVersion}, ${jsonb(report)}, ${jsonb(sentences)}, ${source ? jsonb(source) : null}, ${ctx.actor.id}, ${ctx.actor.id})`,
   );
   await setCurrentVersion(ctx.tx, parent, id);
   const scope = scopeOf(ctx);
@@ -242,7 +246,7 @@ export const checkProcess = implement(contracts.checkProcess, {
       sql`SELECT id FROM objects WHERE id = ${input.object_id}`,
     );
     if (!object) throw notFound("That object was not found.");
-    return verifyFor(
+    return check(
       ctx,
       {
         projectId: input.project_id,

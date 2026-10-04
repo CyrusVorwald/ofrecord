@@ -82,11 +82,16 @@ export function MayNotStartCases({ project, back }: { project: string; back: Rea
 }
 
 /** A reader who administers nothing and typed the settings' address, and the way `back`. */
-export function NotAnAdministrator({ back }: { back: ReactNode }) {
+export const NotAnAdministrator = ({ back }: { back: ReactNode }) => (
+  <NotHere title="Settings are for administrators" back={back} />
+);
+
+/** What cannot be done here, said in `title`, and the way `back`. */
+export function NotHere({ title, back }: { title: string; back: ReactNode }) {
   return (
     <Empty>
       <EmptyHeader>
-        <EmptyTitle>Settings are for administrators</EmptyTitle>
+        <EmptyTitle>{title}</EmptyTitle>
       </EmptyHeader>
       <EmptyContent>{back}</EmptyContent>
     </Empty>

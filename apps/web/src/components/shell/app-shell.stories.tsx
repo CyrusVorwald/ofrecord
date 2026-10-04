@@ -178,3 +178,21 @@ export const Phone: Story = {
     await waitFor(() => expect(document.querySelector("[data-mobile=true]")).toBeNull());
   },
 };
+
+/** Signing out through the shell's form clears every process draft this browser keeps. */
+export const SignOutClearsDrafts: Story = {
+  play: async () => {
+    const key = "ofrecord:process-draft:org:actor:process";
+    localStorage.setItem(key, "{}");
+    // The form would leave the page; the story stops it once the shell has heard the submit.
+    const stay = (event: Event) => event.preventDefault();
+    window.addEventListener("submit", stay);
+    try {
+      document.querySelector<HTMLFormElement>("form#sign-out")?.requestSubmit();
+      await expect(localStorage.getItem(key)).toBeNull();
+    } finally {
+      window.removeEventListener("submit", stay);
+      localStorage.removeItem(key);
+    }
+  },
+};

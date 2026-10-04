@@ -856,6 +856,7 @@ async function seedProject(
     definition: { schemaVersion: 2, name: "Purchase request", intake: "purchase-request" },
     definition_schema_version: 2,
     verification_report: { findings: [] },
+    sentences: { requirements: {}, stages: {}, milestones: {} },
     saved_by_actor_id: adminActorId,
     ...base,
   });

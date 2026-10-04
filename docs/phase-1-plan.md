@@ -26,6 +26,8 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–15 make the result 
 
 Four small changes stood on their own and are done: the ISO 4217 minor-unit table in `packages/schemas` with its test, which limits an amount's decimal places and shows them; a sign-in that found no Member retried with `prompt=login`, since a browser already signed in to the identity provider as someone else repeats the same silent sign-on; and case search reading a title stored on the case, kept by the start and the record change path, instead of building each title with a subquery per row. A trigram index was planned for it and left out, since row-level security keeps `ILIKE` from using one. The retention default per profile waits on its purge (roadmap Phase 3): the dev profile keeps everything, which is what the product does.
 
+Two follow-ups to package 10 wait outside Phase 1: a read-only diagram of a version and of a case's path, laid out automatically (xyflow with elkjs), and a sample case run through a draft, as GitHub's evaluate mode runs a rule set before it is enforced.
+
 3 and 4 may run alongside 2. 9–11 may run in parallel after 6, and 14 follows 9. 15 follows 12, and the Phase 1 exit waits on it.
 
 ## Acceptance criteria

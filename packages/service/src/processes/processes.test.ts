@@ -197,6 +197,45 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
   });
 
+  it("says each part in a sentence, and keeps a version's as named when it was saved", async () => {
+    type Sentences = { sentences: { requirements: Record<string, string> } };
+    const legal = (when: string) =>
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when ${when} is at least 25,000, under Procurement policy, mandatory.`;
+    const checked = () =>
+      h.run<Sentences>("check-process", "admin", {
+        project_id: h.organization.projectId,
+        object_id: installed.object_id,
+        definition: purchaseRequest,
+      });
+    const current = await h.run<{ current_version: Sentences & { id: string } }>(
+      "get-process",
+      "requester",
+      { project_id: h.organization.projectId, process_id: installed.process.id },
+    );
+    expect(current.current_version.sentences.requirements.legal).toBe(legal("Amount"));
+    expect((await checked()).sentences.requirements.legal).toBe(legal("Amount"));
+    const { object_attributes } = await h.run<{
+      object_attributes: { id: string; slug: string }[];
+    }>("get-process", "admin", {
+      project_id: h.organization.projectId,
+      process_id: installed.process.id,
+    });
+    const amount = object_attributes.find((a) => a.slug === "amount")?.id;
+    const rename = (name: string) =>
+      h.run("update-attribute", "admin", { attribute_id: amount, name });
+    await rename("Total");
+    try {
+      expect((await checked()).sentences.requirements.legal).toBe(legal("Total"));
+      const saved = await h.run<Sentences>("get-process-version", "requester", {
+        project_id: h.organization.projectId,
+        process_version_id: current.current_version.id,
+      });
+      expect(saved.sentences.requirements.legal).toBe(legal("Amount"));
+    } finally {
+      await rename("Amount");
+    }
+  });
+
   const fails = (promise: Promise<unknown>, code: string, message?: string) =>
     expect(promise).rejects.toSatisfy(
       (e) =>

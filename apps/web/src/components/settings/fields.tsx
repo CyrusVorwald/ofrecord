@@ -23,6 +23,7 @@ export function TextField({
       <Input
         id={id}
         autoComplete="off"
+        className="text-foreground"
         {...input}
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? `${id}-error` : undefined}

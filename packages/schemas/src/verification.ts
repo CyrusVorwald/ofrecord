@@ -21,3 +21,11 @@ export const VerificationReport = z
   })
   .meta({ id: "VerificationReport" });
 export type VerificationReport = z.infer<typeof VerificationReport>;
+
+const sentenceById = z.record(z.string(), z.string());
+
+/** One sentence for each part of a definition, by its id, as the engine renders it. */
+export const DefinitionSentences = z
+  .object({ requirements: sentenceById, stages: sentenceById, milestones: sentenceById })
+  .meta({ id: "DefinitionSentences" });
+export type DefinitionSentences = z.infer<typeof DefinitionSentences>;

@@ -88,6 +88,7 @@ const enabled = (findings: { code: string; level: string; message: string }[]) =
     },
     definition_schema_version: 2,
     verification_report: { findings, blocking: false },
+    sentences: { requirements: {}, stages: {}, milestones: {} },
     source: { kind: "template", name: "purchase-request" },
     saved_by_actor_id: "0190a000-0000-7000-8000-0000000000ee",
     created_at: at,

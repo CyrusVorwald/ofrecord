@@ -1,6 +1,6 @@
 import type { Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
 
-/** Sentence helpers. Every user-facing sentence in the engine is built here or in findings, refusals, and explain. */
+/** Sentence helpers. Every user-facing sentence in the engine is built here or in findings, refusals, explain, and definition-sentences. */
 
 /**
  * Compares strings by UTF-16 code unit: the one order for every tie-break and sorted list, which

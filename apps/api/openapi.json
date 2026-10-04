@@ -1386,6 +1386,34 @@
         ],
         "type": "object"
       },
+      "DefinitionSentences": {
+        "properties": {
+          "milestones": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "requirements": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "stages": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "requirements",
+          "stages",
+          "milestones"
+        ],
+        "type": "object"
+      },
       "Difference": {
         "properties": {
           "ended": {
@@ -4764,6 +4792,9 @@
           "saved_by_actor_id": {
             "type": "string"
           },
+          "sentences": {
+            "$ref": "#/components/schemas/DefinitionSentences"
+          },
           "source": {
             "additionalProperties": {},
             "type": [
@@ -4785,6 +4816,7 @@
           "definition",
           "definition_schema_version",
           "verification_report",
+          "sentences",
           "source",
           "saved_by_actor_id",
           "created_at",
@@ -4812,6 +4844,9 @@
           "saved_by_actor_id": {
             "type": "string"
           },
+          "sentences": {
+            "$ref": "#/components/schemas/DefinitionSentences"
+          },
           "source": {
             "additionalProperties": {},
             "type": [
@@ -4833,6 +4868,7 @@
           "definition",
           "definition_schema_version",
           "verification_report",
+          "sentences",
           "source",
           "saved_by_actor_id",
           "created_at"
@@ -18349,7 +18385,7 @@
     },
     "/api/v1/projects/{project_id}/process-check": {
       "post": {
-        "description": "Verifies a process definition and reports its findings; nothing is saved.",
+        "description": "Verifies a process definition and reports its findings, with each part of it in a sentence; nothing is saved.",
         "operationId": "check-process",
         "parameters": [
           {
@@ -18396,7 +18432,26 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/VerificationReport"
+                      "properties": {
+                        "blocking": {
+                          "type": "boolean"
+                        },
+                        "findings": {
+                          "items": {
+                            "$ref": "#/components/schemas/Finding"
+                          },
+                          "type": "array"
+                        },
+                        "sentences": {
+                          "$ref": "#/components/schemas/DefinitionSentences"
+                        }
+                      },
+                      "required": [
+                        "findings",
+                        "blocking",
+                        "sentences"
+                      ],
+                      "type": "object"
                     },
                     {
                       "properties": {

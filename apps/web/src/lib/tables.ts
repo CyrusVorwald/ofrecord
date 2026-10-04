@@ -31,6 +31,8 @@ export const objectList = (projectId: string) =>
   defineCollection("objects", "list-objects").listOptions({ project_id: projectId, limit: 200 });
 export const policyList = (projectId: string) =>
   defineCollection("policies", "list-policies").listOptions({ project_id: projectId, limit: 200 });
+export const formList = (projectId: string) =>
+  defineCollection("forms", "list-forms").listOptions({ project_id: projectId, limit: 200 });
 export const documentTypeList = defineCollection(
   "document-types",
   "list-document-types",

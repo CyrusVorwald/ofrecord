@@ -7,8 +7,9 @@ import {
 
 /** A process by its slug: its current version read-only, and its versions; readable by its readers. */
 export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$processSlug/")({
-  loader: ({ context: { queryClient, project }, params }) =>
-    loadProcessPage(queryClient, project.id, params.processSlug),
+  loader: async ({ context: { queryClient, project }, params }) => {
+    await loadProcessPage(queryClient, project.id, params.processSlug);
+  },
   pendingComponent: () => <ProcessPlaceholder project={Route.useRouteContext().project} />,
   notFoundComponent: () => (
     <ProcessPlaceholder

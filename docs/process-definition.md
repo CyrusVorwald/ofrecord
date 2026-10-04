@@ -233,7 +233,7 @@ Removing `legal` from `reviewed` yields: "A case can reach 'Approved' without 'L
 
 ## Verification
 
-Runs on `check-process` and `save-process-version`; blocking findings prevent saving. Only `message` is shown. The dependency graph has edges Requirement → Requirement and Requirement → Milestone from `dependsOn`, Milestone → Requirement from `requires`, and Requirement → entry Milestone for Stage members; any cycle is blocking.
+Runs on `check-process` and `save-process-version`; blocking findings prevent saving. Only `message` is shown. Both also render each requirement, stage, and milestone in one sentence (`sentences`, by id), which a saved version keeps as rendered then: "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory." The dependency graph has edges Requirement → Requirement and Requirement → Milestone from `dependsOn`, Milestone → Requirement from `requires`, and Requirement → entry Milestone for Stage members; any cycle is blocking.
 
 | Code | Level | Condition | Message |
 |---|---|---|---|

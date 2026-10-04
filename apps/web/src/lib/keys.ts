@@ -27,6 +27,9 @@ export const keys = {
   /** One process as `get-process` reads it, under the Project's processes so a saved version reaches it. */
   process: (projectId: string, processId: string) =>
     ["processes", { project_id: projectId, process_id: processId }, "detail"] as const,
+  /** A draft's check, by the draft, under the Project's processes so a saved version reaches it. */
+  processCheck: (projectId: string, processId: string, definition: unknown) =>
+    ["processes", { project_id: projectId, process_id: processId }, "check", definition] as const,
   /** How many assignments wait on the reader, under the assignments so their invalidation reaches it. */
   waitingCount: () => ["assignments", { mine: true, status: "open" }, "count"] as const,
   /**

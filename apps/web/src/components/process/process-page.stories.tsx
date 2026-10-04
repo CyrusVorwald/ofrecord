@@ -6,13 +6,14 @@ import { processList, versionList } from "@/lib/tables";
 import {
   caseQueries,
   definitionManager,
-  definitionQueries,
+  draftKey,
   PROCESS_ID,
   PROJECT_ID,
   processListItem,
   processVersion,
   purchaseDefinition,
   purchaseReport,
+  purchaseSentences,
   purchasing,
   session,
 } from "@/testing/stories";
@@ -22,6 +23,7 @@ const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const versions = [
   processVersion(3, {
     definition: purchaseDefinition,
+    sentences: purchaseSentences,
     verification_report: purchaseReport,
     open_cases: 2,
   }),
@@ -39,7 +41,6 @@ const queries = (options: { saved?: boolean; reader?: ReturnType<typeof session>
   return [
     ...caseQueries(),
     [keys.session(), options.reader ?? definitionManager()],
-    ...definitionQueries,
     [
       processList(PROJECT_ID).queryKey,
       page([
@@ -59,6 +60,8 @@ const meta = {
   component: ProcessPage,
   args: { project: purchasing(), slug: "purchase-request" },
   parameters: { layout: "fullscreen", queries: queries() },
+  // A draft an editor story kept is none of these stories'.
+  beforeEach: () => localStorage.removeItem(draftKey()),
   decorators: [
     (Story) => (
       <SidebarProvider>
@@ -93,7 +96,11 @@ export const Current: Story = {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     ).toEqual(purchaseReport.findings.map((f) => f.message));
-    await expect(version.getByRole("list", { name: "Requirements" })).toBeVisible();
+    await expect(version.getByText(purchaseSentences.requirements.documents)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Edit" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/processes/purchase-request/edit",
+    );
     const crumbs = within(canvas.getByRole("navigation", { name: "breadcrumb" }));
     await expect(crumbs.getByRole("link", { name: "Projects" })).toHaveAttribute(
       "href",
@@ -106,10 +113,11 @@ export const Current: Story = {
   },
 };
 
-/** A reader of the project who does not configure it: the crumbs start at its cases. */
+/** A reader of the project who does not configure it: the crumbs start at its cases, and no Edit. */
 export const Reader: Story = {
   parameters: { queries: queries({ reader: session() }) },
   play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("link", { name: "Edit" })).toBeNull();
     const crumbs = within(canvas.getByRole("navigation", { name: "breadcrumb" }));
     await expect(crumbs.queryByText("Settings")).toBeNull();
     await expect(crumbs.getByRole("link", { name: "Purchasing" })).toHaveAttribute(
@@ -117,6 +125,32 @@ export const Reader: Story = {
       "/projects/purchasing/cases?view=active&final_state=active",
     );
     await expect(canvas.getByRole("list", { name: "Versions" })).toBeVisible();
+  },
+};
+
+/** In an archived project the process is read, and not edited. */
+export const Archived: Story = {
+  args: { project: purchasing(true) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("list", { name: "Versions" })).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: "Edit" })).toBeNull();
+  },
+};
+
+/** With a draft kept in this browser, Edit reads Continue editing. */
+export const ContinueEditing: Story = {
+  beforeEach: () => {
+    localStorage.setItem(
+      draftKey(),
+      JSON.stringify({ base_version_id: current.id, definition: {} }),
+    );
+    return () => localStorage.removeItem(draftKey());
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link", { name: "Continue editing" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/processes/purchase-request/edit",
+    );
   },
 };
 

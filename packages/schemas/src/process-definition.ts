@@ -47,10 +47,13 @@ export const Satisfaction = z.union([
 ]);
 export type Satisfaction = z.infer<typeof Satisfaction>;
 
-export const AssignmentPolicy = z.union([
-  z.strictObject({ role: z.string().min(1) }),
-  z.strictObject({ members: z.array(z.string().min(1)) }),
-]);
+export const AssignmentPolicy = z.union(
+  [
+    z.strictObject({ role: z.string().min(1, "Choose a role.") }),
+    z.strictObject({ members: z.array(z.string().min(1)) }),
+  ],
+  { error: "Choose a role." },
+);
 export type AssignmentPolicy = z.infer<typeof AssignmentPolicy>;
 
 export const Outcome = z.strictObject({

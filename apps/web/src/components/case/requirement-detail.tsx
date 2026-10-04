@@ -3,7 +3,7 @@ import { buttonVariants } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { Link, type UseNavigateResult, useNavigate } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Section } from "@/components/section";
@@ -75,14 +75,23 @@ export function RequirementDetail({
   // While documents are missing, adding a file leads where the reader may add one.
   const fileLeads = addingFile && missing.length > 0;
 
+  // Where focus goes once the page shows the case as a command answered it, which can be a frame
+  // or more after the command settles: the cache tells the page of the answer on a later task.
+  const [settled, setSettled] = useState<{ version: number; target?: string } | null>(null);
+  useEffect(() => {
+    if (!settled || detail.case.version < settled.version) return;
+    setSettled(null);
+    const { target } = settled;
+    focusShown(
+      (target && heading()?.closest("section")?.querySelector<HTMLElement>(target)) || heading(),
+    );
+  }, [settled, detail.case.version]);
   /** Announces `lines` and the requirement's explanation in `result`, then focuses `target`. */
   const announce = (result: CaseDetail, lines: string[], target?: string) => {
     const now = result.evaluation.requirements.find((r) => r.id === requirement.id);
     setAnnouncement([...lines, now?.explanation ?? ""]);
-    requestAnimationFrame(() =>
-      focusShown(
-        (target && heading()?.closest("section")?.querySelector<HTMLElement>(target)) || heading(),
-      ),
+    setSettled(
+      target ? { version: result.case.version, target } : { version: result.case.version },
     );
   };
   const close = async () => {

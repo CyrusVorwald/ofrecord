@@ -29,6 +29,7 @@ import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { SignInAgain } from "@/components/error-message";
 import { firstView } from "@/lib/case-list";
+import { clearAllDrafts } from "@/lib/process-drafts";
 import { administers, type Session, useSessionEnded } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { CommandPalette } from "./command-palette";
@@ -72,8 +73,15 @@ export function AppShell({
       onOpenChange={(next) => (file ? setOpenBeside(next) : setOpen(next))}
     >
       <CommandPalette projects={projects} project={project}>
-        {/* Outside the sidebar, so a press that closes the phone's sheet still has its form. */}
-        <form id="sign-out" method="post" action="/auth/sign-out" hidden />
+        {/* Outside the sidebar, so a press that closes the phone's sheet still has its form; a
+            sign-out from here or the palette clears the editor's drafts. */}
+        <form
+          id="sign-out"
+          method="post"
+          action="/auth/sign-out"
+          onSubmit={clearAllDrafts}
+          hidden
+        />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:ring-3 focus:ring-ring/50"

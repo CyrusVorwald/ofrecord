@@ -1,15 +1,22 @@
+import type { CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { notifyManager, useSuspenseQuery } from "@tanstack/react-query";
 import { expect, waitFor } from "storybook/test";
+import { caseOptions } from "@/lib/case";
+import { keys } from "@/lib/keys";
 import { commandResult, json } from "@/testing/fixtures";
 import {
+  CASE_ID,
   caseQueries,
   decision,
   evidence,
   mockApi,
+  PROJECT_ID,
   previews,
   requirementOf,
   storyCase,
 } from "@/testing/stories";
+import { fakeUploads } from "@/testing/uploads";
 import { RequirementDetail } from "./requirement-detail";
 
 const detail = storyCase();
@@ -216,5 +223,87 @@ export const OnceNothingIsMissing: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Submit" })).toHaveClass("bg-primary");
     await expect(canvas.getByRole("button", { name: "Choose file" })).not.toHaveClass("bg-primary");
+  },
+};
+
+const adding = storyCase({
+  evaluation: { actions: [{ command: "add-evidence", requirementId: "documents" }] },
+});
+const fresh = evidence(9, {
+  requirement_id: "documents",
+  document_name: "Sentinel added quote",
+  history_id: "0190a000-0000-7000-8000-0000000000ff",
+});
+const added: CaseDetail = {
+  ...adding,
+  case: { ...adding.case, version: adding.case.version + 1 },
+  evidence: [...adding.evidence, fresh],
+  decision_evidence_ids: [...adding.decision_evidence_ids, fresh.id],
+};
+
+/** The requirement as the case page shows it: read from the cache, so a command's answer reaches it. */
+function FromCache() {
+  const detail = useSuspenseQuery(caseOptions(PROJECT_ID, CASE_ID)).data;
+  return (
+    <RequirementDetail
+      detail={detail}
+      requirement={requirementOf(detail, "documents", {
+        evidence: {
+          needs: [],
+          missing: [],
+          stale: [],
+          superseded: [],
+          accepts: [{ slug: "quote", name: "Quote", missing: false, replaces: null }],
+        },
+      })}
+    />
+  );
+}
+
+/**
+ * A file added on a busy page, where the case's answer reaches the page a frame after the command
+ * settles, as under load: focus still goes to the new file's link, once the page shows it, and not
+ * to the requirement's name.
+ */
+export const AddedUnderLoad: Story = {
+  name: "Added under load",
+  render: () => <FromCache />,
+  parameters: { queries: [...caseQueries(), [keys.caseDetail(CASE_ID), adding]] },
+  beforeEach: () => {
+    const restoreApi = mockApi([
+      [
+        /POST .*\/uploads$/,
+        () =>
+          json(201, {
+            file_id: "0190a000-0000-7000-8000-00000000f001",
+            upload: {
+              url: "/storage/org/file?sig=x",
+              method: "PUT",
+              headers: { "Content-Type": "application/pdf" },
+              expires_at: "2026-09-28T10:15:00.000Z",
+            },
+          }),
+      ],
+      [/POST .*\/add-evidence$/, () => json(200, commandResult(added))],
+    ]);
+    const restoreUploads = fakeUploads((r) => r.finish());
+    // The cache tells the page of a change 50 ms late, after the next frame.
+    notifyManager.setScheduler((callback) => setTimeout(callback, 50));
+    return () => {
+      notifyManager.setScheduler((callback) => setTimeout(callback, 0));
+      restoreUploads();
+      restoreApi();
+    };
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const input = canvasElement.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!input) throw new Error("No file input.");
+    await userEvent.upload(
+      input,
+      new File(["%PDF-1.7"], "added-quote.pdf", { type: "application/pdf" }),
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Add file" }));
+    const link = await canvas.findByRole("link", { name: "Sentinel added quote" });
+    await waitFor(() => expect(link).toHaveFocus());
   },
 };

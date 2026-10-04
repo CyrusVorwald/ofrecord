@@ -4,7 +4,7 @@ import { queryBoolean, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { ProcessDefinition } from "../process-definition.ts";
 import { contract } from "../registry.ts";
-import { VerificationReport } from "../verification.ts";
+import { DefinitionSentences, VerificationReport } from "../verification.ts";
 import { AttributeRow } from "./data.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
@@ -30,6 +30,8 @@ export const ProcessVersionRow = z
     definition: ProcessDefinition,
     definition_schema_version: z.number(),
     verification_report: VerificationReport,
+    /** Each part of the definition in a sentence, by id, naming what it cites as named when saved. */
+    sentences: DefinitionSentences,
     source: z.record(z.string(), z.unknown()).nullable(),
     saved_by_actor_id: z.string(),
     created_at: z.string(),
@@ -135,10 +137,11 @@ export const checkProcess = contract({
     process_id: rowId.optional(),
     definition: ProcessDefinition,
   }),
-  output: VerificationReport,
+  output: VerificationReport.extend({ sentences: DefinitionSentences }),
   permissions: ["project.definitions.manage"],
   phase: 1,
-  description: "Verifies a process definition and reports its findings; nothing is saved.",
+  description:
+    "Verifies a process definition and reports its findings, with each part of it in a sentence; nothing is saved.",
 });
 
 export const createProcess = contract({

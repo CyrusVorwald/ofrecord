@@ -10,7 +10,7 @@ export const Route = createFileRoute(
   "/_app/projects/$projectSlug/processes/$processSlug/versions/$number",
 )({
   loader: async ({ context: { queryClient, project }, params }) => {
-    const versions = await loadProcessPage(queryClient, project.id, params.processSlug);
+    const { versions } = await loadProcessPage(queryClient, project.id, params.processSlug);
     if (!versions.some((v) => String(v.version_number) === params.number)) throw notFound();
   },
   pendingComponent: () => <ProcessPlaceholder project={Route.useRouteContext().project} />,

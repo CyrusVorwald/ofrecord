@@ -1,22 +1,24 @@
+import { buttonVariants } from "@ofrecord/ui/components/button";
 import { Item } from "@ofrecord/ui/components/item";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, notFound } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Link, notFound, useNavigate } from "@tanstack/react-router";
+import { type ReactNode, useMemo } from "react";
 import { ActorName } from "@/components/actor-name";
 import { NoMatches } from "@/components/empty-states";
 import { type Fact, Facts } from "@/components/facts";
 import { Section } from "@/components/section";
+import { usePaletteGroups } from "@/components/shell/command-palette";
 import { PageHeader } from "@/components/shell/page-header";
 import { firstView } from "@/lib/case-list";
+import { focusShown } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
-import { managesProject, useSession } from "@/lib/session";
+import { hasDraft } from "@/lib/process-drafts";
+import { managesProject, mayRun, useSession } from "@/lib/session";
 import {
-  documentTypeList,
   type ProcessListItem,
   type ProcessVersion,
   type Project,
-  policyList,
   processList,
   versionList,
 } from "@/lib/tables";
@@ -25,22 +27,18 @@ import { ProcessReport } from "./report";
 
 /**
  * What a process's pages read, found by its slug among the Project's processes: its versions, the
- * current one among them, and the names its definition cites. Answers the versions.
+ * current one among them. Answers the process and its versions.
  */
 export async function loadProcessPage(queryClient: QueryClient, projectId: string, slug: string) {
   const { items } = await queryClient.ensureQueryData(processList(projectId));
   const process = items.find((p) => p.slug === slug);
   if (!process) throw notFound();
-  const [versions] = await Promise.all([
-    queryClient.ensureQueryData(versionList(projectId, process.id)),
-    queryClient.ensureQueryData(policyList(projectId)),
-    queryClient.ensureQueryData(documentTypeList),
-  ]);
-  return versions.items;
+  const versions = await queryClient.ensureQueryData(versionList(projectId, process.id));
+  return { process, versions: versions.items };
 }
 
 /** Found by the loader, which answers not found for a slug no process has. */
-function useProcess(project: Project, slug: string) {
+export function useProcess(project: Project, slug: string) {
   const process = useSuspenseQuery(processList(project.id)).data.items.find(
     (p) => p.slug === slug,
   ) as ProcessListItem;
@@ -49,62 +47,73 @@ function useProcess(project: Project, slug: string) {
 }
 
 /**
- * A process's page: its crumbs from the settings to the project's, then the process, and a version
- * when one is open, or for a reader who does not configure the project from the project's cases;
- * then its name over `children`. Without `process`, a placeholder.
+ * Where a process's page sits: from the settings to the project's, then the process, and `last`
+ * when one of its pages is open; for a reader who does not configure the project, from the
+ * project's cases.
+ */
+export function useProcessCrumbs(project: Project, process?: ProcessListItem, last?: string) {
+  const projectSlug = project.slug;
+  return [
+    ...(managesProject(useSession(), project.id)
+      ? [
+          { label: "Settings" },
+          { label: "Projects", link: <Link to="/settings/projects" /> },
+          {
+            label: project.name,
+            link: <Link to="/settings/projects/$slug" params={{ slug: projectSlug }} />,
+          },
+        ]
+      : [
+          {
+            label: project.name,
+            link: (
+              <Link to="/projects/$projectSlug/cases" params={{ projectSlug }} search={firstView} />
+            ),
+          },
+        ]),
+    ...(process
+      ? [
+          {
+            label: process.name,
+            link: (
+              <Link
+                to="/projects/$projectSlug/processes/$processSlug"
+                params={{ projectSlug, processSlug: process.slug }}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...(last ? [{ label: last }] : []),
+  ];
+}
+
+/**
+ * A process's page under its crumbs, a version's when `version` is given, with `actions` in the
+ * header; then its name over `children`. Without `process`, a placeholder.
  */
 function Page({
   project,
   process,
   version,
+  actions,
   children,
 }: {
   project: Project;
   process?: ProcessListItem;
   version?: number;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
-  const projectSlug = project.slug;
   return (
     <>
       <PageHeader
-        crumbs={[
-          ...(managesProject(useSession(), project.id)
-            ? [
-                { label: "Settings" },
-                { label: "Projects", link: <Link to="/settings/projects" /> },
-                {
-                  label: project.name,
-                  link: <Link to="/settings/projects/$slug" params={{ slug: projectSlug }} />,
-                },
-              ]
-            : [
-                {
-                  label: project.name,
-                  link: (
-                    <Link
-                      to="/projects/$projectSlug/cases"
-                      params={{ projectSlug }}
-                      search={firstView}
-                    />
-                  ),
-                },
-              ]),
-          ...(process
-            ? [
-                {
-                  label: process.name,
-                  link: (
-                    <Link
-                      to="/projects/$projectSlug/processes/$processSlug"
-                      params={{ projectSlug, processSlug: process.slug }}
-                    />
-                  ),
-                },
-              ]
-            : []),
-          ...(version === undefined ? [] : [{ label: `Version ${version}` }]),
-        ]}
+        actions={actions}
+        crumbs={useProcessCrumbs(
+          project,
+          process,
+          version === undefined ? undefined : `Version ${version}`,
+        )}
       />
       <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 text-sm md:px-8">
         {process && (
@@ -143,15 +152,7 @@ const versionFacts = (version: ProcessVersion): Fact[] => [
 ];
 
 /** One version: when it was saved, then `children`, then its report as saved and its definition. */
-function Version({
-  project,
-  version,
-  children,
-}: {
-  project: Project;
-  version: ProcessVersion;
-  children: ReactNode;
-}) {
+function Version({ version, children }: { version: ProcessVersion; children: ReactNode }) {
   return (
     <section aria-labelledby="version-heading" className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
@@ -162,7 +163,7 @@ function Version({
       </div>
       {children}
       <ProcessReport report={version.verification_report} headingLevel={3} />
-      <DefinitionView definition={version.definition} projectId={project.id} />
+      <DefinitionView definition={version.definition} sentences={version.sentences} />
     </section>
   );
 }
@@ -172,12 +173,55 @@ function Version({
  * every version newest first, then the current one's report and definition.
  */
 export function ProcessPage({ project, slug }: { project: Project; slug: string }) {
+  const session = useSession();
   const { process, versions, params } = useProcess(project, slug);
   const current = versions.find((v) => v.id === process.current_version_id);
+  const editable = !project.archived_at && mayRun(session, "save-process-version", project.id);
+  const navigate = useNavigate();
+  usePaletteGroups(
+    useMemo(
+      () =>
+        editable
+          ? [
+              {
+                value: "Process",
+                items: [
+                  {
+                    value: "edit-process",
+                    label: "Edit process",
+                    run: async () => {
+                      await navigate({
+                        to: "/projects/$projectSlug/processes/$processSlug/edit",
+                        params: { projectSlug: project.slug, processSlug: process.slug },
+                      });
+                      focusShown(document.getElementById("editor-heading"));
+                    },
+                  },
+                ],
+              },
+            ]
+          : [],
+      [editable, navigate, project.slug, process.slug],
+    ),
+  );
   return (
-    <Page project={project} process={process}>
+    <Page
+      project={project}
+      process={process}
+      actions={
+        editable && (
+          <Link
+            to="/projects/$projectSlug/processes/$processSlug/edit"
+            params={params}
+            className={buttonVariants({ variant: "outline", touch: true })}
+          >
+            {hasDraft(session, process.id) ? "Continue editing" : "Edit"}
+          </Link>
+        )
+      }
+    >
       {current ? (
-        <Version project={project} version={current}>
+        <Version version={current}>
           <Section title="Versions" level={3}>
             <ul aria-label="Versions" className="-mx-3 flex flex-col">
               {versions.map((v) => (
@@ -231,7 +275,7 @@ export function VersionPage({
   const version = versions.find((v) => v.version_number === number) as ProcessVersion;
   return (
     <Page project={project} process={process} version={number}>
-      <Version project={project} version={version}>
+      <Version version={version}>
         {version.id !== process.current_version_id && (
           <Link
             to="/projects/$projectSlug/processes/$processSlug"

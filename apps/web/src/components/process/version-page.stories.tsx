@@ -4,12 +4,12 @@ import { expect, within } from "storybook/test";
 import { processList, versionList } from "@/lib/tables";
 import {
   caseQueries,
-  definitionQueries,
   PROCESS_ID,
   PROJECT_ID,
   processListItem,
   processVersion,
   purchaseDefinition,
+  purchaseSentences,
   purchasing,
 } from "@/testing/stories";
 import { ProcessPlaceholder, VersionPage } from "./process-page";
@@ -17,6 +17,7 @@ import { ProcessPlaceholder, VersionPage } from "./process-page";
 const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const older = processVersion(1, {
   definition: purchaseDefinition,
+  sentences: purchaseSentences,
   verification_report: {
     findings: [{ code: "x", level: "warning", message: "Sentinel a finding as it was saved." }],
     blocking: false,
@@ -32,7 +33,6 @@ const meta = {
     layout: "fullscreen",
     queries: [
       ...caseQueries(),
-      ...definitionQueries,
       [processList(PROJECT_ID).queryKey, page([processListItem()])],
       [versionList(PROJECT_ID, PROCESS_ID).queryKey, page([processVersion(2), older])],
     ],
@@ -50,15 +50,16 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** An older version, read-only, with its report as saved, its open cases, and its definition. */
+/**
+ * An older version, read-only, with its report as saved, its open cases, and its definition in the
+ * sentences it was saved with.
+ */
 export const Older: Story = {
   play: async ({ canvas }) => {
     const version = within(canvas.getByRole("region", { name: "Version 1" }));
     await expect(version.getByText("Sentinel a finding as it was saved.")).toBeVisible();
     await expect(version.getAllByRole("definition")[2]).toHaveTextContent("4");
-    await expect(version.getByRole("list", { name: "Requirements" })).toHaveTextContent(
-      "Sentinel budget review",
-    );
+    await expect(version.getByText(purchaseSentences.requirements.budget)).toBeVisible();
     for (const name of ["Purchase request", "Current version: 2"]) {
       await expect(canvas.getByRole("link", { name })).toHaveAttribute(
         "href",

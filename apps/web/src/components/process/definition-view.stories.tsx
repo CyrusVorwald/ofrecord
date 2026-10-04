@@ -1,77 +1,102 @@
+import type { ProcessDefinition } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
-import { definitionQueries, PROJECT_ID, purchaseDefinition } from "@/testing/stories";
+import { purchaseDefinition, purchaseSentences } from "@/testing/stories";
 import { DefinitionView } from "./definition-view";
 
 const meta = {
   title: "Process/Definition view",
   component: DefinitionView,
-  args: { definition: purchaseDefinition, projectId: PROJECT_ID },
-  parameters: { queries: definitionQueries },
+  args: { definition: purchaseDefinition, sentences: purchaseSentences },
 } satisfies Meta<typeof DefinitionView>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The facts a row holds, as label and value. */
-const facts = (row: HTMLElement) =>
-  within(row)
-    .getAllByRole("term")
-    .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
-/** A list's row by the name it shows first. */
-const rowOf = (list: string, name: string) =>
-  [...within(document.body).getByRole("list", { name: list }).querySelectorAll("li")].find(
-    (li) => li.querySelector("span")?.textContent === name,
-  ) as HTMLElement;
+/** A group of the stack by its heading: its tiers, each its cards, split where a tier breaks. */
+const cardsOf = (name: string) =>
+  [...(within(document.body).getByRole("region", { name }).children[1]?.children ?? [])].reduce<
+    Element[][]
+  >(
+    (tiers, card) => {
+      if (card.getAttribute("aria-hidden")) tiers.push([]);
+      else tiers.at(-1)?.push(card);
+      return tiers;
+    },
+    [[]],
+  );
+const tiersOf = (name: string) => cardsOf(name).map((tier) => tier.map((card) => card.textContent));
+/** The top edges of the second tier's two cards. */
+const secondTier = () =>
+  (cardsOf("Sentinel review")[1] ?? []).map((card) => card.getBoundingClientRect().top);
 
 /**
- * A purchase request, read-only: each requirement with only the fields it sets, its marks muted
- * beside its name, names as authored, and cited policies and asked-for documents by name where
- * known and by slug otherwise.
+ * A purchase request, read-only, as a stack: its stage's name over the stage's sentence, the
+ * documents first and the review that waits for them after, each card the server's sentence; then
+ * the milestones, each its sentence.
  */
 export const PurchaseRequest: Story = {
-  play: async () => {
-    const plain = rowOf("Requirements", "Sentinel documents");
-    await expect(facts(plain)).toEqual([
-      ["Kind", "Submission"],
-      ["Who is asked", "ana@example.org, sam@example.org"],
-      ["Stage", "Sentinel review"],
+  play: async ({ canvas }) => {
+    const review = canvas.getByRole("region", { name: "Sentinel review" });
+    await expect(within(review).getByText(purchaseSentences.stages.review)).toBeVisible();
+    await expect(tiersOf("Sentinel review")).toEqual([
+      [purchaseSentences.requirements.documents],
+      [purchaseSentences.requirements.budget],
     ]);
-    await expect(plain.querySelector("p")).toHaveTextContent(/^Sentinel documents$/);
-    const every = rowOf("Requirements", "Sentinel budget review");
-    await expect(every.querySelector("p")).toHaveTextContent(
-      "Sentinel budget reviewMandatoryAdded only when needed",
-    );
-    await expect(facts(every)).toEqual([
-      ["Kind", "Review"],
-      ["Who is asked", "Finance"],
-      ["Decisions needed", "2"],
-      ["Waits for", "Sentinel documents"],
-      ["Different decider from", "Sentinel documents"],
-      ["Cites", "Sentinel procurement policy, delegation-of-authority"],
-      ["Documents", "Sentinel quote, justification"],
-      ["Due within (hours)", "72"],
-      ["Stage", "Sentinel review"],
-      ["Outcomes", "Approve, Reject"],
+    const milestones = within(canvas.getByRole("region", { name: "Milestones" }));
+    await expect(milestones.getAllByRole("listitem").map((m) => m.textContent)).toEqual([
+      purchaseSentences.milestones.submitted,
+      purchaseSentences.milestones.approved,
     ]);
-    await expect(facts(rowOf("Stages", "Sentinel review"))).toEqual([
-      ["Entered at", "The start"],
-      ["Completes at", "Sentinel approved"],
-    ]);
-    await expect(facts(rowOf("Milestones", "Sentinel approved"))).toEqual([
-      ["Requires", "Sentinel budget review"],
-      ["Ends the case as", "Approved"],
-    ]);
-    await expect(facts(rowOf("Milestones", "Sentinel submitted"))).toEqual([
-      ["Requires", "Sentinel documents"],
-    ]);
+    await expect(canvas.queryByRole("region", { name: "No stage" })).toBeNull();
   },
 };
 
-/** A definition without stages has no Stages section. */
-export const NoStages: Story = {
-  args: { definition: { ...purchaseDefinition, stages: [] } },
+const parallel: ProcessDefinition = {
+  ...purchaseDefinition,
+  requirements: [
+    ...purchaseDefinition.requirements,
+    {
+      id: "legal",
+      name: "Sentinel legal review",
+      kind: "review",
+      dependsOn: ["documents"],
+      satisfiedBy: { any: true },
+      assignment: { role: "Legal" },
+    },
+    {
+      id: "loose",
+      name: "Sentinel loose check",
+      kind: "acknowledgement",
+      satisfiedBy: { any: true },
+      assignment: { role: "Legal" },
+    },
+  ],
+  stages: [
+    {
+      id: "review",
+      name: "Sentinel review",
+      requirements: ["documents", "budget", "legal"],
+      completesAt: "approved",
+    },
+  ],
+};
+
+/**
+ * Two reviews that wait only for the documents sit side by side from 768 px, and a requirement in
+ * no stage comes first, under "No stage". A part the server has no sentence for yet, as
+ * in a version saved before sentences were kept, reads its name.
+ */
+export const ParallelAndLoose: Story = {
+  args: { definition: parallel, sentences: undefined },
+  globals: { viewport: { value: "tablet" } },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole("heading", { name: "Stages" })).toBeNull();
-    await expect(canvas.getByRole("heading", { name: "Milestones" })).toBeVisible();
+    await expect(canvas.getAllByRole("region").length).toBe(3);
+    await expect(tiersOf("No stage")).toEqual([["Sentinel loose check"]]);
+    await expect(tiersOf("Sentinel review")).toEqual([
+      ["Sentinel documents"],
+      ["Sentinel budget review", "Sentinel legal review"],
+    ]);
+    const [budget, legal] = secondTier();
+    await expect(budget).toBe(legal);
   },
 };

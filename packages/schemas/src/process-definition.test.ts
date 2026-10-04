@@ -121,10 +121,13 @@ describe("ProcessDefinition", () => {
     expect(result.success).toBe(false);
   });
 
-  it("says in plain words what an empty name needs", () => {
-    const result = ProcessDefinition.safeParse(withRequirement({ name: "" }));
+  it("says in plain words what an empty name or role needs", () => {
+    const result = ProcessDefinition.safeParse(
+      withRequirement({ name: "", assignment: { role: "" } }),
+    );
     expect(result.error?.issues.map((i) => [i.path, i.message])).toEqual([
       [["requirements", 0, "name"], "Enter a name."],
+      [["requirements", 0, "assignment", "role"], "Choose a role."],
     ]);
   });
 

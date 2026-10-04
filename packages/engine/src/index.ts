@@ -43,6 +43,7 @@ export {
 } from "./commands/run.ts";
 export type { Normalized, NormalizedRequirement } from "./definition.ts";
 export { defaultOutcomes, needsRationale, normalize, normalizeRequirement } from "./definition.ts";
+export { definitionSentences } from "./definition-sentences.ts";
 export { type Act, consequence, difference, noDifference } from "./difference.ts";
 export { isPerson } from "./evaluate/actions.ts";
 export type { DocumentTarget, StaleReason } from "./evaluate/evidence.ts";

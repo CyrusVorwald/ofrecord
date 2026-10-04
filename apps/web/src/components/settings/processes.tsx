@@ -72,7 +72,18 @@ export function Processes({ project }: { project: Project }) {
         <p className="text-muted-foreground">Enable a template first.</p>
       )}
       {creating && (
-        <CreateProcess project={project} objects={objects} onClose={closeCreate} onCreated={open} />
+        <CreateProcess
+          project={project}
+          objects={objects}
+          onClose={closeCreate}
+          onCreated={async (processSlug) => {
+            await navigate({
+              to: "/projects/$projectSlug/processes/$processSlug/edit",
+              params: { projectSlug: project.slug, processSlug },
+            });
+            focusShown(document.getElementById("editor-heading"));
+          }}
+        />
       )}
       {!processes.length && <p className="text-muted-foreground">No processes</p>}
       <ul aria-label="Processes" className="-mx-3 flex flex-col">
@@ -106,7 +117,7 @@ export function Processes({ project }: { project: Project }) {
 }
 
 /**
- * New process: its name, its slug, and the object its cases are about. Once created, its page
+ * New process: its name, its slug, and the object its cases are about. Once created, its editor
  * opens, where its first version is made.
  */
 function CreateProcess({

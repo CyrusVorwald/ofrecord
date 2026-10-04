@@ -1,0 +1,451 @@
+import type { ProcessDefinition } from "@ofrecord/schemas";
+import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { onlineManager } from "@tanstack/react-query";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+import { keys } from "@/lib/keys";
+import { failure, json } from "@/testing/fixtures";
+import {
+  editorApi as api,
+  never,
+  PROCESS_ID,
+  PROJECT_ID,
+  processListItem,
+  processVersion,
+  purchaseDefinition,
+  purchaseSentences,
+  purchasing,
+  editorQueries as queries,
+  sentinelSentences,
+  session,
+  purchaseV2 as v2,
+} from "@/testing/stories";
+import { EditProcess } from "./editor";
+
+const page = <T,>(items: T[]) => ({ items, next_cursor: null });
+const v3 = processVersion(3, { definition: purchaseDefinition, sentences: purchaseSentences });
+const changed: ProcessDefinition = { ...purchaseDefinition, description: "Sentinel why." };
+/** A check's answer on the changed draft: no findings unless `fields` say otherwise. */
+const answer = (fields: object = {}) => ({
+  findings: [],
+  blocking: false,
+  sentences: sentinelSentences(changed),
+  ...fields,
+});
+const checking = /POST .*\/process-check$/;
+const saving = /POST .*\/processes\/[^/]+\/versions$/;
+
+const meta = {
+  title: "Process/Editor",
+  component: EditProcess,
+  args: { project: purchasing(), slug: "purchase-request" },
+  parameters: { layout: "fullscreen", queries: queries() },
+  beforeEach: api(),
+  decorators: [
+    (Story) => (
+      <SidebarProvider>
+        <div className="flex w-full flex-col">
+          <Story />
+        </div>
+      </SidebarProvider>
+    ),
+  ],
+} satisfies Meta<typeof EditProcess>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const save = (canvas: ReturnType<typeof within>, n = 3) =>
+  canvas.getByRole("button", { name: `Save as version ${n}` });
+const report = (canvas: ReturnType<typeof within>) =>
+  within(canvas.getByRole("region", { name: "Verification report" }));
+
+/**
+ * The current version as it was saved: its stack in the server's sentences, and Save disabled with
+ * why, and with the registry's confirmation tied to it.
+ */
+export const Unchanged: Story = {
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "Purchase request", level: 1 })).toBeVisible();
+    await waitFor(() => expect(report(canvas).getByText("No findings.")).toBeVisible());
+    await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
+    await expect(save(canvas)).toHaveAccessibleDescription(
+      "Save a new version of the process. Cases in progress stay on their version until migrated. No changes to save.",
+    );
+    await expect(
+      canvas.getByRole("button", { name: purchaseSentences.requirements.budget }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Discard changes" })).toBeNull();
+    await expect(canvas.getByRole("combobox", { name: "Intake form" })).toHaveValue(
+      "purchase-request",
+    );
+  },
+};
+
+/** A draft that changed and checks clean: Save enabled, described by the confirmation alone. */
+export const ChangedAndClean: Story = {
+  beforeEach: api([], { draft: changed }),
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true"));
+    await expect(save(canvas)).toHaveAccessibleDescription(
+      "Save a new version of the process. Cases in progress stay on their version until migrated.",
+    );
+    await expect(report(canvas).getByText("No findings.")).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Description" })).toHaveValue("Sentinel why.");
+    await expect(canvas.getByRole("button", { name: "Discard changes" })).toBeVisible();
+  },
+};
+
+const bypass = {
+  code: "mandatory-bypass",
+  level: "blocking",
+  message: "Sentinel a case can bypass the budget review.",
+  requirementIds: ["budget"],
+  milestoneIds: ["approved"],
+};
+
+/**
+ * A blocking report: what blocks saving under its own heading, a finding tied to a requirement a
+ * button that opens its card with focus on its name, and shown in the card too; an ok finding is
+ * left out; Save disabled with why, and the status region names the first finding that blocks.
+ */
+export const Blocking: Story = {
+  beforeEach: api(
+    [
+      [
+        checking,
+        () =>
+          json(
+            200,
+            answer({
+              blocking: true,
+              findings: [
+                bypass,
+                { code: "sod-unverified", level: "ok", message: "Sentinel untied." },
+              ],
+            }),
+          ),
+      ],
+    ],
+    { draft: changed },
+  ),
+  play: async ({ canvas }) => {
+    const finding = await report(canvas).findByRole("button", { name: bypass.message });
+    await expect(report(canvas).getByRole("heading", { name: "Blocks saving" })).toBeVisible();
+    await expect(report(canvas).queryByText("Sentinel untied.")).toBeNull();
+    await expect(report(canvas).getByRole("status")).toHaveTextContent(bypass.message);
+    await expect(save(canvas)).toHaveAccessibleDescription(/Fix the blocking findings to save\.$/);
+    await userEvent.click(finding);
+    const card = within(canvas.getByRole("group", { name: "Sentinel budget review" }));
+    await waitFor(() => expect(card.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    // In the report, in the status region, and in the card.
+    await expect(canvas.getAllByText(bypass.message)).toHaveLength(3);
+  },
+};
+
+/** While the draft is checked, Save waits, and after 300 ms the report says Checking. */
+export const CheckingPending: Story = {
+  beforeEach: api([[checking, never]], { draft: changed }),
+  play: async ({ canvas }) => {
+    await expect(await report(canvas).findByText("Checking")).toBeVisible();
+    await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
+    await expect(save(canvas)).toHaveAccessibleDescription(
+      "Save a new version of the process. Cases in progress stay on their version until migrated.",
+    );
+  },
+};
+
+/** A 400 marks the field it names, and the report sends the reader to it. */
+export const FieldProblem: Story = {
+  beforeEach: api(
+    [
+      [
+        checking,
+        () =>
+          json(
+            400,
+            failure("invalid", "Check the fields marked.", {
+              issues: [
+                {
+                  path: ["definition", "requirements", 1, "name"],
+                  message: "Sentinel enter a name.",
+                },
+              ],
+            }),
+          ),
+      ],
+    ],
+    { draft: changed },
+  ),
+  play: async ({ canvas }) => {
+    await expect(
+      await report(canvas).findByText("Fix the fields marked to see the report."),
+    ).toBeVisible();
+    await expect(save(canvas)).toHaveAccessibleDescription(/Fix the fields marked to save\.$/);
+    // With the draft's fields in question the server sends no sentences, so a card reads the
+    // sentence its version saved.
+    await userEvent.click(
+      canvas.getByRole("button", { name: purchaseSentences.requirements.budget }),
+    );
+    const name = within(canvas.getByRole("group", { name: "Sentinel budget review" })).getByRole(
+      "textbox",
+      { name: "Name" },
+    );
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(name).toHaveAccessibleDescription("Sentinel enter a name.");
+  },
+};
+
+/** The field problem in dark mode, its control's text still readable. */
+export const FieldProblemDark: Story = {
+  ...FieldProblem,
+  globals: { theme: "dark" },
+};
+
+/** A save on its way: Sending, busy, and not sent twice. */
+export const SavePending: Story = {
+  beforeEach: api([[saving, never]], { draft: changed }),
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(save(canvas));
+    await expect(await canvas.findByRole("button", { name: "Sending" })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+  },
+};
+
+/** A save the server refuses on its blocking findings shows its message and the report it carries. */
+export const BlockingRefusal: Story = {
+  beforeEach: api(
+    [
+      [
+        saving,
+        () =>
+          json(
+            422,
+            failure("refused", "Sentinel the process cannot be saved.", {
+              refusal: {
+                code: "blocking-findings",
+                message: "Sentinel the process cannot be saved.",
+              },
+              report: { findings: [bypass], blocking: true },
+            }),
+          ),
+      ],
+    ],
+    { draft: changed },
+  ),
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(save(canvas));
+    const alert = await canvas.findByRole("alert");
+    await expect(alert).toHaveTextContent("Sentinel the process cannot be saved.");
+    const refused = canvas.getAllByRole("heading", { name: "Verification report" })[0];
+    await expect(refused?.parentElement).toHaveTextContent(bypass.message);
+  },
+};
+
+let sent: Record<string, unknown> | undefined;
+
+/**
+ * Another version was saved first: the save sends the version the draft was edited from, the
+ * refusal reads the process again, and the notice says the draft is based on an older version,
+ * with Save disabled; Keep my changes bases it on the version now current, so Save names the
+ * version it will make, and focus goes to the heading.
+ */
+export const ProcessChanged: Story = {
+  beforeEach: api(
+    [
+      [
+        saving,
+        (_request, body) => {
+          sent = body;
+          return json(
+            422,
+            failure("refused", "Sentinel version 3 was saved after the version you edited.", {
+              refusal: { code: "process-changed", message: "Sentinel version 3 was saved." },
+            }),
+          );
+        },
+      ],
+      [/GET .*\/processes\/[^/]+\/versions/, () => json(200, page([v3, v2]))],
+      [
+        /GET .*\/processes\?/,
+        () =>
+          json(
+            200,
+            page([processListItem({ current_version_id: v3.id, current_version_number: 3 })]),
+          ),
+      ],
+    ],
+    { draft: changed },
+  ),
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(save(canvas));
+    await expect(
+      await canvas.findByText("Your changes are based on version 2; version 3 is now current."),
+    ).toBeVisible();
+    await expect(sent?.base_version_id).toBe(v2.id);
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
+    await expect(canvas.getByRole("link", { name: "See version 3" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/processes/purchase-request/versions/3",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Keep my changes" }));
+    await waitFor(() => expect(save(canvas, 4)).not.toHaveAttribute("aria-disabled", "true"));
+    await expect(canvas.queryByText(/is now current/)).toBeNull();
+    await expect(canvas.getByRole("heading", { name: "Purchase request", level: 1 })).toHaveFocus();
+  },
+};
+
+/** A draft kept from a version that is no longer current says so as the editor opens. */
+export const BaseMoved: Story = {
+  parameters: { queries: queries({ versions: [v3, v2] }) },
+  beforeEach: api([], { draft: changed }),
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Your changes are based on version 2; version 3 is now current."),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Keep my changes" }));
+    await expect(canvas.queryByText(/is now current/)).toBeNull();
+    await expect(save(canvas, 4)).toBeVisible();
+  },
+};
+
+/** With nothing changed, a version saved since moves the draft onto it without a word. */
+export const MovedWithNoChanges: Story = {
+  parameters: { queries: queries({ versions: [v3, v2] }) },
+  beforeEach: api([], { draft: purchaseDefinition }),
+  play: async ({ canvas }) => {
+    await expect(save(canvas, 4)).toHaveAccessibleDescription(/No changes to save\.$/);
+    await expect(canvas.queryByText(/is now current/)).toBeNull();
+  },
+};
+
+let reads = 0;
+
+/** The reader's own save, while it reads the process again, is no version saved by another. */
+export const MovedDuringOwnSave: Story = {
+  beforeEach: () => {
+    let checks = 0;
+    reads = 0;
+    return api(
+      [
+        [saving, () => json(201, v3)],
+        // The check the save's invalidation sends never answers, so the save stays on its way.
+        [checking, () => (checks++ ? never() : json(200, answer()))],
+        [
+          /GET .*\/processes\/[^/]+\/versions/,
+          () => {
+            reads++;
+            return json(200, page([v3, v2]));
+          },
+        ],
+        [
+          /GET .*\/processes\?/,
+          () => {
+            reads++;
+            return json(
+              200,
+              page([processListItem({ current_version_id: v3.id, current_version_number: 3 })]),
+            );
+          },
+        ],
+      ],
+      { draft: changed },
+    )();
+  },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(save(canvas));
+    await waitFor(() => expect(reads).toBe(2));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect(canvas.getByRole("button", { name: "Sending" })).toBeVisible();
+    await expect(canvas.queryByText(/is now current/)).toBeNull();
+  },
+};
+
+/** Discard changes confirms in place, with Cancel focused. */
+export const DiscardOpen: Story = {
+  beforeEach: api([], { draft: changed }),
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Discard changes" }));
+    const confirm = within(canvas.getByRole("group", { name: "Discard changes" }));
+    await expect(confirm.getByText("Discard your changes to Purchase request.")).toBeVisible();
+    await expect(confirm.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  },
+};
+
+/** Offline, the latest report stays with a line that says why it does not change; Save waits. */
+export const Offline: Story = {
+  parameters: {
+    queries: [
+      ...queries(),
+      [keys.processCheck(PROJECT_ID, PROCESS_ID, changed), answer({ findings: [bypass] })],
+    ],
+  },
+  beforeEach: () => {
+    const restore = api([], { draft: changed })();
+    const onLine = Object.getOwnPropertyDescriptor(Navigator.prototype, "onLine");
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+    onlineManager.setOnline(false);
+    return () => {
+      restore();
+      if (onLine) Object.defineProperty(navigator, "onLine", onLine);
+      onlineManager.setOnline(true);
+    };
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      report(canvas).getByText("You are offline. The report needs a connection."),
+    ).toBeVisible();
+    await expect(report(canvas).getByRole("button", { name: bypass.message })).toBeVisible();
+    await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
+  },
+};
+
+/**
+ * A process with no version starts from nothing: Choose a form, and the problem the check names at
+ * the intake form; Save makes version 1.
+ */
+export const Versionless: Story = {
+  parameters: { queries: queries({ versions: [] }) },
+  beforeEach: api([
+    [
+      checking,
+      () =>
+        json(
+          400,
+          failure("invalid", "Check the fields marked.", {
+            issues: [
+              { path: ["definition", "intake"], message: "Sentinel choose an intake form." },
+            ],
+          }),
+        ),
+    ],
+  ]),
+  play: async ({ canvas }) => {
+    const intake = canvas.getByRole("combobox", { name: "Intake form" });
+    await expect(intake).toHaveValue("");
+    await expect(within(intake).getByRole("option", { name: "Choose a form" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(intake).toHaveAccessibleDescription("Sentinel choose an intake form."),
+    );
+    await expect(save(canvas, 1)).toHaveAttribute("aria-disabled", "true");
+    await expect(canvas.getByText("No milestones")).toBeVisible();
+  },
+};
+
+/** A reader who may not edit definitions is told so, with the way back to the process. */
+export const NotPermitted: Story = {
+  parameters: { queries: queries({ reader: session() }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("You cannot edit this process")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Back to Purchase request" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/processes/purchase-request",
+    );
+  },
+};

@@ -16,10 +16,13 @@ import type { Session } from "@/lib/session";
 import {
   actorDirectory,
   documentTypeList,
+  formList,
   type ProcessListItem,
   type ProcessVersion,
   policyList,
   processList,
+  roleList,
+  versionList,
 } from "@/lib/tables";
 import { viewList } from "@/lib/views";
 import { caseDetail, json, noDifference } from "./fixtures";
@@ -590,6 +593,7 @@ export const processVersion = (
   },
   definition_schema_version: 2,
   verification_report: { findings: [], blocking: false },
+  sentences: { requirements: {}, stages: {}, milestones: {} },
   source: null,
   saved_by_actor_id: people.ada.id,
   open_cases: 0,
@@ -643,6 +647,13 @@ export const purchaseDefinition: ProcessDefinition = {
   ],
 };
 
+/** Each part of the purchase request in its sentinel sentence. */
+export const purchaseSentences = sentinelSentences(purchaseDefinition) as {
+  requirements: Record<"documents" | "budget", string>;
+  stages: Record<"review", string>;
+  milestones: Record<"submitted" | "approved", string>;
+};
+
 /** A report on the purchase request: two sentinel findings, the second on when legal review applies. */
 export const purchaseReport = {
   findings: [
@@ -662,38 +673,69 @@ export const purchaseReport = {
   blocking: false,
 };
 
-/** The names a definition cites: one policy and one document type known, the others by slug. */
+/** Each part of a definition in a sentinel sentence, as a story's `check-process` renders it. */
+export function sentinelSentences(def: ProcessDefinition) {
+  return {
+    requirements: Object.fromEntries(
+      def.requirements.map((r) => [r.id, `${r.name}: sentinel ${r.kind}.`]),
+    ),
+    stages: Object.fromEntries((def.stages ?? []).map((x) => [x.id, `${x.name}: sentinel stage.`])),
+    milestones: Object.fromEntries(
+      def.milestones.map((m) => [
+        m.id,
+        `${m.name} sentinel requires ${m.requires.length ? m.requires.join(" and ") : "nothing"}.`,
+      ]),
+    ),
+  };
+}
+
+const row = (n: number, name: string, slug: string) => ({
+  id: `0190a000-0000-7000-8000-0000000000c${n}`,
+  name,
+  slug,
+  archived_at: null,
+  created_at: "2026-09-01T09:00:00.000Z",
+  updated_at: "2026-09-01T09:00:00.000Z",
+});
+
+/** What the editor offers to refer to: roles, one policy and one document type, and one form. */
 export const definitionQueries = [
+  [
+    roleList.queryKey,
+    {
+      items: ["Requester", "Finance", "Legal"].map((name, i) => ({
+        id: `0190a000-0000-7000-8000-0000000000f${i}`,
+        name,
+        permissions: [],
+        is_builtin: false,
+        created_at: "2026-09-01T09:00:00.000Z",
+      })),
+      next_cursor: null,
+    },
+  ],
   [
     policyList(PROJECT_ID).queryKey,
     {
       items: [
         {
-          id: "0190a000-0000-7000-8000-0000000000c1",
+          ...row(1, "Sentinel procurement policy", "procurement-policy"),
           project_id: null,
-          name: "Sentinel procurement policy",
-          slug: "procurement-policy",
           citation: null,
           current_version_id: null,
-          archived_at: null,
-          created_at: "2026-09-01T09:00:00.000Z",
-          updated_at: "2026-09-01T09:00:00.000Z",
         },
       ],
       next_cursor: null,
     },
   ],
+  [documentTypeList.queryKey, { items: [row(2, "Sentinel quote", "quote")], next_cursor: null }],
   [
-    documentTypeList.queryKey,
+    formList(PROJECT_ID).queryKey,
     {
       items: [
         {
-          id: "0190a000-0000-7000-8000-0000000000c2",
-          name: "Sentinel quote",
-          slug: "quote",
-          archived_at: null,
-          created_at: "2026-09-01T09:00:00.000Z",
-          updated_at: "2026-09-01T09:00:00.000Z",
+          ...row(3, "Sentinel purchase form", "purchase-request"),
+          project_id: PROJECT_ID,
+          current_version_id: null,
         },
       ],
       next_cursor: null,
@@ -815,3 +857,80 @@ export function watchEngines(init?: (message: { wasmUrl: string }) => object | u
   };
   return { workers, blobs, restore };
 }
+
+/** Version 2 of the purchase request, current unless a story says otherwise, checked clean. */
+export const purchaseV2 = processVersion(2, {
+  definition: purchaseDefinition,
+  sentences: purchaseSentences,
+});
+
+/**
+ * The reads the process editor makes: the reader, by default one who manages definitions; what it
+ * offers to refer to; the process, on the first of `versions`; and its versions.
+ */
+export const editorQueries = (options: { versions?: ProcessVersion[]; reader?: Session } = {}) => {
+  const versions = options.versions ?? [purchaseV2];
+  const latest = versions[0];
+  return [
+    [actorDirectory.queryKey, directory],
+    [keys.session(), options.reader ?? definitionManager()],
+    ...definitionQueries,
+    [
+      processList(PROJECT_ID).queryKey,
+      {
+        items: [
+          processListItem({
+            current_version_id: latest?.id ?? null,
+            current_version_number: latest?.version_number ?? null,
+          }),
+        ],
+        next_cursor: null,
+      },
+    ],
+    [versionList(PROJECT_ID, PROCESS_ID).queryKey, { items: versions, next_cursor: null }],
+  ];
+};
+
+/** The process editor's draft as this browser keeps it for the story's reader. */
+export const draftKey = () => {
+  const { organization, actor } = definitionManager();
+  return `ofrecord:process-draft:${organization.id}:${actor.id}:${PROCESS_ID}`;
+};
+
+/**
+ * Answers the editor's calls for one story: `handlers` first, then each check with no findings and
+ * the sentinel sentences of the draft sent; with `draft`, keeps it stored, edited from `base`.
+ */
+export const editorApi =
+  (
+    handlers: [RegExp, Handler][] = [],
+    options: { draft?: ProcessDefinition; base?: string | null } = {},
+  ) =>
+  () => {
+    // A draft an earlier story's editor kept as it unmounted is none of this one's.
+    localStorage.removeItem(draftKey());
+    if (options.draft)
+      localStorage.setItem(
+        draftKey(),
+        JSON.stringify({
+          base_version_id: options.base === undefined ? purchaseV2.id : options.base,
+          definition: options.draft,
+        }),
+      );
+    const restore = mockApi([
+      ...handlers,
+      [
+        /POST .*\/process-check$/,
+        (_request, body) =>
+          json(200, {
+            findings: [],
+            blocking: false,
+            sentences: sentinelSentences(body.definition as ProcessDefinition),
+          }),
+      ],
+    ]);
+    return () => {
+      restore();
+      localStorage.removeItem(draftKey());
+    };
+  };
