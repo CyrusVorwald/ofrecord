@@ -197,7 +197,7 @@ async function start(
   input: StartInput,
 ): Promise<z.input<typeof CommandOutput>> {
   ctx.require("project.write", input.project_id);
-  await refuseArchived(ctx.tx, input.project_id, true);
+  await refuseArchived(ctx.tx, input.project_id, "FOR KEY SHARE");
   const process = await one<Process>(
     ctx.tx,
     sql`SELECT id, object_id, current_version_id, name FROM processes WHERE id = ${input.process_id} AND project_id = ${input.project_id} AND ${startable}`,

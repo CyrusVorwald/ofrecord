@@ -1,6 +1,7 @@
 import { purchaseRequest, withMilestone } from "@ofrecord/engine/fixtures";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
+import { ensureRole } from "../permissions.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
 describe.skipIf(!hasDatabase())("process operations", () => {
@@ -164,7 +165,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         process_id: installed.process.id,
       },
     );
-    expect(versions.items.map((v) => v.version_number)).toEqual([1, 2]);
+    expect(versions.items.map((v) => v.version_number)).toEqual([2, 1]);
     const one = await h.run<{ id: string }>("get-process-version", "requester", {
       project_id: h.organization.projectId,
       process_version_id: v2.id,
@@ -194,5 +195,169 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         definition: purchaseRequest,
       }),
     ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
+  });
+
+  const fails = (promise: Promise<unknown>, code: string, message?: string) =>
+    expect(promise).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e) &&
+        (e.code === code || (e.details.refusal as { code?: string } | undefined)?.code === code) &&
+        (message === undefined || e.message === message),
+    );
+  type Listed = { id: string; current_version_number: number | null; open_cases: number };
+  const processes = async () =>
+    (
+      await h.run<{ items: Listed[] }>("list-processes", "admin", {
+        project_id: h.organization.projectId,
+      })
+    ).items;
+  const versions = async () =>
+    (
+      await h.run<{ items: { id: string; version_number: number; open_cases: number }[] }>(
+        "list-process-versions",
+        "admin",
+        { project_id: h.organization.projectId, process_id: installed.process.id },
+      )
+    ).items;
+
+  it("lists each process with its current version's number and open cases, and each version with its own", async () => {
+    const purchase = async () => (await processes()).find((p) => p.id === installed.process.id);
+    expect(await purchase()).toMatchObject({ current_version_number: 2, open_cases: 0 });
+    expect((await processes()).find((p) => p.id !== installed.process.id)).toMatchObject({
+      current_version_number: null,
+      open_cases: 0,
+    });
+    const started = await h.startPurchase({ amount: "100" });
+    expect((await purchase())?.open_cases).toBe(1);
+    expect((await versions()).map((v) => [v.version_number, v.open_cases])).toEqual([
+      [2, 1],
+      [1, 0],
+    ]);
+    await h.run("close-case", "admin", {
+      project_id: h.organization.projectId,
+      case_id: started.case.id,
+      reason: "Bought elsewhere.",
+    });
+    expect((await purchase())?.open_cases).toBe(0);
+  });
+
+  it("answers a taken slug at its field", async () => {
+    const message = "Another process in this project has the slug other.";
+    await expect(
+      h.run("create-process", "admin", {
+        project_id: h.organization.projectId,
+        object_id: installed.object_id,
+        name: "Other again",
+        slug: "other",
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "conflict") &&
+        e.message === message &&
+        JSON.stringify(e.details.issues) === JSON.stringify([{ path: ["slug"], message }]),
+    );
+  });
+
+  it("refuses a save edited from a version that is no longer current", async () => {
+    const save = (base: string | null | undefined) =>
+      h.run<{ id: string; version_number: number }>("save-process-version", "admin", {
+        project_id: h.organization.projectId,
+        process_id: installed.process.id,
+        definition: purchaseRequest,
+        ...(base === undefined ? {} : { base_version_id: base }),
+      });
+    const [v2] = await versions();
+    const v3 = await save(v2?.id);
+    expect(v3.version_number).toBe(3);
+    const sentence =
+      "Version 3 of Purchase request was saved after the version you edited. Your changes were not saved.";
+    await fails(save(v2?.id), "process-changed", sentence);
+    await fails(save(null), "process-changed", sentence);
+    await fails(save("01900000-0000-7000-8000-000000000000"), "not_found");
+    expect((await versions()).length).toBe(3);
+    // Of two saves from one base, one is saved and the other refused.
+    const raced = await Promise.allSettled([save(v3.id), save(v3.id)]);
+    expect(raced.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    const lost = raced.find((r) => r.status === "rejected");
+    await fails(Promise.reject(lost?.reason), "process-changed");
+    // Without a base, a save is taken as the API always took it.
+    expect((await save(undefined)).version_number).toBe(5);
+    // A version of another process is none of this one's.
+    const other = (await processes()).find((p) => p.current_version_number === null);
+    await fails(
+      h.run("save-process-version", "admin", {
+        project_id: h.organization.projectId,
+        process_id: other?.id,
+        definition: purchaseRequest,
+        base_version_id: v2?.id,
+      }),
+      "not_found",
+    );
+    const first = await h.run<{ version_number: number }>("save-process-version", "admin", {
+      project_id: h.organization.projectId,
+      process_id: other?.id,
+      definition: purchaseRequest,
+      base_version_id: null,
+    });
+    expect(first.version_number).toBe(1);
+  });
+
+  it("creates and saves no process in an archived project", async () => {
+    const project = await h.run<{ id: string; name: string }>("create-project", "admin", {
+      name: "Closed shop",
+    });
+    const enabled = await h.run<{ object_id: string; process: { id: string } }>(
+      "enable-template",
+      "admin",
+      { project_id: project.id, template: "purchase-request" },
+    );
+    await h.run("archive-project", "admin", { project_id: project.id });
+    const sentence =
+      "Closed shop is archived, so its cases can be read but nothing starts or changes in it.";
+    await fails(
+      h.run("create-process", "admin", {
+        project_id: project.id,
+        object_id: enabled.object_id,
+        name: "Another",
+        slug: "another",
+      }),
+      "project-archived",
+      sentence,
+    );
+    await fails(
+      h.run("save-process-version", "admin", {
+        project_id: project.id,
+        process_id: enabled.process.id,
+        definition: purchaseRequest,
+      }),
+      "project-archived",
+      sentence,
+    );
+  });
+
+  it("counts every open case for whoever may save the process, as archiving counts them", async () => {
+    await h.sql("admin", (tx) =>
+      ensureRole(
+        tx,
+        { organizationId: h.organization.organizationId, actorId: h.people.admin.id },
+        "Definer",
+        ["project.read", "project.definitions.manage"],
+      ),
+    );
+    await h.runFull("start-case", "reviewer", {
+      project_id: h.organization.projectId,
+      process_id: installed.process.id,
+      intake_values: { amount: { amount: "100", currency: "USD" }, vendor: "V", reason: "R" },
+    });
+    const counted = async () =>
+      (
+        await h.run<{ items: Listed[] }>("list-processes", "requester", {
+          project_id: h.organization.projectId,
+        })
+      ).items.find((p) => p.id === installed.process.id)?.open_cases;
+    const all = (await processes()).find((p) => p.id === installed.process.id)?.open_cases;
+    expect(await counted()).toBeLessThan(all ?? 0);
+    await h.grantRole("requester", "Definer");
+    expect(await counted()).toBe(all);
   });
 });

@@ -1,0 +1,167 @@
+import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, within } from "storybook/test";
+import { keys } from "@/lib/keys";
+import { processList, versionList } from "@/lib/tables";
+import {
+  caseQueries,
+  definitionManager,
+  definitionQueries,
+  PROCESS_ID,
+  PROJECT_ID,
+  processListItem,
+  processVersion,
+  purchaseDefinition,
+  purchaseReport,
+  purchasing,
+  session,
+} from "@/testing/stories";
+import { ProcessPage } from "./process-page";
+
+const page = <T,>(items: T[]) => ({ items, next_cursor: null });
+const versions = [
+  processVersion(3, {
+    definition: purchaseDefinition,
+    verification_report: purchaseReport,
+    open_cases: 2,
+  }),
+  processVersion(2, { open_cases: 1 }),
+  processVersion(1),
+];
+const current = versions[0] as (typeof versions)[number];
+
+/**
+ * The reads a process's page makes: the reader, by default one who manages the project's
+ * definitions, its process, its versions, and what it cites.
+ */
+const queries = (options: { saved?: boolean; reader?: ReturnType<typeof session> } = {}) => {
+  const saved = options.saved ?? true;
+  return [
+    ...caseQueries(),
+    [keys.session(), options.reader ?? definitionManager()],
+    ...definitionQueries,
+    [
+      processList(PROJECT_ID).queryKey,
+      page([
+        processListItem(
+          saved
+            ? { current_version_id: current.id, current_version_number: 3, open_cases: 3 }
+            : { current_version_id: null, current_version_number: null },
+        ),
+      ]),
+    ],
+    [versionList(PROJECT_ID, PROCESS_ID).queryKey, page(saved ? versions : [])],
+  ];
+};
+
+const meta = {
+  title: "Process/Process page",
+  component: ProcessPage,
+  args: { project: purchasing(), slug: "purchase-request" },
+  parameters: { layout: "fullscreen", queries: queries() },
+  decorators: [
+    (Story) => (
+      <SidebarProvider>
+        <div className="flex w-full flex-col">
+          <Story />
+        </div>
+      </SidebarProvider>
+    ),
+  ],
+} satisfies Meta<typeof ProcessPage>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/**
+ * A reader of the project sees the current version: when and by whom it was saved, its open cases,
+ * its report as the server wrote it, and its definition. The crumbs lead back to the project's
+ * settings.
+ */
+export const Current: Story = {
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "Purchase request", level: 1 })).toBeVisible();
+    const version = within(canvas.getByRole("region", { name: "Version 3" }));
+    await expect(
+      version
+        .getAllByRole("definition")
+        .map((d) => d.textContent)
+        .slice(0, 3),
+    ).toEqual(["3 September 2026, 09:00 UTC", "Ada Approver", "2"]);
+    const report = version.getByRole("heading", { name: "Verification report", level: 3 });
+    await expect(
+      within(report.parentElement as HTMLElement)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(purchaseReport.findings.map((f) => f.message));
+    await expect(version.getByRole("list", { name: "Requirements" })).toBeVisible();
+    const crumbs = within(canvas.getByRole("navigation", { name: "breadcrumb" }));
+    await expect(crumbs.getByRole("link", { name: "Projects" })).toHaveAttribute(
+      "href",
+      "/settings/projects",
+    );
+    await expect(crumbs.getByRole("link", { name: "Purchasing" })).toHaveAttribute(
+      "href",
+      "/settings/projects/purchasing",
+    );
+  },
+};
+
+/** A reader of the project who does not configure it: the crumbs start at its cases. */
+export const Reader: Story = {
+  parameters: { queries: queries({ reader: session() }) },
+  play: async ({ canvas }) => {
+    const crumbs = within(canvas.getByRole("navigation", { name: "breadcrumb" }));
+    await expect(crumbs.queryByText("Settings")).toBeNull();
+    await expect(crumbs.getByRole("link", { name: "Purchasing" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/cases?view=active&final_state=active",
+    );
+    await expect(canvas.getByRole("list", { name: "Versions" })).toBeVisible();
+  },
+};
+
+/**
+ * Every version, newest first, under the current one's facts and before its report: the current
+ * one marked Current and not a link to the page it is on, each other a link to its page.
+ */
+export const Versions: Story = {
+  play: async ({ canvas }) => {
+    const list = canvas.getByRole("list", { name: "Versions" });
+    const report = canvas.getByRole("heading", { name: "Verification report" });
+    await expect(list.compareDocumentPosition(report)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const rows = within(list).getAllByRole("listitem");
+    await expect(rows.map((r) => r.querySelector("a, span")?.textContent)).toEqual([
+      "Version 3",
+      "Version 2",
+      "Version 1",
+    ]);
+    await expect(within(rows[0] as HTMLElement).queryByRole("link")).toBeNull();
+    await expect(within(rows[0] as HTMLElement).getByText("Current")).toBeVisible();
+    await expect(within(rows[1] as HTMLElement).queryByText("Current")).toBeNull();
+    await expect(within(rows[1] as HTMLElement).getByRole("link")).toHaveAttribute(
+      "href",
+      "/projects/purchasing/processes/purchase-request/versions/2",
+    );
+    await expect(rows[1]).toHaveTextContent("Open cases1");
+  },
+};
+
+/** A process created and never saved says so, and shows nothing else. */
+export const NoVersion: Story = {
+  parameters: { queries: queries({ saved: false }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("No version yet")).toBeVisible();
+    await expect(canvas.queryByRole("heading", { name: "Verification report" })).toBeNull();
+    await expect(canvas.queryByRole("list", { name: "Versions" })).toBeNull();
+  },
+};
+
+/** At 390 px the rows stack and nothing scrolls sideways. */
+export const Phone: Story = {
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("list", { name: "Versions" })).toBeVisible();
+    const page = document.documentElement;
+    await expect(page.scrollWidth).toBe(page.clientWidth);
+  },
+};

@@ -1,4 +1,3 @@
-import type { VerificationReport } from "@ofrecord/schemas";
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { Item, ItemActions, ItemContent } from "@ofrecord/ui/components/item";
@@ -6,11 +5,12 @@ import { Separator } from "@ofrecord/ui/components/separator";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, type Ref, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { NoMatches } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
+import { ProcessReport } from "@/components/process/report";
 import { Section } from "@/components/section";
 import { ApiError, type Output } from "@/lib/api";
 import { firstView } from "@/lib/case-list";
@@ -20,6 +20,7 @@ import { managesProject, mayRun, useSession } from "@/lib/session";
 import { type Project, projectList, templateList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { problemAt, TextField } from "./fields";
+import { Processes } from "./processes";
 import { SettingsLayout } from "./settings-layout";
 
 type Template = Output<"list-templates">["items"][number];
@@ -154,6 +155,7 @@ function ProjectSettings({ project }: { project: Project }) {
           {restore.error && <ErrorMessage error={restore.error} />}
         </div>
       )}
+      {!archived && mayRun(session, "check-process", project.id) && <Processes project={project} />}
       {!archived && mayRun(session, "enable-template", project.id) && (
         <Templates project={project} />
       )}
@@ -229,6 +231,8 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
     invalidates: [
       templateList(project.id).queryKey,
       keys.lists("processes", { project_id: project.id }),
+      // The object a template adds, which New process needs.
+      keys.lists("objects"),
       // The roles a template adds, which the members page offers.
       keys.lists("roles"),
     ],
@@ -251,7 +255,7 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
           </p>
         )}
         {enable.error && <ErrorMessage error={enable.error} />}
-        {report && <Report report={report} heading={heading} />}
+        {report && <ProcessReport report={report} heading={heading} />}
       </ItemContent>
       {t.enabled_process_id ? (
         <ItemActions className="gap-3 md:flex-col md:items-end md:gap-1">
@@ -277,31 +281,5 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
         </CommandButton>
       )}
     </Item>
-  );
-}
-
-/** Each finding's message as the server wrote it, in its order: only `message` is shown. */
-function Report({
-  report,
-  heading,
-}: {
-  report: VerificationReport;
-  heading: Ref<HTMLHeadingElement>;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <h4 ref={heading} tabIndex={-1} className="font-medium outline-none">
-        Verification report
-      </h4>
-      {report.findings.length > 0 ? (
-        <ul className="list-disc pl-5">
-          {report.findings.map((f, i) => (
-            <li key={i}>{f.message}</li>
-          ))}
-        </ul>
-      ) : (
-        <p>No findings.</p>
-      )}
-    </div>
   );
 }

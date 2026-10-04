@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ProjectPage, ProjectSkeleton } from "@/components/settings/project";
 import { mayRun } from "@/lib/session";
-import { templateList } from "@/lib/tables";
+import { objectList, processList, templateList } from "@/lib/tables";
 
 /**
  * One project's settings, by its slug, archived or not; the page says when the reader does not
@@ -10,8 +10,14 @@ import { templateList } from "@/lib/tables";
 export const Route = createFileRoute("/_app/settings/projects/$slug")({
   loader: async ({ context: { projects, queryClient, session }, params }) => {
     const project = projects.find((p) => p.slug === params.slug);
-    if (project && mayRun(session, "enable-template", project.id))
-      await queryClient.ensureQueryData(templateList(project.id));
+    if (!project || project.archived_at) return;
+    const processes = mayRun(session, "check-process", project.id);
+    await Promise.all([
+      processes && queryClient.ensureQueryData(processList(project.id)),
+      processes && queryClient.ensureQueryData(objectList(project.id)),
+      mayRun(session, "enable-template", project.id) &&
+        queryClient.ensureQueryData(templateList(project.id)),
+    ]);
   },
   pendingComponent: ProjectSkeleton,
   component: function Page() {

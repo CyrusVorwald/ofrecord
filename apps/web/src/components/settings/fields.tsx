@@ -1,9 +1,11 @@
+import { slugOf } from "@ofrecord/schemas/slug";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import type { ComponentProps } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { ApiError, type Output } from "@/lib/api";
+import { focusShown } from "@/lib/focus";
 import type { Project } from "@/lib/tables";
 
 export type Role = Output<"list-roles">["items"][number];
@@ -36,6 +38,48 @@ export const problemAt = (error: unknown, path: string) =>
   error instanceof ApiError
     ? error.issues?.find((issue) => issue.path.join(".") === path)?.message
     : undefined;
+
+/**
+ * A name, and the slug the server would derive from it, filled as the name is typed until the
+ * reader changes it. The server alone checks them; focus goes to the first it found a problem with.
+ */
+export function NameAndSlug({ id, error }: { id: string; error: unknown }) {
+  const [name, setName] = useState("");
+  // Null while the slug follows the name.
+  const [slug, setSlug] = useState<string | null>(null);
+  const problems = { name: problemAt(error, "name"), slug: problemAt(error, "slug") };
+  useEffect(() => {
+    const field = problems.name ? "name" : problems.slug ? "slug" : undefined;
+    if (field) focusShown(document.getElementById(`${id}-${field}`));
+  }, [error]);
+  return (
+    <>
+      <TextField
+        id={`${id}-name`}
+        name="name"
+        label="Name"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        problem={problems.name}
+        aria-required
+        autoFocus
+      />
+      <TextField
+        id={`${id}-slug`}
+        name="slug"
+        label="Slug"
+        value={slug ?? (name.trim() ? slugOf(name) : "")}
+        onChange={(event) => setSlug(event.target.value || null)}
+        problem={problems.slug}
+        spellCheck={false}
+      />
+    </>
+  );
+}
+
+/** Whether the server named a problem at the name or the slug, which `NameAndSlug` shows. */
+export const atNameOrSlug = (error: unknown) =>
+  problemAt(error, "name") !== undefined || problemAt(error, "slug") !== undefined;
 
 /** The role, from every role of the organization, and where: an open project or the organization. */
 export function GrantFields({

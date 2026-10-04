@@ -16,7 +16,6 @@ import {
   type CasesSearch,
   listInput,
   openView,
-  processList,
   sameList,
   validateCasesSearch,
   viewFrom,
@@ -24,7 +23,7 @@ import {
 } from "@/lib/case-list";
 import { startableProcesses } from "@/lib/intake";
 import { mayRun, useSession } from "@/lib/session";
-import { cases } from "@/lib/tables";
+import { cases, processList } from "@/lib/tables";
 import { viewList } from "@/lib/views";
 
 /**

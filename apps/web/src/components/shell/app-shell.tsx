@@ -144,7 +144,7 @@ function MyWork({ waiting }: { waiting: number | undefined }) {
   );
 }
 
-/** One place in the main navigation, marked while the page shown is under it. */
+/** One place in the main navigation, marked while the page shown is under it; a process's is under Settings. */
 function NavItem({
   to,
   label,
@@ -162,7 +162,11 @@ function NavItem({
         <SidebarMenuItem>
           <SidebarMenuButton
             render={<Link to={to} />}
-            isActive={!!matchRoute({ to, fuzzy: true })}
+            isActive={
+              !!matchRoute({ to, fuzzy: true }) ||
+              (to === "/settings" &&
+                !!matchRoute({ to: "/projects/$projectSlug/processes/$processSlug", fuzzy: true }))
+            }
             onClick={() => setOpenMobile(false)}
             className="max-md:h-11"
           >

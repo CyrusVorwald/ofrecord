@@ -49,8 +49,13 @@ const answers =
     ]);
 
 const region = async () => within(await screen.findByRole("region", { name: /./ }));
+/**
+ * The first page, which waits on PDFium's first start in the file: its code served and its
+ * WebAssembly fetched and compiled, about 15 s beside other suites, well inside the viewer's own
+ * `OPEN_DEADLINE_MS`.
+ */
 const firstPage = async (viewer: Awaited<ReturnType<typeof region>>) => {
-  const page = await viewer.findByRole("img", { name: "Page 1" }, { timeout: 15_000 });
+  const page = await viewer.findByRole("img", { name: "Page 1" }, { timeout: 30_000 });
   await waitFor(
     () => expect(page.querySelector("img")?.getBoundingClientRect().width).toBeGreaterThan(100),
     { timeout: 15_000 },

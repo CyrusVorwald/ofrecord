@@ -36,6 +36,20 @@ export const ProcessVersionRow = z
   })
   .meta({ id: "ProcessVersionRow" });
 
+/** A process as `list-processes` lists it, with what its settings row shows. */
+export const ProcessListItem = ProcessRow.extend({
+  /** The current version's number; null before the first save. */
+  current_version_number: z.number().int().nullable(),
+  /** The open cases on any of its versions: every one for a caller who may save it, else those the caller reads. */
+  open_cases: z.number().int(),
+}).meta({ id: "ProcessListItem" });
+
+/** A version as `list-process-versions` lists it. */
+export const ProcessVersionListItem = ProcessVersionRow.extend({
+  /** The open cases on this version, counted as `list-processes` counts them; they stay on it until migrated. */
+  open_cases: z.number().int(),
+}).meta({ id: "ProcessVersionListItem" });
+
 export const listProcesses = contract({
   name: "list-processes",
   group: "processes",
@@ -49,7 +63,7 @@ export const listProcesses = contract({
     startable: queryBoolean,
     ...pageInput,
   }),
-  output: page(ProcessRow),
+  output: page(ProcessListItem),
   permissions: ["project.read"],
   phase: 1,
   description:
@@ -88,10 +102,10 @@ export const listProcessVersions = contract({
   method: "GET",
   path: "/projects/{project_id}/processes/{process_id}/versions",
   input: z.object({ project_id: rowId, process_id: rowId, ...pageInput }),
-  output: page(ProcessVersionRow),
+  output: page(ProcessVersionListItem),
   permissions: ["project.read"],
   phase: 1,
-  description: "Every version a process has had.",
+  description: "Every version a process has had, newest first.",
 });
 
 export const getProcessVersion = contract({
@@ -134,11 +148,17 @@ export const createProcess = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/processes",
-  input: z.object({ project_id: rowId, object_id: rowId, name: z.string().min(1), slug }),
+  input: z.object({
+    project_id: rowId,
+    object_id: rowId,
+    name: z.string().trim().min(1, "Enter a name.").max(200, "A name is at most 200 characters."),
+    slug,
+  }),
   output: ProcessRow,
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Create the process {name}.",
+  errors: ["project-archived"],
   phase: 1,
   description: "Creates a process for an object; its definition arrives with its first version.",
 });
@@ -155,13 +175,15 @@ export const saveProcessVersion = contract({
     process_id: rowId,
     definition: ProcessDefinition,
     source: z.record(z.string(), z.unknown()).nullable().optional(),
+    /** The version the definition was edited from; null for a process with no version. A save after another version is refused. */
+    base_version_id: rowId.nullable().optional(),
   }),
   output: ProcessVersionRow,
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation:
     "Save a new version of the process. Cases in progress stay on their version until migrated.",
-  errors: ["blocking-findings"],
+  errors: ["blocking-findings", "process-changed", "project-archived"],
   phase: 1,
   description:
     "Verifies and saves a new process version and makes it current; refused while blocking findings remain.",

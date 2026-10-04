@@ -1,4 +1,4 @@
-import type { RequirementStatus, StageEvaluation } from "@ofrecord/schemas";
+import type { Requirement, RequirementStatus, StageEvaluation } from "@ofrecord/schemas";
 import type { caseStates } from "@ofrecord/schemas/lists";
 
 // The little the client words itself: identifiers and instants, as the engine writes them.
@@ -57,6 +57,13 @@ export const caseStateLabels: Record<(typeof caseStates)[number], string> = {
   approved: "Approved",
   closed: "Closed",
   rejected: "Rejected",
+};
+
+export const kindLabels: Record<Requirement["kind"], string> = {
+  review: "Review",
+  approval: "Approval",
+  submission: "Submission",
+  acknowledgement: "Acknowledgement",
 };
 
 export const requirementStatusLabels: Record<RequirementStatus, string> = {

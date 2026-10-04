@@ -8,5 +8,6 @@ export default defineConfig({
     globalSetup: ["../../packages/db/src/testing/setup.ts"],
     fileParallelism: false,
     testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });

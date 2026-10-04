@@ -16,6 +16,25 @@ export const grantList = defineCollection("role-grants", "list-role-grants").lis
 export const cases = defineCollection("cases", "list-cases");
 export const views = defineCollection("views", "list-views");
 export const processes = defineCollection("processes", "list-processes");
+export const processList = (projectId: string) =>
+  processes.listOptions({ project_id: projectId, limit: 200 });
+export type ProcessListItem = Output<"list-processes">["items"][number];
+export type ProcessVersion = Output<"list-process-versions">["items"][number];
+export const versionList = (projectId: string, processId: string) =>
+  defineCollection("processes", "list-process-versions").listOptions({
+    project_id: projectId,
+    process_id: processId,
+    limit: 200,
+  });
+/** What a process refers to, each read whole: the Organization's and this Project's. */
+export const objectList = (projectId: string) =>
+  defineCollection("objects", "list-objects").listOptions({ project_id: projectId, limit: 200 });
+export const policyList = (projectId: string) =>
+  defineCollection("policies", "list-policies").listOptions({ project_id: projectId, limit: 200 });
+export const documentTypeList = defineCollection(
+  "document-types",
+  "list-document-types",
+).listOptions({ limit: 200 });
 const assignments = defineCollection("assignments", "list-assignments");
 export const actors = defineCollection("actors", "list-actors");
 /** A case's history, which nests under the case since its input names it. */

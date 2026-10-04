@@ -45,14 +45,13 @@ import {
   hasFilters,
   orderOf,
   orders,
-  processList,
   SEARCH_MS,
   savedOnlyKeys,
   withoutFilters,
 } from "@/lib/case-list";
 import { caseStateLabels } from "@/lib/format";
 import { useSession } from "@/lib/session";
-import { actorDirectory } from "@/lib/tables";
+import { actorDirectory, processList } from "@/lib/tables";
 
 type FilterKey = (typeof filterKeys)[number];
 /** One value a filter can take, as the Filter menu offers it, and the change choosing it makes. */

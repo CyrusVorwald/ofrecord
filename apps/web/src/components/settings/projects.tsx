@@ -1,10 +1,9 @@
-import { slugOf } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
 import { Item } from "@ofrecord/ui/components/item";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { NoMatches } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
@@ -14,7 +13,7 @@ import { keys } from "@/lib/keys";
 import { managesProject, mayRun, useSession } from "@/lib/session";
 import { type Project, projectList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
-import { problemAt, TextField } from "./fields";
+import { atNameOrSlug, NameAndSlug } from "./fields";
 import { SettingsLayout } from "./settings-layout";
 
 /**
@@ -91,31 +90,18 @@ export function ProjectsPage() {
   );
 }
 
-/**
- * New project, as Linear's new team: the name, and the slug the server would derive from it,
- * filled as the name is typed until the reader changes it. The server alone checks both; a taken
- * slug is marked at its field. Once created, its page opens if the reader configures it.
- */
+/** New project: its name and slug. Once created, its page opens if the reader configures it. */
 function CreateProject({ onClose }: { onClose: () => void }) {
   const id = useId();
   const session = useSession();
   const navigate = useNavigate();
   const create = useWrite("create-project", { invalidates: [keys.lists("projects")] });
-  const [name, setName] = useState("");
-  // Null while the slug follows the name.
-  const [slug, setSlug] = useState<string | null>(null);
-  const shown = slug ?? (name.trim() ? slugOf(name) : "");
-  const problems = { name: problemAt(create.error, "name"), slug: problemAt(create.error, "slug") };
-  // Once per answer: focus goes to the first field the server found a problem with.
-  useEffect(() => {
-    const field = problems.name ? "name" : problems.slug ? "slug" : undefined;
-    if (field) focusShown(document.getElementById(`${id}-${field}`));
-  }, [create.error]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const data = new FormData(event.currentTarget);
     create.mutate(
-      { name, slug: shown || undefined },
+      { name: String(data.get("name")), slug: String(data.get("slug")) || undefined },
       {
         onSuccess: async (project) => {
           if (!managesProject(session, project.id)) return onClose();
@@ -134,23 +120,7 @@ function CreateProject({ onClose }: { onClose: () => void }) {
       className="flex flex-col gap-3"
     >
       <div className="flex flex-col gap-3 md:flex-row md:items-end">
-        <TextField
-          id={`${id}-name`}
-          label="Name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          problem={problems.name}
-          aria-required
-          autoFocus
-        />
-        <TextField
-          id={`${id}-slug`}
-          label="Slug"
-          value={shown}
-          onChange={(event) => setSlug(event.target.value || null)}
-          problem={problems.slug}
-          spellCheck={false}
-        />
+        <NameAndSlug id={id} error={create.error} />
         <div className="flex gap-2">
           <CommandButton type="submit" touch pending={create.isPending}>
             Create project
@@ -160,7 +130,7 @@ function CreateProject({ onClose }: { onClose: () => void }) {
           </Button>
         </div>
       </div>
-      {create.error && !problems.name && !problems.slug && <ErrorMessage error={create.error} />}
+      {create.error && !atNameOrSlug(create.error) && <ErrorMessage error={create.error} />}
     </form>
   );
 }

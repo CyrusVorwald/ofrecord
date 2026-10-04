@@ -6,6 +6,7 @@ import { Link, type UseNavigateResult, useNavigate, useSearch } from "@tanstack/
 import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useMemo } from "react";
 import { ActorName } from "@/components/actor-name";
+import { type Fact, Facts } from "@/components/facts";
 import { Section } from "@/components/section";
 import { type PaletteGroup, usePaletteGroups } from "@/components/shell/command-palette";
 import { CaseStateBadge } from "@/components/status";
@@ -22,8 +23,6 @@ import { EvidenceList } from "./evidence-list";
 import { HistoryList } from "./history-list";
 import { openRequirement, RequirementDetail } from "./requirement-detail";
 import { RequirementList } from "./requirement-list";
-
-type Fact = CaseDetail["facts"][number];
 
 // Loaded when a document first opens, with the PDF viewer beside it, so the case page carries neither.
 const DocumentViewer = lazy(() =>
@@ -167,7 +166,9 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
     tab === "requirements"
       ? evaluation.requirements.find((r) => r.id === search.requirement)
       : undefined;
-  const facts = detail.facts.filter((fact) => fact.text !== detail.title);
+  const facts = detail.facts
+    .filter((fact) => fact.text !== detail.title)
+    .map((fact): Fact => [fact.label, fact.text]);
   const found = detail.evidence.find((item) => item.id === search.file);
   const file = found && canOpen(found) ? found : undefined;
 
@@ -355,32 +356,6 @@ function Standing({ detail }: { detail: CaseDetail }) {
   );
 }
 
-/** The case's facts, label over value; `inline`, each on one line beside the next. */
-function Facts({ facts, inline = false }: { facts: Fact[]; inline?: boolean }) {
-  if (!facts.length) return null;
-  return (
-    <dl
-      className={
-        inline
-          ? "flex flex-wrap gap-x-4 gap-y-1 text-sm"
-          : "grid grid-cols-2 gap-x-6 gap-y-3 text-sm @3xl:grid-cols-4"
-      }
-    >
-      {facts.map((fact) => (
-        <div
-          key={fact.slug}
-          className={
-            inline ? "flex min-w-0 items-baseline gap-1.5" : "flex min-w-0 flex-col gap-0.5"
-          }
-        >
-          <dt className="text-xs text-muted-foreground">{fact.label}</dt>
-          <dd className="wrap-anywhere">{fact.text}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 const stageMarks = {
   complete: <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />,
   active: <CircleDotIcon aria-hidden className="mt-0.5 size-4 shrink-0" />,
@@ -409,9 +384,9 @@ function CaseRecord({ detail, facts }: { detail: CaseDetail; facts: Fact[] }) {
               <time dateTime={row.ended_at}>{formatDate(row.ended_at)}</time>
             </Detail>
           )}
-          {facts.map((fact) => (
-            <Detail key={fact.slug} term={fact.label}>
-              {fact.text}
+          {facts.map(([label, text]) => (
+            <Detail key={label} term={label}>
+              {text}
             </Detail>
           ))}
         </dl>

@@ -5,14 +5,22 @@ import type {
   Evaluation,
   EvidenceItem,
   HistoryEntryPublic,
+  ProcessDefinition,
   RequirementEvaluation,
   ViewRow,
 } from "@ofrecord/schemas";
+import { slugOf } from "@ofrecord/schemas/slug";
 import type { Output } from "@/lib/api";
-import { processList } from "@/lib/case-list";
 import { keys } from "@/lib/keys";
 import type { Session } from "@/lib/session";
-import { actorDirectory } from "@/lib/tables";
+import {
+  actorDirectory,
+  documentTypeList,
+  type ProcessListItem,
+  type ProcessVersion,
+  policyList,
+  processList,
+} from "@/lib/tables";
 import { viewList } from "@/lib/views";
 import { caseDetail, json, noDifference } from "./fixtures";
 import quoteUrl from "./quote.pdf?url";
@@ -531,17 +539,174 @@ export function viewRow(fields: Partial<ViewRow> & Pick<ViewRow, "id" | "name">)
   };
 }
 
-const processRow = (id: string, name: string) => ({
-  id,
-  project_id: PROJECT_ID,
-  object_id: "0190a000-0000-7000-8000-0000000000d1",
-  name,
-  slug: name.toLowerCase().replaceAll(" ", "-"),
-  current_version_id: "0190a000-0000-7000-8000-0000000000cc",
-  archived_at: null,
-  created_at: "2026-09-01T09:00:00.000Z",
-  updated_at: "2026-09-01T09:00:00.000Z",
+/** The story's project, Purchasing, open unless `archived`. */
+export const purchasing = (archived = false) => ({
+  id: PROJECT_ID,
+  name: "Purchasing",
+  slug: "purchasing",
+  archived_at: archived ? "2026-09-20T09:00:00.000Z" : null,
+  created_at: "2026-09-20T09:00:00.000Z",
+  updated_at: "2026-09-20T09:00:00.000Z",
 });
+
+export const OBJECT_ID = "0190a000-0000-7000-8000-0000000000d1";
+/** The id of a process's version `n`. */
+export const versionId = (n: number) =>
+  `0190a000-0000-7000-8000-0000000001${String(n).padStart(2, "0")}`;
+
+/** The purchase request as `list-processes` lists it, on version 2 with no open cases. */
+export const processListItem = (fields: Partial<ProcessListItem> = {}): ProcessListItem => {
+  const name = fields.name ?? "Purchase request";
+  return {
+    id: PROCESS_ID,
+    project_id: PROJECT_ID,
+    object_id: OBJECT_ID,
+    name,
+    slug: slugOf(name),
+    current_version_id: versionId(2),
+    current_version_number: 2,
+    open_cases: 0,
+    archived_at: null,
+    created_at: "2026-09-01T09:00:00.000Z",
+    updated_at: "2026-09-01T09:00:00.000Z",
+    ...fields,
+  };
+};
+
+/** Version `n` of the purchase request as `list-process-versions` lists it, saved by Ada Approver. */
+export const processVersion = (
+  n: number,
+  fields: Partial<ProcessVersion> = {},
+): ProcessVersion => ({
+  id: versionId(n),
+  process_id: PROCESS_ID,
+  version_number: n,
+  definition: {
+    schemaVersion: 2,
+    name: "Purchase request",
+    intake: "purchase-request",
+    requirements: [],
+    milestones: [],
+  },
+  definition_schema_version: 2,
+  verification_report: { findings: [], blocking: false },
+  source: null,
+  saved_by_actor_id: people.ada.id,
+  open_cases: 0,
+  created_at: `2026-09-${String(n).padStart(2, "0")}T09:00:00.000Z`,
+  ...fields,
+});
+
+/** A purchase request, every name a sentinel: one requirement setting every field, one plain. */
+export const purchaseDefinition: ProcessDefinition = {
+  schemaVersion: 2,
+  name: "Purchase request",
+  intake: "purchase-request",
+  requirements: [
+    {
+      id: "documents",
+      name: "Sentinel documents",
+      kind: "submission",
+      satisfiedBy: { any: true },
+      assignment: { members: ["ana@example.org", "sam@example.org"] },
+    },
+    {
+      id: "budget",
+      name: "Sentinel budget review",
+      kind: "review",
+      enforcement: "mandatory",
+      discretionary: true,
+      dependsOn: ["documents"],
+      satisfiedBy: { atLeast: 2 },
+      assignment: { role: "Finance" },
+      distinctFrom: ["documents"],
+      cites: ["procurement-policy", "delegation-of-authority"],
+      requires: { documents: [{ type: "quote" }, { type: "justification" }] },
+      deadlineHours: 72,
+      outcomes: [
+        { name: "Approve", effect: "satisfies" },
+        { name: "Reject", effect: "rejects" },
+      ],
+    },
+  ],
+  stages: [
+    {
+      id: "review",
+      name: "Sentinel review",
+      requirements: ["documents", "budget"],
+      completesAt: "approved",
+    },
+  ],
+  milestones: [
+    { id: "submitted", name: "Sentinel submitted", requires: ["documents"] },
+    { id: "approved", name: "Sentinel approved", requires: ["budget"], final: "approved" },
+  ],
+};
+
+/** A report on the purchase request: two sentinel findings, the second on when legal review applies. */
+export const purchaseReport = {
+  findings: [
+    {
+      code: "mandatory-holds",
+      level: "ok" as const,
+      message: "Sentinel every approved case passes legal review.",
+      requirementIds: ["legal"],
+    },
+    {
+      code: "applicability-explained",
+      level: "ok" as const,
+      message: "Sentinel legal review applies when the amount is at least 25,000.",
+      requirementIds: ["legal"],
+    },
+  ],
+  blocking: false,
+};
+
+/** The names a definition cites: one policy and one document type known, the others by slug. */
+export const definitionQueries = [
+  [
+    policyList(PROJECT_ID).queryKey,
+    {
+      items: [
+        {
+          id: "0190a000-0000-7000-8000-0000000000c1",
+          project_id: null,
+          name: "Sentinel procurement policy",
+          slug: "procurement-policy",
+          citation: null,
+          current_version_id: null,
+          archived_at: null,
+          created_at: "2026-09-01T09:00:00.000Z",
+          updated_at: "2026-09-01T09:00:00.000Z",
+        },
+      ],
+      next_cursor: null,
+    },
+  ],
+  [
+    documentTypeList.queryKey,
+    {
+      items: [
+        {
+          id: "0190a000-0000-7000-8000-0000000000c2",
+          name: "Sentinel quote",
+          slug: "quote",
+          archived_at: null,
+          created_at: "2026-09-01T09:00:00.000Z",
+          updated_at: "2026-09-01T09:00:00.000Z",
+        },
+      ],
+      next_cursor: null,
+    },
+  ],
+] as const;
+
+/** One who reads the story's project and manages its definitions, and nothing else. */
+export const definitionManager = (reader = people.ada) =>
+  session(reader, {
+    organization: [],
+    projects: { [PROJECT_ID]: ["project.read", "project.definitions.manage"] },
+  });
 
 /**
  * The reads a case list's stories seed: the reader and the directory, the Project's processes, and
@@ -555,8 +720,8 @@ export const listQueries = (saved: ViewRow[] = []) =>
       processList(PROJECT_ID).queryKey,
       {
         items: [
-          processRow(PROCESS_ID, "Sentinel purchase"),
-          processRow(GRANT_ID, "Sentinel grant"),
+          processListItem({ name: "Sentinel purchase" }),
+          processListItem({ id: GRANT_ID, name: "Sentinel grant" }),
         ],
         next_cursor: null,
       },

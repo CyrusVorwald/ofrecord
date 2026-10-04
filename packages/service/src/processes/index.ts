@@ -3,7 +3,9 @@ import { byCodeUnit, verify } from "@ofrecord/engine";
 import type {
   AttributeRow,
   ProcessDefinition,
+  ProcessListItem,
   ProcessRow,
+  ProcessVersionListItem,
   ProcessVersionRow,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/processes";
@@ -12,11 +14,11 @@ import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { refuseArchived } from "../cases/load-state.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
-import { invalid, notFound, ServiceError } from "../errors.ts";
+import { invalid, notFound, refused, ServiceError } from "../errors.ts";
 import { emitEvents } from "../events.ts";
 import { ensureForm, findIntakeForm, loadFormVersion } from "../forms/index.ts";
-import { pagedRows } from "../pagination.ts";
-import { ensureRole } from "../permissions.ts";
+import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
+import { asSystem, ensureRole } from "../permissions.ts";
 import { ensurePolicy } from "../policies/index.ts";
 import { attributeRowColumns, ensureObject } from "../records/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -64,13 +66,32 @@ async function verifyFor(
   return verify(definition, references);
 }
 
-/** Saves version n+1 and moves the pointer; refuses on blocking findings. */
+/**
+ * Saves version n+1 and moves the pointer; refuses on blocking findings, and with `base` (null for
+ * none), a save after another version, under the process's row lock, so of two saves one wins.
+ */
 export async function saveVersion(
   ctx: OperationContext,
   process: z.input<typeof ProcessRow>,
   definition: ProcessDefinition,
   source: Record<string, unknown> | null,
+  base?: string | null,
 ) {
+  if (base !== undefined) {
+    if (base !== null && (await loadProcessVersion(ctx.tx, base)).process_id !== process.id)
+      throw notFound("That process version was not found.");
+    const locked = await one<{ id: string | null }>(
+      ctx.tx,
+      sql`SELECT current_version_id AS id FROM processes WHERE id = ${process.id} FOR UPDATE`,
+    );
+    if (locked?.id && locked.id !== base) {
+      const current = await loadProcessVersion(ctx.tx, locked.id);
+      throw refused({
+        code: "process-changed",
+        message: `Version ${current.version_number} of ${process.name} was saved after the version you edited. Your changes were not saved.`,
+      });
+    }
+  }
   const report = await verifyFor(
     ctx,
     { projectId: process.project_id, objectId: process.object_id, processId: process.id },
@@ -120,17 +141,28 @@ export async function saveVersion(
   return loadProcessVersion(ctx.tx, id);
 }
 
+/** Open cases counted as `archive-project` counts them for whoever may save a process, else as read. */
+const countAs = <T>(ctx: OperationContext, projectId: string, list: (tx: Tx) => Promise<T>) =>
+  ctx.permissions.project(projectId).has("project.definitions.manage")
+    ? asSystem(ctx.tx, ctx.session, list)
+    : list(ctx.tx);
+
 export const listProcesses = implement(contracts.listProcesses, {
   scope: "project",
-  async handler(ctx, input) {
-    return pagedRows<z.input<typeof ProcessRow>>(
-      ctx.tx,
-      input,
-      contracts.listProcesses.name,
-      sql`id`,
-      (p) =>
-        sql`SELECT ${processColumns} FROM processes
+  handler(ctx, input) {
+    return countAs(ctx, input.project_id, (tx) =>
+      pagedRows<z.input<typeof ProcessListItem>>(
+        tx,
+        input,
+        contracts.listProcesses.name,
+        sql`id`,
+        (p) =>
+          sql`SELECT ${processColumns},
+                   (SELECT version_number FROM process_versions v WHERE v.id = processes.current_version_id) AS current_version_number,
+                   (SELECT count(*)::int FROM cases c WHERE c.process_id = processes.id AND c.final_state IS NULL) AS open_cases
+              FROM processes
              WHERE project_id = ${input.project_id} AND ${input.startable ? startable : sql`true`} AND ${p.after} ${p.tail}`,
+      ),
     );
   },
 });
@@ -173,13 +205,16 @@ export const listProcessVersions = implement(contracts.listProcessVersions, {
   scope: "project",
   async handler(ctx, input) {
     await loadProcess(ctx.tx, input.project_id, input.process_id);
-    return pagedRows<z.input<typeof ProcessVersionRow>>(
-      ctx.tx,
-      input,
-      contracts.listProcessVersions.name,
-      sql`id`,
-      (p) =>
-        sql`SELECT ${versionColumns} FROM process_versions WHERE process_id = ${input.process_id} AND ${p.after} ${p.tail}`,
+    return countAs(ctx, input.project_id, (tx) =>
+      pagedRowsBy<z.input<typeof ProcessVersionListItem>>(
+        tx,
+        input,
+        { name: contracts.listProcessVersions.name, direction: "desc", keys: [idKey(sql`id`)] },
+        (p) =>
+          sql`SELECT ${versionColumns},
+                   (SELECT count(*)::int FROM cases c WHERE c.process_id = process_versions.process_id AND c.process_version_id = process_versions.id AND c.final_state IS NULL) AS open_cases
+              FROM process_versions WHERE process_id = ${input.process_id} AND ${p.after} ${p.tail}`,
+      ),
     );
   },
 });
@@ -222,6 +257,7 @@ export const checkProcess = implement(contracts.checkProcess, {
 export const createProcess = implement(contracts.createProcess, {
   scope: "project",
   async handler(ctx, input) {
+    await refuseArchived(ctx.tx, input.project_id, "FOR KEY SHARE");
     const object = await one<{ project_id: string | null }>(
       ctx.tx,
       sql`SELECT project_id FROM objects WHERE id = ${input.object_id}`,
@@ -241,8 +277,9 @@ export const createProcess = implement(contracts.createProcess, {
 export const saveProcessVersion = implement(contracts.saveProcessVersion, {
   scope: "project",
   async handler(ctx, input) {
+    await refuseArchived(ctx.tx, input.project_id, "FOR KEY SHARE");
     const process = await loadProcess(ctx.tx, input.project_id, input.process_id);
-    return saveVersion(ctx, process, input.definition, input.source ?? null);
+    return saveVersion(ctx, process, input.definition, input.source ?? null, input.base_version_id);
   },
 });
 
@@ -295,7 +332,7 @@ export const enableTemplate = implement(contracts.enableTemplate, {
     const template = templates[input.template];
     if (!template) throw invalid("There is no template by that name.");
     // Under the row lock archiving takes, so no process arrives in a project as it is archived.
-    await refuseArchived(ctx.tx, input.project_id, true);
+    await refuseArchived(ctx.tx, input.project_id, "FOR UPDATE");
     return installTemplate(ctx, input.project_id, template);
   },
 });
@@ -305,12 +342,17 @@ async function insertProcess(
   projectId: string,
   input: { objectId: string; name: string; slug: string },
 ): Promise<string> {
-  const id = uuidv7();
-  await ctx.tx.execute(
+  const inserted = await one<{ id: string }>(
+    ctx.tx,
     sql`INSERT INTO processes (id, organization_id, project_id, object_id, name, slug, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.objectId}, ${input.name}, ${input.slug}, ${ctx.actor.id})`,
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${projectId}, ${input.objectId}, ${input.name}, ${input.slug}, ${ctx.actor.id})
+        ON CONFLICT (project_id, slug) DO NOTHING RETURNING id`,
   );
-  return id;
+  if (!inserted) {
+    const message = `Another process in this project has the slug ${input.slug}.`;
+    throw new ServiceError("conflict", message, { issues: [{ path: ["slug"], message }] });
+  }
+  return inserted.id;
 }
 
 /**

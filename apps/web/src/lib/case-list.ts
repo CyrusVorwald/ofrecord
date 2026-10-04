@@ -1,7 +1,6 @@
 import type { CaseViewDefinition, ViewRow } from "@ofrecord/schemas";
 import { caseGroups, caseSorts, caseStates, sortDirections } from "@ofrecord/schemas/lists";
 import type { Input } from "./api";
-import { processes } from "./tables";
 
 // The case list's state in the URL, and the Views that save it (docs/client-architecture.md).
 
@@ -212,6 +211,3 @@ export const orderOf = (search: CasesSearch) =>
   orders.find(
     (o) => o.sort === (search.sort ?? "updated") && o.direction === (search.direction ?? "desc"),
   ) ?? orders[0];
-
-export const processList = (projectId: string) =>
-  processes.listOptions({ project_id: projectId, limit: 200 });

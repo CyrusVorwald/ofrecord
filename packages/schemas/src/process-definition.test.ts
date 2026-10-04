@@ -121,6 +121,13 @@ describe("ProcessDefinition", () => {
     expect(result.success).toBe(false);
   });
 
+  it("says in plain words what an empty name needs", () => {
+    const result = ProcessDefinition.safeParse(withRequirement({ name: "" }));
+    expect(result.error?.issues.map((i) => [i.path, i.message])).toEqual([
+      [["requirements", 0, "name"], "Enter a name."],
+    ]);
+  });
+
   it("names the unknown field in the message", () => {
     const result = ProcessDefinition.safeParse({ ...example, tables: [] });
     expect(result.success).toBe(false);

@@ -21,6 +21,8 @@ export default defineConfig({
         plugins: [storybookTest({ configDir: ".storybook" })],
         test: {
           name: "stories",
+          // A story that opens the first PDF in its file waits on PDFium's start (document-viewer.stories.tsx).
+          testTimeout: 45_000,
           browser: {
             enabled: true,
             headless: true,

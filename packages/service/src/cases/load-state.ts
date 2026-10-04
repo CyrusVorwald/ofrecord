@@ -60,11 +60,17 @@ interface HistoryRow {
   attribute_slug: string | null;
 }
 
-/** No case of an archived Project changes or starts (DECISIONS.md); a start holds the row lock. */
-export async function refuseArchived(tx: Tx, projectId: string, lock = false): Promise<void> {
+type RowLock = "FOR UPDATE" | "FOR KEY SHARE";
+
+/**
+ * No case of an archived Project changes or starts (DECISIONS.md). A start or a save holds `FOR KEY
+ * SHARE`, which archiving's `FOR UPDATE` waits on and a start's numbering does not; enabling holds
+ * `FOR UPDATE`, so two enables run one at a time.
+ */
+export async function refuseArchived(tx: Tx, projectId: string, lock?: RowLock): Promise<void> {
   const project = await one<{ name: string; archived_at: Date | null }>(
     tx,
-    sql`SELECT name, archived_at FROM projects WHERE id = ${projectId} ${lock ? sql`FOR UPDATE` : sql``}`,
+    sql`SELECT name, archived_at FROM projects WHERE id = ${projectId} ${sql.raw(lock ?? "")}`,
   );
   if (project?.archived_at) throw refused(refusals.projectArchived(project.name));
 }

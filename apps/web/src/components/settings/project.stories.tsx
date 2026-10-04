@@ -2,28 +2,25 @@ import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
-import { projectList, templateList } from "@/lib/tables";
+import { objectList, processList, projectList, templateList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   administrator,
+  definitionManager,
+  GRANT_ID,
   mockApi,
   never,
+  OBJECT_ID,
   PROCESS_ID,
   PROJECT_ID,
+  processListItem,
   projectAdministrator,
+  purchasing,
   template,
 } from "@/testing/stories";
 import { ProjectPage, ProjectSkeleton } from "./project";
 
 const at = "2026-09-20T09:00:00.000Z";
-const purchasing = (archived = false) => ({
-  id: PROJECT_ID,
-  name: "Purchasing",
-  slug: "purchasing",
-  archived_at: archived ? at : null,
-  created_at: at,
-  updated_at: at,
-});
 const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const grant = template({
   slug: "grant",
@@ -31,12 +28,36 @@ const grant = template({
   description: "Sentinel a grant reviewed by the board.",
   enabled_process_id: PROCESS_ID,
 });
+const processes = page([
+  processListItem({
+    name: "Sentinel travel request",
+    id: GRANT_ID,
+    current_version_id: null,
+    current_version_number: null,
+  }),
+  processListItem({ open_cases: 1 }),
+]);
+const objects = page([
+  {
+    id: OBJECT_ID,
+    project_id: PROJECT_ID,
+    name: "Purchase request",
+    plural_name: "Purchase requests",
+    slug: "purchase-request",
+    is_builtin: false,
+    archived_at: null,
+    created_at: at,
+    updated_at: at,
+  },
+]);
 const queries = (
   options: { archived?: boolean; reader?: ReturnType<typeof administrator> } = {},
 ) => [
   [projectList.queryKey, page([purchasing(options.archived)])],
   [keys.session(), options.reader ?? administrator()],
   [templateList(PROJECT_ID).queryKey, { items: [grant, template()] }],
+  [processList(PROJECT_ID).queryKey, processes],
+  [objectList(PROJECT_ID).queryKey, objects],
 ];
 
 /** What `enable-template` answers, the saved version carrying `findings`. */
@@ -87,6 +108,7 @@ const api =
   () =>
     mockApi([
       ...writes,
+      [/GET \/api\/v1\/projects\/[^/]+\/processes/, () => json(200, processes)],
       [/GET \/api\/v1\/projects/, () => json(200, page([purchasing(after.archived)]))],
       [
         /GET \/api\/v1\/templates/,
@@ -102,6 +124,7 @@ const api =
     ]);
 const enabling: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/enable-template$`);
 const archiving: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/archive$`);
+const creating: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/processes$`);
 
 const meta = {
   title: "Settings/Project",
@@ -248,6 +271,7 @@ export const Archived: Story = {
       await expect(canvas.queryByRole("button", { name: gone })).toBeNull();
     }
     await expect(canvas.queryByRole("heading", { name: "Templates" })).toBeNull();
+    await expect(canvas.queryByRole("heading", { name: "Processes" })).toBeNull();
   },
 };
 
@@ -258,6 +282,109 @@ export const ProjectAdministrator: Story = {
     await expect(canvas.getByRole("button", { name: "Rename" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Archive project" })).toBeVisible();
     await expect(canvas.queryByRole("heading", { name: "Templates" })).toBeNull();
+    await expect(canvas.queryByRole("heading", { name: "Processes" })).toBeNull();
+  },
+};
+
+/**
+ * The processes by name, each a link to its page with its current version, or none yet, and its
+ * open cases as a value; New process in the heading row.
+ */
+export const Processes: Story = {
+  play: async ({ canvas }) => {
+    const list = within(canvas.getByRole("list", { name: "Processes" }));
+    const [purchase, travel] = list.getAllByRole("link");
+    await expect(purchase).toHaveAttribute(
+      "href",
+      "/projects/purchasing/processes/purchase-request",
+    );
+    await expect(purchase).toHaveTextContent("Purchase requestVersion 2Open cases 1");
+    await expect(travel).toHaveTextContent("Sentinel travel requestNo version yetOpen cases 0");
+    await expect(canvas.getByRole("button", { name: "New process" })).toBeVisible();
+  },
+};
+
+/** No process yet: the section says so, and New process stays. */
+export const NoProcesses: Story = {
+  parameters: { queries: [...queries(), [processList(PROJECT_ID).queryKey, page([])]] },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("No processes")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "New process" })).toBeVisible();
+  },
+};
+
+/** No object a process can be about: New process waits for a template. */
+export const NoObject: Story = {
+  parameters: { queries: [...queries(), [objectList(PROJECT_ID).queryKey, page([])]] },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Enable a template first.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "New process" })).toBeNull();
+  },
+};
+
+/** One who manages the project's definitions alone sees its processes and nothing else to change. */
+export const DefinitionManager: Story = {
+  parameters: { queries: queries({ reader: definitionManager() }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "Processes" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "New process" })).toBeVisible();
+    for (const gone of ["Rename", "Archive project"]) {
+      await expect(canvas.queryByRole("button", { name: gone })).toBeNull();
+    }
+    await expect(canvas.queryByRole("heading", { name: "Templates" })).toBeNull();
+  },
+};
+
+/** New process: the slug follows the name, the object is chosen, and Escape returns to the button. */
+export const NewProcess: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New process" }));
+    const form = within(canvas.getByRole("form", { name: "New process" }));
+    await expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await userEvent.keyboard("Travel request");
+    await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("travel-request");
+    await expect(form.getByRole("combobox", { name: "Object" })).toHaveValue(OBJECT_ID);
+    await userEvent.keyboard("{Escape}");
+    await expect(canvas.getByRole("button", { name: "New process" })).toHaveFocus();
+  },
+};
+
+/** A taken slug: the server's sentence at Slug, which takes focus, and no alert. */
+export const SlugTaken: Story = {
+  beforeEach: api([
+    [
+      creating,
+      () =>
+        json(
+          409,
+          failure("conflict", "Sentinel slug taken.", {
+            issues: [{ path: ["slug"], message: "Sentinel slug taken." }],
+          }),
+        ),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New process" }));
+    await userEvent.keyboard("Purchase request");
+    await userEvent.click(canvas.getByRole("button", { name: "Create process" }));
+    const slug = canvas.getByRole("textbox", { name: "Slug" });
+    await waitFor(() => expect(slug).toHaveAccessibleDescription("Sentinel slug taken."));
+    await expect(slug).toHaveFocus();
+    await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
+/** Creating on its way: the button says so and cannot be pressed again. */
+export const CreatingProcess: Story = {
+  beforeEach: api([[creating, never]]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New process" }));
+    await userEvent.keyboard("Travel request");
+    await userEvent.click(canvas.getByRole("button", { name: "Create process" }));
+    await expect(canvas.getByRole("button", { name: "Sending" })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
   },
 };
 
@@ -339,13 +466,15 @@ export const NotFound: Story = {
   },
 };
 
-/** At 390 px Enable, Archive, and Rename are at touch size, and nothing scrolls sideways. */
+/** At 390 px Enable, Archive, Rename, and New process are at touch size, and nothing scrolls sideways. */
 export const Phone: Story = {
   globals: { viewport: { value: "phone" } },
   play: async ({ canvas, canvasElement }) => {
     const enable = row(canvasElement, "Purchase request").getByRole("button", { name: "Enable" });
     const archive = canvas.getByRole("button", { name: "Archive project" });
-    for (const control of [enable, archive, canvas.getByRole("button", { name: "Rename" })]) {
+    const rename = canvas.getByRole("button", { name: "Rename" });
+    const newProcess = canvas.getByRole("button", { name: "New process" });
+    for (const control of [enable, archive, rename, newProcess]) {
       await expect(control.getBoundingClientRect().height).toBe(44);
     }
     const page = document.documentElement;

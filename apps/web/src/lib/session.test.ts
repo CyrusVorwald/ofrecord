@@ -67,4 +67,12 @@ describe("the session", () => {
     expect(managesProject(definitions, "p1")).toBe(true);
     expect(managesProject(requester, "p1")).toBe(false);
   });
+
+  it("reaches a project's settings with project.definitions.manage alone, to its processes", () => {
+    const manager = reader([], { p1: ["project.read", "project.definitions.manage"] });
+    expect(managesProject(manager, "p1")).toBe(true);
+    expect(managesProject(manager, "p2")).toBe(false);
+    expect(administers(manager)).toBe(true);
+    expect(administers(reader(["project.definitions.manage"], {}))).toBe(true);
+  });
 });

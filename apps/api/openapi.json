@@ -4632,6 +4632,66 @@
         ],
         "type": "object"
       },
+      "ProcessListItem": {
+        "properties": {
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "current_version_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "current_version_number": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "object_id": {
+            "type": "string"
+          },
+          "open_cases": {
+            "type": "integer"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "object_id",
+          "name",
+          "slug",
+          "current_version_id",
+          "archived_at",
+          "created_at",
+          "updated_at",
+          "current_version_number",
+          "open_cases"
+        ],
+        "type": "object"
+      },
       "ProcessRow": {
         "properties": {
           "archived_at": {
@@ -4678,6 +4738,57 @@
           "archived_at",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "ProcessVersionListItem": {
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/ProcessDefinition"
+          },
+          "definition_schema_version": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "open_cases": {
+            "type": "integer"
+          },
+          "process_id": {
+            "type": "string"
+          },
+          "saved_by_actor_id": {
+            "type": "string"
+          },
+          "source": {
+            "additionalProperties": {},
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "verification_report": {
+            "$ref": "#/components/schemas/VerificationReport"
+          },
+          "version_number": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "process_id",
+          "version_number",
+          "definition",
+          "definition_schema_version",
+          "verification_report",
+          "source",
+          "saved_by_actor_id",
+          "created_at",
+          "open_cases"
         ],
         "type": "object"
       },
@@ -18566,7 +18677,7 @@
                       "properties": {
                         "items": {
                           "items": {
-                            "$ref": "#/components/schemas/ProcessRow"
+                            "$ref": "#/components/schemas/ProcessListItem"
                           },
                           "type": "array"
                         },
@@ -18697,6 +18808,7 @@
               "schema": {
                 "properties": {
                   "name": {
+                    "maxLength": 200,
                     "minLength": 1,
                     "type": "string"
                   },
@@ -18837,11 +18949,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/RefusedError"
                 }
               }
             },
-            "description": "The Idempotency-Key was used before with a different body."
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
           }
         },
         "security": [
@@ -18854,6 +18966,9 @@
         ],
         "x-ofrecord-confirmation": "Create the process {name}.",
         "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived"
+        ],
         "x-ofrecord-tier": 2
       }
     },
@@ -19021,7 +19136,7 @@
     },
     "/api/v1/projects/{project_id}/processes/{process_id}/versions": {
       "get": {
-        "description": "Every version a process has had.",
+        "description": "Every version a process has had, newest first.",
         "operationId": "list-process-versions",
         "parameters": [
           {
@@ -19072,7 +19187,7 @@
                       "properties": {
                         "items": {
                           "items": {
-                            "$ref": "#/components/schemas/ProcessVersionRow"
+                            "$ref": "#/components/schemas/ProcessVersionListItem"
                           },
                           "type": "array"
                         },
@@ -19211,6 +19326,13 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "base_version_id": {
+                    "format": "uuid",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "definition": {
                     "$ref": "#/components/schemas/ProcessDefinition"
                   },
@@ -19366,7 +19488,9 @@
         "x-ofrecord-confirmation": "Save a new version of the process. Cases in progress stay on their version until migrated.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
-          "blocking-findings"
+          "blocking-findings",
+          "process-changed",
+          "project-archived"
         ],
         "x-ofrecord-tier": 2
       }

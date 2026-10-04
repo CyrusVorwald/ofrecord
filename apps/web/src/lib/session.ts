@@ -28,20 +28,27 @@ export function mayRun(session: Session, operation: OperationName, projectId?: s
 
 const administering = ["org.manage", "org.members.manage", "org.definitions.manage"];
 
+/** Whether the reader holds a permission across the Organization or in some Project. */
+const holdsAnywhere = ({ permissions: { organization, projects } }: Session, permission: string) =>
+  [organization, ...Object.values(projects)].some((held) => held.includes(permission));
+
 /** Whether the reader grants roles somewhere: `project.manage` across the Organization or in a Project. */
-export const mayGrant = ({ permissions: { organization, projects } }: Session): boolean =>
-  [organization, ...Object.values(projects)].some((held) => held.includes("project.manage"));
+export const mayGrant = (session: Session): boolean => holdsAnywhere(session, "project.manage");
 
 /** Whether the reader administers anything, and so sees the settings (docs/client-architecture.md, Settings). */
 export const administers = (session: Session): boolean =>
-  session.permissions.organization.some((p) => administering.includes(p)) || mayGrant(session);
+  session.permissions.organization.some((p) => administering.includes(p)) ||
+  mayGrant(session) ||
+  holdsAnywhere(session, "project.definitions.manage");
 
 /**
- * Whether the reader configures the Project in the settings: renames it, or enables a template in
- * it, which `list-templates` allows too since `enable-template` holds its permission.
+ * Whether the reader configures the Project in the settings: renames it, enables a template in it,
+ * which `list-templates` allows too since `enable-template` holds its permission, or saves its processes.
  */
 export const managesProject = (session: Session, projectId: string): boolean =>
-  mayRun(session, "update-project", projectId) || mayRun(session, "enable-template", projectId);
+  mayRun(session, "update-project", projectId) ||
+  mayRun(session, "enable-template", projectId) ||
+  mayRun(session, "save-process-version", projectId);
 
 /** Sign-in, coming back to `returnTo`, in the Organization the last session named if there was one. */
 export function signInUrl(returnTo: string, organization?: string): string {

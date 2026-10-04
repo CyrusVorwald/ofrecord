@@ -69,7 +69,7 @@ export type DocumentRequirement = z.infer<typeof DocumentRequirement>;
 
 export const Requirement = z.strictObject({
   id: z.string().min(1),
-  name: z.string().min(1),
+  name: z.string().min(1, "Enter a name."),
   kind: z.enum(requirementKinds),
   description: z.string().optional(),
   appliesWhen: Applicability.optional(),
@@ -88,14 +88,14 @@ export const Requirement = z.strictObject({
   discretionary: z.boolean().optional(),
   outcomes: z.array(Outcome).min(1).optional(),
   reassignableByAssignee: z.boolean().optional(),
-  deadlineHours: z.number().positive().optional(),
+  deadlineHours: z.number().positive("A deadline is a number of hours above 0.").optional(),
   requireSignIn: z.boolean().optional(),
 });
 export type Requirement = z.infer<typeof Requirement>;
 
 export const Stage = z.strictObject({
   id: z.string().min(1),
-  name: z.string().min(1),
+  name: z.string().min(1, "Enter a name."),
   requirements: z.array(z.string().min(1)),
   entersWhen: z.string().min(1).optional(),
   completesAt: z.string().min(1),
@@ -104,7 +104,7 @@ export type Stage = z.infer<typeof Stage>;
 
 export const Milestone = z.strictObject({
   id: z.string().min(1),
-  name: z.string().min(1),
+  name: z.string().min(1, "Enter a name."),
   requires: z.array(z.string().min(1)),
   final: z.enum(milestoneFinals).optional(),
 });
@@ -127,7 +127,7 @@ export const ProcessDefinition = z
     schemaVersion: z.literal(2),
     name: z.string().min(1),
     description: z.string().optional(),
-    intake: z.string().min(1),
+    intake: z.string().min(1, "Choose an intake form."),
     requirements: z.array(Requirement),
     stages: z.array(Stage).optional(),
     milestones: z.array(Milestone),
