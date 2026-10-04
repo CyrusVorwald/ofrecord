@@ -100,6 +100,30 @@ SELECT s.id, s.organization_id, s.project_id, s.case_id, s.actor_id, s.created_b
   ...ownershipTables.map((t) => `ALTER TABLE "${t}" FORCE ROW LEVEL SECURITY;`),
 ];
 
+/**
+ * Every Case's stored title (migration 0021): its Record's display name now, by the same rule as
+ * `recordDisplayName`, once. Row-level security is lifted, as above, and the triggers on `cases`
+ * are disabled for the update: `cases_set_updated_at` would move every Case to the migration's
+ * instant, and `cases_owner_scope` would read `processes` with no session.
+ */
+const titleTables = ["cases", "attribute_values", "attributes"] as const;
+const caseTriggers = ["cases_set_updated_at", "cases_owner_scope"] as const;
+
+export const caseTitleBackfill: readonly string[] = [
+  ...titleTables.map((t) => `ALTER TABLE "${t}" NO FORCE ROW LEVEL SECURITY;`),
+  ...caseTriggers.map((t) => `ALTER TABLE "cases" DISABLE TRIGGER ${t};`),
+  `UPDATE "cases" c
+   SET title = COALESCE((SELECT btrim(regexp_replace(v.value #>> '{}', '\\s+', ' ', 'g'))
+                           FROM "attribute_values" v JOIN "attributes" a ON a.id = v.attribute_id
+                          WHERE v.record_id = c.record_id AND v.case_id IS NULL AND a.type = 'text'
+                            AND a.object_id IS NOT NULL AND v.active_until IS NULL
+                            AND jsonb_typeof(v.value) = 'string' AND v.value #>> '{}' ~ '\\S'
+                          ORDER BY v.attribute_id, v.ordinal LIMIT 1), 'Case ' || c.number)
+ WHERE c.title IS NULL;`,
+  ...caseTriggers.map((t) => `ALTER TABLE "cases" ENABLE TRIGGER ${t};`),
+  ...titleTables.map((t) => `ALTER TABLE "${t}" FORCE ROW LEVEL SECURITY;`),
+];
+
 /** Statements as a migration file separates them. */
 export const migrationText = (statements: readonly string[]): string =>
   statements.join("--> statement-breakpoint\n");

@@ -27,8 +27,6 @@ describe("profile loader", () => {
     expect(profile.defaults).toEqual({
       require_sign_in_for_decisions: false,
       mcp_tier4_enabled: true,
-      rate_limits: false,
-      call_home: false,
     });
     expect(Object.keys(profile.ports).sort()).toEqual([
       "clock",
@@ -105,8 +103,6 @@ describe("profile loader", () => {
         defaults: {
           require_sign_in_for_decisions: true,
           mcp_tier4_enabled: false,
-          rate_limits: false,
-          call_home: false,
         },
       }),
     );
@@ -142,8 +138,6 @@ describe("profile loader", () => {
         defaults: {
           require_sign_in_for_decisions: true,
           mcp_tier4_enabled: false,
-          rate_limits: false,
-          call_home: false,
         },
       }),
     );

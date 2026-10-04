@@ -16,8 +16,6 @@
   },
   "defaults": {
     "require_sign_in_for_decisions": false,
-    "mcp_tier4_enabled": true,
-    "rate_limits": false,
-    "call_home": false
+    "mcp_tier4_enabled": true
   }
 }

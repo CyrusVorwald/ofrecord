@@ -92,7 +92,7 @@ attribute_values
 |---|---|---|
 | `processes` | `project_id`, `object_id` (the Object whose Records its Cases are about; its Attributes plus the Process's own are a Case's facts, by slug), `name`, `slug`, `current_version_id`, `archived_at` | 1 |
 | `process_versions` | `process_id`, `version_number`, `definition` (jsonb), `definition_schema_version`, `verification_report` (jsonb), `source` (jsonb: kind, text, file_id; null when authored in the editor), `saved_by_actor_id` | 1 |
-| `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `intake_form_response_id`, `number`, `version` (the sequence of the last history entry), `final_state`, `started_at`, `ended_at` | 1 |
+| `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `intake_form_response_id`, `number`, `title` (a projection of the Record's display name, below), `version` (the sequence of the last history entry), `final_state`, `started_at`, `ended_at` | 1 |
 | `case_requirements` | `case_id`, `requirement_id`, `kind`, `enforcement`, `status` (`not_applicable` \| `open` \| `satisfied` \| `waived` \| `vetoed` \| `withdrawn`), `awaiting_reconfirmation` (the evaluation reads the Requirement as awaiting reconfirmation, which `status` stores as `satisfied`), `origin` (`definition` \| `added` \| `condition`), `spec` (jsonb, for added Requirements and Conditions), `opened_at`, `due_at`, `created_by_history_id`, `closed_by_history_id` | 1 |
 | `assignments` | `case_requirement_id`, `assignee_actor_id` (null = any eligible Actor), `assignee_role` (the Role a pool Assignment waits on; null when an Actor is named; a pool moved to another Role is a new row), `barred_actor_ids` (on a pool, the Actors it does not ask although they hold its Role: those separation of duties bars and those who already decided; empty when an Actor is named), `office_party_id` (2), `due_at`, `status` (`open` \| `completed` \| `no_longer_needed` \| `cancelled`), `completed_by_history_id`, `closed_at` (the clock's instant of the close: a command's entry, or a projection repair's own) | 1 |
 | `case_participants` | `case_id`, `actor_id`; who a Case is their own to: its starter, each Actor an Assignment named, each Actor who decided; one row per Case and Actor, keyed by the id of the row it came from, written by triggers on `cases`, `assignments`, and `decisions` and never changed; read by `own_case_ids()` ([Tenancy and authorization](tenancy-and-authorization.md), Case ownership) | 1 |
@@ -236,7 +236,7 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `records` | yes | yes | `updated_at`, which its trigger sets whatever is written, so a Record can be locked | no |
 | `processes`, `forms`, `policies` | yes | yes | `current_version_id` | no |
 | `documents` | yes | yes | `name`, `current_version_id`, `archived_at` | no |
-| `cases` | yes | yes | `process_version_id`, `version` (by the history trigger), `final_state`, `ended_at` | no |
+| `cases` | yes | yes | `process_version_id`, `version` (by the history trigger), `final_state`, `ended_at`, `title` | no |
 | `case_requirements` | yes | yes | `kind`, `enforcement`, `status`, `awaiting_reconfirmation`, `origin`, `spec`, `opened_at`, `due_at`, `closed_by_history_id` | no |
 | `assignments` | yes | yes | `assignee_role`, `barred_actor_ids`, `status`, `completed_by_history_id`, `closed_at` | no |
 
@@ -246,4 +246,4 @@ The schema test suite connects as `ofrecord_app` and asserts each forbidden stat
 
 ## Projections
 
-`case_requirements.status` and `awaiting_reconfirmation`, `assignments`, and the `cases` columns `version`, `final_state`, and `ended_at` are derived from history and Decisions. A rebuild job, `rebuild-projections`, repairs one Case under its row lock and runs in tests to prove the projection matches its source; `reproject-open-cases` fans a Role grant or Member change out to it per open Case.
+`case_requirements.status` and `awaiting_reconfirmation`, `assignments`, and the `cases` columns `version`, `final_state`, and `ended_at` are derived from history and Decisions. A rebuild job, `rebuild-projections`, repairs one Case under its row lock and runs in tests to prove the projection matches its source; `reproject-open-cases` fans a Role grant or Member change out to it per open Case. `cases.title` is derived from the Record's current values by the display-name rule; the start and the record change path write it, and migration 0021 wrote it for every earlier Case.

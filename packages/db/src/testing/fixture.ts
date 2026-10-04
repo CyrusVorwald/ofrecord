@@ -396,6 +396,7 @@ async function seedCase(
     record_id: recordId,
     intake_form_response_id: input.intakeFormResponseId ?? null,
     number: input.number,
+    title: `Case ${input.number}`,
     ...by.base,
   });
   const history = {
@@ -892,6 +893,7 @@ async function seedProject(
     record_id: recordId,
     intake_form_response_id: formResponseId,
     number: 1,
+    title: "Case 1",
     ...base,
   });
   const caseRequirementId = uuidv7();

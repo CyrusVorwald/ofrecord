@@ -36,7 +36,7 @@ const view: LandingView = {
     ...heading,
     objectName: "Laptops for the design team",
     facts: [
-      { label: "Amount", value: "30,000 USD" },
+      { label: "Amount", value: "30,000.00 USD" },
       { label: "Vendor", value: "Northwind" },
     ],
   },
@@ -291,7 +291,7 @@ describe("the decision page", () => {
       "It was due 2 days ago.",
       ">Overdue</span>",
       "You hold the Approver role in Purchasing. Approval applies to every case, under Delegation of authority.",
-      ">30,000 USD</dd>",
+      ">30,000.00 USD</dd>",
       ">Evidence</h2>",
       'action="/email/s/decide#decision"',
       "This link works once, until 27 October 2026.",
@@ -430,7 +430,7 @@ describe("the page after a decision", () => {
       "This case ended on 27 September 2026 as approved.",
       ">Reason</dt>",
       "Within budget.",
-      ">30,000 USD</dd>",
+      ">30,000.00 USD</dd>",
       "Thank you. You can close this page.",
     ]);
     expect(page).not.toContain("<form");

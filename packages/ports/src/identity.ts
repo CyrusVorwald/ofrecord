@@ -24,7 +24,12 @@ export interface SignInStart {
 }
 
 export interface IdentityPort {
-  beginSignIn(input: { redirectUri: string; loginHint?: string }): Promise<SignInStart>;
+  /** `login` asks the provider for credentials again (OpenID Connect Core 1.0, 3.1.2.1). */
+  beginSignIn(input: {
+    redirectUri: string;
+    loginHint?: string;
+    prompt?: "login";
+  }): Promise<SignInStart>;
   /**
    * Validates the callback against the values from `beginSignIn`, exchanges the code, validates the
    * ID token, and returns its claims. Refuses with `state_mismatch`, `nonce_mismatch`,

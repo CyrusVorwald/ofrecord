@@ -1,5 +1,5 @@
 import { byCodeUnit } from "@ofrecord/engine";
-import { type SQL, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 
@@ -16,14 +16,18 @@ interface TextValue {
   value: unknown;
 }
 
-/** The rule itself, over the Record's text values of its Object's text Attributes. */
-export function recordDisplayName(values: readonly TextValue[], caseNumber: number): string {
+/** The Record's text, over its Object's text Attributes' values: the first held, on one line, or null. */
+export function recordText(values: readonly TextValue[]): string | null {
   const held = values
     .filter((v) => typeof v.value === "string" && v.value.trim() !== "")
     .sort((a, b) => byCodeUnit(a.attribute_id, b.attribute_id));
   const first = held[0]?.value;
-  return typeof first === "string" ? first.replace(/\s+/g, " ").trim() : `Case ${caseNumber}`;
+  return typeof first === "string" ? first.replace(/\s+/g, " ").trim() : null;
 }
+
+/** The rule itself: the Record's text, else the Case's own label. */
+export const recordDisplayName = (values: readonly TextValue[], caseNumber: number): string =>
+  recordText(values) ?? `Case ${caseNumber}`;
 
 /**
  * The display names of a page of Cases' Records, read in one query: each Record's text values
@@ -33,7 +37,11 @@ export async function recordDisplayNames(
   tx: Tx,
   cases: readonly { record_id: string; number: number }[],
   asOf: Date | null,
-): Promise<(c: { record_id: string; number: number }) => string> {
+): Promise<
+  ((c: { record_id: string; number: number }) => string) & {
+    text: (recordId: string) => string | null;
+  }
+> {
   const interval = asOf
     ? sql`v.active_from <= ${asOf} AND (v.active_until IS NULL OR v.active_until > ${asOf})`
     : sql`v.active_until IS NULL`;
@@ -50,18 +58,9 @@ export async function recordDisplayNames(
         );
   const byRecord = new Map<string, TextValue[]>();
   for (const v of found) byRecord.set(v.record_id, [...(byRecord.get(v.record_id) ?? []), v]);
-  return (c) => recordDisplayName(byRecord.get(c.record_id) ?? [], c.number);
+  const titleOf = (c: { record_id: string; number: number }) =>
+    recordDisplayName(byRecord.get(c.record_id) ?? [], c.number);
+  return Object.assign(titleOf, {
+    text: (recordId: string) => recordText(byRecord.get(recordId) ?? []),
+  });
 }
-
-/**
- * The same rule in SQL, for a search over titles without reading each Record: the Record's first
- * text value now, of its Object's first `text` Attribute in creation order that holds one, else
- * the Case's own label. `c` is the Case row's alias.
- */
-export const displayNameSql = (c: SQL): SQL =>
-  sql`COALESCE((SELECT v.value #>> '{}'
-                  FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
-                 WHERE v.record_id = ${c}.record_id AND v.case_id IS NULL AND a.type = 'text'
-                   AND a.object_id IS NOT NULL AND v.active_until IS NULL
-                   AND jsonb_typeof(v.value) = 'string' AND v.value #>> '{}' ~ '\\S'
-                 ORDER BY v.attribute_id, v.ordinal LIMIT 1), 'Case ' || ${c}.number)`;

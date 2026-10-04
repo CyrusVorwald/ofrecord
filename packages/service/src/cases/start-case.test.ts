@@ -2,6 +2,7 @@ import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError, type ServiceError } from "../errors.ts";
+import { one } from "../session/index.ts";
 import {
   createHarness,
   type Harness,
@@ -90,6 +91,34 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
     expect(decimalComma.message).toBe(
       "Amount may have a comma only before each group of three digits.",
     );
+    const places = await failure(
+      start({ amount: { amount: "10.555", currency: "USD" }, vendor: "V", reason: "R" }),
+    );
+    expect(places.details.issues).toEqual([
+      {
+        path: ["intake_values", "amount"],
+        message: "Amount may have at most 2 decimal places in USD.",
+      },
+    ]);
+  });
+
+  it("stores the title get-case shows", async () => {
+    const storedTitle = (caseId: string) =>
+      h.sql("admin", (tx) =>
+        one<{ title: string }>(tx, sql`SELECT title FROM cases WHERE id = ${caseId}`),
+      );
+    const shown = (caseId: string) =>
+      h.run<{ title: string; case: { number: number } }>("get-case", "requester", {
+        project_id: purchase.projectId,
+        case_id: caseId,
+      });
+    const named = await start({
+      amount: { amount: "10", currency: "USD" },
+      vendor: "Stored title",
+      reason: "R",
+    });
+    expect((await storedTitle(named.case.id))?.title).toBe("Stored title");
+    expect((await shown(named.case.id)).title).toBe("Stored title");
   });
 
   it("reports a required attribute at the intake field that feeds it, else at its value", async () => {

@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type Fact, groupDigits, type Scalar } from "@ofrecord/engine";
 import { type Issue, SelectOptions } from "@ofrecord/schemas";
+import { minorUnits } from "@ofrecord/schemas/currency";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, isServiceError } from "../errors.ts";
@@ -182,12 +183,24 @@ export const attributeTypes = {
       if (digits.length + fraction.length > AMOUNT_DIGITS) {
         throw invalid(`${field.name} may have at most ${AMOUNT_DIGITS} digits.`);
       }
+      const places = minorUnits(currency);
+      if (fraction.length > places)
+        throw invalid(
+          places === 0
+            ? `${field.name} may have no decimal places in ${currency}.`
+            : `${field.name} may have at most ${places} decimal places in ${currency}.`,
+        );
       return { amount: fraction ? `${digits}.${fraction}` : digits, currency };
     },
     literal: (v) => Number((v as { amount: string }).amount),
+    // Shown with the currency's decimals; a longer fraction, stored before the check, as stored.
     text(v) {
       const { amount, currency } = v as { amount?: string; currency?: string };
-      return [amount && groupDigits(amount), currency].filter(Boolean).join(" ");
+      const [whole, fraction = ""] = amount?.split(".") ?? [];
+      const places = minorUnits(currency ?? "");
+      const shown =
+        amount && fraction.length < places ? `${whole}.${fraction.padEnd(places, "0")}` : amount;
+      return [shown && groupDigits(shown), currency].filter(Boolean).join(" ");
     },
   },
   date: {

@@ -47,6 +47,8 @@ export const cases = pgTable(
     intakeFormResponseId: uuid("intake_form_response_id"),
     /** Per-Project display sequence from `projects.next_case_number`. */
     number: integer("number").notNull(),
+    /** The Record's display name now, kept by the start and the record change path (a projection). */
+    title: text("title").notNull(),
     /** The sequence of the last history entry; maintained by trigger as history is appended. */
     version: bigint("version", { mode: "number" }).notNull().default(0),
     finalState: text("final_state", { enum: finalStates }),

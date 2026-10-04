@@ -57,7 +57,13 @@ describe("sign-in flow", async () => {
       headers: { cookie: `${SIGN_IN_COOKIE}=${await seal(profile.ports, stale)}` },
     });
     expect(expired.status).toBe(400);
-    expect(await expired.text()).toContain("Try signing in again");
+    const expiredPage = await expired.text();
+    expect(expiredPage).toContain("Try signing in again");
+    // No provider session is shown to be at fault, so the retry is a plain one.
+    expect(expiredPage).not.toContain("prompt=");
+    // Only `login` passes on to the provider; any other value is dropped.
+    const none = await app.request("/auth/sign-in?organization=example&prompt=none");
+    expect(new URL(none.headers.get("location") as string).searchParams.get("prompt")).toBeNull();
     const bare = await app.request("/auth/sign-in?organization=Not%20A%20Slug");
     expect(bare.status).toBe(400);
   });

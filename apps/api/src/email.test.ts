@@ -142,7 +142,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(page).toContain(`>${escapeHtml(view.case.title)}</h1>`);
     expect(page).toContain(`Purchase request, Case ${caseNumber}. Started by Riley Requester on`);
     expect(page).toContain("Waiting on you.");
-    expect(page).toContain(">30,000 USD<");
+    expect(page).toContain(">30,000.00 USD<");
     expect(page).toMatch(/>Quote<\/a><p[^>]*><span>Text, \d+ bytes<\/span>/);
     expect(page).toContain(">Justification</a>");
     // The quote, the justification, and the intake form response, whose answers are the facts.

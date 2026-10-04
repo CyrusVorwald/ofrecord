@@ -31,7 +31,7 @@ import {
   type SortKey,
   textKey,
 } from "../pagination.ts";
-import { displayNameSql, recordDisplayNames } from "../records/display-name.ts";
+import { recordDisplayNames } from "../records/display-name.ts";
 import { implement } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
@@ -142,12 +142,13 @@ const caseOverdue = (now: Date): SQL =>
 
 /**
  * A search (docs/api-surface.md, `list-cases`): a whole number is the Case with that number; any
- * other text is found in the title, whatever its case, the title read by the display-name rule.
+ * other text is found in the title, whatever its case, the title stored on the Case. A `%`, `_`,
+ * or backslash typed stays literal.
  */
-const search = (q: string | undefined): SQL => {
+export const caseSearch = (q: string | undefined): SQL => {
   if (q === undefined) return sql`true`;
   if (/^\d{1,9}$/.test(q)) return sql`c.number = ${Number(q)}`;
-  return sql`strpos(lower(${displayNameSql(sql`c`)}), lower(${q})) > 0`;
+  return sql`c.title ILIKE ${`%${q.replace(/[\\%_]/g, "\\$&")}%`}`;
 };
 
 /** A count's group: the key and name of each group, as the page's rows are grouped. */
@@ -186,8 +187,7 @@ const rowCatalog = (
 ) => RequirementCatalog.of(definition, spec ? [{ kind: "added", requirementId, spec }] : []);
 
 interface ListedCase {
-  record_id: string;
-  number: number;
+  title: string;
   process_version_id: string;
   process_name: string;
   active_stages: { id: string; name: string }[];
@@ -228,7 +228,7 @@ export const listCases = implement(contracts.listCases, {
              AND (${input.requirement_id ?? null}::text IS NULL OR EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND cr.requirement_id = ${input.requirement_id ?? null}::text AND cr.status = 'open'))
              AND ${assignee ? sql`EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND a.status = 'open' AND ${waitingOn(assignee)})` : sql`true`}
              AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = ${caseOverdue(ctx.now)})
-             AND ${search(input.q)}
+             AND ${caseSearch(input.q)}
              AND ${input.milestone_id === undefined ? sql`true` : sql`${input.milestone_id}::text = ANY(COALESCE(last.milestones_after, '{}'))`}
              AND ${input.stage_id === undefined ? sql`true` : sql`EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(s.active_stages, '[]'::jsonb)) AS a(stage) WHERE a.stage->>'id' = ${input.stage_id}::text)`}`;
     // Every summary comes from the projections (docs/api-surface.md, `list-cases`), in one query:
@@ -238,7 +238,7 @@ export const listCases = implement(contracts.listCases, {
       ctx.tx,
       input,
       caseSort(input),
-      (p) => sql`SELECT ${caseColumnsOf(sql`c`)}${p.keys}, pr.name AS process_name,
+      (p) => sql`SELECT ${caseColumnsOf(sql`c`)}, c.title${p.keys}, pr.name AS process_name,
                   COALESCE(s.active_stages, '[]'::jsonb) AS active_stages,
                   COALESCE(o.open_requirements, '[]'::jsonb) AS open_requirements,
                   ${caseOverdue(ctx.now)} AS overdue
@@ -272,7 +272,6 @@ export const listCases = implement(contracts.listCases, {
                 WHERE ${where} GROUP BY 1, 2 ORDER BY ${groupOrder(input.group)}`,
           )
         : null;
-    const titleOf = await recordDisplayNames(ctx.tx, found.items, null);
     const definitions = await definitionsOf(
       ctx.tx,
       found.items.map((c) => c.process_version_id),
@@ -322,7 +321,6 @@ export const listCases = implement(contracts.listCases, {
           requirements.sort((a, b) => rank(a.id) - rank(b.id) || byCodeUnit(a.id, b.id));
           return {
             ...row,
-            title: titleOf(row),
             process_name,
             summary: { active_stages, open_requirements: requirements, overdue },
           };
@@ -463,7 +461,7 @@ type ListedAssignment = AssignmentBase & {
   requirement_kind: (typeof requirementKinds)[number];
   spec: Requirement | null;
   case_number: number;
-  record_id: string;
+  case_title: string;
   process_version_id: string;
   since: string;
 };
@@ -484,7 +482,7 @@ export const listAssignments = implement(contracts.listAssignments, {
       (
         p,
       ) => sql`SELECT ${assignmentColumns}${p.keys}, a.project_id, cr.kind AS requirement_kind, cr.spec,
-                        c.number AS case_number, c.record_id, c.process_version_id, ${assignmentOpenedAt} AS since
+                        c.number AS case_number, c.title AS case_title, c.process_version_id, ${assignmentOpenedAt} AS since
              FROM assignments a
              JOIN case_requirements cr ON cr.id = a.case_requirement_id
              JOIN cases c ON c.id = a.case_id
@@ -497,11 +495,6 @@ export const listAssignments = implement(contracts.listAssignments, {
             sql`SELECT count(*)::int AS total FROM assignments a WHERE ${where}`,
           )
         : null;
-    const titleOf = await recordDisplayNames(
-      ctx.tx,
-      found.items.map((a) => ({ record_id: a.record_id, number: a.case_number })),
-      null,
-    );
     const definitions = await definitionsOf(
       ctx.tx,
       found.items.map((a) => a.process_version_id),
@@ -516,10 +509,9 @@ export const listAssignments = implement(contracts.listAssignments, {
     for (const row of found.items) {
       if (read.has(row.case_id)) continue;
       const loaded = await loadCase(ctx.tx, { caseId: row.case_id, ...(names ? { names } : {}) });
-      const title = titleOf({ record_id: row.record_id, number: row.case_number });
       // Which facts lead is later a Process's choice; for now the first two besides the title.
       const facts = (await caseFacts(ctx.tx, loaded))
-        .filter((f) => f.value !== title)
+        .filter((f) => f.value !== row.case_title)
         .slice(0, 2)
         .map((f) => ({ label: f.label, text: f.value }));
       read.set(row.case_id, {
@@ -536,7 +528,7 @@ export const listAssignments = implement(contracts.listAssignments, {
           requirement_kind,
           spec,
           case_number,
-          record_id,
+          case_title,
           process_version_id,
           since,
           ...row
@@ -549,7 +541,7 @@ export const listAssignments = implement(contracts.listAssignments, {
               {
                 project_id,
                 case_number,
-                case_title: titleOf({ record_id, number: case_number }),
+                case_title,
                 requirement_name:
                   rowCatalog(definitions.get(process_version_id), row.requirement_id, spec).name(
                     row.requirement_id,

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  caseTitleBackfill,
   eventProjectBackfill,
   formCurrencyBackfill,
   migrationText,
@@ -17,5 +18,6 @@ describe("backfills", () => {
     expect(migration("0014_form_currency")).toContain(migrationText(formCurrencyBackfill));
     expect(migration("0015_read_all")).toContain(migrationText(readAllBackfill));
     expect(migration("0017_case_ownership_rls")).toContain(migrationText(ownershipBackfill));
+    expect(migration("0021_case_title")).toContain(migrationText(caseTitleBackfill));
   });
 });

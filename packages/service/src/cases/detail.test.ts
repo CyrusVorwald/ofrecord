@@ -6,6 +6,7 @@ import { rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { isClean, projectionReport, repairProjections } from "./projections.ts";
+import { caseSearch } from "./reads.ts";
 
 /**
  * The web client's reads (docs/api-surface.md): the one Case representation that `get-case`, every
@@ -485,9 +486,70 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     // A search composes with every filter, and reads the title alone.
     expect((await found(mark, { final_state: "approved" })).total).toBe(0);
     expect((await found(`${mark}reason`)).total).toBe(0);
+    // A wildcard typed is a character to find.
+    for (const q of ["%", "_", "\\"]) expect((await found(q)).total, q).toBe(0);
     for (const q of ["", "x".repeat(101)]) {
       await expect(found(q)).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
     }
+  });
+
+  it("retitles every case of a renamed record, the ended one too", async () => {
+    const was = `Zw${uuidv7().slice(-6)}`;
+    const mark = `Zr${uuidv7().slice(-6)}`;
+    const open = await h.startPurchase({ amount: "10", vendor: `${was} Fabrikam` });
+    const ended = await h.startPurchase({ amount: "10", vendor: `${was} Fabrikam` });
+    await h.run("close-case", "admin", {
+      project_id: projectId,
+      case_id: ended.case.id,
+      reason: "Withdrawn.",
+    });
+    const updatedAt = async () =>
+      (
+        await h.sql("admin", (tx) =>
+          rows<{ updated_at: Date }>(
+            tx,
+            sql`SELECT updated_at FROM cases WHERE id = ${ended.case.id}`,
+          ),
+        )
+      )[0]?.updated_at.getTime();
+    const before = await updatedAt();
+    for (const c of [open, ended]) {
+      await h.run("update-record", "admin", {
+        record_id: c.case.record_id,
+        values: { vendor: `${mark} Renamed` },
+      });
+    }
+    const found = (q: string) =>
+      h.run<Counted<ListedCase>>("list-cases", "admin", { project_id: projectId, q });
+    const renamed = await found(mark);
+    expect(renamed.items.map((c) => [c.id, c.title]).sort()).toEqual(
+      [
+        [open.case.id, `${mark} Renamed`],
+        [ended.case.id, `${mark} Renamed`],
+      ].sort(),
+    );
+    expect((await found(was)).total).toBe(0);
+    const retitled = await updatedAt();
+    expect(retitled).not.toBe(before);
+    // A change that leaves the title as it was leaves the case as it was.
+    await h.run("update-record", "admin", {
+      record_id: ended.case.record_id,
+      values: { amount: { amount: "20", currency: "USD" } },
+    });
+    expect(await updatedAt()).toBe(retitled);
+  });
+
+  it("searches the stored title without reading each record", async () => {
+    const plan = await h.sql("admin", (tx) =>
+      rows<{ "QUERY PLAN": unknown }>(
+        tx,
+        sql`EXPLAIN (FORMAT JSON) SELECT c.id FROM cases c WHERE ${caseSearch("north")}`,
+      ),
+    );
+    const text = JSON.stringify(plan);
+    expect(text).toContain("title ~~*");
+    // Building each title per row ran a subquery over the record's values for every case.
+    expect(text).not.toMatch(/SubPlan|attribute_values/);
   });
 
   it("counts each group on the first page of a grouped list, in group order", async () => {

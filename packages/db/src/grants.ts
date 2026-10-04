@@ -50,8 +50,9 @@ export const tableGrants = {
   process_versions: { policy: "project", update: false, delete: false },
   cases: {
     policy: "project",
-    // `version` is written by the case_history numbering trigger, which runs as the invoker.
-    update: ["process_version_id", "version", "final_state", "ended_at"],
+    // `version` is written by the case_history numbering trigger, which runs as the invoker;
+    // `title` is the Record's display name, kept by `insertCase` and `afterRecordChange`.
+    update: ["process_version_id", "version", "final_state", "ended_at", "title"],
     delete: false,
   },
   case_participants: { policy: "settings", update: false, delete: false },

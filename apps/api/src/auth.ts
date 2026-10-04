@@ -101,8 +101,8 @@ ${options.tryAgain ? html`<a href="${options.tryAgain}" class="${ui.button}">Try
 
 export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
   const redirectUri = `${new URL(deps.publicUrl).origin}/auth/callback`;
-  const signInPath = (organization: string) =>
-    `/auth/sign-in?organization=${encodeURIComponent(organization)}`;
+  const signInPath = (organization: string, fresh = false) =>
+    `/auth/sign-in?organization=${encodeURIComponent(organization)}${fresh ? "&prompt=login" : ""}`;
 
   app.get("/auth/sign-in", async (c) => {
     const organization = c.req.query("organization") ?? deps.defaultOrganizationSlug;
@@ -112,6 +112,7 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
     const start = await deps.ports.identity.beginSignIn({
       redirectUri,
       ...(c.req.query("login_hint") ? { loginHint: c.req.query("login_hint") as string } : {}),
+      ...(c.req.query("prompt") === "login" ? { prompt: "login" as const } : {}),
     });
     const pending: Pending = {
       state: start.state,
@@ -161,7 +162,7 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
       });
       const organization = await deps.service.findOrganization(pending.organization);
       return failurePage(c, status, "Sign-in did not complete", body, {
-        tryAgain: signInPath(pending.organization),
+        tryAgain: signInPath(pending.organization, true),
         organization: organization?.name,
       });
     };

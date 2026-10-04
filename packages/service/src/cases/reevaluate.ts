@@ -2,6 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { type Fact, historyCommand, run } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { asSystem } from "../permissions.ts";
+import { recordDisplayNames } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { entryInstant } from "./instant.ts";
@@ -9,7 +10,7 @@ import { loadCase } from "./load-state.ts";
 import { persistResult } from "./persist.ts";
 
 /**
- * After a Record's Attribute values change, every open Case about the Record is re-evaluated under
+ * After a Record's values change, its cases' titles follow, and every open case is re-evaluated under
  * its own row lock, in id order so two concurrent changes never deadlock (docs/case-model.md,
  * `reevaluate`). The System is the Actor and the session, as for the deadline, so a Case the caller
  * does not read is found too; a throw rolls the savepoint back, binding and all. A re-evaluation
@@ -24,12 +25,20 @@ export async function afterRecordChange(
   await asSystem(ctx.tx, ctx.session, async (tx, system) => {
     const systemCtx: OperationContext = { ...ctx, tx, actor: { ...system, kind: "system" } };
     const changedSlugs = Object.keys(previous);
-    const open = await rows<{ id: string }>(
+    const cases = await rows<{ id: string; final_state: string | null }>(
       tx,
-      sql`SELECT id FROM cases WHERE record_id = ${recordId} AND final_state IS NULL ORDER BY id FOR UPDATE`,
+      sql`SELECT id, final_state FROM cases WHERE record_id = ${recordId} ORDER BY id FOR UPDATE`,
+    );
+    // The rows are locked in id order above; one statement retitles those whose title moved.
+    const text = (await recordDisplayNames(tx, [{ record_id: recordId, number: 0 }], null)).text(
+      recordId,
+    );
+    const title = sql`COALESCE(${text}, 'Case ' || number)`;
+    await tx.execute(
+      sql`UPDATE cases SET title = ${title} WHERE record_id = ${recordId} AND title IS DISTINCT FROM ${title}`,
     );
     const emits: (() => Promise<string[]>)[] = [];
-    for (const c of open) {
+    for (const c of cases.filter((c) => c.final_state === null)) {
       const loaded = await loadCase(tx, { caseId: c.id });
       // Each Case's entry has its own instant, read with its row locked (instant.ts, `entryInstant`).
       const now = await entryInstant(tx, c.id, ctx.clock.now());

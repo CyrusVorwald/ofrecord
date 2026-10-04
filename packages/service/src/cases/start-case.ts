@@ -19,6 +19,7 @@ import type { z } from "zod";
 import { invalid, invalidFields, notFound } from "../errors.ts";
 import { checkFormValues, findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { startable } from "../processes/index.ts";
+import { recordDisplayNames } from "../records/display-name.ts";
 import {
   type AttributeDef,
   attributesOfObject,
@@ -168,7 +169,10 @@ async function resolveRecord(
   return recordId;
 }
 
-/** The Case row, numbered next in its Project, under the Process's current version. */
+/**
+ * The Case row, numbered next in its Project, under the Process's current version, titled by its
+ * Record's display name now.
+ */
 async function insertCase(
   ctx: OperationContext,
   input: { projectId: string; process: Process; recordId: string; responseId: string },
@@ -179,9 +183,11 @@ async function insertCase(
   );
   if (!numbered) throw notFound("That project was not found.");
   const caseId = uuidv7();
+  const row = { record_id: input.recordId, number: numbered.number };
+  const title = (await recordDisplayNames(ctx.tx, [row], null))(row);
   await ctx.tx.execute(
-    sql`INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, intake_form_response_id, number, version, started_at, created_by_actor_id)
-        VALUES (${caseId}, ${ctx.session.organizationId}, ${input.projectId}, ${input.process.id}, ${input.process.current_version_id}, ${input.recordId}, ${input.responseId}, ${numbered.number}, 0, ${ctx.now}, ${ctx.actor.id})`,
+    sql`INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, intake_form_response_id, number, title, version, started_at, created_by_actor_id)
+        VALUES (${caseId}, ${ctx.session.organizationId}, ${input.projectId}, ${input.process.id}, ${input.process.current_version_id}, ${input.recordId}, ${input.responseId}, ${numbered.number}, ${title}, 0, ${ctx.now}, ${ctx.actor.id})`,
   );
   return caseId;
 }

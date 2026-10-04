@@ -44,10 +44,16 @@ describe("oidc identity", () => {
     expect(url.searchParams.get("state")).toBe(start.state);
     expect(url.searchParams.get("nonce")).toBe(start.nonce);
     expect(url.searchParams.get("login_hint")).toBe("ada@example.com");
+    expect(url.searchParams.get("prompt")).toBeNull();
     expect(start.codeVerifier.length).toBeGreaterThanOrEqual(43);
     const again = await identity().beginSignIn({ redirectUri });
     expect(again.state).not.toBe(start.state);
     expect(again.nonce).not.toBe(start.nonce);
+  });
+
+  it("asks the provider for credentials again when told to", async () => {
+    const start = await identity().beginSignIn({ redirectUri, prompt: "login" });
+    expect(new URL(start.url).searchParams.get("prompt")).toBe("login");
   });
 
   it("completes a sign-in and returns the validated claims", async () => {

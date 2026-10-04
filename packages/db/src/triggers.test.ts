@@ -223,6 +223,7 @@ describe.skipIf(!databaseUrl())("triggers", () => {
             process_version_id: p.processVersionId,
             record_id: p.recordId,
             number: Number.parseInt(ids.caseId.slice(-6), 16),
+            title: "Participants",
           },
         ],
         [

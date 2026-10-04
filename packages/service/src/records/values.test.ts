@@ -29,6 +29,17 @@ describe("a value as a person reads it", () => {
     expect(valueText("text", null, context)).toBe("");
   });
 
+  it("shows an amount with its currency's decimals", () => {
+    const shown = (amount: string, currency: string) =>
+      valueText("currency", { amount, currency }, context);
+    expect(shown("1250.5", "USD")).toBe("1,250.50 USD");
+    expect(shown("1250", "USD")).toBe("1,250.00 USD");
+    expect(shown("1250", "JPY")).toBe("1,250 JPY");
+    expect(shown("1.2", "BHD")).toBe("1.200 BHD");
+    // Stored before decimal places were checked, so shown as stored.
+    expect(shown("10.555", "USD")).toBe("10.555 USD");
+  });
+
   it("groups the thousands of amounts and numbers and nothing else", () => {
     expect(valueText("currency", { amount: "30000.00", currency: "USD" }, context)).toBe(
       "30,000.00 USD",
@@ -69,7 +80,9 @@ describe("an amount as it is saved", () => {
       [" 1,234,567.5 ", "1234567.5"],
       ["999999999999999", "999999999999999"],
       ["1500.50", "1500.50", "HUF"],
-      ["1.5", "1.5", "JPY"],
+      ["1500", "1500", "JPY"],
+      ["1.234", "1.234", "BHD"],
+      ["0.0001", "0.0001", "CLF"],
       ["-0", "0"],
       ["-0.00", "0.00"],
     ]) {
@@ -107,6 +120,13 @@ describe("an amount as it is saved", () => {
     expect(save("-0.01")).toThrow("Amount cannot be negative.");
     expect(save("1234567890123456")).toThrow("Amount may have at most 15 digits.");
     expect(save(`1${"0".repeat(999_999)}`)).toThrow("Amount may have at most 15 digits.");
+  });
+
+  it("refuses more decimal places than the currency has", () => {
+    expect(save("1250.5", "JPY")).toThrow("Amount may have no decimal places in JPY.");
+    expect(save("1250.00", "JPY")).toThrow("Amount may have no decimal places in JPY.");
+    expect(save("1.2345", "BHD")).toThrow("Amount may have at most 3 decimal places in BHD.");
+    expect(save("10.555")).toThrow("Amount may have at most 2 decimal places in USD.");
   });
 
   it("asks for a currency code without naming another currency", () => {

@@ -1,6 +1,7 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  caseTitleBackfill,
   eventProjectBackfill,
   formCurrencyBackfill,
   ownershipBackfill,
@@ -374,6 +375,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         process_version_id: p.processVersionId,
         record_id: p.recordId,
         number: 99,
+        title: "Case 99",
         created_by_actor_id: fx.A.adminActorId,
       }),
       // The Process it names is not visible, so it is not found before the policy is checked.
@@ -599,8 +601,8 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       const participants = await as(session).tx(
         async (c) => {
           await c.query(
-            `INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, number, created_by_actor_id)
-             VALUES ($1, $2, $3, $4, $5, $6, 90, $7)`,
+            `INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, number, title, created_by_actor_id)
+             VALUES ($1, $2, $3, $4, $5, $6, 90, 'Case 90', $7)`,
             [
               id,
               fx.B.id,
@@ -1021,6 +1023,79 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       // A second run adds nothing.
       await backfill();
       expect(await state()).toEqual(before);
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  });
+
+  it("titles every case made before titles were stored, once, leaving its updated_at", async () => {
+    const [named, unnamed] = fx.B.projects;
+    const cases = [named.caseId, unnamed.caseId].sort();
+    const state = async () =>
+      (
+        await client.query<{ title: string | null; number: number; updated_at: Date }>(
+          "SELECT title, number, updated_at FROM cases WHERE id = ANY($1::uuid[]) ORDER BY id",
+          [cases],
+        )
+      ).rows;
+    await client.query("BEGIN");
+    try {
+      await applySession(client, fx.B.admin);
+      const attributeId = uuidv7();
+      const base = {
+        organization_id: fx.B.id,
+        project_id: named.id,
+        created_by_actor_id: fx.B.adminActorId,
+      };
+      for (const [table, row] of [
+        [
+          "attributes",
+          {
+            id: attributeId,
+            owner_kind: "object",
+            object_id: named.objectId,
+            name: "Vendor",
+            slug: "vendor",
+            type: "text",
+            ...base,
+          },
+        ],
+        [
+          "attribute_values",
+          {
+            id: uuidv7(),
+            attribute_id: attributeId,
+            record_id: named.recordId,
+            value: JSON.stringify("  North \n wind "),
+            channel: "web",
+            ...base,
+          },
+        ],
+      ] as const) {
+        const { text, values } = insertStatement(table, row);
+        await client.query(text, values);
+      }
+      // As before migration 0021: the owner role clears the titles past row-level security.
+      await client.query(`ALTER TABLE "cases" NO FORCE ROW LEVEL SECURITY`);
+      await client.query(`ALTER TABLE "cases" ALTER COLUMN title DROP NOT NULL`);
+      await client.query(`ALTER TABLE "cases" DISABLE TRIGGER cases_set_updated_at`);
+      await client.query("UPDATE cases SET title = NULL WHERE id = ANY($1::uuid[])", [cases]);
+      await client.query(`ALTER TABLE "cases" ENABLE TRIGGER cases_set_updated_at`);
+      const before = await state();
+      const backfill = async () => {
+        for (const statement of caseTitleBackfill) await client.query(statement);
+        await client.query(`ALTER TABLE "cases" NO FORCE ROW LEVEL SECURITY`);
+      };
+      await backfill();
+      const after = await state();
+      const titleOf = (id: string) => after[cases.indexOf(id)]?.title;
+      expect(titleOf(named.caseId)).toBe("North wind");
+      const fallback = before[cases.indexOf(unnamed.caseId)]?.number;
+      expect(titleOf(unnamed.caseId)).toBe(`Case ${fallback}`);
+      expect(after.map((r) => r.updated_at)).toEqual(before.map((r) => r.updated_at));
+      // A second run changes nothing.
+      await backfill();
+      expect(await state()).toEqual(after);
     } finally {
       await client.query("ROLLBACK");
     }

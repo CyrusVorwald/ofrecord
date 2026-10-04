@@ -39,8 +39,6 @@ export const profileFileSchema = z.strictObject({
   defaults: z.strictObject({
     require_sign_in_for_decisions: z.boolean(),
     mcp_tier4_enabled: z.boolean(),
-    rate_limits: z.boolean(),
-    call_home: z.boolean(),
   }),
 });
 

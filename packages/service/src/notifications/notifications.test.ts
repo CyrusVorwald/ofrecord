@@ -107,7 +107,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       /^Budget review is waiting on you\.\nIt is due on 4 June 2026\.\n\nNorthwind Traders\n/,
     );
     expect(budget.text).not.toContain("Vendor:");
-    expect(budget.text).toContain("Amount: 30,000 USD");
+    expect(budget.text).toContain("Amount: 30,000.00 USD");
     expect(budget.text).toContain("Reason for the purchase: New laptops");
     expect(budget.text).toContain("It is due on 4 June 2026.");
     expect(budget.text).toContain("This link works once, until 1 July 2026.");

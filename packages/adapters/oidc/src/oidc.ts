@@ -109,7 +109,7 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
   }
 
   return {
-    async beginSignIn({ redirectUri, loginHint }): Promise<SignInStart> {
+    async beginSignIn({ redirectUri, loginHint, prompt }): Promise<SignInStart> {
       const as = await server();
       const codeVerifier = oauth.generateRandomCodeVerifier();
       const codeChallenge = await oauth.calculatePKCECodeChallenge(codeVerifier);
@@ -125,6 +125,7 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
       url.searchParams.set("state", state);
       url.searchParams.set("nonce", nonce);
       if (loginHint) url.searchParams.set("login_hint", loginHint);
+      if (prompt) url.searchParams.set("prompt", prompt);
       return { url: url.toString(), state, nonce, codeVerifier };
     },
 

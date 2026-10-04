@@ -133,6 +133,7 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
     const browser = jar();
     const start = await t.app.request(`/auth/sign-in?organization=${t.harness.slug}`);
     browser.remember(start);
+    expect(new URL(start.headers.get("location") as string).searchParams.get("prompt")).toBeNull();
     const provider = jar();
     const page = await fetch(start.headers.get("location") as string, { redirect: "manual" });
     provider.remember(page);
@@ -150,6 +151,23 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
     expect(back.status).toBe(404);
     const failed = await back.text();
     expect(failed).toContain("Try signing in again");
+    // The provider's own session made this sign-in, so the retry asks it for credentials again.
+    const retry = /<a href="([^"]+)"[^>]*>Try signing in again/
+      .exec(failed)?.[1]
+      ?.replace(/&amp;/g, "&");
+    expect(retry).toContain("prompt=login");
+    const again = await t.app.request(retry as string);
+    expect(again.status).toBe(302);
+    expect(new URL(again.headers.get("location") as string).searchParams.get("prompt")).toBe(
+      "login",
+    );
+    // The provider, which holds a session for this browser, shows its form instead of signing on.
+    const asked = await fetch(again.headers.get("location") as string, {
+      redirect: "manual",
+      headers: { cookie: provider.header() },
+    });
+    expect(asked.status).toBe(200);
+    expect(await asked.text()).toContain('id="kc-form-login"');
     // The sign-in named its Organization, so the page does too.
     expect(failed).toMatch(/<header class="text-sm font-medium">[^<]+<\/header>/);
     const audits = await t.harness.run<{ items: { kind: string }[] }>(

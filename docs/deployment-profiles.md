@@ -73,9 +73,7 @@ A profile is a committed JSON file, since a YAML parser would be a dependency fo
   "defaults": {
     "require_sign_in_for_decisions": true,
     "mcp_tier4_enabled": false,
-    "retention_years": 6,
-    "rate_limits": false,
-    "call_home": false
+    "retention_years": 6
   }
 }
 ```
@@ -92,7 +90,7 @@ Adapter names, per port: identity `oidc`, `workos`; identity_external `magic-lin
 | Federal civilian | true | false | 6 |
 | IL5 | true | false | none |
 
-Each is the default of an Organization setting. Sign-in to decide from an emailed link is a floor a Requirement may raise and never lower (`requireSignIn`), and an emailed page renders on a GET and records a Decision only on a POST ([Security](security.md)). Deciding a review or approval over MCP follows the conditions in [API and MCP surface](api-surface.md), MCP. `retention_years` counts from the day a Case ends; none keeps everything until an administrator sets a period, and the product imposes no floor ([Security](security.md), Retention).
+Each is the default of an Organization setting. Sign-in to decide from an emailed link is a floor a Requirement may raise and never lower (`requireSignIn`), and an emailed page renders on a GET and records a Decision only on a POST ([Security](security.md)). Deciding a review or approval over MCP follows the conditions in [API and MCP surface](api-surface.md), MCP. `retention_years` counts from the day a Case ends; none keeps everything until an administrator sets a period, and the product imposes no floor ([Security](security.md), Retention). No profile file carries `retention_years` yet: the field joins the file with the purge that reads it (roadmap Phase 3), and until then every deployment keeps everything, the dev default. A rate limit switch and a call-home switch join the defaults the same way, with what reads them.
 
 ### Environment
 
