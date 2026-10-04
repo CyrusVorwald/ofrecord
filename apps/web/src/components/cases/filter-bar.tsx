@@ -1,5 +1,6 @@
 import { caseGroups, caseStates } from "@ofrecord/schemas/lists";
 import { Button } from "@ofrecord/ui/components/button";
+import { ButtonGroup, ButtonGroupText } from "@ofrecord/ui/components/button-group";
 import {
   Combobox,
   ComboboxCollection,
@@ -222,7 +223,7 @@ export function FilterBar({
             <ListFilterIcon aria-hidden />
             Filter
           </ComboboxTrigger>
-          <ComboboxContent className="w-64">
+          <ComboboxContent aria-label="Filter" className="w-64">
             <ComboboxInput showTrigger={false} placeholder="Filter by" aria-label="Filter by" />
             <ComboboxEmpty>No filter matches</ComboboxEmpty>
             <ComboboxList>
@@ -282,16 +283,16 @@ export function FilterBar({
 /** A set filter: its name and value, and a control that clears it; a View's own is only named. */
 function Chip({ label, clear, onClear }: { label: string; clear?: string; onClear?: () => void }) {
   return (
-    <span className="inline-flex h-7 max-w-64 shrink-0 items-center rounded-md border pl-2 text-xs max-md:hidden">
-      <span className="truncate">{label}</span>
-      {onClear ? (
-        <Button variant="ghost" size="icon-xs" aria-label={clear} onClick={onClear}>
+    <ButtonGroup className="max-w-64 shrink-0 max-md:hidden">
+      <ButtonGroupText className="min-w-0 text-xs font-normal">
+        <span className="truncate">{label}</span>
+      </ButtonGroupText>
+      {onClear && (
+        <Button variant="outline" size="icon-sm" aria-label={clear} onClick={onClear}>
           <XIcon aria-hidden />
         </Button>
-      ) : (
-        <span className="pr-2" />
       )}
-    </span>
+    </ButtonGroup>
   );
 }
 
@@ -383,7 +384,7 @@ function SearchField({
             }
           }}
           onBlur={() => setOpen(false)}
-          className="max-md:h-11 max-md:text-base"
+          data-touch
         />
         <InputGroupAddon align="inline-end" className="max-md:hidden">
           <Kbd aria-hidden>/</Kbd>
@@ -494,7 +495,8 @@ function FilterSheet({
         Filter
         {count > 0 && <span className="text-muted-foreground tabular-nums">{count}</span>}
       </SheetTrigger>
-      <SheetContent side="bottom" className="max-h-svh overflow-y-auto">
+      {/* Done closes it, so it has no close button of its own. */}
+      <SheetContent side="bottom" showCloseButton={false} className="max-h-svh overflow-y-auto">
         <SheetHeader>
           <SheetTitle>Filter and display</SheetTitle>
         </SheetHeader>

@@ -1,14 +1,11 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { buttonVariants } from "@ofrecord/ui/components/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@ofrecord/ui/components/collapsible";
+import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { Link, type UseNavigateResult, useNavigate } from "@tanstack/react-router";
-import { ChevronRightIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { ActorName } from "@/components/actor-name";
+import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Section } from "@/components/section";
 import { Overdue, RequirementStatusBadge } from "@/components/status";
 import type { CaseSearch } from "@/lib/case";
@@ -260,13 +257,7 @@ function Names({ ids }: { ids: string[] }) {
 function WhoMayDecide({ requirement }: { requirement: RequirementEvaluation }) {
   return (
     <Collapsible className="flex flex-col gap-2 text-sm">
-      <CollapsibleTrigger className="group flex w-fit items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11">
-        Who may decide
-        <ChevronRightIcon
-          aria-hidden
-          className="size-3.5 transition-transform group-data-panel-open:rotate-90"
-        />
-      </CollapsibleTrigger>
+      <DisclosureTrigger>Who may decide</DisclosureTrigger>
       <CollapsibleContent className="flex flex-col gap-1">
         {requirement.eligible.length > 0 && (
           <p>

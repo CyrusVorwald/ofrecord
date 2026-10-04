@@ -93,3 +93,12 @@ export const Entries: Story = {
     await waitFor(() => expect(canvas.queryByRole("button", { name: "Show more" })).toBeNull());
   },
 };
+
+/** While the first page is read, the list is drawn as rows. */
+export const Loading: Story = {
+  parameters: { queries: caseQueries() },
+  beforeEach: () => mockApi([[/GET .*\/history\?/, () => new Promise<Response>(() => {})]]),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Loading the history")).toBeInTheDocument();
+  },
+};

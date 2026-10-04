@@ -4,7 +4,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { IntakeForm } from "@/components/case/intake-form";
-import { MayNotStartCases, NoProcessToStart } from "@/components/empty-states";
+import { EnableTemplateLink, MayNotStartCases, NoProcessToStart } from "@/components/empty-states";
 import { PageHeader } from "@/components/shell/page-header";
 import { firstView } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
@@ -71,13 +71,7 @@ function Start() {
       project={project.name}
       setUp={
         mayRun(session, "enable-template", project.id) && (
-          <Link
-            to="/settings/projects/$slug"
-            params={{ slug: project.slug }}
-            className={buttonVariants()}
-          >
-            Enable a template
-          </Link>
+          <EnableTemplateLink projectSlug={project.slug} />
         )
       }
     />

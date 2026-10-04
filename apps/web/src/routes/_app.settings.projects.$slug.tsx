@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ProjectPage } from "@/components/settings/project";
+import { ProjectPage, ProjectSkeleton } from "@/components/settings/project";
 import { mayRun } from "@/lib/session";
 import { templateList } from "@/lib/tables";
 
@@ -13,6 +13,7 @@ export const Route = createFileRoute("/_app/settings/projects/$slug")({
     if (project && mayRun(session, "enable-template", project.id))
       await queryClient.ensureQueryData(templateList(project.id));
   },
+  pendingComponent: ProjectSkeleton,
   component: function Page() {
     return <ProjectPage slug={Route.useParams().slug} />;
   },

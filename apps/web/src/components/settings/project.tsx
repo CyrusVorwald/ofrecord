@@ -1,7 +1,9 @@
 import type { VerificationReport } from "@ofrecord/schemas";
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
+import { Item, ItemActions, ItemContent } from "@ofrecord/ui/components/item";
 import { Separator } from "@ofrecord/ui/components/separator";
+import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, type Ref, useEffect, useId, useRef, useState } from "react";
@@ -40,6 +42,19 @@ export function ProjectPage({ slug }: { slug: string }) {
   ) : (
     <SettingsLayout section="Projects">
       <NoMatches title="This project does not exist, or you cannot configure it" />
+    </SettingsLayout>
+  );
+}
+
+/** A project's page while its templates are read. */
+export function ProjectSkeleton() {
+  return (
+    <SettingsLayout section="Projects">
+      <div aria-busy="true" className="flex flex-col gap-6">
+        <span className="sr-only">Loading the project</span>
+        <Skeleton className="h-7 w-48" />
+        <Skeleton className="h-24 w-full" />
+      </div>
     </SettingsLayout>
   );
 }
@@ -86,13 +101,7 @@ function ProjectSettings({ project }: { project: Project }) {
           {project.name}
         </h1>
         {mayRename && mode !== "renaming" && (
-          <Button
-            id={RENAME}
-            variant="ghost"
-            size="sm"
-            onClick={() => setMode("renaming")}
-            className="max-md:h-11"
-          >
+          <Button id={RENAME} variant="ghost" size="sm" onClick={() => setMode("renaming")} touch>
             Rename
           </Button>
         )}
@@ -103,7 +112,7 @@ function ProjectSettings({ project }: { project: Project }) {
           onSubmit={submitName}
           onKeyDown={(event) => event.key === "Escape" && cancelRename()}
           aria-label="Rename the project"
-          className="flex flex-col gap-3 md:flex-row md:items-start"
+          className="flex flex-col gap-3 md:flex-row md:items-end"
         >
           <TextField
             id={NAME}
@@ -111,14 +120,15 @@ function ProjectSettings({ project }: { project: Project }) {
             label="Name"
             defaultValue={project.name}
             problem={nameProblem}
+            aria-required
             autoFocus
             onFocus={(event) => event.currentTarget.select()}
           />
-          <div className="flex gap-2 md:mt-5.5">
-            <CommandButton type="submit" pending={rename.isPending} className="max-md:h-11">
+          <div className="flex gap-2">
+            <CommandButton type="submit" touch pending={rename.isPending}>
               Save
             </CommandButton>
-            <Button variant="ghost" onClick={cancelRename} className="max-md:h-11">
+            <Button variant="ghost" touch onClick={cancelRename}>
               Cancel
             </Button>
           </div>
@@ -135,7 +145,8 @@ function ProjectSettings({ project }: { project: Project }) {
               onClick={() =>
                 restore.mutate({ project_id: project.id }, { onSuccess: () => settle(ARCHIVE) })
               }
-              className="max-md:h-11 max-md:w-full"
+              touch
+              className="max-md:w-full"
             >
               Restore project
             </CommandButton>
@@ -180,7 +191,8 @@ function ProjectSettings({ project }: { project: Project }) {
               id={ARCHIVE}
               variant="outline"
               onClick={() => setMode("archiving")}
-              className="self-start max-md:h-11 max-md:w-full"
+              touch
+              className="self-start max-md:w-full"
             >
               Archive project
             </Button>
@@ -196,7 +208,7 @@ function Templates({ project }: { project: Project }) {
   const templates = useSuspenseQuery(templateList(project.id)).data.items;
   return (
     <Section title="Templates">
-      <ul className="flex flex-col divide-y border-t">
+      <ul className="-mx-3 flex flex-col">
         {templates.map((t) => (
           <TemplateRow key={t.slug} template={t} project={project} />
         ))}
@@ -229,8 +241,8 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
     enable.data?.process_version.verification_report ??
     (enable.error instanceof ApiError ? enable.error.report : undefined);
   return (
-    <li className="flex flex-col gap-3 py-4 md:flex-row md:items-start">
-      <div className="flex min-w-0 flex-1 flex-col gap-2 text-sm">
+    <Item render={<li />} className="items-start max-md:flex-col">
+      <ItemContent className="min-w-0 gap-2">
         <h3 className="font-medium">{t.name}</h3>
         <p className="text-muted-foreground">{t.description}</p>
         {!t.enabled_process_id && (
@@ -240,9 +252,9 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
         )}
         {enable.error && <ErrorMessage error={enable.error} />}
         {report && <Report report={report} heading={heading} />}
-      </div>
+      </ItemContent>
       {t.enabled_process_id ? (
-        <div className="flex items-center gap-3 text-sm md:flex-col md:items-end md:gap-1">
+        <ItemActions className="gap-3 md:flex-col md:items-end md:gap-1">
           <span>Enabled</span>
           <Link
             to="/projects/$projectSlug/cases"
@@ -252,18 +264,19 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
           >
             See cases
           </Link>
-        </div>
+        </ItemActions>
       ) : (
         <CommandButton
           pending={enable.isPending}
           aria-describedby={`${id}-confirmation`}
           onClick={() => enable.mutate({ project_id: project.id, template: t.slug })}
-          className="max-md:h-11 max-md:w-full"
+          touch
+          className="max-md:w-full"
         >
           Enable
         </CommandButton>
       )}
-    </li>
+    </Item>
   );
 }
 

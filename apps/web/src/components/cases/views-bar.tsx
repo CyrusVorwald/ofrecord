@@ -19,6 +19,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { usePaletteGroups } from "@/components/shell/command-palette";
+import { tabLink } from "@/components/tab-link";
 import { ApiError } from "@/lib/api";
 import {
   builtInViews,
@@ -191,7 +192,7 @@ export function ViewsBar({
               // The router would mark All's tab under every View; the tab is the View the list came from.
               activeOptions={{ exact: true }}
               aria-current={view === current ? "page" : undefined}
-              className="flex h-10 max-w-48 shrink-0 items-center gap-1.5 border-b-2 border-transparent text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-[current=page]:border-foreground aria-[current=page]:text-foreground"
+              className={`${tabLink} max-w-48 shrink-0`}
             >
               <span className="truncate">{view.name}</span>
               {view.row?.is_shared && <SharedMark />}
@@ -248,15 +249,10 @@ export function ViewsBar({
                   autoFocus
                   className="h-11 w-48 md:h-7 md:w-44"
                 />
-                <Button type="submit" size="sm" className="max-md:h-11">
+                <Button type="submit" size="sm" touch>
                   Save view
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setMode("idle")}
-                  className="max-md:h-11"
-                >
+                <Button variant="ghost" size="sm" onClick={() => setMode("idle")} touch>
                   Cancel
                 </Button>
               </form>
@@ -277,7 +273,8 @@ export function ViewsBar({
                       open(current, { replace: true });
                       settle(current.id);
                     }}
-                    className="text-muted-foreground max-md:h-11"
+                    touch
+                    className="text-muted-foreground"
                   >
                     Reset
                   </Button>
@@ -290,18 +287,13 @@ export function ViewsBar({
                       update(row, viewOf(search));
                       settle(row.id);
                     }}
-                    className="max-md:h-11"
+                    touch
                   >
                     Save changes
                   </Button>
                 )}
                 {changed && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setMode("naming")}
-                    className="max-md:h-11"
-                  >
+                  <Button variant="ghost" size="sm" onClick={() => setMode("naming")} touch>
                     Save as new view
                   </Button>
                 )}
@@ -322,12 +314,7 @@ export function ViewsBar({
           {failed instanceof ApiError && failed.code === "conflict" ? (
             <>
               <p className="text-sm">{failed.message}</p>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void reload()}
-                className="max-md:h-11"
-              >
+              <Button variant="outline" size="sm" onClick={() => void reload()} touch>
                 Reload view
               </Button>
             </>
@@ -397,12 +384,7 @@ function ViewMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Options for ${view.name}`}
-            className="max-md:size-11"
-          />
+          <Button variant="ghost" size="icon-sm" aria-label={`Options for ${view.name}`} touch />
         }
       >
         <EllipsisIcon aria-hidden />

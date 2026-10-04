@@ -24,7 +24,7 @@ export function TextField({
         {...input}
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? `${id}-error` : undefined}
-        className="max-md:h-11"
+        data-touch
       />
       <FieldProblem id={id} problem={problem} />
     </Field>
@@ -58,7 +58,7 @@ export function GrantFields({
     id: `${id}-${field}`,
     "aria-invalid": problem ? true : undefined,
     "aria-describedby": problem ? `${id}-${field}-error` : undefined,
-    className: "max-md:w-full max-md:*:data-[slot=native-select]:h-11",
+    "data-touch": true,
   });
   return (
     <>
@@ -67,6 +67,7 @@ export function GrantFields({
         <NativeSelect
           name="role_id"
           defaultValue=""
+          aria-required
           autoFocus={autoFocus}
           {...select(role, "role")}
         >

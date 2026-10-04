@@ -1,7 +1,9 @@
 import { slugOf } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
+import { Item } from "@ofrecord/ui/components/item";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { PlusIcon } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { NoMatches } from "@/components/empty-states";
@@ -43,18 +45,17 @@ export function ProjectsPage() {
     },
   );
   const list = (projects: Project[], label: string) => (
-    <ul aria-label={label} className="flex flex-col divide-y border-y">
+    <ul aria-label={label} className="-mx-3 flex flex-col">
       {projects.map((p) => (
         <li key={p.id}>
-          <Link
-            to="/settings/projects/$slug"
-            params={{ slug: p.slug }}
+          <Item
+            render={<Link to="/settings/projects/$slug" params={{ slug: p.slug }} />}
             {...itemProps(p.id)}
-            className="flex h-11 items-center gap-3 px-4 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset md:h-10"
+            className="flex-nowrap max-md:min-h-11"
           >
             <span className="min-w-0 truncate font-medium">{p.name}</span>
             <span className="min-w-0 truncate text-muted-foreground max-md:hidden">{p.slug}</span>
-          </Link>
+          </Item>
         </li>
       ))}
     </ul>
@@ -66,11 +67,12 @@ export function ProjectsPage() {
         mayCreate && (
           <Button
             ref={newProject}
-            size="sm"
+            variant="outline"
+            touch
             aria-expanded={creating}
             onClick={() => setCreating(true)}
-            className="max-md:h-11"
           >
+            <PlusIcon aria-hidden />
             New project
           </Button>
         )
@@ -131,13 +133,14 @@ function CreateProject({ onClose }: { onClose: () => void }) {
       aria-label="New project"
       className="flex flex-col gap-3"
     >
-      <div className="flex flex-col gap-3 md:flex-row md:items-start">
+      <div className="flex flex-col gap-3 md:flex-row md:items-end">
         <TextField
           id={`${id}-name`}
           label="Name"
           value={name}
           onChange={(event) => setName(event.target.value)}
           problem={problems.name}
+          aria-required
           autoFocus
         />
         <TextField
@@ -148,11 +151,11 @@ function CreateProject({ onClose }: { onClose: () => void }) {
           problem={problems.slug}
           spellCheck={false}
         />
-        <div className="flex gap-2 md:mt-5.5">
-          <CommandButton type="submit" pending={create.isPending} className="max-md:h-11">
+        <div className="flex gap-2">
+          <CommandButton type="submit" touch pending={create.isPending}>
             Create project
           </CommandButton>
-          <Button variant="ghost" onClick={onClose} className="max-md:h-11">
+          <Button variant="ghost" touch onClick={onClose}>
             Cancel
           </Button>
         </div>

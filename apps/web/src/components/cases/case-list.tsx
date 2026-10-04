@@ -115,7 +115,7 @@ export function ShowMore({ loading, load }: { loading: boolean; load: () => void
         onClick={load}
         disabled={loading}
         aria-busy={loading || undefined}
-        className="max-md:h-11"
+        touch
       >
         {loading ? "Loading" : "Show more"}
       </Button>

@@ -1,3 +1,4 @@
+import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -117,14 +118,15 @@ function CloseSheet() {
   const { isMobile, setOpenMobile } = useSidebar();
   if (!isMobile) return null;
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon"
+      touch
       aria-label="Close"
       onClick={() => setOpenMobile(false)}
-      className="flex size-11 shrink-0 items-center justify-center rounded-md outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <XIcon aria-hidden className="size-4" />
-    </button>
+      <XIcon aria-hidden />
+    </Button>
   );
 }
 

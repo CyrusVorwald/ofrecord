@@ -5,7 +5,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@ofrecord/ui/co
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Progress, ProgressLabel, ProgressValue } from "@ofrecord/ui/components/progress";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type DragEvent, type FormEvent, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Section } from "@/components/section";
@@ -68,6 +68,25 @@ export function AddFile({
       ? flow.commandError.issues?.find((i) => i.path[0] === "name")?.message
       : undefined;
   const choose = () => picker.current?.click();
+  const pick = (picked: File) => {
+    setFile(picked);
+    // A name the reader typed is kept; the one offered follows the file.
+    if (!file || name === fileName(file.name)) setName(fileName(picked.name));
+    setType(type);
+  };
+  // A file dropped on the section is chosen as one picked; a drag of anything else is refused.
+  const [over, setOver] = useState(false);
+  const dragOver = (event: DragEvent) => {
+    if (busy || !event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    setOver(true);
+  };
+  const drop = (event: DragEvent) => {
+    event.preventDefault();
+    setOver(false);
+    const [picked] = event.dataTransfer.files;
+    if (picked && !busy) pick(picked);
+  };
 
   const ids = (part: string) => `${id}-${part}`;
 
@@ -84,7 +103,17 @@ export function AddFile({
 
   return (
     <Section title="Add a file" level={3} className="flex flex-col gap-2 border-b pb-6">
-      <form noValidate onSubmit={add} className="flex flex-col gap-4">
+      <form
+        noValidate
+        onSubmit={add}
+        onDragOver={dragOver}
+        onDragLeave={(event) =>
+          event.currentTarget.contains(event.relatedTarget as Node | null) || setOver(false)
+        }
+        onDrop={drop}
+        data-over={over || undefined}
+        className="flex flex-col gap-4 rounded-sm data-over:outline-2 data-over:outline-offset-4 data-over:outline-ring data-over:outline-dashed"
+      >
         {accepts.length > 1 ? (
           <Field>
             <FieldLabel htmlFor={ids("type")}>What is it?</FieldLabel>
@@ -94,7 +123,8 @@ export function AddFile({
               disabled={busy}
               aria-describedby={replaces ? ids("replaces") : undefined}
               onChange={(event) => setType(event.target.value)}
-              className="w-full max-md:*:data-[slot=native-select]:h-11"
+              data-touch
+              className="w-full"
             >
               {accepts.map((t) => (
                 <NativeSelectOption key={t.slug} value={t.slug}>
@@ -142,12 +172,7 @@ export function AddFile({
             hidden
             onChange={(event) => {
               const [picked] = event.target.files ?? [];
-              if (picked) {
-                setFile(picked);
-                // A name the reader typed is kept; the one offered follows the file.
-                if (!file || name === fileName(file.name)) setName(fileName(picked.name));
-                setType(type);
-              }
+              if (picked) pick(picked);
               // Cleared, so choosing the same file again is heard.
               event.target.value = "";
             }}
@@ -165,7 +190,7 @@ export function AddFile({
               aria-invalid={nameIssue ? true : undefined}
               aria-describedby={nameIssue ? ids("nameError") : undefined}
               onChange={(event) => setName(event.target.value)}
-              className="max-md:h-11"
+              data-touch
             />
             {nameIssue && <FieldError id={ids("nameError")}>{nameIssue}</FieldError>}
           </Field>
@@ -183,7 +208,7 @@ export function AddFile({
                 flow.cancel();
                 focusAddFile();
               }}
-              className="max-md:h-11"
+              touch
             >
               Cancel
             </Button>
@@ -210,7 +235,8 @@ export function AddFile({
               .join(" ") || undefined
           }
           onClick={file ? undefined : choose}
-          className="w-full max-md:h-11"
+          touch
+          className="w-full"
         >
           {!file ? "Choose file" : stopped ? "Try again" : "Add file"}
         </CommandButton>

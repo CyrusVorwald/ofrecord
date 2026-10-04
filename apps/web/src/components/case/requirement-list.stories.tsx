@@ -45,6 +45,8 @@ export const WaitingOnYouAndOverdue: Story = {
     const row = canvas.getByRole("link", { name: /^Budget review/ });
     await expect(row).toHaveTextContent("Waiting on you");
     await expect(row).toHaveTextContent("Overdue");
+    // Waiting on you says the row is open; no status badge beside it.
+    await expect(row).not.toHaveTextContent("Open");
     await expect(canvas.getAllByText("Waiting on you")).toHaveLength(1);
   },
 };

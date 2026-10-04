@@ -30,7 +30,17 @@ export const buttonVariants = cva(
         "icon-lg": "size-9",
         touch: "h-11 gap-2 px-4 text-base",
       },
+      /** 44 px below md, the size above it: a desktop control a phone taps. */
+      touch: { true: "" },
     },
+    compoundVariants: [
+      {
+        touch: true,
+        size: ["default", "xs", "sm", "lg"],
+        class: "max-md:h-11 max-md:gap-2 max-md:px-4 max-md:text-base",
+      },
+      { touch: true, size: ["icon", "icon-xs", "icon-sm", "icon-lg"], class: "max-md:size-11" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

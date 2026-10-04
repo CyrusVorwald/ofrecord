@@ -1,6 +1,8 @@
+import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/shell/page-header";
+import { tabLink } from "@/components/tab-link";
 
 /** The settings' sections, each a page of its own under the area's navigation. */
 const sections = [
@@ -44,7 +46,10 @@ export function SettingsLayout({
             <Link
               key={s.to}
               to={s.to}
-              className="flex h-11 items-center border-b-2 border-transparent text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-[current=page]:border-foreground aria-[current=page]:text-foreground md:h-8 md:rounded-md md:border-b-0 md:px-2 md:aria-[current=page]:bg-muted"
+              className={cn(
+                tabLink,
+                "md:h-8 md:rounded-md md:border-b-0 md:px-2 md:aria-[current=page]:bg-muted",
+              )}
             >
               {s.label}
             </Link>

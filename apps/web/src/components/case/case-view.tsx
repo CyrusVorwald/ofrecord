@@ -140,6 +140,8 @@ function paletteGroups(
 
 /** How many facts the case's heading shows; the rest are in the rail's details. */
 const HEADING_FACTS = 4;
+/** A tab's panel takes focus from its tab, so it shows the ring every control does. */
+const panel = "rounded-md focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /**
  * The case below its header, in one layout whose parts keep their places at every width, so a
@@ -215,11 +217,11 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
                 History
               </TabsTrigger>
             </TabsList>
-            <TabsContent value="requirements">
+            <TabsContent value="requirements" className={panel}>
               <h2 className="sr-only">Requirements</h2>
               <RequirementList evaluation={evaluation} />
             </TabsContent>
-            <TabsContent value="evidence">
+            <TabsContent value="evidence" className={panel}>
               <h2 className="sr-only">Evidence</h2>
               {detail.evidence.length ? (
                 <EvidenceList
@@ -233,7 +235,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
                 </p>
               )}
             </TabsContent>
-            <TabsContent value="history">
+            <TabsContent value="history" className={panel}>
               <h2 className="sr-only">History</h2>
               <div className="flex flex-col gap-6">
                 <AuditPackages detail={detail} />

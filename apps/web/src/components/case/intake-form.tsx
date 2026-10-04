@@ -142,7 +142,8 @@ export function IntakeForm({
             disabled={started}
             aria-describedby={online ? undefined : `${id}-offline`}
             aria-keyshortcuts={apple ? "Meta+Enter" : "Control+Enter"}
-            className="max-md:h-11 max-md:w-full max-md:text-base"
+            touch
+            className="max-md:w-full"
           >
             Start case
           </CommandButton>
@@ -258,40 +259,35 @@ type ControlProps = {
 
 /** A field's control by its type (docs/client-architecture.md, starting a case). */
 function controlFor(field: FormField, control: ControlProps): ReactNode {
-  const line = "max-md:h-11";
   switch (field.type) {
     case "text":
       return field.attribute ? (
-        <Input {...control} className={line} />
+        <Input {...control} data-touch />
       ) : (
         <Textarea {...control} rows={2} />
       );
     case "email":
-      return <Input {...control} type="email" autoComplete="email" className={line} />;
+      return <Input {...control} type="email" autoComplete="email" data-touch />;
     case "phone":
-      return <Input {...control} type="tel" autoComplete="tel" className={line} />;
+      return <Input {...control} type="tel" autoComplete="tel" data-touch />;
     case "number":
-      return <Input {...control} inputMode="decimal" className={line} />;
+      return <Input {...control} inputMode="decimal" data-touch />;
     case "currency":
       return (
-        <InputGroup className={`${line} md:max-w-64`}>
-          <InputGroupInput {...control} inputMode="decimal" className={line} />
+        <InputGroup className="max-md:h-11 md:max-w-64">
+          <InputGroupInput {...control} inputMode="decimal" data-touch />
           <InputGroupAddon align="inline-end">
             <InputGroupText id={`${control.id}-currency`}>{field.currency}</InputGroupText>
           </InputGroupAddon>
         </InputGroup>
       );
     case "date":
-      return <Input {...control} type="date" className={`${line} md:max-w-64`} />;
+      return <Input {...control} type="date" data-touch className="md:max-w-64" />;
     case "timestamp":
-      return <Input {...control} type="datetime-local" className={`${line} md:max-w-64`} />;
+      return <Input {...control} type="datetime-local" data-touch className="md:max-w-64" />;
     case "select":
       return (
-        <NativeSelect
-          {...control}
-          defaultValue=""
-          className="max-md:w-full max-md:*:data-[slot=native-select]:h-11"
-        >
+        <NativeSelect {...control} defaultValue="" data-touch>
           <NativeSelectOption value="">{field.required ? "Choose one" : "None"}</NativeSelectOption>
           {field.options?.map((option) => (
             <NativeSelectOption key={option.id} value={option.id}>

@@ -1,17 +1,13 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { Badge } from "@ofrecord/ui/components/badge";
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@ofrecord/ui/components/collapsible";
+import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRightIcon } from "lucide-react";
 import { useId } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
+import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { apiFetch, type Output } from "@/lib/api";
 import { type LinkRead, useDownload } from "@/lib/files";
@@ -70,7 +66,8 @@ export function AuditPackages({ detail }: { detail: CaseDetail }) {
             pending={generate.isPending}
             aria-describedby={online ? undefined : offline}
             onClick={() => generate.mutate({ project_id: projectId, case_id: caseId })}
-            className="w-fit max-md:h-11 max-md:px-4 max-md:text-base"
+            touch
+            className="w-fit"
           >
             Generate audit package
           </CommandButton>
@@ -99,13 +96,9 @@ export function AuditPackages({ detail }: { detail: CaseDetail }) {
       )}
       {earlier.length > 0 && (
         <Collapsible className="flex flex-col gap-1">
-          <CollapsibleTrigger className="group flex w-fit items-center gap-1 rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11">
+          <DisclosureTrigger>
             {earlier.length} earlier {earlier.length === 1 ? "package" : "packages"}
-            <ChevronRightIcon
-              aria-hidden
-              className="size-3.5 transition-transform group-data-panel-open:rotate-90"
-            />
-          </CollapsibleTrigger>
+          </DisclosureTrigger>
           <CollapsibleContent>
             <ol className="flex flex-col divide-y">
               {earlier.map((row) => (
@@ -170,7 +163,7 @@ function PackageRow({ row }: { row: AuditPackageRow }) {
             aria-busy={download.isPending || undefined}
             aria-label={`Download the package as of ${asOf}`}
             onClick={() => download.mutate(packageLink(row))}
-            className="max-md:h-11"
+            touch
           >
             {download.isPending && <Spinner aria-hidden />}
             Download

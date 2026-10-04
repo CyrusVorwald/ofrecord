@@ -13,7 +13,7 @@ import {
   projectAdministrator,
   template,
 } from "@/testing/stories";
-import { ProjectPage } from "./project";
+import { ProjectPage, ProjectSkeleton } from "./project";
 
 const at = "2026-09-20T09:00:00.000Z";
 const purchasing = (archived = false) => ({
@@ -352,3 +352,5 @@ export const Phone: Story = {
     await expect(page.scrollWidth).toBe(page.clientWidth);
   },
 };
+
+export const Loading: StoryObj = { render: () => <ProjectSkeleton /> };

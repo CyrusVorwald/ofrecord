@@ -1,4 +1,4 @@
-import { Button } from "@ofrecord/ui/components/button";
+import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import {
   Empty,
   EmptyContent,
@@ -6,6 +6,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@ofrecord/ui/components/empty";
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 /** No open project: for a reader who may create one, the way to; for anyone else, whom to ask. */
@@ -56,6 +57,15 @@ export function NoProcessToStart({ project, setUp }: { project: string; setUp?: 
   );
 }
 
+/** The way to a project's templates, for a reader who may enable one where no process starts cases. */
+export function EnableTemplateLink({ projectSlug }: { projectSlug: string }) {
+  return (
+    <Link to="/settings/projects/$slug" params={{ slug: projectSlug }} className={buttonVariants()}>
+      Enable a template
+    </Link>
+  );
+}
+
 /** A reader who may not start a case, and the way `back` to the list. */
 export function MayNotStartCases({ project, back }: { project: string; back: ReactNode }) {
   return (
@@ -98,7 +108,7 @@ export function NoMatches({
       </EmptyHeader>
       {clear && (
         <EmptyContent>
-          <Button variant="outline" onClick={clear.onClick} className="max-md:h-11">
+          <Button variant="outline" onClick={clear.onClick} touch>
             {clear.label}
           </Button>
         </EmptyContent>

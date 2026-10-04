@@ -943,14 +943,11 @@ export const MovingBetweenItems: Story = {
       "aria-disabled",
       "true",
     );
-    await userEvent.click(first.getByRole("button", { name: "Text" }));
+    await userEvent.click(first.getByRole("tab", { name: "Text" }));
     await userEvent.keyboard("j");
     const next = within(await region("Second quote"));
     await expect(next.getByRole("heading", { name: "Second quote" })).toHaveFocus();
-    await expect(next.getByRole("button", { name: "Pages" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(next.getByRole("tab", { name: "Pages" })).toHaveAttribute("aria-selected", "true");
     await drawn("Second quote");
     await userEvent.click(next.getByRole("button", { name: "Next document" }));
     const last = within(await region("Why we need laptops"));

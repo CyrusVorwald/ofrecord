@@ -127,7 +127,8 @@ export function DecisionPanel({
       onClick={() => void choose(o.name)}
       onFocus={() => o !== primary && setIntent({ outcome: o.name, rationale: reason })}
       onPointerEnter={() => o !== primary && setIntent({ outcome: o.name, rationale: reason })}
-      className="h-9 w-full max-md:h-11 max-md:text-base"
+      touch
+      className="h-9 w-full"
     >
       {o.name}
     </CommandButton>
@@ -135,7 +136,11 @@ export function DecisionPanel({
   const primaryBlock = primary && (
     <div className="flex flex-col gap-2">
       {button(primary)}
-      <p id={ids.confirm} className="text-sm text-pretty text-muted-foreground empty:hidden">
+      {/* A decision's confirmation keeps its line while it is read, so the buttons do not move. */}
+      <p
+        id={ids.confirm}
+        className={`text-sm text-pretty text-muted-foreground ${judgement ? "min-h-5" : "empty:hidden"}`}
+      >
         {confirmation(primaryPreview)}
       </p>
     </div>
@@ -188,7 +193,7 @@ export function DecisionPanel({
             {judgement && (
               <p
                 id={ids.confirmOther}
-                className="text-sm text-pretty text-muted-foreground empty:hidden"
+                className="min-h-5 text-sm text-pretty text-muted-foreground"
               >
                 {intent ? confirmation(otherPreview) : ""}
               </p>

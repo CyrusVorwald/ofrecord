@@ -54,7 +54,8 @@ function RequirementRow({
         </span>
         {mine && <WaitingOnYou />}
         {requirement.overdue && <Overdue />}
-        <RequirementStatusBadge status={requirement.status} />
+        {/* Waiting on you says it is open, and the badge would be lost on the open row. */}
+        {!mine && <RequirementStatusBadge status={requirement.status} />}
       </span>
       <span className="text-pretty text-muted-foreground">{requirement.explanation}</span>
     </Link>

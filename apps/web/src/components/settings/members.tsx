@@ -1,7 +1,9 @@
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
+import { Item } from "@ofrecord/ui/components/item";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { PlusIcon } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
@@ -30,7 +32,7 @@ const rowId = (memberId: string) => `member-${memberId}`;
 /** Why the write buttons are disabled, which each names. */
 const OFFLINE = "members-offline";
 /** What shows only while a row is hovered or has focus, from 768 px. */
-const onRow = "md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100";
+const onRow = "md:opacity-0 md:group-hover/item:opacity-100 md:group-focus-within/item:opacity-100";
 
 /** A grant as the role and where selects give it; "Across the organization" is the empty value. */
 const grantOf = (data: FormData) => ({
@@ -77,11 +79,12 @@ export function MembersPage() {
         grantsHere && (
           <Button
             ref={inviteButton}
-            size="sm"
+            variant="outline"
+            touch
             aria-expanded={inviting}
             onClick={() => setInviting(true)}
-            className="max-md:h-11"
           >
+            <PlusIcon aria-hidden />
             Invite
           </Button>
         )
@@ -103,7 +106,7 @@ export function MembersPage() {
           onCancel={closeInvite}
         />
       )}
-      <ul aria-label="Members" className="flex flex-col divide-y border-y">
+      <ul aria-label="Members" className="-mx-3 flex flex-col">
         {listed.map((member, i) => (
           <MemberRow
             key={member.id}
@@ -182,14 +185,15 @@ function MemberRow({
     onDone();
   };
   return (
-    <li
+    <Item
+      render={<li />}
       id={rowId(member.id)}
       {...item}
       // The row's own keys, not those of a control inside it.
       onKeyDown={(event: KeyboardEvent) =>
         event.target === event.currentTarget && item.onKeyDown(event)
       }
-      className="group flex flex-wrap gap-2 px-4 py-3 text-sm outline-none hover:bg-muted/50 focus:bg-muted focus:ring-3 focus:ring-ring/50 focus:ring-inset"
+      className="gap-1 hover:bg-muted/50"
     >
       <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-3 gap-y-1 md:basis-0 md:flex-1">
         <span className="font-medium">
@@ -225,7 +229,8 @@ function MemberRow({
                           () => {},
                         )
                       }
-                      className={`text-muted-foreground max-md:h-11 ${onRow}`}
+                      touch
+                      className={`text-muted-foreground ${onRow}`}
                     >
                       Revoke
                     </CommandButton>
@@ -245,7 +250,7 @@ function MemberRow({
               size="sm"
               aria-label={`Grant a role to ${member.display_name}`}
               onClick={() => setMode("granting")}
-              className="max-md:h-11"
+              touch
             >
               Grant a role
             </Button>
@@ -256,7 +261,7 @@ function MemberRow({
               size="sm"
               aria-label={`Remove ${member.display_name}`}
               onClick={() => setMode("removing")}
-              className="max-md:h-11"
+              touch
             >
               Remove
             </Button>
@@ -293,7 +298,7 @@ function MemberRow({
           />
         </div>
       )}
-    </li>
+    </Item>
   );
 }
 
@@ -352,7 +357,6 @@ function GrantForm({
       { onSuccess: (invited) => onDone(invited.id) },
     );
   };
-  const size = member ? "sm" : "default";
   return (
     // The server alone checks what was typed.
     <form
@@ -360,7 +364,7 @@ function GrantForm({
       onSubmit={submit}
       onKeyDown={(event) => event.key === "Escape" && onCancel()}
       aria-label={member ? `Grant a role to ${member.display_name}` : "Invite a member"}
-      className="flex basis-full flex-col gap-3 md:order-last"
+      className={`flex basis-full flex-col gap-3 ${member ? "md:order-last" : ""}`}
     >
       {!member && (
         <div className="flex flex-col gap-3 md:flex-row">
@@ -370,12 +374,19 @@ function GrantForm({
             label="Email"
             type="email"
             problem={problems.email}
+            aria-required
             autoFocus
           />
-          <TextField id={`${id}-name`} name="display_name" label="Name" problem={problems.name} />
+          <TextField
+            id={`${id}-name`}
+            name="display_name"
+            label="Name"
+            problem={problems.name}
+            aria-required
+          />
         </div>
       )}
-      <div className="flex flex-col gap-3 md:flex-row md:items-start">
+      <div className="flex flex-col gap-3 md:flex-row md:items-end">
         <GrantFields
           id={id}
           roles={roles}
@@ -384,17 +395,16 @@ function GrantForm({
           where={problems.where}
           autoFocus={member !== undefined}
         />
-        <div className="flex gap-2 md:mt-5.5">
+        <div className="flex gap-2">
           <CommandButton
             type="submit"
-            size={size}
+            touch
             pending={isPending}
             aria-describedby={online ? undefined : OFFLINE}
-            className="max-md:h-11"
           >
             {member ? "Grant" : "Invite"}
           </CommandButton>
-          <Button variant="ghost" size={size} onClick={onCancel} className="max-md:h-11">
+          <Button variant="ghost" touch onClick={onCancel}>
             Cancel
           </Button>
         </div>

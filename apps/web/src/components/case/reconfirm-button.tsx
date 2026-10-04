@@ -37,7 +37,8 @@ export function ReconfirmButton({
         onClick={() =>
           void command.send({ decision_id: decisionId }, { expectedVersion: row.version })
         }
-        className="w-fit max-md:h-11 max-md:px-4 max-md:text-base"
+        touch
+        className="w-fit"
       >
         Reconfirm
       </CommandButton>

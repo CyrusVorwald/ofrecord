@@ -11,7 +11,14 @@ shadcn's components on Base UI (`base-nova`), the design tokens (`src/styles/the
 
 ## The eight recipes
 
-alert, badge, button, card, input, label, native select, and textarea keep their class strings in `src/classes`, because the server pages import them through `apps/api/src/styles/classes.gen.ts`. Their components import the recipe. After changing one, run `pnpm --filter @ofrecord/api render`. The recipes differ from upstream on purpose: token values raised for contrast, the outlined button's border (`--input`), the `touch` size of 44 px, and the native select's `text-base` below `md`.
+alert, badge, button, card, input, label, native select, and textarea keep their class strings in `src/classes`, because the server pages import them through `apps/api/src/styles/classes.gen.ts`. Their components import the recipe. After changing one, run `pnpm --filter @ofrecord/api render`. The recipes differ from upstream on purpose:
+
+- token values raised for contrast, and the destructive button's hover at `/15` and `/25` where upstream has `/20` and `/30`; the dark destructive badge keeps its 10% tint (DECISIONS.md, the palette);
+- `success` and `warning` variants on the alert and the badge;
+- the outlined button's border (`--input`);
+- `data-disabled:opacity-50` on the button, since a button focusable while disabled carries `data-disabled`, not the `disabled` attribute;
+- 44 px for a phone: the button's and native select's `touch` size and the input's `data-size="touch"`, always; and below `md`, beside a control's desktop size, the button's `touch` variant (`<Button size="sm" touch>`, which `button.tsx` passes to the recipe) and `data-touch` on an input or a native select;
+- the native select's `text-base` below `md`.
 
 ## Our own components
 
@@ -22,4 +29,4 @@ alert, badge, button, card, input, label, native select, and textarea keep their
 - `sheet.tsx` and `dialog.tsx`: the overlay is `bg-overlay`, a token equal to upstream's `bg-black/10`, so every colour a component names is a token.
 - `hooks/use-mobile.ts`: reads `(width < 48rem)`, Tailwind's own `max-md`, through `useSyncExternalStore`, so it agrees with the stylesheet at a fractional width and is right on the first render.
 - `sidebar.tsx`: no `sidebar_state` cookie, which nothing reads, and no Ctrl or Cmd with B shortcut, which fired while a person typed; folded off the canvas, it is `inert`, so its links leave the tab order and the accessibility tree.
-- Biome rules the shipped code breaks are off per file in `biome.json`: `breadcrumb.tsx`, `field.tsx`, `input-group.tsx`, and `label.tsx`.
+- Biome rules the shipped code breaks are off per file in `biome.json`: `breadcrumb.tsx`, `button-group.tsx`, `field.tsx`, `input-group.tsx`, `item.tsx`, and `label.tsx`.

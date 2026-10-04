@@ -218,6 +218,13 @@
       }
     },
     {
+      "includes": [
+        "packages/ui/src/components/button-group.tsx",
+        "packages/ui/src/components/item.tsx"
+      ],
+      "linter": { "rules": { "a11y": { "useSemanticElements": "off" } } }
+    },
+    {
       "includes": ["packages/ui/src/components/field.tsx"],
       "linter": {
         "rules": {

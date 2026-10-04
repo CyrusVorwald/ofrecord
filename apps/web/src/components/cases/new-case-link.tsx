@@ -13,8 +13,8 @@ export function NewCaseLink({ projectSlug, header }: { projectSlug: string; head
       to="/projects/$projectSlug/cases/new"
       params={{ projectSlug }}
       className={cn(
-        buttonVariants({ variant: "outline" }),
-        header ? "max-md:size-11 max-md:px-0" : "max-md:h-11",
+        buttonVariants({ variant: "outline", touch: true }),
+        header && "max-md:size-11 max-md:px-0",
       )}
     >
       <PlusIcon aria-hidden />

@@ -1,11 +1,16 @@
-import { keepPreviousData, useInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useCallback } from "react";
 import { CaseList, CaseListError, CaseListSkeleton } from "@/components/cases/case-list";
 import { FilterBar } from "@/components/cases/filter-bar";
 import { NewCaseLink } from "@/components/cases/new-case-link";
 import { ViewsBar } from "@/components/cases/views-bar";
-import { NoCases, NoMatches } from "@/components/empty-states";
+import { EnableTemplateLink, NoCases, NoMatches } from "@/components/empty-states";
 import { PageHeader } from "@/components/shell/page-header";
 import {
   type CasesSearch,
@@ -17,6 +22,7 @@ import {
   viewFrom,
   withoutFilters,
 } from "@/lib/case-list";
+import { startableProcesses } from "@/lib/intake";
 import { mayRun, useSession } from "@/lib/session";
 import { cases } from "@/lib/tables";
 import { viewList } from "@/lib/views";
@@ -36,6 +42,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/")({
       queryClient.ensureInfiniteQueryData(list),
       queryClient.ensureQueryData(viewList(project.id)),
       queryClient.ensureQueryData(processList(project.id)),
+      queryClient.ensureQueryData(startableProcesses(project.id)),
     ]);
   },
   pendingComponent: () => (
@@ -64,7 +71,7 @@ function CasesPage() {
   const { data, error, isPlaceholderData, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useInfiniteQuery({ ...cases.infiniteListOptions(input), placeholderData: keepPreviousData });
   const view = viewFrom(search, useSuspenseQuery(viewList(project.id)).data.items);
-  const mayStart = mayRun(useSession(), "start-case", project.id);
+  const { mayStart, mayEnable } = useStart();
   if (!data) {
     return <Page>{error ? <CaseListError error={error} /> : <CaseListSkeleton />}</Page>;
   }
@@ -101,7 +108,12 @@ function CasesPage() {
     return title ? (
       <NoMatches title={title} />
     ) : (
-      <NoCases start={mayStart && <NewCaseLink projectSlug={project.slug} />} />
+      <NoCases
+        start={
+          (mayStart && <NewCaseLink projectSlug={project.slug} />) ||
+          (mayEnable && <EnableTemplateLink projectSlug={project.slug} />)
+        }
+      />
     );
   };
   return (
@@ -139,7 +151,7 @@ function CasesPage() {
 /** The header names the list and how many cases match, and offers a new case to a reader who may. */
 function Page({ total, children }: { total?: number | undefined; children: ReactNode }) {
   const { project } = Route.useRouteContext();
-  const mayStart = mayRun(useSession(), "start-case", project.id);
+  const { mayStart } = useStart();
   return (
     <>
       <PageHeader
@@ -157,4 +169,15 @@ function Page({ total, children }: { total?: number | undefined; children: React
       {children}
     </>
   );
+}
+
+/** Whether the reader may start a case, which needs a process, or else enable a template. */
+function useStart() {
+  const { project } = Route.useRouteContext();
+  const session = useSession();
+  const startable = useQuery(startableProcesses(project.id)).data?.items.length;
+  return {
+    mayStart: !!startable && mayRun(session, "start-case", project.id),
+    mayEnable: startable === 0 && mayRun(session, "enable-template", project.id),
+  };
 }

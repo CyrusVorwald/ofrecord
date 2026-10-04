@@ -1,13 +1,10 @@
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@ofrecord/ui/components/collapsible";
+import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
+import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { formatDateTime } from "@/lib/format";
 import { history } from "@/lib/tables";
@@ -28,7 +25,15 @@ export function HistoryList({ detail }: { detail: CaseDetail }) {
     return error ? (
       <ErrorMessage error={error} />
     ) : (
-      <p className="text-sm text-muted-foreground">Loading</p>
+      <div aria-busy="true" className="flex flex-col divide-y">
+        <span className="sr-only">Loading the history</span>
+        {[0, 1, 2].map((n) => (
+          <div key={n} className="flex flex-col gap-2 py-2.5">
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-3 w-20" />
+          </div>
+        ))}
+      </div>
     );
   }
   const rationales = new Map(detail.decisions.map((d) => [d.id, d.rationale]));
@@ -51,7 +56,8 @@ export function HistoryList({ detail }: { detail: CaseDetail }) {
           onClick={() => void fetchNextPage()}
           disabled={isFetchingNextPage}
           aria-busy={isFetchingNextPage || undefined}
-          className="w-fit max-md:h-11 max-md:px-4 max-md:text-base"
+          touch
+          className="w-fit"
         >
           {isFetchingNextPage ? "Loading" : "Show more"}
         </Button>
@@ -71,7 +77,7 @@ function HistoryRow({
     <li className="py-2.5 text-sm">
       <Collapsible className="flex flex-col gap-1">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <p className="min-w-0 flex-1 text-pretty">{entry.sentence}</p>
+          <p className="min-w-0 flex-1 text-pretty max-md:basis-full">{entry.sentence}</p>
           <time dateTime={entry.occurred_at} className="text-xs text-muted-foreground">
             {formatDateTime(entry.occurred_at)}
           </time>
@@ -81,13 +87,7 @@ function HistoryRow({
             {reason}
           </p>
         )}
-        <CollapsibleTrigger className="group flex w-fit items-center gap-1 rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11">
-          Identifiers
-          <ChevronRightIcon
-            aria-hidden
-            className="size-3.5 transition-transform group-data-panel-open:rotate-90"
-          />
-        </CollapsibleTrigger>
+        <DisclosureTrigger>Identifiers</DisclosureTrigger>
         <CollapsibleContent>
           <dl className="mt-1 flex flex-col gap-1 font-mono text-xs text-muted-foreground">
             <Id term="Entry">{entry.id}</Id>

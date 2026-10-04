@@ -41,11 +41,11 @@ export function InlineConfirm({
           pending={pending}
           onClick={onConfirm}
           aria-describedby={describedBy}
-          className="max-md:h-11"
+          touch
         >
           {action}
         </CommandButton>
-        <Button variant="ghost" size="sm" autoFocus onClick={onCancel} className="max-md:h-11">
+        <Button variant="ghost" size="sm" autoFocus onClick={onCancel} touch>
           Cancel
         </Button>
       </div>

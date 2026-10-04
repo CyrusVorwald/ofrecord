@@ -169,14 +169,14 @@ export const TextView: Story = {
   name: "Text view",
   play: async ({ userEvent }) => {
     const viewer = await region();
-    await userEvent.click(await viewer.findByRole("button", { name: "Text" }));
+    await userEvent.click(await viewer.findByRole("tab", { name: "Text" }));
     const text = await viewer.findByRole("region", { name: "Text of Laptop quote" });
     await expect(text).toHaveTextContent("Sentinel laptops, 12 at 2,150.00.");
     await expect(
       within(text).getByText("Text taken from the file. Layout and tables are not kept."),
     ).toBeVisible();
-    await expect(viewer.getByRole("button", { name: "Text" })).toHaveAttribute(
-      "aria-pressed",
+    await expect(viewer.getByRole("tab", { name: "Text" })).toHaveAttribute(
+      "aria-selected",
       "true",
     );
     await expect(viewer.queryByRole("button", { name: "Search" })).toBeNull();
@@ -191,7 +191,7 @@ export const PdfWithoutText: Story = {
     const viewer = await region();
     await firstPage(viewer);
     await expect(viewer.getByText("No text in this PDF")).toBeVisible();
-    await expect(viewer.queryByRole("button", { name: "Text" })).toBeNull();
+    await expect(viewer.queryByRole("tab", { name: "Text" })).toBeNull();
   },
 };
 
@@ -205,7 +205,7 @@ export const OtherKindWithText: Story = {
     const text = await viewer.findByRole("region", { name: "Text of Delivery note" });
     await expect(text).toHaveTextContent("Sentinel laptops, 12 at 2,150.00.");
     await expect(within(text).queryByText(/Layout and tables/)).toBeNull();
-    await expect(viewer.queryByRole("button", { name: "Text" })).toBeNull();
+    await expect(viewer.queryByRole("tab", { name: "Text" })).toBeNull();
     await expect(viewer.getByRole("button", { name: "Download" })).toBeVisible();
   },
 };
@@ -383,13 +383,13 @@ export const FileReadOnce: Story = {
   play: async ({ userEvent }) => {
     const viewer = await region();
     const page = await firstPage(viewer);
-    await userEvent.click(viewer.getByRole("button", { name: "Text" }));
+    await userEvent.click(viewer.getByRole("tab", { name: "Text" }));
     await viewer.findByRole("region", { name: "Text of Laptop quote" });
     await client?.invalidateQueries();
     await new Promise((resolve) => setTimeout(resolve, 300));
     await expect(fileReads).toBe(1);
     await expect(textReads).toBe(1);
-    await userEvent.click(viewer.getByRole("button", { name: "Pages" }));
+    await userEvent.click(viewer.getByRole("tab", { name: "Pages" }));
 
     storageAnswers = [new Response("", { status: 403 })];
     const query = client
@@ -575,9 +575,10 @@ export const Phone: Story = {
     const name = viewer.getByRole("heading", { name: northwind.document_name });
     await expect(name).toBeVisible();
     await expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
-    const controls = ["Zoom, ", "Search", "Pages", "Download", "Go to", "Close"].map((label) =>
+    const controls = ["Zoom, ", "Search", "Download", "Go to", "Close"].map((label) =>
       viewer.getByRole(label === "Close" ? "link" : "button", { name: new RegExp(`^${label}`) }),
     );
+    controls.splice(2, 0, viewer.getByRole("tablist"));
     const middle = (element: HTMLElement) => {
       const { top, height } = element.getBoundingClientRect();
       return Math.round(top + height / 2);
@@ -620,7 +621,7 @@ export const TextOnAPhone: Story = {
     const viewer = await region();
     await firstPage(viewer);
     await expect(viewer.queryByRole("button", { name: "Next document" })).toBeNull();
-    await userEvent.click(viewer.getByRole("button", { name: "Text" }));
+    await userEvent.click(viewer.getByRole("tab", { name: "Text" }));
     await expect(viewer.getByRole("button", { name: "Next document" })).toBeVisible();
     await expect(viewer.getByRole("button", { name: "Previous document" })).toBeVisible();
   },

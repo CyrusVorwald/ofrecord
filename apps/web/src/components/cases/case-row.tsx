@@ -9,7 +9,7 @@ import { caseStateLabels, formatAge, formatDate, formatShortDate } from "@/lib/f
  * One case (product principle 1): its number and title, its process when the list holds several,
  * its active stages, every open requirement with whom it waits on in the server's words and its
  * deadline, and how long since it last changed. A line from 768 px, wrapping when the
- * requirements do not fit; two lines on a phone. An ended case is quieter than work in progress.
+ * requirements do not fit; two lines on a phone, the stages on the first. An ended case is quieter than work in progress.
  */
 export function CaseRow({
   row,
@@ -44,6 +44,10 @@ export function CaseRow({
           </span>
         )}
       </span>
+      {/* After the title on a phone; from 768 px, after the process, as `order` places it. */}
+      <span className="max-w-1/3 shrink-0 truncate text-muted-foreground max-md:empty:hidden md:order-1 md:w-24 md:max-w-none">
+        {summary.active_stages.map((stage) => stage.name).join(", ")}
+      </span>
       <time
         dateTime={row.updated_at}
         className="shrink-0 text-xs text-muted-foreground tabular-nums md:order-last md:w-8 md:text-right"
@@ -51,13 +55,11 @@ export function CaseRow({
         <span aria-hidden>{formatAge(row.updated_at)}</span>
         <span className="sr-only">Last changed {formatDate(row.updated_at)}</span>
       </time>
-      <span className="flex w-full min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-muted-foreground md:contents">
+      {/* On a phone, one line: the requirements that do not fit it are left out of view. */}
+      <span className="flex max-h-5 w-full min-w-0 flex-wrap items-baseline gap-x-3 overflow-hidden text-muted-foreground md:contents">
         {marks && <span className="flex items-baseline gap-1 md:hidden">{marks}</span>}
         {showProcess && <span className="md:w-32 md:shrink-0 md:truncate">{row.process_name}</span>}
-        <span className="max-md:empty:hidden md:w-24 md:shrink-0 md:truncate">
-          {summary.active_stages.map((stage) => stage.name).join(", ")}
-        </span>
-        <span className="max-md:contents md:flex md:min-w-0 md:flex-1 md:flex-wrap md:items-baseline md:gap-x-4 md:gap-y-0.5">
+        <span className="max-md:contents md:order-1 md:flex md:min-w-0 md:flex-1 md:flex-wrap md:items-baseline md:gap-x-4 md:gap-y-0.5">
           {requirements.map((r) => (
             <span key={r.id} className="min-w-0">
               <span className="text-foreground">{r.name}</span>

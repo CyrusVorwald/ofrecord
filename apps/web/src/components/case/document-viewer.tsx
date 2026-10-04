@@ -1,6 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { Spinner } from "@ofrecord/ui/components/spinner";
+import { Tabs, TabsList, TabsTrigger } from "@ofrecord/ui/components/tabs";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
@@ -125,7 +126,8 @@ export function DocumentViewer({ detail, item }: { detail: CaseDetail; item: Ope
         <div className="border-t p-2 xl:hidden">
           <Button
             variant="outline"
-            className="w-full max-md:h-11"
+            touch
+            className="w-full"
             onClick={async () => {
               await close();
               focusDecision();
@@ -322,21 +324,16 @@ function ItemFile({
         <span ref={setSearchSlot} className={slotClass} />
         {pdf &&
           (item.has_text ? (
-            <fieldset className="flex shrink-0 rounded-lg bg-muted p-0.5">
-              <legend className="sr-only">Show</legend>
-              {(["pages", "text"] as const).map((option) => (
-                <Button
-                  key={option}
-                  variant="ghost"
-                  size="sm"
-                  aria-pressed={view === option}
-                  onClick={() => setView(option)}
-                  className="h-6 aria-pressed:bg-background aria-pressed:shadow-sm max-md:h-10"
-                >
-                  {option === "pages" ? "Pages" : "Text"}
-                </Button>
-              ))}
-            </fieldset>
+            <Tabs value={view} onValueChange={setView} className="shrink-0">
+              <TabsList className="h-7 max-md:h-11">
+                <TabsTrigger value="pages" id="document-pages" aria-controls="document-view">
+                  Pages
+                </TabsTrigger>
+                <TabsTrigger value="text" id="document-text" aria-controls="document-view">
+                  Text
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
           ) : (
             <p className="shrink-0 px-1 text-xs text-muted-foreground">No text in this PDF</p>
           ))}
@@ -350,7 +347,7 @@ function ItemFile({
             aria-busy={download.isPending || undefined}
             aria-label="Download"
             onClick={() => download.mutate(versionLink(item.document_version_id))}
-            className="max-md:size-11"
+            touch
           >
             {download.isPending ? <Spinner aria-hidden /> : <DownloadIcon aria-hidden />}
           </Button>
@@ -365,7 +362,7 @@ function ItemFile({
             className={buttonVariants({
               variant: "ghost",
               size: "icon-sm",
-              className: "max-md:size-11",
+              touch: true,
             })}
           >
             <XIcon aria-hidden />
@@ -383,7 +380,11 @@ function ItemFile({
           )}
         </div>
       )}
-      <div className="relative min-h-0 flex-1">
+      <div
+        {...(pdf && item.has_text && { role: "tabpanel", "aria-labelledby": `document-${view}` })}
+        id="document-view"
+        className="relative min-h-0 flex-1"
+      >
         {pdf && (
           <div className={cn("absolute inset-0", showing === "text" && "invisible")}>
             <PdfPages
@@ -424,7 +425,7 @@ function SiblingButton({
         disabled={!to}
         focusableWhenDisabled
         onClick={() => to && onShow(to)}
-        className="max-md:size-11"
+        touch
       >
         <Icon aria-hidden />
       </Button>
@@ -474,7 +475,7 @@ function Problem({
           focusableWhenDisabled
           aria-busy={retry.pending || undefined}
           onClick={retry.run}
-          className="max-md:h-11"
+          touch
         >
           {retry.pending && <Spinner aria-hidden />}
           Try again

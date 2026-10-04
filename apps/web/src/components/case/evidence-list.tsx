@@ -97,7 +97,7 @@ function EvidenceRow({
               data-file-link={item.id}
               className={cn(
                 nameClass,
-                "rounded-sm underline decoration-muted-foreground/50 underline-offset-4 outline-none hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+                "rounded-sm underline decoration-muted-foreground/50 underline-offset-4 outline-none hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-3",
               )}
             >
               {name}
@@ -136,7 +136,8 @@ function EvidenceRow({
             aria-busy={download.isPending || undefined}
             aria-label={`Download ${name}`}
             onClick={() => download.mutate(versionLink(item.document_version_id))}
-            className="shrink-0 max-md:size-11"
+            touch
+            className="shrink-0"
           >
             {download.isPending ? <Spinner aria-hidden /> : <DownloadIcon aria-hidden />}
           </Button>

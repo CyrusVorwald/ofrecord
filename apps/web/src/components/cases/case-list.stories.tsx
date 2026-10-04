@@ -79,7 +79,7 @@ export const EveryOpenRequirement: Story = {
   },
 };
 
-/** At 390 px the second line holds every open requirement. */
+/** At 390 px the row is two lines, with no scrolling sideways. */
 export const EveryOpenRequirementOnAPhone: Story = {
   name: "Every open requirement, phone",
   globals: phone,
@@ -89,6 +89,7 @@ export const EveryOpenRequirementOnAPhone: Story = {
       await expect(canvas.getByText(name)).toBeVisible();
     }
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    await expect(canvas.getByRole("link").getBoundingClientRect().height).toBeLessThanOrEqual(64);
   },
 };
 

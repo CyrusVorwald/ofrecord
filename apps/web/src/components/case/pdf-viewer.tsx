@@ -458,7 +458,7 @@ function PagePosition({ documentId }: { documentId: string }) {
             event.currentTarget.blur();
           }
         }}
-        className="field-sizing-content h-7 min-w-5 rounded-md border border-transparent bg-transparent px-1 text-center text-foreground outline-none hover:border-input focus:border-ring focus:ring-3 focus:ring-ring/50"
+        className="field-sizing-content h-7 min-w-6 rounded-md border border-transparent bg-transparent px-1 text-center text-foreground outline-none hover:border-input focus:border-ring focus:ring-3 focus:ring-ring/50"
       />
       <span aria-hidden>/ {state.totalPages}</span>
       <span className="sr-only">of {state.totalPages}</span>
@@ -486,7 +486,7 @@ function Zoom({ documentId, menu }: { documentId: string; menu: MenuItem[] }) {
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <Button variant="ghost" size="sm" className="w-14 tabular-nums max-md:h-11">
+            <Button variant="ghost" size="sm" touch className="w-14 tabular-nums max-md:px-0">
               <span className="sr-only">Zoom, </span>
               {Math.round(state.currentZoomLevel * 100)}%
             </Button>
@@ -577,7 +577,7 @@ function Search({
           size="icon-sm"
           aria-label="Search"
           onClick={() => onOpenChange(true)}
-          className="max-md:size-11"
+          touch
         >
           <SearchIcon aria-hidden />
         </Button>

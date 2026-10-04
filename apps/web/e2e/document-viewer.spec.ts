@@ -100,9 +100,9 @@ test("a PDF opens beside the decision", async ({ page, atApproval, person, baseU
   await expect(viewer).toBeVisible();
 
   // Its words, as the text alternative, and back to the pages.
-  await viewer.getByRole("button", { name: "Text" }).click();
+  await viewer.getByRole("tab", { name: "Text" }).click();
   await expect(viewer.getByRole("region", { name: /^Text of/ })).toContainText("Docking station");
-  await viewer.getByRole("button", { name: "Pages" }).click();
+  await viewer.getByRole("tab", { name: "Pages" }).click();
   await expect(firstPage).toBeVisible();
 
   const download = page.waitForEvent("download");
@@ -319,14 +319,14 @@ test("an open document keeps its view and its engine across 768 px, and the side
   await drawn(page, name);
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   const viewer = page.getByRole("region", { name });
-  await viewer.getByRole("button", { name: "Text" }).click();
+  await viewer.getByRole("tab", { name: "Text" }).click();
   await expect(viewer.getByRole("region", { name: /^Text of/ })).toBeVisible();
   const fetched = requests.filter((r) => isWasm(r.url())).length;
 
   for (const width of [700, 800]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(viewer.getByRole("button", { name: "Text" })).toHaveAttribute(
-      "aria-pressed",
+    await expect(viewer.getByRole("tab", { name: "Text" })).toHaveAttribute(
+      "aria-selected",
       "true",
     );
     await expect(viewer.getByRole("region", { name: /^Text of/ })).toBeVisible();

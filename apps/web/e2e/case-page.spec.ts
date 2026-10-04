@@ -135,7 +135,7 @@ test("a decision made elsewhere appears without a reload", async ({
   await page.goto(casePage(atReviews.caseId, "budget"));
   const reason = page.getByRole("textbox", { name: "Reason" });
   await reason.fill("Still thinking");
-  await expect(row(page, "legal")).toContainText("Open");
+  await expect(row(page, "legal")).toContainText("Waiting on you");
   await api(atReviews.reviewer.ctx).post(`${atReviews.casePath}/decide`, {
     requirement_id: "legal",
     outcome: "Approve",
