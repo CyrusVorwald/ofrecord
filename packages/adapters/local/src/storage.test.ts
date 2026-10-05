@@ -1,9 +1,9 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Clock, isPortError, type StoragePort } from "@ofrecord/ports";
 import { collect, storageContract, streamOf, utf8 } from "@ofrecord/ports/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { localStorage } from "./storage.ts";
 
 const fakeClock = (start = Date.UTC(2026, 0, 1)): Clock & { advance(ms: number): void } => {
@@ -13,6 +13,7 @@ const fakeClock = (start = Date.UTC(2026, 0, 1)): Clock & { advance(ms: number):
 
 async function make(clock: Clock = fakeClock()) {
   const root = await mkdtemp(join(tmpdir(), "ofrecord-storage-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
   return localStorage({
     root,
     publicBaseUrl: "http://localhost:3000/",
@@ -64,6 +65,8 @@ describe("local storage over http", () => {
       `attachment; filename="h_llo world.txt"; filename*=UTF-8''h%C3%A9llo%20world.txt`,
     );
     expect(got?.headers.get("content-security-policy")).toBe("sandbox");
+    expect(got?.headers.get("cache-control")).toBe("private, no-store");
+    expect(got?.headers.get("x-content-type-options")).toBe("nosniff");
     expect(await got?.text()).toBe("hello");
 
     // Without a filename the download is still an attachment, named after the key.
@@ -74,14 +77,17 @@ describe("local storage over http", () => {
       `attachment; filename="page"; filename*=UTF-8''page`,
     );
     expect(page?.headers.get("content-security-policy")).toBe("sandbox");
-    const odd = await storage.signedDownloadUrl({
-      key: "org/page",
-      ttlSeconds: 60,
-      filename: "it's (1)*.pdf",
-    });
-    expect((await storage.http?.fetch(new Request(odd)))?.headers.get("content-disposition")).toBe(
-      `attachment; filename="it's (1)*.pdf"; filename*=UTF-8''it%27s%20%281%29%2A.pdf`,
-    );
+    for (const [filename, disposition] of [
+      [
+        "it's (1)*.pdf",
+        `attachment; filename="it's (1)*.pdf"; filename*=UTF-8''it%27s%20%281%29%2A.pdf`,
+      ],
+      ['a"b\\c.txt', `attachment; filename="a_b_c.txt"; filename*=UTF-8''a%22b%5Cc.txt`],
+    ] as const) {
+      const odd = await storage.signedDownloadUrl({ key: "org/page", ttlSeconds: 60, filename });
+      const answer = await storage.http?.fetch(new Request(odd));
+      expect(answer?.headers.get("content-disposition")).toBe(disposition);
+    }
 
     const head = await storage.http?.fetch(new Request(download, { method: "HEAD" }));
     expect(head?.status).toBe(200);
@@ -103,12 +109,40 @@ describe("local storage over http", () => {
     expect((await put(storage, otherKey, utf8("x"), upload.headers)).status).toBe(403);
     const biggerMax = upload.url.replace("max=100", "max=1000");
     expect((await put(storage, biggerMax, utf8("x"), upload.headers)).status).toBe(403);
+    const later = upload.url.replace(/exp=(\d+)/, (_, exp) => `exp=${Number(exp) + 60}`);
+    expect((await put(storage, later, utf8("x"), upload.headers)).status).toBe(403);
+    const html = upload.url.replace("ct=text%2Fplain", "ct=text%2Fhtml");
+    expect((await put(storage, html, utf8("x"), { "Content-Type": "text/html" })).status).toBe(403);
 
     const download = await storage.signedDownloadUrl({ key: "org/a", ttlSeconds: 60 });
     expect((await storage.http?.fetch(new Request(download)))?.status).toBe(404);
+    const named = await storage.signedDownloadUrl({
+      key: "org/a",
+      ttlSeconds: 60,
+      filename: "a.txt",
+    });
+    const renamed = named.replace("name=a.txt", "name=b.txt");
+    expect((await storage.http?.fetch(new Request(renamed)))?.status).toBe(403);
     clock.advance(61_000);
     expect((await put(storage, upload.url, utf8("x"), upload.headers)).status).toBe(403);
     expect((await storage.http?.fetch(new Request(download)))?.status).toBe(403);
+  });
+
+  it("stores one of two uploads that use one link at the same time and refuses the other", async () => {
+    const storage = await make();
+    const upload = await storage.signedUploadUrl({
+      key: "org/race",
+      contentType: "text/plain",
+      maxSizeBytes: 100,
+      ttlSeconds: 60,
+    });
+    const bodies = ["one", "two"];
+    const answers = await Promise.all(
+      bodies.map((body) => put(storage, upload.url, utf8(body), upload.headers)),
+    );
+    expect(answers.map((a) => a.status).sort()).toEqual([204, 409]);
+    const stored = await collect((await storage.read("org/race")) as ReadableStream<Uint8Array>);
+    expect(stored).toEqual(utf8(bodies[answers.findIndex((a) => a.status === 204)] ?? ""));
   });
 
   it("refuses the wrong content type and an oversized body", async () => {

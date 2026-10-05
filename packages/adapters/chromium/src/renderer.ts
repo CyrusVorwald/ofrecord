@@ -39,7 +39,7 @@ export interface ChromiumPdfRendererOptions {
  * background traffic, or component updates, and every request sent to a closed local port, so a
  * request the route handler somehow missed still reaches nothing.
  */
-export const HARDENING_ARGS = [
+const HARDENING_ARGS = [
   "--no-first-run",
   "--no-default-browser-check",
   "--disable-extensions",
@@ -57,7 +57,7 @@ export const HARDENING_ARGS = [
 ] as const;
 
 /** Page margins in CSS units; the header and footer print inside the top and bottom ones. */
-export const PAGE_MARGINS = { top: "22mm", bottom: "20mm", left: "16mm", right: "16mm" } as const;
+const PAGE_MARGINS = { top: "22mm", bottom: "20mm", left: "16mm", right: "16mm" } as const;
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_LAUNCH_TIMEOUT_MS = 30_000;
@@ -90,7 +90,7 @@ export function chromiumPdfRenderer(options: ChromiumPdfRendererOptions = {}): P
   let queue: Promise<unknown> = Promise.resolve();
 
   const serialized = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = queue.then(work, work);
+    const next = queue.then(work);
     queue = next.catch(() => undefined);
     return next;
   };
@@ -188,7 +188,7 @@ export function chromiumPdfRenderer(options: ChromiumPdfRendererOptions = {}): P
     work.catch(() => undefined);
     let timedOut = false;
     try {
-      return new Uint8Array(await Promise.race([work, timeout]));
+      return await Promise.race([work, timeout]);
     } catch (cause) {
       if (isPortError(cause)) {
         timedOut = true;

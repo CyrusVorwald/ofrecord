@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { type KmsPort, PortError } from "@ofrecord/ports";
 
@@ -24,12 +24,7 @@ const IV_LENGTH = 12;
 const TAG_LENGTH = 16;
 
 /** Secret names are lower-case words joined by hyphens, so the mapping to a variable name is one to one. */
-export const secretNamePattern = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
-
-export const secretEnvName = (name: string) => {
-  if (!secretNamePattern.test(name)) throw new Error(`Secret name ${name} is not valid.`);
-  return `OFRECORD_SECRET_${name.toUpperCase().replaceAll("-", "_")}`;
-};
+const secretNamePattern = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 function canonicalContext(context: Record<string, string> | undefined): Buffer | undefined {
   if (!context) return undefined;
@@ -44,22 +39,31 @@ function loadKey({ key, keyFile }: LocalKmsOptions): Buffer {
     return Buffer.from(key);
   }
   if (!keyFile) throw new Error("The local key adapter needs a key or a key file.");
-  try {
+  const readKey = () => {
     const bytes = readFileSync(keyFile);
     if (bytes.byteLength !== 32) throw new Error(`${keyFile} does not hold a 32-byte key.`);
     return bytes;
+  };
+  try {
+    return readKey();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   const fresh = randomBytes(32);
   mkdirSync(dirname(keyFile), { recursive: true });
+  // Written whole under a name of its own and then linked into place, so no process reads a
+  // partial key. A link, unlike a rename, never replaces a key another process placed first.
+  const temp = `${keyFile}.${process.pid}.${randomBytes(4).toString("hex")}`;
   try {
-    writeFileSync(keyFile, fresh, { mode: 0o600, flag: "wx" });
+    writeFileSync(temp, fresh, { mode: 0o600, flag: "wx" });
+    linkSync(temp, keyFile);
     return fresh;
   } catch (error) {
-    // Another process created it between the read and the write; theirs wins.
+    // Another process placed its key between the read and the link; theirs wins.
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    return readFileSync(keyFile);
+    return readKey();
+  } finally {
+    rmSync(temp, { force: true });
   }
 }
 
@@ -103,7 +107,7 @@ export function localKms(options: LocalKmsOptions = {}): KmsPort {
       if (!secretNamePattern.test(name)) {
         throw new PortError("unknown_secret", `No secret named ${name} is configured.`);
       }
-      const fromEnv = env[secretEnvName(name)];
+      const fromEnv = env[`OFRECORD_SECRET_${name.toUpperCase().replaceAll("-", "_")}`];
       const value = fromEnv ? fromEnv : defaults[name];
       if (value === undefined || value === "") {
         throw new PortError("unknown_secret", `No secret named ${name} is configured.`);

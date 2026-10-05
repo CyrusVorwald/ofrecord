@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import {
   cleanText,
@@ -34,7 +33,6 @@ export interface LocalDocumentProcessingOptions {
 
 const UNSUPPORTED = { unsupported: true } as const;
 const workerUrl = new URL("./pdf-text.worker.ts", import.meta.url);
-const packageDir = fileURLToPath(new URL("./", import.meta.resolve("pdfjs-dist/package.json")));
 
 export function localDocumentProcessing(
   options: LocalDocumentProcessingOptions = {},
@@ -56,7 +54,7 @@ export function localDocumentProcessing(
         const data = await collectAtMost(body, maxPdfBytes);
         return data
           ? parsePdf(
-              { data, maxPages, maxChars: EXTRACTED_TEXT_MAX_CHARS, packageDir },
+              { data, maxPages, maxChars: EXTRACTED_TEXT_MAX_CHARS },
               { timeoutMs, maxHeapMb },
             )
           : UNSUPPORTED;

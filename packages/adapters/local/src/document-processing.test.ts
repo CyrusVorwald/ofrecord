@@ -48,11 +48,15 @@ describe("local document processing", () => {
     expect(await processing.extractText(pdf([["Slow"]]))).toEqual({ unsupported: true });
   });
 
-  it("answers unsupported for a PDF over the byte limit without parsing it", async () => {
-    const processing = localDocumentProcessing({ maxPdfBytes: 200 });
-    expect(await processing.extractText(pdf([["Too big for the limit"]]))).toEqual({
-      unsupported: true,
-    });
+  it("answers unsupported for a PDF over the byte limit and reads one at the limit", async () => {
+    const bytes = minimalPdf([["Exact"]]);
+    const read = (maxPdfBytes: number) =>
+      localDocumentProcessing({ maxPdfBytes }).extractText({
+        body: streamOf(bytes, 4096),
+        contentType: "application/pdf",
+      });
+    expect(await read(bytes.byteLength)).toEqual({ text: "Exact" });
+    expect(await read(bytes.byteLength - 1)).toEqual({ unsupported: true });
   });
 
   it("answers unsupported for a PDF over the page limit and reads one at the limit", async () => {
@@ -120,10 +124,19 @@ describe("local document processing", () => {
     expect(peak).toBe(2);
   });
 
-  it("takes the limit as an option", async () => {
+  it("takes the limit as an option, and a body that fails gives its turn back", async () => {
     const processing = localDocumentProcessing({ maxConcurrentPdfs: 1 });
     threads.peak = 0;
     await Promise.all([1, 2, 3].map((i) => processing.extractText(pdf([[`One ${i}`]]))));
     expect(threads.peak).toBe(1);
+    const failing = new ReadableStream<Uint8Array>({
+      pull() {
+        throw new Error("gone");
+      },
+    });
+    await expect(
+      processing.extractText({ body: failing, contentType: "application/pdf" }),
+    ).rejects.toThrow("gone");
+    expect(await processing.extractText(pdf([["After"]]))).toEqual({ text: "After" });
   });
 });

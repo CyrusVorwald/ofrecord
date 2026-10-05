@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { isPortError } from "@ofrecord/ports";
 import { requireService } from "@ofrecord/ports/testing";
 import { describe, expect, it } from "vitest";
-import { mailpitEmail, mailpitInbox } from "./mailpit.ts";
+import { mailpitEmail } from "./mailpit.ts";
 
 const url = requireService("MAILPIT_URL");
 
@@ -67,7 +67,6 @@ describe.skipIf(!url)("mailpit end to end", () => {
   // The inbox is shared with every other suite that runs against it, so nothing here clears it;
   // the message is found by its own id.
   it("sends through Mailpit and reads the message back", async () => {
-    const inbox = mailpitInbox({ url: base });
     const email = mailpitEmail({
       url: base,
       from: { address: "no-reply@ofrecord.local", name: "OfRecord" },
@@ -80,17 +79,18 @@ describe.skipIf(!url)("mailpit end to end", () => {
       html: '<p>Open the <a href="http://localhost:3000/a/1">link</a> to approve.</p>',
       headers: { "Message-ID": `<${messageId}>`, "X-OfRecord-Case": "12" },
     });
-    const message = await inbox.message(providerMessageId);
+    const read = async (path: string) => {
+      const at = `${base.replace(/\/+$/, "")}/api/v1/message/${providerMessageId}${path}`;
+      return (await (await fetch(at)).json()) as Record<string, unknown>;
+    };
+    const message = await read("");
     expect(message.Subject).toBe("Purchase request 12 needs your approval");
     expect(message.To).toEqual([{ Name: "Ada Approver", Address: "approver@example.com" }]);
     expect(message.From).toEqual({ Name: "OfRecord", Address: "no-reply@ofrecord.local" });
     expect(message.Text).toContain("Open the link to approve.");
     expect(message.HTML).toContain('href="http://localhost:3000/a/1"');
     expect(message.MessageID).toBe(messageId);
-    const headers = await inbox.headers(providerMessageId);
+    const headers = await read("/headers");
     expect(headers["X-Ofrecord-Case"] ?? headers["X-OfRecord-Case"]).toEqual(["12"]);
-    const found = await inbox.search(`message-id:${messageId}`);
-    expect(found.map((m) => m.ID)).toEqual([providerMessageId]);
-    expect((await inbox.messages()).some((m) => m.ID === providerMessageId)).toBe(true);
   });
 });

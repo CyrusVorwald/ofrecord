@@ -1,19 +1,26 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "@ofrecord/db";
 import { isPortError } from "@ofrecord/ports";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { createApp } from "./app.ts";
 import { parseEmailAddress, parseEnv, repoRoot } from "./env.ts";
 import { loadProfile } from "./profile.ts";
 
 const env = { OFRECORD_DATA_DIR: "" };
 
+/** A directory removed when the test ends. */
+async function tempDir(prefix: string) {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
 describe("profile loader", () => {
   it("loads the dev profile and builds every port", async () => {
-    const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-profile-"));
-    const documentsDir = await mkdtemp(join(tmpdir(), "ofrecord-documents-"));
+    const dataDir = await tempDir("ofrecord-profile-");
+    const documentsDir = await tempDir("ofrecord-documents-");
     await writeFile(join(documentsDir, "quote.txt"), "Six laptops.");
     const profile = await loadProfile({
       name: "dev",
@@ -52,7 +59,7 @@ describe("profile loader", () => {
   });
 
   it("prefers environment secrets and settings over the dev defaults", async () => {
-    const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-profile-"));
+    const dataDir = await tempDir("ofrecord-profile-");
     const profile = await loadProfile({
       name: "dev",
       env: {
@@ -78,7 +85,7 @@ describe("profile loader", () => {
   });
 
   it("refuses a file naming an adapter the specification does not list", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "ofrecord-profiles-"));
+    const dir = await tempDir("ofrecord-profiles-");
     await writeFile(
       join(dir, "bad.json"),
       JSON.stringify({
@@ -113,7 +120,7 @@ describe("profile loader", () => {
   });
 
   it("refuses an adapter the specification lists but this build lacks", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "ofrecord-profiles-"));
+    const dir = await tempDir("ofrecord-profiles-");
     await writeFile(
       join(dir, "federal-civilian.json"),
       JSON.stringify({
@@ -164,11 +171,11 @@ describe("profile loader", () => {
   });
 
   it("refuses Extend for document processing until a build includes it", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "ofrecord-profiles-"));
+    const dir = await tempDir("ofrecord-profiles-");
     const dev = JSON.parse(
       await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
     );
-    const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-profile-"));
+    const dataDir = await tempDir("ofrecord-profile-");
     await writeFile(
       join(dir, "dev.json"),
       JSON.stringify({ ...dev, adapters: { ...dev.adapters, document_processing: "extend" } }),
@@ -186,12 +193,12 @@ describe("profile loader", () => {
   });
 
   it("builds the Chromium PDF renderer without starting it, at the path the environment names", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "ofrecord-profiles-"));
+    const dir = await tempDir("ofrecord-profiles-");
     const dev = JSON.parse(
       await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
     );
     expect(dev.adapters.pdf_renderer).toBe("chromium");
-    const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-profile-"));
+    const dataDir = await tempDir("ofrecord-profile-");
     // Loading starts no browser; the first render does, and a path with none answers unavailable.
     const profile = await loadProfile({
       name: "dev",
@@ -236,7 +243,7 @@ describe("profile loader", () => {
   });
 
   it("refuses a profile whose name and file name differ", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "ofrecord-profiles-"));
+    const dir = await tempDir("ofrecord-profiles-");
     const text = await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8");
     await writeFile(join(dir, "other.json"), text);
     await expect(loadProfile({ name: "other", env, profilesDir: dir })).rejects.toThrow(
@@ -245,7 +252,7 @@ describe("profile loader", () => {
   });
 
   it("refuses an adapter surface on a reserved or malformed path", async () => {
-    const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-profile-"));
+    const dataDir = await tempDir("ofrecord-profile-");
     const profile = await loadProfile({ name: "dev", env: { ...env, OFRECORD_DATA_DIR: dataDir } });
     const surface = profile.http[0];
     if (!surface) throw new Error("expected a surface");

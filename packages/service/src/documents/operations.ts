@@ -355,7 +355,8 @@ export const importSourceItem = implement(contracts.importSourceItem, {
     } catch (error) {
       throw translateSource(error);
     }
-    // Streamed to storage and hashed from the stored object, so the file is never held in memory.
+    // Hashed from the stored object. The local source reads a file whole rather than streaming it,
+    // and refuses one over the upload maximum, so a fetch holds at most that much in memory.
     const recorded = await storeFile(ctx, fetched.body, {
       contentType: fetched.contentType,
       originalName: fetched.name,
