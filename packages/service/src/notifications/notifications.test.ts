@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { notificationDropReasons } from "@ofrecord/db/schema";
+import { formatDate } from "@ofrecord/engine";
 import type { OutboundEmail } from "@ofrecord/ports";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
@@ -10,6 +11,8 @@ import { enqueue } from "../jobs/queue.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, noticeIdOf } from "../testing/harness.ts";
 import { createNotice, SEND_NOTIFICATION_JOB } from "./index.ts";
+
+const DAY = 24 * 3_600_000;
 
 interface NoticeRow {
   id: string;
@@ -76,6 +79,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
 
   it("sends one notice per eligible person, each with a link that opens, the Case's facts, and threading headers", async () => {
     await h.grantRole("admin", "Finance");
+    const due = formatDate(new Date(h.clock.now().getTime() + DAY * 3));
     const c = await h.submittedPurchase({ vendor: "Northwind Traders" });
     await h.drain();
     const sent = await notices(c.id);
@@ -104,14 +108,17 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     )[0] as OutboundEmail;
     expect(budget.to).toEqual([{ address: "reviewer@example.com", name: "Rowan Reviewer" }]);
     expect(budget.subject).toBe(`Purchase request (Case ${c.number})`);
-    expect(budget.text).toMatch(
-      /^Budget review is waiting on you\.\nIt is due on 4 June 2026\.\n\nNorthwind Traders\n/,
-    );
+    expect(
+      budget.text.startsWith(
+        `Budget review is waiting on you.\nIt is due on ${due}.\n\nNorthwind Traders\n`,
+      ),
+    ).toBe(true);
     expect(budget.text).not.toContain("Vendor:");
     expect(budget.text).toContain("Amount: 30,000.00 USD");
     expect(budget.text).toContain("Reason for the purchase: New laptops");
-    expect(budget.text).toContain("It is due on 4 June 2026.");
-    expect(budget.text).toContain("This link works once, until 1 July 2026.");
+    expect(budget.text).toContain(
+      `This link works once, until ${formatDate(new Date(h.clock.now().getTime() + DAY * 30))}.`,
+    );
     expect(budget.text).toContain(`Purchase request, Case ${c.number}. Started by Riley Requester`);
     expect(budget.text).toContain("Open Budget review\nhttp");
     expect(budget.html).toContain(">Open Budget review</a>");
@@ -470,6 +477,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   it("sends an overdue reminder once while the Requirement is open", async () => {
+    const due = formatDate(new Date(h.clock.now().getTime() + DAY * 3));
     const c = await h.submittedPurchase();
     await h.drain();
     h.clock.advance(73 * 3_600_000);
@@ -482,7 +490,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     const [message] = messageOf(overdue[0] as NoticeRow);
     expect(message?.subject).toBe(`Purchase request (Case ${c.number})`);
     expect(message?.text).toContain("Budget review is overdue.");
-    expect(message?.text).toContain("It was due on 4 June 2026.");
+    expect(message?.text).toContain(`It was due on ${due}.`);
   });
   it("tells a person who became eligible for an open pool Assignment later, once, and nobody else again", async () => {
     const at = await h.purchaseToApproval();

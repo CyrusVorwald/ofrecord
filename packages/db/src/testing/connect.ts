@@ -4,12 +4,25 @@ import { type Fixture, seed } from "./fixture.ts";
 
 declare module "vitest" {
   export interface ProvidedContext {
-    databaseUrl: string;
+    templateUrl: string;
+    databaseNow: string;
   }
 }
 
-/** The throwaway database from global setup, or undefined when DATABASE_URL is not set locally. */
-export const databaseUrl = (): string | undefined => inject("databaseUrl");
+/** The template global setup migrated, one per run; undefined when DATABASE_URL is unset locally. */
+export const templateUrl = (): string | undefined => inject("templateUrl");
+
+/** The database's clock when global setup ran, an ISO timestamp, where the tests' clock starts. */
+export const databaseNow = (): string => inject("databaseNow");
+
+let current: string | undefined;
+
+/** This test file's own clone of the template (`database.ts`), or undefined without a database. */
+export const databaseUrl = (): string | undefined => current;
+
+export const useDatabase = (url: string): void => {
+  current = url;
+};
 
 export async function connectOwner(): Promise<Client> {
   const client = new Client({ connectionString: databaseUrl() });

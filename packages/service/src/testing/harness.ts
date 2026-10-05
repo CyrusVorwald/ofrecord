@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { createDb, type Db } from "@ofrecord/db";
-import { databaseUrl } from "@ofrecord/db/testing";
+import { databaseNow, databaseUrl } from "@ofrecord/db/testing";
 import type { OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import type { ResolvedLink } from "../auth/magic-links.ts";
@@ -196,7 +196,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const url = databaseUrl();
   if (!url) throw new Error("DATABASE_URL is not set");
   const { db, pool } = createDb(url);
-  const clock = fakeClock();
+  const clock = fakeClock(new Date(databaseNow()));
   const ports = fakePorts(clock, options.pdfRenderer ? { pdfRenderer: options.pdfRenderer } : {});
   const publicUrl = options.publicUrl ?? "http://localhost:3000";
   const deps: ServiceDeps = {
@@ -274,13 +274,13 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const runFull: Harness["runFull"] = async (operation, person, input, extra) => {
     try {
       const result = await service.execute(operation, caller(person, extra), input);
-      recordCovered(url, `${operation}:${result.status}`);
+      recordCovered(`${operation}:${result.status}`);
       return result;
     } catch (error) {
       const code = (error as { code?: string; details?: { refusal?: { code?: string } } }).code;
       const refusal = (error as { details?: { refusal?: { code?: string } } }).details?.refusal
         ?.code;
-      recordCovered(url, `${operation}:${refusal ? `refused:${refusal}` : (code ?? "error")}`);
+      recordCovered(`${operation}:${refusal ? `refused:${refusal}` : (code ?? "error")}`);
       throw error;
     }
   };

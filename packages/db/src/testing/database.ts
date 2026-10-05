@@ -1,0 +1,30 @@
+import { randomBytes } from "node:crypto";
+import { Client } from "pg";
+import { afterAll, inject } from "vitest";
+import { useDatabase } from "./connect.ts";
+
+/**
+ * Vitest setup file, run before each test file: clones the migrated template global setup made
+ * into a database of the file's own, so no file reads another's rows. Its `afterAll`, registered
+ * before the file's, runs after them, and drops the clone once every client has closed or been cut.
+ */
+const template = inject("templateUrl");
+if (template) {
+  const url = new URL(template);
+  const name = `${url.pathname.slice(1)}_${randomBytes(4).toString("hex")}`;
+  const maintenance = new URL(template);
+  maintenance.pathname = "/postgres";
+  const run = async (statement: string) => {
+    const client = new Client({ connectionString: maintenance.href });
+    await client.connect();
+    try {
+      await client.query(statement);
+    } finally {
+      await client.end();
+    }
+  };
+  await run(`CREATE DATABASE ${name} TEMPLATE ${url.pathname.slice(1)} OWNER ofrecord_owner`);
+  url.pathname = `/${name}`;
+  useDatabase(url.href);
+  afterAll(() => run(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`));
+}

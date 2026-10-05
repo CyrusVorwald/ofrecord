@@ -1,23 +1,30 @@
-import { defineConfig } from "vitest/config";
-import { BaseSequencer, type TestSpecification } from "vitest/node";
+import { configDefaults, defineConfig } from "vitest/config";
 
-/** Every test shares one throwaway database (packages/db global setup); the coverage check runs last. */
-class CoverageLast extends BaseSequencer {
-  override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
-    const rank = (f: TestSpecification) =>
-      f.moduleId.endsWith("registry-coverage.test.ts") ? 1 : 0;
-    return [...files].sort((a, b) => rank(a) - rank(b) || a.moduleId.localeCompare(b.moduleId));
-  }
-}
+const coverage = "src/registry-coverage.test.ts";
 
+/**
+ * Each test file runs on its own clone of the template the db package's global setup migrates,
+ * three files at a time. The coverage check reads what every file recorded, so it is its own
+ * project in a later group. A `--sequence` flag replaces each project's sequence, group order
+ * included; the differing worker counts then make Vitest refuse the run rather than mix the groups.
+ */
 export default defineConfig({
   test: {
-    name: "service",
-    environment: "node",
     globalSetup: ["../db/src/testing/setup.ts"],
-    fileParallelism: false,
-    sequence: { sequencer: CoverageLast },
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    projects: [
+      {
+        test: {
+          name: "service",
+          setupFiles: ["../db/src/testing/database.ts"],
+          exclude: [...configDefaults.exclude, coverage],
+          maxWorkers: 3,
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
+        },
+      },
+      {
+        test: { name: "coverage", include: [coverage], maxWorkers: 1, sequence: { groupOrder: 1 } },
+      },
+    ],
   },
 });

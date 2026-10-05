@@ -1,4 +1,4 @@
-import { databaseUrl } from "@ofrecord/db/testing";
+import { templateUrl } from "@ofrecord/db/testing";
 import { contracts } from "@ofrecord/schemas";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -6,18 +6,21 @@ import { operations } from "./index.ts";
 import { Registry, reservedOutputKeys } from "./registry/index.ts";
 import { clearCoverage, coveredOperations, coveredRuns } from "./testing/coverage.ts";
 
-/** Runs last: every registered operation answered a success in some test of this run (CLAUDE.md, Tests). */
-describe.skipIf(!databaseUrl())("registry coverage", () => {
-  afterAll(() => clearCoverage(databaseUrl() as string));
+/**
+ * Runs last, as its own project in a later group (vitest.config.ts): every registered operation
+ * answered a success in some test of this run (CLAUDE.md, Tests).
+ */
+describe.skipIf(!templateUrl())("registry coverage", () => {
+  afterAll(clearCoverage);
 
   it("every operation has a test that ran it to a success", () => {
-    const covered = coveredOperations(databaseUrl() as string);
+    const covered = coveredOperations();
     const missing = operations.map((o) => o.name).filter((n) => !covered.has(n));
     expect(missing).toEqual([]);
   });
 
   it("every refusal an operation answered is one it lists", () => {
-    const runs = coveredRuns(databaseUrl() as string);
+    const runs = coveredRuns();
     const unlisted: string[] = [];
     for (const run of runs) {
       const [op, , code] = run.split(":");

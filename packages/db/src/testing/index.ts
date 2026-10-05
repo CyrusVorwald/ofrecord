@@ -1,1 +1,1 @@
-export { databaseUrl } from "./connect.ts";
+export { databaseNow, databaseUrl, templateUrl } from "./connect.ts";

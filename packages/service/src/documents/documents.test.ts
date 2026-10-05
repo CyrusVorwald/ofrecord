@@ -827,10 +827,15 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
 
   it("purges expired uploads by their rows: unconfirmed bytes go, confirmed and live ones stay", async () => {
     const documentId = await newDocument("Purged quote");
+    // Expiry is judged by the database's clock: these two were reserved two hours before it.
+    const resume = h.clock.now();
+    const [db] = await h.sql("admin", (tx) => rows<{ now: Date }>(tx, sql`SELECT now()`));
+    h.clock.set(new Date((db as { now: Date }).now.getTime() - 2 * 3_600_000));
     const abandoned = await start(documentId, new TextEncoder().encode("Abandoned."), "text/plain");
     const kept = await start(documentId, new TextEncoder().encode("Kept."), "text/plain");
     await confirm(documentId, kept, "kept.txt");
-    // Expiry is judged by the database's clock, so a live row is placed against it.
+    h.clock.set(resume);
+    // A live row is placed against it too.
     const live = uuidv7();
     const liveKey = `${h.organization.organizationId}/${live}`;
     await h.sql("requester", (tx) =>

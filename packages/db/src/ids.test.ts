@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { uuidv7 } from "./ids.ts";
 
 const stamp = (id: string) => Number.parseInt(id.replace(/-/g, "").slice(0, 12), 16);
+
+/** A fresh module, so no other test's last millisecond carries into this one. */
+const fresh = async () => {
+  vi.resetModules();
+  return (await import("./ids.ts")).uuidv7;
+};
 
 describe("uuidv7", () => {
   it("sets the version and variant bits", () => {
@@ -15,25 +21,25 @@ describe("uuidv7", () => {
     expect([...ids].sort()).toEqual(ids);
   });
 
-  it("encodes the timestamp in the first 48 bits", () => {
+  it("encodes the timestamp in the first 48 bits", async () => {
     const at = Date.UTC(2030, 0, 1);
-    const id = uuidv7(at);
-    expect(stamp(id)).toBe(at);
+    expect(stamp((await fresh())(at))).toBe(at);
   });
 
-  // Later than the 2030 stamp above, so the module's last millisecond cannot interfere.
   const t = Date.UTC(2040, 0, 1);
 
-  it("carries into the next millisecond when the counter overflows", () => {
-    const ids = Array.from({ length: 4097 }, () => uuidv7(t));
+  it("carries into the next millisecond when the counter overflows", async () => {
+    const next = await fresh();
+    const ids = Array.from({ length: 4097 }, () => next(t));
     expect([...ids].sort()).toEqual(ids);
     expect(new Set(ids).size).toBe(ids.length);
     expect(stamp(ids.at(-1) as string)).toBe(t + 1);
   });
 
-  it("stays monotonic when the clock goes backwards", () => {
-    const first = uuidv7(t + 10);
-    const second = uuidv7(t);
+  it("stays monotonic when the clock goes backwards", async () => {
+    const next = await fresh();
+    const first = next(t + 10);
+    const second = next(t);
     expect(second > first).toBe(true);
     expect(stamp(second)).toBe(t + 10);
   });

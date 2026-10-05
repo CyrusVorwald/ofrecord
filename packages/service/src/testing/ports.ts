@@ -23,7 +23,7 @@ const streamOf = (bytes: Uint8Array) =>
     },
   });
 
-export function fakeClock(start = new Date("2026-06-01T09:00:00Z")) {
+export function fakeClock(start: Date) {
   let t = start.getTime();
   const clock: Clock & { advance(ms: number): void; set(d: Date): void } = {
     now: () => new Date(t),

@@ -1,39 +1,40 @@
 import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { templateUrl } from "@ofrecord/db/testing";
 import { sha256Hex } from "../hash.ts";
 
 /**
  * Every registry operation has a test (CLAUDE.md). The harness records each operation it runs in a
- * file keyed by the test database, and the coverage test, which runs last, compares the set with
- * the registry.
+ * file keyed by the run's template database, which every test file clones, and the coverage test,
+ * which runs last, compares the set with the registry.
  */
-const coverageFile = (databaseUrl: string) =>
-  join(tmpdir(), `ofrecord-covered-${sha256Hex(databaseUrl).slice(0, 12)}.txt`);
+const coverageFile = () =>
+  join(tmpdir(), `ofrecord-covered-${sha256Hex(templateUrl() ?? "").slice(0, 12)}.txt`);
 
-export function recordCovered(databaseUrl: string, operation: string): void {
-  appendFileSync(coverageFile(databaseUrl), `${operation}\n`);
+export function recordCovered(operation: string): void {
+  appendFileSync(coverageFile(), `${operation}\n`);
 }
 
 /** Every recorded `<operation>:<status or refusal code>` line. */
-export function coveredRuns(databaseUrl: string): Set<string> {
+export function coveredRuns(): Set<string> {
   try {
-    return new Set(readFileSync(coverageFile(databaseUrl), "utf8").split("\n").filter(Boolean));
+    return new Set(readFileSync(coverageFile(), "utf8").split("\n").filter(Boolean));
   } catch {
     return new Set();
   }
 }
 
 /** Operations that answered a success at least once. */
-export function coveredOperations(databaseUrl: string): Set<string> {
+export function coveredOperations(): Set<string> {
   const out = new Set<string>();
-  for (const line of coveredRuns(databaseUrl)) {
+  for (const line of coveredRuns()) {
     const [op, status] = line.split(":");
     if (op && status && /^2\d\d$/.test(status)) out.add(op);
   }
   return out;
 }
 
-export function clearCoverage(databaseUrl: string): void {
-  rmSync(coverageFile(databaseUrl), { force: true });
+export function clearCoverage(): void {
+  rmSync(coverageFile(), { force: true });
 }

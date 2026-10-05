@@ -6,10 +6,11 @@ import { migrate } from "../migrate.ts";
 /**
  * Vitest global setup. `DATABASE_URL` must point at a disposable cluster: the owner role persists
  * with a fixed password. Creates a non-superuser owner role and a throwaway database it owns, runs the
- * migrator as that owner, and hands the tests its URL. A superuser owner would hide the two ways
- * this design fails closed in production: FORCE ROW LEVEL SECURITY binds the owner, and a
- * definer-rights function owned by a plain role sees nothing. Roles are cluster-wide and are never
- * dropped; the database is dropped on teardown.
+ * migrator as that owner, and hands the tests its URL as the template each test file clones
+ * (`database.ts`), with the database's clock to start the tests' clock at. A superuser owner would
+ * hide the two ways this design fails closed in production: FORCE ROW LEVEL SECURITY binds the
+ * owner, and a definer-rights function owned by a plain role sees nothing. Roles are cluster-wide
+ * and are never dropped; teardown drops the template and any clone a cut-off file left behind.
  */
 const OWNER_ROLE = "ofrecord_owner";
 const OWNER_PASSWORD = "ofrecord_owner";
@@ -21,6 +22,7 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
     return async () => {};
   }
   const databaseName = `ofrecord_test_${randomBytes(4).toString("hex")}`;
+  let databaseNow = "";
   const admin = new Client({ connectionString: adminUrl });
   await admin.connect();
   try {
@@ -40,6 +42,8 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
     }
     await admin.query(`GRANT ofrecord_app, ofrecord_sql TO ${OWNER_ROLE}`);
     await admin.query(`CREATE DATABASE ${databaseName} OWNER ${OWNER_ROLE}`);
+    const { rows } = await admin.query<{ now: Date }>("SELECT now()");
+    databaseNow = (rows[0] as { now: Date }).now.toISOString();
   } finally {
     await admin.end();
   }
@@ -51,7 +55,11 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
     const client = new Client({ connectionString: adminUrl });
     await client.connect();
     try {
-      await client.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`);
+      const { rows } = await client.query<{ datname: string }>(
+        "SELECT datname FROM pg_database WHERE datname = $1 OR datname LIKE $1 || '\\_%'",
+        [databaseName],
+      );
+      for (const { datname } of rows) await client.query(`DROP DATABASE ${datname} WITH (FORCE)`);
     } finally {
       await client.end();
     }
@@ -62,6 +70,7 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
     await teardown();
     throw error;
   }
-  project.provide("databaseUrl", ownerUrl.href);
+  project.provide("templateUrl", ownerUrl.href);
+  project.provide("databaseNow", databaseNow);
   return teardown;
 }

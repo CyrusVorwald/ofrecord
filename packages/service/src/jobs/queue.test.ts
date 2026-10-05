@@ -369,6 +369,13 @@ describe.skipIf(!hasDatabase())("job queue", () => {
           finished = true;
         },
       },
+      "test-kept": {
+        maxAttempts: 1,
+        leaseSeconds: 60,
+        async handler() {
+          throw new Error("always");
+        },
+      },
     };
     const worker = workerFor("slow", kinds, { pollMs: 50 });
     const slow = (await add("test-slow")) as string;
@@ -376,6 +383,8 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     await new Promise((r) => setTimeout(r, 60));
     await worker.stop();
     expect(finished).toBe(true);
+    const failed = (await add("test-kept")) as string;
+    await worker.runOnce();
 
     // A success is kept for seven days.
     h.clock.advance(6 * 24 * 3_600_000);
@@ -384,12 +393,9 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     h.clock.advance(2 * 24 * 3_600_000);
     await worker.maintenance();
     expect(await h.sql("admin", (tx) => jobById(tx, slow))).toBeUndefined();
-    const kept = await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`SELECT count(*)::int AS n FROM jobs WHERE completed_at IS NOT NULL AND last_error IS NOT NULL`,
-      ),
-    );
-    expect((kept.rows[0] as { n: number }).n).toBeGreaterThan(0);
+    expect(await h.sql("admin", (tx) => jobById(tx, failed))).toMatchObject({
+      last_error: "always",
+    });
   });
 
   it("fires a deadline once it has passed, and the overdue filters then show the case", async () => {

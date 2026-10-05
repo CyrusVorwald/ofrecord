@@ -8,11 +8,13 @@ export type { Session };
 /** A row to insert, keyed by column. Plain objects are sent as JSON; arrays and dates as pg sends them. */
 export type Row = Record<string, unknown>;
 
-/** Sets every setting transaction-locally, as the service does (packages/db/src/session.ts). */
+/** Sets every setting transaction-locally in one statement, as the service does. */
 export async function applySession(client: Queryable, session: Session): Promise<void> {
-  for (const [name, value] of sessionSettings(session)) {
-    await client.query("SELECT set_config($1, $2, true)", [name, value]);
-  }
+  const settings = sessionSettings(session);
+  await client.query(
+    "SELECT set_config(n, v, true) FROM unnest($1::text[], $2::text[]) AS s(n, v)",
+    [settings.map(([n]) => n), settings.map(([, v]) => v)],
+  );
 }
 
 const quote = (name: string) => `"${name}"`;
