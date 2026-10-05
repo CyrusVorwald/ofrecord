@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { caseDetail, failure, json } from "../testing/fixtures";
+import { caseDetail, commandResult, failure, json } from "../testing/fixtures";
 import { ApiError, apiFetch } from "./api";
 
 const projectId = "0190a000-0000-7000-8000-0000000000aa";
@@ -48,12 +48,12 @@ describe("apiFetch", () => {
   });
 
   it("sends a write as JSON with its content type and idempotency key", async () => {
-    const fetch = answer(json(200, { dry_run: true }));
+    const fetch = answer(json(200, commandResult(caseDetail())));
     await apiFetch(
       "decide",
       { project_id: projectId, case_id: caseId, requirement_id: "budget", outcome: "Approve" },
       { idempotencyKey: "key-1", dryRun: true },
-    ).catch(() => undefined);
+    );
     const { url, init, headers } = sent(fetch);
     expect(url).toBe(`/api/v1/projects/${projectId}/cases/${caseId}/decide?dry_run=true`);
     expect(init.method).toBe("POST");

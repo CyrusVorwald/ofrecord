@@ -6,6 +6,7 @@ import {
   caseQueries,
   PROCESS_ID,
   PROJECT_ID,
+  page,
   processListItem,
   processVersion,
   purchaseDefinition,
@@ -14,7 +15,6 @@ import {
 } from "@/testing/stories";
 import { ProcessPlaceholder, VersionPage } from "./process-page";
 
-const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const older = processVersion(1, {
   definition: purchaseDefinition,
   sentences: purchaseSentences,
@@ -61,7 +61,7 @@ export const Older: Story = {
     await expect(version.getByRole("region", { name: "What changed" })).toHaveTextContent(
       "No changes",
     );
-    await expect(version.getAllByRole("definition")[2]).toHaveTextContent("4");
+    await expect(version.getAllByRole("definition")[2]).toHaveTextContent(/^4$/);
     await expect(version.getByText(purchaseSentences.requirements.budget)).toBeVisible();
     for (const name of ["Purchase request", "Current version: 2"]) {
       await expect(canvas.getByRole("link", { name })).toHaveAttribute(
@@ -74,9 +74,11 @@ export const Older: Story = {
 
 /** A number no version has, or a slug no process has: the header stays and says so. */
 export const NotFound: Story = {
-  render: () => <ProcessPlaceholder project={purchasing()} missing="This version does not exist" />,
+  render: () => (
+    <ProcessPlaceholder project={purchasing()} missing="This process or version does not exist" />
+  ),
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("This version does not exist")).toBeVisible();
+    await expect(canvas.getByText("This process or version does not exist")).toBeVisible();
     await expect(canvas.getByRole("navigation", { name: "breadcrumb" })).toHaveTextContent(
       "Purchasing",
     );

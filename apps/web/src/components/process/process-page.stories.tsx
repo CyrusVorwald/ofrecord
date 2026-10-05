@@ -12,6 +12,7 @@ import {
   openPalette,
   PROCESS_ID,
   PROJECT_ID,
+  page,
   processListItem,
   processVersion,
   purchaseDefinition,
@@ -22,7 +23,6 @@ import {
 } from "@/testing/stories";
 import { ProcessPage } from "./process-page";
 
-const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const versions = [
   processVersion(3, {
     definition: purchaseDefinition,
@@ -190,7 +190,7 @@ export const ContinueEditing: Story = {
   beforeEach: () => {
     localStorage.setItem(
       draftKey(),
-      JSON.stringify({ base_version_id: current.id, definition: {} }),
+      JSON.stringify({ base_version_id: current.id, definition: purchaseDefinition }),
     );
     return () => localStorage.removeItem(draftKey());
   },

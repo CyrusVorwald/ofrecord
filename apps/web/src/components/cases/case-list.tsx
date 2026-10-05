@@ -54,6 +54,7 @@ export function CaseList({
         to: "/projects/$projectSlug/cases/$caseId",
         params: { projectSlug, caseId },
       }),
+    more?.loading,
   );
   const showProcess = group !== "process" && new Set(rows.map((row) => row.process_id)).size > 1;
   const sections: { key: string; rows: CaseListItem[] }[] = [];
@@ -136,14 +137,5 @@ export function CaseListSkeleton() {
         </li>
       ))}
     </ul>
-  );
-}
-
-export function CaseListError({ error }: { error: unknown }) {
-  return (
-    <div className="flex flex-col gap-2 px-4 py-6">
-      <h2 className="text-sm font-medium">The cases could not be loaded</h2>
-      <ErrorMessage error={error} />
-    </div>
   );
 }

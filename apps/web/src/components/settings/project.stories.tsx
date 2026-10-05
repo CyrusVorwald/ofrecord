@@ -13,6 +13,7 @@ import {
   OBJECT_ID,
   PROCESS_ID,
   PROJECT_ID,
+  page,
   processListItem,
   projectAdministrator,
   purchasing,
@@ -21,7 +22,6 @@ import {
 import { ProjectPage, ProjectSkeleton } from "./project";
 
 const at = "2026-09-20T09:00:00.000Z";
-const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const grant = template({
   slug: "grant",
   name: "Grant application",
@@ -123,6 +123,7 @@ const api =
     ]);
 const enabling: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/enable-template$`);
 const archiving: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/archive$`);
+const restoring: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/restore$`);
 const creating: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/processes$`);
 
 const meta = {
@@ -186,6 +187,22 @@ export const Renaming: Story = {
     await expect(canvas.getByRole("button", { name: "Save" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await expect(canvas.getByRole("button", { name: "Rename" })).toHaveFocus();
+  },
+};
+
+/** Renamed: the form closes, and focus returns to the heading. */
+export const RenameSaved: Story = {
+  beforeEach: api([
+    [new RegExp(`PATCH /api/v1/projects/${PROJECT_ID}$`), () => json(200, purchasing())],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Rename" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(canvas.getByRole("heading", { name: "Purchasing", level: 1 })).toHaveFocus(),
+    );
+    await expect(canvas.getByRole("button", { name: "Rename" })).toBeVisible();
+    await expect(canvas.queryByRole("form", { name: "Rename the project" })).toBeNull();
   },
 };
 
@@ -271,6 +288,33 @@ export const Archived: Story = {
     }
     await expect(canvas.queryByRole("heading", { name: "Templates" })).toBeNull();
     await expect(canvas.queryByRole("heading", { name: "Processes" })).toBeNull();
+  },
+};
+
+/** Restore is one press, and focus returns to Archive project. */
+export const Restored: Story = {
+  parameters: { queries: queries({ archived: true }) },
+  beforeEach: api([[restoring, () => json(200, purchasing())]]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Restore project" }));
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Archive project" })).toHaveFocus(),
+    );
+  },
+};
+
+/** A refused restore: the server's message under Restore project. */
+export const RestoreRefused: Story = {
+  parameters: { queries: queries({ archived: true }) },
+  beforeEach: api(
+    [[restoring, () => json(403, failure("not_permitted", "Sentinel you may not restore it."))]],
+    { archived: true },
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Restore project" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Sentinel you may not restore it.",
+    );
   },
 };
 

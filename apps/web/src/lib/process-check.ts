@@ -6,7 +6,7 @@ import { keys } from "./keys";
 import type { PartKind } from "./process-draft";
 
 /** How long after the last change the draft is checked, as a Check runs (docs/client-architecture.md). */
-export const CHECK_MS = 400;
+const CHECK_MS = 400;
 
 /** A 400's problems: each part's by its index and field, the process's by field, and the rest. */
 export type Problems = Record<PartKind, Record<number, Record<string, string>>> & {

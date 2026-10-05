@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { caseDetail, commandResult, failure, json } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
 import { FakeUpload, fakeUploads } from "../testing/uploads";
+import { setSessionEnded, useSessionEnded } from "./session";
 import { putFile, useAddFile } from "./upload";
 
 const projectId = "0190a000-0000-7000-8000-0000000000aa";
@@ -62,6 +63,7 @@ describe("putFile", () => {
     const shares: number[] = [];
     FakeUpload.answer = (request) => {
       request.progress(0.5);
+      request.upload.onprogress?.({ lengthComputable: false });
       request.finish();
     };
     await putFile(reserved(1).upload, file, { ...options, onProgress: (s) => shares.push(s) });
@@ -203,6 +205,24 @@ describe("useAddFile", () => {
       return json(201, reserved(1));
     });
     expect(await act(() => hook.result.current.add(quote, "quote", ""))).toBeNull();
+    expect(calls().map((c) => c.url)).toEqual([uploads]);
+    expect(FakeUpload.sent).toEqual([]);
+  });
+
+  it("says the session ended when the reservation is refused for it, and sends nothing more", async () => {
+    onTestFinished(() => setSessionEnded(false));
+    answers(json(401, failure("not_signed_in", "Sentinel sign in.")));
+    const { result } = renderHook(
+      () => ({
+        flow: useAddFile({ projectId, caseId, requirementId: "documents" }),
+        ended: useSessionEnded(),
+      }),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    );
+    expect(await act(() => result.current.flow.add(quote, "quote", ""))).toBeNull();
+    expect(result.current.flow.failure).toMatchObject({ file: quote });
+    expect(result.current.ended).toBe(true);
     expect(calls().map((c) => c.url)).toEqual([uploads]);
     expect(FakeUpload.sent).toEqual([]);
   });

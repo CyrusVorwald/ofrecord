@@ -13,6 +13,7 @@ import {
   openPalette,
   PROCESS_ID,
   PROJECT_ID,
+  page,
   processListItem,
   processVersion,
   purchaseDefinition,
@@ -23,7 +24,6 @@ import {
   purchaseV2 as v2,
 } from "@/testing/stories";
 
-const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const v3 = processVersion(3, { definition: purchaseDefinition, sentences: purchaseSentences });
 const changed: ProcessDefinition = { ...purchaseDefinition, description: "Sentinel why." };
 /** A check's answer on the changed draft: no findings unless `fields` say otherwise. */

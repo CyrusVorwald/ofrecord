@@ -46,6 +46,7 @@ export function AssignmentList({
       const row = shown.find((r) => r.id === id);
       if (row) void navigate(target(row));
     },
+    more?.loading,
   );
   usePaletteGroups(
     useMemo(

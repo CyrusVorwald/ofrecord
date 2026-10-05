@@ -26,17 +26,18 @@ function safely<T>(fn: () => T, fallback: T): T {
   }
 }
 
-/** The stored draft; one that does not parse as a draft is dropped. */
+/** The stored draft; one that does not parse as a draft reads as none and is left for the editor to overwrite. */
 export function loadDraft(session: Session, processId: string): Draft | null {
-  const key = keyOf(session, processId);
   const value = safely(
-    () => JSON.parse(localStorage.getItem(key) ?? "null") as Partial<Draft> | null,
+    () =>
+      JSON.parse(
+        localStorage.getItem(keyOf(session, processId)) ?? "null",
+      ) as Partial<Draft> | null,
     null,
   );
   const definition = value?.definition;
   if (definition && Array.isArray(definition.requirements) && Array.isArray(definition.milestones))
     return { base_version_id: value?.base_version_id ?? null, definition };
-  safely(() => localStorage.removeItem(key), undefined);
   return null;
 }
 
@@ -56,7 +57,7 @@ export const clearDraft = (session: Session, processId: string) =>
   safely(() => localStorage.removeItem(keyOf(session, processId)), undefined);
 
 export const hasDraft = (session: Session, processId: string) =>
-  safely(() => localStorage.getItem(keyOf(session, processId)) !== null, false);
+  loadDraft(session, processId) !== null;
 
 /** Clears every draft in this browser, at sign-out. */
 export const clearAllDrafts = () =>

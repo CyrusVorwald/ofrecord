@@ -4,22 +4,18 @@ import {
   ProcessPage,
   ProcessPlaceholder,
 } from "@/components/process/process-page";
+import { useProject } from "@/lib/tables";
 
 /** A process by its slug: its current version read-only, and its versions; readable by its readers. */
 export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$processSlug/")({
   loader: async ({ context: { queryClient, project }, params }) => {
     await loadProcessPage(queryClient, project.id, params.processSlug);
   },
-  pendingComponent: () => <ProcessPlaceholder project={Route.useRouteContext().project} />,
+  pendingComponent: () => <ProcessPlaceholder project={useProject()} />,
   notFoundComponent: () => (
-    <ProcessPlaceholder
-      project={Route.useRouteContext().project}
-      missing="This process does not exist"
-    />
+    <ProcessPlaceholder project={useProject()} missing="This process does not exist" />
   ),
   component: function Page() {
-    return (
-      <ProcessPage project={Route.useRouteContext().project} slug={Route.useParams().processSlug} />
-    );
+    return <ProcessPage project={useProject()} slug={Route.useParams().processSlug} />;
   },
 });

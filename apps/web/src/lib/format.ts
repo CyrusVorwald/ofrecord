@@ -12,21 +12,13 @@ const day = new Intl.DateTimeFormat("en-GB", {
 });
 export const formatDate = (instant: string): string => day.format(new Date(instant));
 
-const shortDay = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
-const shortDayOfYear = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
+/** Written out, since ICU words some months differently: "Sept" or "Sep". */
+const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 /** A list's day: "3 May", with its year when that is not this one, in UTC. */
 export const formatShortDate = (instant: string, now: Date = new Date()): string => {
   const date = new Date(instant);
-  return (date.getUTCFullYear() === now.getUTCFullYear() ? shortDay : shortDayOfYear).format(date);
+  const year = date.getUTCFullYear();
+  return `${date.getUTCDate()} ${months[date.getUTCMonth()]}${year === now.getUTCFullYear() ? "" : ` ${year}`}`;
 };
 
 /** How long ago an instant was, as a list's right edge says it: "now", "5m", "2h", "3d", "4mo", "2y". */

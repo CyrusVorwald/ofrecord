@@ -220,11 +220,12 @@ function PaletteList({
 }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
+  const typed = query.trim();
   const [q, setQ] = useState("");
   useEffect(() => {
-    const timer = setTimeout(() => setQ(query.trim()), SEARCH_MS);
+    const timer = setTimeout(() => setQ(typed), SEARCH_MS);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [typed]);
   const found = useInfiniteQuery({
     ...cases.infiniteListOptions(listInput(project?.id ?? "", { q, limit: 10 })),
     enabled: !!project && q !== "",
@@ -255,10 +256,10 @@ function PaletteList({
     ...builtInViews,
     ...fixed.saved.map((row) => ({ id: row.id, name: row.name, search: searchOf(row) })),
   ];
-  const searching = query.trim() !== "" && (query.trim() !== q || found.isLoading);
+  const searching = typed !== "" && (typed !== q || found.isLoading);
   // Nothing found for an earlier search can be chosen for this one.
   const rows = searching ? [] : (found.data?.pages[0]?.items ?? []);
-  const failed = query.trim() !== "" && !searching && found.error;
+  const failed = typed !== "" && !searching && found.error;
   const total = found.data?.pages[0]?.total ?? 0;
 
   const groups: PaletteGroup[] = [
@@ -348,7 +349,7 @@ function PaletteList({
         },
       ],
     },
-    ...(project && query.trim() !== "" && (rows.length > 0 || searching)
+    ...(project && typed !== "" && (rows.length > 0 || searching)
       ? [
           {
             value: "Matching cases",
@@ -417,7 +418,7 @@ function PaletteList({
         </div>
       )}
       <p role="status" className="sr-only">
-        {query.trim() !== "" && !searching && found.data
+        {typed !== "" && !searching && found.data
           ? `${total} ${total === 1 ? "case matches" : "cases match"}`
           : ""}
       </p>

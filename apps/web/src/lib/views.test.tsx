@@ -146,3 +146,57 @@ describe("saving a view", () => {
     expect(keyOf(writesSent()[1])).not.toBe(keyOf(writesSent()[0]));
   });
 });
+
+describe("changing and deleting a view", () => {
+  const shared = () =>
+    queryClient
+      .getQueryData<{ items: ViewRow[] }>(viewList(projectId).queryKey)
+      ?.items.find((v) => v.id === zeta.id)?.is_shared;
+
+  it("shows the change at once, before the server answers", async () => {
+    let answer = () => {};
+    answers(
+      new Promise<Response>((resolve) => {
+        answer = () => resolve(json(200, { ...zeta, is_shared: true }));
+      }),
+    );
+    const result = writes();
+    let saving: Promise<unknown> = Promise.resolve();
+    act(() => {
+      saving = result.current.update.mutateAsync({
+        project_id: projectId,
+        view_id: zeta.id,
+        expected_updated_at: zeta.updated_at,
+        is_shared: true,
+      });
+    });
+    await vi.waitFor(() => expect(shared()).toBe(true));
+    answer();
+    await act(async () => {
+      await saving;
+    });
+  });
+
+  it("drops the view at once, and brings it back with the read that follows a refusal", async () => {
+    let refuse = () => {};
+    answers(
+      new Promise<Response>((resolve) => {
+        refuse = () =>
+          resolve(json(403, failure("not_permitted", "You may not delete this view.")));
+      }),
+    );
+    const result = writes();
+    let deleting: Promise<unknown> = Promise.resolve();
+    act(() => {
+      deleting = result.current.remove
+        .mutateAsync({ project_id: projectId, view_id: zeta.id })
+        .catch(() => null);
+    });
+    await vi.waitFor(() => expect(listed()).toEqual([]));
+    refuse();
+    await act(async () => {
+      await deleting;
+    });
+    await vi.waitFor(() => expect(listed()).toEqual(["Zeta"]));
+  });
+});

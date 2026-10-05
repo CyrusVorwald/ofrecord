@@ -1,11 +1,25 @@
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { useRouteContext } from "@tanstack/react-router";
 import { apiFetch, type Output } from "./api";
 import { defineCollection } from "./collections";
 import { keys } from "./keys";
 
-export const projects = defineCollection("projects", "list-projects");
 export type Project = Output<"list-projects">["items"][number];
-export const projectList = projects.listOptions({ include_archived: true, limit: 200 });
+export const projectList = defineCollection("projects", "list-projects").listOptions({
+  include_archived: true,
+  limit: 200,
+});
+/**
+ * The project a page is in, as the list now reads it: the route found it at navigation, and a
+ * rename or an archive since shows once the list is read again.
+ */
+export function useProject(): Project {
+  const { project } = useRouteContext({ from: "/_app/projects/$projectSlug" });
+  return useSuspenseQuery({
+    ...projectList,
+    select: (page) => page.items.find((p) => p.id === project.id) ?? project,
+  }).data;
+}
 /** The Organization's members, Roles, and grants in force, each read whole for the settings. */
 export const memberList = defineCollection("members", "list-members").listOptions({ limit: 200 });
 export type Member = Output<"list-members">["items"][number];
@@ -45,7 +59,6 @@ export const attributeList = (objectId: string, processId: string) =>
     limit: 200,
   });
 const assignments = defineCollection("assignments", "list-assignments");
-export const actors = defineCollection("actors", "list-actors");
 /** A case's history, which nests under the case since its input names it. */
 export const history = defineCollection("history", "get-case-history");
 /** A case's latest 200 audit packages, newest first, in one read, under the case like its history. */
@@ -77,7 +90,7 @@ export const waitingCount = queryOptions({
 });
 
 /** The Organization's Actor directory, read whole; reads name Actors by bare id (DECISIONS.md). */
-export const actorDirectory = actors.listOptions({ limit: 200 });
+export const actorDirectory = defineCollection("actors", "list-actors").listOptions({ limit: 200 });
 
 const namesById = (page: Output<"list-actors">) =>
   new Map(page.items.map((actor) => [actor.id, actor.display_name]));

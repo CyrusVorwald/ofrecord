@@ -24,5 +24,11 @@ describe("usePendingIndicator", () => {
     expect(result.current).toBe(false);
     rerender(true);
     expect(result.current).toBe(false);
+    // Pending that ends and comes back before 300 ms starts its wait again.
+    act(() => vi.advanceTimersByTime(200));
+    rerender(false);
+    rerender(true);
+    act(() => vi.advanceTimersByTime(150));
+    expect(result.current).toBe(false);
   });
 });

@@ -36,6 +36,16 @@ export function ErrorMessage({ error, children }: { error: unknown; children?: R
   );
 }
 
+/** A page's read that failed, in place of its content. */
+export function LoadError({ what, error }: { what: string; error: unknown }) {
+  return (
+    <div className="flex flex-col gap-2 px-4 py-6">
+      <h2 className="text-sm font-medium">{what} could not be loaded</h2>
+      <ErrorMessage error={error} />
+    </div>
+  );
+}
+
 /** Sign-in in a new tab, coming back to the page as it is when pressed. */
 export function SignInAgain() {
   const queryClient = useQueryClient();

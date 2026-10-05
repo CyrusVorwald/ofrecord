@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { json } from "../testing/fixtures";
 import { keys } from "./keys";
-import { cases, history, projects } from "./tables";
+import { cases, history, projectList } from "./tables";
 
 const projectId = "0190a000-0000-7000-8000-0000000000aa";
 const caseId = "0190a000-0000-7000-8000-000000000001";
@@ -48,9 +48,11 @@ describe("a collection", () => {
         : json(200, page([row("0190a000-0000-7000-8000-000000000011", "Purchasing")], "next")),
     );
     vi.stubGlobal("fetch", fetch);
-    const all = await queryClient.fetchQuery(projects.listOptions({ limit: 200 }));
+    const all = await queryClient.fetchQuery(projectList);
     expect(all.items.map((p) => p.name)).toEqual(["Purchasing", "Grants"]);
     expect(all.next_cursor).toBeNull();
-    expect(fetch.mock.calls[1]?.[0]).toBe("/api/v1/projects?limit=200&cursor=next");
+    expect(fetch.mock.calls[1]?.[0]).toBe(
+      "/api/v1/projects?include_archived=true&limit=200&cursor=next",
+    );
   });
 });

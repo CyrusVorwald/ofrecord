@@ -27,6 +27,7 @@ import {
   openView,
   sameList,
   searchOf,
+  type View,
   viewFrom,
   viewOf,
 } from "@/lib/case-list";
@@ -37,8 +38,6 @@ import { pendingRow, useViewWrites, viewList } from "@/lib/views";
 
 /** How many saved Views show as tabs; the rest, and the current one's neighbours, are under More views. */
 const SAVED_TABS = 3;
-
-type View = { id: string; name: string; search: CasesSearch; row?: ViewRow };
 
 /**
  * The Views of the list: the built-in ones, then those saved in the Project, as tabs on a wide

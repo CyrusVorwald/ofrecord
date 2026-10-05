@@ -49,7 +49,8 @@ describe("the session", () => {
   });
 
   it("administers with an organization permission or project.manage anywhere", () => {
-    expect(administers(reader(["org.definitions.manage"], {}))).toBe(true);
+    for (const permission of ["org.manage", "org.members.manage", "org.definitions.manage"])
+      expect(administers(reader([permission], {}))).toBe(true);
     expect(mayGrant(reader(["org.definitions.manage"], {}))).toBe(false);
     expect(administers(reader(["project.manage"], {}))).toBe(true);
     expect(administers(reader([], { p1: ["project.read", "project.manage"] }))).toBe(true);

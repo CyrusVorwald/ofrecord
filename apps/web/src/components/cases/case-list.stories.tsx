@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import { caseQueries, caseRow, GRANT_ID, openRequirement } from "@/testing/stories";
-import { CaseList, CaseListError, CaseListSkeleton } from "./case-list";
+import { CaseList, CaseListSkeleton } from "./case-list";
 
 const budget = openRequirement({
   id: "budget",
@@ -263,20 +263,3 @@ export const Keyboard: Story = {
 };
 
 export const Loading: StoryObj = { render: () => <CaseListSkeleton /> };
-
-/** A list that could not be read says why, with the request's reference. */
-export const Failed: StoryObj = {
-  render: () => (
-    <CaseListError
-      error={
-        new ApiError(500, {
-          error: { code: "internal", message: "Sentinel the list failed.", request_id: "req-9" },
-        })
-      }
-    />
-  ),
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText("Sentinel the list failed.")).toBeVisible();
-    await expect(canvas.getByText("req-9")).toBeVisible();
-  },
-};

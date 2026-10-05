@@ -15,7 +15,7 @@ import type { Decorator } from "@storybook/react-vite";
 import { createElement } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { EditProcess } from "@/components/process/editor";
-import { CommandPalette } from "@/components/shell/command-palette";
+import { apple, CommandPalette } from "@/components/shell/command-palette";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import type { Session } from "@/lib/session";
@@ -32,7 +32,7 @@ import {
   versionList,
 } from "@/lib/tables";
 import { viewList } from "@/lib/views";
-import { caseDetail, json, noDifference } from "./fixtures";
+import { CASE_ID, caseDetail, json, noDifference, PROJECT_ID } from "./fixtures";
 import quoteUrl from "./quote.pdf?url";
 
 /**
@@ -45,6 +45,9 @@ export const people = {
   riley: { id: "0190a000-0000-7000-8000-0000000000e2", name: "Riley Requester" },
   sam: { id: "0190a000-0000-7000-8000-0000000000e3", name: "Sam Lee" },
 };
+
+/** One page of a list read, the last. */
+export const page = <T>(items: T[]) => ({ items, next_cursor: null });
 
 /** The Actor directory's read, seeded so names resolve: every one of `people`. */
 export const directoryQuery = [
@@ -60,8 +63,7 @@ export const directoryQuery = [
   } satisfies Output<"list-actors">,
 ] as const;
 
-export const CASE_ID = "0190a000-0000-7000-8000-000000000001";
-export const PROJECT_ID = "0190a000-0000-7000-8000-0000000000aa";
+export { CASE_ID, PROJECT_ID } from "./fixtures";
 
 /**
  * Who reads the page, Ada Approver unless a story says otherwise, reading the Project alone unless
@@ -562,8 +564,7 @@ export const purchasing = (archived = false) => ({
 
 export const OBJECT_ID = "0190a000-0000-7000-8000-0000000000d1";
 /** The id of a process's version `n`. */
-export const versionId = (n: number) =>
-  `0190a000-0000-7000-8000-0000000001${String(n).padStart(2, "0")}`;
+const versionId = (n: number) => `0190a000-0000-7000-8000-0000000001${String(n).padStart(2, "0")}`;
 
 /** The purchase request as `list-processes` lists it, on version 2 with no open cases. */
 export const processListItem = (fields: Partial<ProcessListItem> = {}): ProcessListItem => {
@@ -663,20 +664,14 @@ export const purchaseSentences = sentinelSentences(purchaseDefinition) as {
   milestones: Record<"submitted" | "approved", string>;
 };
 
-/** A report on the purchase request: two sentinel findings, the second on when legal review applies. */
+/** A report on the purchase request: one sentinel finding on the budget review. */
 export const purchaseReport = {
   findings: [
     {
       code: "mandatory-holds",
       level: "ok" as const,
-      message: "Sentinel every approved case passes legal review.",
-      requirementIds: ["legal"],
-    },
-    {
-      code: "applicability-explained",
-      level: "ok" as const,
-      message: "Sentinel legal review applies when the amount is at least 25,000.",
-      requirementIds: ["legal"],
+      message: "Sentinel every approved case passes the budget review.",
+      requirementIds: ["budget"],
     },
   ],
   blocking: false,
@@ -736,7 +731,7 @@ export const definitionQueries = [
       next_cursor: null,
     },
   ],
-  [documentTypeList.queryKey, { items: [row(2, "Sentinel quote", "quote")], next_cursor: null }],
+  [documentTypeList.queryKey, page([row(2, "Sentinel quote", "quote")])],
   [
     formList(PROJECT_ID).queryKey,
     {
@@ -777,7 +772,7 @@ export const listQueries = (saved: ViewRow[] = []) =>
         next_cursor: null,
       },
     ],
-    [viewList(PROJECT_ID).queryKey, { items: saved, next_cursor: null }],
+    [viewList(PROJECT_ID).queryKey, page(saved)],
   ] as const;
 
 /** `get-document-version` for an item, whose file is at `link`. */
@@ -896,8 +891,8 @@ export const editorQueries = (options: { versions?: ProcessVersion[]; reader?: S
         next_cursor: null,
       },
     ],
-    [versionList(PROJECT_ID, PROCESS_ID).queryKey, { items: versions, next_cursor: null }],
-    [attributeList(OBJECT_ID, PROCESS_ID).queryKey, { items: attributes, next_cursor: null }],
+    [versionList(PROJECT_ID, PROCESS_ID).queryKey, page(versions)],
+    [attributeList(OBJECT_ID, PROCESS_ID).queryKey, page(attributes)],
   ];
 };
 
@@ -929,7 +924,7 @@ const attribute = (
 });
 
 /** What a requirement's applicability may name: an amount, a yes or no, and a choice of three. */
-export const attributes: Attribute[] = [
+const attributes: Attribute[] = [
   attribute(1, "amount", "currency"),
   attribute(2, "urgent", "checkbox"),
   attribute(3, "category", "select", {
@@ -1009,9 +1004,8 @@ export const editorMeta = (beforeEach = editorApi()) => ({
 export const opened = (canvas: ReturnType<typeof within>, name: string) =>
   within(canvas.getByRole("group", { name }));
 
-const modK = /Mac|iPhone|iPad/.test(navigator.platform)
-  ? "{Meta>}k{/Meta}"
-  : "{Control>}k{/Control}";
+/** Ctrl or Cmd with K, as the platform presses it. */
+export const modK = apple ? "{Meta>}k{/Meta}" : "{Control>}k{/Control}";
 /** Opens the palette and waits for its field to take focus, so typing is never lost to the opening. */
 export const openPalette = async (userEvent: { keyboard: (text: string) => Promise<void> }) => {
   await userEvent.keyboard(modK);

@@ -30,7 +30,7 @@ describe("process drafts", () => {
     expect(hasDraft(ada, "p1")).toBe(false);
   });
 
-  it("drop a value that is not a draft", () => {
+  it("read a value that is not a draft as none, and leave it", () => {
     for (const value of [
       "{",
       "null",
@@ -39,8 +39,9 @@ describe("process drafts", () => {
       '{"definition":{"name":"Kept before a change of shape"}}',
     ]) {
       localStorage.setItem("ofrecord:process-draft:org-1:ada:p1", value);
-      expect(loadDraft(ada, "p1")).toBeNull();
       expect(hasDraft(ada, "p1")).toBe(false);
+      expect(loadDraft(ada, "p1")).toBeNull();
+      expect(localStorage.getItem("ofrecord:process-draft:org-1:ada:p1")).toBe(value);
     }
   });
 
@@ -48,6 +49,7 @@ describe("process drafts", () => {
     const blocked = () => {
       throw new DOMException("Blocked", "SecurityError");
     };
+    localStorage.setItem("ofrecord:process-draft:org-1:ada:p1", JSON.stringify(draft));
     for (const method of ["getItem", "setItem", "removeItem"] as const)
       vi.spyOn(Storage.prototype, method).mockImplementation(blocked);
     try {

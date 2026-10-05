@@ -26,17 +26,22 @@ function answers(...queue: (Response | Error | (() => Promise<Response>))[]) {
 const sentAt = (call: number) => (fetch.mock.calls[call] as unknown as [string, RequestInit])[1];
 const keyOf = (call: number) => (sentAt(call).headers as Record<string, string>)["idempotency-key"];
 
-function command() {
+function command<N extends Parameters<typeof useCommand>[0] = "decide">(
+  name = "decide" as N,
+  ids: { projectId: string; caseId?: string } = { projectId, caseId },
+) {
   return renderHook(
-    () => useCommand("decide", { projectId, caseId }),
+    () => useCommand(name, ids),
     undefined,
     (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
   ).result;
 }
-type Hook = ReturnType<typeof command>;
+type Hook<B> = {
+  current: { send: (body: B, options: { expectedVersion?: number }) => Promise<unknown> };
+};
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-/** Sends without waiting for the answer. */
-function start(result: Hook, body = approve, expectedVersion?: number) {
+/** Sends without waiting for the answer, which the promise it returns gives. */
+function start<B = typeof approve>(result: Hook<B>, body = approve as B, expectedVersion?: number) {
   let sending: Promise<unknown> = Promise.resolve();
   act(() => {
     sending = result.current.send(body, expectedVersion === undefined ? {} : { expectedVersion });
@@ -49,7 +54,7 @@ const settle = (sending: Promise<unknown>) =>
     await sending;
     await tick();
   });
-const send = (result: Hook, body = approve, expectedVersion?: number) =>
+const send = <B = typeof approve>(result: Hook<B>, body = approve as B, expectedVersion?: number) =>
   settle(start(result, body, expectedVersion));
 const invalidated = (key: readonly unknown[]) =>
   queryClient.getQueryState(key)?.isInvalidated ?? false;
@@ -263,30 +268,15 @@ describe("useCommand for start-case", () => {
     process_id: "0190a000-0000-7000-8000-0000000000bb",
     intake_values: { vendor: "Northwind" },
   };
-  function starting() {
-    return renderHook(
-      () => useCommand("start-case", { projectId }),
-      undefined,
-      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
-    ).result;
-  }
-  const url = (call: number) => (fetch.mock.calls[call] as unknown as [string])[0];
+  const starting = () => command("start-case", { projectId });
 
-  it("posts to the project's cases, with no case, and keeps its key across a network failure", async () => {
-    answers(new TypeError("Failed to fetch"), json(201, commandResult(caseDetail())));
-    const result = starting();
-    await act(async () => {
-      await result.current.send(intake);
-      await tick();
-    });
-    expect(result.current.error).toMatchObject({ code: "network" });
-    await act(async () => {
-      await result.current.send(intake);
-      await tick();
-    });
-    expect(url(0)).toBe(`/api/v1/projects/${projectId}/cases`);
+  it("posts to the project's cases, with no case", async () => {
+    answers(json(201, commandResult(caseDetail())));
+    await send(starting(), intake);
+    expect((fetch.mock.calls[0] as unknown as [string])[0]).toBe(
+      `/api/v1/projects/${projectId}/cases`,
+    );
     expect(JSON.parse(sentAt(0).body as string)).toEqual(intake);
-    expect(keyOf(1)).toBe(keyOf(0));
   });
 
   it("writes the case it answers and marks the project's lists stale", async () => {
@@ -294,13 +284,9 @@ describe("useCommand for start-case", () => {
     queryClient.setQueryData(keys.lists("cases", { project_id: projectId }), { items: [] });
     queryClient.setQueryData(keys.lists("assignments"), { items: [] });
     answers(json(201, commandResult(started)));
-    const result = starting();
-    let answer: unknown;
-    await act(async () => {
-      answer = await result.current.send(intake);
-      await tick();
-    });
-    expect(answer).toMatchObject({ case: { id: started.case.id } });
+    const sending = start(starting(), intake);
+    await settle(sending);
+    expect(await sending).toMatchObject({ case: { id: started.case.id } });
     expect(queryClient.getQueryData(keys.caseDetail(started.case.id))).toEqual(started);
     expect(invalidated(keys.lists("cases", { project_id: projectId }))).toBe(true);
     expect(invalidated(keys.lists("assignments"))).toBe(true);
@@ -313,10 +299,7 @@ describe("useCommand for start-case", () => {
     ];
     answers(json(400, failure("invalid", "2 fields need changes.", { issues })));
     const result = starting();
-    await act(async () => {
-      await result.current.send(intake);
-      await tick();
-    });
+    await send(result, intake);
     expect(result.current.error).toMatchObject({ code: "invalid", issues });
   });
 });

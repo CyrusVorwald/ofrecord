@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AssignmentList, AssignmentListSkeleton } from "@/components/assignment-list";
 import { NothingWaiting } from "@/components/empty-states";
-import { ErrorMessage } from "@/components/error-message";
+import { LoadError } from "@/components/error-message";
 import { PageHeader } from "@/components/shell/page-header";
 import { inbox } from "@/lib/tables";
 
@@ -17,10 +17,7 @@ export const Route = createFileRoute("/_app/work")({
   ),
   errorComponent: ({ error }) => (
     <Page>
-      <div className="flex flex-col gap-2 px-4 py-6">
-        <h2 className="text-sm font-medium">Your work could not be loaded</h2>
-        <ErrorMessage error={error} />
-      </div>
+      <LoadError what="Your work" error={error} />
     </Page>
   ),
   component: WorkPage,

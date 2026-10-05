@@ -34,7 +34,7 @@ export function PageHeader({
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
           {crumbs.map((crumb, index) => (
-            <Fragment key={crumb.label}>
+            <Fragment key={index}>
               {index > 0 && (
                 <BreadcrumbSeparator className={back >= 0 || index === 1 ? "max-md:hidden" : ""} />
               )}

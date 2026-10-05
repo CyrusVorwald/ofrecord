@@ -4,7 +4,7 @@ import { Item } from "@ofrecord/ui/components/item";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
@@ -178,23 +178,13 @@ function MemberRow({
   const online = useOnline();
   const [mode, setMode] = useState<"idle" | "granting" | "removing">("idle");
   const remove = useWrite("remove-member", { invalidates: keys.administration() });
-  // One grant's revocation at a time, in one press: Grant a role undoes it.
   const revoke = useWrite("revoke-role", { invalidates: keys.administration() });
   const settle = () => {
     setMode("idle");
     onDone();
   };
   return (
-    <Item
-      render={<li />}
-      id={rowId(member.id)}
-      {...item}
-      // The row's own keys, not those of a control inside it.
-      onKeyDown={(event: KeyboardEvent) =>
-        event.target === event.currentTarget && item.onKeyDown(event)
-      }
-      className="gap-1 hover:bg-muted/50"
-    >
+    <Item render={<li />} id={rowId(member.id)} {...item} className="gap-1 hover:bg-muted/50">
       <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-3 gap-y-1 md:basis-0 md:flex-1">
         <span className="font-medium">
           {member.display_name}
@@ -223,6 +213,7 @@ function MemberRow({
                       aria-label={`Revoke ${line}`}
                       aria-describedby={online ? undefined : OFFLINE}
                       pending={revoke.isPending && asked}
+                      disabled={revoke.isPending}
                       onClick={() =>
                         revoke.mutateAsync({ role_grant_id: grant.id }).then(
                           () => onDone(),

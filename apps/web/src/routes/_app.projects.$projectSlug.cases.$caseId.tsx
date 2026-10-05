@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { ApiError } from "@/lib/api";
 import { caseOptions, validateCaseSearch } from "@/lib/case";
 import { firstView } from "@/lib/case-list";
+import { useProject } from "@/lib/tables";
 
 /** One case; one that does not exist, an id that is not one, and one hidden all read as not found. */
 export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId")({
@@ -41,7 +42,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId"
 });
 
 function CasePage() {
-  const { project } = Route.useRouteContext();
+  const project = useProject();
   const { caseId } = Route.useParams();
   const search = Route.useSearch();
   const { data: detail } = useSuspenseQuery(caseOptions(project.id, caseId));
@@ -69,7 +70,7 @@ function Page({
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const { project } = Route.useRouteContext();
+  const project = useProject();
   const caseCrumb =
     number === undefined
       ? []
