@@ -232,8 +232,12 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
       h.run<{
         items: {
           attribute: string;
+          attribute_name: string;
+          text: string;
           value: unknown;
           case_id: string | null;
+          case_number: number | null;
+          project_id: string | null;
           active_until: string | null;
         }[];
       }>("get-record-history", "reviewer", {
@@ -245,9 +249,17 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
       items
         .filter((v) => v.attribute === "priority")
         .map((v) => [v.value, v.case_id, v.active_until]);
+    // Newest first, each named and read as text, with the case that held it.
     expect(priority((await read()).items)).toEqual([
-      [{ option_id: "high" }, caseId, expect.any(String)],
       [{ option_id: "low" }, caseId, null],
+      [{ option_id: "high" }, caseId, expect.any(String)],
+    ]);
+    const held = (await read()).items.find((v) => v.attribute === "priority");
+    expect(held && [held.attribute_name, held.text, held.case_number, held.project_id]).toEqual([
+      "Priority",
+      "Low",
+      started.case.number,
+      s.projectId,
     ]);
     expect(priority((await read(between)).items)).toEqual([[{ option_id: "high" }, caseId, null]]);
     expect(

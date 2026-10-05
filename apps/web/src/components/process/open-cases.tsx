@@ -8,6 +8,7 @@ import type { VersionRef } from "@/components/case/case-actions";
 import { MigrateForm } from "@/components/case/case-command";
 import { CaseRow } from "@/components/cases/case-row";
 import { ErrorMessage } from "@/components/error-message";
+import { ShowMore } from "@/components/show-more";
 import type { Result } from "@/lib/command";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { cases, type ProcessVersion, type Project } from "@/lib/tables";
@@ -29,7 +30,7 @@ export function OpenCases({
   current: VersionRef;
 }) {
   const [shown] = useState(version.open_cases > 0);
-  const { data, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery({
+  const query = useInfiniteQuery({
     ...cases.infiniteListOptions({
       project_id: project.id,
       process_id: processId,
@@ -39,6 +40,7 @@ export function OpenCases({
     }),
     enabled: shown,
   });
+  const { data, error, hasNextPage } = query;
   const [open, setOpen] = useState<string | null>(null);
   // Cases moved while this page shows, left out before the list is read again.
   const [moved, setMoved] = useState<string[]>([]);
@@ -125,19 +127,7 @@ export function OpenCases({
           ))}
         </ul>
       )}
-      {hasNextPage && (
-        <Button
-          id={SHOW_MORE}
-          variant="outline"
-          onClick={() => void fetchNextPage()}
-          disabled={isFetchingNextPage}
-          aria-busy={isFetchingNextPage || undefined}
-          touch
-          className="w-fit"
-        >
-          {isFetchingNextPage ? "Loading" : "Show more"}
-        </Button>
-      )}
+      <ShowMore pages={query} id={SHOW_MORE} />
       <div role="status" className="sr-only">
         <div key={announcement.count}>
           {announcement.lines.map((line) => (

@@ -4,10 +4,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLUSH_MS, invalidationsFor, type StreamStatus, subscribeToEvents } from "./events";
 import { keys } from "./keys";
 import {
+  commentList,
+  commentVersions,
   grantList,
   memberList,
   packageList,
   projectList,
+  recordHistory,
+  recordOptions,
+  records,
   templateList,
   unreadCases,
 } from "./tables";
@@ -58,7 +63,12 @@ const expected: Record<Exclude<EventType, (typeof administration)[number]>, Quer
   "document_version.failed": [],
   "document_version.stale": [theCase],
   "evidence.added": [theCase],
-  "record.updated": [keys.everyCase(), projectCases],
+  "record.updated": [
+    keys.everyCase(),
+    projectCases,
+    keys.lists("records"),
+    keys.lists("record-history", { record_id: subject }),
+  ],
   "comment.created": commentChanged,
   "comment.updated": commentChanged,
   "comment.deleted": commentChanged,
@@ -105,6 +115,28 @@ describe("invalidationsFor", () => {
     expect(reaches(projectList.queryKey)).toBe(true);
     const settings = [memberList.queryKey, grantList.queryKey, keys.session()];
     expect(settings.map(reaches)).toEqual(settings.map(() => type !== "project.changed"));
+  });
+
+  it("reaches a changed record's page, its history, and every list of records", () => {
+    const marked = invalidationsFor(message("record.updated", false));
+    const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
+    for (const read of [
+      recordOptions(subject).queryKey,
+      recordOptions(subject, "2026-09-27T09:00:00.000Z").queryKey,
+      recordHistory.infiniteListOptions({ record_id: subject, limit: 50 }).queryKey,
+      records.infiniteListOptions({ object_id: "object-1", limit: 50 }).queryKey,
+    ])
+      expect(reaches(read)).toBe(true);
+    expect(reaches(recordHistory.infiniteListOptions({ record_id: "other" }).queryKey)).toBe(false);
+  });
+
+  it("reaches a record's comments and their earlier bodies from a comment on it", () => {
+    const onRecord = { ...message("comment.updated", false), payload: { record_id: "record-1" } };
+    const marked = invalidationsFor(onRecord);
+    const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
+    expect(reaches(commentList({ record_id: "record-1" }).queryKey)).toBe(true);
+    expect(reaches(commentVersions({ record_id: "record-1" }, "comment-1").queryKey)).toBe(true);
+    expect(reaches(commentList({ record_id: "record-2" }).queryKey)).toBe(false);
   });
 
   it("marks nothing for a case it does not name", () => {

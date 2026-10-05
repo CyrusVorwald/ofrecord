@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import { ProjectPage } from "@/components/shell/page-header";
 import { keys } from "@/lib/keys";
-import { attributeList, objectList } from "@/lib/tables";
+import { attributeList, objectList, records } from "@/lib/tables";
 import {
   attributeRow,
   definitionManager,
@@ -12,6 +12,7 @@ import {
   PROJECT_ID,
   partyObject,
   purchasing,
+  recordRow,
 } from "@/testing/stories";
 import { ObjectPage, useObjectCrumbs } from "./object-page";
 
@@ -21,6 +22,10 @@ const queries = [
   [
     attributeList({ object_id: OBJECT_ID }).queryKey,
     { items: [attributeRow(1, "amount", "currency")], next_cursor: null },
+  ],
+  [
+    records.infiniteListOptions({ object_id: OBJECT_ID, limit: 50 }).queryKey,
+    { pages: [{ items: [recordRow(1)], next_cursor: null }], pageParams: [undefined] },
   ],
   [
     attributeList({ object_id: partyObject.id }).queryKey,
@@ -34,7 +39,7 @@ const queries = [
 const meta = {
   title: "Objects/Object page",
   component: ObjectPage,
-  args: { project: purchasing(), slug: "purchase-request" },
+  args: { project: purchasing(), slug: "purchase-request", tab: "attributes" },
   parameters: {
     layout: "fullscreen",
     queries,
@@ -54,12 +59,23 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * The object's page: its name, its crumbs from the project as the project's data, and its
- * attributes with Add attribute for one who manages definitions.
+ * The object's page: its plural name, its crumbs from the project as the project's data, its two
+ * tabs, and its attributes with Add attribute for one who manages definitions.
  */
 export const Attributes: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("heading", { name: "Purchase request", level: 1 })).toBeVisible();
+    await expect(
+      canvas.getByRole("heading", { name: "Purchase requests", level: 1 }),
+    ).toBeVisible();
+    const tabs = within(canvas.getByRole("navigation", { name: "Purchase requests" }));
+    await expect(tabs.getByRole("link", { name: "Records" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/objects/purchase-request",
+    );
+    await expect(tabs.getByRole("link", { name: "Attributes" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     const crumbs = within(canvas.getByRole("navigation", { name: "breadcrumb" }));
     await expect(crumbs.getByRole("link", { name: "Purchasing" })).toHaveAttribute(
       "href",
@@ -68,6 +84,19 @@ export const Attributes: Story = {
     await expect(crumbs.queryByText("Settings")).toBeNull();
     await expect(canvas.getByRole("button", { name: /^Sentinel amount/ })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Add attribute" })).toBeVisible();
+  },
+};
+
+/** The Records tab: the object's records, each a link to its page, to one who may not add one. */
+export const Records: Story = {
+  args: { tab: "records" },
+  play: async ({ canvas }) => {
+    const list = within(canvas.getByRole("list", { name: "Purchase requests" }));
+    await expect(list.getByRole("link", { name: /^Sentinel vendor 1/ })).toHaveAttribute(
+      "href",
+      `/projects/purchasing/objects/purchase-request/records/${recordRow(1).id}`,
+    );
+    await expect(canvas.queryByRole("button", { name: "New record" })).toBeNull();
   },
 };
 

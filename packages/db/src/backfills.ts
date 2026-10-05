@@ -124,6 +124,19 @@ export const caseTitleBackfill: readonly string[] = [
   ...titleTables.map((t) => `ALTER TABLE "${t}" FORCE ROW LEVEL SECURITY;`),
 ];
 
+/**
+ * A currency Attribute made before one had to name its currency names USD (migration 0027), the
+ * currency the purchase request template's amounts were in. Row-level security is lifted, as
+ * above, and `attributes_owner_scope`, which would read the owner with no session, is disabled.
+ */
+export const attributeCurrencyBackfill: readonly string[] = [
+  `ALTER TABLE "attributes" NO FORCE ROW LEVEL SECURITY;`,
+  `ALTER TABLE "attributes" DISABLE TRIGGER attributes_owner_scope;`,
+  `UPDATE "attributes" SET config = config || '{"currency": "USD"}' WHERE type = 'currency' AND NOT config ? 'currency';`,
+  `ALTER TABLE "attributes" ENABLE TRIGGER attributes_owner_scope;`,
+  `ALTER TABLE "attributes" FORCE ROW LEVEL SECURITY;`,
+];
+
 /** Statements as a migration file separates them. */
 export const migrationText = (statements: readonly string[]): string =>
   statements.join("--> statement-breakpoint\n");

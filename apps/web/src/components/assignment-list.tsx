@@ -4,8 +4,8 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useMemo } from "react";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
-import { ShowMore } from "@/components/cases/case-list";
 import { usePaletteGroups } from "@/components/shell/command-palette";
+import { type Pages, ShowMore } from "@/components/show-more";
 import { Overdue } from "@/components/status";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
@@ -32,7 +32,7 @@ export function AssignmentList({
   rows: AssignmentListItem[];
   total: number;
   projects: Project[];
-  more?: More;
+  more?: Pages;
 }) {
   const shown = useSteadyOrder(rows, "inbox", { groupOf: overdueFirst });
   const projectOf = (row: AssignmentListItem) => projects.find((p) => p.id === row.project_id);
@@ -115,13 +115,6 @@ export function AssignmentList({
   );
 }
 
-/** A list read page by page, as TanStack Query's infinite query answers it. */
-export type More = {
-  hasNextPage: boolean;
-  isFetchingNextPage: boolean;
-  fetchNextPage: () => unknown;
-};
-
 type WorkTarget = {
   to: "/projects/$projectSlug/cases/$caseId";
   params: { projectSlug: string; caseId: string };
@@ -136,18 +129,14 @@ export function useWorkList<T>(
   rows: T[],
   idOf: (row: T) => string,
   target: (row: T) => WorkTarget,
-  more: More | undefined,
+  more: Pages | undefined,
 ) {
   const navigate = useNavigate();
   const { itemProps, focusFirstLoaded } = useListNavigation(rows.map(idOf), (id) => {
     const row = rows.find((r) => idOf(r) === id);
     if (row) void navigate(target(row));
   });
-  const load = () => {
-    focusFirstLoaded();
-    void more?.fetchNextPage();
-  };
-  const showMore = more?.hasNextPage && <ShowMore loading={more.isFetchingNextPage} load={load} />;
+  const showMore = <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />;
   return { navigate, link: (row: T) => ({ ...target(row), ...itemProps(idOf(row)) }), showMore };
 }
 

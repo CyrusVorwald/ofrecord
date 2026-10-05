@@ -1,8 +1,9 @@
-import type { FormField, FormSchema } from "@ofrecord/schemas";
+import type { FormField } from "@ofrecord/schemas";
+import { addressParts } from "@ofrecord/schemas/lists";
 import { queryOptions } from "@tanstack/react-query";
 import { apiFetch } from "./api";
 import { keys } from "./keys";
-import { processes } from "./tables";
+import { type Attribute, processes } from "./tables";
 
 // Starting a case from its process's intake form (docs/client-architecture.md, starting a case).
 
@@ -19,28 +20,91 @@ export const processOptions = (projectId: string, processId: string) =>
   });
 
 /**
- * The intake values `start-case` takes, from the form as the reader filled it: each field's value in
- * its type's shape, and nothing for a field left empty. Nothing is checked here: a value that cannot
- * be shaped is sent as typed, and the server says why it is refused.
+ * A value's field as a form lays it out, from an intake form's field or a record's attribute: its
+ * slug, label, and type; whether it is required; its description, options, and one currency;
+ * whether it holds several values; a rating's maximum; the object a record is chosen from; and
+ * whether a text answer runs to several lines.
  */
-export function intakeValues(schema: FormSchema, data: FormData): Record<string, unknown> {
+export interface ValueField {
+  slug: string;
+  label: string;
+  type: string;
+  required?: boolean | undefined;
+  description?: string | undefined;
+  options?: { id: string; label: string }[] | undefined;
+  currency?: string | undefined;
+  multiple?: boolean;
+  max?: number | undefined;
+  objectId?: string | undefined;
+  long?: boolean;
+  /** The record a form edits, which its record choices leave out. */
+  self?: string | undefined;
+}
+
+/** An intake form's field, whose text runs to several lines when it sets no attribute. */
+export const fieldOfForm = (field: FormField): ValueField => ({ ...field, long: !field.attribute });
+
+/** A record's attribute as its field; Choices take several values by their own control, and an address holds one. */
+export function fieldOfAttribute(a: Attribute): ValueField {
+  const config = a.config as Pick<ValueField, "options" | "currency" | "max"> & {
+    object_id?: string;
+  };
+  return {
+    slug: a.slug,
+    label: a.name,
+    type: a.type,
+    required: a.is_required,
+    options: config.options,
+    currency: config.currency,
+    multiple: a.is_multi_value && a.type !== "multi_select" && a.type !== "location",
+    max: config.max,
+    objectId: config.object_id,
+  };
+}
+
+/**
+ * The values a form sends, from what the reader filled in: each field's value in its type's shape,
+ * a list for one that holds several, and nothing for a field left empty. Nothing is checked here:
+ * a value that cannot be shaped is sent as typed, and the server says why it is refused.
+ */
+export function formValues(fields: readonly ValueField[], data: FormData): Record<string, unknown> {
   const values: Record<string, unknown> = {};
-  for (const field of schema.fields) {
-    const value = shape(field, data);
+  for (const field of fields) {
+    const value = field.multiple ? several(field, data) : shape(field, data, field.slug);
     if (value !== undefined) values[field.slug] = value;
   }
   return values;
 }
 
-function shape(field: FormField, data: FormData): unknown {
+/** Each value the reader gave a field that holds several, in order; nothing for none. */
+function several(field: ValueField, data: FormData) {
+  const given = data
+    .getAll(field.slug)
+    .map((_, i) => shape(field, data, field.slug, i))
+    .filter((v) => v !== undefined);
+  return given.length ? given : undefined;
+}
+
+/** An address from its parts' fields, those left empty left out; nothing when all are. */
+function address(data: FormData, name: string) {
+  const parts = addressParts.flatMap((part) => {
+    const typed = String(data.get(`${name}.${part}`) ?? "").trim();
+    return typed ? [[part, typed]] : [];
+  });
+  return parts.length ? Object.fromEntries(parts) : undefined;
+}
+
+function shape(field: ValueField, data: FormData, name: string, index = 0): unknown {
   if (field.type === "multi_select") {
-    const chosen = data.getAll(field.slug).map(String);
+    const chosen = data.getAll(name).map(String);
     return chosen.length ? chosen.map((option_id) => ({ option_id })) : undefined;
   }
-  const typed = data.get(field.slug);
+  if (field.type === "location") return address(data, name);
+  const typed = data.getAll(name)[index];
   if (typeof typed !== "string" || typed.trim() === "") return undefined;
   switch (field.type) {
-    case "number": {
+    case "number":
+    case "rating": {
       const number = Number(typed);
       return Number.isFinite(number) ? number : typed;
     }
@@ -55,6 +119,10 @@ function shape(field: FormField, data: FormData): unknown {
       return typed === "true";
     case "select":
       return { option_id: typed };
+    case "record_reference":
+      return { record_id: typed };
+    case "actor_reference":
+      return { actor_id: typed };
     default:
       return typed;
   }

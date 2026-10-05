@@ -12,10 +12,10 @@ import {
   commenter,
   historyEntry,
   mockApi,
+  PROJECT_ID,
   people,
   projectAdministrator,
   session,
-  storyCase,
 } from "@/testing/stories";
 import { CommentFeed } from "./comment-feed";
 
@@ -33,7 +33,7 @@ const history = (hasNextPage = false) => ({
   isFetchingNextPage: false,
   fetchNextPage: () => undefined,
 });
-const listKey = commentList(CASE_ID).queryKey;
+const listKey = commentList({ case_id: CASE_ID }).queryKey;
 const gone = { ...mine, body: null, deleted_at: "2026-09-26T16:00:00.000Z" };
 
 const meta = {
@@ -47,7 +47,7 @@ const meta = {
     ],
   },
   args: {
-    detail: storyCase(),
+    place: { subject: { case_id: CASE_ID }, projectId: PROJECT_ID },
     history: history(),
     comments: [comment(2)],
     commentsError: null,
@@ -311,7 +311,7 @@ export const DeleteRefused: Story = {
 /** A refused comment leaves the feed when the comments are read again, its text back in the field. */
 export const Failed: Story = {
   render: function Render(args) {
-    const comments = useQuery(commentList(CASE_ID)).data?.items ?? [];
+    const comments = useQuery(commentList({ case_id: CASE_ID })).data?.items ?? [];
     return <CommentFeed {...args} comments={comments} />;
   },
   beforeEach: () =>
@@ -403,7 +403,7 @@ const withVersions = {
   queries: [
     ...caseQueries(),
     [keys.session(), commenter()],
-    [commentVersions(CASE_ID, edited.id).queryKey, versions],
+    [commentVersions({ case_id: CASE_ID }, edited.id).queryKey, versions],
   ],
 };
 
@@ -474,7 +474,7 @@ export const EditFailed: Story = {
     ],
   },
   render: function Render(args) {
-    const comments = useQuery(commentList(CASE_ID)).data?.items ?? [];
+    const comments = useQuery(commentList({ case_id: CASE_ID })).data?.items ?? [];
     return <CommentFeed {...args} comments={comments} />;
   },
   beforeEach: () =>

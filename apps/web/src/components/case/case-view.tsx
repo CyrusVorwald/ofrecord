@@ -16,13 +16,14 @@ import { type Fact, Facts } from "@/components/facts";
 import { Section } from "@/components/section";
 import { type PaletteGroup, usePaletteGroups } from "@/components/shell/command-palette";
 import { CaseStateBadge } from "@/components/status";
+import { textLink } from "@/components/tab-link";
 import { type CaseSearch, openAct } from "@/lib/case";
 import { focusComposer, useMayComment } from "@/lib/comments";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
 import { mayRun, useSession } from "@/lib/session";
-import { commentList, packageList, processList } from "@/lib/tables";
+import { commentList, objectList, packageList, processList } from "@/lib/tables";
 import { focusAddFile } from "./add-file";
 import { AddRequirement } from "./add-requirement";
 import { AuditPackages, focusAuditPackage } from "./audit-packages";
@@ -214,7 +215,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
     ),
   );
   const comments = useQuery({
-    ...commentList(detail.case.id),
+    ...commentList({ case_id: detail.case.id }),
     select: (page) => page.items.filter((c) => c.deleted_at === null).length,
   }).data;
   // What the last of the case's forms changed, said once it is applied.
@@ -466,6 +467,7 @@ function CaseRecord({ detail, facts }: { detail: CaseDetail; facts: Fact[] }) {
           <Detail term="Version">
             <VersionLink detail={detail} />
           </Detail>
+          <RecordLink detail={detail} />
           <Detail term="Started">
             <time dateTime={row.started_at}>{formatDate(row.started_at)}</time>
           </Detail>
@@ -523,12 +525,16 @@ function CaseRecord({ detail, facts }: { detail: CaseDetail; facts: Fact[] }) {
   );
 }
 
+/** The case's process from the project's list, once read, for the addresses its links need. */
+const useProcess = (detail: CaseDetail) =>
+  useQuery(processList(detail.case.project_id)).data?.items.find(
+    (p) => p.id === detail.case.process_id,
+  );
+
 /** The version the case runs under, as a link to its page once the process's address is known. */
 function VersionLink({ detail }: { detail: CaseDetail }) {
   const { projectSlug } = useParams({ strict: false });
-  const process = useQuery(processList(detail.case.project_id)).data?.items.find(
-    (p) => p.id === detail.case.process_id,
-  );
+  const process = useProcess(detail);
   const text = `Version ${detail.process_version_number}`;
   return projectSlug && process ? (
     <Link
@@ -538,12 +544,33 @@ function VersionLink({ detail }: { detail: CaseDetail }) {
         processSlug: process.slug,
         number: String(detail.process_version_number),
       }}
-      className="underline underline-offset-4"
+      className={textLink}
     >
       {text}
     </Link>
   ) : (
     text
+  );
+}
+
+/** The record the case is about, by its name, once its object's address is known. */
+function RecordLink({ detail }: { detail: CaseDetail }) {
+  const { projectSlug } = useParams({ strict: false });
+  const objectId = useProcess(detail)?.object_id;
+  const object = useQuery(objectList(detail.case.project_id)).data?.items.find(
+    (o) => o.id === objectId,
+  );
+  if (!projectSlug || !object) return null;
+  return (
+    <Detail term="Record">
+      <Link
+        to="/projects/$projectSlug/objects/$objectSlug/records/$recordId"
+        params={{ projectSlug, objectSlug: object.slug, recordId: detail.case.record_id }}
+        className={textLink}
+      >
+        {detail.title}
+      </Link>
+    </Detail>
   );
 }
 

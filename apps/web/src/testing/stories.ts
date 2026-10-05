@@ -30,6 +30,7 @@ import {
   type ProcessVersion,
   policyList,
   processList,
+  type RecordRow,
   roleList,
   versionList,
 } from "@/lib/tables";
@@ -1081,3 +1082,58 @@ export const editorMeta = (beforeEach = editorApi()) => ({
 /** A part's open card, by its name. */
 export const opened = (canvas: ReturnType<typeof within>, name: string) =>
   within(canvas.getByRole("group", { name }));
+
+/** The purchase request's attributes as its records' stories read them: a name, an amount, a choice. */
+export const recordAttributes = [
+  attributeRow(1, "vendor", "text", {}, { is_required: true }),
+  attributeRow(2, "amount", "currency", { currency: "USD" }),
+  attributeRow(3, "category", "select", {
+    options: [
+      { id: "equipment", label: "Sentinel equipment" },
+      { id: "services", label: "Sentinel services" },
+    ],
+  }),
+];
+
+type ValueRow = Output<"get-record-history">["items"][number];
+
+export const recordId = (n: number) =>
+  `0190a000-0000-7000-8000-0000000003${String(n).padStart(2, "0")}`;
+
+/** A purchase request's record, the `n`th, with its values and the server's text for each. */
+export const recordRow = (n: number, fields: Partial<RecordRow> = {}): RecordRow => ({
+  id: recordId(n),
+  object_id: OBJECT_ID,
+  project_id: PROJECT_ID,
+  archived_at: null,
+  created_at: "2026-09-01T09:00:00.000Z",
+  updated_at: "2026-09-01T09:00:00.000Z",
+  values: { vendor: `Vendor ${n}`, amount: { amount: "1250", currency: "USD" }, category: null },
+  title: `Sentinel vendor ${n}`,
+  title_slug: "vendor",
+  facts: [
+    { slug: "vendor", label: "Sentinel vendor", text: `Sentinel vendor ${n}` },
+    { slug: "amount", label: "Sentinel amount", text: "Sentinel 1,250.00 USD" },
+  ],
+  ...fields,
+});
+
+/** A value the story record held, the `n`th, set on the record by Rowan Reviewer through the web. */
+export const valueRow = (n: number, fields: Partial<ValueRow> = {}): ValueRow => ({
+  id: `0190a000-0000-7000-8000-0000000004${String(n).padStart(2, "0")}`,
+  attribute_id: attributeRow(1, "vendor", "text").id,
+  attribute: "vendor",
+  attribute_name: "Sentinel vendor",
+  value: `Vendor ${n}`,
+  text: `Sentinel vendor value ${n}`,
+  ordinal: 0,
+  active_from: `2026-09-0${n}T09:00:00.000Z`,
+  active_until: null,
+  channel: "web",
+  history_id: null,
+  created_by_actor_id: people.rowan.id,
+  case_id: null,
+  case_number: null,
+  project_id: null,
+  ...fields,
+});

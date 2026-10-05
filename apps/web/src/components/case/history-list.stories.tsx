@@ -21,7 +21,7 @@ const listKey = history.infiniteListOptions({
   limit: 25,
 }).queryKey;
 
-const commentsKey = commentList(CASE_ID).queryKey;
+const commentsKey = commentList({ case_id: CASE_ID }).queryKey;
 /** A comment between the two entries of the first page, and one after the entry the next page reads. */
 const comments = {
   items: [

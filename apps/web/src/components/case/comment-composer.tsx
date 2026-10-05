@@ -1,4 +1,3 @@
-import type { CaseDetail } from "@ofrecord/schemas";
 import { textareaClasses } from "@ofrecord/ui/classes/textarea";
 import { Button } from "@ofrecord/ui/components/button";
 import { Kbd } from "@ofrecord/ui/components/kbd";
@@ -13,7 +12,7 @@ import type { Page } from "@/lib/collections";
 import { COMPOSER, composerFocusWanted, useMentionable } from "@/lib/comments";
 import { uuidv7 } from "@/lib/ids";
 import { useSession } from "@/lib/session";
-import { type Comment, commentList } from "@/lib/tables";
+import { type Comment, type CommentSubject, commentList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import type { CommentEditorHandle } from "./comment-editor";
 
@@ -37,21 +36,27 @@ export interface CommentEdit {
   onSave: (body: string) => void;
 }
 
-/** What each field holds unsent, by case and thread, in this tab's memory alone. */
+/** What each field holds unsent, by subject and thread, in this tab's memory alone. */
 const drafts = new Map<string, string>();
+
+/** Where a comment is: its subject, a case or a record, and the project holding it. */
+export interface CommentPlace {
+  subject: CommentSubject;
+  projectId: string | undefined;
+}
 
 /**
  * A comment's field and its send, at the end of the feed or under a thread
  * (docs/client-architecture.md, Comments).
  */
 export function CommentComposer({
-  detail,
+  place,
   parentId,
   standing = false,
   onEditLast,
   onClose,
 }: {
-  detail: CaseDetail;
+  place: CommentPlace;
   parentId?: string;
   /** A thread's one-line field, which grows while it has focus. */
   standing?: boolean;
@@ -59,8 +64,7 @@ export function CommentComposer({
   onEditLast?: () => boolean;
   onClose?: () => void;
 }) {
-  const caseId = detail.case.id;
-  const draft = `${caseId}:${parentId ?? ""}`;
+  const draft = `${Object.values(place.subject)[0]}:${parentId ?? ""}`;
   const words = parentId ? replyWords : commentWords;
   const [text, setText] = useState(() => drafts.get(draft) ?? "");
   const typed = useRef(text);
@@ -68,12 +72,12 @@ export function CommentComposer({
   const editor = useRef<CommentEditorHandle>(null);
   const { actor } = useSession();
   const queryClient = useQueryClient();
-  const { queryKey } = commentList(caseId);
+  const { queryKey } = commentList(place.subject);
   const write = useWrite("create-comment", {
     invalidates: [queryKey],
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey });
-      const row = pendingRow(detail, input, actor.id);
+      const row = pendingRow(place, input, actor.id);
       queryClient.setQueryData<Page<Comment>>(
         queryKey,
         (page) => page && { ...page, items: [...page.items, row] },
@@ -93,7 +97,12 @@ export function CommentComposer({
     editor.current?.setMarkdown("");
     setPosted("");
     write.mutate(
-      { id: uuidv7(), case_id: caseId, ...(parentId ? { parent_comment_id: parentId } : {}), body },
+      {
+        id: uuidv7(),
+        ...place.subject,
+        ...(parentId ? { parent_comment_id: parentId } : {}),
+        body,
+      },
       {
         onSuccess: () => setPosted(words.posted),
         // What was sent comes back, unless something new has been typed since.
@@ -107,7 +116,7 @@ export function CommentComposer({
   };
   return (
     <CommentField
-      detail={detail}
+      place={place}
       fieldId={parentId ? `reply-${parentId}` : COMPOSER}
       words={words}
       text={text}
@@ -134,11 +143,11 @@ export function CommentComposer({
  * and Cancel; Cmd or Ctrl with Enter saves and Escape cancels. It keeps no draft.
  */
 export function CommentEditField({
-  detail,
+  place,
   edit,
   onClose,
 }: {
-  detail: CaseDetail;
+  place: CommentPlace;
   edit: CommentEdit;
   onClose: () => void;
 }) {
@@ -147,7 +156,7 @@ export function CommentEditField({
   const sendable = body !== "" && body !== edit.comment.body;
   return (
     <CommentField
-      detail={detail}
+      place={place}
       fieldId={`edit-${edit.comment.id}`}
       words={editWords}
       text={text}
@@ -168,7 +177,7 @@ export function CommentEditField({
  * format, and the server's problem with what was sent.
  */
 function CommentField({
-  detail,
+  place,
   fieldId,
   words,
   text,
@@ -184,7 +193,7 @@ function CommentField({
   onEditLast,
   onClose,
 }: {
-  detail: CaseDetail;
+  place: CommentPlace;
   fieldId: string;
   words: typeof commentWords & { send?: string };
   text: string;
@@ -203,11 +212,11 @@ function CommentField({
 }) {
   const sendButton = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const mentionable = useMentionable(detail.case.project_id, detail.case.id);
+  const mentionable = useMentionable(place.subject, place.projectId);
   const problem = bodyProblem(error);
   const { label, placeholder } = words;
   return (
-    <div className={cn("flex flex-col gap-2", standing && "group")}>
+    <div className={cn("@container flex flex-col gap-2", standing && "group")}>
       <Suspense
         fallback={
           <div
@@ -271,10 +280,14 @@ function CommentField({
         )}
         <p
           id={`${id}-hint`}
-          className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground max-md:hidden"
+          className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground max-md:hidden @max-sm:sr-only"
         >
           <Kbd aria-hidden>{apple ? "⌘ Enter" : "Ctrl Enter"}</Kbd>
-          <span>Markdown for formatting, @ to mention</span>
+          <span>
+            {"case_id" in place.subject
+              ? "Markdown for formatting, @ to mention"
+              : "Markdown for formatting"}
+          </span>
         </p>
       </div>
       {/* An edit's field opens again with its problem; the composer's stays where it was. */}
@@ -289,14 +302,15 @@ function CommentField({
 
 /** The comment as posted, shown at once, marked as not yet confirmed. */
 const pendingRow = (
-  detail: CaseDetail,
+  place: CommentPlace,
   input: Input<"create-comment">,
   authorId: string,
 ): Comment => ({
   id: input.id as string,
-  project_id: detail.case.project_id,
-  case_id: detail.case.id,
+  project_id: place.projectId ?? null,
+  case_id: null,
   record_id: null,
+  ...place.subject,
   parent_comment_id: input.parent_comment_id ?? null,
   body: input.body,
   author_actor_id: authorId,

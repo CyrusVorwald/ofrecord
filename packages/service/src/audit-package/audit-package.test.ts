@@ -138,7 +138,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(ready).toMatchObject({
       status: "ready",
       failure_reason: null,
-      generator_version: "ofrecord-audit-package/5",
+      generator_version: "ofrecord-audit-package/6",
       file: {
         content_type: "application/zip",
         original_name: `case-${s.caseNumber}-audit-${s.at.approved.toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")}.zip`,
@@ -526,7 +526,8 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     // Decision, and prints each Decision's sentence in its timeline.
     drift(DecisionRow.omit({ policy_versions: true, sentence: true }), c.decisions);
     drift(EvidenceRow, c.evidence);
-    drift(ValueRow, c.attribute_history);
+    // The package prints a value's text as `value_text` and names each Case once, in `cases`.
+    drift(ValueRow.omit({ text: true, case_number: true, project_id: true }), c.attribute_history);
     // The package names a Case, a Requirement, and a Role once, elsewhere, so its Assignments carry
     // the table's columns without the names a public list adds beside them.
     drift(

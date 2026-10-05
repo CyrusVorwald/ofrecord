@@ -1,5 +1,5 @@
 import { audit } from "../audit/log.ts";
-import { isServiceError, ServiceError } from "../errors.ts";
+import { databaseCode, isServiceError, ServiceError } from "../errors.ts";
 import {
   type EffectivePermissions,
   effectivePermissions,
@@ -121,8 +121,7 @@ async function recordAfterCommitFailure(
  * range it holds, is a request that is not valid.
  */
 export function translateDatabaseError(error: unknown): unknown {
-  const code =
-    (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code;
+  const code = databaseCode(error);
   if (code === "23505")
     return new ServiceError("conflict", "That already exists.", {
       cause: String((error as { cause?: { detail?: string } })?.cause?.detail ?? ""),

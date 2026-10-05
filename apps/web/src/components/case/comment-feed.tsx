@@ -1,4 +1,4 @@
-import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
+import type { HistoryEntryPublic } from "@ofrecord/schemas";
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
@@ -29,7 +29,12 @@ import { type Comment, commentList, commentVersions, useActorNames } from "@/lib
 import { timeline } from "@/lib/timeline";
 import { useWrite } from "@/lib/writes";
 import { CommentBody } from "./comment-body";
-import { CommentComposer, CommentEditField, prefetchEditor } from "./comment-composer";
+import {
+  CommentComposer,
+  CommentEditField,
+  type CommentPlace,
+  prefetchEditor,
+} from "./comment-composer";
 import { HistoryRow } from "./history-row";
 
 /** The history as read so far, page by page. */
@@ -48,25 +53,41 @@ const newRule = (
   <p className="border-t border-primary pt-1.5 text-xs font-medium text-primary">New</p>
 );
 
-/** The History feed (docs/client-architecture.md, Comments), then the new comment's field. */
+const noHistory: HistoryPages = {
+  entries: [],
+  hasNextPage: false,
+  isFetchingNextPage: false,
+  fetchNextPage: () => {},
+};
+
+/**
+ * The comments on a case or a record (docs/client-architecture.md, Comments), a case's between its
+ * history's entries, then the new comment's field, which a `readOnly` feed leaves out with every
+ * action that changes a comment.
+ */
 export function CommentFeed({
-  detail,
-  history,
+  place,
+  history = noHistory,
+  rationales,
   comments,
   readThrough,
   commentsError,
   more,
+  readOnly = false,
 }: {
-  detail: CaseDetail;
-  history: HistoryPages;
+  place: CommentPlace;
+  history?: HistoryPages;
+  /** A case's decisions' reasons, which their entries show. */
+  rationales?: ReadonlyMap<string, string | null>;
   comments: Comment[];
   /** How far the reader has read the comments; undefined until they are read. */
   readThrough?: string | null | undefined;
   commentsError: Error | null;
   /** Reads the next page of history. */
-  more: ReactNode;
+  more?: ReactNode;
+  readOnly?: boolean;
 }) {
-  const mayComment = useMayComment(detail.case.project_id);
+  const mayComment = useMayComment(place.projectId) && !readOnly;
   useEffect(() => {
     if (mayComment) prefetchEditor();
   }, [mayComment]);
@@ -86,12 +107,11 @@ export function CommentFeed({
   // Each copy is said, the same words again included.
   const [copies, setCopies] = useState(0);
   const anchor = useCommentAnchor(comments, history);
-  const rationales = new Map(detail.decisions.map((d) => [d.id, d.rationale]));
   const items = timeline(history.entries, comments, !history.hasNextPage, anchor.revealed);
   const row = (comment: Comment, onReply?: () => void) => (
     <CommentRow
       key={comment.id}
-      detail={detail}
+      place={place}
       comment={comment}
       mayComment={mayComment}
       highlighted={anchor.highlighted === comment.id}
@@ -107,8 +127,8 @@ export function CommentFeed({
     item.kind === "entry" ? [] : [item.comment, ...item.replies],
   );
   useMarkRead(
-    detail.case.project_id,
-    detail.case.id,
+    place.projectId,
+    "case_id" in place.subject ? place.subject.case_id : undefined,
     shown
       .filter((c) => !c.pending && c.author_actor_id !== actor.id)
       .reduce<string | undefined>((a, c) => (later(c.created_at, a) ? c.created_at : a), undefined),
@@ -128,7 +148,7 @@ export function CommentFeed({
               entry={item.entry}
               reason={
                 item.entry.reason ??
-                (item.entry.decision_id && rationales.get(item.entry.decision_id))
+                (item.entry.decision_id && rationales?.get(item.entry.decision_id))
               }
             />
           ) : (
@@ -151,7 +171,7 @@ export function CommentFeed({
                   {mayComment && (
                     <CommentComposer
                       key={`${item.comment.id}-${replying === item.comment.id}`}
-                      detail={detail}
+                      place={place}
                       parentId={item.comment.id}
                       standing={replying !== item.comment.id}
                       onEditLast={editLast([item.comment, ...item.replies])}
@@ -174,8 +194,8 @@ export function CommentFeed({
       {more}
       {commentsError && <ErrorMessage error={commentsError} />}
       {mayComment && (
-        <div className="border-t pt-4">
-          <CommentComposer detail={detail} onEditLast={editLast(topLevel)} />
+        <div className={items.length ? "border-t pt-4" : undefined}>
+          <CommentComposer place={place} onEditLast={editLast(topLevel)} />
         </div>
       )}
       <div role="status" className="sr-only">
@@ -228,7 +248,7 @@ const onRow =
  * place. Edited, it opens its earlier bodies.
  */
 function CommentRow({
-  detail,
+  place,
   comment,
   mayComment,
   highlighted,
@@ -238,7 +258,7 @@ function CommentRow({
   onReply,
   onCopied,
 }: {
-  detail: CaseDetail;
+  place: CommentPlace;
   comment: Comment;
   mayComment: boolean;
   highlighted: boolean;
@@ -251,7 +271,7 @@ function CommentRow({
   const session = useSession();
   const nameOf = useActorNames();
   const online = useOnline();
-  const projectId = detail.case.project_id;
+  const { projectId } = place;
   const own = comment.author_actor_id === session.actor.id;
   const live = !comment.pending && !comment.saving && comment.deleted_at === null;
   const deletable =
@@ -264,14 +284,14 @@ function CommentRow({
   const [confirming, setConfirming] = useState(false);
   const [history, setHistory] = useState(false);
   const remove = useWrite("delete-comment", {
-    invalidates: [commentList(detail.case.id).queryKey],
+    invalidates: [commentList(place.subject).queryKey],
   });
   const waiting = waitingLabel(comment, online);
   const name = nameOf(comment.author_actor_id) ?? "Unknown";
   const focusRow = () => focusShown(document.getElementById(rowId(comment.id)));
   const copy = async () => {
     const url = new URL(window.location.href);
-    url.searchParams.set("tab", "history");
+    if ("case_id" in place.subject) url.searchParams.set("tab", "history");
     url.hash = rowId(comment.id);
     await navigator.clipboard.writeText(url.toString());
     onCopied();
@@ -296,12 +316,12 @@ function CommentRow({
         />
       }
     >
-      <div className="flex min-h-7 flex-wrap items-center gap-x-2 text-sm">
-        <span className="font-medium whitespace-nowrap">
+      <div className="flex min-h-7 items-center gap-x-2 text-sm">
+        <span className="min-w-0 truncate font-medium">
           <ActorName id={comment.author_actor_id} />
         </span>
-        {waiting && <span className="text-xs text-muted-foreground">{waiting}</span>}
-        <span className="ml-auto flex items-center gap-x-2 max-md:-my-2">
+        {waiting && <span className="shrink-0 text-xs text-muted-foreground">{waiting}</span>}
+        <span className="ml-auto flex shrink-0 items-center gap-x-2 max-md:-my-2">
           <a
             href={`#${rowId(comment.id)}`}
             className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center"
@@ -335,7 +355,7 @@ function CommentRow({
         )}
       </div>
       <CommentContent
-        detail={detail}
+        place={place}
         comment={comment}
         editing={editing}
         onEdit={onEdit}
@@ -343,7 +363,7 @@ function CommentRow({
       />
       {editedAt && (
         <CollapsibleContent>
-          {history && <EarlierBodies caseId={detail.case.id} comment={comment} />}
+          {history && <EarlierBodies place={place} comment={comment} />}
         </CollapsibleContent>
       )}
       {confirming && (
@@ -385,20 +405,20 @@ function waitingLabel(comment: Comment, online: boolean): string | null {
  * once, marked "Saving"; a refused one opens the field again with what was sent and the reason.
  */
 function CommentContent({
-  detail,
+  place,
   comment,
   editing,
   onEdit,
   onEditEnd,
 }: {
-  detail: CaseDetail;
+  place: CommentPlace;
   comment: Comment;
   editing: boolean;
   onEdit: () => void;
   onEditEnd: () => void;
 }) {
   const { actor } = useSession();
-  const save = useSave(commentList(detail.case.id).queryKey);
+  const save = useSave(commentList(place.subject).queryKey);
   // What a refused save sent, which the field opens with again beside the reason.
   const [refused, setRefused] = useState<string>();
   if (comment.body !== null && !editing)
@@ -413,7 +433,7 @@ function CommentContent({
   return (
     <>
       <CommentEditField
-        detail={detail}
+        place={place}
         edit={{
           comment,
           text: refused,
@@ -465,9 +485,9 @@ function useSave(queryKey: QueryKey) {
 }
 
 /** A comment's earlier bodies, newest first, each with when it was written, read when opened. */
-function EarlierBodies({ caseId, comment }: { caseId: string; comment: Comment }) {
+function EarlierBodies({ place, comment }: { place: CommentPlace; comment: Comment }) {
   const { actor } = useSession();
-  const versions = useQuery(commentVersions(caseId, comment.id));
+  const versions = useQuery(commentVersions(place.subject, comment.id));
   // The newest is the body the row shows.
   const earlier = versions.data?.items.slice(1) ?? [];
   if (versions.error) return <ErrorMessage error={versions.error} />;

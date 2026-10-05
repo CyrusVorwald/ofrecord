@@ -50,6 +50,8 @@ const bindings: Record<string, () => void> = {
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
 const schemasOwned: Record<string, string> = {
+  addressParts:
+    "An address's parts in the order it is written, which the service and the web read; a value stores them as JSON.",
   assignmentSorts: "The orders list-assignments offers; nothing stores them.",
   authorities:
     "Written by the engine and read back as history; the column is free text the engine alone fills.",

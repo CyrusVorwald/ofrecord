@@ -5,7 +5,7 @@ import { uuidArray } from "../sql.ts";
 
 /**
  * A Record's display name (DECISIONS.md, a Record's display name is its first text value): the
- * value of the first `text` Attribute of its Object, in creation order, that holds one, on one
+ * value of the first `text` Attribute of its Object, not archived, in creation order, that holds one, on one
  * line, else the Case's own label. The Audit package names the Record by it, and every Case read titles the Case
  * by it.
  */
@@ -16,12 +16,15 @@ interface TextValue {
   value: unknown;
 }
 
-/** The Record's text, over its Object's text Attributes' values: the first held, on one line, or null. */
-function recordText(values: readonly TextValue[]): string | null {
-  const held = values
+/** The value that titles the Record, over its Object's text Attributes' values: the first held. */
+const titleValue = (values: readonly TextValue[]): TextValue | undefined =>
+  values
     .filter((v) => typeof v.value === "string" && v.value.trim() !== "")
-    .sort((a, b) => byCodeUnit(a.attribute_id, b.attribute_id));
-  const first = held[0]?.value;
+    .sort((a, b) => byCodeUnit(a.attribute_id, b.attribute_id))[0];
+
+/** The Record's text: its title value on one line, or null. */
+function recordText(values: readonly TextValue[]): string | null {
+  const first = titleValue(values)?.value;
   return typeof first === "string" ? first.replace(/\s+/g, " ").trim() : null;
 }
 
@@ -40,6 +43,8 @@ export async function recordDisplayNames(
 ): Promise<
   ((c: { record_id: string; number: number }) => string) & {
     text: (recordId: string) => string | null;
+    /** The id of the Attribute whose value titles the Record, if one does. */
+    attribute: (recordId: string) => string | undefined;
   }
 > {
   const interval = asOf
@@ -53,7 +58,8 @@ export async function recordDisplayNames(
           sql`SELECT v.record_id, v.attribute_id, v.value
                 FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
                WHERE v.record_id = ANY(${uuidArray([...new Set(cases.map((c) => c.record_id))])})
-                 AND v.case_id IS NULL AND a.type = 'text' AND a.object_id IS NOT NULL AND ${interval}
+                 AND v.case_id IS NULL AND a.type = 'text' AND a.object_id IS NOT NULL
+                 AND a.archived_at IS NULL AND ${interval}
                ORDER BY v.record_id, v.attribute_id, v.ordinal`,
         );
   const byRecord = new Map<string, TextValue[]>();
@@ -62,5 +68,6 @@ export async function recordDisplayNames(
     recordDisplayName(byRecord.get(c.record_id) ?? [], c.number);
   return Object.assign(titleOf, {
     text: (recordId: string) => recordText(byRecord.get(recordId) ?? []),
+    attribute: (recordId: string) => titleValue(byRecord.get(recordId) ?? [])?.attribute_id,
   });
 }

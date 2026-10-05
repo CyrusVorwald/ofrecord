@@ -16,6 +16,50 @@ describe.skipIf(!hasDatabase())("comments and the audit log", () => {
     await h.close();
   });
 
+  it("shows a record's comments to whoever reads the record, and leaves an organization's to their authors", async () => {
+    const object = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: "Store",
+      plural_name: "Stores",
+      slug: "store",
+    });
+    const record = (person: "admin" | "requester") =>
+      h.run<{ id: string }>("create-record", person, { object_id: object.id, values: {} });
+    const theirs = await record("admin");
+    const mine = await record("requester");
+    const notFound = (e: unknown) => isServiceError(e, "not_found");
+    await expect(h.run("list-comments", "requester", { record_id: theirs.id })).rejects.toSatisfy(
+      notFound,
+    );
+    await expect(
+      h.run("create-comment", "requester", { id: uuidv7(), record_id: theirs.id, body: "Hi." }),
+    ).rejects.toSatisfy(notFound);
+    const posted = await h.run<{ id: string }>("create-comment", "requester", {
+      id: uuidv7(),
+      record_id: mine.id,
+      body: "Mine.",
+    });
+    const listed = await h.run<{ items: { id: string }[] }>("list-comments", "requester", {
+      record_id: mine.id,
+    });
+    expect(listed.items.map((c) => c.id)).toEqual([posted.id]);
+
+    // On a record of no project, managing every project deletes no one else's comment.
+    await h.grantRole("reviewer", "Contributor", null);
+    const party = await h.run<{ id: string }>("create-record", "reviewer", {
+      object_id: h.organization.partyObjectId,
+      values: { name: "Acme" },
+    });
+    const said = await h.run<{ id: string }>("create-comment", "reviewer", {
+      id: uuidv7(),
+      record_id: party.id,
+      body: "Org-wide.",
+    });
+    await expect(h.run("delete-comment", "admin", { comment_id: said.id })).rejects.toSatisfy(
+      notFound,
+    );
+  });
+
   it("keeps a comment id the client minted, and refuses one already taken", async () => {
     const object = await h.run<{ id: string }>("create-object", "admin", {
       project_id: h.organization.projectId,

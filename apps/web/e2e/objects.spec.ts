@@ -27,10 +27,10 @@ test("an administrator creates an object, then adds a choice with two options, r
     await expect(page.getByText("No attributes")).toBeVisible();
 
     await page.goto(`/projects/${slug}/objects/purchase-request/attributes`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Purchase request");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Purchase requests");
     const rows = page.getByRole("list", { name: "Attributes" });
     const row = (name: string) => rows.getByRole("button", { name: new RegExp(`^${name}`) });
-    await expect(row("Amount")).toHaveText("AmountCurrencyRequired");
+    await expect(row("Amount")).toHaveText("AmountCurrencyUSDRequired");
 
     await page.getByRole("button", { name: "Add attribute" }).click();
     const form = page.getByRole("form", { name: "New attribute" });

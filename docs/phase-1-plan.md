@@ -30,6 +30,8 @@ Two follow-ups to package 10 wait outside Phase 1. A read-only diagram of a vers
 
 One follow-up to package 14 waits on a word. A case that has ended still reads as under way: once closed, its stage reads "Review is active with Quote and justification, ... open." and its requirements keep their "Open" badges. The engine names no status for a stage or a requirement on a case that ended (`stageStatuses` and `requirementStatuses` hold none), so the glossary needs that word before the engine renders it.
 
+One follow-up to package 11 waits on a reader of the engine across cases: a change to a record re-evaluates every open case about it with no preview of what each would show, as a command's dry run shows one case's difference. The record's page lists those cases beside Save instead; a preview would dry-run `afterRecordChange` over each.
+
 Two more follow-ups to package 14 are small: the server pages switch to `prefers-color-scheme`, since a page with no script never sets the `.dark` class its stylesheet uses; and My work moves through its assignments and its comments as one list, where each section now takes its own arrow keys.
 
 Package 11 leaves four limits for later: an attribute's default is set through the API, not the web; an object is neither renamed nor archived in the web; an archived attribute is not restored; and attributes keep the order they were made in, with no reorder.

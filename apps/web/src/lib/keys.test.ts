@@ -61,7 +61,7 @@ describe("query keys", () => {
   });
 
   it("nest a case's comments under the case, so its every event reads them again", () => {
-    expect(commentList("c1").queryKey.slice(0, 2)).toEqual([...keys.case("c1")]);
+    expect(commentList({ case_id: "c1" }).queryKey.slice(0, 2)).toEqual([...keys.case("c1")]);
   });
 
   it("reach every list of attributes, the applicability picker's among them, from one write", () => {

@@ -48,12 +48,32 @@ export const attributeList = (owner: { object_id?: string; process_id?: string }
   });
 export type Attribute = Output<"list-attribute-definitions">["items"][number];
 export type DataObject = Output<"list-objects">["items"][number];
+export const records = defineCollection("records", "list-records");
+export type RecordRow = Output<"list-records">["items"][number];
+/** A record's name, its title or else `unnamed`, and the facts after it, its title's left out. */
+export const recordName = (record: RecordRow, unnamed: string) => ({
+  name: record.title ?? unnamed,
+  rest: record.facts.filter((f) => f.slug !== record.title_slug),
+});
+/** One record, now or as of an instant, under the records so a change reaches it. */
+export const recordOptions = (id: string, asOf?: string) => {
+  const params = { ids: [id], ...(asOf ? { as_of: asOf } : {}) };
+  return queryOptions({
+    queryKey: keys.list("records", params, "all"),
+    queryFn: ({ signal }) => apiFetch("get-records-by-ids", params, { signal }),
+  });
+};
+/** Every value a record and its cases held, with when each held, page by page. */
+export const recordHistory = defineCollection("record-history", "get-record-history");
 const assignments = defineCollection("assignments", "list-assignments");
 const actors = defineCollection("actors", "list-actors");
-/** A case's comments, replies included, in thread order, every page (200 each), under the case. */
-export const commentList = (caseId: string) =>
+/** What comments are on: a case, under whose key its comments sit, or a record. */
+export type CommentSubject = { case_id: string } | { record_id: string };
+/** A subject's comments, replies included, in thread order, every page (200 each), now or as of an instant. */
+export const commentList = (subject: CommentSubject, asOf?: string) =>
   defineCollection("comments", "list-comments").listOptions({
-    case_id: caseId,
+    ...subject,
+    ...(asOf ? { as_of: asOf } : {}),
     replies: true,
     limit: 200,
   });
@@ -62,11 +82,11 @@ export const commentList = (caseId: string) =>
  * (`saving`).
  */
 export type Comment = Output<"list-comments">["items"][number] & { pending?: true; saving?: true };
-/** Every body a comment has had, newest first, in one read, under its case so an edit reaches it. */
-export const commentVersions = (caseId: string, commentId: string) => {
+/** Every body a comment has had, newest first, in one read, by its subject so an edit reaches it. */
+export const commentVersions = (subject: CommentSubject, commentId: string) => {
   const params = { comment_id: commentId, limit: 200 } as const;
   return queryOptions({
-    queryKey: keys.list("comment-versions", { case_id: caseId, ...params }, "all"),
+    queryKey: keys.list("comment-versions", { ...subject, ...params }, "all"),
     queryFn: ({ signal }) => apiFetch("list-comment-versions", params, { signal }),
   });
 };

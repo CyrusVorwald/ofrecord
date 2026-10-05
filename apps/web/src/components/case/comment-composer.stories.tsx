@@ -3,18 +3,12 @@ import { expect, fn, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { commentList, readerList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
-import {
-  CASE_ID,
-  caseQueries,
-  commenter,
-  mockApi,
-  PROJECT_ID,
-  people,
-  storyCase,
-} from "@/testing/stories";
+import { CASE_ID, caseQueries, commenter, mockApi, PROJECT_ID, people } from "@/testing/stories";
 import { CommentComposer } from "./comment-composer";
 
-const listKey = commentList(CASE_ID).queryKey;
+const listKey = commentList({ case_id: CASE_ID }).queryKey;
+/** The story case's place, or a case of the story's own by its id. */
+const place = (id = CASE_ID) => ({ subject: { case_id: id }, projectId: PROJECT_ID });
 /** What a story posted, read by its play. */
 const posted: Record<string, unknown>[] = [];
 /** Who can read the case: everyone in the story's directory, the reader, Ada, included. */
@@ -26,12 +20,12 @@ const readers = {
 const ownCase = (n: number) => {
   const id = `0190a000-0000-7000-8000-0000000000e${n}`;
   return {
-    args: { detail: { ...storyCase(), case: { ...storyCase().case, id } } },
+    args: { place: place(id) },
     parameters: {
       queries: [
         ...caseQueries(),
         [keys.session(), commenter()],
-        [commentList(id).queryKey, { items: [], next_cursor: null }],
+        [commentList({ case_id: id }).queryKey, { items: [], next_cursor: null }],
         [readerList(PROJECT_ID, id).queryKey, readers],
       ],
     },
@@ -69,7 +63,7 @@ const meta = {
       [readerList(PROJECT_ID, CASE_ID).queryKey, readers],
     ],
   },
-  args: { detail: storyCase() },
+  args: { place: place() },
   decorators: [
     (Story) => (
       <div className="max-w-3xl p-4">
@@ -100,10 +94,7 @@ export const Empty: Story = {
  */
 export const Typed: Story = {
   args: {
-    detail: {
-      ...storyCase(),
-      case: { ...storyCase().case, id: "0190a000-0000-7000-8000-0000000000d1" },
-    },
+    place: place("0190a000-0000-7000-8000-0000000000d1"),
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const textbox = await field(canvasElement);

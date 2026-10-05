@@ -110,7 +110,13 @@ export const purchaseRequestTemplate = {
     pluralName: "Purchase requests",
     slug: "purchase-request",
     attributes: [
-      { slug: "amount", name: "Amount", type: "currency", required: true },
+      {
+        slug: "amount",
+        name: "Amount",
+        type: "currency",
+        required: true,
+        config: { currency: "USD" },
+      },
       { slug: "vendor", name: "Vendor", type: "text", required: true },
       { slug: "urgent", name: "Urgent", type: "checkbox" },
       {

@@ -2,13 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { focusShown } from "./focus";
 import { mayRun, useSession } from "./session";
-import { projectList, readerList } from "./tables";
+import { type CommentSubject, projectList, readerList } from "./tables";
 
 /** The new comment's field, at the end of the History feed. */
 export const COMPOSER = "comment-composer";
 
-/** Whether the reader may comment on the Project's cases: with `project.write`, in an open Project. */
-export function useMayComment(projectId: string): boolean {
+/**
+ * Whether the reader may comment in the Project, or for an organization's record, across the
+ * organization: with `project.write`, in an open Project.
+ */
+export function useMayComment(projectId: string | undefined): boolean {
   const archived = useQuery({
     ...projectList,
     select: (page) => page.items.find((p) => p.id === projectId)?.archived_at,
@@ -17,15 +20,17 @@ export function useMayComment(projectId: string): boolean {
 }
 
 /**
- * Whom a comment on the case may mention, less the reader: read once a field of the case takes
- * focus, and kept a minute, since it is needed only while someone types.
+ * Whom a comment on a case may mention, less the reader: read once a field of the case takes
+ * focus, and kept a minute, since it is needed only while someone types. A record's comments
+ * mention no one.
  */
-export function useMentionable(projectId: string, caseId: string) {
+export function useMentionable(subject: CommentSubject, projectId: string | undefined) {
   const [wanted, setWanted] = useState(false);
   const { actor } = useSession();
+  const caseId = "case_id" in subject ? subject.case_id : "";
   const people = useQuery({
-    ...readerList(projectId, caseId),
-    enabled: wanted,
+    ...readerList(projectId ?? "", caseId),
+    enabled: wanted && caseId !== "",
     staleTime: 60_000,
     select: (page) => page.items.filter((p) => p.actor_id !== actor.id),
   }).data;

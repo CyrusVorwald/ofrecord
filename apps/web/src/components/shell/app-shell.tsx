@@ -24,6 +24,7 @@ import {
   useSidebar,
 } from "@ofrecord/ui/components/sidebar";
 import { cn } from "@ofrecord/ui/lib/utils";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useMatchRoute, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -31,7 +32,7 @@ import { SignInAgain } from "@/components/error-message";
 import { firstView } from "@/lib/case-list";
 import { clearAllDrafts } from "@/lib/process-drafts";
 import { administers, type Session, useSessionEnded } from "@/lib/session";
-import type { Project } from "@/lib/tables";
+import { objectList, type Project } from "@/lib/tables";
 import { CommandPalette } from "./command-palette";
 
 /** How current the screen is: live, reconnecting, offline, or shown after the session ended. */
@@ -187,10 +188,21 @@ function NavItem({
   );
 }
 
+/**
+ * The Project's places: its cases, then the records of each of its objects and the
+ * organization's, by plural name, once they are read.
+ */
 function ProjectNav({ projects, project }: { projects: Project[]; project: Project }) {
   const matchRoute = useMatchRoute();
   const { setOpenMobile } = useSidebar();
   const params = { projectSlug: project.slug };
+  const objects = useQuery({
+    ...objectList(project.id),
+    select: (page) =>
+      page.items
+        .filter((o) => !o.archived_at)
+        .sort((a, b) => a.plural_name.localeCompare(b.plural_name)),
+  }).data;
   return (
     <SidebarGroup>
       {projects.length > 1 ? (
@@ -209,6 +221,22 @@ function ProjectNav({ projects, project }: { projects: Project[]; project: Proje
             Cases
           </SidebarMenuButton>
         </SidebarMenuItem>
+        {objects?.map((o) => {
+          const to = "/projects/$projectSlug/objects/$objectSlug";
+          const at = { ...params, objectSlug: o.slug };
+          return (
+            <SidebarMenuItem key={o.id}>
+              <SidebarMenuButton
+                render={<Link to={to} params={at} />}
+                isActive={!!matchRoute({ to, params: at, fuzzy: true })}
+                onClick={() => setOpenMobile(false)}
+                className="max-md:h-11"
+              >
+                {o.plural_name}
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          );
+        })}
       </SidebarMenu>
     </SidebarGroup>
   );

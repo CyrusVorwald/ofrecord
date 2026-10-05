@@ -38,8 +38,11 @@ export const mayGrant = (session: Session): boolean => holdsAnywhere(session, "p
 /** Whether the reader deletes others' comments in the Project: `project.manage` there or across the Organization. */
 export const moderates = (
   { permissions: { organization, projects } }: Session,
-  projectId: string,
-) => [...organization, ...(projects[projectId] ?? [])].includes("project.manage");
+  projectId: string | undefined,
+) =>
+  // A comment on an organization's record is deleted by its author alone, as the server holds.
+  projectId !== undefined &&
+  [...organization, ...(projects[projectId] ?? [])].includes("project.manage");
 
 /** Whether the reader administers anything, and so sees the settings (docs/client-architecture.md, Settings). */
 export const administers = (session: Session): boolean =>

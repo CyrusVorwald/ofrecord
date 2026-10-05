@@ -1,10 +1,10 @@
 import type { CaseListItem } from "@ofrecord/schemas";
 import type { caseGroups } from "@ofrecord/schemas/lists";
-import { Button } from "@ofrecord/ui/components/button";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useNavigate } from "@tanstack/react-router";
 import { Fragment } from "react";
 import { ErrorMessage } from "@/components/error-message";
+import { type Pages, ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
 import type { Output } from "@/lib/api";
@@ -39,7 +39,7 @@ export function CaseList({
   projectSlug: string;
   group: (typeof caseGroups)[number];
   groupTotals: GroupTotals | null;
-  more?: { loading: boolean; load: () => void } | undefined;
+  more?: Pages | undefined;
 }) {
   const navigate = useNavigate();
   const groupOf = groupKeys[group];
@@ -94,32 +94,8 @@ export function CaseList({
           </Fragment>
         );
       })}
-      {more && (
-        <ShowMore
-          loading={more.loading}
-          load={() => {
-            focusFirstLoaded();
-            more.load();
-          }}
-        />
-      )}
+      <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />
     </>
-  );
-}
-
-export function ShowMore({ loading, load }: { loading: boolean; load: () => void }) {
-  return (
-    <div className="p-3">
-      <Button
-        variant="ghost"
-        onClick={load}
-        disabled={loading}
-        aria-busy={loading || undefined}
-        touch
-      >
-        {loading ? "Loading" : "Show more"}
-      </Button>
-    </div>
   );
 }
 

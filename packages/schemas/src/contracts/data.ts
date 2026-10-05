@@ -3,6 +3,7 @@ import { asOf, named, nullableProject, rowId, slug } from "../inputs.ts";
 import { attributeOwnerKinds, attributeTypeNames } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
+import { CaseFact } from "./cases.ts";
 
 /** Data group (docs/api-surface.md, Data): Objects, Attributes, Records, and their values. */
 
@@ -53,6 +54,12 @@ export const RecordRow = z
     created_at: z.string(),
     updated_at: z.string(),
     values: z.record(z.string(), z.unknown()),
+    /** The display name: its first text value, on one line, or null when it holds none. */
+    title: z.string().nullable(),
+    /** The slug of the Attribute whose value is the title, or null when untitled. */
+    title_slug: z.string().nullable(),
+    /** Each value it holds as a person reads it, by Attribute, in creation order, the archived left out. */
+    facts: z.array(CaseFact),
   })
   .meta({ id: "RecordRow" });
 
@@ -61,7 +68,10 @@ export const ValueRow = z
     id: z.string(),
     attribute_id: z.string(),
     attribute: z.string(),
+    attribute_name: z.string(),
     value: z.unknown(),
+    /** The value as a person reads it, as the Audit package prints it. */
+    text: z.string(),
     ordinal: z.number(),
     active_from: z.string(),
     active_until: z.string().nullable(),
@@ -70,6 +80,9 @@ export const ValueRow = z
     created_by_actor_id: z.string(),
     /** Set when a Case on the Record held the value rather than the Record itself. */
     case_id: z.string().nullable(),
+    case_number: z.number().nullable(),
+    /** The Project of the Case that held the value, or null when the Record held it. */
+    project_id: z.string().nullable(),
   })
   .meta({ id: "ValueRow" });
 
@@ -304,7 +317,7 @@ export const updateRecord = contract({
   errors: ["project-archived"],
   phase: 1,
   description:
-    "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated.",
+    "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated. Every problem is named at once, each at its value; a value another record holds for a unique attribute answers 409.",
 });
 
 export const dataContracts = [

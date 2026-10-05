@@ -21,9 +21,11 @@ import { Route as AppSettingsProjectsSlugRouteImport } from './routes/_app.setti
 import { Route as AppProjectsProjectSlugCasesIndexRouteImport } from './routes/_app.projects.$projectSlug.cases.index'
 import { Route as AppProjectsProjectSlugCasesCaseIdRouteImport } from './routes/_app.projects.$projectSlug.cases.$caseId'
 import { Route as AppProjectsProjectSlugCasesNewRouteImport } from './routes/_app.projects.$projectSlug.cases.new'
+import { Route as AppProjectsProjectSlugObjectsObjectSlugIndexRouteImport } from './routes/_app.projects.$projectSlug.objects.$objectSlug.index'
 import { Route as AppProjectsProjectSlugObjectsObjectSlugAttributesRouteImport } from './routes/_app.projects.$projectSlug.objects.$objectSlug.attributes'
 import { Route as AppProjectsProjectSlugProcessesProcessSlugIndexRouteImport } from './routes/_app.projects.$projectSlug.processes.$processSlug.index'
 import { Route as AppProjectsProjectSlugProcessesProcessSlugEditRouteImport } from './routes/_app.projects.$projectSlug.processes.$processSlug.edit'
+import { Route as AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRouteImport } from './routes/_app.projects.$projectSlug.objects.$objectSlug.records.$recordId'
 import { Route as AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRouteImport } from './routes/_app.projects.$projectSlug.processes.$processSlug.versions.$number'
 
 const AppRoute = AppRouteImport.update({
@@ -89,6 +91,12 @@ const AppProjectsProjectSlugCasesNewRoute =
     path: '/cases/new',
     getParentRoute: () => AppProjectsProjectSlugRoute,
   } as any)
+const AppProjectsProjectSlugObjectsObjectSlugIndexRoute =
+  AppProjectsProjectSlugObjectsObjectSlugIndexRouteImport.update({
+    id: '/objects/$objectSlug/',
+    path: '/objects/$objectSlug/',
+    getParentRoute: () => AppProjectsProjectSlugRoute,
+  } as any)
 const AppProjectsProjectSlugObjectsObjectSlugAttributesRoute =
   AppProjectsProjectSlugObjectsObjectSlugAttributesRouteImport.update({
     id: '/objects/$objectSlug/attributes',
@@ -105,6 +113,12 @@ const AppProjectsProjectSlugProcessesProcessSlugEditRoute =
   AppProjectsProjectSlugProcessesProcessSlugEditRouteImport.update({
     id: '/processes/$processSlug/edit',
     path: '/processes/$processSlug/edit',
+    getParentRoute: () => AppProjectsProjectSlugRoute,
+  } as any)
+const AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute =
+  AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRouteImport.update({
+    id: '/objects/$objectSlug/records/$recordId',
+    path: '/objects/$objectSlug/records/$recordId',
     getParentRoute: () => AppProjectsProjectSlugRoute,
   } as any)
 const AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute =
@@ -128,7 +142,9 @@ export interface FileRoutesByFullPath {
   '/projects/$projectSlug/cases/': typeof AppProjectsProjectSlugCasesIndexRoute
   '/projects/$projectSlug/objects/$objectSlug/attributes': typeof AppProjectsProjectSlugObjectsObjectSlugAttributesRoute
   '/projects/$projectSlug/processes/$processSlug/edit': typeof AppProjectsProjectSlugProcessesProcessSlugEditRoute
+  '/projects/$projectSlug/objects/$objectSlug/': typeof AppProjectsProjectSlugObjectsObjectSlugIndexRoute
   '/projects/$projectSlug/processes/$processSlug/': typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
+  '/projects/$projectSlug/objects/$objectSlug/records/$recordId': typeof AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute
   '/projects/$projectSlug/processes/$processSlug/versions/$number': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
 }
 export interface FileRoutesByTo {
@@ -144,7 +160,9 @@ export interface FileRoutesByTo {
   '/projects/$projectSlug/cases': typeof AppProjectsProjectSlugCasesIndexRoute
   '/projects/$projectSlug/objects/$objectSlug/attributes': typeof AppProjectsProjectSlugObjectsObjectSlugAttributesRoute
   '/projects/$projectSlug/processes/$processSlug/edit': typeof AppProjectsProjectSlugProcessesProcessSlugEditRoute
+  '/projects/$projectSlug/objects/$objectSlug': typeof AppProjectsProjectSlugObjectsObjectSlugIndexRoute
   '/projects/$projectSlug/processes/$processSlug': typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
+  '/projects/$projectSlug/objects/$objectSlug/records/$recordId': typeof AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute
   '/projects/$projectSlug/processes/$processSlug/versions/$number': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
 }
 export interface FileRoutesById {
@@ -163,7 +181,9 @@ export interface FileRoutesById {
   '/_app/projects/$projectSlug/cases/': typeof AppProjectsProjectSlugCasesIndexRoute
   '/_app/projects/$projectSlug/objects/$objectSlug/attributes': typeof AppProjectsProjectSlugObjectsObjectSlugAttributesRoute
   '/_app/projects/$projectSlug/processes/$processSlug/edit': typeof AppProjectsProjectSlugProcessesProcessSlugEditRoute
+  '/_app/projects/$projectSlug/objects/$objectSlug/': typeof AppProjectsProjectSlugObjectsObjectSlugIndexRoute
   '/_app/projects/$projectSlug/processes/$processSlug/': typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
+  '/_app/projects/$projectSlug/objects/$objectSlug/records/$recordId': typeof AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute
   '/_app/projects/$projectSlug/processes/$processSlug/versions/$number': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
 }
 export interface FileRouteTypes {
@@ -182,7 +202,9 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/cases/'
     | '/projects/$projectSlug/objects/$objectSlug/attributes'
     | '/projects/$projectSlug/processes/$processSlug/edit'
+    | '/projects/$projectSlug/objects/$objectSlug/'
     | '/projects/$projectSlug/processes/$processSlug/'
+    | '/projects/$projectSlug/objects/$objectSlug/records/$recordId'
     | '/projects/$projectSlug/processes/$processSlug/versions/$number'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -198,7 +220,9 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/cases'
     | '/projects/$projectSlug/objects/$objectSlug/attributes'
     | '/projects/$projectSlug/processes/$processSlug/edit'
+    | '/projects/$projectSlug/objects/$objectSlug'
     | '/projects/$projectSlug/processes/$processSlug'
+    | '/projects/$projectSlug/objects/$objectSlug/records/$recordId'
     | '/projects/$projectSlug/processes/$processSlug/versions/$number'
   id:
     | '__root__'
@@ -216,7 +240,9 @@ export interface FileRouteTypes {
     | '/_app/projects/$projectSlug/cases/'
     | '/_app/projects/$projectSlug/objects/$objectSlug/attributes'
     | '/_app/projects/$projectSlug/processes/$processSlug/edit'
+    | '/_app/projects/$projectSlug/objects/$objectSlug/'
     | '/_app/projects/$projectSlug/processes/$processSlug/'
+    | '/_app/projects/$projectSlug/objects/$objectSlug/records/$recordId'
     | '/_app/projects/$projectSlug/processes/$processSlug/versions/$number'
   fileRoutesById: FileRoutesById
 }
@@ -310,6 +336,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsProjectSlugCasesNewRouteImport
       parentRoute: typeof AppProjectsProjectSlugRoute
     }
+    '/_app/projects/$projectSlug/objects/$objectSlug/': {
+      id: '/_app/projects/$projectSlug/objects/$objectSlug/'
+      path: '/objects/$objectSlug'
+      fullPath: '/projects/$projectSlug/objects/$objectSlug/'
+      preLoaderRoute: typeof AppProjectsProjectSlugObjectsObjectSlugIndexRouteImport
+      parentRoute: typeof AppProjectsProjectSlugRoute
+    }
     '/_app/projects/$projectSlug/objects/$objectSlug/attributes': {
       id: '/_app/projects/$projectSlug/objects/$objectSlug/attributes'
       path: '/objects/$objectSlug/attributes'
@@ -329,6 +362,13 @@ declare module '@tanstack/react-router' {
       path: '/processes/$processSlug/edit'
       fullPath: '/projects/$projectSlug/processes/$processSlug/edit'
       preLoaderRoute: typeof AppProjectsProjectSlugProcessesProcessSlugEditRouteImport
+      parentRoute: typeof AppProjectsProjectSlugRoute
+    }
+    '/_app/projects/$projectSlug/objects/$objectSlug/records/$recordId': {
+      id: '/_app/projects/$projectSlug/objects/$objectSlug/records/$recordId'
+      path: '/objects/$objectSlug/records/$recordId'
+      fullPath: '/projects/$projectSlug/objects/$objectSlug/records/$recordId'
+      preLoaderRoute: typeof AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRouteImport
       parentRoute: typeof AppProjectsProjectSlugRoute
     }
     '/_app/projects/$projectSlug/processes/$processSlug/versions/$number': {
@@ -365,7 +405,9 @@ interface AppProjectsProjectSlugRouteChildren {
   AppProjectsProjectSlugCasesIndexRoute: typeof AppProjectsProjectSlugCasesIndexRoute
   AppProjectsProjectSlugObjectsObjectSlugAttributesRoute: typeof AppProjectsProjectSlugObjectsObjectSlugAttributesRoute
   AppProjectsProjectSlugProcessesProcessSlugEditRoute: typeof AppProjectsProjectSlugProcessesProcessSlugEditRoute
+  AppProjectsProjectSlugObjectsObjectSlugIndexRoute: typeof AppProjectsProjectSlugObjectsObjectSlugIndexRoute
   AppProjectsProjectSlugProcessesProcessSlugIndexRoute: typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
+  AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute: typeof AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute
   AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute: typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
 }
 
@@ -380,8 +422,12 @@ const AppProjectsProjectSlugRouteChildren: AppProjectsProjectSlugRouteChildren =
       AppProjectsProjectSlugObjectsObjectSlugAttributesRoute,
     AppProjectsProjectSlugProcessesProcessSlugEditRoute:
       AppProjectsProjectSlugProcessesProcessSlugEditRoute,
+    AppProjectsProjectSlugObjectsObjectSlugIndexRoute:
+      AppProjectsProjectSlugObjectsObjectSlugIndexRoute,
     AppProjectsProjectSlugProcessesProcessSlugIndexRoute:
       AppProjectsProjectSlugProcessesProcessSlugIndexRoute,
+    AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute:
+      AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute,
     AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute:
       AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute,
   }

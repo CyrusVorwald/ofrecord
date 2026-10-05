@@ -1,13 +1,22 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { type Fact, groupDigits, type Scalar } from "@ofrecord/engine";
+import {
+  byCodeUnit,
+  type Fact,
+  formatDate,
+  formatDateTime,
+  groupDigits,
+  type Scalar,
+} from "@ofrecord/engine";
 import { type Issue, SelectOptions } from "@ofrecord/schemas";
 import { minorUnits } from "@ofrecord/schemas/currency";
+import { addressParts } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid, isServiceError } from "../errors.ts";
+import { databaseCode, invalid, isServiceError, ServiceError } from "../errors.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
+import { jsonb, uuidArray } from "../sql.ts";
+import { recordDisplayNames } from "./display-name.ts";
 
 /**
  * Attribute values (docs/data-model.md, Attribute values rules 1 to 8): a new value closes the
@@ -46,10 +55,14 @@ export const optionsOf = (config: Record<string, unknown>): Options => {
   return parsed.success ? parsed.data : [];
 };
 
-/** What turning a value into text needs beside the value: a select's options and Actors' names. */
+/**
+ * What turning a value into text needs beside the value: a select's options, Actors' names, and,
+ * where the read knows them, the display names of the Records it refers to.
+ */
 export interface TextContext {
   options: Options;
   actorName(id: string): string;
+  recordName?(id: string): string | null;
 }
 
 interface AttributeType {
@@ -77,6 +90,11 @@ const asString = (v: unknown): string | null => (typeof v === "string" ? v : nul
 /** Text and numbers as they are; anything else as its JSON. */
 const plainText = (v: unknown): string =>
   typeof v === "string" || typeof v === "number" ? String(v) : JSON.stringify(v);
+/** A date or an instant as the engine writes it, in UTC; anything unreadable as it is. */
+const dated = (format: (date: Date) => string) => (v: unknown) => {
+  const date = new Date(String(v));
+  return typeof v === "string" && !Number.isNaN(date.getTime()) ? format(date) : plainText(v);
+};
 /** A number with its thousands grouped: "12,500". */
 const numberText = (v: unknown): string =>
   typeof v === "number" ? groupDigits(String(v)) : plainText(v);
@@ -225,7 +243,7 @@ const attributeTypes = {
     },
     literal: (v) => Number((v as { amount: string }).amount),
     config: ({ currency }) =>
-      currency === undefined || (typeof currency === "string" && /^[A-Z]{3}$/.test(currency))
+      typeof currency === "string" && /^[A-Z]{3}$/.test(currency)
         ? null
         : { path: ["currency"], message: "A currency is three capital letters, such as USD." },
     // Shown with the currency's decimals; a longer fraction, stored before the check, as stored.
@@ -244,7 +262,7 @@ const attributeTypes = {
       return value;
     },
     literal: asString,
-    text: plainText,
+    text: dated(formatDate),
   },
   timestamp: {
     check(value, field) {
@@ -252,7 +270,7 @@ const attributeTypes = {
       return value;
     },
     literal: asString,
-    text: plainText,
+    text: dated(formatDateTime),
   },
   checkbox: {
     check(value, field) {
@@ -271,14 +289,19 @@ const attributeTypes = {
     },
     // Locations are not facts (DECISIONS.md).
     literal: () => null,
+    // In the order an address is written, since jsonb keeps its keys in an order of its own.
     text: (v) =>
       typeof v === "object"
-        ? Object.values(v as Record<string, unknown>)
+        ? addressParts
+            .map((part) => (v as Record<string, unknown>)[part])
             .filter((part) => typeof part === "string" && part !== "")
             .join(", ")
         : String(v),
   },
-  record_reference: reference("record_id", "a record", () => "Another record"),
+  record_reference: reference("record_id", "a record", (v, { recordName }) => {
+    const id = (v as { record_id?: string }).record_id;
+    return (id && recordName?.(id)) || "Another record";
+  }),
   actor_reference: reference("actor_id", "a person", (v, { actorName }) => {
     const id = (v as { actor_id?: string }).actor_id;
     return id ? actorName(id) : "";
@@ -340,6 +363,14 @@ function checkNamed(bySlug: ReadonlyMap<string, AttributeDef>, slug: string, raw
   return [a, elements] as const;
 }
 
+/** Types that hold one value, each with what a definition holding several is told. */
+const choiceHoldsOne = "Choice and Yes or no hold one value; Choices hold several.";
+const holdsOne: Record<string, string> = {
+  select: choiceHoldsOne,
+  checkbox: choiceHoldsOne,
+  location: "An address holds one value.",
+};
+
 /** Types whose default would name a row or a place no check can vouch for. */
 const takesNoDefault = new Set(["record_reference", "actor_reference", "location"]);
 
@@ -356,13 +387,8 @@ export function definitionIssues(
 ): Issue[] {
   const problem = typeOf(a).config?.(a.config);
   if (problem) return [{ path: ["config", ...problem.path], message: problem.message }];
-  if (a.is_multi_value && (a.type === "select" || a.type === "checkbox"))
-    return [
-      {
-        path: ["is_multi_value"],
-        message: "Choice and Yes or no hold one value; Choices hold several.",
-      },
-    ];
+  const single = a.is_multi_value && holdsOne[a.type];
+  if (single) return [{ path: ["is_multi_value"], message: single }];
   if (a.default_value == null) return [];
   const refused = a.is_unique
     ? "A unique attribute takes no default."
@@ -393,6 +419,14 @@ export function withDefaults(
   }
   return out;
 }
+
+/** A value's JSON with each object's keys in order, since jsonb keeps an order of its own. */
+export const canonical = (value: unknown) =>
+  JSON.stringify(value, (_key, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => byCodeUnit(a, b)))
+      : v,
+  );
 
 /** Who writes the values, where, and at what instant: the scope, the channel, and the Project. */
 export type ValueScope = Scope & { channel: string; projectId: string | null };
@@ -425,7 +459,7 @@ export async function setValues(
     );
     const same =
       current.length === elements.length &&
-      current.every((c, i) => JSON.stringify(c.value) === JSON.stringify(elements[i]));
+      current.every((c, i) => canonical(c.value) === canonical(elements[i]));
     if (same) continue;
     changed.push(slug);
     if (current.length) {
@@ -438,13 +472,55 @@ export async function setValues(
       const id =
         ordinal === 0 && opts.firstValueId && valueIds.length === 0 ? opts.firstValueId : uuidv7();
       valueIds.push(id);
-      await tx.execute(
-        sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, ${ownerColumn}, value, ordinal, active_from, channel, history_id, created_by_actor_id)
+      await tx
+        .execute(
+          sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, ${ownerColumn}, value, ordinal, active_from, channel, history_id, created_by_actor_id)
             VALUES (${id}, ${scope.organizationId}, ${scope.projectId}, ${a.id}, ${ownerId}, ${jsonb(element)}, ${ordinal}, ${scope.now}, ${scope.channel}, ${opts.historyId ?? null}, ${scope.actorId})`,
-      );
+        )
+        .catch((error: unknown) => {
+          // Only a unique Attribute's current values have an index to clash with (rule 8); a
+          // Case's clash is left to the registry's translation.
+          if (databaseCode(error) !== "23505" || !a.is_unique || !("record_id" in owner))
+            throw error;
+          const message = `Another record has this ${a.name}.`;
+          throw new ServiceError("conflict", message, {
+            issues: [{ path: ["values", slug], message }],
+          });
+        });
     }
   }
   return { changed, valueIds };
+}
+
+/**
+ * Current (or as-of) values of each owner, in one query, keyed by its Attributes' slugs; a
+ * multi-value Attribute is an array.
+ */
+async function readOwners(
+  tx: Tx,
+  column: "record_id" | "case_id",
+  owners: readonly { id: string; attributes: readonly AttributeDef[] }[],
+  asOf: Date | null,
+): Promise<Record<string, unknown>[]> {
+  const interval = asOf
+    ? sql`active_from <= ${asOf} AND (active_until IS NULL OR active_until > ${asOf})`
+    : sql`active_until IS NULL`;
+  const found = owners.length
+    ? await rows<{ owner: string; attribute_id: string; value: unknown }>(
+        tx,
+        sql`SELECT ${sql.raw(column)} AS owner, attribute_id, value FROM attribute_values
+             WHERE ${sql.raw(column)} = ANY(${uuidArray(owners.map((o) => o.id))}) AND ${interval}
+             ORDER BY attribute_id, ordinal`,
+      )
+    : [];
+  return owners.map((o) => {
+    const out: Record<string, unknown> = {};
+    for (const a of o.attributes) {
+      const mine = found.filter((v) => v.owner === o.id && v.attribute_id === a.id);
+      out[a.slug] = a.is_multi_value ? mine.map((v) => v.value) : (mine[0]?.value ?? null);
+    }
+    return out;
+  });
 }
 
 /** Current (or as-of) values of one owner, keyed by Attribute slug; a multi-value Attribute is an array. */
@@ -454,23 +530,19 @@ export async function readValues(
   attributes: AttributeDef[],
   asOf: Date | null,
 ): Promise<Record<string, unknown>> {
-  const ownerColumn = "record_id" in owner ? sql`record_id` : sql`case_id`;
-  const ownerId = "record_id" in owner ? owner.record_id : owner.case_id;
-  const interval = asOf
-    ? sql`active_from <= ${asOf} AND (active_until IS NULL OR active_until > ${asOf})`
-    : sql`active_until IS NULL`;
-  const found = await rows<{ attribute_id: string; value: unknown; ordinal: number }>(
-    tx,
-    sql`SELECT attribute_id, value, ordinal FROM attribute_values
-         WHERE ${ownerColumn} = ${ownerId} AND ${interval} ORDER BY attribute_id, ordinal`,
-  );
-  const out: Record<string, unknown> = {};
-  for (const a of attributes) {
-    const mine = found.filter((v) => v.attribute_id === a.id).map((v) => v.value);
-    out[a.slug] = a.is_multi_value ? mine : (mine[0] ?? null);
-  }
-  return out;
+  const [column, id] =
+    "record_id" in owner
+      ? (["record_id", owner.record_id] as const)
+      : (["case_id", owner.case_id] as const);
+  return (await readOwners(tx, column, [{ id, attributes }], asOf))[0] ?? {};
 }
+
+/** `readValues` for many Records in one query, each by its own Attributes. */
+export const readRecordValues = (
+  tx: Tx,
+  records: readonly { id: string; attributes: readonly AttributeDef[] }[],
+  asOf: Date | null,
+) => readOwners(tx, "record_id", records, asOf);
 
 /**
  * The values a Case sees at an instant (or now, for null): each Attribute's Case value unless it is
@@ -501,12 +573,14 @@ export async function effectiveValues(
 }
 
 /**
- * Every problem with a new Record's values, each at `["values", slug]`: a value refused or, where
- * required, missing, then a required Attribute, not archived, given no value.
+ * Every problem with a Record's values, each at `["values", slug]`: a value refused or, where
+ * required, missing, then, for a new Record and not a `partial` change, a required Attribute, not
+ * archived, given no value.
  */
 export function recordIssues(
   attributes: readonly AttributeDef[],
   values: Readonly<Record<string, unknown>>,
+  { partial = false } = {},
 ): Issue[] {
   const bySlug = new Map(attributes.map((a) => [a.slug, a]));
   const issues: Issue[] = [];
@@ -518,7 +592,7 @@ export function recordIssues(
       issues.push({ path: ["values", slug], message: error.message });
     }
   }
-  for (const a of attributes) {
+  for (const a of partial ? [] : attributes) {
     if (a.is_required && !a.archived_at && !Object.hasOwn(values, a.slug))
       issues.push({ path: ["values", a.slug], message: `${a.name} is required.` });
   }
@@ -534,6 +608,38 @@ export function toLiteral(a: AttributeDef, value: unknown): Fact {
     return (Array.isArray(value) ? value : []).map(element).filter((x): x is Scalar => x !== null);
   }
   return element(value);
+}
+
+/**
+ * How one read turns values into text, its context read once: the name of each Actor and the
+ * display name of each Record `values` refers to, as of the read's instant.
+ */
+export async function valueTexter(
+  tx: Tx,
+  values: readonly { type: string; value: unknown }[],
+  asOf: Date | null,
+): Promise<(a: { type: string; config: Record<string, unknown> }, value: unknown) => string> {
+  const named = (type: string, key: string) =>
+    values
+      .filter((v) => v.type === type)
+      .flatMap((v) => (Array.isArray(v.value) ? v.value : [v.value]))
+      .flatMap((v) => (typeof v?.[key] === "string" ? [v[key] as string] : []));
+  const actors = await rows<{ id: string; display_name: string }>(
+    tx,
+    sql`SELECT id, display_name FROM actors WHERE id = ANY(${uuidArray(named("actor_reference", "actor_id"))})`,
+  );
+  const names = new Map(actors.map((a) => [a.id, a.display_name]));
+  const records = await recordDisplayNames(
+    tx,
+    named("record_reference", "record_id").map((record_id) => ({ record_id, number: 0 })),
+    asOf,
+  );
+  return (a, value) =>
+    valueText(a.type, value, {
+      options: optionsOf(a.config),
+      actorName: (id) => names.get(id) ?? "Someone",
+      recordName: records.text,
+    });
 }
 
 /**

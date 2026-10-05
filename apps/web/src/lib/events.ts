@@ -23,8 +23,14 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "document_version.failed": () => [],
   "document_version.stale": ofCase,
   "evidence.added": ofCase,
-  // A Record's values are the facts and title of every case of it, and the event names none.
-  "record.updated": (event) => [keys.everyCase(), keys.lists("cases", ofProject(event))],
+  // A Record's values are the facts and title of every case of it, and the event names none; its
+  // own reads, and every list of records, which may show it, read it again.
+  "record.updated": (event) => [
+    keys.everyCase(),
+    keys.lists("cases", ofProject(event)),
+    keys.lists("records"),
+    keys.lists("record-history", { record_id: event.subject_id }),
+  ],
   "comment.created": commentChanged,
   "comment.updated": commentChanged,
   "comment.deleted": commentChanged,
@@ -55,10 +61,19 @@ function caseChanged(event: Event): QueryKey[] {
   const project = ofProject(event);
   return [...ofCase(event), keys.lists("cases", project), keys.lists("processes", project)];
 }
-/** A comment on a case also changes the unread counts of the Project's case lists and My work. */
+/**
+ * A comment on a case also changes the unread counts of the Project's case lists and My work; one
+ * on a record changes the record's comments and their earlier bodies.
+ */
 function commentChanged(event: Event): QueryKey[] {
-  return event.case_id
-    ? [...ofCase(event), keys.lists("cases", ofProject(event)), keys.lists("unread-cases")]
+  if (event.case_id)
+    return [...ofCase(event), keys.lists("cases", ofProject(event)), keys.lists("unread-cases")];
+  const record = (event.payload as { record_id?: unknown }).record_id;
+  return typeof record === "string"
+    ? [
+        keys.lists("comments", { record_id: record }),
+        keys.lists("comment-versions", { record_id: record }),
+      ]
     : [];
 }
 /** An assignment's change also reaches every list of Assignments and the sidebar's count. */

@@ -17,21 +17,24 @@ import { afterRecordChange } from "../cases/reevaluate.ts";
 import { invalid, invalidFields, notFound, refused, slugTaken } from "../errors.ts";
 import { emitEvents } from "../events.ts";
 import { findIntakeForm, loadFormVersion } from "../forms/index.ts";
-import { pagedRows } from "../pagination.ts";
+import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
+import { recordDisplayNames } from "./display-name.ts";
 import {
   type AttributeDef,
   attributesOfObject,
   definitionIssues,
   optionsOf,
   ratingMax,
+  readRecordValues,
   readValues,
   recordIssues,
   setValues,
   toLiteral,
+  valueTexter,
   withDefaults,
 } from "./values.ts";
 
@@ -76,6 +79,10 @@ export function recordValueHistory(tx: Tx, input: ValueHistoryInput) {
 const objectColumns = sql`id, project_id, name, plural_name, slug, is_builtin, archived_at, created_at, updated_at`;
 export const attributeRowColumns = sql`id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, is_builtin, default_value, config, archived_at, created_at, updated_at`;
 const recordColumns = sql`id, object_id, project_id, archived_at, created_at, updated_at`;
+type RecordColumns = Omit<z.input<typeof RecordRow>, "values" | "title" | "title_slug" | "facts">;
+/** Records made by an instant, or every one for none: as of it, a later one did not exist. */
+const madeBy = (asOf: Date | undefined) =>
+  sql`(${asOf ?? null}::timestamptz IS NULL OR created_at <= ${asOf ?? null}::timestamptz)`;
 
 async function loadObject(ctx: OperationContext, objectId: string) {
   const object = await one<z.input<typeof ObjectRow>>(
@@ -95,22 +102,42 @@ async function loadRecord(ctx: OperationContext, recordId: string) {
   return record;
 }
 
-const withValues = async (
-  ctx: OperationContext,
-  records: (Omit<z.input<typeof RecordRow>, "values"> & { object_id: string })[],
-  at: Date | null,
-) => {
+/**
+ * Records with their values, now or at `at`, each with its display name and its values as a person
+ * reads them (DECISIONS.md, reads made for a caller carry the sentences a page needs), read with
+ * one text context.
+ */
+const withValues = async (ctx: OperationContext, records: RecordColumns[], at: Date | null) => {
   const byObject = new Map<string, AttributeDef[]>();
-  const out: z.input<typeof RecordRow>[] = [];
-  for (const r of records) {
-    let attributes = byObject.get(r.object_id);
-    if (!attributes) {
-      attributes = await attributesOfObject(ctx.tx, r.object_id);
-      byObject.set(r.object_id, attributes);
-    }
-    out.push({ ...r, values: await readValues(ctx.tx, { record_id: r.id }, attributes, at) });
-  }
-  return out;
+  for (const { object_id } of records)
+    if (!byObject.has(object_id))
+      byObject.set(object_id, await attributesOfObject(ctx.tx, object_id));
+  const read = records.map((r) => ({ ...r, attributes: byObject.get(r.object_id) ?? [] }));
+  const values = await readRecordValues(ctx.tx, read, at);
+  const textOf = await valueTexter(
+    ctx.tx,
+    read.flatMap((r, i) => r.attributes.map((a) => ({ type: a.type, value: values[i]?.[a.slug] }))),
+    at,
+  );
+  const titles = await recordDisplayNames(
+    ctx.tx,
+    records.map((r) => ({ record_id: r.id, number: 0 })),
+    at,
+  );
+  return read.map(({ attributes, ...record }, i): z.input<typeof RecordRow> => {
+    const held = values[i] ?? {};
+    const titled = titles.attribute(record.id);
+    return {
+      ...record,
+      values: held,
+      title: titles.text(record.id),
+      title_slug: attributes.find((a) => a.id === titled)?.slug ?? null,
+      facts: attributes.flatMap((a) => {
+        const text = a.archived_at ? "" : textOf(a, held[a.slug]);
+        return text ? [{ slug: a.slug, label: a.name, text }] : [];
+      }),
+    };
+  });
 };
 
 const listObjects = implement(contracts.listObjects, {
@@ -455,7 +482,7 @@ async function usesOf(
 const listRecords = implement(contracts.listRecords, {
   scope: "handler",
   async handler(ctx, input) {
-    const found = await pagedRows<Omit<z.input<typeof RecordRow>, "values">>(
+    const found = await pagedRows<RecordColumns>(
       ctx.tx,
       input,
       contracts.listRecords.name,
@@ -464,7 +491,7 @@ const listRecords = implement(contracts.listRecords, {
            WHERE object_id = ${input.object_id}
              AND (${input.project_id ?? null}::uuid IS NULL OR project_id = ${input.project_id ?? null}::uuid)
              AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
-             AND ${p.after} ${p.tail}`,
+             AND ${madeBy(input.as_of)} AND ${p.after} ${p.tail}`,
     );
     return { ...found, items: await withValues(ctx, found.items, input.as_of ?? null) };
   },
@@ -473,12 +500,12 @@ const listRecords = implement(contracts.listRecords, {
 const getRecordsByIds = implement(contracts.getRecordsByIds, {
   scope: "handler",
   async handler(ctx, input) {
-    const items = await rows<Omit<z.input<typeof RecordRow>, "values">>(
+    const items = await rows<RecordColumns>(
       ctx.tx,
       sql`SELECT ${recordColumns} FROM records WHERE id IN (${sql.join(
         input.ids.map((i) => sql`${i}::uuid`),
         sql`, `,
-      )}) ORDER BY id`,
+      )}) AND ${madeBy(input.as_of)} ORDER BY id`,
     );
     return { items: await withValues(ctx, items, input.as_of ?? null) };
   },
@@ -490,16 +517,28 @@ const getRecordHistory = implement(contracts.getRecordHistory, {
     const record = await loadRecord(ctx, input.record_id);
     ctx.permissions.requireOn(record.project_id, "read");
     const at = input.as_of ?? null;
-    return pagedRows<z.input<typeof ValueRow>>(
+    // Newest first, as field history answers what changed lately.
+    const found = await pagedRowsBy<
+      Omit<z.input<typeof ValueRow>, "text"> & { type: string; config: Record<string, unknown> }
+    >(
       ctx.tx,
       input,
-      contracts.getRecordHistory.name,
-      sql`v.id`,
-      (p) => sql`SELECT ${valueHistoryColumns(at)}
-            FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
+      { name: contracts.getRecordHistory.name, direction: "desc", keys: [idKey(sql`v.id`)] },
+      (
+        p,
+      ) => sql`SELECT ${valueHistoryColumns(at)}, a.name AS attribute_name, a.type, a.config, c.number AS case_number, c.project_id
+            FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id LEFT JOIN cases c ON c.id = v.case_id
            WHERE ${valueHistoryWhere({ recordId: record.id, asOf: at })}
              AND ${p.after} ${p.tail}`,
     );
+    const textOf = await valueTexter(ctx.tx, found.items, at);
+    return {
+      ...found,
+      items: found.items.map(({ type, config, ...v }) => ({
+        ...v,
+        text: textOf({ type, config }, v.value),
+      })),
+    };
   },
 });
 
@@ -520,8 +559,9 @@ const createRecord = implement(contracts.createRecord, {
     if (issues.length) throw invalidFields(issues);
     const id = uuidv7();
     await ctx.tx.execute(
-      sql`INSERT INTO records (id, organization_id, project_id, object_id, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${object.id}, ${ctx.actor.id})`,
+      // Made at the instant its first values hold from, which `as_of` reads compare.
+      sql`INSERT INTO records (id, organization_id, project_id, object_id, created_at, created_by_actor_id)
+          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${object.id}, ${ctx.now}, ${ctx.actor.id})`,
     );
     await setValues(
       ctx.tx,
@@ -547,6 +587,8 @@ const updateRecord = implement(contracts.updateRecord, {
     // it: a change written after a package was read never falls before that package's `as_of`.
     const now = ctx.clock.now();
     const attributes = await attributesOfObject(ctx.tx, record.object_id);
+    const issues = recordIssues(attributes, input.values, { partial: true });
+    if (issues.length) throw invalidFields(issues);
     const before = await readValues(ctx.tx, { record_id: record.id }, attributes, null);
     const { changed } = await setValues(
       ctx.tx,

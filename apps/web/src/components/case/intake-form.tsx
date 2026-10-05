@@ -1,40 +1,16 @@
-import type { CaseDetail, FormField, FormSchema, Issue } from "@ofrecord/schemas";
-import { Checkbox } from "@ofrecord/ui/components/checkbox";
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-} from "@ofrecord/ui/components/field";
-import { Input } from "@ofrecord/ui/components/input";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-  InputGroupText,
-} from "@ofrecord/ui/components/input-group";
+import type { CaseDetail, FormSchema, Issue } from "@ofrecord/schemas";
+import { FieldGroup } from "@ofrecord/ui/components/field";
 import { Kbd } from "@ofrecord/ui/components/kbd";
-import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { Textarea } from "@ofrecord/ui/components/textarea";
-import {
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useState,
-} from "react";
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { FieldProblem } from "@/components/field-problem";
 import { useProblems } from "@/components/settings/fields";
 import { apple } from "@/components/shell/command-palette";
+import { ValueControl } from "@/components/value-control";
 import { ApiError } from "@/lib/api";
 import { useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
-import { intakeValues } from "@/lib/intake";
+import { fieldOfForm, formValues } from "@/lib/intake";
 import { useOnline } from "@/lib/online";
 
 const OFFLINE = "You are offline. Starting a case needs a connection.";
@@ -77,7 +53,7 @@ export function IntakeForm({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (command.isPending || started) return;
-    const values = intakeValues(schema, new FormData(event.currentTarget));
+    const values = formValues(schema.fields.map(fieldOfForm), new FormData(event.currentTarget));
     const detail = await command.send({ process_id: processId, intake_values: values });
     if (!detail) return;
     // Pending until the case's page has opened, so the form never shows ready to send again.
@@ -107,9 +83,9 @@ export function IntakeForm({
     >
       <FieldGroup>
         {schema.fields.map((field) => (
-          <IntakeField
+          <ValueControl
             key={field.slug}
-            field={field}
+            field={fieldOfForm(field)}
             id={`${id}-${field.slug}`}
             problem={cleared.has(field.slug) ? undefined : problems[`intake_values.${field.slug}`]}
           />
@@ -155,145 +131,3 @@ export function IntakeForm({
 
 const at = (issue: Issue, slug: string) =>
   issue.path[0] === "intake_values" && issue.path[1] === slug;
-
-/**
- * One field: its label, saying when it is optional, its description, its control, and the
- * server's problem with it last, where a check's result would follow.
- */
-function IntakeField({
-  field,
-  id,
-  problem,
-}: {
-  field: FormField;
-  id: string;
-  problem: string | undefined;
-}) {
-  const described =
-    [
-      field.description && `${id}-description`,
-      field.type === "currency" && `${id}-currency`,
-      problem && `${id}-error`,
-    ]
-      .filter(Boolean)
-      .join(" ") || undefined;
-  const control = {
-    id,
-    name: field.slug,
-    "aria-invalid": problem ? true : undefined,
-    "aria-required": field.required || undefined,
-    "aria-describedby": described,
-  };
-  const label = (
-    <>
-      {field.label}{" "}
-      {!field.required && field.type !== "checkbox" && (
-        <span className="font-normal text-muted-foreground">(optional)</span>
-      )}
-    </>
-  );
-  const description = field.description && (
-    <FieldDescription id={`${id}-description`}>{field.description}</FieldDescription>
-  );
-  const error = <FieldProblem id={id} problem={problem} />;
-
-  if (field.type === "checkbox") {
-    return (
-      <Field orientation="horizontal" data-invalid={problem ? true : undefined}>
-        <Checkbox {...control} value="true" uncheckedValue="false" />
-        <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor={id} className="max-md:min-h-11 max-md:items-center">
-            {label}
-          </FieldLabel>
-          {description}
-          {error}
-        </div>
-      </Field>
-    );
-  }
-  if (field.type === "multi_select") {
-    return (
-      <FieldSet aria-describedby={described} data-invalid={problem ? true : undefined}>
-        <FieldLegend variant="label">{label}</FieldLegend>
-        {description}
-        {field.options?.map((option, index) => (
-          <Field key={option.id} orientation="horizontal">
-            <Checkbox
-              id={index === 0 ? id : `${id}-${option.id}`}
-              name={field.slug}
-              value={option.id}
-              aria-invalid={problem ? true : undefined}
-            />
-            <FieldLabel
-              htmlFor={index === 0 ? id : `${id}-${option.id}`}
-              className="font-normal max-md:min-h-11 max-md:items-center"
-            >
-              {option.label}
-            </FieldLabel>
-          </Field>
-        ))}
-        {error}
-      </FieldSet>
-    );
-  }
-  return (
-    <Field data-invalid={problem ? true : undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      {description}
-      {controlFor(field, control)}
-      {error}
-    </Field>
-  );
-}
-
-type ControlProps = {
-  id: string;
-  name: string;
-  "aria-invalid": boolean | undefined;
-  "aria-required": boolean | undefined;
-  "aria-describedby": string | undefined;
-};
-
-/** A field's control by its type (docs/client-architecture.md, starting a case). */
-function controlFor(field: FormField, control: ControlProps): ReactNode {
-  switch (field.type) {
-    case "text":
-      return field.attribute ? (
-        <Input {...control} data-touch />
-      ) : (
-        <Textarea {...control} rows={2} />
-      );
-    case "email":
-      return <Input {...control} type="email" autoComplete="email" data-touch />;
-    case "phone":
-      return <Input {...control} type="tel" autoComplete="tel" data-touch />;
-    case "number":
-      return <Input {...control} inputMode="decimal" data-touch />;
-    case "currency":
-      return (
-        <InputGroup className="max-md:h-11 md:max-w-64">
-          <InputGroupInput {...control} inputMode="decimal" data-touch />
-          <InputGroupAddon align="inline-end">
-            <InputGroupText id={`${control.id}-currency`}>{field.currency}</InputGroupText>
-          </InputGroupAddon>
-        </InputGroup>
-      );
-    case "date":
-      return <Input {...control} type="date" data-touch className="md:max-w-64" />;
-    case "timestamp":
-      return <Input {...control} type="datetime-local" data-touch className="md:max-w-64" />;
-    case "select":
-      return (
-        <NativeSelect {...control} defaultValue="" data-touch>
-          <NativeSelectOption value="">{field.required ? "Choose one" : "None"}</NativeSelectOption>
-          {field.options?.map((option) => (
-            <NativeSelectOption key={option.id} value={option.id}>
-              {option.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      );
-    default:
-      return null;
-  }
-}

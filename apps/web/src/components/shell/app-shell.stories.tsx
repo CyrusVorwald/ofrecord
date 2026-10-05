@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import { setSessionEnded } from "@/lib/session";
-import type { Project } from "@/lib/tables";
-import { session } from "@/testing/stories";
+import { objectList, type Project } from "@/lib/tables";
+import { objectRow, partyObject, session } from "@/testing/stories";
 import { NoCases } from "../empty-states";
 import { AppShell } from "./app-shell";
 import { PageHeader } from "./page-header";
@@ -54,6 +54,43 @@ export const OneProject: Story = {
       "/projects/purchasing/cases?view=active&final_state=active",
     );
     for (const status of canvas.getAllByRole("status")) await expect(status).toBeEmptyDOMElement();
+  },
+};
+
+/**
+ * The project's objects follow its cases, by plural name, each its records' page; an archived one
+ * is left out.
+ */
+export const WithObjects: Story = {
+  name: "With objects",
+  parameters: {
+    queries: [
+      [
+        objectList(purchasing.id).queryKey,
+        {
+          items: [
+            objectRow({ project_id: purchasing.id }),
+            partyObject,
+            objectRow({
+              id: "old",
+              slug: "old",
+              plural_name: "Olds",
+              archived_at: "2026-09-02T09:00:00.000Z",
+            }),
+          ],
+          next_cursor: null,
+        },
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    const nav = within(await canvas.findByRole("navigation", { name: "Main" }));
+    const links = nav.getAllByRole("link").map((l) => l.textContent);
+    await expect(links).toEqual(["My work", "Cases", "Parties", "Purchase requests"]);
+    await expect(nav.getByRole("link", { name: "Parties" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/objects/party",
+    );
   },
 };
 

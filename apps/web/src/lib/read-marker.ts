@@ -14,9 +14,10 @@ const pageVisible = () => document.visibilityState === "visible";
 export const later = (instant: string, than: string | null | undefined) =>
   !than || Date.parse(instant) > Date.parse(than);
 
+/** Marks the case's comments read as the reader sees them; a record's comments keep no marker. */
 export function useMarkRead(
-  projectId: string,
-  caseId: string,
+  projectId: string | undefined,
+  caseId: string | undefined,
   newest: string | undefined,
   readThrough: string | null | undefined,
 ) {
@@ -28,7 +29,8 @@ export function useMarkRead(
   send.current = mark.mutate;
   const sent = useRef<string | null>(null);
   useEffect(() => {
-    if (!visible || newest === undefined || readThrough === undefined) return;
+    if (!visible || !projectId || !caseId || newest === undefined || readThrough === undefined)
+      return;
     if (!later(newest, readThrough) || !later(newest, sent.current)) return;
     const timer = setTimeout(() => {
       sent.current = newest;

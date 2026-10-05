@@ -4995,6 +4995,12 @@
           "created_at": {
             "type": "string"
           },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/CaseFact"
+            },
+            "type": "array"
+          },
           "id": {
             "type": "string"
           },
@@ -5002,6 +5008,18 @@
             "type": "string"
           },
           "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title_slug": {
             "type": [
               "string",
               "null"
@@ -5022,7 +5040,10 @@
           "archived_at",
           "created_at",
           "updated_at",
-          "values"
+          "values",
+          "title",
+          "title_slug",
+          "facts"
         ],
         "type": "object"
       },
@@ -5610,9 +5631,18 @@
           "attribute_id": {
             "type": "string"
           },
+          "attribute_name": {
+            "type": "string"
+          },
           "case_id": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "case_number": {
+            "type": [
+              "number",
               "null"
             ]
           },
@@ -5634,19 +5664,32 @@
           "ordinal": {
             "type": "number"
           },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
           "value": {}
         },
         "required": [
           "id",
           "attribute_id",
           "attribute",
+          "attribute_name",
+          "text",
           "ordinal",
           "active_from",
           "active_until",
           "channel",
           "history_id",
           "created_by_actor_id",
-          "case_id"
+          "case_id",
+          "case_number",
+          "project_id"
         ],
         "type": "object"
       },
@@ -22195,7 +22238,7 @@
     },
     "/api/v1/records/{record_id}": {
       "patch": {
-        "description": "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated.",
+        "description": "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated. Every problem is named at once, each at its value; a value another record holds for a unique attribute answers 409.",
         "operationId": "update-record",
         "parameters": [
           {

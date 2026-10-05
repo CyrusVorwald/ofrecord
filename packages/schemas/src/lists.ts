@@ -43,6 +43,9 @@ export const attributeTypeNames = [
 ] as const;
 export type AttributeTypeName = (typeof attributeTypeNames)[number];
 
+/** An address's parts, in the order it is written and its fields show them. */
+export const addressParts = ["line1", "line2", "city", "region", "postal_code", "country"] as const;
+
 /** The types a Form field takes, each an Attribute type, so an intake answer can seed a Record. */
 export const formFieldTypes = [
   "text",

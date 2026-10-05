@@ -1,7 +1,8 @@
 import type { UnreadCaseRow } from "@ofrecord/schemas";
 import { useMemo } from "react";
-import { type More, useWorkList, WorkRow, WorkSection } from "@/components/assignment-list";
+import { useWorkList, WorkRow, WorkSection } from "@/components/assignment-list";
 import { usePaletteGroups } from "@/components/shell/command-palette";
+import type { Pages } from "@/components/show-more";
 import { formatAge, formatDate } from "@/lib/format";
 import { type Project, useActorNames } from "@/lib/tables";
 
@@ -14,7 +15,7 @@ export function UnreadCases({
   rows: UnreadCaseRow[];
   total: number;
   projects: Project[];
-  more?: More;
+  more?: Pages;
 }) {
   const nameOf = useActorNames();
   const projectOf = (row: UnreadCaseRow) => projects.find((p) => p.id === row.project_id);

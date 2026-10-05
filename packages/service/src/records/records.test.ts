@@ -54,6 +54,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       slug: "amount",
       type: "currency",
       is_required: true,
+      config: { currency: "USD" },
     });
     amountId = amount.id;
     await h.run("create-attribute", "admin", {
@@ -157,9 +158,10 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       items: { attribute: string; value: unknown; active_until: string | null }[];
     }>("get-record-history", "reviewer", { record_id: record.id });
     const amounts = history.items.filter((v) => v.attribute === "amount");
+    // Newest first.
     expect(amounts).toHaveLength(2);
-    expect(amounts[0]?.active_until).not.toBeNull();
-    expect(amounts[1]?.active_until).toBeNull();
+    expect(amounts[0]?.active_until).toBeNull();
+    expect(amounts[1]?.active_until).not.toBeNull();
     expect(history.items.filter((v) => v.attribute === "tags")).toHaveLength(3);
 
     const asOf = await h.run<{ items: { values: Record<string, unknown> }[] }>(
@@ -338,9 +340,63 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       object_id: object.id,
       values: { name: "North", areas: ["a"] },
     });
-    await expect(
-      h.run("update-record", "requester", { record_id: record.id, values: { name: "" } }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && e.message === "Name is required.");
+    for (const name of [null, ""])
+      expect(
+        await issues(
+          h.run("update-record", "requester", { record_id: record.id, values: { name } }),
+        ),
+      ).toEqual(["values.name: Name is required."]);
+    // A required value left out of a change is no problem.
+    await h.run("update-record", "requester", { record_id: record.id, values: { areas: ["b"] } });
+    await h.run("create-attribute", "admin", {
+      object_id: object.id,
+      name: "Old",
+      slug: "old",
+      type: "text",
+    });
+    const old = (
+      await h.run<{ items: { id: string; slug: string }[] }>(
+        "list-attribute-definitions",
+        "admin",
+        { object_id: object.id },
+      )
+    ).items.find((a) => a.slug === "old");
+    await h.run("archive-attribute", "admin", { attribute_id: old?.id });
+    expect(
+      await issues(
+        h.run("update-record", "requester", {
+          record_id: record.id,
+          values: { nothing: "x", old: "y" },
+        }),
+      ),
+    ).toEqual([
+      "values.nothing: There is no attribute named nothing.",
+      "values.old: Old is archived.",
+    ]);
+  });
+
+  it("answers a unique value another record holds with 409 at the value, one of two at once", async () => {
+    const taken = await failure(
+      h.run("create-record", "requester", {
+        object_id: objectId,
+        values: { code: "V-1" },
+      }),
+    );
+    expect([taken.code, taken.details.issues]).toEqual([
+      "conflict",
+      [{ path: ["values", "code"], message: "Another record has this Vendor code." }],
+    ]);
+    const make = () =>
+      h.run("create-record", "requester", {
+        object_id: objectId,
+        values: { code: "V-race" },
+      });
+    const settled = await Promise.allSettled([make(), make()]);
+    const refused = settled.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+    expect(settled.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(refused.map((e: ServiceError) => [e.code, e.details.issues])).toEqual([
+      ["conflict", [{ path: ["values", "code"], message: "Another record has this Vendor code." }]],
+    ]);
   });
 
   /** The error an operation answers with, or throws when it succeeds. */
@@ -402,8 +458,12 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         }),
       );
     expect(await add({ type: "select" })).toEqual(["config.options: Add an option."]);
-    expect(await add({ type: "currency", config: { currency: "usd" } })).toEqual([
-      "config.currency: A currency is three capital letters, such as USD.",
+    for (const config of [{ currency: "usd" }, {}])
+      expect(await add({ type: "currency", config })).toEqual([
+        "config.currency: A currency is three capital letters, such as USD.",
+      ]);
+    expect(await add({ type: "location", is_multi_value: true })).toEqual([
+      "is_multi_value: An address holds one value.",
     ]);
     expect(await add({ type: "rating", config: { max: 11 } })).toEqual([
       "config.max: The maximum is a whole number from 1 to 10.",
@@ -585,6 +645,236 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     expect(
       (await failure(h.run("archive-attribute", "admin", { attribute_id: rush.id }))).message,
     ).toBe("Purchase request uses Rush in Legal review. Remove it there to archive Rush.");
+  });
+
+  it("reads every value as text: a record's title and facts, and each interval of its history", async () => {
+    const depot = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: "Depot",
+      plural_name: "Depots",
+      slug: "depot",
+    });
+    const add = (name: string, type: string, fields: Record<string, unknown> = {}) =>
+      h.run("create-attribute", "admin", {
+        object_id: depot.id,
+        name,
+        slug: name.toLowerCase(),
+        type,
+        ...fields,
+      });
+    await add("Name", "text", { is_required: true });
+    await add("Budget", "currency", { config: { currency: "USD" } });
+    await add("Tier", "select", { config: { options: [{ id: "gold", label: "Gold" }] } });
+    await add("Contact", "actor_reference");
+    await add("Parent", "record_reference", { config: { object_id: depot.id } });
+    await add("Code", "text", { is_unique: true });
+    await add("Site", "location");
+    const north = await h.run<{ id: string; title: string | null }>("create-record", "requester", {
+      object_id: depot.id,
+      values: {
+        name: "North  depot",
+        budget: { amount: "1250", currency: "USD" },
+        tier: { option_id: "gold" },
+        contact: { actor_id: h.people.reviewer.id },
+        code: "N-1",
+        site: { line1: "1 Dock Road", city: "Leeds", country: "GB" },
+      },
+    });
+    expect(north.title).toBe("North depot");
+    expect((north as { title_slug?: string }).title_slug).toBe("name");
+    const south = await h.run<{ id: string }>("create-record", "requester", {
+      object_id: depot.id,
+      values: { name: "South depot", parent: { record_id: north.id } },
+    });
+    type Read = { id: string; title: string | null; facts: { slug: string; text: string }[] };
+    const listed = await h.run<{ items: Read[] }>("list-records", "reviewer", {
+      object_id: depot.id,
+    });
+    const factsOf = (r?: Read) => r?.facts.map((f) => `${f.slug}: ${f.text}`);
+    expect(factsOf(listed.items.find((r) => r.id === north.id))).toEqual([
+      "name: North  depot",
+      "budget: 1,250.00 USD",
+      "tier: Gold",
+      "contact: Rowan Reviewer",
+      "code: N-1",
+      "site: 1 Dock Road, Leeds, GB",
+    ]);
+    expect(factsOf(listed.items.find((r) => r.id === south.id))).toEqual([
+      "name: South depot",
+      "parent: North depot",
+    ]);
+    // A record the reader cannot see is named by no title of its own.
+    const hidden = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: depot.id,
+      values: { name: "Hidden depot" },
+    });
+    const child = await h.run<{ id: string }>("create-record", "requester", {
+      object_id: depot.id,
+      values: { name: "Child depot", parent: { record_id: hidden.id } },
+    });
+    const mine = await h.run<{ items: Read[] }>("list-records", "requester", {
+      object_id: depot.id,
+    });
+    expect(mine.items.map((r) => r.id)).not.toContain(hidden.id);
+    expect(factsOf(mine.items.find((r) => r.id === child.id))).toEqual([
+      "name: Child depot",
+      "parent: Another record",
+    ]);
+
+    h.clock.advance(60_000);
+    const between = h.clock.now().toISOString();
+    h.clock.advance(60_000);
+    await h.run("update-record", "requester", {
+      record_id: north.id,
+      values: { budget: { amount: "1300", currency: "USD" } },
+    });
+    type Value = {
+      attribute: string;
+      attribute_name: string;
+      text: string;
+      active_until: string | null;
+      case_number: number | null;
+    };
+    const budgets = async (asOf?: string) =>
+      (
+        await h.run<{ items: Value[] }>("get-record-history", "reviewer", {
+          record_id: north.id,
+          ...(asOf ? { as_of: asOf } : {}),
+        })
+      ).items
+        .filter((v) => v.attribute === "budget")
+        .map((v) => [v.attribute_name, v.text, v.active_until === null, v.case_number]);
+    expect(await budgets()).toEqual([
+      ["Budget", "1,300.00 USD", true, null],
+      ["Budget", "1,250.00 USD", false, null],
+    ]);
+    expect(await budgets(between)).toEqual([["Budget", "1,250.00 USD", true, null]]);
+    // At the instant the second value began it is held; a millisecond before, the first; before
+    // the record was made, there is no record.
+    const changed = (
+      await h.run<{ items: (Value & { active_from: string })[] }>(
+        "get-record-history",
+        "reviewer",
+        {
+          record_id: north.id,
+        },
+      )
+    ).items.find((v) => v.attribute === "budget")?.active_from as string;
+    const budgetAt = async (at: number) =>
+      (
+        await h.run<{ items: Read[] }>("get-records-by-ids", "reviewer", {
+          ids: [north.id],
+          as_of: new Date(at).toISOString(),
+        })
+      ).items.map((r) => r.facts.find((f) => f.slug === "budget")?.text);
+    expect(await budgetAt(Date.parse(changed))).toEqual(["1,300.00 USD"]);
+    expect(await budgetAt(Date.parse(changed) - 1)).toEqual(["1,250.00 USD"]);
+    const made = Date.parse((north as { created_at?: string }).created_at as string);
+    expect(await budgetAt(made - 1)).toEqual([]);
+    const before = await h.run<{ items: Read[] }>("list-records", "reviewer", {
+      object_id: depot.id,
+      as_of: new Date(made - 1).toISOString(),
+    });
+    expect(before.items).toEqual([]);
+
+    // Every problem with a change at once, each at its value, and nothing written.
+    expect(
+      await issues(
+        h.run("update-record", "requester", {
+          record_id: north.id,
+          values: { name: " ", budget: 5, tier: { option_id: "tin" } },
+        }),
+      ),
+    ).toEqual([
+      "values.name: Name is required.",
+      "values.budget: Budget needs a three-letter currency code.",
+      "values.tier: Tier must be one of its options.",
+    ]);
+    const clash = await failure(
+      h.run("update-record", "requester", { record_id: south.id, values: { code: "N-1" } }),
+    );
+    expect([clash.code, clash.details.issues]).toEqual([
+      "conflict",
+      [{ path: ["values", "code"], message: "Another record has this Code." }],
+    ]);
+    expect(await budgets()).toHaveLength(2);
+    // The same address in another order of its parts is no change and writes no interval.
+    await h.run("update-record", "requester", {
+      record_id: north.id,
+      values: { site: { country: "GB", city: "Leeds", line1: "1 Dock Road" } },
+    });
+    const history = await h.run<{ items: Value[] }>("get-record-history", "reviewer", {
+      record_id: north.id,
+    });
+    expect(history.items.filter((v) => v.attribute === "site")).toHaveLength(1);
+  });
+
+  it("reads a value of each type as a person reads it", async () => {
+    const gauge = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: "Gauge",
+      plural_name: "Gauges",
+      slug: "gauge",
+    });
+    const types: [string, string, Record<string, unknown>][] = [
+      ["count", "number", {}],
+      ["score", "rating", {}],
+      ["opened", "date", {}],
+      ["seen", "timestamp", {}],
+      ["active", "checkbox", {}],
+      ["phone", "phone", {}],
+      ["mail", "email", {}],
+      [
+        "areas",
+        "multi_select",
+        {
+          config: {
+            options: [
+              { id: "north", label: "North" },
+              { id: "south", label: "South" },
+            ],
+          },
+        },
+      ],
+      ["tags", "text", { is_multi_value: true }],
+    ];
+    for (const [slug, type, fields] of types)
+      await h.run("create-attribute", "admin", {
+        object_id: gauge.id,
+        name: slug,
+        slug,
+        type,
+        ...fields,
+      });
+    const record = await h.run<{ facts: { slug: string; text: string }[] }>(
+      "create-record",
+      "requester",
+      {
+        object_id: gauge.id,
+        values: {
+          count: 1234.5,
+          score: 4,
+          opened: "2026-10-01",
+          seen: "2026-10-05T14:05:07Z",
+          active: true,
+          phone: "+44 113 496 0000",
+          mail: "a@example.com",
+          areas: [{ option_id: "north" }, { option_id: "south" }],
+          tags: ["a", "b"],
+        },
+      },
+    );
+    expect(record.facts.map((f) => `${f.slug}: ${f.text}`)).toEqual([
+      "count: 1,234.5",
+      "score: 4",
+      "opened: 1 October 2026",
+      "seen: 5 October 2026, 14:05 UTC",
+      "active: Yes",
+      "phone: +44 113 496 0000",
+      "mail: a@example.com",
+      "areas: North, South",
+      "tags: a, b",
+    ]);
   });
 
   it("changes no object, attribute, or record in an archived project", async () => {

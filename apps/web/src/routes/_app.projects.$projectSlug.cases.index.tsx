@@ -67,8 +67,11 @@ function CasesPage() {
     [navigate],
   );
   const input = listInput(project.id, search);
-  const { data, error, isPlaceholderData, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useInfiniteQuery({ ...cases.infiniteListOptions(input), placeholderData: keepPreviousData });
+  const query = useInfiniteQuery({
+    ...cases.infiniteListOptions(input),
+    placeholderData: keepPreviousData,
+  });
+  const { data, error, isPlaceholderData } = query;
   const view = viewFrom(search, useSuspenseQuery(viewList(project.id)).data.items);
   const { mayStart, mayEnable } = useStart();
   if (!data) {
@@ -133,11 +136,7 @@ function CasesPage() {
             projectSlug={project.slug}
             group={input.group ?? "none"}
             groupTotals={first?.group_totals ?? null}
-            more={
-              hasNextPage && !isPlaceholderData
-                ? { loading: isFetchingNextPage, load: () => void fetchNextPage() }
-                : undefined
-            }
+            more={isPlaceholderData ? undefined : query}
           />
         ) : (
           <div className="flex flex-1 p-6">{empty()}</div>

@@ -45,7 +45,7 @@ import { insertDocument, insertVersion, loadDocument } from "../documents/operat
 import { scheduleSourceCheck } from "../documents/source-check.ts";
 import { invalid, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
 import { resolveReferences } from "../processes/references.ts";
-import { checkValue, readValues, setValues, toLiteral } from "../records/values.ts";
+import { canonical, checkValue, readValues, setValues, toLiteral } from "../records/values.ts";
 import {
   type CallerContext,
   implement,
@@ -346,7 +346,7 @@ async function mapSetFact(
   const stored = attribute.is_multi_value ? elements : (elements[0] ?? null);
   vars.attribute = attribute.name;
   const current = await readValues(ctx.tx, { case_id: loaded.row.id }, [attribute], null);
-  const unchanged = JSON.stringify(current[attribute.slug] ?? null) === JSON.stringify(stored);
+  const unchanged = canonical(current[attribute.slug] ?? null) === canonical(stored);
   const attributeValueId = uuidv7();
   return {
     input: {

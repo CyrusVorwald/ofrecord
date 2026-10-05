@@ -20,8 +20,8 @@
       "reason": "Package 14's comments, never recorded in this baseline."
     },
     "@ofrecord/db": {
-      "lines": 2241,
-      "reason": "Package 14's comments, never recorded in this baseline."
+      "lines": 2248,
+      "reason": "Package 11b fix pass (+7): attributeCurrencyBackfill, migration 0027's statements as the tests run them."
     },
     "@ofrecord/engine": {
       "lines": 4551,
@@ -32,20 +32,20 @@
       "reason": "first baseline"
     },
     "@ofrecord/schemas": {
-      "lines": 4642,
-      "reason": "Package 14's comments (+187, never recorded) and package 11a (+13): the attribute and form field type lists moved to lists.ts as plain data for the browser, one named() name input shared by every create and rename, and project-archived on the definitions' and records' writes."
+      "lines": 4651,
+      "reason": "Package 11b fix pass (+3): RecordRow title_slug, ValueRow project_id, and addressParts in lists."
     },
     "@ofrecord/service": {
-      "lines": 14159,
-      "reason": "Package 14's comments (+471, never recorded) and package 11a (+224): definitions refused field by field at a taken slug (slugTaken), definitions and records refused in an archived project (mayDefine), attribute configurations and defaults checked by type, a default only where it can apply, and defaults filled at record creation (values.ts), and in records an attribute's slug checked across its object and its processes under a lock, its fixed configuration kept, a record attribute's object checked in its scope, and archive-attribute refusing an attribute in use."
+      "lines": 14286,
+      "reason": "Package 11b fix pass (+35): each page's records' values read in one query (readOwners serves readValues too) and only the actors values name; a record's title_slug and history's newest-first order with the holding case's project; as-of reads leave out records made later, a record made at the clock's instant; a currency attribute names its code and an address holds one value (holdsOne); dates and times read by the engine's formatters; the purchase request template's Amount names USD."
     },
     "@ofrecord/ui": {
       "lines": 3222,
       "reason": "Package 14's comments, never recorded in this baseline."
     },
     "@ofrecord/web": {
-      "lines": 14494,
-      "reason": "Package 14's comments (+622, never recorded) and package 11a (+825), lowered by 209 from its first count in 11a's fix pass: the attribute editor, AttributeList with its rows opened in place, static rows for what the reader cannot change, and OptionsEditor (+539); the object's page and its one route, the Records placeholder and the sidebar's objects held until 11b (+45); the settings' Objects, Forms, and Policies sections with DefinitionSection, which opens a row's page, and NewDefinition, which New project and New process now share, and useProblems, which the members and intake forms share (+239 net); the one ProjectPage shell, crumbs, and page states the object and process pages share (+22); type labels (+16); the card shells moved from part-card into card-stack (-38); the rest +2."
+      "lines": 15408,
+      "reason": "Package 11b fix pass (-52 against 11b's 15460; parts approximate): one ShowMore for every list with a ghost variant, case-list's and assignment-list's copies and the More type gone (-25); the record rail's comments through the comments shell history-list exports, RecordComments and its second lazy import gone (-22); Save sends the fields the reader changed, held/canonical/same gone (-14); the currency code control and its shaping gone, every currency attribute naming its code (-15); one text-link recipe, one process lookup for the version and record links, recordName in tables with the server's title_slug, the address order from schemas/lists (-8); the history query passed once and the as-of route's 400 catch gone (-8); against the timestamp field's zone, Cmd or Ctrl with Enter on the record form, the heading's placeholder while editing, members-only and self-less choices, and as-of comments (+40)."
     },
     "tools": {
       "lines": 898,

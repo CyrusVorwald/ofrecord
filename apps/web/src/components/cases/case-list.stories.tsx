@@ -206,10 +206,10 @@ export const Grouped: Story = {
 
 export const MoreToShow: Story = {
   name: "More to show",
-  args: { more: { loading: false, load: fn() } },
+  args: { more: { hasNextPage: true, isFetchingNextPage: false, fetchNextPage: fn() } },
   play: async ({ canvas, args, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Show more" }));
-    await expect(args.more?.load).toHaveBeenCalled();
+    await expect(args.more?.fetchNextPage).toHaveBeenCalled();
   },
 };
 

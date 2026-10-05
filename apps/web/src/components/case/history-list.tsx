@@ -1,10 +1,11 @@
 import type { CaseDetail } from "@ofrecord/schemas";
-import { Button } from "@ofrecord/ui/components/button";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { lazy, Suspense } from "react";
+import { type ComponentProps, lazy, Suspense } from "react";
 import { ErrorMessage } from "@/components/error-message";
+import { ShowMore } from "@/components/show-more";
 import { commentList, history } from "@/lib/tables";
+import type { CommentFeed as Feed } from "./comment-feed";
 
 // The feed's rows and markdown load with the tab, so the case page carries neither.
 const CommentFeed = lazy(() => import("./comment-feed").then((m) => ({ default: m.CommentFeed })));
@@ -16,51 +17,51 @@ const CommentFeed = lazy(() => import("./comment-feed").then((m) => ({ default: 
  * says so here and leaves the rest of the case.
  */
 export function HistoryList({ detail }: { detail: CaseDetail }) {
-  const { data, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery(
+  const query = useInfiniteQuery(
     history.infiniteListOptions({
       project_id: detail.case.project_id,
       case_id: detail.case.id,
       limit: 25,
     }),
   );
-  const comments = useQuery(commentList(detail.case.id));
+  const { data, error } = query;
   if (!data) return error ? <ErrorMessage error={error} /> : <Loading />;
   return (
-    <Suspense fallback={<Loading />}>
+    <Comments
+      place={{ subject: { case_id: detail.case.id }, projectId: detail.case.project_id }}
+      rationales={new Map(detail.decisions.map((d) => [d.id, d.rationale]))}
+      history={{ ...query, entries: data.pages.flatMap((page) => page.items) }}
+      more={<ShowMore pages={query} />}
+    />
+  );
+}
+
+/** A subject's comments in the feed, as of an instant when given; with no history, once read. */
+export function Comments({
+  asOf,
+  ...feed
+}: Omit<ComponentProps<typeof Feed>, "comments" | "commentsError" | "readThrough"> & {
+  asOf?: string | undefined;
+}) {
+  const comments = useQuery(commentList(feed.place.subject, asOf));
+  const loading = <Loading what={feed.history ? "history" : "comments"} />;
+  if (!feed.history && !comments.data && !comments.error) return loading;
+  return (
+    <Suspense fallback={loading}>
       <CommentFeed
-        detail={detail}
-        history={{
-          entries: data.pages.flatMap((page) => page.items),
-          hasNextPage,
-          isFetchingNextPage,
-          fetchNextPage,
-        }}
+        {...feed}
         comments={comments.data?.items ?? []}
         readThrough={comments.data?.read_through}
         commentsError={comments.error}
-        more={
-          hasNextPage && (
-            <Button
-              variant="outline"
-              onClick={() => void fetchNextPage()}
-              disabled={isFetchingNextPage}
-              aria-busy={isFetchingNextPage || undefined}
-              touch
-              className="w-fit"
-            >
-              {isFetchingNextPage ? "Loading" : "Show more"}
-            </Button>
-          )
-        }
       />
     </Suspense>
   );
 }
 
-function Loading() {
+function Loading({ what = "history" }: { what?: string }) {
   return (
     <div aria-busy="true" className="flex flex-col divide-y">
-      <span className="sr-only">Loading the history</span>
+      <span className="sr-only">Loading the {what}</span>
       {[0, 1, 2].map((n) => (
         <div key={n} className="flex flex-col gap-2 py-2.5">
           <Skeleton className="h-4 w-3/4" />

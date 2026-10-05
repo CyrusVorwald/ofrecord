@@ -28,9 +28,13 @@ describe("a value as a person reads it", () => {
     expect(valueText("multi_select", ["net30", "net60"], context)).toBe("Net 30, Net 60");
     expect(valueText("actor_reference", { actor_id: "a1" }, context)).toBe("Ada Approver");
     expect(valueText("record_reference", { record_id: "r1" }, context)).toBe("Another record");
+    // In the order an address is written, whatever order its parts are stored in.
     expect(
-      valueText("location", { line1: "1 Main St", city: "Springfield", zip: "" }, context),
+      valueText("location", { city: "Springfield", line1: "1 Main St", region: "" }, context),
     ).toBe("1 Main St, Springfield");
+    expect(
+      valueText("record_reference", { record_id: "r1" }, { ...context, recordName: () => "Acme" }),
+    ).toBe("Acme");
     expect(valueText("phone", { e164: "+15550100" }, context)).toBe("+15550100");
     expect(valueText("number", 3, context)).toBe("3");
     expect(valueText("text", null, context)).toBe("");
@@ -61,7 +65,8 @@ describe("a value as a person reads it", () => {
     expect(valueText("number", -0.125, context)).toBe("-0.125");
     expect(valueText("rating", 4, context)).toBe("4");
     expect(valueText("text", "10000", context)).toBe("10000");
-    expect(valueText("date", "2026-05-03", context)).toBe("2026-05-03");
+    expect(valueText("date", "2026-05-03", context)).toBe("3 May 2026");
+    expect(valueText("timestamp", "2026-05-03T14:05:07Z", context)).toBe("3 May 2026, 14:05 UTC");
   });
 });
 
@@ -220,7 +225,10 @@ describe("an attribute's definition", () => {
     expect(issues("currency", { currency: "usd" })).toEqual([
       "config.currency: A currency is three capital letters, such as USD.",
     ]);
-    expect(issues("currency", {})).toEqual([]);
+    expect(issues("currency", {})).toEqual([
+      "config.currency: A currency is three capital letters, such as USD.",
+    ]);
+    expect(issues("currency", { currency: "USD" })).toEqual([]);
     for (const max of [0, 11, 2.5, "5"])
       expect(issues("rating", { max })).toEqual([
         "config.max: The maximum is a whole number from 1 to 10.",

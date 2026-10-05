@@ -61,7 +61,7 @@ const packages = (n: number) =>
         file_id: `0190a000-0000-7000-8000-0000000af00${n - i}`,
         package_hash: "9f2c".repeat(16),
         manifest_hash: "9f2c".repeat(16),
-        generator_version: "ofrecord-audit-package/5",
+        generator_version: "ofrecord-audit-package/6",
         generated_at: `2026-09-2${n - i}T14:05:30.000Z`,
         generated_by_actor_id: people.ada.id,
         created_at: `2026-09-2${n - i}T14:05:07.000Z`,
@@ -1389,7 +1389,7 @@ export const HistoryWithComments: Story = {
       [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
       noPackages,
       [
-        commentList(CASE_ID).queryKey,
+        commentList({ case_id: CASE_ID }).queryKey,
         {
           items: [
             comment(1),

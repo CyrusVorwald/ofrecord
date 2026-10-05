@@ -1,6 +1,7 @@
-import type { FormField, FormSchema } from "@ofrecord/schemas";
+import type { FormField } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { intakeValues } from "./intake";
+import { fieldOfAttribute, fieldOfForm, formValues } from "./intake";
+import type { Attribute } from "./tables";
 
 const options = [
   { id: "equipment", label: "Equipment" },
@@ -18,7 +19,6 @@ const fields: FormField[] = [
   { slug: "contact", label: "Contact", type: "email" },
   { slug: "phone", label: "Phone", type: "phone" },
 ];
-const schema: FormSchema = { schemaVersion: 1, fields };
 
 /** The form's data as the browser reads it on submit: each entry as a control submits it. */
 function formData(entries: [string, string][]) {
@@ -27,10 +27,12 @@ function formData(entries: [string, string][]) {
   return data;
 }
 
-describe("intakeValues", () => {
+/** What an intake form sends. */
+const intakeValues = (data: FormData) => formValues(fields.map(fieldOfForm), data);
+
+describe("formValues over an intake form", () => {
   it("shapes each of the ten types as the API takes it", () => {
     const values = intakeValues(
-      schema,
       formData([
         ["reason", "Replacement laptops"],
         ["count", "12.5"],
@@ -62,7 +64,7 @@ describe("intakeValues", () => {
   });
 
   it("sends an unchecked checkbox as no", () => {
-    expect(intakeValues(schema, formData([["urgent", "false"]]))).toEqual({ urgent: false });
+    expect(intakeValues(formData([["urgent", "false"]]))).toEqual({ urgent: false });
   });
 
   it("leaves out what was left empty", () => {
@@ -70,18 +72,99 @@ describe("intakeValues", () => {
     const empty = fields.flatMap((f): [string, string][] =>
       f.type === "multi_select" ? [] : [[f.slug, f.type === "text" ? "  " : ""]],
     );
-    expect(intakeValues(schema, formData(empty))).toEqual({});
+    expect(intakeValues(formData(empty))).toEqual({});
   });
 
   it("sends what it cannot shape as typed, for the server to say why", () => {
     expect(
       intakeValues(
-        schema,
         formData([
           ["count", "twelve"],
           ["call_at", "soon"],
         ]),
       ),
     ).toEqual({ count: "twelve", call_at: "soon" });
+  });
+});
+
+/** An attribute as `list-attribute-definitions` reads it, of the fields a form reads. */
+const attribute = (slug: string, type: string, fields: Partial<Attribute> = {}) =>
+  ({
+    slug,
+    name: slug,
+    type,
+    is_required: false,
+    is_multi_value: false,
+    config: {},
+    ...fields,
+  }) as Attribute;
+
+describe("formValues over a record's attributes", () => {
+  const attributes = [
+    attribute("vendor", "text"),
+    attribute("tags", "text", { is_multi_value: true }),
+    attribute("score", "rating", { config: { max: 10 } }),
+    attribute("budget", "currency", { config: { currency: "EUR" } }),
+    attribute("areas", "multi_select", {
+      is_multi_value: true,
+      config: { options: [{ id: "north", label: "North" }] },
+    }),
+    attribute("site", "location", { is_multi_value: true }),
+    attribute("parent", "record_reference", { config: { object_id: "object-1" } }),
+    attribute("owner", "actor_reference"),
+    attribute("emails", "email", { is_multi_value: true }),
+  ];
+  const recordValues = (entries: [string, string][]) =>
+    formValues(attributes.map(fieldOfAttribute), formData(entries));
+
+  it("shapes every type, a list for each that holds several, and one address from its parts", () => {
+    expect(
+      recordValues([
+        ["vendor", "Acme"],
+        ["tags", "red"],
+        ["tags", " "],
+        ["tags", "blue"],
+        ["score", "7"],
+        ["budget", "1,250.5"],
+        ["areas", "north"],
+        ["site.line1", "1 Main Street"],
+        ["site.line2", ""],
+        ["site.city", "Springfield"],
+        ["site.country", "US"],
+        ["parent", "record-9"],
+        ["owner", "actor-3"],
+        ["emails", "a@example.com"],
+      ]),
+    ).toEqual({
+      vendor: "Acme",
+      tags: ["red", "blue"],
+      score: 7,
+      budget: { amount: "1,250.5", currency: "EUR" },
+      areas: [{ option_id: "north" }],
+      site: { line1: "1 Main Street", city: "Springfield", country: "US" },
+      parent: { record_id: "record-9" },
+      owner: { actor_id: "actor-3" },
+      emails: ["a@example.com"],
+    });
+  });
+
+  it("leaves out a field with several values when all are empty, and an address with no part", () => {
+    expect(
+      recordValues([
+        ["tags", ""],
+        ["tags", "  "],
+        ["site.line1", " "],
+        ["parent", ""],
+      ]),
+    ).toEqual({});
+  });
+
+  it("reads Choices and an address by their own controls, not as a field of several values", () => {
+    const [areas, site] = attributes
+      .filter((a) => a.slug === "areas" || a.slug === "site")
+      .map(fieldOfAttribute);
+    expect(areas).toMatchObject({ multiple: false, options: [{ id: "north", label: "North" }] });
+    expect(site?.multiple).toBe(false);
+    expect(fieldOfAttribute(attributes[2] as Attribute).max).toBe(10);
   });
 });

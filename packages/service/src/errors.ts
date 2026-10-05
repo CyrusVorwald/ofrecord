@@ -82,5 +82,8 @@ export function slugTaken(
 }
 /** A client-minted id that another row already has (docs/client-architecture.md). */
 export const idTaken = () => new ServiceError("conflict", "That id is already taken.");
+/** The SQLSTATE a database error carries, on it or on its cause. */
+export const databaseCode = (error: unknown): string | undefined =>
+  (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code;
 export const isServiceError = (e: unknown, code?: ServiceErrorCode): e is ServiceError =>
   e instanceof ServiceError && (code === undefined || e.code === code);

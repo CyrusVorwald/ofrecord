@@ -130,7 +130,7 @@ export const Filling: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "Amount" }), "30,000.00");
     // The browser's date and time fields take their value by parts; set it as a picker would.
     Object.assign(canvas.getByLabelText("Needed by (optional)"), { value: "2026-10-01" });
-    Object.assign(canvas.getByLabelText("Call at (optional)"), { value: "2026-10-01T09:30" });
+    Object.assign(canvas.getByLabelText(/^Call at \(optional\)/), { value: "2026-10-01T09:30" });
     await userEvent.click(canvas.getByRole("checkbox", { name: "Urgent" }));
     await userEvent.selectOptions(
       canvas.getByRole("combobox", { name: "Category (optional)" }),
