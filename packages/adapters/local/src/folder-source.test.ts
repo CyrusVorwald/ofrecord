@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isPortError } from "@ofrecord/ports";
@@ -29,6 +29,7 @@ documentSourceContract("local folder", async () => {
     },
     top: { id: "quote.pdf", name: "quote.pdf" },
     change: () => writeFile(join(root, "budget", "fy26.csv"), "line,amount\nlaptops,1300\n"),
+    remove: () => rm(join(root, "budget", "fy26.csv")),
   };
 });
 
@@ -55,21 +56,6 @@ describe("local folder source", () => {
     await expect(
       source.fetch({ account: "local", itemId: "linkdir/secret.txt", version: "v" }),
     ).rejects.toSatisfy((e) => isPortError(e, "invalid_item"));
-  });
-
-  it("pages a listing", async () => {
-    const root = await fixture();
-    const source = localFolderSource({ root });
-    const first = await source.list({ account: "local", limit: 1 });
-    expect(first.items.map((i) => i.id)).toEqual(["budget"]);
-    expect(first.nextCursor).toBe("1");
-    const second = await source.list({
-      account: "local",
-      limit: 1,
-      cursor: first.nextCursor as string,
-    });
-    expect(second.items.map((i) => i.id)).toEqual(["quote.pdf"]);
-    expect(second.nextCursor).toBeUndefined();
   });
 
   it("refuses a bad page size or cursor and reports a missing root", async () => {

@@ -39,7 +39,6 @@ export function pdfTextOf(bytes: Uint8Array): Promise<string[]> {
         if (item.hasEOL) text += "\n";
       }
       pages.push(text.replace(/[ \t]+\n/g, "\n").trim());
-      page.cleanup();
     }
     return pages;
   });

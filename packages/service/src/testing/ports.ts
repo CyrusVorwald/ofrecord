@@ -111,7 +111,6 @@ export const staticIdentity: IdentityPort = {
 
 export function memoryKms(secrets: Record<string, string> = {}): KmsPort {
   return {
-    keyId: "memory",
     async encrypt({ plaintext }) {
       return plaintext;
     },
@@ -155,33 +154,37 @@ export function memorySource(
     files,
     folders,
     provider: "memory",
-    async list({ parentId }) {
+    async list({ parentId, cursor, limit }) {
       if (parentId !== undefined && !(checked(parentId) in folders))
         throw new PortError("not_found", "That folder is not in the source.");
       const inside = (p: string | undefined) => p === parentId;
+      const items = [
+        ...Object.entries(folders)
+          .filter(([, f]) => inside(f.parentId))
+          .map(([id, f]) => ({ id, name: f.name, kind: "folder" as const })),
+        ...Object.entries(files)
+          .filter(([, f]) => inside(f.parentId))
+          .map(([id, f]) => ({
+            id,
+            name: f.name,
+            kind: "file" as const,
+            version: version(f.bytes),
+            contentType: f.contentType,
+            sizeBytes: f.bytes.byteLength,
+          })),
+      ];
+      const start = Number(cursor ?? 0);
+      const end = limit === undefined ? items.length : start + limit;
       return {
-        items: [
-          ...Object.entries(folders)
-            .filter(([, f]) => inside(f.parentId))
-            .map(([id, f]) => ({ id, name: f.name, kind: "folder" as const })),
-          ...Object.entries(files)
-            .filter(([, f]) => inside(f.parentId))
-            .map(([id, f]) => ({
-              id,
-              name: f.name,
-              kind: "file" as const,
-              version: version(f.bytes),
-              contentType: f.contentType,
-              sizeBytes: f.bytes.byteLength,
-            })),
-        ],
+        items: items.slice(start, end),
+        ...(end < items.length ? { nextCursor: String(end) } : {}),
       };
     },
     async head({ itemId }) {
       const f = files[checked(itemId)];
       return f ? { version: version(f.bytes) } : null;
     },
-    async fetch({ account, itemId, version: wanted }) {
+    async fetch({ itemId, version: wanted }) {
       const f = files[checked(itemId)];
       if (!f) throw new PortError("not_found", "That item is not in the folder.");
       if (version(f.bytes) !== wanted) {
@@ -191,9 +194,7 @@ export function memorySource(
         body: streamOf(f.bytes),
         name: f.name,
         contentType: f.contentType,
-        sizeBytes: f.bytes.byteLength,
         version: wanted,
-        account,
       };
     },
   };

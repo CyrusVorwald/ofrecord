@@ -56,7 +56,6 @@ describe.skipIf(!issuer)("keycloak sign-in", () => {
     expect(claims.subject).toMatch(/^[0-9a-f-]{36}$/);
     expect(claims.email).toBe("approver@example.com");
     expect(claims.emailVerified).toBe(true);
-    expect(claims.name).toBe("Ada Approver");
 
     const out = await id.signOutUrl({ postSignOutRedirectUri: "http://localhost:3000/" });
     expect(out).toContain("/protocol/openid-connect/logout");

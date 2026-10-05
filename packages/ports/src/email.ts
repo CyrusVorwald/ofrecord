@@ -9,7 +9,6 @@ export interface OutboundEmail {
   subject: string;
   text: string;
   html: string;
-  replyTo?: EmailAddress;
   /** Extra headers, such as `Message-ID`, `In-Reply-To`, and `References` for threading per Case. */
   headers?: Record<string, string>;
 }

@@ -23,7 +23,6 @@ describe("mailpit email", () => {
       subject: "Please review",
       text: "Text body",
       html: "<p>Html body</p>",
-      replyTo: { address: "case-1@ofrecord.local" },
       headers: { "Message-ID": "<case-1.1@ofrecord.local>" },
     });
     expect(result).toEqual({ providerMessageId: "abc123" });
@@ -35,7 +34,6 @@ describe("mailpit email", () => {
       Subject: "Please review",
       Text: "Text body",
       HTML: "<p>Html body</p>",
-      ReplyTo: [{ Email: "case-1@ofrecord.local" }],
       Headers: { "Message-ID": "<case-1.1@ofrecord.local>" },
     });
   });

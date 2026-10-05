@@ -178,14 +178,12 @@ export async function loadProfile({
   const documentSources = await buildDocumentSources(l);
   const documentProcessing = await buildDocumentProcessing(l);
   const pdfRenderer = await buildPdfRenderer(l);
-  const model = await build("model_gateway", spec.adapters.model_gateway, {
-    none: () => undefined,
-  });
-  // identity_external, email_in, and logs select nothing in Phase 1: magic links are built in the
-  // service, inbound mail is Phase 2, and logs go to stdout.
+  // identity_external, email_in, logs, and model_gateway select nothing in Phase 1: magic links are
+  // built in the service, inbound mail is Phase 2, logs go to stdout, and no AI feature ships yet.
   await nothingBuilt("identity_external", spec.adapters.identity_external, ["magic-link", "none"]);
   await nothingBuilt("email_in", spec.adapters.email_in, ["mailpit", "none"]);
   await nothingBuilt("logs", spec.adapters.logs, ["stdout"]);
+  await nothingBuilt("model_gateway", spec.adapters.model_gateway, ["none"]);
 
   const ports: Ports = {
     clock: l.clock,
@@ -196,7 +194,6 @@ export async function loadProfile({
     documentSources,
     documentProcessing,
     pdfRenderer,
-    ...(model ? { model } : {}),
   };
   return {
     name: spec.profile,

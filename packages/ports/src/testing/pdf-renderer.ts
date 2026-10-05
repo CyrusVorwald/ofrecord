@@ -5,10 +5,6 @@ import type { PdfRendererPort, PdfRenderOptions } from "../pdf-renderer.ts";
 import { minimalPdf, pageSizes } from "./pdf.ts";
 import { pdfPageSizes, pdfTextOf } from "./pdf-text.ts";
 
-/** A text-only PDF of the given pages at the given page size, for fakes. */
-export const textPdf = (pages: string[][], format: PdfRenderOptions["format"]): Uint8Array =>
-  minimalPdf(pages, pageSizes[format]);
-
 const entities: Record<string, string> = {
   amp: "&",
   lt: "<",
@@ -84,9 +80,8 @@ function wrap(line: string, width: number): string[] {
 export function layoutTextPdf(
   html: string,
   options: PdfRenderOptions,
-  layout: { linesPerPage: number; wrapWidth?: number },
+  { linesPerPage, wrapWidth }: { linesPerPage: number; wrapWidth?: number },
 ): Uint8Array {
-  const { linesPerPage, wrapWidth } = layout;
   const body = htmlText(html).flatMap((line) =>
     wrapWidth === undefined ? [line] : wrap(line, wrapWidth),
   );
@@ -98,7 +93,7 @@ export function layoutTextPdf(
     ...lines,
     ...htmlText(fillPageNumbers(options.footerHtml ?? "", i + 1, chunks.length)),
   ]);
-  return textPdf(pages, options.format);
+  return minimalPdf(pages, pageSizes[options.format]);
 }
 
 const footer =

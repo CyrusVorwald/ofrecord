@@ -3,15 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "@ofrecord/db";
 import { isPortError } from "@ofrecord/ports";
-import { clockContract } from "@ofrecord/ports/testing";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import { parseEmailAddress, parseEnv, repoRoot } from "./env.ts";
-import { loadProfile, systemClock } from "./profile.ts";
+import { loadProfile } from "./profile.ts";
 
 const env = { OFRECORD_DATA_DIR: "" };
-
-clockContract("system", () => systemClock);
 
 describe("profile loader", () => {
   it("loads the dev profile and builds every port", async () => {

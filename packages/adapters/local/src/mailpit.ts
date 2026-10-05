@@ -50,7 +50,6 @@ export function mailpitEmail({ url, from, fetch: fetchFn = fetch }: MailpitOptio
           Subject: message.subject,
           Text: message.text,
           HTML: message.html,
-          ...(message.replyTo ? { ReplyTo: [address(message.replyTo)] } : {}),
           ...(message.headers ? { Headers: message.headers } : {}),
         }),
       });

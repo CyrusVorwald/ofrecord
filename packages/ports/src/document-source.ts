@@ -23,10 +23,7 @@ export interface SourceFetch {
   body: ReadableStream<Uint8Array>;
   name: string;
   contentType: string;
-  sizeBytes: number;
   version: string;
-  /** The account that fetched it, stored in `document_versions.source_account`. */
-  account: string;
 }
 
 export interface DocumentSourcePort {

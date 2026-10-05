@@ -139,8 +139,8 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
         throw error;
       }
     },
-    async fetch({ account, itemId, version }) {
-      const { real, info } = await locate(itemId, true);
+    async fetch({ itemId, version }) {
+      const { real } = await locate(itemId, true);
       const current = await sha256(real);
       if (current !== version) {
         throw new PortError("version_changed", "The file has changed since that version.");
@@ -149,9 +149,7 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
         body: Readable.toWeb(createReadStream(real)) as ReadableStream<Uint8Array>,
         name: basename(real),
         contentType: contentTypeFor(real),
-        sizeBytes: info.size,
         version,
-        account,
       };
     },
   };

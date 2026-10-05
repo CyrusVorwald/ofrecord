@@ -275,7 +275,7 @@ A share of the items a `decide` Check would have satisfied goes to a person inst
 
 ## The model port
 
-The model port gains a typed-decision method beside `complete`. Each method is present when the profile selects an adapter for it, so a deployment may have either, both, or neither.
+The model port arrives with this slice, a typed-decision method beside `complete`; Phase 1 declares no port and refuses any `model_gateway` but `none`. Each method is present when the profile selects an adapter for it, so a deployment may have either, both, or neither.
 
 ```ts
 export interface ModelPort {

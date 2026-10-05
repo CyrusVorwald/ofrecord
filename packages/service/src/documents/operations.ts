@@ -377,7 +377,7 @@ export const importSourceItem = implement(contracts.importSourceItem, {
       source: source.provider,
       sourceItemId: input.item_id,
       sourceVersion: fetched.version,
-      sourceAccount: fetched.account,
+      sourceAccount: ctx.actor.id,
       ...(input.note ? { note: input.note } : {}),
     });
   },

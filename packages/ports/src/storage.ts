@@ -2,12 +2,11 @@ import type { HttpSurface } from "./http.ts";
 
 /**
  * Object storage for Files. Keys are minted by the service as `<organization_id>/<file_id>` and must
- * match `storageKeyPattern`; the adapter refuses anything else with `invalid_key`.
+ * satisfy `isStorageKey`; the adapter refuses anything else with `invalid_key`.
  */
-export const storageKeyPattern = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/;
+const storageKeyPattern = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/;
 
-export const isStorageKey = (key: string): boolean =>
-  storageKeyPattern.test(key) && key.split("/").every((s) => s !== "." && s !== "..");
+export const isStorageKey = (key: string): boolean => storageKeyPattern.test(key);
 
 export interface StoredObject {
   sizeBytes: number;

@@ -55,7 +55,6 @@ const secure = (publicUrl: string) => new URL(publicUrl).protocol === "https:";
 /** Seals the values a sign-in in progress carries; exported so a test can mint an expired one. */
 export async function seal(ports: Ports, pending: Pending): Promise<string> {
   const bytes = await ports.kms.encrypt({
-    keyId: ports.kms.keyId,
     plaintext: new TextEncoder().encode(JSON.stringify(pending)),
     context: { purpose: "sign-in" },
   });
@@ -65,7 +64,6 @@ export async function seal(ports: Ports, pending: Pending): Promise<string> {
 async function unseal(ports: Ports, sealed: string): Promise<Pending | null> {
   try {
     const bytes = await ports.kms.decrypt({
-      keyId: ports.kms.keyId,
       ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
       context: { purpose: "sign-in" },
     });

@@ -10,7 +10,6 @@ export interface IdentityClaims {
   subject: string;
   email?: string;
   emailVerified?: boolean;
-  name?: string;
   /** The raw ID token, kept for `id_token_hint` at sign-out; never read for claims. */
   idToken?: string;
 }

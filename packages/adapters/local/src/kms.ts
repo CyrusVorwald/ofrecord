@@ -8,7 +8,6 @@ import { type KmsPort, PortError } from "@ofrecord/ports";
  * never releases key material, and platform secret managers replace the environment lookup.
  */
 export interface LocalKmsOptions {
-  keyId?: string;
   /** 32 bytes; wins over `keyFile`. */
   key?: Uint8Array;
   /** Created with mode 0600 on first use when absent. */
@@ -65,22 +64,16 @@ function loadKey({ key, keyFile }: LocalKmsOptions): Buffer {
 }
 
 export function localKms(options: LocalKmsOptions = {}): KmsPort {
-  const keyId = options.keyId ?? "local";
   let material: Buffer | undefined;
   const key = () => {
     material ??= loadKey(options);
     return material;
   };
-  const check = (id: string) => {
-    if (id !== keyId) throw new PortError("unknown_key", "No key with that id is configured.");
-  };
   const env = options.secrets?.env ?? {};
   const defaults = options.secrets?.defaults ?? {};
 
   return {
-    keyId,
-    async encrypt({ keyId: id, plaintext, context }) {
-      check(id);
+    async encrypt({ plaintext, context }) {
       const iv = randomBytes(IV_LENGTH);
       const cipher = createCipheriv("aes-256-gcm", key(), iv, { authTagLength: TAG_LENGTH });
       const aad = canonicalContext(context);
@@ -88,8 +81,7 @@ export function localKms(options: LocalKmsOptions = {}): KmsPort {
       const data = Buffer.concat([cipher.update(plaintext), cipher.final()]);
       return new Uint8Array(Buffer.concat([Buffer.from([VERSION]), iv, cipher.getAuthTag(), data]));
     },
-    async decrypt({ keyId: id, ciphertext, context }) {
-      check(id);
+    async decrypt({ ciphertext, context }) {
       const invalid = () =>
         new PortError("invalid_ciphertext", "The data could not be decrypted with that key.");
       const buffer = Buffer.from(ciphertext);

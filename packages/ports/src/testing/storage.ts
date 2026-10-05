@@ -45,6 +45,17 @@ export function storageContract(name: string, make: () => Promise<StoragePort>) 
         await expect(storage.head(key)).rejects.toSatisfy((e) => isPortError(e, "invalid_key"));
         await expect(storage.read(key)).rejects.toSatisfy((e) => isPortError(e, "invalid_key"));
         await expect(storage.delete(key)).rejects.toSatisfy((e) => isPortError(e, "invalid_key"));
+        await expect(
+          storage.signedUploadUrl({
+            key,
+            contentType: "text/plain",
+            maxSizeBytes: 1,
+            ttlSeconds: 60,
+          }),
+        ).rejects.toSatisfy((e) => isPortError(e, "invalid_key"));
+        await expect(storage.signedDownloadUrl({ key, ttlSeconds: 60 })).rejects.toSatisfy((e) =>
+          isPortError(e, "invalid_key"),
+        );
       }
     });
 
@@ -69,9 +80,6 @@ export function storageContract(name: string, make: () => Promise<StoragePort>) 
         filename: "quote.pdf",
       });
       expect(() => new URL(download)).not.toThrow();
-      await expect(storage.signedDownloadUrl({ key: "../x", ttlSeconds: 60 })).rejects.toSatisfy(
-        (e) => isPortError(e, "invalid_key"),
-      );
     });
   });
 }

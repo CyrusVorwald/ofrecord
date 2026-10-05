@@ -1,5 +1,4 @@
 export * from "./bytes.ts";
-export * from "./clock.ts";
 export * from "./document-processing.ts";
 export * from "./document-source.ts";
 export * from "./kms.ts";

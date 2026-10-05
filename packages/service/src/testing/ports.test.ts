@@ -39,5 +39,8 @@ documentSourceContract("memory", async () => {
       const file = source.files["file-nested"];
       if (file) file.bytes = new TextEncoder().encode("Quote, second draft with changes");
     },
+    async remove() {
+      delete source.files["file-nested"];
+    },
   };
 });

@@ -66,7 +66,6 @@ describe("oidc identity", () => {
       subject: "user-123",
       email: "approver@example.com",
       emailVerified: true,
-      name: "Ada Approver",
     });
     // The raw token is kept for the sign-out hint and never read for claims.
     expect(idToken?.split(".")).toHaveLength(3);

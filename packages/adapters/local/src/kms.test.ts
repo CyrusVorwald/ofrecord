@@ -13,7 +13,6 @@ kmsContract("local", async () => ({
     keyFile: await fresh(),
     secrets: { defaults: { "oidc-client-secret": "dev-secret" } },
   }),
-  keyId: "local",
   secretName: "oidc-client-secret",
   secretValue: "dev-secret",
 }));
@@ -22,23 +21,21 @@ describe("local kms", () => {
   it("creates the key file once, owner-only, and reuses it", async () => {
     const keyFile = await fresh();
     const first = localKms({ keyFile });
-    const ciphertext = await first.encrypt({ keyId: "local", plaintext: utf8("persisted") });
+    const ciphertext = await first.encrypt({ plaintext: utf8("persisted") });
     const mode = (await stat(keyFile)).mode & 0o777;
     expect(mode).toBe(0o600);
     expect((await readFile(keyFile)).byteLength).toBe(32);
     const second = localKms({ keyFile });
-    expect(await second.decrypt({ keyId: "local", ciphertext })).toEqual(utf8("persisted"));
+    expect(await second.decrypt({ ciphertext })).toEqual(utf8("persisted"));
   });
 
   it("accepts key material directly and refuses the wrong length", async () => {
     const key = new Uint8Array(32).fill(7);
-    const kms = localKms({ key, keyId: "k1" });
-    const c = await kms.encrypt({ keyId: "k1", plaintext: utf8("x") });
-    expect(await localKms({ key, keyId: "k1" }).decrypt({ keyId: "k1", ciphertext: c })).toEqual(
-      utf8("x"),
-    );
+    const kms = localKms({ key });
+    const c = await kms.encrypt({ plaintext: utf8("x") });
+    expect(await localKms({ key }).decrypt({ ciphertext: c })).toEqual(utf8("x"));
     await expect(
-      localKms({ key: new Uint8Array(16) }).encrypt({ keyId: "local", plaintext: utf8("x") }),
+      localKms({ key: new Uint8Array(16) }).encrypt({ plaintext: utf8("x") }),
     ).rejects.toThrow(/32 bytes/);
   });
 
@@ -57,12 +54,12 @@ describe("local kms", () => {
     const a = localKms({ keyFile });
     const b = localKms({ keyFile });
     const [ca, cb] = await Promise.all([
-      a.encrypt({ keyId: "local", plaintext: utf8("a") }),
-      b.encrypt({ keyId: "local", plaintext: utf8("b") }),
+      a.encrypt({ plaintext: utf8("a") }),
+      b.encrypt({ plaintext: utf8("b") }),
     ]);
     const c = localKms({ keyFile });
-    expect(await c.decrypt({ keyId: "local", ciphertext: ca })).toEqual(utf8("a"));
-    expect(await c.decrypt({ keyId: "local", ciphertext: cb })).toEqual(utf8("b"));
+    expect(await c.decrypt({ ciphertext: ca })).toEqual(utf8("a"));
+    expect(await c.decrypt({ ciphertext: cb })).toEqual(utf8("b"));
   });
 
   it("reads secrets from the environment before the defaults", async () => {

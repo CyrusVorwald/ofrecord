@@ -44,7 +44,6 @@ export async function createSession(
   const encrypted = input.idToken
     ? Buffer.from(
         await kms.encrypt({
-          keyId: kms.keyId,
           plaintext: new TextEncoder().encode(input.idToken),
           context: { session_id: id },
         }),
@@ -165,7 +164,6 @@ export async function revokeSession(
     );
     if (!row.id_token_encrypted) return { idToken: null };
     const plaintext = await kms.decrypt({
-      keyId: kms.keyId,
       ciphertext: new Uint8Array(Buffer.from(row.id_token_encrypted, "base64url")),
       context: { session_id: resolved.id },
     });

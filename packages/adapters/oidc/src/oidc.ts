@@ -164,7 +164,6 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
         if (typeof result.id_token === "string") out.idToken = result.id_token;
         if (typeof claims.email === "string") out.email = claims.email;
         if (typeof claims.email_verified === "boolean") out.emailVerified = claims.email_verified;
-        if (typeof claims.name === "string") out.name = claims.name;
         return out;
       } catch (error) {
         throw translate(error);
