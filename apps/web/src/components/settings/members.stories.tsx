@@ -5,7 +5,17 @@ import { ApiError, type Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { grantList, memberList, projectList, roleList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
-import { administrator, mockApi, never, PROJECT_ID, people } from "@/testing/stories";
+import {
+  administrator,
+  mockApi,
+  never,
+  offline,
+  PROJECT_ID,
+  page,
+  people,
+  projectAdministrator,
+  session,
+} from "@/testing/stories";
 import { MembersError, MembersPage, MembersSkeleton } from "./members";
 
 type Member = Output<"list-members">["items"][number];
@@ -67,16 +77,17 @@ const grants = [
   grant(1, ada.id, id(201), null),
   grant(2, id(2), id(202), PROJECT_ID),
   grant(3, id(4), id(203), FACILITIES),
+  // In a project the reader cannot see.
+  grant(4, id(2), id(203), id(303)),
 ];
 type Grant = (typeof grants)[number];
 
-const page = <T,>(items: T[]) => ({ items, next_cursor: null });
-const queries = (members: Member[]) => [
+const queries = (members: Member[], reader = administrator()) => [
   [memberList.queryKey, page(members)],
   [roleList.queryKey, page(roles)],
   [grantList.queryKey, page(grants)],
   [projectList.queryKey, page(projects)],
-  [keys.session(), administrator()],
+  [keys.session(), reader],
 ];
 
 type Handler = Parameters<typeof mockApi>[0][number];
@@ -139,6 +150,10 @@ export const List: Story = {
       expect.stringMatching(/^Pat Planner.*Invited.*Requester in Facilities/),
       expect.stringMatching(/^Rowan Reviewer.*Approver in Purchasing/),
     ]);
+    // Rowan's grant in a project the reader cannot see is left out.
+    const rowan = rowOf(id(2));
+    await expect(rowan).not.toHaveTextContent(/Requester|across the organization/);
+    await expect(within(rowan).getAllByRole("button", { name: /^Revoke/ })).toHaveLength(1);
     const form = await openInvite({ canvas, userEvent });
     await expect(form.getByRole("textbox", { name: "Email" })).toHaveFocus();
     await expect(
@@ -164,6 +179,35 @@ export const Alone: Story = {
   beforeEach: api([], { members: [ada] }),
   play: async ({ canvasElement }) => {
     await expect(rows(canvasElement)).toHaveLength(1);
+  },
+};
+
+/** One who grants roles in a project but may not remove members: Invite and Grant a role, no Remove. */
+export const ProjectAdministrator: Story = {
+  parameters: { queries: queries(everyone, projectAdministrator()) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Invite" })).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Grant a role to Rowan Reviewer" }),
+    ).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Remove Rowan Reviewer" })).toBeNull();
+  },
+};
+
+/** One who manages definitions alone reads the members and changes nothing. */
+export const DefinitionsOnly: Story = {
+  parameters: {
+    queries: queries(
+      everyone,
+      session(people.ada, { organization: ["org.definitions.manage"], projects: {} }),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas
+        .queryAllByRole("button")
+        .filter((b) => /^(Invite|Revoke|Grant a role|Remove)/.test(b.textContent ?? "")),
+    ).toEqual([]);
   },
 };
 
@@ -423,10 +467,7 @@ export const LastAdministrator: Story = {
 
 /** Offline, the page says so and each write's button is disabled and names why. */
 export const Offline: Story = {
-  beforeEach: () => {
-    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
-    return () => Reflect.deleteProperty(navigator, "onLine");
-  },
+  beforeEach: offline,
   play: async ({ canvas, userEvent }) => {
     const why = "You are offline. Changes to members need a connection.";
     await expect(canvas.getByText(why)).toBeVisible();

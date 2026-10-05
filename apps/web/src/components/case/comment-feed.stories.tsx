@@ -12,6 +12,7 @@ import {
   commenter,
   historyEntry,
   mockApi,
+  offline,
   PROJECT_ID,
   people,
   projectAdministrator,
@@ -347,12 +348,7 @@ export const Sending: Story = {
 export const WaitingForAConnection: Story = {
   name: "Waiting for a connection",
   args: { comments: [{ ...mine, pending: true }] },
-  beforeEach: () => {
-    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
-    return () => {
-      Reflect.deleteProperty(navigator, "onLine");
-    };
-  },
+  beforeEach: () => offline(),
   play: async ({ canvasElement }) => {
     await expect(
       within(row(canvasElement, "Ada Approver")).getByText("Waiting for a connection"),

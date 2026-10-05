@@ -1,26 +1,14 @@
-import type { RequirementEvaluation } from "@ofrecord/schemas";
+import type { CaseDetail } from "@ofrecord/schemas";
 import { type APIRequestContext, expect } from "@playwright/test";
 import type { Page } from "../../src/lib/collections.ts";
 import { api } from "./api.ts";
 import { pollOptions } from "./poll.ts";
 
-/** The parts of `get-case` the tests read; the case and decision rows are the service's shape. */
-export interface CaseRead {
-  case: { id: string; number: number; final_state: string | null };
-  evaluation: { requirements: Pick<RequirementEvaluation, "id" | "status">[] };
-  decisions: {
-    requirement_id: string;
-    outcome: string;
-    actor_id: string;
-    channel: string;
-    rationale: string | null;
-  }[];
-}
-
 export interface DrivenCase {
   projectId: string;
   caseId: string;
   caseNumber: number;
+  casePath: string;
 }
 
 /** The two documents the purchase request's first Requirement asks for, by document type. */
@@ -38,7 +26,7 @@ export async function startPurchase(options: {
   marker: string;
   /** The project to start it in, the seed's Purchasing unless named. */
   projectSlug?: string;
-}): Promise<DrivenCase & { casePath: string }> {
+}): Promise<DrivenCase> {
   const { marker, projectSlug = "purchasing" } = options;
   const requester = api(options.requester);
   const projects = await requester.get<Page<{ id: string; slug: string }>>(
@@ -53,7 +41,7 @@ export async function startPurchase(options: {
   const process = processes.items.find((p) => p.slug === "purchase-request");
   expect(process, "the purchase request process").toBeTruthy();
 
-  const started = await requester.post<CaseRead>(`/api/v1/projects/${projectId}/cases`, {
+  const started = await requester.post<CaseDetail>(`/api/v1/projects/${projectId}/cases`, {
     process_id: (process as { id: string }).id,
     intake_values: {
       amount: { amount: "30000.00", currency: "USD" },
@@ -175,7 +163,7 @@ export async function driveToReviews(options: {
   requester: APIRequestContext;
   marker: string;
   baseURL: string;
-}): Promise<DrivenCase & { casePath: string }> {
+}): Promise<DrivenCase> {
   const started = await startPurchase(options);
   await submitDocuments({ ...options, ...started });
   return started;
@@ -192,14 +180,17 @@ export async function driveToApproval(options: {
   marker: string;
   baseURL: string;
 }): Promise<DrivenCase> {
-  const { projectId, caseId, caseNumber, casePath } = await driveToReviews(options);
+  const driven = await driveToReviews(options);
   const reviewer = api(options.reviewer);
   for (const requirement of ["budget", "legal"]) {
-    await reviewer.post(`${casePath}/decide`, { requirement_id: requirement, outcome: "Approve" });
+    await reviewer.post(`${driven.casePath}/decide`, {
+      requirement_id: requirement,
+      outcome: "Approve",
+    });
   }
 
-  const now = await api(options.requester).get<CaseRead>(casePath);
+  const now = await api(options.requester).get<CaseDetail>(driven.casePath);
   const approval = now.evaluation.requirements.find((r) => r.id === "approval");
   expect(approval?.status, "Approval is open after both reviews").toBe("open");
-  return { projectId, caseId, caseNumber };
+  return driven;
 }

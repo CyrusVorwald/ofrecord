@@ -84,6 +84,7 @@ function CreateProcess({
     <NewDefinition
       id={id}
       label="New process"
+      prefix="process"
       act="Create process"
       write={create}
       paths={["object_id"]}

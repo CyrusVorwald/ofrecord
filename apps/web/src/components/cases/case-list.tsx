@@ -3,7 +3,6 @@ import type { caseGroups } from "@ofrecord/schemas/lists";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useNavigate } from "@tanstack/react-router";
 import { Fragment } from "react";
-import { ErrorMessage } from "@/components/error-message";
 import { type Pages, ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
@@ -54,6 +53,7 @@ export function CaseList({
         to: "/projects/$projectSlug/cases/$caseId",
         params: { projectSlug, caseId },
       }),
+    more?.isFetchingNextPage,
   );
   const showProcess = group !== "process" && new Set(rows.map((row) => row.process_id)).size > 1;
   const sections: { key: string; rows: CaseListItem[] }[] = [];
@@ -111,14 +111,5 @@ export function CaseListSkeleton() {
         </li>
       ))}
     </ul>
-  );
-}
-
-export function CaseListError({ error }: { error: unknown }) {
-  return (
-    <div className="flex flex-col gap-2 px-4 py-6">
-      <h2 className="text-sm font-medium">The cases could not be loaded</h2>
-      <ErrorMessage error={error} />
-    </div>
   );
 }

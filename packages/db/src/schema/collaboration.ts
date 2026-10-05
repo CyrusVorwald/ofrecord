@@ -15,7 +15,7 @@ import { caseActorKeys, cases } from "./cases.ts";
 import { createdAt, emptyObject, id, timestamptz, updatedAt } from "./columns.ts";
 import { objects, records } from "./objects.ts";
 import { processes } from "./processes.ts";
-import { constraints, createdByActorId, members, organizationId, type Scoped } from "./tenancy.ts";
+import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 export const viewTargets = ["cases", "records"] as const;
 
@@ -268,11 +268,9 @@ export const sessions = pgTable(
     id: id(),
     organizationId: organizationId(),
     actorId: uuid("actor_id").notNull(),
-    memberId: uuid("member_id").notNull(),
     tokenHash: text("token_hash").notNull(),
     /** The provider's ID token, encrypted through the KMS port; null when the provider issued none. */
     idTokenEncrypted: text("id_token_encrypted"),
-    channel: text("channel").notNull().default("web"),
     lastSeenAt: timestamptz("last_seen_at").notNull().defaultNow(),
     expiresAt: timestamptz("expires_at").notNull(),
     revokedAt: timestamptz("revoked_at"),
@@ -285,7 +283,6 @@ export const sessions = pgTable(
     return [
       ...c.scoped(),
       c.actor(t.actorId),
-      c.ref(t.memberId, (): Scoped => members),
       c.unique(t.tokenHash),
       c.index(t.actorId),
       c.index(t.expiresAt),
@@ -346,7 +343,6 @@ export const events = pgTable(
         "case",
         sql`split_part(${t.type}, '.', 1) not in ('case', 'assignment', 'evidence') or ${t.caseId} is not null`,
       ),
-      c.index(t.organizationId, t.id),
       c.index(t.organizationId, t.sequence),
       c.index(t.caseId),
     ];

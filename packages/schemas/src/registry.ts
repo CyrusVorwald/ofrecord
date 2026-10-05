@@ -46,7 +46,6 @@ export interface OperationDefinition<
   unavailable?: true;
   /** Ends or removes something: MCP `destructiveHint`. */
   destructive?: true;
-  phase: 1 | 2 | 3;
   description: string;
 }
 

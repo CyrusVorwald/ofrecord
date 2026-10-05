@@ -1,8 +1,9 @@
 /**
  * Every installed dependency must carry a permissive license (ADR 0007): the production tree, and
  * the whole tree with the development tools. SPDX expressions are evaluated: every operand of AND
- * must be allowed, one operand of OR suffices. Recorded exceptions are pinned to a package and the
- * exact license string; a change to either fails the check.
+ * must be allowed, one operand of OR suffices, and a parenthesised expression fails closed.
+ * Recorded exceptions are pinned to a package and the exact license string; a change to either
+ * fails the check.
  */
 import { execSync } from "node:child_process";
 
@@ -43,7 +44,7 @@ const devExceptions: Record<string, string> = {
 };
 
 function expressionAllowed(expression: string): boolean {
-  const e = expression.trim().replace(/^\((.*)\)$/, "$1");
+  const e = expression.trim();
   if (/\bOR\b/i.test(e)) return e.split(/\s+OR\s+/i).some(expressionAllowed);
   if (/\bAND\b/i.test(e)) return e.split(/\s+AND\s+/i).every(expressionAllowed);
   return allowed.has(e);
@@ -69,6 +70,10 @@ for (const [flag, allowedHere] of [
     }
   }
   counts.push(count);
+}
+if (counts[0] === 0) {
+  console.error("licenses: pnpm listed no production packages");
+  process.exit(1);
 }
 if (failures.length) {
   console.error(`Disallowed licenses:\n  ${failures.join("\n  ")}`);

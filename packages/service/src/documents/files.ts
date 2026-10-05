@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type ExtractedText, isPortError, type Ports, type StoragePort } from "@ofrecord/ports";
 import type { FileInfo } from "@ofrecord/schemas";
+import { fileName } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalidFields, refused, ServiceError } from "../errors.ts";
@@ -25,7 +26,8 @@ const UPLOAD_PURGE_LIMIT = 500;
 /** "240 KB", "2.4 MB": a size as a page says it, in units of 1024 bytes. */
 export function fileSizeText(bytes: number): string {
   if (bytes < 1024) return bytes === 1 ? "1 byte" : `${bytes} bytes`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  const kb = Math.round(bytes / 1024);
+  if (kb < 1024) return `${kb} KB`;
   const mb = bytes / (1024 * 1024);
   return `${mb < 10 ? Math.round(mb * 10) / 10 : Math.round(mb)} MB`;
 }
@@ -161,7 +163,7 @@ export async function recordFile(
   }
   await ctx.tx.execute(
     sql`INSERT INTO files (id, organization_id, storage_key, sha256, size_bytes, content_type, original_name, channel, created_by_actor_id)
-        VALUES (${input.fileId}, ${ctx.session.organizationId}, ${input.key}, ${input.sha256}, ${input.size}, ${input.contentType}, ${input.originalName}, ${ctx.channel}, ${ctx.actor.id})`,
+        VALUES (${input.fileId}, ${ctx.session.organizationId}, ${input.key}, ${input.sha256}, ${input.size}, ${input.contentType}, ${fileName(input.originalName)}, ${ctx.channel}, ${ctx.actor.id})`,
   );
   return input.fileId;
 }
@@ -291,7 +293,7 @@ export async function reserveUpload(
 
 /**
  * Marks the caller's own reserved upload confirmed, under its row lock, and answers its storage
- * key. Only its creator sees the row, so another person's upload is missing, as is one for another
+ * key and type. Only its creator sees the row, so another person's upload is missing, as is one for another
  * Document, and so is an expired one: the worker's purge is about to remove it, and its bytes with
  * it. The lock is what keeps the purge from treating a confirmed upload as abandoned: a purge that
  * reaches the row waits for this transaction and then sees it confirmed. Expiry is judged by the
@@ -301,15 +303,16 @@ export async function reserveUpload(
 export async function confirmPendingUpload(
   ctx: OperationContext,
   input: { fileId: string; documentId: string | null },
-): Promise<{ key: string }> {
+): Promise<{ key: string; contentType: string }> {
   const row = await one<{
     id: string;
     document_id: string | null;
     storage_key: string;
+    content_type: string;
     confirmed_at: Date | null;
   }>(
     ctx.tx,
-    sql`SELECT id, document_id, storage_key, confirmed_at FROM pending_uploads
+    sql`SELECT id, document_id, storage_key, content_type, confirmed_at FROM pending_uploads
          WHERE id = ${input.fileId} AND expires_at > ${ctx.now} FOR UPDATE`,
   );
   if (!row || row.document_id !== input.documentId) throw uploadMissing();
@@ -319,7 +322,7 @@ export async function confirmPendingUpload(
   await ctx.tx.execute(
     sql`UPDATE pending_uploads SET confirmed_at = ${ctx.now} WHERE id = ${row.id}`,
   );
-  return { key: row.storage_key };
+  return { key: row.storage_key, contentType: row.content_type };
 }
 
 /**
@@ -328,18 +331,11 @@ export async function confirmPendingUpload(
  */
 export async function recordUpload(
   ctx: OperationContext,
-  input: { fileId: string; key: string; originalName: string },
+  input: { fileId: string; key: string; contentType: string; originalName: string },
 ): Promise<string> {
-  const stored = await ctx.ports.storage.head(input.key);
-  const hashed = stored ? await hashStored(ctx.ports.storage, input.key) : null;
-  if (!stored || !hashed) throw uploadMissing("The upload has not arrived yet.");
-  return recordFile(ctx, {
-    fileId: input.fileId,
-    key: input.key,
-    ...hashed,
-    contentType: stored.contentType,
-    originalName: input.originalName,
-  });
+  const hashed = await hashStored(ctx.ports.storage, input.key);
+  if (!hashed) throw uploadMissing("The upload has not arrived yet.");
+  return recordFile(ctx, { ...input, ...hashed });
 }
 
 /**

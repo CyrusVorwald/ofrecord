@@ -13,8 +13,8 @@ const CommentFeed = lazy(() => import("./comment-feed").then((m) => ({ default: 
 /**
  * The case's history and its comments, one story in time order (docs/client-architecture.md,
  * Comments): every command applied, each in the engine's sentence with its ids folded away, and
- * what people said. The entries show without the comments while those are read; a read that fails
- * says so here and leaves the rest of the case.
+ * what people said. The entries show without the comments while those are read; a read that fails,
+ * the first or a later page, says so here and leaves the rest of the case.
  */
 export function HistoryList({ detail }: { detail: CaseDetail }) {
   const query = useInfiniteQuery(

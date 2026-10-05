@@ -1,10 +1,10 @@
 import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, notFound, useParams, useRouteContext } from "@tanstack/react-router";
+import { Link, notFound, useParams } from "@tanstack/react-router";
 import { RecordList } from "@/components/records/record-list";
 import { ProjectPage, projectCrumb, projectPageStates } from "@/components/shell/page-header";
 import { tabLink } from "@/components/tab-link";
 import { mayRun, useSession } from "@/lib/session";
-import { attributeList, type DataObject, objectList, type Project } from "@/lib/tables";
+import { attributeList, type DataObject, objectList, type Project, useProject } from "@/lib/tables";
 import { AttributeList } from "./attribute-list";
 
 /** The object a page's address names, with its attributes read; not found when none has its slug. */
@@ -24,7 +24,7 @@ export const objectRoute = (tab: "records" | "attributes") => ({
   }) => loadObject(match.context.queryClient, match.context.project.id, match.params.objectSlug),
   ...projectPageStates(useObjectCrumbs, "This object does not exist"),
   component: function Page() {
-    const { project } = useRouteContext({ from: "/_app/projects/$projectSlug" });
+    const project = useProject();
     const { objectSlug } = useParams({ strict: false }) as { objectSlug: string };
     return <ObjectPage project={project} slug={objectSlug} tab={tab} />;
   },

@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { TableName } from "../grants.ts";
 import { uuidv7 } from "../ids.ts";
-import { actingAs, insertStatement, type Queryable, type Row, type Session } from "./session.ts";
+import type { BoundSession } from "../session.ts";
+import { actingAs, insertStatement, type Queryable, type Row } from "./session.ts";
 
 /**
  * Two Organizations, A with one Project and B with two, each with a row in every Phase 1 table,
@@ -26,14 +27,9 @@ export interface SeededRow {
 export interface ProjectFixture {
   id: string;
   objectId: string;
-  attributeId: string;
-  processAttributeId: string;
   recordId: string;
-  recordValueId: string;
-  caseValueId: string;
   processId: string;
   processVersionId: string;
-  formResponseId: string;
   caseId: string;
   startHistoryId: string;
   decideHistoryId: string;
@@ -43,8 +39,6 @@ export interface ProjectFixture {
   fileId: string;
   renditionFileId: string;
   documentVersionId: string;
-  renditionId: string;
-  evidenceId: string;
   decisionId: string;
   commentId: string;
   commentVersionId: string;
@@ -63,14 +57,11 @@ export interface ProjectFixture {
   pendingUploadId: string;
 }
 
-/** A session with an Actor of the Organization bound. */
-export type BoundSession = Required<Pick<Session, "actorId" | "organizationId">>;
-
 /**
  * B's requester: a Member whose only grant is Project-level on B's first Project and lacks
  * `project.cases.read_all`, so they read their own Cases only.
  */
-export interface Limited {
+interface Limited {
   /** Bound as the Member. */
   session: BoundSession;
   actorId: string;
@@ -93,7 +84,7 @@ export interface Limited {
   other: SeededCase & { session: BoundSession };
 }
 
-export interface SeededCase {
+interface SeededCase {
   caseId: string;
   recordId: string;
   documentId: string;
@@ -119,9 +110,6 @@ export interface OrgFixture<P extends ProjectFixture[] = ProjectFixture[]> {
   documentTypeSlug: string;
   formId: string;
   formVersionId: string;
-  policyId: string;
-  policyVersionId: string;
-  auditEventId: string;
   inFlightKeyId: string;
   completedKeyId: string;
   sessionId: string;
@@ -267,7 +255,6 @@ async function seedLimitedMember(
       id: uuidv7(),
       form_version_id: org.formVersionId,
       values: { amount: 300 },
-      submitted_by_actor_id: lee.actorId,
       channel: "web",
       ...asLee.base,
     });
@@ -332,17 +319,17 @@ async function seedDocument(
   by: SeedActor,
   later?: { documentId: string; versionNumber: number },
 ) {
-  const fileId = await s.insert("files", {
-    id: uuidv7(),
-    organization_id: org.id,
-    storage_key: `files/${uuidv7()}`,
-    sha256: "4".repeat(64),
-    size_bytes: 9,
-    content_type: "application/pdf",
-    original_name: "quote.pdf",
-    channel: "web",
-    created_by_actor_id: by.actorId,
-  });
+  const fileId = await seedFile(
+    s,
+    { organizationId: org.id, actorId: by.actorId },
+    {
+      sha256: "4".repeat(64),
+      size_bytes: 9,
+      content_type: "application/pdf",
+      original_name: "quote.pdf",
+      channel: "web",
+    },
+  );
   const documentId =
     later?.documentId ??
     (await s.insert("documents", {
@@ -467,7 +454,6 @@ async function seedCase(
       sequence: 2,
       command: "decide",
       case_requirement_id: caseRequirementId,
-      decision_id: decisionId,
       actor_id: input.decidedBy.actorId,
       authority: "eligibility",
       requirement_statuses_before: { budget: "open" },
@@ -675,7 +661,6 @@ async function seedOrganization(
       version_number: 1,
       schema: { fields: [] },
       schema_version: 1,
-      saved_by_actor_id: adminActorId,
       ...base,
     });
     await c.query("UPDATE forms SET current_version_id = $1 WHERE id = $2", [
@@ -699,10 +684,9 @@ async function seedOrganization(
       version_number: 1,
       text: "Procure competitively.",
       effective_from: "2024-01-01",
-      saved_by_actor_id: adminActorId,
       ...base,
     });
-    const auditEventId = await s.insert("audit_events", {
+    await s.insert("audit_events", {
       id: uuidv7(),
       kind: "sign_in.succeeded",
       actor_id: adminActorId,
@@ -738,7 +722,6 @@ async function seedOrganization(
     const sessionId = await s.insert("sessions", {
       id: uuidv7(),
       actor_id: adminActorId,
-      member_id: adminMemberId,
       token_hash: sessionTokenHash,
       expires_at: new Date(Date.now() + 12 * 3_600_000),
       ...base,
@@ -794,9 +777,6 @@ async function seedOrganization(
       documentTypeSlug,
       formId,
       formVersionId,
-      policyId,
-      policyVersionId,
-      auditEventId,
       inFlightKeyId,
       completedKeyId,
       sessionId,
@@ -808,10 +788,10 @@ async function seedOrganization(
   });
 }
 
-/** A File of the Project's Organization created by the Admin. */
+/** A File of the Organization created by `ctx.actorId`. */
 function seedFile(
   s: Seeder,
-  ctx: { organizationId: string; adminActorId: string },
+  ctx: { organizationId: string; actorId: string },
   file: {
     sha256: string;
     size_bytes: number;
@@ -825,7 +805,7 @@ function seedFile(
     organization_id: ctx.organizationId,
     storage_key: `files/${uuidv7()}`,
     ...file,
-    created_by_actor_id: ctx.adminActorId,
+    created_by_actor_id: ctx.actorId,
   });
 }
 
@@ -841,6 +821,7 @@ async function seedProject(
   },
 ): Promise<ProjectFixture> {
   const { organizationId, projectId, adminActorId } = ctx;
+  const admin = { organizationId, actorId: adminActorId };
   const base = {
     organization_id: organizationId,
     project_id: projectId,
@@ -880,7 +861,6 @@ async function seedProject(
     verification_report: { findings: [] },
     sentences: { requirements: {}, stages: {}, milestones: {} },
     changes: [],
-    saved_by_actor_id: adminActorId,
     ...base,
   });
   const processAttributeId = await s.insert("attributes", {
@@ -893,7 +873,7 @@ async function seedProject(
     ...base,
   });
   const recordId = await s.insert("records", { id: uuidv7(), object_id: objectId, ...base });
-  const recordValueId = await s.insert("attribute_values", {
+  await s.insert("attribute_values", {
     id: uuidv7(),
     attribute_id: attributeId,
     record_id: recordId,
@@ -905,7 +885,6 @@ async function seedProject(
     id: uuidv7(),
     form_version_id: ctx.formVersionId,
     values: { amount: 1200 },
-    submitted_by_actor_id: adminActorId,
     channel: "web",
     ...base,
   });
@@ -950,7 +929,7 @@ async function seedProject(
     created_by_history_id: startHistoryId,
     ...base,
   });
-  const caseValueId = await s.insert("attribute_values", {
+  await s.insert("attribute_values", {
     id: uuidv7(),
     attribute_id: processAttributeId,
     case_id: caseId,
@@ -967,7 +946,7 @@ async function seedProject(
     status: "open",
     ...base,
   });
-  const fileId = await seedFile(s, ctx, {
+  const fileId = await seedFile(s, admin, {
     sha256: "0".repeat(64),
     size_bytes: 12,
     content_type: "application/pdf",
@@ -992,14 +971,14 @@ async function seedProject(
     channel: "web",
     ...base,
   });
-  const renditionFileId = await seedFile(s, ctx, {
+  const renditionFileId = await seedFile(s, admin, {
     sha256: "1".repeat(64),
     size_bytes: 10,
     content_type: "text/plain",
     original_name: "quote.txt",
     channel: "system",
   });
-  const renditionId = await s.insert("renditions", {
+  await s.insert("renditions", {
     id: uuidv7(),
     document_version_id: documentVersionId,
     kind: "text",
@@ -1011,7 +990,6 @@ async function seedProject(
     sequence: 2,
     command: "decide",
     case_requirement_id: caseRequirementId,
-    decision_id: decisionId,
     ...historyBase,
     authority: "eligibility",
     requirement_statuses_before: { budget: "open" },
@@ -1154,7 +1132,7 @@ async function seedProject(
     completed_at: new Date(),
     created_by_actor_id: adminActorId,
   });
-  const auditPackageFileId = await seedFile(s, ctx, {
+  const auditPackageFileId = await seedFile(s, admin, {
     sha256: "2".repeat(64),
     size_bytes: 2048,
     content_type: "application/zip",
@@ -1172,7 +1150,6 @@ async function seedProject(
     manifest_hash: "3".repeat(64),
     generator_version: "ofrecord-audit-package/6",
     generated_at: new Date(),
-    generated_by_actor_id: adminActorId,
     ...base,
   });
   const pendingUploadId = uuidv7();
@@ -1188,14 +1165,9 @@ async function seedProject(
   return {
     id: projectId,
     objectId,
-    attributeId,
-    processAttributeId,
     recordId,
-    recordValueId,
-    caseValueId,
     processId,
     processVersionId,
-    formResponseId,
     caseId,
     startHistoryId,
     decideHistoryId,
@@ -1205,8 +1177,6 @@ async function seedProject(
     fileId,
     renditionFileId,
     documentVersionId,
-    renditionId,
-    evidenceId,
     decisionId,
     commentId,
     commentVersionId,

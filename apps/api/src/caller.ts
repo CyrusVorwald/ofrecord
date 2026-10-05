@@ -65,7 +65,7 @@ export function emailCaller(link: ResolvedLink, signedIn: Caller | null): Caller
 }
 
 /** The API error shape: `{ error: { code, message, request_id } }` plus whatever the service adds beside it. */
-export interface ApiError {
+interface ApiError {
   status: number;
   code: ErrorCode;
   message: string;
@@ -91,13 +91,13 @@ export function apiErrorOf(error: unknown): ApiError {
     };
   }
   if (error instanceof HTTPException) {
+    const forbidden = error.status === 403;
     return {
       status: error.status,
-      code: error.status === 403 ? "forbidden" : "request_failed",
-      message:
-        error.status === 403
-          ? "The request came from another site, or sent no content type."
-          : error.message || "The request could not be completed.",
+      code: forbidden ? "forbidden" : "request_failed",
+      message: forbidden
+        ? "The request came from another site, or sent no content type."
+        : "The request could not be completed.",
     };
   }
   if (error instanceof ApiFailure) return error.failure;

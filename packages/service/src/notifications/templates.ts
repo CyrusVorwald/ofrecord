@@ -5,7 +5,8 @@ import { escapeHtml } from "../text.ts";
 import type { NoticeKind } from "./index.ts";
 
 // The emailed notices (docs/api-surface.md, Notices): `noticeParts` writes every sentence once, and
-// `noticeText` and `noticeHtml` lay the same parts out in the same order (DECISIONS.md, notices).
+// `noticeText` and `noticeHtml` lay the same parts out in the same order; the HTML alone adds the
+// prompt to copy the link, since its link sits behind a button (DECISIONS.md, notices).
 
 /** The Case as a notice names it: the emailed page's heading and the summary's facts. */
 export type NoticeCase = CaseHeading & { facts: { label: string; value: string }[] };

@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { access, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { access, link, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -115,7 +115,12 @@ export function localStorage(options: LocalStorageOptions): StoragePort {
         );
       }
       await writeFile(metaPath(key), JSON.stringify({ contentType }));
-      await rename(temp, target);
+      // A signed upload claims the key once: a link fails where it exists, where a rename replaces.
+      if (maxSizeBytes === undefined) await rename(temp, target);
+      else {
+        await link(temp, target);
+        await rm(temp);
+      }
       return size;
     } catch (error) {
       await rm(temp, { force: true });
@@ -231,7 +236,9 @@ export function localStorage(options: LocalStorageOptions): StoragePort {
     if ((request.headers.get("content-type") ?? "") !== ct) {
       return text(415, "The upload must use the content type it was signed for.");
     }
-    if (await exists(key)) return text(409, "This link has already been used.");
+    const used = () => text(409, "This link has already been used.");
+    // Saves streaming a body the link can no longer store; the link below is what makes it once.
+    if (await exists(key)) return used();
     const maxSizeBytes = Number(max);
     const declared = Number(request.headers.get("content-length") ?? "0");
     if (declared > maxSizeBytes) return text(413, "The upload is larger than allowed.");
@@ -240,6 +247,7 @@ export function localStorage(options: LocalStorageOptions): StoragePort {
       await writeObject(key, request.body, ct, maxSizeBytes);
     } catch (error) {
       if (error instanceof TooLarge) return text(413, "The upload is larger than allowed.");
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") return used();
       throw error;
     }
     return new Response(null, { status: 204 });

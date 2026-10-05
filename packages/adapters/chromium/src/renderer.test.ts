@@ -1,8 +1,8 @@
 import { isPortError } from "@ofrecord/ports";
 import { pdfRendererContract, pdfTextOf, requireService } from "@ofrecord/ports/testing";
 import type { Browser, LaunchOptions } from "playwright-core";
-import { describe, expect, it } from "vitest";
-import { chromiumPdfRenderer, HARDENING_ARGS, PAGE_MARGINS } from "./renderer.ts";
+import { describe, expect, it, vi } from "vitest";
+import { chromiumPdfRenderer } from "./renderer.ts";
 
 const executablePath = requireService("CHROMIUM_PATH");
 const TIMEOUT = 60_000;
@@ -78,8 +78,10 @@ describe("chromium PDF renderer without a browser", () => {
 
 /** A stand-in browser: `pdf` answers `answer`, and closing a context or the browser answers `closed`. */
 function fakeBrowser(answer: () => Promise<Buffer>, closed: () => Promise<void>) {
-  const calls: { pdf: unknown[]; contexts: number; closes: number } = {
-    pdf: [],
+  const calls = {
+    pdf: [] as unknown[],
+    contextOptions: [] as unknown[],
+    routes: [] as ((route: { abort: (code: string) => void }) => void)[],
     contexts: 0,
     closes: 0,
   };
@@ -91,11 +93,18 @@ function fakeBrowser(answer: () => Promise<Buffer>, closed: () => Promise<void>)
       return answer();
     },
   };
-  const context = { route: async () => undefined, newPage: async () => page, close: closed };
+  const context = {
+    route: async (_: string, handler: (typeof calls.routes)[number]) => {
+      calls.routes.push(handler);
+    },
+    newPage: async () => page,
+    close: closed,
+  };
   const browser = {
     on: () => browser,
-    newContext: async () => {
+    newContext: async (options: unknown) => {
       calls.contexts++;
+      calls.contextOptions.push(options);
       return context;
     },
     close: () => {
@@ -109,7 +118,7 @@ function fakeBrowser(answer: () => Promise<Buffer>, closed: () => Promise<void>)
 const never = <T>() => new Promise<T>(() => undefined);
 
 describe("chromium PDF renderer with a stand-in browser", () => {
-  it("launches with the hardening flags and prints with the page margins", async () => {
+  it("launches with the hardening flags and renders offline, without scripts, at the page margins", async () => {
     const launched: LaunchOptions[] = [];
     const fake = fakeBrowser(
       async () => Buffer.from("%PDF-1.7"),
@@ -125,10 +134,46 @@ describe("chromium PDF renderer with a stand-in browser", () => {
     expect(new TextDecoder().decode(bytes)).toBe("%PDF-1.7");
     await renderer.close();
     const args = launched[0]?.args ?? [];
-    expect(args).toEqual([...HARDENING_ARGS]);
     expect(args).toContain("--proxy-server=127.0.0.1:9");
+    expect(args).toContain("--proxy-bypass-list=<-loopback>");
     expect(args).toContain("--disable-background-networking");
-    expect(fake.calls.pdf).toEqual([expect.objectContaining({ margin: PAGE_MARGINS })]);
+    expect(fake.calls.contextOptions).toEqual([{ javaScriptEnabled: false, offline: true }]);
+    const route = { abort: vi.fn() };
+    fake.calls.routes[0]?.(route);
+    expect(route.abort).toHaveBeenCalledWith("blockedbyclient");
+    expect(fake.calls.pdf).toEqual([
+      expect.objectContaining({
+        margin: { top: "22mm", bottom: "20mm", left: "16mm", right: "16mm" },
+        tagged: true,
+        printBackground: true,
+        displayHeaderFooter: false,
+      }),
+    ]);
+    expect(fake.calls.pdf[0]).not.toHaveProperty("headerTemplate");
+    expect(fake.calls.pdf[0]).not.toHaveProperty("footerTemplate");
+  });
+
+  it("prints an empty template for the half of the header and footer not given", async () => {
+    const fake = fakeBrowser(
+      async () => Buffer.from("%PDF-1.7"),
+      async () => undefined,
+    );
+    const renderer = chromiumPdfRenderer({ launch: async () => fake.browser });
+    await renderer.render(page("<p>x</p>"), { format: "A4", footerHtml: "<p>Foot</p>" });
+    await renderer.render(page("<p>x</p>"), { format: "A4", headerHtml: "<p>Head</p>" });
+    await renderer.close();
+    expect(fake.calls.pdf).toEqual([
+      expect.objectContaining({
+        displayHeaderFooter: true,
+        headerTemplate: "<span></span>",
+        footerTemplate: "<p>Foot</p>",
+      }),
+      expect.objectContaining({
+        displayHeaderFooter: true,
+        headerTemplate: "<p>Head</p>",
+        footerTemplate: "<span></span>",
+      }),
+    ]);
   });
 
   it("drops a browser that stops answering, so the next render is not held up by it", async () => {

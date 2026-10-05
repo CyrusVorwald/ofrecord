@@ -109,6 +109,34 @@ describe("verify", () => {
     expect(level(withRequirement("budget", { cites: ["missing"] }), "unknown-reference")).toBe(
       "blocking",
     );
+    const base = withRequirement(
+      "approval",
+      {
+        distinctFrom: ["ghost1"],
+        outcomes: [
+          { name: "Approve", effect: "satisfies" },
+          { name: "Return", effect: "returns", returns: ["ghost2"] },
+        ],
+      },
+      withRequirement("budget", { requires: { documents: [{ type: "memo" }] } }),
+    );
+    const everywhere: ProcessDefinition = {
+      ...base,
+      stages: base.stages?.map((s) =>
+        s.id === "review"
+          ? { ...s, requirements: [...s.requirements, "ghost3"] }
+          : { ...s, entersWhen: "ghost4" },
+      ),
+      impact: { perRequirement: { ghost5: { onFactChange: "keep" } } },
+    };
+    expect(messages(everywhere, "unknown-reference")).toEqual([
+      "Budget review refers to memo, which does not exist.",
+      "Approval refers to ghost1, which does not exist.",
+      "Approval refers to ghost2, which does not exist.",
+      "Review refers to ghost3, which does not exist.",
+      "Decision refers to ghost4, which does not exist.",
+      "Purchase request refers to ghost5, which does not exist.",
+    ]);
     // A Member's email is matched without regard to case, as the service resolves eligibility.
     expect(
       messages(
@@ -144,6 +172,20 @@ describe("verify", () => {
     expect(
       messages(withRequirement("budget", { assignment: { members: [] } }), "unsatisfiable"),
     ).toEqual(["Budget review can never be satisfied: no one is asked to decide it."]);
+    expect(
+      messages(withRequirement("budget", { assignment: { role: "  " } }), "unsatisfiable"),
+    ).toEqual(["Budget review can never be satisfied: no one is asked to decide it."]);
+    expect(
+      messages(
+        withRequirement("budget", {
+          assignment: { members: ["Ana@example.org", "ana@example.org"] },
+          satisfiedBy: { atLeast: 2 },
+        }),
+        "unsatisfiable",
+      ),
+    ).toEqual([
+      "Budget review can never be satisfied: it asks for 2 decisions but names 1 person.",
+    ]);
   });
 
   it("no-final", () => {
@@ -177,6 +219,12 @@ describe("verify", () => {
     expect(messages(agent, "non-human-judgement")).toEqual([
       "Budget review is a review, so it must be decided by a person.",
     ]);
+    const automation = withRequirement("approval", {
+      assignment: { automation: "x" } as unknown as Requirement["assignment"],
+    });
+    expect(messages(automation, "non-human-judgement")).toEqual([
+      "Approval is an approval, so it must be decided by a person.",
+    ]);
   });
 
   it("duplicate-document-role", () => {
@@ -184,7 +232,7 @@ describe("verify", () => {
       requires: { documents: [{ type: "quote" }, { type: "quote" }] },
     });
     expect(messages(twice, "duplicate-document-role")).toEqual([
-      "Quote and justification asks for Quote twice without telling them apart.",
+      "Quote and justification asks for quote twice without telling them apart.",
     ]);
     const roles = withRequirement("documents", {
       requires: {
@@ -327,12 +375,21 @@ describe("verify", () => {
     ]);
   });
 
-  it("orders blocking findings first", () => {
+  it("orders blocking findings first, then warnings, then the rest, each by code", () => {
     const report = verify(
-      withMilestone("reviewed", { requires: ["documents", "budget"] }),
+      withRequirement(
+        "budget",
+        { distinctFrom: ["legal"] },
+        withMilestone("reviewed", { requires: ["documents", "budget"] }),
+      ),
       references,
     );
-    expect(report.findings[0]?.level).toBe("blocking");
+    expect(report.findings.map((f) => [f.level, f.code])).toEqual([
+      ["blocking", "mandatory-bypass"],
+      ["warning", "sod-unordered"],
+      ["ok", "applicability-explained"],
+      ["ok", "sod-unverified"],
+    ]);
   });
 
   it("verifies one Requirement added inline", () => {
@@ -351,6 +408,18 @@ describe("verify", () => {
     expect(report.findings.map((f) => f.message)).toEqual([
       "Security review refers to Nobody, which does not exist.",
     ]);
+    const finance = verifyRequirement(
+      {
+        id: "security",
+        name: "Security review",
+        kind: "review",
+        satisfiedBy: { any: true },
+        assignment: { role: "Finance" },
+      },
+      purchaseRequest,
+      { ...references, roles: references.roles.filter((x) => x !== "Legal") },
+    );
+    expect(finance.findings).toEqual([]);
   });
 });
 

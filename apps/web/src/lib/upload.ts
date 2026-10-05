@@ -29,7 +29,7 @@ const cancelled = () => new DOMException("The upload was cancelled.", "AbortErro
 export function putFile(
   upload: Upload,
   file: Blob,
-  { onProgress, signal }: { onProgress: (sent: number) => void; signal: AbortSignal },
+  { onProgress, signal }: { onProgress: (share: number) => void; signal: AbortSignal },
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(cancelled());

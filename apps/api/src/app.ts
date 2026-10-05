@@ -1,7 +1,6 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Db } from "@ofrecord/db";
-import { createService, type Service } from "@ofrecord/service";
-import type { Context } from "hono";
+import { fileSizeText, type Service } from "@ofrecord/service";
 import { bodyLimit } from "hono/body-limit";
 import { compress } from "hono/compress";
 import { csrf } from "hono/csrf";
@@ -10,20 +9,18 @@ import { bindAuth } from "./auth.ts";
 import { apiErrorOf, errorResponse } from "./caller.ts";
 import { bindEmail } from "./email.ts";
 import { bindEventStream, createEventHub, type EventHub, type StreamTiming } from "./events.ts";
-import { documentInfo, registerOperations } from "./openapi.ts";
-import type { Profile } from "./profile.ts";
+import { API_BODY_LIMIT, documentInfo, registerOperations } from "./openapi.ts";
+import { type Profile, serviceFor } from "./profile.ts";
 import { bindRegistry } from "./router.ts";
 
 /** One lower-case segment; the API, health check, and web app own the rest. */
 const surfacePath = /^\/[a-z][a-z0-9-]*$/;
-const reservedPaths = new Set(["/api", "/healthz", "/auth", "/email", "/assets"]);
+export const reservedPaths = ["/api", "/healthz", "/auth", "/email", "/assets"];
 
 /**
- * Request bodies are limited per surface (docs/security.md). Files never pass through `/api`: they
- * go to storage by signed URL, so a JSON body over 4 MB is a mistake or an attack. Sign-in takes
- * small forms. The emailed pages set their own limits per form.
+ * Request bodies are limited per surface (docs/security.md): `/api` by `API_BODY_LIMIT`; sign-in
+ * takes small forms. The emailed pages set their own limits per form.
  */
-export const API_BODY_LIMIT = 4 * 1024 * 1024;
 export const FORM_BODY_LIMIT = 64 * 1024;
 
 export interface AppOptions {
@@ -46,13 +43,7 @@ export interface App {
 export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions): App {
   const app = new OpenAPIHono();
   const clock = profile.ports.clock;
-  const service = createService({
-    db,
-    ports: profile.ports,
-    clock,
-    defaults: profile.defaults,
-    publicUrl: profile.publicUrl,
-  });
+  const service = serviceFor(profile, db);
   const hub = createEventHub({
     databaseUrl: databaseUrl ?? profile.databaseUrl,
     onError: (error) => console.error("events: listener", error),
@@ -74,14 +65,18 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   app.use("/api/*", sameSite);
   app.use("/auth/*", sameSite);
   // After the origin check, so a cross-site post is refused as that whatever its size.
-  const tooLarge = (limit: string) => (c: Context) =>
-    errorResponse(c, {
-      status: 413,
-      code: "too_large",
-      message: `The request is larger than ${limit}.`,
+  const limit = (maxSize: number) =>
+    bodyLimit({
+      maxSize,
+      onError: (c) =>
+        errorResponse(c, {
+          status: 413,
+          code: "too_large",
+          message: `The request is larger than ${fileSizeText(maxSize)}.`,
+        }),
     });
-  app.use("/api/*", bodyLimit({ maxSize: API_BODY_LIMIT, onError: tooLarge("4 MB") }));
-  app.use("/auth/*", bodyLimit({ maxSize: FORM_BODY_LIMIT, onError: tooLarge("64 KB") }));
+  app.use("/api/*", limit(API_BODY_LIMIT));
+  app.use("/auth/*", limit(FORM_BODY_LIMIT));
   app.onError((error, c) => {
     const failure = apiErrorOf(error);
     if (failure.status >= 500) console.error(c.get("requestId"), error);
@@ -91,7 +86,7 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   // Surfaces an adapter serves itself, such as the local storage adapter's signed URLs. They sit
   // outside /api so every API route still comes from the registry, and never on a reserved path.
   for (const surface of profile.http) {
-    if (!surfacePath.test(surface.path) || reservedPaths.has(surface.path)) {
+    if (!surfacePath.test(surface.path) || reservedPaths.includes(surface.path)) {
       throw new Error(`Adapter surface path ${surface.path} is not allowed.`);
     }
     app.all(`${surface.path}/*`, (c) => surface.fetch(c.req.raw));

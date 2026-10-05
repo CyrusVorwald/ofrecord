@@ -88,7 +88,6 @@ export const whoami = contract({
   input: z.object({}),
   output: WhoamiOutput,
   permissions: [],
-  phase: 1,
   description: "Who is signed in, in which organization, and what they may do.",
 });
 
@@ -102,7 +101,6 @@ export const listMembers = contract({
   input: z.object(pageInput),
   output: page(MemberRow),
   permissions: [],
-  phase: 1,
   description: "The members of the organization.",
 });
 
@@ -116,7 +114,6 @@ export const listActors = contract({
   input: z.object({ ids: z.array(rowId).max(200).optional(), ...pageInput }),
   output: page(ActorRow),
   permissions: [],
-  phase: 1,
   description:
     "The actors of the organization by name, the system included, or those with the ids given.",
 });
@@ -131,7 +128,6 @@ export const listRoles = contract({
   input: z.object(pageInput),
   output: page(RoleRow),
   permissions: [],
-  phase: 1,
   description: "The roles of the organization and the permissions each grants.",
 });
 
@@ -145,7 +141,6 @@ export const listProjects = contract({
   input: z.object({ include_archived: queryBoolean, ...pageInput }),
   output: page(ProjectRow),
   permissions: [],
-  phase: 1,
   description: "The projects the caller can see; archived ones only with include_archived.",
 });
 
@@ -159,7 +154,6 @@ export const getProject = contract({
   input: z.object({ project_id: rowId }),
   output: ProjectRow,
   permissions: ["project.read"],
-  phase: 1,
   description: "One project.",
 });
 
@@ -178,7 +172,6 @@ export const createProject = contract({
   status: 201,
   permissions: ["org.manage"],
   confirmation: "Create the project {name}.",
-  phase: 1,
   description:
     "Creates a project; its slug comes from its name unless given. A taken slug answers 409.",
 });
@@ -193,8 +186,7 @@ export const updateProject = contract({
   input: z.object({ project_id: rowId, name: named() }),
   output: ProjectRow,
   permissions: ["project.manage"],
-  confirmation: "Change the project.",
-  phase: 1,
+  confirmation: "Rename the project to {name}.",
   description: "Renames a project.",
 });
 
@@ -211,7 +203,6 @@ export const archiveProject = contract({
   confirmation: "Archive the project. Its cases stay readable and no case starts in it.",
   errors: ["project-has-open-cases"],
   destructive: true,
-  phase: 1,
   description:
     "Archives a project: its cases are read and never changed, and no case starts in it. Refused while a case of the project is open.",
 });
@@ -227,7 +218,6 @@ export const restoreProject = contract({
   output: ProjectRow,
   permissions: ["project.manage"],
   confirmation: "Bring the project back.",
-  phase: 1,
   description: "Brings an archived project back.",
 });
 
@@ -248,7 +238,6 @@ export const inviteMember = contract({
   status: 201,
   permissions: ["project.manage"],
   confirmation: "Invite {email}.",
-  phase: 1,
   description:
     "Invites a person by email with the roles given; they become active on their first sign-in. A removed member's email brings that member back under the name they had, and one still invited is invited again. An active member's email answers 409.",
 });
@@ -266,7 +255,6 @@ export const removeMember = contract({
   confirmation: "Remove this member. Their roles are revoked and they can no longer sign in.",
   errors: ["last-administrator"],
   destructive: true,
-  phase: 1,
   description:
     "Removes a member and revokes their roles; their history stays theirs. Refused when it would leave no active member who can manage members.",
 });
@@ -281,7 +269,6 @@ export const listRoleGrants = contract({
   input: z.object({ member_id: rowId.optional(), project_id: rowId.optional(), ...pageInput }),
   output: page(RoleGrantRow),
   permissions: [],
-  phase: 1,
   description:
     "The role grants in force, of one member or in one project (organization-wide grants included) when named.",
 });
@@ -297,7 +284,6 @@ export const grantRole = contract({
   output: RoleGrantRow,
   permissions: ["project.manage"],
   confirmation: "Grant this role.",
-  phase: 1,
   description:
     "Grants a role to a member, in one project or across the organization; an identical grant in force is answered as it is. A role with an organization permission is granted across the organization only.",
 });
@@ -315,7 +301,6 @@ export const revokeRole = contract({
   confirmation: "Revoke this role.",
   errors: ["last-administrator"],
   destructive: true,
-  phase: 1,
   description:
     "Revokes a role grant; who the open cases ask changes at once. Refused when it would leave no active member who can manage members.",
 });

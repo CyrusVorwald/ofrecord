@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { loadObject, useObject, useObjectCrumbs } from "@/components/objects/object-page";
 import { RecordPage } from "@/components/records/record-page";
 import { projectPageStates } from "@/components/shell/page-header";
-import { recordOptions } from "@/lib/tables";
+import { recordOptions, useProject } from "@/lib/tables";
 
 /** An instant with its offset, as the API reads `as_of`. */
 const instant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -28,7 +28,7 @@ export const Route = createFileRoute(
   },
   ...projectPageStates(useObjectCrumbs, "This record does not exist"),
   component: function Page() {
-    const { project } = Route.useRouteContext();
+    const project = useProject();
     const { objectSlug, recordId } = Route.useParams();
     const { as_of } = Route.useSearch();
     // Another instant is another page, so a form open at one never shows at the next.

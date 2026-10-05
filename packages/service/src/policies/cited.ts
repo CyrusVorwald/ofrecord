@@ -29,7 +29,7 @@ export async function citedVersions(tx: Tx, ids: readonly string[]): Promise<Cit
   return rows<CitedVersion>(
     tx,
     sql`SELECT v.id, v.policy_id, v.version_number, v.text, v.effective_from::text AS effective_from, v.effective_until::text AS effective_until,
-               v.source_url, v.saved_by_actor_id, v.created_at, p.name AS policy_name, p.slug AS policy_slug, p.citation AS policy_citation
+               v.source_url, v.created_by_actor_id AS saved_by_actor_id, v.created_at, p.name AS policy_name, p.slug AS policy_slug, p.citation AS policy_citation
           FROM policy_versions v JOIN policies p ON p.id = v.policy_id
          WHERE v.id = ANY(${uuidArray(unique)})`,
   );

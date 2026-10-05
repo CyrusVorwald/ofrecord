@@ -4,13 +4,12 @@ import { evidenceKinds } from "./commands.ts";
 import { assignmentStatuses } from "./contracts/cases.ts";
 import {
   EvidenceStatus,
-  finalStates,
   MilestoneEvaluation,
   RequirementEvaluation,
   StageEvaluation,
 } from "./evaluation.ts";
 import { HistoryEntryPublic } from "./history.ts";
-import { attributeOwnerKinds } from "./lists.ts";
+import { attributeOwnerKinds, finalStates } from "./lists.ts";
 import { ProcessDefinition } from "./process-definition.ts";
 import { VerificationReport } from "./verification.ts";
 
@@ -157,7 +156,6 @@ export const AuditAttributeValue = z.strictObject({
   value_text: z.string(),
   history_sequence: z.number().int().nullable(),
 });
-export type AuditAttributeValue = z.infer<typeof AuditAttributeValue>;
 
 export const AuditAssignment = z.strictObject({
   id: z.string(),
@@ -252,7 +250,6 @@ export const AuditActor = z.strictObject({
   /** Role names held at `as_of`, sorted. */
   roles_as_of: z.array(z.string()),
 });
-export type AuditActor = z.infer<typeof AuditActor>;
 
 export const AuditPolicyVersion = z.strictObject({
   id: z.string(),
@@ -271,7 +268,6 @@ export const AuditPolicyVersion = z.strictObject({
     citation: z.string().nullable(),
   }),
 });
-export type AuditPolicyVersion = z.infer<typeof AuditPolicyVersion>;
 
 export const AuditProcessVersion = z.strictObject({
   id: z.string(),
@@ -285,7 +281,6 @@ export const AuditProcessVersion = z.strictObject({
   created_at: z.string(),
   process: IdName,
 });
-export type AuditProcessVersion = z.infer<typeof AuditProcessVersion>;
 
 export const AuditBundle = z.strictObject({
   schema_version: z.literal(AUDIT_BUNDLE_SCHEMA_VERSION),

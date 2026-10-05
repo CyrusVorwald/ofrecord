@@ -63,6 +63,6 @@ test("an administrator adds a required field, moves it above the last, keeps the
     await expect(page.getByRole("region", { name: "Preview" })).toBeVisible();
     await expect(page.getByText("Cost centre")).toHaveCount(0);
   } finally {
-    await cleanUp(admin.ctx, slug);
+    await cleanUp(admin.ctx, undefined, slug);
   }
 });

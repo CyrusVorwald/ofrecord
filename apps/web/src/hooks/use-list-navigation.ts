@@ -3,11 +3,12 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 /**
  * Keyboard movement through a list (product principle 6), as a roving tabindex: the list is one
  * tab stop, arrow keys or j and k move between its items, Home and End go to either end, and Enter
- * opens the item in focus. Items are known by id, so the one in focus stays so when rows above it
- * come or go. Each item spreads `itemProps(id)`. `focusFirstLoaded()`, called as more items are
- * asked for, moves focus to the first of them once they arrive, so Show more leaves it there.
+ * opens the item in focus. Only the item's own keys count, not those of a control inside it. Items
+ * are known by id, so the one in focus stays so when rows above it come or go. Each item spreads
+ * `itemProps(id)`. `focusFirstLoaded()`, called as more items are asked for, moves focus to the
+ * first of them if the page brings any; once `loading` ends without them, the request lapses.
  */
-export function useListNavigation(ids: string[], onOpen: (id: string) => void) {
+export function useListNavigation(ids: string[], onOpen: (id: string) => void, loading = false) {
   const [active, setActive] = useState<string | undefined>(undefined);
   const items = useRef(new Map<string, HTMLElement>());
   const current = active !== undefined && ids.includes(active) ? active : ids[0];
@@ -19,14 +20,9 @@ export function useListNavigation(ids: string[], onOpen: (id: string) => void) {
   const firstLoaded = useRef<number | null>(null);
   useEffect(() => {
     const next = firstLoaded.current === null ? undefined : ids[firstLoaded.current];
-    if (next === undefined) return;
-    firstLoaded.current = null;
-    focus(next);
-  });
-  const move = (index: number) => {
-    const next = ids[Math.min(Math.max(index, 0), ids.length - 1)];
     if (next !== undefined) focus(next);
-  };
+    if (next !== undefined || !loading) firstLoaded.current = null;
+  });
 
   const itemProps = (id: string) => ({
     ref: (element: HTMLElement | null) => {
@@ -36,19 +32,14 @@ export function useListNavigation(ids: string[], onOpen: (id: string) => void) {
     tabIndex: id === current ? 0 : -1,
     onFocus: () => setActive(id),
     onKeyDown: (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      const index = ids.indexOf(id);
-      const target = {
-        ArrowDown: index + 1,
-        j: index + 1,
-        ArrowUp: index - 1,
-        k: index - 1,
-        Home: 0,
-        End: ids.length - 1,
-      }[event.key];
+      if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey)
+        return;
+      const target = targetOf(event.key, ids.indexOf(id), ids.length);
       if (target !== undefined) {
+        // At either end the key still belongs to the list, so the page does not scroll.
         event.preventDefault();
-        move(target);
+        const next = ids[target];
+        if (next !== undefined) focus(next);
       } else if (event.key === "Enter") {
         event.preventDefault();
         onOpen(id);
@@ -63,3 +54,14 @@ export function useListNavigation(ids: string[], onOpen: (id: string) => void) {
     },
   };
 }
+
+/** Where `key` moves focus from the item at `index` of `length`, beyond either end included. */
+const targetOf = (key: string, index: number, length: number): number | undefined =>
+  ({
+    ArrowDown: index + 1,
+    j: index + 1,
+    ArrowUp: index - 1,
+    k: index - 1,
+    Home: 0,
+    End: length - 1,
+  })[key];

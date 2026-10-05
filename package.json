@@ -32,7 +32,8 @@
     "knip": "knip",
     "quality": "node tools/quality.ts",
     "size:report": "node tools/size-report.ts",
-    "dev:seed": "pnpm --filter @ofrecord/api seed"
+    "dev:seed": "pnpm --filter @ofrecord/api seed",
+    "dev:slot": "node tools/dev-slot.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

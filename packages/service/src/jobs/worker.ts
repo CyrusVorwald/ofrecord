@@ -3,7 +3,7 @@ import { purgeExpiredMagicLinks } from "../auth/magic-links.ts";
 import { purgeExpiredSessions } from "../auth/sessions.ts";
 import { purgeAbandonedUploads } from "../documents/files.ts";
 import type { FailedJobSubject } from "../notifications/raise.ts";
-import { systemActorOf as systemActorIn, systemPermissions } from "../permissions.ts";
+import { systemActorOf, systemPermissions } from "../permissions.ts";
 import { cleanError, runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { one, withSession } from "../session/index.ts";
@@ -76,6 +76,8 @@ export interface WorkerOptions extends ServiceDeps {
   /** How often maintenance runs; default one minute. */
   maintenanceMs?: number;
   retentionDays?: number;
+  /** Told of a claim, a settle, or a maintenance run that failed; each is tried again later. */
+  onError?: (where: string, error: unknown) => void;
 }
 
 export interface Worker {
@@ -101,11 +103,6 @@ export interface Worker {
 }
 
 export function createWorker(options: WorkerOptions): Worker {
-  return buildWorker(options).worker;
-}
-
-/** The worker and its last-resort audit, which tests call directly to race two of them. */
-export function buildWorker(options: WorkerOptions) {
   const id = options.id ?? `worker-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
   const pollMs = options.pollMs ?? 2000;
   const concurrency = options.concurrency ?? 4;
@@ -120,8 +117,8 @@ export function buildWorker(options: WorkerOptions) {
   let timer: NodeJS.Timeout | undefined;
   let maintenanceTimer: NodeJS.Timeout | undefined;
 
-  const systemActorOf = (organizationId: string) =>
-    withSession(options.db, { organizationId }, (tx) => systemActorIn(tx, organizationId));
+  const systemActorFor = (organizationId: string) =>
+    withSession(options.db, { organizationId }, (tx) => systemActorOf(tx, organizationId));
 
   type System = { id: string; displayName: string };
 
@@ -159,11 +156,10 @@ export function buildWorker(options: WorkerOptions) {
 
   async function runJob(job: ClaimedJob): Promise<void> {
     const now = options.clock.now();
-    const kind = known[job.kind];
+    const kind = known[job.kind] as JobKind; // claim takes only known kinds
     let failure: string | undefined;
     try {
-      if (!kind) throw new Error(`No handler is registered for jobs of kind ${job.kind}.`);
-      const system = await systemActorOf(job.organization_id);
+      const system = await systemActorFor(job.organization_id);
       if (!system) throw new Error("The job's organization was not found.");
       const view = viewFor(job, system, now);
       if (kind.perform) await kind.perform(job, view);
@@ -179,8 +175,9 @@ export function buildWorker(options: WorkerOptions) {
         return;
       }
       await settleFailure(job, kind, failure);
-    } catch {
+    } catch (error) {
       // Settling failed; the lease expires and the job runs again.
+      options.onError?.("worker: settle", error);
     }
   }
 
@@ -196,13 +193,9 @@ export function buildWorker(options: WorkerOptions) {
    * ran out is audited inline, so an error that repeats every time (a follow-up that cannot be
    * written) cannot run the job again without end.
    */
-  async function settleFailure(
-    job: ClaimedJob,
-    kind: JobKind | undefined,
-    error: string,
-  ): Promise<void> {
-    const system = await systemActorOf(job.organization_id);
-    const maxAttempts = kind?.maxAttempts ?? 1;
+  async function settleFailure(job: ClaimedJob, kind: JobKind, error: string): Promise<void> {
+    const system = await systemActorFor(job.organization_id);
+    const maxAttempts = kind.maxAttempts;
     let outcome: Awaited<ReturnType<typeof fail>>;
     let settleError: string | undefined;
     try {
@@ -292,7 +285,7 @@ export function buildWorker(options: WorkerOptions) {
   ): Promise<void> {
     await inTransaction(failed, system, options.clock.now(), (ctx) =>
       recordFailureOnce(ctx, failed, error, detail, known[failed.kind]?.onFailed),
-    ).catch(() => {});
+    ).catch((auditError) => options.onError?.("worker: audit", auditError));
   }
 
   const runOnce = async (): Promise<number> => {
@@ -333,8 +326,8 @@ export function buildWorker(options: WorkerOptions) {
     let ran = 0;
     try {
       ran = await runOnce();
-    } catch {
-      ran = 0;
+    } catch (error) {
+      options.onError?.("worker: claim", error);
     }
     if (running) timer = setTimeout(tick, ran > 0 ? 0 : pollMs);
   };
@@ -348,7 +341,7 @@ export function buildWorker(options: WorkerOptions) {
       running = true;
       timer = setTimeout(tick, 0);
       maintenanceTimer = setInterval(
-        () => void maintenance().catch(() => null),
+        () => void maintenance().catch((error) => options.onError?.("worker: maintenance", error)),
         options.maintenanceMs ?? 60_000,
       );
     },
@@ -359,5 +352,5 @@ export function buildWorker(options: WorkerOptions) {
       await inFlight;
     },
   };
-  return { worker, auditInline, systemActorOf };
+  return worker;
 }

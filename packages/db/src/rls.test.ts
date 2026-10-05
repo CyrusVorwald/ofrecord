@@ -175,6 +175,12 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       return row.id;
     };
 
+    it("withholds identity, tenancy, and authorship", () => {
+      for (const c of ["id", "organization_id", "project_id", "created_by_actor_id"]) {
+        expect(updateColumns).not.toContain(c);
+      }
+    });
+
     it.each(withheld)("refuses %s to A's Admin", async (column) => {
       expect(await as(fx.A.admin).updater(table, rowId())(`${column} = ${column}`)).toBe("42501");
     });
@@ -424,10 +430,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(
       await as(reader).insert(
         "audit_packages",
-        rowOf.auditPackage(fx.B, other, {
-          generated_by_actor_id: reader.actorId,
-          created_by_actor_id: reader.actorId,
-        }),
+        rowOf.auditPackage(fx.B, other, { created_by_actor_id: reader.actorId }),
       ),
       // The Case is in a Project the Member cannot see, so it is not found.
     ).toBe("23503");
@@ -637,16 +640,18 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     });
 
     it("shows a stored answer to its caller alone, and the expired ones to the worker", async () => {
-      const keyOf = (org: typeof fx.B) => org.inFlightKeyId;
+      const key = fx.B.inFlightKeyId;
       const lees = as(lee().session);
-      expect(await lees.ids("idempotency_keys")).not.toContain(keyOf(fx.B));
-      expect(await as(fx.B.admin).ids("idempotency_keys")).toContain(keyOf(fx.B));
+      expect(await lees.ids("idempotency_keys")).not.toContain(key);
+      expect(await as(fx.B.admin).ids("idempotency_keys")).toContain(key);
       const touch = "UPDATE idempotency_keys SET status = status WHERE id = $1";
-      expect((await lees.query(touch, [keyOf(fx.B)])).rowCount).toBe(0);
-      expect(
-        (await lees.query("DELETE FROM idempotency_keys WHERE id = $1", [keyOf(fx.B)])).rowCount,
-      ).toBe(0);
-      expect(await as({ worker: true }).ids("idempotency_keys")).toContain(fx.B.completedKeyId);
+      expect((await lees.query(touch, [key])).rowCount).toBe(0);
+      expect((await lees.query("DELETE FROM idempotency_keys WHERE id = $1", [key])).rowCount).toBe(
+        0,
+      );
+      const worker = await as({ worker: true }).ids("idempotency_keys");
+      expect(worker).toContain(fx.B.completedKeyId);
+      expect(worker).not.toContain(key);
     });
 
     it("keeps a read marker its Member's own, on a case they read, and shows it to the System Actor", async () => {
@@ -769,22 +774,8 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
 
   it("lets only the owner delete a View", async () => {
     const { session } = fx.B.limited;
-    const [mine] = fx.B.projects;
     const id = uuidv7();
-    expect(
-      await as(fx.B.admin).insert("views", {
-        id,
-        organization_id: fx.B.id,
-        project_id: mine.id,
-        name: "Shared for now",
-        target: "cases",
-        definition: {},
-        definition_schema_version: 1,
-        owner_actor_id: fx.B.adminActorId,
-        is_shared: true,
-        created_by_actor_id: fx.B.adminActorId,
-      }),
-    ).toBeNull();
+    expect(await as(fx.B.admin).insert("views", viewRow(fx.B.adminActorId, true, id))).toBeNull();
     const remove = (s: Session) => as(s).query("DELETE FROM views WHERE id = $1", [id]);
     // The Member sees the shared View but does not own it.
     expect(await as(session).ids("views")).toContain(id);
@@ -806,14 +797,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toBe(0);
     expect(
       await s.insert("views", {
-        id: uuidv7(),
-        organization_id: fx.B.id,
-        project_id: mine.id,
-        name: "Theirs",
-        target: "cases",
-        definition: {},
-        definition_schema_version: 1,
-        owner_actor_id: fx.B.adminActorId,
+        ...viewRow(fx.B.adminActorId, false),
         created_by_actor_id: actorId,
       }),
     ).toBe("42501");
@@ -869,7 +853,6 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toBe("42501");
   });
 
-  /** A new Member of B granted `permissions` in B's first Project only, written by B's System Actor. */
   /** A Member of `org` holding `permissions` in its first Project, signing in as `subject`. */
   async function memberWith(
     permissions: string[],
@@ -1042,7 +1025,6 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         version_number: 2,
         schema: { schemaVersion: 1, fields },
         schema_version: 1,
-        saved_by_actor_id: fx.B.adminActorId,
         created_by_actor_id: fx.B.adminActorId,
       });
       await client.query(text, values);
@@ -1129,36 +1111,42 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     await client.query("BEGIN");
     try {
       await applySession(client, fx.B.admin);
+      // Minted first, so its value would come first were it text.
+      const countId = uuidv7();
       const attributeId = uuidv7();
       const base = {
         organization_id: fx.B.id,
         project_id: named.id,
         created_by_actor_id: fx.B.adminActorId,
       };
+      const attribute = (id: string, slug: string, type: string) => ({
+        id,
+        owner_kind: "object",
+        object_id: named.objectId,
+        name: slug,
+        slug,
+        type,
+        ...base,
+      });
+      const value = (of: string, v: unknown, ordinal: number, closed = false) => ({
+        id: uuidv7(),
+        attribute_id: of,
+        record_id: named.recordId,
+        value: JSON.stringify(v),
+        ordinal,
+        ...(closed ? { active_from: "2020-01-01", active_until: "2020-01-02" } : {}),
+        channel: "web",
+        ...base,
+      });
+      // Every value but the second ordinal's on the text attribute is passed over.
       for (const [table, row] of [
-        [
-          "attributes",
-          {
-            id: attributeId,
-            owner_kind: "object",
-            object_id: named.objectId,
-            name: "Vendor",
-            slug: "vendor",
-            type: "text",
-            ...base,
-          },
-        ],
-        [
-          "attribute_values",
-          {
-            id: uuidv7(),
-            attribute_id: attributeId,
-            record_id: named.recordId,
-            value: JSON.stringify("  North \n wind "),
-            channel: "web",
-            ...base,
-          },
-        ],
+        ["attributes", attribute(countId, "count", "number")],
+        ["attributes", attribute(attributeId, "vendor", "text")],
+        ["attribute_values", value(countId, "Aardvark", 0)],
+        ["attribute_values", value(attributeId, "Abacus", 0, true)],
+        ["attribute_values", value(attributeId, 42, 0)],
+        ["attribute_values", value(attributeId, "  North \n wind ", 1)],
+        ["attribute_values", value(attributeId, "Acorn", 2)],
       ] as const) {
         const { text, values } = insertStatement(table, row);
         await client.query(text, values);

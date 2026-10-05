@@ -14,13 +14,18 @@ import {
 } from "@/components/card-stack";
 import { Select } from "@/components/settings/fields";
 import type { Problems } from "@/lib/process-check";
-import { movePart, type Part, removeMilestone, removeStage, updatePart } from "@/lib/process-draft";
+import {
+  movePart,
+  type Part,
+  type PartKind,
+  removeMilestone,
+  removeStage,
+  updatePart,
+} from "@/lib/process-draft";
 import { ReferencePicker } from "./reference-picker";
 
-type Definition = ProcessDefinition;
-export type Section = "requirements" | Part;
 /** What a part with no name is called where its name would show. */
-export const unnamed: Record<Section, string> = {
+export const unnamed: Record<PartKind, string> = {
   requirements: "Unnamed requirement",
   stages: "Unnamed stage",
   milestones: "Unnamed milestone",
@@ -31,19 +36,19 @@ export interface Editing extends CardStack {
   projectId: string;
   objectId: string;
   processId: string;
-  definition: Definition;
-  change: (edit: (def: Definition) => Definition) => void;
+  definition: ProcessDefinition;
+  change: (edit: (def: ProcessDefinition) => ProcessDefinition) => void;
   /** Adds an empty requirement to a stage, or to none, and opens its card. */
   add: (stageId: string | null) => void;
   /** The part's sentence as the server last rendered it, or as its version saved it, else its name. */
-  sentenceOf: (section: Section, id: string) => string;
+  sentenceOf: (section: PartKind, id: string) => string;
   /** A 400's problems by part index and field. */
   problems: Problems;
   findings: Finding[];
 }
 
 /** A part's fields after its name, set through `update`, marked with a 400's `problems`. */
-export type Fields<P> = (
+type Fields<P> = (
   part: P,
   update: (patch: Partial<P>) => void,
   problems: Record<string, string>,
@@ -210,9 +215,7 @@ export const milestoneFields =
         label="Ends the case"
         problem={problems.final}
         value={m.final ?? ""}
-        onChange={(final) =>
-          update({ final: final === "" ? undefined : (final as Milestone["final"]) })
-        }
+        onChange={(final) => update({ final: final as Milestone["final"] })}
       >
         <NativeSelectOption value="">No</NativeSelectOption>
         <NativeSelectOption value="approved">As approved</NativeSelectOption>

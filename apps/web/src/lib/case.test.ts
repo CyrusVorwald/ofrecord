@@ -20,6 +20,10 @@ describe("writing a case the server answered", () => {
     expect(queryClient.getQueryData(keys.caseDetail(caseId))).toBe(newer);
     await writeCaseDetail(queryClient, caseDetail({ version: 9 }));
     expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(caseDetail({ version: 9 }));
+    // An answer as new as the cache replaces it: a read again corrects it.
+    const same = caseDetail({ version: 9, title: "Corrected" });
+    await writeCaseDetail(queryClient, same);
+    expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(same);
   });
 
   it("cancels a read in flight, so its older answer cannot land after", async () => {
@@ -39,9 +43,9 @@ describe("writing a case the server answered", () => {
 });
 
 describe("the case page's search", () => {
-  it("reads a tab and a requirement", () => {
-    expect(validateCaseSearch({ tab: "history", requirement: "budget", file: "e1" })).toEqual({
-      tab: "history",
+  it.each(["evidence", "history"])("reads the %s tab, a requirement, and a file", (tab) => {
+    expect(validateCaseSearch({ tab, requirement: "budget", file: "e1" })).toEqual({
+      tab,
       requirement: "budget",
       file: "e1",
     });
@@ -55,14 +59,23 @@ describe("the case page's search", () => {
     });
   });
 
-  it("reads a form open on a requirement, and a case's form without one", () => {
-    expect(validateCaseSearch({ requirement: "budget", act: "waive" })).toEqual({
-      requirement: "budget",
-      act: "waive",
-    });
-    expect(validateCaseSearch({ act: "add" })).toEqual({ act: "add" });
-    expect(validateCaseSearch({ requirement: "budget", act: "close" })).toEqual({ act: "close" });
-  });
+  it.each(["reassign", "waive", "reopen", "remove"])(
+    "reads the %s form on a requirement",
+    (act) => {
+      expect(validateCaseSearch({ requirement: "budget", act })).toEqual({
+        requirement: "budget",
+        act,
+      });
+    },
+  );
+
+  it.each(["add", "close", "migrate"])(
+    "reads the case's %s form without a requirement, and drops the requirement under it",
+    (act) => {
+      expect(validateCaseSearch({ act })).toEqual({ act });
+      expect(validateCaseSearch({ requirement: "budget", act })).toEqual({ act });
+    },
+  );
 
   it("drops a form it cannot read, and a requirement's form without its requirement", () => {
     expect(validateCaseSearch({ requirement: "budget", act: "approve" })).toEqual({

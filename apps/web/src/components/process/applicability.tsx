@@ -1,4 +1,5 @@
 import type { Literal, Requirement } from "@ofrecord/schemas";
+import { numericAttributeTypes } from "@ofrecord/schemas/lists";
 import { Button } from "@ofrecord/ui/components/button";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
@@ -16,8 +17,7 @@ import {
 import { attributeList } from "@/lib/tables";
 import type { Editing } from "./part-card";
 
-/** Types whose values are numbers, which alone compare by more or less, as the engine compares. */
-const numeric = new Set(["number", "currency", "rating"]);
+const numeric = new Set<string>(numericAttributeTypes);
 const comparisons: [Comparison, string][] = [
   ["is", "is"],
   [">=", "is at least"],
@@ -36,6 +36,13 @@ const yesNo: Option[] = [
 ];
 const optionsOf = (attribute: { config: Record<string, unknown> } | undefined) =>
   (attribute?.config.options ?? []) as Option[];
+/** The values a test of `attribute` chooses among: yes or no, its options, or none to type. */
+const choicesOf = (attribute: { type: string; config: Record<string, unknown> } | undefined) =>
+  attribute?.type === "checkbox"
+    ? yesNo
+    : attribute?.type === "select"
+      ? optionsOf(attribute)
+      : undefined;
 
 /**
  * When a requirement applies, as tests joined by "and", each naming one attribute, a comparison,
@@ -86,7 +93,7 @@ export function Applicability({
       {conditions.map((c, i) => {
         const attribute = attributes.find((a) => a.slug === c.attribute);
         const type = attribute?.type ?? "text";
-        const choices = { checkbox: yesNo, select: optionsOf(attribute) }[type];
+        const choices = choicesOf(attribute);
         const label = { hideLabel: i > 0, className: "md:flex-1" };
         return (
           <Fragment key={i}>

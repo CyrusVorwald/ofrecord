@@ -165,6 +165,17 @@ describe.skipIf(!hasDatabase())("comments and the audit log", () => {
       { record_id: record.id, parent_comment_id: top.id, body: "Agreed." },
     );
     expect(reply.parent_comment_id).toBe(top.id);
+    const other = await h.run<{ id: string }>("create-record", "requester", {
+      object_id: object.id,
+      values: {},
+    });
+    await expect(
+      h.run("create-comment", "reviewer", {
+        record_id: other.id,
+        parent_comment_id: top.id,
+        body: "Elsewhere.",
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
     const list = await h.run<{ items: { id: string }[] }>("list-comments", "reviewer", {
       record_id: record.id,
     });
@@ -185,6 +196,9 @@ describe.skipIf(!hasDatabase())("comments and the audit log", () => {
     );
     expect(deleted.deleted_at).not.toBeNull();
     expect(deleted.body).toBeNull();
+    await expect(h.run("delete-comment", "requester", { comment_id: top.id })).rejects.toSatisfy(
+      (e) => isServiceError(e, "not_found"),
+    );
     // A deleted Comment has no body in any read, as the Audit package shows it.
     type Listed = { items: { id: string; body: string | null; deleted_at: string | null }[] };
     const after = await h.run<Listed>("list-comments", "reviewer", { record_id: record.id });
@@ -317,6 +331,9 @@ describe.skipIf(!hasDatabase())("comments and the audit log", () => {
     await expect(h.run("delete-comment", "approver", { comment_id: mine.id })).rejects.toSatisfy(
       (e) => isServiceError(e, "not_permitted"),
     );
+    await expect(
+      h.run("create-comment", "approver", { case_id: caseId, body: "Read only." }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
   });
 
   it("posts, changes, and deletes no comment in an archived project", async () => {
@@ -541,15 +558,39 @@ describe.skipIf(!hasDatabase())("comments and the audit log", () => {
     }
   });
 
-  it("lists the audit log for those who may read it", async () => {
-    await h.run("create-process", "admin", {
-      project_id: h.organization.projectId,
-      object_id: h.organization.partyObjectId,
-      name: "P",
-      slug: "p",
+  it("lists the audit log for those who may read it, by kind, window, and page", async () => {
+    type Listed = {
+      items: { kind: string; subject_id: string | null }[];
+      next_cursor: string | null;
+    };
+    const projects: string[] = [];
+    const at: string[] = [];
+    for (const name of ["Audit one", "Audit two", "Audit three"]) {
+      h.clock.advance(1_000);
+      at.push(h.clock.now().toISOString());
+      projects.push((await h.run<{ id: string }>("create-project", "admin", { name })).id);
+    }
+    const list = (input: Record<string, unknown>) =>
+      h.run<Listed>("list-audit-events", "admin", input);
+    const subjects = (l: Listed) => l.items.map((e) => e.subject_id);
+    const created = await list({ kind: "project.created", from: at[0] });
+    expect(created.items.every((e) => e.kind === "project.created")).toBe(true);
+    expect(subjects(created)).toEqual(projects);
+    expect(subjects(await list({ kind: "role.granted", from: at[0] }))).toEqual([]);
+    // From is inclusive, until exclusive.
+    expect(subjects(await list({ kind: "project.created", from: at[0], until: at[1] }))).toEqual([
+      projects[0],
+    ]);
+    const first = await list({ kind: "project.created", from: at[0], limit: 1 });
+    expect(subjects(first)).toEqual([projects[0]]);
+    expect(first.next_cursor).not.toBeNull();
+    const second = await list({
+      kind: "project.created",
+      from: at[0],
+      limit: 1,
+      cursor: first.next_cursor,
     });
-    const events = await h.run<{ items: { kind: string }[] }>("list-audit-events", "admin", {});
-    expect(Array.isArray(events.items)).toBe(true);
+    expect(subjects(second)).toEqual([projects[1]]);
     await expect(h.run("list-audit-events", "requester", {})).rejects.toSatisfy((e) =>
       isServiceError(e, "not_permitted"),
     );

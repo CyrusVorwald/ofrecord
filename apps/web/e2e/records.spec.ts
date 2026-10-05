@@ -1,6 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
+import { openSidebar } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
@@ -14,7 +15,6 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
   page,
   playwright,
   baseURL,
-  isMobile,
 }) => {
   const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
   const calls = api(admin.ctx);
@@ -96,7 +96,7 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
       page.getByText("The requirements were rechecked after Vendor and Amount changed."),
     ).toBeVisible();
 
-    if (isMobile) await page.getByRole("button", { name: "Toggle sidebar" }).click();
+    await openSidebar(page);
     await page
       .getByRole("navigation", { name: "Main" })
       .getByRole("link", { name: "Parties" })
@@ -111,7 +111,7 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await expect(heading).toBeFocused();
     await expect(page).toHaveURL(/\/objects\/party\/records\//);
   } finally {
-    await cleanUp(admin.ctx, slug, started?.casePath);
+    await cleanUp(admin.ctx, started?.casePath, slug);
   }
 });
 
@@ -134,7 +134,7 @@ test("a requester may edit and comment on their own record and cannot open anoth
     const recordOf = async (casePath: string) =>
       (await api(admin.ctx).get<CaseDetail>(casePath)).case.record_id;
     const hidden = await recordOf(theirs.casePath);
-    await cleanUp(admin.ctx, "", theirs.casePath);
+    await cleanUp(admin.ctx, theirs.casePath);
 
     await page.goto(`/projects/purchasing/cases/${started.caseId}`);
     await page.getByRole("link", { name: `Northwind ${run}`, exact: true }).click();
@@ -151,6 +151,6 @@ test("a requester may edit and comment on their own record and cannot open anoth
     await page.goto(`/projects/purchasing/objects/purchase-request/records/${hidden}`);
     await expect(page.getByText("This record does not exist")).toBeVisible();
   } finally {
-    await cleanUp(requester.ctx, "", started?.casePath);
+    await cleanUp(requester.ctx, started?.casePath);
   }
 });

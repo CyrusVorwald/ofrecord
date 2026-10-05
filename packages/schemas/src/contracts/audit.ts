@@ -60,13 +60,12 @@ export const listAuditEvents = contract({
   path: "/audit-events",
   input: z.object({
     kind: z.string().optional(),
-    from: z.coerce.date().optional(),
-    until: z.coerce.date().optional(),
+    from: asOf,
+    until: asOf,
     ...pageInput,
   }),
   output: page(AuditEventRow),
   permissions: ["org.audit.read"],
-  phase: 1,
   description: "The organization's audit log: sign-ins, refused commands, process saves, and more.",
 });
 
@@ -86,7 +85,6 @@ export const generateAuditPackage = contract({
   output: AuditPackageRow,
   status: 202,
   permissions: ["project.audit_package.generate"],
-  phase: 1,
   description:
     "Asks for an audit package of one case as of a time (default now): a ZIP with package.json, the PDF, and CSV files. It is generated in the background; read it with get-audit-package.",
 });
@@ -107,7 +105,6 @@ export const getAuditPackage = contract({
     download_url_expires_at: z.string().nullable(),
   }),
   permissions: ["project.read"],
-  phase: 1,
   description:
     "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason.",
 });
@@ -127,7 +124,6 @@ export const listAuditPackages = contract({
   }),
   output: page(AuditPackageRow),
   permissions: ["project.read"],
-  phase: 1,
   description:
     "The audit packages asked for in a project, or for one case, oldest first, or newest first with direction desc.",
 });

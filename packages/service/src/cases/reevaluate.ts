@@ -31,13 +31,13 @@ export async function afterRecordChange(
     );
     // The rows are locked in id order above; one statement retitles those whose title moved.
     await retitleCases(tx, recordId, sql`record_id = ${recordId}`);
-    const emits: (() => Promise<string[]>)[] = [];
+    const emits: (() => Promise<void>)[] = [];
     for (const c of cases.filter((c) => c.final_state === null)) {
       const loaded = await loadCase(tx, { caseId: c.id });
-      // Each Case's entry has its own instant, read with its row locked (instant.ts, `entryInstant`).
-      const now = await entryInstant(tx, c.id, ctx.clock.now());
       const relevant = changedSlugs.filter((s) => s in loaded.state.facts);
       if (relevant.length === 0) continue;
+      // Each Case's entry has its own instant, read with its row locked (instant.ts, `entryInstant`).
+      const now = await entryInstant(tx, c.id, ctx.clock.now());
       // The state carries the facts before the change; the command brings the facts after it.
       const before = {
         ...loaded.state,

@@ -14,7 +14,7 @@ import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { refuseArchived } from "../cases/load-state.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
-import { invalid, notFound, ServiceError, slugTaken } from "../errors.ts";
+import { invalid, notFound, refused, slugTaken } from "../errors.ts";
 import { emitEvents } from "../events.ts";
 import { ensureForm, findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
@@ -24,14 +24,14 @@ import { attributeRowColumns, ensureObject } from "../records/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
+import { jsonb, visibleProject } from "../sql.ts";
 import { type Template, templates } from "../templates/purchase-request.ts";
-import { nextVersionNumber, refuseStaleBase, setCurrentVersion } from "../versions.ts";
+import { nextVersionNumber, refuseStaleBase } from "../versions.ts";
 import { resolveReferences } from "./references.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
 const processColumns = sql`id, project_id, object_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
-const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, saved_by_actor_id, created_at`;
+const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, created_by_actor_id AS saved_by_actor_id, created_at`;
 
 /**
  * A Process a case can start under: not archived, with a current version. `start-case` finds its
@@ -61,37 +61,39 @@ async function loadProcessVersion(tx: Tx, versionId: string) {
 
 /**
  * A definition's report, its sentences, and what it changes from `base` (a version id, null for
- * none), against what the Project may refer to now.
+ * none, undefined for no comparison), against what the Project may refer to now.
  */
 async function check(
   ctx: OperationContext,
   scope: { projectId: string; objectId: string; processId?: string },
   definition: ProcessDefinition,
-  base: string | null,
+  base: string | null | undefined,
 ) {
   const references = await resolveReferences(ctx.tx, scope);
   const before = base ? (await loadProcessVersion(ctx.tx, base)).definition : null;
   return {
     report: verify(definition, references),
     sentences: definitionSentences(definition, references),
-    changes: definitionChanges(before as ProcessDefinition | null, definition, references),
+    changes:
+      base === undefined
+        ? []
+        : definitionChanges(before as ProcessDefinition | null, definition, references),
   };
 }
 
 /** A version of a Process in the Project, or not found. */
 async function versionIn(ctx: OperationContext, projectId: string, versionId: string) {
-  const version = await loadProcessVersion(ctx.tx, versionId);
-  const process = await one<{ project_id: string }>(
+  const version = await one<z.input<typeof ProcessVersionRow>>(
     ctx.tx,
-    sql`SELECT project_id FROM processes WHERE id = ${version.process_id}`,
+    sql`SELECT ${versionColumns} FROM process_versions WHERE id = ${versionId} AND project_id = ${projectId}`,
   );
-  if (process?.project_id !== projectId) throw notFound("That process version was not found.");
+  if (!version) throw notFound("That process version was not found.");
   return version;
 }
 
 /**
- * Saves version n+1 and moves the pointer; refuses on blocking findings, and with `base` (null for
- * none), a save after another version, under the process's row lock, so of two saves one wins.
+ * Saves version n+1 and moves the pointer under the process's row lock; refuses on blocking
+ * findings, and with `base` (null for none), a save after another version, so of two saves one wins.
  */
 async function saveVersion(
   ctx: OperationContext,
@@ -101,37 +103,35 @@ async function saveVersion(
   base?: string | null,
 ) {
   const parent = { table: sql`processes`, id: process.id, name: process.name };
-  await refuseStaleBase(ctx.tx, parent, processVersions, base, {
+  const current = await refuseStaleBase(ctx.tx, parent, processVersions, base, {
     code: "process-changed",
     missing: "That process version was not found.",
   });
-  // What it changes from the version it replaces: the base, which a save after another refuses.
+  // What it changes from the version it replaces: the base, or the current one read under the lock.
   const { sentences, report, changes } = await check(
     ctx,
     { projectId: process.project_id, objectId: process.object_id, processId: process.id },
     definition,
-    base === undefined ? process.current_version_id : base,
+    base === undefined ? current : base,
   );
   if (report.blocking) {
-    throw new ServiceError(
-      "refused",
-      "The process cannot be saved until its blocking findings are fixed.",
+    throw refused(
       {
-        refusal: {
-          code: "blocking-findings",
-          message: "The process cannot be saved until its blocking findings are fixed.",
-        },
-        report,
+        code: "blocking-findings",
+        message: "The process cannot be saved until its blocking findings are fixed.",
       },
+      { report },
     );
   }
   const versionNumber = await nextVersionNumber(ctx.tx, parent, processVersions);
   const id = uuidv7();
   await ctx.tx.execute(
-    sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, saved_by_actor_id, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${process.project_id}, ${process.id}, ${versionNumber}, ${jsonb(definition)}, ${definition.schemaVersion}, ${jsonb(report)}, ${jsonb(sentences)}, ${jsonb(changes)}, ${source ? jsonb(source) : null}, ${ctx.actor.id}, ${ctx.actor.id})`,
+    sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${process.project_id}, ${process.id}, ${versionNumber}, ${jsonb(definition)}, ${definition.schemaVersion}, ${jsonb(report)}, ${jsonb(sentences)}, ${jsonb(changes)}, ${source ? jsonb(source) : null}, ${ctx.actor.id})`,
   );
-  await setCurrentVersion(ctx.tx, parent, id);
+  await ctx.tx.execute(
+    sql`UPDATE processes SET current_version_id = ${id} WHERE id = ${process.id}`,
+  );
   const scope = scopeOf(ctx);
   await audit(ctx.tx, scope, {
     kind: "process_version.saved",
@@ -247,9 +247,8 @@ const checkProcess = implement(contracts.checkProcess, {
       sql`SELECT id FROM objects WHERE id = ${input.object_id}`,
     );
     if (!object) throw notFound("That object was not found.");
-    const base = input.base_version_id ?? null;
-    if (base) {
-      const version = await versionIn(ctx, input.project_id, base);
+    if (input.base_version_id) {
+      const version = await versionIn(ctx, input.project_id, input.base_version_id);
       if (input.process_id && version.process_id !== input.process_id)
         throw notFound("That process version was not found.");
     }
@@ -261,9 +260,9 @@ const checkProcess = implement(contracts.checkProcess, {
         ...(input.process_id ? { processId: input.process_id } : {}),
       },
       input.definition,
-      base,
+      input.base_version_id,
     );
-    return { ...report, sentences, changes: input.base_version_id === undefined ? [] : changes };
+    return { ...report, sentences, changes };
   },
 });
 
@@ -307,7 +306,7 @@ const listTemplates = implement(contracts.listTemplates, {
     if (input.project_id) {
       const visible = await one(
         ctx.tx,
-        sql`SELECT 1 FROM projects WHERE id = ${input.project_id} AND id = ANY((SELECT visible_project_ids())::uuid[])`,
+        sql`SELECT 1 FROM projects WHERE id = ${input.project_id} AND ${visibleProject}`,
       );
       if (!visible) throw notFound("That project was not found.");
       const installed = await rows<{ id: string; slug: string; template: string }>(
@@ -326,7 +325,7 @@ const listTemplates = implement(contracts.listTemplates, {
           name: t.title,
           description: t.description,
           installs: {
-            process: t.process.name,
+            process: t.process.definition.name,
             object: t.object.name,
             forms: [t.form.name],
             policies: t.policies.map((p) => p.name),
@@ -370,41 +369,50 @@ async function insertProcess(
  * the Organization already has, then the Process and its first version.
  */
 async function installTemplate(ctx: OperationContext, projectId: string, t: Template) {
+  // Installs in one Organization take turns, so each ensure below sees the other's commit.
+  await ctx.tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext(${`templates:${ctx.session.organizationId}`}))`,
+  );
   // Roles the template names exist as eligibility groups with the permissions it gives them (docs/tenancy-and-authorization.md).
-  const role_ids: Record<string, string> = {};
   for (const [name, permissions] of Object.entries(t.roles))
-    role_ids[name] = await ensureRole(ctx.tx, scopeOf(ctx), name, permissions);
-  const document_type_slugs: string[] = [];
-  for (const d of t.documentTypes) document_type_slugs.push(await ensureDocumentType(ctx, d));
-  const policy_ids: Record<string, string> = {};
-  for (const p of t.policies) policy_ids[p.slug] = await ensurePolicy(ctx, p);
-  const object = { id: await ensureObject(ctx, projectId, t.object) };
-  const form = { id: await ensureForm(ctx, projectId, t.form) };
+    await ensureRole(ctx.tx, scopeOf(ctx), name, permissions);
+  for (const d of t.documentTypes) await ensureDocumentType(ctx, d);
+  for (const p of t.policies) await ensurePolicy(ctx, p);
+  const objectId = await ensureObject(ctx, projectId, t.object);
+  const formId = await ensureForm(ctx, projectId, t.form);
+  // Installed means saved from this template, as `list-templates` counts it; another Process with
+  // the slug is refused at it below.
   let process = await one<z.input<typeof ProcessRow>>(
     ctx.tx,
-    sql`SELECT ${processColumns} FROM processes WHERE slug = ${t.process.slug} AND project_id = ${projectId}`,
+    sql`SELECT ${processColumns} FROM processes WHERE slug = ${t.process.slug} AND project_id = ${projectId}
+          AND EXISTS (SELECT 1 FROM process_versions v WHERE v.process_id = processes.id AND v.source->>'kind' = 'template' AND v.source->>'name' = ${t.name})`,
   );
-  if (!process) {
+  let process_version: z.input<typeof ProcessVersionRow>;
+  if (process?.current_version_id) {
+    process_version = await loadProcessVersion(ctx.tx, process.current_version_id);
+  } else {
     const id = await insertProcess(ctx, projectId, {
-      objectId: object.id,
-      name: t.process.name,
+      objectId,
+      name: t.process.definition.name,
       slug: t.process.slug,
     });
+    process_version = await saveVersion(
+      ctx,
+      await loadProcess(ctx.tx, projectId, id),
+      t.process.definition,
+      {
+        kind: "template",
+        name: t.name,
+      },
+    );
     process = await loadProcess(ctx.tx, projectId, id);
   }
-  const process_version = process.current_version_id
-    ? await loadProcessVersion(ctx.tx, process.current_version_id)
-    : await saveVersion(ctx, process, t.process.definition, { kind: "template", name: t.name });
-  process = await loadProcess(ctx.tx, projectId, process.id);
   return {
     template: t.name,
-    object_id: object.id,
+    object_id: process.object_id,
     process,
     process_version,
-    form_id: form.id,
-    role_ids,
-    policy_ids,
-    document_type_slugs,
+    form_id: formId,
   };
 }
 

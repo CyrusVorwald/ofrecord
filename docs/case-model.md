@@ -13,7 +13,7 @@ evaluate(state, now, actor?, reader?) →
                     overdue, waitingOn[], eligible[], barred[], evidence: { needs[], missing[], stale[], superseded[] },
                     outcomes[]: { name, effect, rationaleRequired }, reasonHelp, explanation }
   conditions[]:   { id, text, owner, verifier, blocks, status }        // 2
-  stages[]:       { id, status: not_entered | active | complete, open[], explanation }
+  stages[]:       { id, status: not_entered | active | complete, open[], explanation }   // none active once the Case has ended
   milestones[]:   { id, reached, blockedBy[], explanation }
   ended?:         { state, reason?, at }
   blockers[]:     what blocks completion, one sentence per fact
@@ -39,7 +39,7 @@ Every change to a Case is a command with a `preview` that returns the evaluation
 | Command | Effect | Authority |
 |---|---|---|
 | `start-case` | creates the Case from a Record and an intake Form response, or from inline values that create both | `project.write` |
-| `decide` | records a Decision with an Outcome, rationale, and cited Evidence; a `returns` Outcome also supersedes the deciding Requirement's own earlier satisfying Decisions, so it stays open; deciding on behalf of another Actor is refused until delegation ships | `project.assignments.complete` plus eligibility; or office authority or delegation (2) |
+| `decide` | records a Decision with an Outcome, rationale, and cited Evidence; a `returns` Outcome also supersedes the deciding Requirement's own earlier satisfying Decisions, so it stays open; deciding on behalf of another Actor is not available until delegation ships | `project.assignments.complete` plus eligibility; or office authority or delegation (2) |
 | `reconfirm` | a currently eligible Actor affirms one Decision against the current Evidence; the Requirement clears when every affected unsuperseded Decision is reconfirmed or replaced; refused for a Decision that is not affected or is superseded | as `decide`, including separation of duties |
 | `add-evidence` | binds a ready Document Version or a Form response toward the Case, optionally toward a Requirement in a role; a newer item for the same Document or Form toward the same Requirement and role supersedes the earlier one | `project.write` |
 | `set-fact` | changes a Case Attribute value | `project.write` |
@@ -76,6 +76,10 @@ Evidence superseding cited Evidence, a fact change, the reopening of a dependenc
 | delegation (2) | may decide on behalf of another Actor | an active delegation |
 | route | may add, remove, or reopen Requirements; close, reopen, or migrate a Case | `project.route` |
 | waive | may waive a `mandatory` or `standard` Requirement | `project.waive` |
+| assignments.manage | may reassign any Assignment | `project.assignments.manage` |
+| assignee | may reassign their own Assignment where the Requirement allows | the assignment policy |
+| project.write | may change a Case's data (`start-case`, `set-fact`, `add-evidence`) | `project.write` |
+| system | the System Actor's own commands | the System Actor |
 | override (2) | may supersede a veto | `project.override` |
 | check (A) | may satisfy a submission or acknowledgement Requirement | a Check on the Requirement whose setting in force is `decide` |
 

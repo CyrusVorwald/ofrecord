@@ -46,7 +46,7 @@ export function UnreadCases({
   if (rows.length === 0) return null;
   return (
     <>
-      <WorkSection name="Comments" count={total}>
+      <WorkSection name="Comments" titled count={total}>
         {rows.map((row) => (
           <WorkRow
             key={row.case_id}

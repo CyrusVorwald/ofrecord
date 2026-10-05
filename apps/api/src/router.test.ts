@@ -2,9 +2,11 @@ import { createDb } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { PortError } from "@ofrecord/ports";
 import { pathFields } from "@ofrecord/schemas";
-import { listOperations } from "@ofrecord/service";
+import { ServiceError } from "@ofrecord/service";
+import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
+import { apiErrorOf, errorResponse } from "./caller.ts";
 import { loadProfile } from "./profile.ts";
 import { honoPath } from "./router.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
@@ -12,8 +14,8 @@ import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 /** Every entry appears in the router and the document, and no route exists outside the registry (docs/api-surface.md). */
 describe("registry binding", async () => {
   const profile = await loadProfile({ name: "dev", env: {} });
-  const { app } = createApp({ profile, db: createDb(profile.databaseUrl).db });
-  const operations = listOperations();
+  const { app, service } = createApp({ profile, db: createDb(profile.databaseUrl).db });
+  const operations = service.registry.definitions();
   const routes = app.routes
     .filter((r) => r.method !== "ALL" && r.path.startsWith("/api/"))
     .map((r) => `${r.method} ${r.path}`);
@@ -129,8 +131,9 @@ describe("registry binding", async () => {
       "#/components/schemas/CaseDetail",
     );
     expect(bodyOf("decide", "422")).toBe("#/components/schemas/RefusedError");
-    // A write names no Case version and declares no refusal: its 409 and 422 carry neither.
-    expect(bodyOf("create-view", "409")).toBe("#/components/schemas/Error");
+    // A write names no Case version and declares no refusal: its 409 names a taken slug in
+    // `issues`, and its 422 carries no refusal.
+    expect(bodyOf("create-view", "409")).toBe("#/components/schemas/InvalidError");
     expect(bodyOf("create-view", "422")).toBe("#/components/schemas/Error");
   });
 
@@ -140,6 +143,25 @@ describe("registry binding", async () => {
     expect(documented.find((d) => d.id === "create-view")?.op["x-ofrecord-confirmation"]).toBe(
       create?.confirmation,
     );
+  });
+});
+
+describe("an error response", () => {
+  it("carries beside `error` only the fields the error body defines", async () => {
+    const app = new Hono().get("/", (c) =>
+      errorResponse(
+        c,
+        apiErrorOf(
+          new ServiceError("conflict", "x", {
+            cause: "Key (slug)=(a) already exists",
+            link_rejection: "used",
+            issues: [],
+          }),
+        ),
+      ),
+    );
+    const body = (await (await app.request("/")).json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(["error", "issues"]);
   });
 });
 
@@ -249,10 +271,11 @@ describe.skipIf(!hasDatabase())("registry routes", () => {
     expect(read.status).toBe(200);
     expect(((await read.json()) as { definition: unknown }).definition).toEqual(definition);
 
+    // The path names the View; a different id in the body is not the one changed.
     const changed = await t.app.request(`${views}/${view.id}`, {
       method: "PATCH",
       headers: await t.headersFor("requester"),
-      body: JSON.stringify({ name: "Shared", is_shared: true }),
+      body: JSON.stringify({ view_id: uuidv7(), name: "Shared", is_shared: true }),
     });
     expect(changed.status).toBe(200);
     expect(await changed.json()).toMatchObject({ id: view.id, name: "Shared", is_shared: true });
@@ -271,24 +294,18 @@ describe.skipIf(!hasDatabase())("registry routes", () => {
 
   it("answers a soft create sent again with its Idempotency-Key with the first answer", async () => {
     const views = `/api/v1/projects/${projectId}/views`;
-    const send = async () =>
+    const send = async (k = `retry-${uuidv7()}`) =>
       t.app.request(views, {
         method: "POST",
-        headers: await t.headersFor("requester", { "Idempotency-Key": `retry-${uuidv7()}` }),
+        headers: await t.headersFor("requester", { "Idempotency-Key": k }),
         body: JSON.stringify({ name: "Retried", definition }),
       });
     const key = `retry-${uuidv7()}`;
-    const sendWith = async () =>
-      t.app.request(views, {
-        method: "POST",
-        headers: await t.headersFor("requester", { "Idempotency-Key": key }),
-        body: JSON.stringify({ name: "Retried", definition }),
-      });
-    const first = await sendWith();
+    const first = await send(key);
     expect(first.status).toBe(201);
     expect(first.headers.get("Idempotent-Replayed")).toBeNull();
     const created = (await first.json()) as { id: string };
-    const again = await sendWith();
+    const again = await send(key);
     expect(again.status).toBe(201);
     expect(again.headers.get("Idempotent-Replayed")).toBe("true");
     expect(((await again.json()) as { id: string }).id).toBe(created.id);
@@ -337,6 +354,17 @@ describe.skipIf(!hasDatabase())("registry routes", () => {
     expect(inBody.status).toBe(400);
     const bodyFailure = (await inBody.json()) as Failure;
     expect(bodyFailure.issues?.map((i) => i.path)).toContainEqual(["process_id"]);
+
+    // A body that is not a JSON object is refused the same way.
+    for (const body of ["[]", "null"]) {
+      const notObject = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+        method: "POST",
+        headers,
+        body,
+      });
+      expect(notObject.status, body).toBe(400);
+      expect(((await notObject.json()) as Failure).error.code, body).toBe("invalid");
+    }
 
     const inQuery = await t.app.request("/api/v1/actors?ids=nope", { headers });
     expect(inQuery.status).toBe(400);

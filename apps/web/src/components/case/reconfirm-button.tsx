@@ -12,9 +12,11 @@ import { useOnline } from "@/lib/online";
 export function ReconfirmButton({
   detail,
   decisionId,
+  onDone,
 }: {
   detail: CaseDetail;
   decisionId: string;
+  onDone: (result: CaseDetail) => void;
 }) {
   const id = useId();
   const online = useOnline();
@@ -34,9 +36,13 @@ export function ReconfirmButton({
         variant="outline"
         pending={command.isPending}
         aria-describedby={`${id}-confirm${online ? "" : ` ${id}-offline`}`}
-        onClick={() =>
-          void command.send({ decision_id: decisionId }, { expectedVersion: row.version })
-        }
+        onClick={async () => {
+          const result = await command.send(
+            { decision_id: decisionId },
+            { expectedVersion: row.version },
+          );
+          if (result) onDone(result);
+        }}
         touch
         className="w-fit"
       >

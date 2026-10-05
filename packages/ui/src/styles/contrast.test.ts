@@ -1,4 +1,3 @@
-// @vitest-environment node
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -181,5 +180,11 @@ describe("the theme", () => {
     expect(dark.size).toBeGreaterThan(20);
     for (const name of dark.keys()) expect(light.has(name), `.dark --${name}`).toBe(true);
     expect([...dark.keys()].filter((name) => name.startsWith("pdf-"))).toEqual([]);
+  });
+
+  it("stops animation and transition for a reader who asks for reduced motion", () => {
+    expect(theme).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\{[^}]*animation-duration: 0\.01ms !important;[^}]*transition: none !important;/,
+    );
   });
 });

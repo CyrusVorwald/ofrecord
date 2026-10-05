@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { rowId } from "./inputs.ts";
-import { ProcessDefinition, Requirement } from "./process-definition.ts";
+import { MAX_NAME_LENGTH } from "./limits.ts";
+import { Requirement } from "./process-definition.ts";
 
 /** Request bodies for the Phase 1 commands (docs/api-surface.md). Field names are the wire names. */
 export const evidenceKinds = ["document", "form_response"] as const;
@@ -20,15 +21,11 @@ export const StartCase = z.object({
 export const Decide = z.object({
   requirement_id: z.string(),
   outcome: z.string(),
-  rationale: z.string().optional(),
+  rationale: z.string().trim().optional(),
   evidence_ids: evidenceIds,
-  expected_version: z.number().int().optional(),
 });
 
-export const Reconfirm = z.object({
-  decision_id: rowId,
-  expected_version: z.number().int().optional(),
-});
+export const Reconfirm = z.object({ decision_id: rowId });
 
 /**
  * A ready Version, a form response, or an uploaded file (`file_id` from `create-upload`), which
@@ -48,7 +45,7 @@ export const AddEvidence = z
       .string()
       .trim()
       .min(1, "Give the document a name.")
-      .max(255, "A name can be up to 255 characters.")
+      .max(MAX_NAME_LENGTH, `A name can be up to ${MAX_NAME_LENGTH} characters.`)
       .refine((name) => !/\p{Cc}/u.test(name), "A name cannot hold tabs or line breaks.")
       .optional(),
     requirement_id: z.string().optional(),
@@ -64,18 +61,15 @@ export const SetFact = z.object({
   value: z.unknown(),
 });
 
-export const AddRequirement = z.object({
-  requirement_id: z.string().optional(),
-  requirement: Requirement.optional(),
-  reason,
-});
+export const AddRequirement = z
+  .object({ requirement_id: z.string().optional(), requirement: Requirement.optional(), reason })
+  .refine(
+    (b) => !(b.requirement_id && b.requirement),
+    "Give requirement_id or requirement, not both.",
+  );
 
 export const RemoveRequirement = z.object({ requirement_id: z.string(), reason });
-export const WaiveRequirement = z.object({
-  requirement_id: z.string(),
-  reason,
-  expected_version: z.number().int().optional(),
-});
+export const WaiveRequirement = z.object({ requirement_id: z.string(), reason });
 export const Reassign = z.object({
   requirement_id: z.string(),
   assignee_actor_ids: z.array(rowId).nullable(),
@@ -98,5 +92,3 @@ export const commandBodies = {
   "close-case": CloseCase,
   "migrate-case": MigrateCase,
 } as const;
-
-export const CheckProcess = z.object({ definition: ProcessDefinition });

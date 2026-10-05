@@ -41,7 +41,7 @@ describe("drafts", () => {
     expect(hasDraft(ada, "form", "p1")).toBe(true);
   });
 
-  it("drop a value that is not a draft of its kind", () => {
+  it("read a value that is not a draft of its kind as none, and leave it", () => {
     for (const value of [
       "{",
       "null",
@@ -51,8 +51,9 @@ describe("drafts", () => {
       JSON.stringify(formDraft),
     ]) {
       localStorage.setItem("ofrecord:draft:process:org-1:ada:p1", value);
-      expect(loadDraft(ada, "process", "p1")).toBeNull();
       expect(hasDraft(ada, "process", "p1")).toBe(false);
+      expect(loadDraft(ada, "process", "p1")).toBeNull();
+      expect(localStorage.getItem("ofrecord:draft:process:org-1:ada:p1")).toBe(value);
     }
     localStorage.setItem("ofrecord:draft:form:org-1:ada:f1", JSON.stringify(draft));
     expect(loadDraft(ada, "form", "f1")).toBeNull();
@@ -62,6 +63,7 @@ describe("drafts", () => {
     const blocked = () => {
       throw new DOMException("Blocked", "SecurityError");
     };
+    storeDraft(ada, "form", "f1", formDraft, form);
     for (const method of ["getItem", "setItem", "removeItem"] as const)
       vi.spyOn(Storage.prototype, method).mockImplementation(blocked);
     try {

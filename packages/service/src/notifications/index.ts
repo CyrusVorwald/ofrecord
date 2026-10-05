@@ -6,11 +6,10 @@ import type { Evaluation } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { issueMagicLink, linkByHash } from "../auth/magic-links.ts";
-import { hashSecret } from "../auth/secrets.ts";
+import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";
 import { caseReaders } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
-import { caseHeading, caseSummary } from "../cases/summary.ts";
+import { caseFacts, caseHeading } from "../cases/summary.ts";
 import { commentNow } from "../comments/reads.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { type ActiveMember, membersIn } from "../members.ts";
@@ -43,7 +42,7 @@ export const SEND_NOTIFICATION_JOB = "send-notification";
 export const RAISED_REQUIREMENT_PREFIX = "failed-job-";
 
 export type NoticeKind = (typeof notificationKinds)[number];
-export type DropReason = (typeof notificationDropReasons)[number];
+type DropReason = (typeof notificationDropReasons)[number];
 
 /** Drops that say nothing about the work, only the person: a repair may tell them again. */
 export const replaceableDrops: readonly DropReason[] = ["not_eligible", "no_email"];
@@ -62,7 +61,7 @@ export const noticeKey = {
   invited: (id: string) => `invited:${id}`,
 };
 
-export interface NoticeInput {
+interface NoticeInput {
   kind: NoticeKind;
   key: string;
   /** The recipient. */
@@ -210,8 +209,7 @@ export async function noticeOverdue(
  * so the form tells a visitor nothing; the send job drops the notice if the Assignment has closed.
  */
 export async function resendMagicLink(db: Db, secret: string, now: Date): Promise<void> {
-  const magicLinkHash = hashSecret(secret);
-  const link = await withSession(db, { magicLinkHash }, (tx) => linkByHash(tx, magicLinkHash));
+  const link = await linkBySecret(db, secret);
   if (!link) return;
   const system = await withSession(db, { organizationId: link.organization_id }, (tx) =>
     systemActorOf(tx, link.organization_id),
@@ -259,8 +257,8 @@ const headerText = (text: string) => text.replace(/\p{Cc}/gu, "");
 
 /** The case as the notice names it, its facts read as `recipient`, so it names only what they may read. */
 async function noticeCase(tx: Tx, loaded: LoadedCase, recipient: string): Promise<NoticeCase> {
-  const summary = await asActor(tx, recipient, (inner) => caseSummary(inner, loaded));
-  return { ...(await caseHeading(tx, loaded, summary.processName)), facts: summary.facts };
+  const facts = await asActor(tx, recipient, (inner) => caseFacts(inner, loaded));
+  return { ...(await caseHeading(tx, loaded)), facts };
 }
 
 /** Why an Assignment notice no longer applies at send time, or null when it still does. */
@@ -269,7 +267,11 @@ async function assignmentDrop(
   notice: NoticeRow,
 ): Promise<
   | { drop: DropReason }
-  | { projectId: string; content: Pick<AssignmentNotice, "case" | "requirement"> }
+  | {
+      projectId: string;
+      requirements: Evaluation["requirements"];
+      content: Pick<AssignmentNotice, "case" | "requirement">;
+    }
 > {
   const assignment = await one<{
     status: string;
@@ -290,9 +292,8 @@ async function assignmentDrop(
   if (assignment.final_state) return { drop: "case_ended" };
   if (assignment.status !== "open") return { drop: "closed" };
   const loaded = await loadCase(ctx.tx, { caseId: assignment.case_id });
-  const requirement = evaluate(loaded.state, ctx.now).requirements.find(
-    (r) => r.id === assignment.requirement_id,
-  );
+  const requirements = evaluate(loaded.state, ctx.now).requirements;
+  const requirement = requirements.find((r) => r.id === assignment.requirement_id);
   const asked = recipientsOf(assignment.assignee_actor_id, requirement).includes(notice.actor_id);
   const mayComplete = await holds(
     ctx.tx,
@@ -303,6 +304,7 @@ async function assignmentDrop(
   if (!requirement || !asked || !mayComplete) return { drop: "not_eligible" };
   return {
     projectId: assignment.project_id,
+    requirements,
     content: {
       case: await noticeCase(ctx.tx, loaded, notice.actor_id),
       requirement: {
@@ -315,31 +317,27 @@ async function assignmentDrop(
   };
 }
 
-/** The display name of the Actor a notice's detail names, "Someone" when it names none. */
-async function nameOf(tx: Tx, actorId: unknown): Promise<string> {
-  const actor =
-    typeof actorId === "string"
-      ? await one<{ display_name: string }>(
-          tx,
-          sql`SELECT display_name FROM actors WHERE id = ${actorId}`,
-        )
-      : undefined;
-  return actor?.display_name ?? "Someone";
+/** The display name of the Actor a notice's detail names. */
+async function nameOf(tx: Tx, actorId: string): Promise<string> {
+  const actor = await one<{ display_name: string }>(
+    tx,
+    sql`SELECT display_name FROM actors WHERE id = ${actorId}`,
+  );
+  return actor?.display_name ?? "";
 }
 
 /** The name of whoever returned a Case and of the Requirement they returned it from. */
 async function returnedContent(
   ctx: OperationContext,
   notice: NoticeRow,
+  requirements: Evaluation["requirements"],
 ): Promise<AssignmentNotice["returned"]> {
-  if (notice.kind !== "returned" || !notice.case_id) return undefined;
-  const from = notice.detail.from_requirement_id as string | undefined;
-  const loaded = await loadCase(ctx.tx, { caseId: notice.case_id });
-  const fromName = evaluate(loaded.state, ctx.now).requirements.find((r) => r.id === from)?.name;
+  if (notice.kind !== "returned") return undefined;
+  const from = notice.detail.from_requirement_id as string;
   const rationale = notice.detail.rationale;
   return {
-    byName: await nameOf(ctx.tx, notice.detail.by_actor_id),
-    fromName: fromName ?? from ?? "a later review",
+    byName: await nameOf(ctx.tx, notice.detail.by_actor_id as string),
+    fromName: requirements.find((r) => r.id === from)?.name ?? from,
     ...(typeof rationale === "string" && rationale ? { rationale } : {}),
   };
 }
@@ -399,7 +397,7 @@ async function commentContent(
     content: {
       kind,
       case: await noticeCase(ctx.tx, loaded, notice.actor_id),
-      byName: await nameOf(ctx.tx, notice.detail.by_actor_id),
+      byName: await nameOf(ctx.tx, notice.detail.by_actor_id as string),
       quote: commentPlainText(comment.body, (id) => names.get(id) ?? "Someone"),
     },
     page: `/projects/${project?.slug}/cases/${comment.case_id}?tab=history#comment-${comment.id}`,
@@ -475,7 +473,7 @@ export const sendNotification = defineJobKind({
         kind: "invited",
         ...addressed,
         inviterName: notice.detail.by_actor_id
-          ? await nameOf(ctx.tx, notice.detail.by_actor_id)
+          ? await nameOf(ctx.tx, notice.detail.by_actor_id as string)
           : null,
         link: { url: signInLink(ctx.publicUrl, recipient) },
       };
@@ -494,7 +492,7 @@ export const sendNotification = defineJobKind({
         publicUrl: ctx.publicUrl,
         notificationId: notice.id,
       });
-      const returned = await returnedContent(ctx, notice);
+      const returned = await returnedContent(ctx, notice, checked.requirements);
       content = {
         // An Assignment's notice, as the database's check holds: no comment kind names one.
         kind: notice.kind as AssignmentNotice["kind"],
@@ -509,8 +507,8 @@ export const sendNotification = defineJobKind({
         ...addressed,
         ...(failedOn ? { case: failedOn } : {}),
         failure: {
-          what: String(notice.detail.what ?? "finish a background task"),
-          attempts: Number(notice.detail.attempts ?? 0),
+          what: notice.detail.what as string,
+          attempts: notice.detail.attempts as number,
         },
       };
     }

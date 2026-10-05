@@ -4,7 +4,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { validateCasesSearch } from "@/lib/case-list";
 import { failure, json } from "@/testing/fixtures";
-import { listQueries, mockApi, PROJECT_ID, people, viewRow } from "@/testing/stories";
+import { listQueries, mockApi, offline, PROJECT_ID, people, viewRow } from "@/testing/stories";
 import { ViewsBar } from "./views-bar";
 
 const mine = viewRow({
@@ -52,10 +52,9 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const wide = { viewport: { value: "wide" } };
-const tabs = (canvas: { getByRole: (role: string, options: object) => HTMLElement }) =>
-  within(canvas.getByRole("navigation", { name: "Views" }));
-const address = (canvas: { getByRole: (role: string, options: object) => HTMLElement }) =>
-  canvas.getByRole("status", { name: "Address" });
+type Canvas = Parameters<NonNullable<Story["play"]>>[0]["canvas"];
+const tabs = (canvas: Canvas) => within(canvas.getByRole("navigation", { name: "Views" }));
+const address = (canvas: Canvas) => canvas.getByRole("status", { name: "Address" });
 
 /** Active first, then the other built-in Views, then the saved ones; a shared one is marked. */
 export const BuiltInAndSaved: Story = {
@@ -189,16 +188,30 @@ export const SavingANewView: Story = {
   globals: wide,
   parameters: { url: "/?view=active&final_state=active&overdue=true" },
   beforeEach: () =>
-    mockApi([[/POST .*\/views$/, (_request, body) => json(201, viewRow(body as never))]]),
+    mockApi([
+      [
+        /POST .*\/views$/,
+        (_request, body) => json(201, viewRow(body as Pick<ViewRow, "id" | "name">)),
+      ],
+    ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));
     await userEvent.type(
       canvas.getByRole("textbox", { name: "Name of the view" }),
       "Sentinel late ones",
     );
+    // Every View the bar reads as current from the press on: never All, even for a render.
+    const nav = canvas.getByRole("navigation", { name: "Views" });
+    const currents: (string | null | undefined)[] = [];
+    const watch = new MutationObserver(() =>
+      currents.push(nav.querySelector("[aria-current=page]")?.textContent),
+    );
+    watch.observe(nav, { subtree: true, childList: true, attributes: true });
     await userEvent.click(canvas.getByRole("button", { name: "Save view" }));
     const tab = await tabs(canvas).findByRole("link", { name: "Sentinel late ones" });
     await expect(tab).toHaveAttribute("aria-current", "page");
+    watch.disconnect();
+    await expect(currents).not.toContain("All");
     await waitFor(() => expect(tab).toHaveFocus());
     await expect(address(canvas)).toHaveTextContent(
       /view=[0-9a-f-]{36}&final_state=active&overdue=true/,
@@ -233,6 +246,9 @@ export const SaveFails: Story = {
       expect(canvas.queryByRole("link", { name: "Sentinel late ones" })).toBeNull(),
     );
     await expect(address(canvas)).toHaveTextContent("?view=active&final_state=active&overdue=true");
+    // The message is about the last write, so a step on from it clears it.
+    await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+    await expect(canvas.queryByText("Sentinel you may not save views here.")).toBeNull();
   },
 };
 
@@ -260,6 +276,76 @@ export const Deleting: Story = {
       expect(canvas.queryByRole("link", { name: "Sentinel my open cases" })).toBeNull(),
     );
     await expect(address(canvas)).toHaveTextContent(/^\?view=active&final_state=active$/);
+    await waitFor(() => expect(tabs(canvas).getByRole("link", { name: "Active" })).toHaveFocus());
+  },
+};
+
+/** A delete the server refuses puts the View and the list back as they were. */
+export const DeleteFails: Story = {
+  name: "A delete the server refuses",
+  globals: wide,
+  parameters: { url: `/?view=${mine.id}&final_state=active` },
+  beforeEach: () =>
+    mockApi([
+      listed([mine, shared]),
+      [
+        /DELETE .*\/views\//,
+        () => json(403, failure("not_permitted", "Sentinel you may not delete this view.")),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Options for Sentinel my open cases" }),
+    );
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: "Delete view" }),
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Delete view" }));
+    await expect(await canvas.findByText("Sentinel you may not delete this view.")).toBeVisible();
+    await expect(
+      await tabs(canvas).findByRole("link", { name: "Sentinel my open cases" }),
+    ).toBeVisible();
+    await expect(address(canvas)).toHaveTextContent(`?view=${mine.id}&final_state=active`);
+  },
+};
+
+/**
+ * Offline, Reset still works but saving waits, said once and described on each control it
+ * stops; a name being typed stays, and a delete being confirmed cannot be sent.
+ */
+let online = () => {};
+export const Offline: Story = {
+  globals: wide,
+  parameters: { url: `/?view=${mine.id}&final_state=active&group=process` },
+  beforeEach: () => () => online(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Name of the view" }), "Sentinel");
+    online = offline();
+    window.dispatchEvent(new Event("offline"));
+    const reason = "You are offline. Saving a view needs a connection.";
+    await expect(await canvas.findByText(reason)).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Name of the view" })).toHaveValue("Sentinel");
+    await expect(canvas.getByRole("button", { name: "Save view" })).toHaveAccessibleDescription(
+      reason,
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+    for (const name of ["Save changes", "Save as new view", "Options for Sentinel my open cases"]) {
+      await expect(canvas.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
+    }
+    await expect(canvas.getByRole("button", { name: "Reset" })).toBeEnabled();
+    online();
+    window.dispatchEvent(new Event("online"));
+    const options = { name: "Options for Sentinel my open cases" };
+    await waitFor(() => expect(canvas.getByRole("button", options)).toBeEnabled());
+    await userEvent.click(canvas.getByRole("button", options));
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: "Delete view" }),
+    );
+    await expect(canvas.getByRole("button", { name: "Delete view" })).toBeVisible();
+    online = offline();
+    window.dispatchEvent(new Event("offline"));
+    await waitFor(() => expect(canvas.queryByRole("button", { name: "Delete view" })).toBeNull());
   },
 };
 

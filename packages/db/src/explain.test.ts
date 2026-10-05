@@ -24,24 +24,26 @@ function* walk(node: PlanNode): Generator<PlanNode> {
   for (const child of node.Plans ?? []) yield* walk(child);
 }
 
-/** The set functions a policy wraps in a scalar subquery; the session functions are scalar. */
-const SET_FUNCTION =
-  /\b(visible_organization_ids|visible_project_ids|permitted_project_ids|own_case_ids)\(/g;
-
-/** The set functions the policy text of `commands` calls, read from policies.ts so this cannot drift. */
-function setFunctions(table: TableName, commands: Command[]): string[] {
+/** The set functions `setFunction` matches that the policy text of `commands` calls. */
+function setFunctions(table: TableName, commands: Command[], setFunction: RegExp): string[] {
   const policies = tablePolicies(table);
   const text = commands
     .map((c) => `${policies[c]?.using ?? ""} ${policies[c]?.check ?? ""}`)
     .join(" ");
-  return [...new Set([...text.matchAll(SET_FUNCTION)].map((m) => m[1] as string))].sort();
+  return [
+    ...new Set([...text.matchAll(new RegExp(setFunction, "g"))].map((m) => m[1] as string)),
+  ].sort();
 }
 
 /** A subquery run per row: any SubPlan in a condition that is not hashed. */
 const PER_ROW_SUBPLAN = /(?<!hashed )SubPlan \d+/;
 
-/** A function called on a column of the row, which runs once per row; `EXPLAIN VERBOSE` qualifies columns. */
-const perRowCall = (table: string) => new RegExp(`\\b\\w+\\([^()]*\\b${table}\\.\\w+`);
+/**
+ * A function called on a column of the row, which runs once per row; `EXPLAIN VERBOSE` qualifies
+ * columns. The arguments before and around the column may hold one level of parentheses.
+ */
+const perRowCall = (table: string) =>
+  new RegExp(`\\b\\w+\\((?:[^()]|\\([^()]*\\))*?\\(?\\b${table}\\.\\w+`);
 
 interface Statement {
   sql: string;
@@ -76,8 +78,15 @@ function statements(table: TableName): Statement[] {
 describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
   let client: Client;
   let fx: Fixture;
+  /** The set functions, read from the database so a new one cannot go unchecked. */
+  let setFunction: RegExp;
   beforeAll(async () => {
     ({ client, fixture: fx } = await connectAndSeed());
+    const names = await client.query<{ proname: string }>(
+      "SELECT proname FROM pg_proc WHERE prorettype = 'uuid[]'::regtype AND pronamespace = 'public'::regnamespace",
+    );
+    expect(names.rows.length).toBeGreaterThan(0);
+    setFunction = new RegExp(`\\b(${names.rows.map((r) => r.proname).join("|")})\\(`);
   });
   afterAll(async () => {
     await client.end();
@@ -93,6 +102,10 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
     );
     expect("(views.project_id = ANY ((InitPlan 1).col1))").not.toMatch(perRowCall("views"));
     expect("(views.owner_actor_id = app_actor_id())").not.toMatch(perRowCall("views"));
+    expect("f(g(x), views.project_id)").toMatch(perRowCall("views"));
+    expect("app_holds_permission('a'::text, (views.project_id)::text)").toMatch(
+      perRowCall("views"),
+    );
   });
 
   it("tells a per-row subquery from a hashed one", () => {
@@ -129,7 +142,7 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
       .filter((n) => n["Parent Relationship"] === "InitPlan")
       .flatMap((n) => n.Output ?? [])
       .join(" ");
-    for (const fn of setFunctions(table, [...commands])) {
+    for (const fn of setFunctions(table, [...commands], setFunction)) {
       expect(initPlanOutput, `${fn} as an InitPlan on ${table}`).toContain(`${fn}(`);
     }
     for (const n of nodes) {
@@ -142,9 +155,8 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
       ] as const) {
         const text = n[key];
         if (!text) continue;
-        expect(text, `${key} on ${table}`).not.toMatch(
-          /visible_|permitted_project_ids|own_case_ids/,
-        );
+        expect(text, `${key} on ${table}`).not.toMatch(setFunction);
+        expect(text, `${key} on ${table}`).not.toMatch(/\bsession_organization_id\(\)/);
         expect(text, `${key} on ${table}`).not.toMatch(PER_ROW_SUBPLAN);
         expect(text, `${key} on ${table}`).not.toMatch(perRowCall(table));
       }

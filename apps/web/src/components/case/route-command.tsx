@@ -55,7 +55,9 @@ export function useRouteCommand<N extends RouteCommand>(
   const confirmation = !current ? "" : (refused ?? preview.data?.confirmation ?? "");
   const unattended = current && !refused ? (preview.data?.difference.unattended ?? []) : [];
   const intent = () => {
-    if (reason?.trim()) setAsked(body);
+    if (!reason?.trim()) return;
+    if (current && preview.isError) void preview.refetch();
+    else setAsked(body);
   };
   const error = sending.error;
   const refusal = error instanceof ApiError ? error.refusal : undefined;

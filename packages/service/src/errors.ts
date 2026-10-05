@@ -1,4 +1,5 @@
 import type { ErrorCode, Issue, Refusal } from "@ofrecord/schemas";
+import type { z } from "zod";
 
 /**
  * How the service answers when it cannot do what was asked (docs/api-surface.md, Errors): the codes
@@ -54,8 +55,17 @@ export class ServiceError extends Error {
 }
 
 export const notFound = (what = "That was not found.") => new ServiceError("not_found", what);
-export const invalid = (message: string, issues?: unknown) =>
+export const invalid = (message: string, issues?: readonly Issue[]) =>
   new ServiceError("invalid", message, issues === undefined ? {} : { issues });
+/** A body the contract refuses, each issue as the contract's Issue names it. */
+export const invalidRequest = (error: z.ZodError) =>
+  invalid(
+    "The request is not valid.",
+    error.issues.map(({ path, message }) => ({
+      path: path.map((p) => (typeof p === "symbol" ? String(p) : p)),
+      message,
+    })),
+  );
 /** A 400 naming each field's problem; its message is the one problem's, else how many there are. */
 export const invalidFields = (issues: readonly Issue[]) =>
   invalid(
@@ -64,11 +74,11 @@ export const invalidFields = (issues: readonly Issue[]) =>
   );
 export const notPermitted = (message = "You do not have permission to do that.") =>
   new ServiceError("not_permitted", message);
-export const refused = (refusal: Refusal) =>
-  new ServiceError("refused", refusal.message, { refusal });
+export const refused = (refusal: Refusal, details: Record<string, unknown> = {}) =>
+  new ServiceError("refused", refusal.message, { ...details, refusal });
 /**
  * A slug another row of its scope has, its Project's or, in none, the Organization's unless
- * `where` names it: 409 with the problem at `slug`, "Another object in this project has the slug
+ * `where` names it (empty for a scope that goes without saying): 409 with the problem at `slug`, "Another object in this project has the slug
  * vendor."
  */
 export function slugTaken(
@@ -77,7 +87,7 @@ export function slugTaken(
   projectId: string | null,
   where = projectId ? "in this project" : "in the organization",
 ) {
-  const message = `Another ${what} ${where} has the slug ${slug}.`;
+  const message = `Another ${what}${where ? ` ${where}` : ""} has the slug ${slug}.`;
   return new ServiceError("conflict", message, { issues: [{ path: ["slug"], message }] });
 }
 /** A client-minted id that another row already has (docs/client-architecture.md). */
@@ -85,5 +95,7 @@ export const idTaken = () => new ServiceError("conflict", "That id is already ta
 /** The SQLSTATE a database error carries, on it or on its cause. */
 export const databaseCode = (error: unknown): string | undefined =>
   (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code;
+export const inFlight = () =>
+  new ServiceError("in_flight", "This request is still being processed.");
 export const isServiceError = (e: unknown, code?: ServiceErrorCode): e is ServiceError =>
   e instanceof ServiceError && (code === undefined || e.code === code);

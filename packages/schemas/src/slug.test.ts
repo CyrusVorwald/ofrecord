@@ -3,14 +3,14 @@ import { slugOf } from "./slug.ts";
 
 describe("a name as a slug", () => {
   it.each([
-    ["Café Ops", "cafe-ops"],
+    ["Cafés ops", "cafes-ops"],
     ["Owner's desk", "owner-s-desk"],
     ["2026 budget", "project-2026-budget"],
-    ["!!! ???", "project"],
+    ["(draft) plan", "draft-plan"],
     [`${"a".repeat(99)} b`, "a".repeat(99)],
     ["b".repeat(200), "b".repeat(100)],
   ])("%s is %s", (name, slug) => {
-    expect(slugOf(name)).toBe(slug);
+    expect(slugOf(name, "project")).toBe(slug);
   });
 
   it("opens with the prefix it is given", () => {

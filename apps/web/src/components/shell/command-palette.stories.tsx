@@ -8,15 +8,18 @@ import { keys } from "@/lib/keys";
 import type { Project } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
+  administrator,
   caseRow,
   listQueries,
   mockApi,
+  modK,
   never,
+  openRequirement,
   PROJECT_ID,
   session,
   viewRow,
 } from "@/testing/stories";
-import { CommandPalette, type PaletteGroup, usePaletteGroups } from "./command-palette";
+import { apple, CommandPalette, type PaletteGroup, usePaletteGroups } from "./command-palette";
 import { PageHeader } from "./page-header";
 
 // cmdk's tests (test/*.test.ts) as stories of the palette, which is cmdk's component on Base UI:
@@ -32,33 +35,31 @@ const purchasing: Project = {
 };
 
 /** What the story's screen offers, changed by a test as a screen's data changes; and what ran. */
-let offered: PaletteGroup[][] = [];
+let offered: PaletteGroup[] = [];
 const listeners = new Set<() => void>();
 const ran: string[] = [];
+function show(groups: PaletteGroup[]) {
+  offered = groups;
+  for (const listener of listeners) listener();
+}
 function offer(...groups: [heading: string, labels: string[]][]) {
-  offered = [
+  show(
     groups.map(([value, labels]) => ({
       value,
       items: labels.map((label) => ({ value: label, label, run: () => ran.push(label) })),
     })),
-  ];
-  for (const listener of listeners) listener();
+  );
 }
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
 
-function Offers({ groups }: { groups: PaletteGroup[] }) {
-  usePaletteGroups(groups);
-  return null;
-}
-
 let client: QueryClient | undefined;
 /** A page with a header, whose screen registers what `offer` says, and the address. */
 function Page() {
   client = useQueryClient();
-  const groups = useSyncExternalStore(subscribe, () => offered);
+  usePaletteGroups(useSyncExternalStore(subscribe, () => offered));
   const href = useRouterState({ select: (state) => state.location.href });
   return (
     <div className="flex w-full flex-col">
@@ -66,9 +67,6 @@ function Page() {
       <main id="main" tabIndex={-1} className="p-6">
         <output aria-label="Address">{decodeURIComponent(href)}</output>
       </main>
-      {groups.map((group) => (
-        <Offers key="screen" groups={group} />
-      ))}
     </div>
   );
 }
@@ -93,7 +91,14 @@ const meta = {
     offer(["Case 12", ["Open Budget review", "Open Legal review", "Open Laptop quote"]]);
     return mockApi([
       found(/12/, [
-        caseRow(12, { title: "Laptops for the design team" }),
+        caseRow(12, {
+          title: "Laptops for the design team",
+          summary: {
+            active_stages: [],
+            open_requirements: [openRequirement({ id: "budget", name: "Budget", overdue: true })],
+            overdue: true,
+          },
+        }),
         caseRow(4, { title: "Laptops for sales", final_state: "approved" }),
       ]),
       [
@@ -112,9 +117,6 @@ const meta = {
 } satisfies Meta<typeof CommandPalette>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-const apple = /Mac|iPhone|iPad/.test(navigator.platform);
-const modK = apple ? "{Meta>}k{/Meta}" : "{Control>}k{/Control}";
 
 const palette = () => within(screen.getByRole("dialog", { name: "Go to" }));
 const field = () => screen.getByRole("combobox", { name: "Go to" });
@@ -313,6 +315,8 @@ export const FindsCases: Story = {
     const group = await palette().findByRole("group", { name: "Matching cases" });
     const first = await within(group).findByRole("option", { name: /^Case 12/ });
     await expect(first).toHaveTextContent("Case 12Laptops for the design team");
+    // The palette lists no requirements, so the case carries the overdue mark itself.
+    await expect(first).toHaveTextContent("Overdue");
     await expect(within(group).getByRole("option", { name: /^Case 4/ })).toHaveTextContent(
       "Approved",
     );
@@ -407,25 +411,22 @@ export const SearchFailed: Story = {
 export const FocusAfterAnItem: Story = {
   name: "Focus after an item runs",
   play: async ({ userEvent }) => {
-    offered = [
-      [
-        {
-          value: "Case 12",
-          items: [
-            {
-              value: "blur",
-              label: "Leave focus nowhere",
-              // As a page that goes away with the control focus went back to.
-              run: async () => {
-                await new Promise((resolve) => setTimeout(resolve, 100));
-                (document.activeElement as HTMLElement | null)?.blur();
-              },
+    show([
+      {
+        value: "Case 12",
+        items: [
+          {
+            value: "blur",
+            label: "Leave focus nowhere",
+            // As a page that goes away with the control focus went back to.
+            run: async () => {
+              await new Promise((resolve) => setTimeout(resolve, 100));
+              (document.activeElement as HTMLElement | null)?.blur();
             },
-          ],
-        },
-      ],
-    ];
-    for (const listener of listeners) listener();
+          },
+        ],
+      },
+    ]);
     await opened(userEvent);
     await userEvent.keyboard("{Enter}");
     await closed();
@@ -473,6 +474,26 @@ export const NewCase: Story = {
     await userEvent.keyboard("new");
     await waitFor(() => expect(options()).toContain("Order: Started, newest first"));
     await expect(options()).not.toContain("New casePurchasing");
+  },
+};
+
+/**
+ * On the settings pages an administrator is offered Projects and not Settings, the page they are
+ * on; one case found is said in the singular.
+ */
+export const OnSettings: Story = {
+  name: "On the settings pages",
+  parameters: {
+    url: "/settings/members",
+    queries: [...listQueries(), [keys.session(), administrator()]],
+  },
+  beforeEach: () => mockApi([found(/7/, [caseRow(7)])]),
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    await expect(options()).toContain("Projects");
+    await expect(options()).not.toContain("Settings");
+    await userEvent.keyboard("7");
+    await waitFor(() => expect(count()).toHaveTextContent("1 case matches"));
   },
 };
 

@@ -21,14 +21,7 @@ export function unwrapped(schema: z.ZodType): z.ZodType {
   return s;
 }
 
-export type {
-  ActingActor,
-  CallerContext,
-  Operation,
-  OperationContext,
-  ServiceDefaults,
-  ServiceDeps,
-} from "./definition.ts";
+export type { CallerContext, Operation } from "./definition.ts";
 
 /** The single operation registry, built once from every group; REST, OpenAPI, and MCP are emitted from it. */
 export class Registry {
@@ -39,7 +32,7 @@ export class Registry {
   }
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-  add(operation: Operation): void {
+  private add(operation: Operation): void {
     if (this.byName.has(operation.name)) {
       throw new Error(`Operation ${operation.name} is registered twice.`);
     }
@@ -80,12 +73,8 @@ export class Registry {
     return this.byName.get(name);
   }
 
-  list(): readonly Operation[] {
-    return [...this.byName.values()];
-  }
-
   /** The definitions without handlers, for the emitters. */
   definitions(): readonly OperationDefinition[] {
-    return this.list().map(({ handler: _h, ...definition }) => definition);
+    return [...this.byName.values()].map(({ handler: _h, ...definition }) => definition);
   }
 }

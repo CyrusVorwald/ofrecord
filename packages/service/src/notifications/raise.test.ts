@@ -2,8 +2,8 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { OutboundEmail } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PROCESS_VERSION_JOB } from "../documents/processing.ts";
-import { deadline, processVersion } from "../jobs/kinds/index.ts";
+import { PROCESS_VERSION_JOB, processVersion } from "../documents/processing.ts";
+import { deadline } from "../jobs/kinds/deadline.ts";
 import { enqueue } from "../jobs/queue.ts";
 import { RECORD_JOB_FAILURE_JOB } from "../jobs/record-failure.ts";
 import type { JobKind, Worker } from "../jobs/worker.ts";
@@ -219,7 +219,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     const jobId = await h.sql("admin", (tx) =>
       enqueue(tx, scope(), {
         kind: PROCESS_VERSION_JOB,
-        payload: { document_version_id: versionId, document_id: document.documentId },
+        payload: { document_version_id: versionId },
         key: `test-process:${versionId}`,
       }),
     );

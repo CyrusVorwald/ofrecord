@@ -1,15 +1,14 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
-import { driveToApproval, driveToReviews, startPurchase } from "./support/purchase.ts";
+import { axe, phone } from "./support/page.ts";
+import { driveToReviews, startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
 
 // The case list and its Views against the running app. Each test sees its own cases alone by
 // searching for its marker, which the server finds in their titles.
 
 const list = "/projects/purchasing/cases";
-const phone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
 const rowOf = (page: Page, caseNumber: number) =>
   page.getByRole("link").filter({ hasText: new RegExp(`^Case ${caseNumber}\\D`) });
 
@@ -67,29 +66,18 @@ async function deleteViews(ctx: APIRequestContext, run: string) {
   }
 }
 
-test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
-
 test("the list shows each case's stage, every open requirement, whom each waits on, and how many match", async ({
   page,
   person,
-  playwright,
+  atApproval,
   baseURL,
 }) => {
-  const run = marker();
-  const [requester, reviewer] = [await person("requester"), await person("reviewer")];
-  const atApproval = await driveToApproval({
-    requester: requester.ctx,
-    reviewer: reviewer.ctx,
-    marker: `${run}a`,
-    baseURL: baseURL as string,
-  });
   const atReviews = await driveToReviews({
-    requester: requester.ctx,
-    marker: `${run}b`,
+    requester: (await person("requester")).ctx,
+    marker: `${atApproval.run}b`,
     baseURL: baseURL as string,
   });
-  const approver = await signedInPage({ playwright, page, baseURL: baseURL as string }, "approver");
-  await page.goto(`${list}?q=${run}`);
+  await page.goto(`${list}?q=${atApproval.run}`);
 
   const approval = rowOf(page, atApproval.caseNumber);
   // The Approval is a pool of the Approver role, which the approver holds: it waits on them.
@@ -113,33 +101,23 @@ test("the list shows each case's stage, every open requirement, whom each waits 
   await page.goto(`${list}?q=${atReviews.caseNumber}`);
   await expect(rowOf(page, atReviews.caseNumber)).toBeVisible();
   await expect(page.locator("main header")).toContainText("1 case");
-  await approver.ctx.dispose();
 });
 
 test("a search and a filter change the URL, and Back restores the list", async ({
   page,
   person,
-  playwright,
+  atApproval,
   baseURL,
 }) => {
-  const run = marker();
-  const [requester, reviewer] = [await person("requester"), await person("reviewer")];
-  const atApproval = await driveToApproval({
-    requester: requester.ctx,
-    reviewer: reviewer.ctx,
-    marker: `${run}a`,
-    baseURL: baseURL as string,
-  });
   const atReviews = await driveToReviews({
-    requester: requester.ctx,
-    marker: `${run}b`,
+    requester: (await person("requester")).ctx,
+    marker: `${atApproval.run}b`,
     baseURL: baseURL as string,
   });
-  const approver = await signedInPage({ playwright, page, baseURL: baseURL as string }, "approver");
   await page.goto(list);
   if (phone(page)) await page.getByRole("button", { name: "Search", exact: true }).click();
-  await page.getByRole("searchbox", { name: "Search cases" }).fill(run);
-  await expect(page).toHaveURL(new RegExp(`q=${run}`));
+  await page.getByRole("searchbox", { name: "Search cases" }).fill(atApproval.run);
+  await expect(page).toHaveURL(new RegExp(`q=${atApproval.run}`));
   await expect(rowOf(page, atReviews.caseNumber)).toBeVisible();
 
   await chooseFilter(page, "Waiting on", "Me");
@@ -152,7 +130,6 @@ test("a search and a filter change the URL, and Back restores the list", async (
   await expect(rowOf(page, atReviews.caseNumber)).toBeVisible();
   await page.goForward();
   await expect(rowOf(page, atReviews.caseNumber)).toHaveCount(0);
-  await approver.ctx.dispose();
 });
 
 test("a View is saved, reopened after a reload, changed, and saved again", async ({
@@ -307,7 +284,7 @@ test("focus stays on the control a person used", async ({
     ).toBeFocused();
     // The tab shows before the server answers; the page read next must find the View saved.
     expect((await created).status()).toBe(201);
-    await page.goto(`${page.url().replace("&group=process", "")}`);
+    await page.goto(page.url().replace("&group=process", ""));
     await page.getByRole("button", { name: "Reset" }).click();
     await expect(
       page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: `Focus ${run}` }),
@@ -362,15 +339,10 @@ test("the list and the inbox work with the keyboard alone", async ({
 
 test("the list and the inbox pass an accessibility scan", async ({ page, atApproval }) => {
   await onlyWorkOn(page, atApproval.caseId);
-  const scan = async () => {
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-    const found = await new AxeBuilder({ page }).analyze();
-    return found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`);
-  };
   await page.goto(`${list}?q=${atApproval.run}`);
   await expect(page.getByRole("list", { name: "Cases" })).toBeVisible();
-  expect(await scan()).toEqual([]);
+  expect(await axe(page)).toEqual([]);
   await page.goto("/work");
   await expect(page.getByRole("list", { name: "Waiting on you" })).toBeVisible();
-  expect(await scan()).toEqual([]);
+  expect(await axe(page)).toEqual([]);
 });

@@ -1,11 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { ExtractedText } from "@ofrecord/ports";
-import type {
-  DocumentRow,
-  DocumentTypeRow,
-  DocumentVersionRow,
-  renditionKinds,
-} from "@ofrecord/schemas";
+import type { DocumentRow, DocumentTypeRow, DocumentVersionRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/documents";
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
@@ -33,10 +28,10 @@ import { sourceNamed, translateSource } from "./sources.ts";
 /**
  * The document operations (docs/documents.md): document types, Documents, and their Versions. A
  * Version arrives by upload (a signed URL, then confirm) or from a source provider (one exact
- * external version), is `received` once its bytes and hash are recorded, and moves on to
+ * external version), is `processed` once its bytes and hash are recorded, and moves on to
  * processing.
  */
-const typeColumns = sql`id, slug, name, archived_at, created_at, updated_at`;
+const typeColumns = sql`id, slug, name, archived_at, created_at, created_at AS updated_at`;
 const documentColumns = sql`id, project_id, document_type_slug, name, current_version_id, archived_at, created_at, updated_at, created_by_actor_id`;
 const versionColumns = sql`id, document_id, version_number, file_id, status, failure_reason, source, source_item_id, source_version, source_account, source_changed_at, ready_at, channel, note, created_at, created_by_actor_id`;
 
@@ -74,8 +69,9 @@ async function readableVersion(ctx: OperationContext, id: string) {
 }
 
 /**
- * Inserts a `received` Version, moves it to `processed`, and enqueues its processing, or, given the
- * text already extracted from its bytes outside the transaction, makes it ready now.
+ * Inserts a `processed` Version and enqueues its processing, or, given the text already extracted
+ * from its bytes outside the transaction, makes it ready now. Phase 1 document types accept every
+ * content type.
  */
 export async function insertVersion(
   ctx: OperationContext,
@@ -99,17 +95,11 @@ export async function insertVersion(
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO document_versions (id, organization_id, project_id, document_id, version_number, file_id, status, source, source_item_id, source_version, source_account, channel, note, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${document.project_id}, ${document.id}, ${versionNumber}, ${input.fileId}, 'received', ${input.source},
+        VALUES (${id}, ${ctx.session.organizationId}, ${document.project_id}, ${document.id}, ${versionNumber}, ${input.fileId}, 'processed', ${input.source},
                 ${input.sourceItemId ?? null}, ${input.sourceVersion ?? null}, ${input.sourceAccount ?? null}, ${ctx.channel}, ${input.note ?? null}, ${ctx.actor.id})`,
   );
-  // Phase 1 document types accept every content type; processing is the worker's.
-  await ctx.tx.execute(sql`UPDATE document_versions SET status = 'processed' WHERE id = ${id}`);
   if (input.extracted) await processDocumentVersion(ctx, id, input.extracted);
-  else
-    await processVersion.enqueue(ctx.tx, scopeOf(ctx), {
-      document_version_id: id,
-      document_id: document.id,
-    });
+  else await processVersion.enqueue(ctx.tx, scopeOf(ctx), { document_version_id: id });
   return loadVersion(ctx.tx, id);
 }
 
@@ -124,17 +114,16 @@ async function insertDocumentType(
   return id;
 }
 
-/** The document type with a slug, created when the Organization has none; answers its slug. */
+/** The document type with a slug, created when the Organization has none. */
 export async function ensureDocumentType(
   ctx: OperationContext,
   input: { slug: string; name: string },
-): Promise<string> {
-  const existing = await one<{ id: string }>(
-    ctx.tx,
-    sql`SELECT id FROM document_types WHERE slug = ${input.slug}`,
+): Promise<void> {
+  await ctx.tx.execute(
+    sql`INSERT INTO document_types (id, organization_id, slug, name, created_by_actor_id)
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.slug}, ${input.name}, ${ctx.actor.id})
+        ON CONFLICT (organization_id, slug) DO NOTHING`,
   );
-  if (!existing) await insertDocumentType(ctx, input);
-  return input.slug;
 }
 
 /** Inserts a Document of a type that is not archived; refuses a type the Organization lacks. */
@@ -311,13 +300,14 @@ const confirmDocumentVersion = implement(contracts.confirmDocumentVersion, {
   async handler(ctx, input) {
     const document = await writableDocument(ctx, input.document_id);
     requireNotArchived(document);
-    const { key } = await confirmPendingUpload(ctx, {
+    const { key, contentType } = await confirmPendingUpload(ctx, {
       fileId: input.file_id,
       documentId: document.id,
     });
     const fileId = await recordUpload(ctx, {
       fileId: input.file_id,
       key,
+      contentType,
       originalName: input.original_name,
     });
     return insertVersion(ctx, document, {
@@ -337,7 +327,7 @@ const listSourceItems = implement(contracts.listSourceItems, {
         account: ctx.actor.id,
         ...(input.parent_id ? { parentId: input.parent_id } : {}),
         ...(input.cursor ? { cursor: input.cursor } : {}),
-        ...(input.limit ? { limit: input.limit } : {}),
+        limit: input.limit,
       });
       return {
         items: listing.items.map((i) => ({
@@ -373,7 +363,8 @@ const importSourceItem = implement(contracts.importSourceItem, {
     } catch (error) {
       throw translateSource(error);
     }
-    // Streamed to storage and hashed from the stored object, so the file is never held in memory.
+    // Hashed from the stored object. The local source reads a file whole rather than streaming it,
+    // and refuses one over the upload maximum, so a fetch holds at most that much in memory.
     const recorded = await storeFile(ctx, fetched.body, {
       contentType: fetched.contentType,
       originalName: fetched.name,
@@ -385,7 +376,7 @@ const importSourceItem = implement(contracts.importSourceItem, {
       source: source.provider,
       sourceItemId: input.item_id,
       sourceVersion: fetched.version,
-      sourceAccount: fetched.account,
+      sourceAccount: ctx.actor.id,
       ...(input.note ? { note: input.note } : {}),
     });
   },
@@ -395,18 +386,12 @@ const getRendition = implement(contracts.getRendition, {
   scope: "handler",
   async handler(ctx, input) {
     const version = await readableVersion(ctx, input.document_version_id);
-    const rendition = await one<{
-      id: string;
-      kind: (typeof renditionKinds)[number];
-      // A Date at run time; the output's serializer writes it as a string.
-      created_at: string;
-      content: string | null;
-      file_id: string | null;
-    }>(
+    const rendition = await one<
+      z.input<typeof contracts.RenditionInfo> & { content: string | null; file_id: string | null }
+    >(
       ctx.tx,
-      sql`SELECT r.id, r.kind, r.created_at, r.content, r.file_id
-            FROM renditions r
-           WHERE r.document_version_id = ${version.id} AND r.kind = ${input.kind}`,
+      sql`SELECT id, kind, created_at, content, file_id FROM renditions
+           WHERE document_version_id = ${version.id} AND kind = ${input.kind}`,
     );
     if (!rendition) throw notFound("That version has no rendition of that kind.");
     const signed = rendition.file_id ? await signedFile(ctx, rendition.file_id) : null;

@@ -5,6 +5,7 @@ import {
   caseQueries,
   mockApi,
   never,
+  offline,
   preview,
   previews,
   requirement,
@@ -55,13 +56,16 @@ export const Ready: Story = {
   },
 };
 
-/** Another Outcome's confirmation once the pointer rests on it or it gains focus. */
+/** Another Outcome's confirmation once the pointer rests on it or it gains focus, for the reason then. */
 export const AnotherOutcomeConfirmed: Story = {
   name: "Another outcome confirmed",
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Over budget.");
     await userEvent.hover(canvas.getByRole("button", { name: "Reject" }));
     await expect(await canvas.findByText("Sentinel confirm Reject.")).toBeVisible();
+    // A reason changed since is not the one confirmed, so the line clears.
+    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), " Again.");
+    await expect(canvas.queryByText("Sentinel confirm Reject.")).toBeNull();
     await userEvent.tab();
     await expect(await canvas.findByText("Sentinel confirm Return.")).toBeVisible();
   },
@@ -190,11 +194,17 @@ export const Conflict: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText("Sentinel confirm Approve.");
     await expect(confirmed).toHaveLength(1);
+    const reason = canvas.getByRole("textbox", { name: "Reason" });
+    await userEvent.type(reason, "Within budget.");
     await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+    const notice = await canvas.findByText("Sentinel the case changed since you last saw it.");
+    await expect(notice.closest("[role=status]")).not.toBeNull();
     await expect(
-      await canvas.findByText("Sentinel the case changed since you last saw it."),
+      canvas.getByText("Sentinel Sam Lee chose Approve on Budget review."),
     ).toBeVisible();
     await expect(canvas.getByText("Check the case and decide again.")).toBeVisible();
+    await expect(canvas.queryByText(/Reference/)).toBeNull();
+    await expect(reason).toHaveValue("Within budget.");
     await waitFor(() => expect(confirmed).toHaveLength(2));
   },
 };
@@ -220,10 +230,10 @@ export const SessionEnded: Story = {
 /** Offline, every Outcome is disabled and the reason is said once. */
 export const Offline: Story = {
   beforeEach: () => {
-    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+    const online = offline();
     const restore = mockApi([previews]);
     return () => {
-      Reflect.deleteProperty(navigator, "onLine");
+      online();
       restore();
     };
   },

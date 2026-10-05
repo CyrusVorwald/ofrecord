@@ -102,13 +102,12 @@ export function caseMarks(row: CaseListItem, requirementsShown = true) {
   const waitsOnYou = requirements.some((r) => r.waiting_on_you);
   const overdue =
     row.summary.overdue && !(requirementsShown && requirements.some((r) => r.overdue));
-  const ended = row.final_state !== null;
   return (
-    (waitsOnYou || overdue || ended) && (
+    (waitsOnYou || overdue || row.final_state !== null) && (
       <>
         {waitsOnYou && <WaitingOnYou />}
         {overdue && <Overdue />}
-        {ended && <span>{caseStateLabels[row.final_state ?? "active"]}</span>}
+        {row.final_state && <span>{caseStateLabels[row.final_state]}</span>}
       </>
     )
   );

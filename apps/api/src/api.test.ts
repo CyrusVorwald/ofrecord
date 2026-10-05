@@ -1,11 +1,17 @@
 import { withSession } from "@ofrecord/service";
+import { sql } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createOrganizationCommand } from "./create-organization.ts";
 import { seedDevelopment } from "./seed.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 type Envelope = {
-  meta: { actor: { id: string; display_name: string }; organization_id: string; channel: string };
+  meta: {
+    actor: { id: string; display_name: string };
+    organization_id: string;
+    channel: string;
+    request_id: string | null;
+  };
 };
 type Failure = { error: { code: string; message: string; request_id: string | null } };
 
@@ -46,7 +52,7 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
       organization_id: t.harness.organization.organizationId,
       channel: "web",
     });
-    expect(body.meta).toHaveProperty("request_id");
+    expect(body.meta.request_id).toBe(response.headers.get("x-request-id"));
   });
 
   it("reads path fields from the path and the rest from the query, including a boolean spelled as text", async () => {
@@ -284,5 +290,20 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
       adminName: "Avery Admin",
     });
     expect(twice.created).toBe(false);
+    const withProject = await createOrganizationCommand(t.service, {
+      name: "Acme",
+      slug: `acme-p-${t.harness.slug}`,
+      project: "Purchasing",
+      projectSlug: "buying",
+      adminEmail: "admin@acme.example",
+      adminName: "Avery Admin",
+    });
+    if (!withProject.created || !withProject.projectId) throw new Error("No project was created.");
+    const project = await withSession(
+      t.harness.db,
+      { organizationId: withProject.organizationId, actorId: withProject.systemActorId },
+      (tx) => tx.execute(sql`SELECT slug FROM projects WHERE id = ${withProject.projectId}`),
+    );
+    expect(project.rows).toEqual([{ slug: "buying" }]);
   });
 });

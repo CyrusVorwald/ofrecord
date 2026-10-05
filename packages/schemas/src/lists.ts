@@ -59,3 +59,5 @@ export const formFieldTypes = [
   "email",
   "phone",
 ] as const;
+/** Attribute types that hold numbers; ordered comparisons apply to these only (DECISIONS.md). */
+export const numericAttributeTypes = ["number", "currency", "rating"] as const;

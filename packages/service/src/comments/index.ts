@@ -40,7 +40,7 @@ async function subjectProject(
   input: { case_id?: string | undefined; record_id?: string | undefined },
 ) {
   if ((input.case_id === undefined) === (input.record_id === undefined))
-    throw invalid("Name a case or a record, not both.");
+    throw invalid("Name a case or a record.");
   if (input.case_id) {
     const c = await one<{ project_id: string }>(
       ctx.tx,

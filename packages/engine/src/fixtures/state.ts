@@ -11,7 +11,7 @@ import type {
 import { names, purchaseRequest } from "./purchase-request.ts";
 
 /** Deterministic Case state builders for tests. Sequences and instants advance one at a time. */
-export const t0 = new Date("2026-05-01T09:00:00Z");
+const t0 = new Date("2026-05-01T09:00:00Z");
 export const at = (sequence: number): Date => new Date(t0.getTime() + sequence * 3_600_000);
 
 export const policies: PolicyVersion[] = [
@@ -39,7 +39,7 @@ export const policies: PolicyVersion[] = [
   },
 ];
 
-export const eligibility: Record<string, string[]> = {
+const eligibility: Record<string, string[]> = {
   documents: ["ana"],
   budget: ["sam"],
   legal: ["lee"],
@@ -67,7 +67,7 @@ export function caseWith(
 }
 
 let ids = 0;
-export const nextId = (prefix: string): string => `${prefix}-${++ids}`;
+const nextId = (prefix: string): string => `${prefix}-${++ids}`;
 
 export function decision(
   sequence: number,

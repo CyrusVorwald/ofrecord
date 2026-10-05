@@ -8,7 +8,7 @@ import { bundleIndex } from "./lookup.ts";
  * run as a formula is prefixed with an apostrophe (OWASP, CSV injection); numbers are written as they
  * are. Arrays are joined with semicolons, null is an empty cell, booleans are `true` and `false`.
  */
-export type CsvValue = string | number | boolean | null | undefined | readonly (string | number)[];
+export type CsvValue = string | number | boolean | null | undefined | readonly string[];
 
 export const CSV_BOM = String.fromCharCode(0xfeff);
 
@@ -31,17 +31,7 @@ export function csvCell(value: CsvValue): string {
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "number") return number(value);
   if (typeof value === "string") return text(value);
-  return text(value.map((v) => (typeof v === "number" ? number(v) : v)).join(";"));
-}
-
-/** A whole file: the BOM, the header row, then one row per record in the column order given. */
-export function writeCsv(
-  columns: readonly string[],
-  rows: readonly Readonly<Record<string, CsvValue>>[],
-): string {
-  const lines = [columns.map(text).join(",")];
-  for (const row of rows) lines.push(columns.map((c) => csvCell(row[c])).join(","));
-  return `${CSV_BOM}${lines.join("\r\n")}\r\n`;
+  return text(value.join(";"));
 }
 
 /** One column of a CSV file: its header and how a row's cell is read. */
@@ -50,12 +40,11 @@ interface CsvColumn<T> {
   value: (row: T) => CsvValue;
 }
 
-/** A whole file from one column spec, so each column's name and value are written once. */
-function csvFile<T>(columns: readonly CsvColumn<T>[], rows: readonly T[]): string {
-  return writeCsv(
-    columns.map((c) => c.name),
-    rows.map((row) => Object.fromEntries(columns.map((c) => [c.name, c.value(row)]))),
-  );
+/** A whole file: the BOM, the header row, then one CRLF-terminated row per record, in column order. */
+export function csvFile<T>(columns: readonly CsvColumn<T>[], rows: readonly T[]): string {
+  const lines = [columns.map((c) => text(c.name)).join(",")];
+  for (const row of rows) lines.push(columns.map((c) => csvCell(c.value(row))).join(","));
+  return `${CSV_BOM}${lines.join("\r\n")}\r\n`;
 }
 
 /** A row of a per-Case file: the Case and one of its items. */
@@ -83,8 +72,6 @@ export function bundleCsvFiles(
 ): Record<string, string> {
   const cases = bundle.cases;
   const index = bundleIndex(bundle);
-  const actorName = (id: string | null | undefined): string | null => index.actorName(id) ?? null;
-  const versionName = (id: string): string | null => index.versionName(id) ?? null;
   const onCases = <T>(pick: (c: AuditCase) => readonly T[]): OnCase<T>[] =>
     cases.flatMap((c) => pick(c).map((item) => ({ c, item })));
   type Requirement = OnCase<AuditCase["requirements_as_of"][number]>;
@@ -109,10 +96,10 @@ export function bundleCsvFiles(
         col("process_id", (c) => c.process.id),
         col("process_name", (c) => c.process.name),
         col("process_version_id", (c) => c.process_version_id),
-        col("process_version_name", (c) => versionName(c.process_version_id)),
+        col("process_version_name", (c) => index.versionName(c.process_version_id)),
         col("started_at", (c) => c.started_at),
         col("started_by_actor_id", (c) => c.started_by_actor_id),
-        col("started_by_name", (c) => actorName(c.started_by_actor_id)),
+        col("started_by_name", (c) => index.actorName(c.started_by_actor_id)),
         col("ended_at", (c) => c.ended_at),
         col("final_state", (c) => c.final_state),
         col("as_of", () => bundle.as_of),
@@ -131,13 +118,13 @@ export function bundleCsvFiles(
         col("status", ({ item: r }) => r.status),
         col("satisfied_by_decision_ids", ({ item: r }) => r.satisfiedBy.map((d) => d.id)),
         col("satisfied_by", ({ item: r }) =>
-          r.satisfiedBy.map((d) => `${d.outcome} by ${actorName(d.deciderId) ?? "someone"}`),
+          r.satisfiedBy.map((d) => `${d.outcome} by ${index.actorName(d.deciderId) ?? "someone"}`),
         ),
         col("waived_by_actor_id", ({ item: r }) => r.waivedBy?.actorId ?? null),
-        col("waived_by_name", ({ item: r }) => actorName(r.waivedBy?.actorId)),
+        col("waived_by_name", ({ item: r }) => index.actorName(r.waivedBy?.actorId)),
         col("waiver_reason", ({ item: r }) => r.waivedBy?.reason ?? null),
         col("changed_by_actor_id", ({ item: r }) => r.changedBy?.actorId ?? null),
-        col("changed_by_name", ({ item: r }) => actorName(r.changedBy?.actorId)),
+        col("changed_by_name", ({ item: r }) => index.actorName(r.changedBy?.actorId)),
         col("change_kind", ({ item: r }) => r.changedBy?.kind ?? null),
         col("change_reason", ({ item: r }) => r.changedBy?.reason ?? null),
         col("due_at", ({ item: r }) => r.dueAt ?? null),
@@ -156,14 +143,14 @@ export function bundleCsvFiles(
         col("requirement_id", ({ item: h }) => h.requirement_id),
         col("requirement_name", ({ item: h }) => h.requirement_name),
         col("actor_id", ({ item: h }) => h.actor_id),
-        col("actor_name", ({ item: h }) => actorName(h.actor_id)),
+        col("actor_name", ({ item: h }) => index.actorName(h.actor_id)),
         col("on_behalf_of_actor_id", ({ item: h }) => h.on_behalf_of_actor_id),
-        col("on_behalf_of_name", ({ item: h }) => actorName(h.on_behalf_of_actor_id)),
+        col("on_behalf_of_name", ({ item: h }) => index.actorName(h.on_behalf_of_actor_id)),
         col("authority", ({ item: h }) => h.authority),
         col("channel", ({ item: h }) => h.channel),
         col("reason", ({ item: h }) => h.reason),
         col("process_version_id", ({ item: h }) => h.process_version_id),
-        col("process_version_name", ({ item: h }) => versionName(h.process_version_id)),
+        col("process_version_name", ({ item: h }) => index.versionName(h.process_version_id)),
         col("decision_id", ({ item: h }) => h.decision_id),
         col("attribute_value_id", ({ item: h }) => h.attribute_value_id),
         col("evidence_ids", ({ item: h }) => h.evidence_ids),
@@ -185,11 +172,11 @@ export function bundleCsvFiles(
         col("outcome", ({ item: d }) => d.outcome),
         col("effect", ({ item: d }) => d.effect),
         col("actor_id", ({ item: d }) => d.actor_id),
-        col("actor_name", ({ item: d }) => actorName(d.actor_id)),
+        col("actor_name", ({ item: d }) => index.actorName(d.actor_id)),
         col("actor_display_name_snapshot", ({ item: d }) => d.actor_display_name_snapshot),
         col("authority", ({ item: d }) => d.authority),
         col("on_behalf_of_actor_id", ({ item: d }) => d.on_behalf_of_actor_id),
-        col("on_behalf_of_name", ({ item: d }) => actorName(d.on_behalf_of_actor_id)),
+        col("on_behalf_of_name", ({ item: d }) => index.actorName(d.on_behalf_of_actor_id)),
         col("channel", ({ item: d }) => d.channel),
         col("rationale", ({ item: d }) => d.rationale),
         col("evidence_ids", ({ item: d }) => d.evidence_ids),
@@ -213,7 +200,7 @@ export function bundleCsvFiles(
         col("kind", ({ item: x }) => x.kind),
         col("supersedes_evidence_id", ({ item: x }) => x.supersedes_evidence_id),
         col("created_by_actor_id", ({ item: x }) => x.created_by_actor_id),
-        col("created_by_name", ({ item: x }) => actorName(x.created_by_actor_id)),
+        col("created_by_name", ({ item: x }) => index.actorName(x.created_by_actor_id)),
         col("channel", ({ item: x }) => x.channel),
         col("document_id", ({ item: x }) => x.document?.id ?? null),
         col("document_name", ({ item: x }) => x.document?.name ?? null),
@@ -249,7 +236,7 @@ export function bundleCsvFiles(
         col("active_from", ({ item: v }) => v.active_from),
         col("active_until", ({ item: v }) => v.active_until),
         col("created_by_actor_id", ({ item: v }) => v.created_by_actor_id),
-        col("created_by_name", ({ item: v }) => actorName(v.created_by_actor_id)),
+        col("created_by_name", ({ item: v }) => index.actorName(v.created_by_actor_id)),
         col("channel", ({ item: v }) => v.channel),
         col("history_id", ({ item: v }) => v.history_id),
         col("history_sequence", ({ item: v }) => v.history_sequence),
@@ -261,12 +248,9 @@ export function bundleCsvFiles(
         caseNumber(),
         col("id", ({ item: a }) => a.id),
         col("requirement_id", ({ item: a }) => a.requirement_id),
-        col(
-          "requirement_name",
-          ({ c, item: a }) => index.requirementName(c, a.requirement_id) ?? null,
-        ),
+        col("requirement_name", ({ c, item: a }) => index.requirementName(c, a.requirement_id)),
         col("assignee_actor_id", ({ item: a }) => a.assignee_actor_id),
-        col("assignee_name", ({ item: a }) => actorName(a.assignee_actor_id)),
+        col("assignee_name", ({ item: a }) => index.actorName(a.assignee_actor_id)),
         col("status", ({ item: a }) => a.status),
         col("due_at", ({ item: a }) => a.due_at),
         col("created_at", ({ item: a }) => a.created_at),
@@ -305,11 +289,11 @@ export function bundleCsvFiles(
         col("id", ({ item: x }) => x.id),
         col("parent_comment_id", ({ item: x }) => x.parent_comment_id),
         col("author_actor_id", ({ item: x }) => x.author_actor_id),
-        col("author_name", ({ item: x }) => actorName(x.author_actor_id)),
+        col("author_name", ({ item: x }) => index.actorName(x.author_actor_id)),
         col("created_at", ({ item: x }) => x.created_at),
         col("deleted_at", ({ item: x }) => x.deleted_at),
         col("deleted_by_actor_id", ({ item: x }) => x.deleted_by_actor_id),
-        col("deleted_by_name", ({ item: x }) => actorName(x.deleted_by_actor_id)),
+        col("deleted_by_name", ({ item: x }) => index.actorName(x.deleted_by_actor_id)),
         col("channel", ({ item: x }) => x.channel),
         col("body", ({ item: x }) => x.body),
       ],
@@ -329,12 +313,7 @@ export function bundleCsvFiles(
           ),
         }
       : {}),
-    shares: csvFile<never>(
-      ["case_number", "id", "scope", "created_at", "revoked_at"].map((name) =>
-        col(name, () => null),
-      ),
-      [],
-    ),
+    shares: `${CSV_BOM}case_number,id,scope,created_at,revoked_at\r\n`,
   };
   return Object.fromEntries(
     Object.entries(files)

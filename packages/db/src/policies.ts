@@ -35,7 +35,7 @@ export function tableConfig(table: TableName): ReturnType<typeof getTableConfig>
   return config;
 }
 
-export function hasUpdatedAt(table: TableName): boolean {
+function hasUpdatedAt(table: TableName): boolean {
   return tableConfig(table).columns.some((c) => c.name === "updated_at");
 }
 
@@ -53,7 +53,7 @@ const referencedFiles: string = fileReferences
   })
   .join(" OR ");
 
-const HOME = "organization_id = session_organization_id()";
+const HOME = "organization_id = (SELECT session_organization_id())";
 const WORKER = "app_is_worker()";
 const ORGANIZATIONS = "organization_id = ANY((SELECT visible_organization_ids())::uuid[])";
 const PROJECTS = "project_id = ANY((SELECT visible_project_ids())::uuid[])";
@@ -117,7 +117,7 @@ const classPolicies = {
   actors: {
     select: read("organization_id = app_organization_id()"),
     insert: write(
-      "organization_id = app_organization_id() AND (organization_id = session_organization_id() OR (id = app_actor_id() AND id = (SELECT system_actor_id FROM organizations WHERE id = app_organization_id())))",
+      `organization_id = app_organization_id() AND (${HOME} OR (id = app_actor_id() AND id = (SELECT system_actor_id FROM organizations WHERE id = app_organization_id())))`,
     ),
   },
   /** Grant tables, sessions, and idempotency keys: the bound session Organization, never a set function. */
@@ -188,10 +188,8 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   idempotency_keys: {
     select: read(`(${OWN_KEY}) OR (${WORKER_EXPIRED})`),
     update: both(OWN_KEY),
-    // The worker branch reads in the migrated order; reordering it to WORKER_EXPIRED would change
-    // the deparsed policy and need a migration.
     delete: read(
-      `(${OWN_KEY} AND (state = 'in_flight' OR expires_at < now())) OR (expires_at < now() AND ${WORKER})`,
+      `(${OWN_KEY} AND (state = 'in_flight' OR expires_at < now())) OR (${WORKER_EXPIRED})`,
     ),
   },
   audit_events: {
@@ -230,7 +228,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   case_reads: {
     select: read(
-      `(${OWN_KEY}) OR (app_actor_id() = (SELECT system_actor_id FROM organizations WHERE id = session_organization_id()) AND (${HOME}))`,
+      `(${OWN_KEY}) OR (app_actor_id() = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (${HOME}))`,
     ),
     insert: write(OWN_IN_PROJECT),
     update: both(OWN_IN_PROJECT),
@@ -249,9 +247,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   cases: { select: read(owned(`${CREATED} OR ${ownCase("id")}`)) },
   /** Each session function once per statement: an Admin may have started every Case. */
   case_participants: {
-    select: read(
-      "actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id()))",
-    ),
+    select: read(`actor_id = (SELECT app_actor_id()) AND (${HOME})`),
     insert: write(`pg_trigger_depth() > 0 AND (${HOME})`),
   },
   /** A Record is read by its creator and with the Cases it is the subject of. */
@@ -325,7 +321,7 @@ function renderPolicies(table: TableName): string[] {
   );
 }
 
-export interface GrantShape {
+interface GrantShape {
   /** Table-level privileges of `ofrecord_app`; UPDATE is never among them. */
   table: string[];
   /** The columns `ofrecord_app` may update. */
@@ -416,7 +412,7 @@ export const ownerScopes: Partial<
 };
 
 /** Standard triggers: the owner scope when the table has an owner, `updated_at` when it has the column. */
-function renderTriggers(table: TableName): string[] {
+export function renderTriggers(table: TableName): string[] {
   const out: string[] = [];
   const scopes = ownerScopes[table];
   if (scopes) {

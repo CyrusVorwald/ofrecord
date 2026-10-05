@@ -20,7 +20,7 @@ export const slug = z
     "A slug is lower-case letters, digits, dashes, and underscores, and starts with a letter.",
   );
 
-/** A name a person gives a definition, trimmed: "Enter a name." when empty; `what` names the field. */
+/** A name a person gives anything, trimmed: "Enter a name." when empty; `what` names the field. */
 export const named = (what = "name") =>
   z.string().trim().min(1, `Enter a ${what}.`).max(200, `A ${what} is at most 200 characters.`);
 
@@ -31,7 +31,7 @@ export const instant = z.iso.datetime({ offset: true });
 export const asOf = instant.transform((d) => new Date(d)).optional();
 
 /** A day, `YYYY-MM-DD`. */
-export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "must be a date");
+export const isoDate = z.iso.date({ error: "must be a date" });
 
 /** A Project id, or null for the Organization level; absent means both. */
 export const nullableProject = rowId.nullable().optional();

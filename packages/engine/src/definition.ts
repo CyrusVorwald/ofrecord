@@ -1,20 +1,16 @@
-import type {
-  Enforcement,
-  ImpactEffect,
-  ImpactPolicy,
-  Milestone,
-  Outcome,
-  ProcessDefinition,
-  Requirement,
-  Stage,
+import {
+  defaultEnforcement,
+  type Enforcement,
+  type ImpactPolicy,
+  type Milestone,
+  type Outcome,
+  type ProcessDefinition,
+  type Requirement,
+  type Stage,
 } from "@ofrecord/schemas";
 
 /** Defaults from docs/process-definition.md applied at verification and evaluation; the saved definition is as authored. */
-interface ImpactTriggers {
-  onEvidenceSuperseded: ImpactEffect;
-  onFactChange: ImpactEffect;
-  onDependencyReopen: ImpactEffect;
-}
+type ImpactTriggers = Required<Omit<ImpactPolicy, "perRequirement">>;
 
 interface NormalizedOutcome extends Outcome {
   returns: string[];
@@ -45,7 +41,7 @@ export interface Normalized {
 export const needsRationale = (effect: Outcome["effect"]): boolean => effect !== "satisfies";
 
 /** Return is part of the default only when the Requirement has something to return to. */
-export function defaultOutcomes(kind: Requirement["kind"], canReturn: boolean): Outcome[] {
+function defaultOutcomes(kind: Requirement["kind"], canReturn: boolean): Outcome[] {
   const satisfies: Outcome = {
     name: kind === "submission" ? "Submit" : kind === "acknowledgement" ? "Acknowledge" : "Approve",
     effect: "satisfies",
@@ -95,7 +91,7 @@ export function normalizeRequirement(
   }));
   return {
     ...requirement,
-    enforcement: requirement.enforcement ?? "standard",
+    enforcement: requirement.enforcement ?? defaultEnforcement,
     outcomes,
     reassignableByAssignee:
       requirement.reassignableByAssignee ??

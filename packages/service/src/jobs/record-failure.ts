@@ -15,11 +15,7 @@ import type { JobKind } from "./worker.ts";
  * enqueued in the transaction that completes the failed one, so a crash between the two cannot
  * lose the failure (docs/product-principles.md, 2). It writes `job_failed` to the audit log and
  * raises the failure to a person in one transaction, and does nothing when that audit row already
- * exists, so running it again adds nothing. First the failed kind's `onFailed` records the failure
- * on its own subject, such as a Version moving to `failed`, in a savepoint: when it throws, its
- * work is undone and its error goes into the audit's `on_failed_error` and onto the error raised,
- * and the audit and the raise still happen. It locks the failed job's row first, so two runs at once
- * take turns and the second finds the audit. It has no `failure()` of its own: when it runs out of
+ * exists, so running it again adds nothing. It has no `failure()` of its own: when it runs out of
  * attempts the worker writes the `job_failed` audit itself, as well as it can, and stops.
  */
 export const RECORD_JOB_FAILURE_JOB = "record-job-failure";
@@ -51,9 +47,10 @@ export const failedJobOf = (
 /**
  * Writes a failed job's `job_failed` audit once, with its detail: locks the failed job's row, so
  * two writers take turns and the second finds the audit and answers null; then runs the failed
- * kind's `onFailed` in a savepoint, so its subject records the failure first and a throw of it
- * leaves the audit, which names its error as `on_failed_error`. The follow-up below and the
- * worker's last-resort inline audit both write it here.
+ * kind's `onFailed` in a savepoint, so its subject records the failure first (such as a Version
+ * moving to `failed`) and a throw of it leaves the audit, which names its error as
+ * `on_failed_error`. The follow-up below and the worker's last-resort inline audit both write it
+ * here; it answers the audit's id.
  */
 export async function recordFailureOnce(
   ctx: OperationContext,
@@ -61,7 +58,7 @@ export async function recordFailureOnce(
   error: string,
   detail: Record<string, unknown>,
   onFailed: JobKind["onFailed"],
-): Promise<{ auditEventId: string; onFailedError: string | undefined } | null> {
+): Promise<string | null> {
   await ctx.tx.execute(sql`SELECT 1 FROM jobs WHERE id = ${failed.id} FOR UPDATE`);
   const recorded = await one<{ id: string }>(
     ctx.tx,
@@ -76,7 +73,7 @@ export async function recordFailureOnce(
       onFailedError = cleanError(cause);
     }
   }
-  const auditEventId = await audit(ctx.tx, scopeOf(ctx), {
+  return audit(ctx.tx, scopeOf(ctx), {
     kind: "job_failed",
     actorId: ctx.actor.id,
     channel: "system",
@@ -84,7 +81,6 @@ export async function recordFailureOnce(
     subjectId: failed.id,
     detail: onFailedError === undefined ? detail : { ...detail, on_failed_error: onFailedError },
   });
-  return { auditEventId, onFailedError };
 }
 
 export const recordJobFailure = defineJobKind({
@@ -97,20 +93,15 @@ export const recordJobFailure = defineJobKind({
     const p = job.payload;
     const failed = failedJobOf(job, p);
     const kind = worker.kinds[p.job_kind];
-    const recorded = await recordFailureOnce(
+    const auditEventId = await recordFailureOnce(
       ctx,
       failed,
       p.error,
       { kind: p.job_kind, attempts: p.attempts, error: p.error },
       kind?.onFailed,
     );
-    if (!recorded) return;
-    const { auditEventId, onFailedError } = recorded;
-    const error =
-      onFailedError === undefined
-        ? p.error
-        : `${p.error} Recording the failure on its subject also failed: ${onFailedError}`;
+    if (!auditEventId) return;
     const subject = await kind?.failure?.(ctx, failed);
-    if (subject) await raiseFailedJob(ctx, { job: failed, auditEventId, error, subject });
+    if (subject) await raiseFailedJob(ctx, { job: failed, auditEventId, subject });
   },
 });

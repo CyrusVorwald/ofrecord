@@ -148,7 +148,14 @@ export const Offline: Story = {
   },
 };
 
-export const Reconnecting: Story = { args: { connection: "reconnecting" } };
+export const Reconnecting: Story = {
+  args: { connection: "reconnecting" },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("Reconnecting. Changes by others may not show yet."),
+    ).toBeVisible();
+  },
+};
 
 /**
  * A read found the session over: said once, above the page header, with a sign-in in a new tab

@@ -1,6 +1,6 @@
 import { buttonVariants } from "@ofrecord/ui/components/button";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { NotAnAdministrator } from "@/components/empty-states";
+import { NotHere } from "@/components/empty-states";
 import { PageHeader } from "@/components/shell/page-header";
 import { administers, useSession } from "@/lib/session";
 
@@ -14,7 +14,8 @@ function Settings() {
     <>
       <PageHeader crumbs={[{ label: "Settings" }]} />
       <div className="flex flex-1 p-6">
-        <NotAnAdministrator
+        <NotHere
+          title="Settings are for administrators"
           back={
             <Link to="/work" className={buttonVariants({ variant: "outline" })}>
               Back to my work

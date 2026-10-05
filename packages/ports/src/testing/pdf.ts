@@ -16,8 +16,6 @@ export const pageSizes: Record<PdfRenderOptions["format"], PdfPageSize> = {
   Letter: { width: 612, height: 792 },
 };
 
-export const LETTER: PdfPageSize = pageSizes.Letter;
-
 const FONT_SIZE = 11;
 const LEADING = 14;
 const MARGIN = 54;
@@ -46,7 +44,7 @@ function contentStream(lines: string[], size: PdfPageSize): string {
   return `BT\n/F1 ${FONT_SIZE} Tf\n${LEADING} TL\n${MARGIN} ${points(top)} Td\n${body}\nET\n`;
 }
 
-export function minimalPdf(pages: string[][], size: PdfPageSize = LETTER): Uint8Array {
+export function minimalPdf(pages: string[][], size: PdfPageSize = pageSizes.Letter): Uint8Array {
   if (pages.length === 0) throw new Error("A PDF needs at least one page.");
   const objects: string[] = [];
   const pageIds = pages.map((_, i) => 4 + i * 2);

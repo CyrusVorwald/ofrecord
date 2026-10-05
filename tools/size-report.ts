@@ -74,7 +74,8 @@ const counts: Record<string, number> = {};
 const tracked = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], {
   encoding: "utf8",
 });
-for (const file of tracked.split("\n")) {
+// A file unmerged mid-merge is listed once per stage.
+for (const file of new Set(tracked.split("\n"))) {
   if (!/\.(tsx?|css)$/.test(file) || excluded.test(file) || !existsSync(file)) continue;
   const owner = owners.find(([dir]) => file.startsWith(dir))?.[1];
   if (!owner) continue;

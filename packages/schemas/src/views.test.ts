@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { caseFilters, caseStates, listCases } from "./contracts/cases.ts";
+import { caseFilters, listCases } from "./contracts/cases.ts";
+import { caseStates } from "./lists.ts";
 import { CaseViewDefinition, CaseViewFilters, caseViewColumns } from "./views.ts";
 
 const definition = {

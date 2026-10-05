@@ -5,5 +5,4 @@
 
 @import "./theme.css";
 
-@source "../../../../apps/web/src/**/*.{ts,tsx}";
 @source "../**/*.{ts,tsx}";

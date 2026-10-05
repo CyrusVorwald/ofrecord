@@ -73,6 +73,6 @@ test("criterion 5: an administrator saves version 2 with a new review and moves 
     await expect(page.getByText(moved?.sentence as string, { exact: true })).toBeVisible();
     test.info().annotations.push({ type: "confirmation", description: confirmation ?? "" });
   } finally {
-    await cleanUp(admin.ctx, slug, started?.casePath);
+    await cleanUp(admin.ctx, started?.casePath, slug);
   }
 });

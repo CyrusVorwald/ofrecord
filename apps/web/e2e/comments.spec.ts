@@ -109,7 +109,7 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
     await expect(rowBy(theirs, "Riley Requester")).toContainText("Deleted by Avery Admin");
   } finally {
     await other.close();
-    await cleanUp(admin.ctx, "", driven.casePath);
+    await cleanUp(admin.ctx, driven.casePath);
   }
 });
 
@@ -245,7 +245,7 @@ test("a mention tells the person, an edit shows live with its history, and a rep
   } finally {
     await other.close();
     await third.close();
-    await cleanUp(admin.ctx, "", driven.casePath);
+    await cleanUp(admin.ctx, driven.casePath);
   }
 });
 
@@ -308,6 +308,6 @@ test("a comment the requester has not read marks their case until they open it",
     await expect(row()).toBeVisible();
     await expect(row()).not.toHaveAccessibleName(/Unread comments/);
   } finally {
-    await cleanUp(admin.ctx, "", driven.casePath);
+    await cleanUp(admin.ctx, driven.casePath);
   }
 });

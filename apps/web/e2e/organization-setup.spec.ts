@@ -3,16 +3,18 @@ import { api } from "./support/api.ts";
 import { organizationSlug, requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { message, search } from "./support/mailpit.ts";
+import { openSidebar } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { type SignedIn, signedInPage } from "./support/session.ts";
 
-/** On a phone the sidebar is a sheet, opened from the page header. */
-async function openSidebar(page: Page) {
-  if ((page.viewportSize()?.width ?? 0) < 768) {
-    await page.getByRole("button", { name: "Toggle sidebar" }).click();
-  }
+async function openSettings(page: Page) {
+  await openSidebar(page);
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Settings" })
+    .click();
 }
 
 type Members = {
@@ -45,11 +47,7 @@ test("an administrator invites a member, grants and revokes a role, and removes 
   const email = `${marker()}@example.com`;
   try {
     await page.goto("/work");
-    await openSidebar(page);
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Settings" })
-      .click();
+    await openSettings(page);
     await expect(page).toHaveURL("/settings/members");
     await expect(page.getByRole("heading", { name: "Members", level: 1 })).toBeAttached();
 
@@ -110,11 +108,7 @@ test("an administrator creates a project, renames it, enables a template, and ar
   let started: Awaited<ReturnType<typeof startPurchase>> | undefined;
   try {
     await page.goto("/work");
-    await openSidebar(page);
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Settings" })
-      .click();
+    await openSettings(page);
     await settings.getByRole("link", { name: "Projects" }).click();
     await expect(page).toHaveURL("/settings/projects");
     await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeAttached();
@@ -183,7 +177,7 @@ test("an administrator creates a project, renames it, enables a template, and ar
     await page.getByRole("button", { name: "Restore project" }).click();
     await expect(page.getByRole("button", { name: "Archive project" })).toBeVisible();
   } finally {
-    await cleanUp(admin.ctx, slug, started?.casePath);
+    await cleanUp(admin.ctx, started?.casePath, slug);
   }
 });
 

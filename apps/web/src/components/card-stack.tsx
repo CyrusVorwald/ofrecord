@@ -127,7 +127,7 @@ export function OpenCard({
     stack.close(id);
   };
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the card closes it.
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the card closes it, unless an open list inside takes it first.
     <div
       onKeyDown={onKeyDown}
       className={cn("flex flex-col gap-4", !bare && cn(cardClass, "p-3"), className)}

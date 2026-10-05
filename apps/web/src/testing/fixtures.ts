@@ -1,6 +1,9 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import type { Output } from "@/lib/api";
 
+export const CASE_ID = "0190a000-0000-7000-8000-000000000001";
+export const PROJECT_ID = "0190a000-0000-7000-8000-0000000000aa";
+
 /** A command that changed nothing beyond itself. */
 export const noDifference = {
   introduced: [],
@@ -18,8 +21,8 @@ export const noDifference = {
 export function caseDetail(overrides: { version?: number; title?: string } = {}) {
   return {
     case: {
-      id: "0190a000-0000-7000-8000-000000000001",
-      project_id: "0190a000-0000-7000-8000-0000000000aa",
+      id: CASE_ID,
+      project_id: PROJECT_ID,
       process_id: "0190a000-0000-7000-8000-0000000000bb",
       process_version_id: "0190a000-0000-7000-8000-0000000000cc",
       record_id: "0190a000-0000-7000-8000-0000000000dd",

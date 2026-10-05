@@ -1,3 +1,4 @@
+import { Button } from "@ofrecord/ui/components/button";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -6,24 +7,25 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useCallback } from "react";
-import { CaseList, CaseListError, CaseListSkeleton } from "@/components/cases/case-list";
+import { CaseList, CaseListSkeleton } from "@/components/cases/case-list";
 import { FilterBar } from "@/components/cases/filter-bar";
 import { NewCaseLink } from "@/components/cases/new-case-link";
 import { ViewsBar } from "@/components/cases/views-bar";
-import { EnableTemplateLink, NoCases, NoMatches } from "@/components/empty-states";
+import { EnableTemplateLink, NoCases, NotHere } from "@/components/empty-states";
+import { LoadError } from "@/components/error-message";
 import { PageHeader } from "@/components/shell/page-header";
 import {
   type CasesSearch,
+  emptyTitle,
   listInput,
   openView,
-  sameList,
   validateCasesSearch,
   viewFrom,
   withoutFilters,
 } from "@/lib/case-list";
 import { startableProcesses } from "@/lib/intake";
 import { mayRun, useSession } from "@/lib/session";
-import { cases, processList } from "@/lib/tables";
+import { cases, processList, useProject } from "@/lib/tables";
 import { viewList } from "@/lib/views";
 
 /**
@@ -51,14 +53,14 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/")({
   ),
   errorComponent: ({ error }) => (
     <Page>
-      <CaseListError error={error} />
+      <LoadError what="The cases" error={error} />
     </Page>
   ),
   component: CasesPage,
 });
 
 function CasesPage() {
-  const { project } = Route.useRouteContext();
+  const project = useProject();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const go = useCallback(
@@ -75,45 +77,42 @@ function CasesPage() {
   const view = viewFrom(search, useSuspenseQuery(viewList(project.id)).data.items);
   const { mayStart, mayEnable } = useStart();
   if (!data) {
-    return <Page>{error ? <CaseListError error={error} /> : <CaseListSkeleton />}</Page>;
+    return (
+      <Page>{error ? <LoadError what="The cases" error={error} /> : <CaseListSkeleton />}</Page>
+    );
   }
   const rows = data.pages.flatMap((page) => page.items);
   const first = data.pages[0];
   const empty = () => {
-    if (search.q) {
-      const { q: _q, ...rest } = search;
+    const why = emptyTitle(search, view, project.name);
+    if (why.kind === "none") {
       return (
-        <NoMatches
-          title="No cases match this search"
-          clear={{ label: "Clear search", onClick: () => go(rest) }}
+        <NoCases
+          start={
+            (mayStart && <NewCaseLink projectSlug={project.slug} />) ||
+            (mayEnable && <EnableTemplateLink projectSlug={project.slug} />)
+          }
         />
       );
     }
-    if (!sameList(search, view.search)) {
-      return (
-        <NoMatches
-          title="No cases match these filters"
-          clear={{
-            label: "Clear filters",
-            onClick: () =>
-              go(view.id === "all" ? withoutFilters(search) : openView(view.id, view.search)),
-          }}
-        />
-      );
-    }
-    const inProject: Record<string, string> = {
-      active: `No active cases in ${project.name}`,
-      mine: `Nothing in ${project.name} is waiting on you`,
-      overdue: `No active case in ${project.name} is overdue`,
-    };
-    const title = view.row ? "No cases match this view" : inProject[view.id];
-    return title ? (
-      <NoMatches title={title} />
-    ) : (
-      <NoCases
-        start={
-          (mayStart && <NewCaseLink projectSlug={project.slug} />) ||
-          (mayEnable && <EnableTemplateLink projectSlug={project.slug} />)
+    const { q: _q, ...unsearched } = search;
+    const clear = {
+      search: { words: "Clear search", to: unsearched },
+      filters: {
+        words: "Clear filters",
+        to: view.id === "all" ? withoutFilters(search) : openView(view.id, view.search),
+      },
+      view: undefined,
+    }[why.kind];
+    return (
+      <NotHere
+        title={why.title}
+        back={
+          clear && (
+            <Button variant="outline" onClick={() => go(clear.to)} touch>
+              {clear.words}
+            </Button>
+          )
         }
       />
     );
@@ -148,7 +147,7 @@ function CasesPage() {
 
 /** The header names the list and how many cases match, and offers a new case to a reader who may. */
 function Page({ total, children }: { total?: number | undefined; children: ReactNode }) {
-  const { project } = Route.useRouteContext();
+  const project = useProject();
   const { mayStart } = useStart();
   return (
     <>
@@ -171,7 +170,7 @@ function Page({ total, children }: { total?: number | undefined; children: React
 
 /** Whether the reader may start a case, which needs a process, or else enable a template. */
 function useStart() {
-  const { project } = Route.useRouteContext();
+  const project = useProject();
   const session = useSession();
   const startable = useQuery(startableProcesses(project.id)).data?.items.length;
   return {

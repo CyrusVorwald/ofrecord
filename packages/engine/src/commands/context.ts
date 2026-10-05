@@ -28,18 +28,18 @@ export type CommandInput =
       outcome: string;
       rationale?: string;
       evidenceIds?: string[];
-      onBehalfOfActorId?: string;
     }
   | { command: "reconfirm"; decisionId: string; reconfirmsDecisionId: string }
   | ({ command: "add-evidence"; evidenceId: string } & Omit<EvidenceItem, "id" | "sequence" | "at">)
   | { command: "set-fact"; attribute: string; value: Fact }
   | { command: "reevaluate"; facts: Record<string, Fact>; changedAttributes: string[] }
+  | { command: "add-requirement"; requirementId?: string; requirement?: undefined; reason: string }
   | {
       command: "add-requirement";
       requirementId?: string;
-      requirement?: Requirement;
+      requirement: Requirement;
       reason: string;
-      references?: References;
+      references: References;
     }
   | { command: "remove-requirement"; requirementId: string; reason: string }
   | { command: "waive-requirement"; requirementId: string; reason: string }
@@ -86,7 +86,6 @@ export type Applied =
       command: "decide";
       decision: Decision;
       rejects: boolean;
-      reopenedRequirementIds: string[];
     })
   | (AppliedBase & { command: "reconfirm"; decision: Decision })
   | (AppliedBase & {
@@ -100,15 +99,13 @@ export type Applied =
   | (AppliedBase & { command: "remove-requirement" })
   | (AppliedBase & { command: "waive-requirement" })
   | (AppliedBase & { command: "reassign"; reassignment: { actorIds: string[] | null } })
-  | (AppliedBase & { command: "reopen-requirement"; reopenedRequirementIds: string[] })
+  | (AppliedBase & { command: "reopen-requirement" })
   | (AppliedBase & { command: "close-case" })
   | (AppliedBase & { command: "migrate-case"; migration: Migration });
 
-type AppliedFor<C extends Command> = Extract<Applied, { command: C }>;
-
 export interface Handler<I extends CommandInput = CommandInput> {
   check(ctx: Context<I>): Refusal | null;
-  apply(ctx: Context<I>): AppliedFor<I["command"]>;
+  apply(ctx: Context<I>): Extract<Applied, { command: I["command"] }>;
 }
 
 /** Who recorded a change, in which entry, and when: the stamp every change a command records carries. */
@@ -144,8 +141,7 @@ export function requirementOf(ctx: Context, id: string): RequirementAnalysis | R
   return a;
 }
 
-export const isRefusal = (x: unknown): x is Refusal =>
-  typeof x === "object" && x !== null && "code" in x && "message" in x && !("spec" in x);
+export const isRefusal = (x: RequirementAnalysis | Refusal): x is Refusal => "code" in x;
 
 /** Counted Decision ids on a Requirement (with their reconfirmations), which a reset supersedes. */
 export function countedDecisionIds(a: RequirementAnalysis, state: CaseState): string[] {

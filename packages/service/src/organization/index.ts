@@ -6,7 +6,7 @@ import { notFound } from "../errors.ts";
 import { pagedRows } from "../pagination.ts";
 import { implement } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
-import { uuidArray } from "../sql.ts";
+import { uuidArray, visibleProject } from "../sql.ts";
 import { adminOperations, projectColumns } from "./admin.ts";
 
 /** Organization group (docs/api-surface.md, Organization). */
@@ -63,8 +63,7 @@ const listActors = implement(contracts.listActors, {
       contracts.listActors.name,
       sql`id`,
       (p) => sql`SELECT id, kind, display_name, disabled_at FROM actors
-           WHERE organization_id = ${ctx.session.organizationId}
-             AND ${ids ? sql`id = ANY(${uuidArray(ids)})` : sql`true`}
+           WHERE ${ids ? sql`id = ANY(${uuidArray(ids)})` : sql`true`}
              AND ${p.after} ${p.tail}`,
     );
   },
@@ -93,7 +92,7 @@ const listProjects = implement(contracts.listProjects, {
       contracts.listProjects.name,
       sql`id`,
       (p) => sql`SELECT ${projectColumns} FROM projects
-           WHERE id = ANY((SELECT visible_project_ids())::uuid[])
+           WHERE ${visibleProject}
              AND (${input.include_archived === true} OR archived_at IS NULL) AND ${p.after} ${p.tail}`,
     );
   },
@@ -104,8 +103,7 @@ const getProject = implement(contracts.getProject, {
   async handler(ctx, input) {
     const project = await one<z.input<typeof ProjectRow>>(
       ctx.tx,
-      sql`SELECT ${projectColumns} FROM projects
-           WHERE id = ${input.project_id} AND id = ANY((SELECT visible_project_ids())::uuid[])`,
+      sql`SELECT ${projectColumns} FROM projects WHERE id = ${input.project_id}`,
     );
     if (!project) throw notFound("That project was not found.");
     return project;

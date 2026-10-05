@@ -7,10 +7,10 @@ import {
   groupDigits,
   type Scalar,
 } from "@ofrecord/engine";
-import { type Issue, optionsIssue, SelectOptions } from "@ofrecord/schemas";
+import { type Issue, instant, isoDate, optionsIssue, SelectOptions } from "@ofrecord/schemas";
 import { minorUnits } from "@ofrecord/schemas/currency";
 import { addressParts } from "@ofrecord/schemas/lists";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { databaseCode, invalid, isServiceError, ServiceError } from "../errors.ts";
 import type { Scope } from "../scope.ts";
@@ -47,7 +47,7 @@ export interface TypedField {
 }
 
 /** A select's options, by id and label. */
-export type Options = z.infer<typeof SelectOptions>;
+type Options = z.infer<typeof SelectOptions>;
 
 /** The options an Attribute's configuration names; none when it names none it can read. */
 export const optionsOf = (config: Record<string, unknown>): Options => {
@@ -83,8 +83,6 @@ interface AttributeType {
  */
 const AMOUNT_DIGITS = 15;
 
-const isoDate = /^\d{4}-\d{2}-\d{2}$/;
-const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 const bad = (field: TypedField, what: string) => invalid(`${field.name} must be ${what}.`);
 const asString = (v: unknown): string | null => (typeof v === "string" ? v : null);
 /** Text and numbers as they are; anything else as its JSON. */
@@ -249,7 +247,8 @@ const attributeTypes = {
   },
   date: {
     check(value, field) {
-      if (typeof value !== "string" || !isoDate.test(value)) throw bad(field, "a date");
+      if (typeof value !== "string" || !isoDate.safeParse(value).success)
+        throw bad(field, "a date");
       return value;
     },
     literal: asString,
@@ -257,7 +256,8 @@ const attributeTypes = {
   },
   timestamp: {
     check(value, field) {
-      if (typeof value !== "string" || !isoTimestamp.test(value)) throw bad(field, "a time");
+      if (typeof value !== "string" || !instant.safeParse(value).success)
+        throw bad(field, "a time");
       return value;
     },
     literal: asString,
@@ -419,10 +419,28 @@ export const canonical = (value: unknown) =>
       : v,
   );
 
-/** Who writes the values, where, and at what instant: the scope, the channel, and the Project. */
-export type ValueScope = Scope & { channel: string; projectId: string | null };
+/**
+ * A Record's value another Record's unique Attribute already holds (rule 8), named at its field, or
+ * the error itself. Only a unique Attribute's current values have an index to clash with, and under
+ * row-level security Postgres leaves the key out of the error, so each unique Attribute's values
+ * are written by a statement of their own; a Case's clash is left to the registry's translation.
+ */
+function uniqueClash(error: unknown, a: AttributeDef): unknown {
+  if (databaseCode(error) !== "23505") return error;
+  const message = `Another record has this ${a.name}.`;
+  return new ServiceError("conflict", message, { issues: [{ path: ["values", a.slug], message }] });
+}
 
-/** Applies rules 1, 5, and 6; returns the slugs whose value changed and the new row ids. */
+/** Who writes the values, where, and at what instant: the scope, the channel, and the Project. */
+type ValueScope = Scope & { channel: string; projectId: string | null };
+
+/** The column naming a value's owner, and the owner's id. */
+const ownerKey = (owner: { record_id: string } | { case_id: string }) =>
+  "record_id" in owner
+    ? ([sql`record_id`, owner.record_id] as const)
+    : ([sql`case_id`, owner.case_id] as const);
+
+/** Applies rules 1, 5, and 6; returns the slugs changed, each one's literal before, and the new row ids. */
 export async function setValues(
   tx: Tx,
   scope: ValueScope,
@@ -435,52 +453,68 @@ export async function setValues(
     /** The id of the first row written, when the caller minted it beforehand. */
     firstValueId?: string;
   } = {},
-): Promise<{ changed: string[]; valueIds: string[] }> {
+): Promise<{ changed: string[]; previous: Record<string, Fact>; valueIds: string[] }> {
   const bySlug = new Map(attributes.map((a) => [a.slug, a]));
+  const named = Object.entries(values).map(([slug, raw]) => checkNamed(bySlug, slug, raw));
+  const [ownerColumn, ownerId] = ownerKey(owner);
+  const current = await readValues(tx, owner, attributes, null);
   const changed: string[] = [];
+  const previous: Record<string, Fact> = {};
   const valueIds: string[] = [];
-  const ownerColumn = "record_id" in owner ? sql`record_id` : sql`case_id`;
-  const ownerId = "record_id" in owner ? owner.record_id : owner.case_id;
-  for (const [slug, raw] of Object.entries(values)) {
-    const [a, elements] = checkNamed(bySlug, slug, raw);
-    const current = await rows<{ id: string; value: unknown; ordinal: number }>(
-      tx,
-      sql`SELECT id, value, ordinal FROM attribute_values
-           WHERE attribute_id = ${a.id} AND ${ownerColumn} = ${ownerId} AND active_until IS NULL ORDER BY ordinal`,
-    );
-    const same =
-      current.length === elements.length &&
-      current.every((c, i) => canonical(c.value) === canonical(elements[i]));
-    if (same) continue;
-    changed.push(slug);
-    if (current.length) {
-      await tx.execute(
-        sql`UPDATE attribute_values SET active_until = ${scope.now}
-             WHERE attribute_id = ${a.id} AND ${ownerColumn} = ${ownerId} AND active_until IS NULL`,
-      );
-    }
-    for (const [ordinal, element] of elements.entries()) {
-      const id =
-        ordinal === 0 && opts.firstValueId && valueIds.length === 0 ? opts.firstValueId : uuidv7();
+  /** Each changed Attribute and the rows of its new values. */
+  const writes: [AttributeDef, SQL[]][] = [];
+  const historyId = opts.historyId ?? null;
+  for (const [a, elements] of named) {
+    const after = a.is_multi_value ? elements : (elements[0] ?? null);
+    if (canonical(current[a.slug]) === canonical(after)) continue;
+    changed.push(a.slug);
+    previous[a.slug] = toLiteral(a, current[a.slug]);
+    const rows = elements.map((element, ordinal) => {
+      const id = valueIds.length === 0 && opts.firstValueId ? opts.firstValueId : uuidv7();
       valueIds.push(id);
-      await tx
-        .execute(
-          sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, ${ownerColumn}, value, ordinal, active_from, channel, history_id, created_by_actor_id)
-            VALUES (${id}, ${scope.organizationId}, ${scope.projectId}, ${a.id}, ${ownerId}, ${jsonb(element)}, ${ordinal}, ${scope.now}, ${scope.channel}, ${opts.historyId ?? null}, ${scope.actorId})`,
-        )
-        .catch((error: unknown) => {
-          // Only a unique Attribute's current values have an index to clash with (rule 8); a
-          // Case's clash is left to the registry's translation.
-          if (databaseCode(error) !== "23505" || !a.is_unique || !("record_id" in owner))
-            throw error;
-          const message = `Another record has this ${a.name}.`;
-          throw new ServiceError("conflict", message, {
-            issues: [{ path: ["values", slug], message }],
-          });
-        });
-    }
+      return sql`(${id}, ${scope.organizationId}, ${scope.projectId}, ${a.id}, ${ownerId}, ${jsonb(element)}, ${ordinal}, ${scope.now}, ${scope.channel}, ${historyId}, ${scope.actorId})`;
+    });
+    writes.push([a, rows]);
   }
-  return { changed, valueIds };
+  if (writes.length) {
+    await tx.execute(
+      sql`UPDATE attribute_values SET active_until = ${scope.now}
+           WHERE ${ownerColumn} = ${ownerId} AND attribute_id = ANY(${uuidArray(writes.map(([a]) => a.id))}) AND active_until IS NULL`,
+    );
+  }
+  const insert = (rows: SQL[]) =>
+    tx.execute(
+      sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, ${ownerColumn}, value, ordinal, active_from, channel, history_id, created_by_actor_id)
+          VALUES ${sql.join(rows, sql`, `)}`,
+    );
+  const alone = ([a]: [AttributeDef, SQL[]]) => a.is_unique && "record_id" in owner;
+  const batch = writes.filter((w) => !alone(w)).flatMap(([, rows]) => rows);
+  if (batch.length) await insert(batch);
+  for (const [a, rows] of writes.filter((w) => alone(w) && w[1].length)) {
+    await insert(rows).catch((error: unknown) => {
+      throw uniqueClash(error, a);
+    });
+  }
+  return { changed, previous, valueIds };
+}
+
+/** The rows active now, or at an instant: set by then and not yet closed. */
+const activeAt = (asOf: Date | null) =>
+  asOf
+    ? sql`active_from <= ${asOf} AND (active_until IS NULL OR active_until > ${asOf})`
+    : sql`active_until IS NULL`;
+
+/** One owner's rows keyed by Attribute slug; a multi-value Attribute is an array. */
+function valuesBySlug(
+  attributes: readonly AttributeDef[],
+  found: readonly { attribute_id: string; value: unknown }[],
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const a of attributes) {
+    const mine = found.filter((v) => v.attribute_id === a.id).map((v) => v.value);
+    out[a.slug] = a.is_multi_value ? mine : (mine[0] ?? null);
+  }
+  return out;
 }
 
 /**
@@ -493,25 +527,20 @@ async function readOwners(
   owners: readonly { id: string; attributes: readonly AttributeDef[] }[],
   asOf: Date | null,
 ): Promise<Record<string, unknown>[]> {
-  const interval = asOf
-    ? sql`active_from <= ${asOf} AND (active_until IS NULL OR active_until > ${asOf})`
-    : sql`active_until IS NULL`;
   const found = owners.length
     ? await rows<{ owner: string; attribute_id: string; value: unknown }>(
         tx,
         sql`SELECT ${sql.raw(column)} AS owner, attribute_id, value FROM attribute_values
-             WHERE ${sql.raw(column)} = ANY(${uuidArray(owners.map((o) => o.id))}) AND ${interval}
+             WHERE ${sql.raw(column)} = ANY(${uuidArray(owners.map((o) => o.id))}) AND ${activeAt(asOf)}
              ORDER BY attribute_id, ordinal`,
       )
     : [];
-  return owners.map((o) => {
-    const out: Record<string, unknown> = {};
-    for (const a of o.attributes) {
-      const mine = found.filter((v) => v.owner === o.id && v.attribute_id === a.id);
-      out[a.slug] = a.is_multi_value ? mine.map((v) => v.value) : (mine[0]?.value ?? null);
-    }
-    return out;
-  });
+  return owners.map((o) =>
+    valuesBySlug(
+      o.attributes,
+      found.filter((v) => v.owner === o.id),
+    ),
+  );
 }
 
 /** Current (or as-of) values of one owner, keyed by Attribute slug; a multi-value Attribute is an array. */
@@ -521,11 +550,13 @@ export async function readValues(
   attributes: AttributeDef[],
   asOf: Date | null,
 ): Promise<Record<string, unknown>> {
-  const [column, id] =
-    "record_id" in owner
-      ? (["record_id", owner.record_id] as const)
-      : (["case_id", owner.case_id] as const);
-  return (await readOwners(tx, column, [{ id, attributes }], asOf))[0] ?? {};
+  const [ownerColumn, ownerId] = ownerKey(owner);
+  const found = await rows<{ attribute_id: string; value: unknown }>(
+    tx,
+    sql`SELECT attribute_id, value FROM attribute_values
+         WHERE ${ownerColumn} = ${ownerId} AND ${activeAt(asOf)} ORDER BY attribute_id, ordinal`,
+  );
+  return valuesBySlug(attributes, found);
 }
 
 /** `readValues` for many Records in one query, each by its own Attributes. */
@@ -575,17 +606,16 @@ export function recordIssues(
 ): Issue[] {
   const bySlug = new Map(attributes.map((a) => [a.slug, a]));
   const issues: Issue[] = [];
-  for (const [slug, raw] of Object.entries(values)) {
+  const required = partial
+    ? []
+    : attributes.filter((a) => a.is_required && !a.archived_at).map((a) => a.slug);
+  for (const slug of new Set([...Object.keys(values), ...required])) {
     try {
-      checkNamed(bySlug, slug, raw);
+      checkNamed(bySlug, slug, values[slug]);
     } catch (error) {
       if (!isServiceError(error, "invalid")) throw error;
       issues.push({ path: ["values", slug], message: error.message });
     }
-  }
-  for (const a of partial ? [] : attributes) {
-    if (a.is_required && !a.archived_at && !Object.hasOwn(values, a.slug))
-      issues.push({ path: ["values", a.slug], message: `${a.name} is required.` });
   }
   return issues;
 }

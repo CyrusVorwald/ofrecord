@@ -26,6 +26,7 @@ import {
   type Evaluation,
   type MigrateCase,
   ProcessDefinition,
+  type Refusal,
   type Requirement,
   type SetFact,
 } from "@ofrecord/schemas";
@@ -43,7 +44,15 @@ import {
 } from "../documents/files.ts";
 import { insertDocument, insertVersion, loadDocument } from "../documents/operations.ts";
 import { scheduleSourceCheck } from "../documents/source-check.ts";
-import { invalid, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
+import {
+  invalid,
+  invalidRequest,
+  isServiceError,
+  notFound,
+  notPermitted,
+  refused,
+  ServiceError,
+} from "../errors.ts";
 import { resolveReferences } from "../processes/references.ts";
 import { canonical, checkValue, readValues, setValues, toLiteral } from "../records/values.ts";
 import {
@@ -65,14 +74,9 @@ import { resolveEligibility } from "./eligibility.ts";
 import { changesSince } from "./history-names.ts";
 import { entryInstant } from "./instant.ts";
 import { type LoadedCase, loadCase, refuseArchived, withDocumentName } from "./load-state.ts";
-import { currentXid, persistResult } from "./persist.ts";
+import { persistResult } from "./persist.ts";
 import { repairProjections } from "./projections.ts";
 
-/**
- * The command transaction (docs/case-model.md, Execution core): lock, load, check, apply, evaluate
- * again, append history, rewrite projections, enqueue events, all in the transaction the executor
- * opened. A refusal rolls back and is written to the audit log afterwards.
- */
 type ConfirmationVars = Record<string, string | number | undefined>;
 
 /** What a mapper turns a wire body into: the engine input, the names for the confirmation, and what the runner needs to persist. */
@@ -120,12 +124,6 @@ const requirementWithReason =
     };
   };
 
-const versionNotReady = () =>
-  refused({
-    code: "version-not-ready",
-    message: "Only a ready version can be added as evidence.",
-  });
-
 async function mapDocumentEvidence(
   ctx: OperationContext,
   loaded: LoadedCase,
@@ -140,23 +138,26 @@ async function mapDocumentEvidence(
     sql`SELECT status FROM document_versions WHERE id = ${b.document_version_id}`,
   );
   if (!seen) throw notFound("That document version was not found.");
-  if (seen.status !== "ready") throw versionNotReady();
+  if (seen.status !== "ready") {
+    throw refused({
+      code: "version-not-ready",
+      message: "Only a ready version can be added as evidence.",
+    });
+  }
   // Both rows are read under a share lock, in the order Case, Version, Document, so processing
   // that moves the Document's current Version either waits for this binding to commit and then
   // sees it among the Evidence it marks stale, or commits first and this binding reads the new
   // current Version (docs/documents.md, Versions on Cases). A ready Version stays ready.
   const v = await one<{
     id: string;
-    status: string;
     document_id: string;
     source: string;
     source_changed_at: Date | null;
   }>(
     ctx.tx,
-    sql`SELECT id, status, document_id, source, source_changed_at FROM document_versions WHERE id = ${b.document_version_id} FOR SHARE`,
+    sql`SELECT id, document_id, source, source_changed_at FROM document_versions WHERE id = ${b.document_version_id} FOR SHARE`,
   );
   if (!v) throw notFound("That document version was not found.");
-  if (v.status !== "ready") throw versionNotReady();
   const d = await one<{
     id: string;
     name: string;
@@ -195,8 +196,7 @@ async function mapDocumentEvidence(
     // it to one check per slot (docs/documents.md, Sources).
     ...(v.source !== "upload"
       ? {
-          afterPersist: (at: OperationContext) =>
-            scheduleSourceCheck(at.tx, scopeOf(at)).then(() => {}),
+          afterPersist: (at: OperationContext) => scheduleSourceCheck(at.tx, scopeOf(at)),
         }
       : {}),
   };
@@ -228,7 +228,7 @@ async function readUpload(
     ctx.require("project.write", input.project_id);
     const actor = actorFor(ctx, input.project_id);
     const denied = addFileRefusal(loaded.state, input.requirement_id, actor, ctx.clock.now());
-    if (denied) throw refused(denied);
+    if (denied) throw refusedWithAudit(ctx, loaded.row.id, "add-evidence", denied);
     const upload = await one<{ storage_key: string; content_type: string }>(
       ctx.tx,
       sql`SELECT storage_key, content_type FROM pending_uploads
@@ -379,40 +379,38 @@ async function mapAddRequirement(
 ): Promise<Mapped> {
   vars.requirement = b.requirement?.name ?? requirementName(loaded, b.requirement_id);
   vars.reason = b.reason;
-  const references = b.requirement
-    ? await resolveReferences(ctx.tx, {
-        projectId: loaded.projectId,
-        objectId: loaded.processObjectId,
-        processId: loaded.row.process_id,
-      })
-    : undefined;
   // An inline Requirement is not in the definition the loader resolved eligibility for, so who
   // may work toward it is resolved here; otherwise a `members` policy would ask nobody. A
   // Requirement the Case already knows keeps the eligibility the loader resolved.
-  const eligibility = b.requirement
-    ? await resolveEligibility(
-        ctx.tx,
-        loaded.projectId,
-        [b.requirement as Requirement],
-        loaded.row.created_by_actor_id,
-      )
-    : undefined;
+  if (!b.requirement) {
+    return {
+      input: {
+        command: "add-requirement",
+        ...(b.requirement_id ? { requirementId: b.requirement_id } : {}),
+        reason: b.reason,
+      },
+      confirmationVars: vars,
+    };
+  }
+  const requirement = b.requirement as Requirement;
+  const eligibility = await resolveEligibility(
+    ctx.tx,
+    loaded.projectId,
+    [requirement],
+    loaded.row.created_by_actor_id,
+  );
   return {
     input: {
       command: "add-requirement",
-      ...(b.requirement_id ? { requirementId: b.requirement_id } : {}),
-      ...(b.requirement ? { requirement: b.requirement as Requirement } : {}),
+      requirement,
       reason: b.reason,
-      ...(references ? { references } : {}),
+      references: await resolveReferences(ctx.tx, {
+        projectId: loaded.projectId,
+        objectId: loaded.processObjectId,
+        processId: loaded.row.process_id,
+      }),
     },
-    ...(eligibility
-      ? {
-          state: {
-            ...loaded.state,
-            eligibility: { ...eligibility, ...loaded.state.eligibility },
-          },
-        }
-      : {}),
+    state: { ...loaded.state, eligibility: { ...eligibility, ...loaded.state.eligibility } },
     confirmationVars: vars,
   };
 }
@@ -567,7 +565,29 @@ async function emptyMigration(
 }
 
 /**
- * Runs one command on a Case in the caller's transaction. The registry entry runs it, and so do
+ * Refuses a command the client sent from a version of the Case no longer current: `current` is the
+ * Case as `get-case` answers it, read under the lock this command holds, and `changes` what
+ * happened since the version the client sent.
+ */
+async function refuseStaleVersion(
+  ctx: OperationContext,
+  loaded: LoadedCase,
+  expectedVersion: number | undefined,
+  now: Date,
+): Promise<void> {
+  if (expectedVersion === undefined || expectedVersion === loaded.row.version) return;
+  const current = await caseDetail(ctx, { loaded, asOf: null, at: now });
+  throw new ServiceError("conflict", "The case changed since you last saw it.", {
+    current: CaseDetail.parse(serialize(current)),
+    changes: await changesSince(ctx, loaded.row.id, expectedVersion, ctx.actor.id),
+  });
+}
+
+/**
+ * Runs one command on a Case in the caller's transaction. It follows the command transaction
+ * (docs/case-model.md, Execution core): lock, load, check, apply, evaluate again, append history,
+ * rewrite projections, enqueue events; a refusal rolls back and is written to the audit log
+ * afterwards. The registry entry runs it, and so do
  * the service methods that record a command of their own: attaching a file from the emailed page
  * and raising a failed job on its Case.
  */
@@ -586,22 +606,14 @@ export async function runCaseCommand(
   // runs with it and every row and event the command writes records it.
   const now = await entryInstant(ctx.tx, loaded.row.id, ctx.clock.now());
   const actor = actorFor(ctx, request.projectId);
-  if (request.expectedVersion !== undefined && request.expectedVersion !== loaded.row.version) {
-    // `current` is the Case as `get-case` answers it, read under the lock this command holds, and
-    // `changes` what happened since the version the client sent.
-    const current = await caseDetail(ctx, { loaded, asOf: null, at: now });
-    throw new ServiceError("conflict", "The case changed since you last saw it.", {
-      current: CaseDetail.parse(serialize(current)),
-      changes: await changesSince(ctx, loaded.row.id, request.expectedVersion, ctx.actor.id),
+  await refuseStaleVersion(ctx, loaded, request.expectedVersion, now);
+  // A refusal the mapper composes is audited as the engine's are.
+  const mapped = await command
+    .map(ctx, loaded, request.body, { case: `Case ${loaded.row.number}` }, request.prepared)
+    .catch((e: unknown) => {
+      if (ctx.dryRun || !isServiceError(e, "refused")) throw e;
+      throw refusedWithAudit(ctx, loaded.row.id, command.name, e.details.refusal as Refusal);
     });
-  }
-  const mapped = await command.map(
-    ctx,
-    loaded,
-    request.body,
-    { case: `Case ${loaded.row.number}` },
-    request.prepared,
-  );
   const state = mapped.state ?? loaded.state;
   if (
     command.tierByRequirementKind &&
@@ -611,12 +623,13 @@ export async function runCaseCommand(
     throw notPermitted("Only a person can decide a review or an approval.");
   }
 
-  const migrated = await emptyMigration(ctx, loaded, mapped, command, now);
-  if (migrated) return migrated;
-
+  // The engine refuses first; a migration that changes nothing and a repeated value then answer
+  // without an entry.
   if (ctx.dryRun) {
     const result = preview(state, mapped.input, actor, now);
     if (!result.ok) throw refused(result.refusal);
+    const migrated = await emptyMigration(ctx, loaded, mapped, command, now);
+    if (migrated) return migrated;
     return previewAnswer(
       result.before,
       result.after,
@@ -625,10 +638,11 @@ export async function runCaseCommand(
       mapped,
     );
   }
-  if (mapped.unchanged) return unchangedAnswer({ ctx, loaded, now, difference: noDifference() });
-
   const result = run(state, mapped.input, actor, now);
   if (!result.ok) throw refusedWithAudit(ctx, loaded.row.id, command.name, result.refusal);
+  const migrated = await emptyMigration(ctx, loaded, mapped, command, now);
+  if (migrated) return migrated;
+  if (mapped.unchanged) return unchangedAnswer({ ctx, loaded, now, difference: noDifference() });
   if (!result.changed) {
     return unchangedAnswer({ ctx, loaded, now, difference: result.difference });
   }
@@ -652,7 +666,7 @@ export async function runCaseCommand(
   const answer: Output = {
     ...(await caseDetail(ctx, { loaded: after, asOf: null, at: now })),
     history_id: historyId,
-    xid: await currentXid(ctx.tx, historyId),
+    xid: persisted.xid,
     difference: result.difference,
   };
   await persisted.emit();
@@ -691,7 +705,7 @@ function commandOperation<N extends CaseCommandName>(
       // The registry parsed the body already; a service method's body, such as the emailed page's
       // file name, is refused here as the registry would refuse it.
       const parsed = body.safeParse(raw);
-      if (!parsed.success) throw invalid("The request is not valid.", parsed.error.issues);
+      if (!parsed.success) throw invalidRequest(parsed.error);
       return map(ctx, loaded, parsed.data, vars, prepared);
     },
     operation: implement(contract, {

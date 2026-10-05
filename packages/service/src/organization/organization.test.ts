@@ -1,6 +1,8 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
+import { builtinRoles } from "../permissions.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
 describe.skipIf(!hasDatabase())("organization operations", () => {
@@ -11,6 +13,17 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
   afterAll(async () => {
     await h.close();
   });
+  /** Waits until a held statement of this database is in its `pg_sleep`. */
+  const untilSleeping = async () => {
+    for (const end = Date.now() + 5000; Date.now() < end; ) {
+      const held = await h.db.execute(
+        sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'PgSleep'`,
+      );
+      if (held.rows.length) return;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error("Nothing was held.");
+  };
 
   it("list-actors names every actor of the organization, the system included, or those asked for", async () => {
     const systemId = h.organization.systemActorId;
@@ -65,7 +78,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     expect(me.organization.slug).toBe(h.slug);
     expect(me.member.email).toBe("admin@example.com");
     expect(me.channel).toBe("test");
-    expect(me.permissions.organization).toContain("project.route");
+    expect(me.permissions.organization).toEqual([...builtinRoles.Admin].sort());
     const requester = await h.run<{
       permissions: { organization: string[]; projects: Record<string, string[]> };
     }>("whoami", "requester", {});
@@ -75,6 +88,18 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
       "project.read",
       "project.write",
     ]);
+    // The System is no Member.
+    const system = h.organization.systemActorId;
+    const asSystem = await h.service.execute(
+      "whoami",
+      {
+        session: { organizationId: h.organization.organizationId, actorId: system },
+        actor: { id: system, kind: "system", displayName: "System" },
+        channel: "test",
+      },
+      {},
+    );
+    expect((asSystem.body as { member: unknown }).member).toBeNull();
   });
 
   it("lists members, roles, and projects with cursors", async () => {
@@ -121,6 +146,21 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
       project_id: h.organization.projectId,
     });
     expect(project.id).toBe(h.organization.projectId);
+  });
+
+  it("leaves out a project of the organization the caller holds nothing in", async () => {
+    const hidden = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id)
+            VALUES (${hidden}, ${h.organization.organizationId}, 'Hidden', 'hidden', ${h.people.admin.id})`,
+      ),
+    );
+    const projects = await h.run<{ items: { id: string }[] }>("list-projects", "requester", {});
+    expect(projects.items.map((p) => p.id)).toEqual([h.organization.projectId]);
+    await expect(h.run("get-project", "requester", { project_id: hidden })).rejects.toSatisfy((e) =>
+      isServiceError(e, "not_found"),
+    );
   });
 
   it("answers not found for a project the caller cannot see and for a bad cursor", async () => {
@@ -198,7 +238,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
           );
       try {
         const first = signIn(subjects[0]);
-        await new Promise((r) => setTimeout(r, 500));
+        await untilSleeping();
         return await Promise.all([first, signIn(subjects[1])]);
       } finally {
         await h.db.execute(sql.raw(`DROP TRIGGER ${fn} ON members; DROP FUNCTION ${fn}();`));

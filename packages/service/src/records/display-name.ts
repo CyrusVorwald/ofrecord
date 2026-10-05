@@ -59,8 +59,7 @@ export async function recordDisplayNames(
           sql`SELECT v.record_id, v.attribute_id, v.value
                 FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
                WHERE v.record_id = ANY(${uuidArray([...new Set(cases.map((c) => c.record_id))])})
-                 AND v.case_id IS NULL AND a.type = 'text' AND a.object_id IS NOT NULL
-                 AND ${held}
+                 AND a.type = 'text' AND a.object_id IS NOT NULL AND ${held}
                ORDER BY v.record_id, v.attribute_id, v.ordinal`,
         );
   const byRecord = new Map<string, TextValue[]>();

@@ -25,12 +25,10 @@ const overdueFirst = (row: AssignmentListItem) => (row.overdue ? "overdue" : "wa
  */
 export function AssignmentList({
   rows,
-  total,
   projects,
   more,
 }: {
   rows: AssignmentListItem[];
-  total: number;
   projects: Project[];
   more?: Pages;
 }) {
@@ -71,19 +69,19 @@ export function AssignmentList({
   const overdue = shown.filter((row) => row.overdue);
   const sections = overdue.length
     ? [
-        { name: "Overdue", rows: overdue, count: overdue.length },
-        {
-          name: "Waiting on you",
-          rows: shown.filter((row) => !row.overdue),
-          count: total - overdue.length,
-        },
+        { name: "Overdue", rows: overdue },
+        { name: "Waiting on you", rows: shown.filter((row) => !row.overdue) },
       ]
-    : [{ name: "Waiting on you", rows: shown, count: undefined }];
+    : [{ name: "Waiting on you", rows: shown }];
 
   return (
     <>
       {sections.map((section) => (
-        <WorkSection key={section.name} name={section.name} count={section.count}>
+        <WorkSection
+          key={section.name}
+          name={section.name}
+          titled={overdue.length > 0 && section.rows.length > 0}
+        >
           {section.rows.map((row) => (
             <WorkRow
               key={row.id}
@@ -132,29 +130,41 @@ export function useWorkList<T>(
   more: Pages | undefined,
 ) {
   const navigate = useNavigate();
-  const { itemProps, focusFirstLoaded } = useListNavigation(rows.map(idOf), (id) => {
-    const row = rows.find((r) => idOf(r) === id);
-    if (row) void navigate(target(row));
-  });
+  const { itemProps, focusFirstLoaded } = useListNavigation(
+    rows.map(idOf),
+    (id) => {
+      const row = rows.find((r) => idOf(r) === id);
+      if (row) void navigate(target(row));
+    },
+    more?.isFetchingNextPage,
+  );
   const showMore = <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />;
   return { navigate, link: (row: T) => ({ ...target(row), ...itemProps(idOf(row)) }), showMore };
 }
 
-/** A section of My work: its heading with how many when it says, then its rows. */
+/** A section of My work: its heading when `titled`, with how many when `count` says, then its rows. */
 export function WorkSection({
   name,
+  titled,
   count,
   children,
 }: {
   name: string;
+  titled: boolean;
   count?: number | undefined;
   children: ReactNode;
 }) {
   return (
     <>
-      {count !== undefined && count > 0 && (
+      {titled && (
         <h2 className="border-b px-4 pt-4 pb-1.5 text-xs font-medium text-muted-foreground">
-          {name} <span className="tabular-nums">{count}</span>
+          {name}
+          {count !== undefined && (
+            <>
+              {" "}
+              <span className="tabular-nums">{count}</span>
+            </>
+          )}
         </h2>
       )}
       <ul aria-label={name} className="flex flex-col divide-y border-b empty:hidden">

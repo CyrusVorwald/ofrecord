@@ -206,6 +206,7 @@ export const WhileDocumentsAreMissing: Story = {
     facts: <p>Sentinel the case's facts.</p>,
   },
   play: async ({ canvas }) => {
+    await expect(canvas.getByText("Sentinel the quote is missing.", { exact: true })).toBeVisible();
     const add = canvas.getByRole("button", { name: "Choose file" });
     await expect(add).toHaveClass("bg-primary");
     await expect(canvas.getByRole("button", { name: "Submit" })).not.toHaveClass("bg-primary");

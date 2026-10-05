@@ -47,7 +47,6 @@ export const documentTypes = pgTable(
     name: text("name").notNull(),
     archivedAt: archivedAt(),
     createdAt: createdAt(),
-    updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
   (t) => {

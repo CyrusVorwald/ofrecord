@@ -4,17 +4,17 @@ shadcn's components on Base UI (`base-nova`), the design tokens (`src/styles/the
 
 ## Adding or updating a component
 
-1. From this package, run the catalog's CLI: `pnpm exec shadcn add <name>`, or `--overwrite` to take an update. The CLI also rewrites the components it depends on; keep the eight below as they are here.
+1. From this package, run the catalog's CLI: `pnpm exec shadcn add <name>`, or `--overwrite` to take an update. The CLI also rewrites the components it depends on; keep the recipes below as they are here.
 2. Read the diff. A component other than the eight lands exactly as shadcn ships it, but for the divergences listed below.
 3. Run `pnpm check`, then this package's tests: `classes.test.ts` fails on a palette colour, or on an arbitrary value shadcn does not ship (the list of shipped ones is in the test).
 4. Delete a component nothing imports.
 
 ## The eight recipes
 
-alert, badge, button, card, input, label, native select, and textarea keep their class strings in `src/classes`, because the server pages import them through `apps/api/src/styles/classes.gen.ts`. Their components import the recipe. After changing one, run `pnpm --filter @ofrecord/api render`. The recipes differ from upstream on purpose:
+alert, badge, button, card, input, label, native select, and textarea keep their class strings in `src/classes`, because the server pages import them through `apps/api/src/styles/classes.gen.ts`. Their components import the recipe, but for card, which has no component and is the server pages' own surface. After changing one, run `pnpm --filter @ofrecord/api render`. The recipes differ from upstream on purpose:
 
 - token values raised for contrast, and the destructive button's hover at `/15` and `/25` where upstream has `/20` and `/30`; the dark destructive badge keeps its 10% tint (DECISIONS.md, the palette);
-- `success` and `warning` variants on the alert and the badge;
+- `success` on the alert, and `success` and `warning` on the badge;
 - the outlined button's border (`--input`);
 - `data-disabled:opacity-50` on the button, since a button focusable while disabled carries `data-disabled`, not the `disabled` attribute;
 - 44 px for a phone: the button's and native select's `touch` size and the input's `data-size="touch"`, always; and below `md`, beside a control's desktop size, the button's `touch` variant (`<Button size="sm" touch>`, which `button.tsx` passes to the recipe) and `data-touch` on an input or a native select;
@@ -27,6 +27,7 @@ alert, badge, button, card, input, label, native select, and textarea keep their
 ## Divergences from upstream
 
 - `sheet.tsx` and `dialog.tsx`: the overlay is `bg-overlay`, a token equal to upstream's `bg-black/10`, so every colour a component names is a token.
+- Every component imports `cn` from the `cn` package, where shadcn writes the utils alias (`@ofrecord/ui/lib/utils`); after `shadcn add --overwrite`, put that import back. `lib/utils.ts` stays as the re-export the web app and the API's page-styles test import.
 - `hooks/use-mobile.ts`: reads `(width < 48rem)`, Tailwind's own `max-md`, through `useSyncExternalStore`, so it agrees with the stylesheet at a fractional width and is right on the first render.
 - `combobox.tsx`: `ComboboxChip` takes `removeLabel`, the name of its remove button, which upstream leaves unnamed, and the button is 44 px below `md`, a target a phone can tap.
 - `popover.tsx`: `PopoverContent` takes `anchor`, the positioner's own prop, which upstream leaves out, so the mention menu sits at the caret.

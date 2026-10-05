@@ -6,7 +6,7 @@ import type {
   ProcessDefinition,
   Requirement,
 } from "@ofrecord/schemas";
-import { actorName, attributeName, nameOrId } from "./evaluate/names.ts";
+import { actorName, nameOrId } from "./evaluate/names.ts";
 import { milestoneDelta } from "./milestones.ts";
 import { isWorkable } from "./status.ts";
 import { byCodeUnit, capitalize, joinNames, stop } from "./text.ts";
@@ -118,7 +118,7 @@ const withReason = (entry: HistorySentenceEntry): string =>
   entry.reason?.trim() ? `: ${entry.reason.trim()}` : "";
 
 const changedAttributes = (entry: HistorySentenceEntry, names: HistoryNames): string[] =>
-  (entry.detail.changed_attributes ?? []).map((a) => attributeName(names.attributes, a));
+  (entry.detail.changed_attributes ?? []).map((a) => nameOrId(names.attributes, a));
 
 /** What the Actor did, after their name and before the channel. */
 type Act = (entry: HistorySentenceEntry, names: HistoryNames, reader?: string) => string;
@@ -143,7 +143,7 @@ const acts: Partial<Record<HistoryCommand, Act>> = {
   set_fact: (entry, names) => {
     const value = entry.attribute_value_id ? names.values[entry.attribute_value_id] : undefined;
     if (value) {
-      const name = attributeName(names.attributes, value.attribute);
+      const name = nameOrId(names.attributes, value.attribute);
       return value.value === null ? `cleared ${name}` : `set ${name} to ${value.value}`;
     }
     const changed = changedAttributes(entry, names);
@@ -164,9 +164,6 @@ const acts: Partial<Record<HistoryCommand, Act>> = {
   migrate_case: (entry, names) =>
     `moved the case to ${names.processVersions[entry.process_version_id] ?? "a new process version"}`,
 };
-
-/** The commands with their own act; anything else gets the fallback. */
-export const sentenceCommands = [...Object.keys(acts), "reevaluate"] as HistoryCommand[];
 
 function command(entry: HistorySentenceEntry, names: HistoryNames, reader?: string): string {
   if (entry.command === "reevaluate") {

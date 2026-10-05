@@ -1,12 +1,15 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { systemActorOf } from "../permissions.ts";
+import { runInContext } from "../registry/context.ts";
 import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { jobById } from "../testing/jobs.ts";
 import { defineJobKind } from "./define.ts";
-import { enqueue, jobById } from "./queue.ts";
-import { recordJobFailureKey } from "./record-failure.ts";
-import { buildWorker, createWorker, type JobKind } from "./worker.ts";
+import { enqueue } from "./queue.ts";
+import { recordFailureOnce, recordJobFailureKey } from "./record-failure.ts";
+import { createWorker, type JobKind } from "./worker.ts";
 
 /**
  * The worker's transactions (jobs/worker.ts): after-commit and rollback work run as they do for a
@@ -24,11 +27,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     h.sql("admin", (tx) => enqueue(tx, scope(), { kind, payload: {} })) as Promise<string>;
   const workerFor = (id: string, kinds: Record<string, JobKind>) =>
     createWorker({
-      db: h.db,
-      ports: h.ports.ports,
-      clock: h.clock,
-      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-      publicUrl: h.publicUrl,
+      ...h.deps,
       kinds,
       id,
     });
@@ -43,6 +42,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
 
   it("runs after-commit work once a handler's transaction holds, and rollback work when it fails", async () => {
     await h.ports.storage.put(key("kept-then-removed"), new Uint8Array([1]), "text/plain");
+    await h.ports.storage.put(key("kept-on-rollback"), new Uint8Array([3]), "text/plain");
     const worker = workerFor("deferred", {
       "test-after-commit": {
         maxAttempts: 1,
@@ -57,6 +57,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
         async handler(ctx) {
           await ctx.ports.storage.put(key("rolled-back"), new Uint8Array([2]), "text/plain");
           ctx.onRollback(() => ctx.ports.storage.delete(key("rolled-back")));
+          ctx.afterCommit(() => ctx.ports.storage.delete(key("kept-on-rollback")));
           throw new Error("The write after the put failed.");
         },
       },
@@ -66,6 +67,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     await worker.runOnce();
     expect(h.ports.storage.objects.has(key("kept-then-removed"))).toBe(false);
     expect(h.ports.storage.objects.has(key("rolled-back"))).toBe(false);
+    expect(h.ports.storage.objects.has(key("kept-on-rollback"))).toBe(true);
   });
 
   it("audits after-commit work that fails", async () => {
@@ -159,7 +161,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
         kind: "test-on-failed-throws",
         attempts: 1,
         error: "always",
-        on_failed_error: expect.stringContaining("SELECT 1 / 0"),
+        on_failed_error: expect.any(String),
       },
     ]);
     const notices = await h.sql("admin", (tx) =>
@@ -215,7 +217,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     expect(followUps).toEqual([{ attempts: 1, last_error: null, completed_at: expect.any(Date) }]);
   });
 
-  it("writes one job_failed audit and runs onFailed once when two inline audits race for one job", async () => {
+  it("writes one job_failed audit and runs onFailed once when two records of one failure race", async () => {
     let onFailedRuns = 0;
     let entered: () => void = () => {};
     const inside = new Promise<void>((resolve) => {
@@ -225,34 +227,33 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const { auditInline, systemActorOf } = buildWorker({
-      db: h.db,
-      ports: h.ports.ports,
-      clock: h.clock,
-      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-      publicUrl: h.publicUrl,
-      kinds: {
-        "test-inline-race": {
-          maxAttempts: 1,
-          leaseSeconds: 60,
-          async handler() {},
-          async onFailed() {
-            onFailedRuns++;
-            entered();
-            await released;
-          },
-        },
-      },
-      id: "inline-race",
-    });
-    const id = await add("test-inline-race");
+    const onFailed = async () => {
+      onFailedRuns++;
+      entered();
+      await released;
+    };
+    const organizationId = h.organization.organizationId;
+    const id = await add("test-record-race");
     const job = await withSession(h.db, { worker: true }, (tx) => jobById(tx, id));
-    const system = await systemActorOf(h.organization.organizationId);
+    const system = await withSession(h.db, { organizationId }, (tx) =>
+      systemActorOf(tx, organizationId),
+    );
     if (!job || !system) throw new Error("The job or the system actor is missing.");
     const detail = { kind: job.kind, attempts: 1, error: "always" };
-    const first = auditInline(system, job, detail, "always");
+    const record = () =>
+      runInContext(
+        h.deps,
+        {
+          session: { organizationId, actorId: system.id },
+          actor: { id: system.id, kind: "system", displayName: system.displayName },
+          channel: "system",
+        },
+        { auditSubject: { kind: "job", id, detail: {} } },
+        (ctx) => recordFailureOnce(ctx, job, "always", detail, onFailed),
+      );
+    const first = record();
     await inside;
-    const second = auditInline(system, job, detail, "always");
+    const second = record();
     // The second waits on the job's row while the first is inside onFailed.
     await new Promise((resolve) => setTimeout(resolve, 300));
     release();

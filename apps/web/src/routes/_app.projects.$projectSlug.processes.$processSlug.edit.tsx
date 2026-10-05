@@ -2,7 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { EditProcess } from "@/components/process/editor";
 import { loadProcessPage, useProcessCrumbs } from "@/components/process/process-page";
 import { projectPageStates } from "@/components/shell/page-header";
-import { attributeList, documentTypeList, formList, policyList, roleList } from "@/lib/tables";
+import {
+  attributeList,
+  documentTypeList,
+  formList,
+  policyList,
+  roleList,
+  useProject,
+} from "@/lib/tables";
 
 /** A process's editor: its draft, checked as it changes, and saved as its next version. */
 export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$processSlug/edit")({
@@ -20,8 +27,6 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$pro
   },
   ...projectPageStates(useProcessCrumbs, "This process does not exist"),
   component: function Page() {
-    return (
-      <EditProcess project={Route.useRouteContext().project} slug={Route.useParams().processSlug} />
-    );
+    return <EditProcess project={useProject()} slug={Route.useParams().processSlug} />;
   },
 });

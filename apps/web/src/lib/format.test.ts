@@ -13,6 +13,7 @@ describe("what the client words itself", () => {
     const now = new Date("2026-09-27T12:00:00.000Z");
     expect(formatShortDate("2026-05-03T23:30:00.000Z", now)).toBe("3 May");
     expect(formatShortDate("2025-12-31T23:30:00.000Z", now)).toBe("31 Dec 2025");
+    expect(formatShortDate("2026-09-27T12:00:00.000Z", now)).toBe("27 Sep");
   });
 
   it("writes how long ago an instant was in the list's short form", () => {
@@ -28,5 +29,11 @@ describe("what the client words itself", () => {
       "2mo",
     ]);
     expect(ago(800 * day)).toBe("2y");
+    // Either side of each unit's edge.
+    expect(
+      [59 * minute, 60 * minute, day - minute, day, 29 * day, 30 * day, 364 * day, 365 * day].map(
+        ago,
+      ),
+    ).toEqual(["59m", "1h", "23h", "1d", "29d", "1mo", "12mo", "1y"]);
   });
 });

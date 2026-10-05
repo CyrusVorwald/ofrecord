@@ -15,16 +15,13 @@ export const API_BASE = "/api/v1";
 export const honoPath = (path: string) => `${API_BASE}${path.replace(/\{([a-z_]+)\}/g, ":$1")}`;
 
 /** The input fields as the schema declares them, so a query string can be read into the right shapes. */
-const inputShape = (op: OperationDefinition): Record<string, z.ZodType> =>
+export const inputShape = (op: OperationDefinition): Record<string, z.ZodType> =>
   op.input instanceof z.ZodObject ? (op.input.shape as Record<string, z.ZodType>) : {};
-
-/** Whether a field takes a list, once optional, default, and nullable wrappers are removed. */
-const takesList = (schema: z.ZodType): boolean => unwrapped(schema) instanceof z.ZodArray;
 
 function queryInput(c: Context, op: OperationDefinition): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, schema] of Object.entries(inputShape(op))) {
-    if (takesList(schema)) {
+    if (unwrapped(schema) instanceof z.ZodArray) {
       const values = c.req.queries(key);
       if (values?.length) out[key] = values;
     } else {

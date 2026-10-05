@@ -22,6 +22,7 @@ import {
   addRequirement,
   mintId,
   type Part,
+  type PartKind,
   setDescription,
   setIntake,
   stackOf,
@@ -30,19 +31,10 @@ import { mayRun, useSession } from "@/lib/session";
 import { formList, type Project } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { DefinitionView } from "./definition-view";
-import {
-  type Editing,
-  milestoneFields,
-  PartCard,
-  type Section as Sections,
-  stageFields,
-  unnamed,
-} from "./part-card";
+import { type Editing, milestoneFields, PartCard, stageFields, unnamed } from "./part-card";
 import { useProcess, useProcessCrumbs } from "./process-page";
 import { Changes, Findings, ProcessReport } from "./report";
 import { AddRequirement, RequirementCard } from "./requirement-card";
-
-type Definition = ProcessDefinition;
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function EditProcess({ project, slug }: { project: Project; slug: string }) {
@@ -57,7 +49,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
       ? "You cannot edit this process"
       : null;
   const forms = useSuspenseQuery(formList(project.id)).data.items.filter((f) => !f.archived_at);
-  const starter: Definition = {
+  const starter: ProcessDefinition = {
     schemaVersion: 2,
     name: process.name,
     intake: "",
@@ -88,7 +80,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
   const check = useProcessCheck(process, definition, base, !refusal);
   const problems = check.problems;
   const report = check.answer;
-  const sentenceOf = (section: Sections, id: string) =>
+  const sentenceOf = (section: PartKind, id: string) =>
     report?.sentences[section][id] ??
     baseVersion?.sentences[section][id] ??
     ((definition[section] ?? []).find((p) => p.id === id)?.name || unnamed[section]);

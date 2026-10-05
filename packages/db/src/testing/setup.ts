@@ -11,14 +11,8 @@ import { migrate } from "../migrate.ts";
  * definer-rights function owned by a plain role sees nothing. Roles are cluster-wide and are never
  * dropped; the database is dropped on teardown.
  */
-export const OWNER_ROLE = "ofrecord_owner";
+const OWNER_ROLE = "ofrecord_owner";
 const OWNER_PASSWORD = "ofrecord_owner";
-
-declare module "vitest" {
-  export interface ProvidedContext {
-    databaseUrl: string;
-  }
-}
 
 export async function setup(project: TestProject): Promise<() => Promise<void>> {
   const adminUrl = process.env.DATABASE_URL;
@@ -30,34 +24,23 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
   const admin = new Client({ connectionString: adminUrl });
   await admin.connect();
   try {
-    await admin.query(`
-      DO $do$
-      BEGIN
-        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${OWNER_ROLE}') THEN
-          BEGIN
-            CREATE ROLE ${OWNER_ROLE} LOGIN CREATEDB CREATEROLE NOSUPERUSER NOBYPASSRLS PASSWORD '${OWNER_PASSWORD}';
-          EXCEPTION WHEN duplicate_object THEN
-            NULL; -- another test process created it first
-          END;
-        END IF;
-      END
-      $do$`);
+    // Created here, not by the migration, because setups run in parallel and a role is created
+    // once per cluster: whoever loses the race finds it present. The superuser grants the owner the
+    // two roles, which the migration cannot without the admin option, and tests need SET ROLE.
+    for (const spec of [
+      `${OWNER_ROLE} LOGIN CREATEDB CREATEROLE NOSUPERUSER NOBYPASSRLS PASSWORD '${OWNER_PASSWORD}'`,
+      "ofrecord_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",
+      "ofrecord_sql NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",
+    ]) {
+      await admin.query(
+        `DO $do$ BEGIN CREATE ROLE ${spec}; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $do$`,
+      );
+    }
+    await admin.query(`GRANT ofrecord_app, ofrecord_sql TO ${OWNER_ROLE}`);
     await admin.query(`CREATE DATABASE ${databaseName} OWNER ${OWNER_ROLE}`);
   } finally {
     await admin.end();
   }
-  const grantMembership = async () => {
-    // On a cluster where the roles were created by someone else the migration cannot grant them
-    // to the owner (no admin option); the superuser can, and tests need SET ROLE.
-    const client = new Client({ connectionString: adminUrl });
-    await client.connect();
-    try {
-      await client.query(`GRANT ofrecord_app, ofrecord_sql TO ${OWNER_ROLE}`);
-    } finally {
-      await client.end();
-    }
-  };
-
   const ownerUrl = new URL(adminUrl);
   ownerUrl.username = OWNER_ROLE;
   ownerUrl.password = OWNER_PASSWORD;
@@ -73,7 +56,6 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
   };
   try {
     await migrate(ownerUrl.href);
-    await grantMembership();
   } catch (error) {
     await teardown();
     throw error;

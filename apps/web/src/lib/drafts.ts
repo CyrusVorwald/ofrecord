@@ -34,21 +34,25 @@ function safely<T>(fn: () => T, fallback: T): T {
   }
 }
 
-/** The stored draft; one that does not parse as a draft of its kind is dropped. */
+/**
+ * The stored draft; one that does not parse as a draft of its kind reads as none and is left for
+ * the editor to overwrite.
+ */
 export function loadDraft<K extends Kind>(
   session: Session,
   kind: K,
   id: string,
 ): Draft<Kinds[K]> | null {
-  const key = keyOf(session, kind, id);
   const stored = safely(
-    () => JSON.parse(localStorage.getItem(key) ?? "null") as Partial<Draft<Kinds[K]>> | null,
+    () =>
+      JSON.parse(localStorage.getItem(keyOf(session, kind, id)) ?? "null") as Partial<
+        Draft<Kinds[K]>
+      > | null,
     null,
   );
   const value = stored?.value;
   if (value && typeof value === "object" && isDraft[kind](value))
     return { base_version_id: stored?.base_version_id ?? null, value };
-  safely(() => localStorage.removeItem(key), undefined);
   return null;
 }
 
@@ -69,7 +73,7 @@ export const clearDraft = (session: Session, kind: Kind, id: string) =>
   safely(() => localStorage.removeItem(keyOf(session, kind, id)), undefined);
 
 export const hasDraft = (session: Session, kind: Kind, id: string) =>
-  safely(() => localStorage.getItem(keyOf(session, kind, id)) !== null, false);
+  loadDraft(session, kind, id) !== null;
 
 /** Clears every draft in this browser, of every kind, at sign-out, and those of the old process key. */
 export const clearAllDrafts = () =>

@@ -1,7 +1,7 @@
-import type { Evaluation } from "@ofrecord/schemas";
+import type { Evaluation, EventType } from "@ofrecord/schemas";
 import { askedOf } from "./evaluate/actions.ts";
 import type { CaseAnalysis } from "./evaluate/requirements.ts";
-import { milestoneDelta, reachedMilestones } from "./milestones.ts";
+import { reachedMilestones } from "./milestones.ts";
 import type { CaseState, Reassignment } from "./state.ts";
 import { isActive, isGone, isPending } from "./status.ts";
 import { byCodeUnit } from "./text.ts";
@@ -38,21 +38,21 @@ export function assignments(analysis: CaseAnalysis, state: CaseState): Assignmen
       );
     const reassigned = latest !== undefined && latest.actorIds !== null;
     const named = "members" in a.spec.assignment || reassigned;
+    // The engine leaves barred Actors out of named Assignments; a pool names them so an inbox
+    // never shows one what deciding would refuse (docs/product-principles.md, 3).
+    const barred = new Set([...a.barred.keys(), ...a.decisions.deciders]);
     if (!named) {
-      // The engine leaves barred Actors out of named Assignments; a pool names them so an inbox
-      // never shows one what deciding would refuse (docs/product-principles.md, 3).
-      const barred = [...new Set([...a.barred.keys(), ...a.decisions.deciders])].sort(byCodeUnit);
       out.push({
         requirementId: id,
         assigneeActorId: null,
         ...("role" in a.spec.assignment ? { assigneeRole: a.spec.assignment.role } : {}),
-        ...(barred.length > 0 ? { barredActorIds: barred } : {}),
+        ...(barred.size > 0 ? { barredActorIds: [...barred].sort(byCodeUnit) } : {}),
         ...(a.dueAt ? { dueAt: a.dueAt } : {}),
       });
       continue;
     }
     for (const actorId of askedOf(a, state)) {
-      if (a.barred.has(actorId) || a.decisions.deciders.has(actorId)) continue;
+      if (barred.has(actorId)) continue;
       out.push({
         requirementId: id,
         assigneeActorId: actorId,
@@ -67,7 +67,7 @@ export type ClosedReason = "completed" | "no_longer_needed" | "cancelled";
 
 /** Derived-state events (docs/api-surface.md, Events). Payloads are the public shapes the stream carries. */
 export interface CaseEvent {
-  type: string;
+  type: EventType;
   payload: Record<string, unknown>;
 }
 
@@ -109,6 +109,15 @@ export function closedReason(
       : "no_longer_needed";
 }
 
+/** The Stages whose status changed; none once the case ends, since `case.ended` says so for every Stage. */
+function stageEvents(before: Evaluation, after: Evaluation): CaseEvent[] {
+  if (after.ended) return [];
+  const stages = new Map(before.stages.map((s) => [s.id, s.status]));
+  return after.stages
+    .filter((s) => stages.get(s.id) !== s.status)
+    .map((s) => ({ type: "case.stage_changed", payload: { stage_id: s.id, status: s.status } }));
+}
+
 /**
  * The events a command's change of evaluation derives. Assignment events are the service's, derived
  * from the rows it opens and closes (packages/service, cases/projections.ts).
@@ -128,26 +137,13 @@ export function events(
       });
     }
   }
-  const stages = new Map(before.evaluation.stages.map((s) => [s.id, s.status]));
-  for (const s of after.evaluation.stages) {
-    if (stages.get(s.id) !== s.status) {
-      out.push({ type: "case.stage_changed", payload: { stage_id: s.id, status: s.status } });
-    }
-  }
-  const delta = milestoneDelta(
-    reachedMilestones(before.evaluation),
-    reachedMilestones(after.evaluation),
-  );
-  const reached = new Set(delta.reached);
-  const lost = new Set(delta.lost);
+  out.push(...stageEvents(before.evaluation, after.evaluation));
   // In the order of the Milestones after; one no longer defined is not reported lost.
+  const was = new Set(reachedMilestones(before.evaluation));
   for (const m of after.evaluation.milestones) {
-    if (reached.has(m.id)) {
-      out.push({ type: "case.milestone_reached", payload: { milestone_id: m.id } });
-    }
-    if (lost.has(m.id)) {
-      out.push({ type: "case.milestone_lost", payload: { milestone_id: m.id } });
-    }
+    if (m.reached === was.has(m.id)) continue;
+    const type = m.reached ? "case.milestone_reached" : "case.milestone_lost";
+    out.push({ type, payload: { milestone_id: m.id } });
   }
   if (after.evaluation.ended && !before.evaluation.ended) {
     out.push({ type: "case.ended", payload: { state: after.evaluation.ended.state } });

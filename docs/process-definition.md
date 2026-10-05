@@ -28,7 +28,7 @@ type Requirement = {
   kind: "review" | "approval" | "submission" | "acknowledgement";
   description?: string;                    // shown as part of "why this is required"
   appliesWhen?: Applicability;             // absent = always applies
-  dependsOn?: string[];                    // Requirement ids (satisfied or waived) or Milestone ids (reached); all must hold
+  dependsOn?: string[];                    // Requirement ids (satisfied or waived) or Milestone ids (reached); all must hold; an id naming both means the Requirement
   satisfiedBy: Satisfaction;
   assignment: AssignmentPolicy;
   requires?: {
@@ -237,7 +237,7 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 
 | Code | Level | Condition | Message |
 |---|---|---|---|
-| `dependency-cycle` | blocking | a cycle in the graph above | "{a} and {b} each wait for the other." |
+| `dependency-cycle` | blocking | a cycle in the graph above | "{a} and {b} each wait for the other."; for a cycle of one, "{a} waits for itself." |
 | `unknown-reference` | blocking | a named Requirement, Milestone, Stage, table, Role, Form, Policy, Attribute, Party, Member, or document type does not exist | "{item} refers to {name}, which does not exist."; for a Stage's milestone to complete at, "The {stage} stage completes at a milestone that does not exist." |
 | `unsatisfiable` | blocking | `atLeast` exceeds the designated count (checkable for `members`); `all` without `members`; `eachOffice` without `offices` or a collect table; empty assignment | "{requirement} can never be satisfied: {reason}." |
 | `mandatory-bypass` | blocking | a final `approved` Milestone does not require a `mandatory` or `strict` Requirement, directly or through its listed Requirements' dependencies | "A case can reach {milestone} without {requirement}, which is marked as {enforcement}." |
@@ -253,7 +253,7 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `return-empty` | warning | a `returns` Outcome resolves to no Requirement | "{requirement} has a return outcome that returns nothing." |
 | `return-self` | blocking | a `returns` Outcome names its own Requirement | "{requirement} cannot return itself." |
 | `stage-membership` | blocking | a Requirement in two Stages | "{requirement} is in more than one stage." |
-| `test-type-mismatch` | blocking | a test literal's type differs from the Attribute's, or an ordered comparison on text or yes/no | "{item} compares {attribute} with a {type}, which it is not." |
+| `test-type-mismatch` | blocking | a test literal's type differs from the Attribute's, or an ordered comparison on text or yes/no | "{item} compares {attribute} with {type}, which it is not.", where {type} is "text", "a number", or "yes or no" |
 | `rule-overlap`, `rule-conflict`, `rule-unreachable`, `rule-gap` | 2 | table rules that can both match under `unique`; match with different results under `any`; are unreachable under `first`; leave declared inputs uncovered with no `otherwise` | "In {table}, rules {i} and {j} can both apply to the same case." and kin |
 | `check-decides-judgement` | A, blocking | a `decide` Check on a review or approval | "{check} cannot decide {requirement}, which is {a kind} and must be decided by a person." |
 | `check-decide-misplaced` | A, blocking | a `decide` Check on a Form or a document type | "{check} is attached to {item}, so it can advise or hold but not decide." |

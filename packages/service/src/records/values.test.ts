@@ -30,7 +30,11 @@ describe("a value as a person reads it", () => {
     expect(valueText("record_reference", { record_id: "r1" }, context)).toBe("Another record");
     // In the order an address is written, whatever order its parts are stored in.
     expect(
-      valueText("location", { city: "Springfield", line1: "1 Main St", region: "" }, context),
+      valueText(
+        "location",
+        { city: "Springfield", zip: "x", line1: "1 Main St", region: "" },
+        context,
+      ),
     ).toBe("1 Main St, Springfield");
     expect(
       valueText("record_reference", { record_id: "r1" }, { ...context, recordName: () => "Acme" }),
@@ -276,5 +280,21 @@ describe("an attribute's definition", () => {
     expect(withDefaults(attributes, {})).toEqual({ tier: "gold" });
     expect(withDefaults(attributes, { tier: null })).toEqual({ tier: "gold" });
     expect(withDefaults(attributes, { tier: "silver" })).toEqual({ tier: "silver" });
+  });
+});
+
+describe("a date", () => {
+  const due = { name: "Due", type: "date", config: {} };
+  it("is a day the calendar has", () => {
+    expect(checkElement(due, "2028-02-29")).toBe("2028-02-29");
+    expect(() => checkElement(due, "2026-02-30")).toThrow("Due must be a date.");
+  });
+});
+
+describe("a time", () => {
+  const at = { name: "Arrived", type: "timestamp", config: {} };
+  it("is an instant the calendar and the clock have", () => {
+    expect(checkElement(at, "2026-06-01T09:00:00Z")).toBe("2026-06-01T09:00:00Z");
+    expect(() => checkElement(at, "2026-13-45T99:99Z")).toThrow("Arrived must be a time.");
   });
 });

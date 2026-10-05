@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { finalStates } from "./evaluation.ts";
+import { finalStates } from "./lists.ts";
 
-/** What a command changes, before it runs (docs/case-model.md, Commands). Ids and names in the lists; sentences for people. */
+/** What a command changes, before it runs (docs/case-model.md, Commands). Ids in the lists; sentences for people. */
 export const Difference = z
   .object({
     introduced: z.array(z.string()),

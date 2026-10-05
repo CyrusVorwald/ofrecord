@@ -89,6 +89,12 @@ export const EveryKind: Story = {
       /Form response/,
     );
     await expect(canvas.getAllByRole("button", { name: /^Download/ })).toHaveLength(3);
+    // The items toward no requirement come first, documents before the rest.
+    const [first] = canvas.getAllByRole("list");
+    await expect(first).not.toHaveAccessibleName();
+    const rows = within(first as HTMLElement).getAllByRole("listitem");
+    await expect(rows[0]).toHaveTextContent("A document you cannot see");
+    await expect(rows[1]).toHaveTextContent("Purchase request");
   },
 };
 

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import { ApiError } from "@/lib/api";
-import { ErrorMessage } from "./error-message";
+import { ErrorMessage, LoadError } from "./error-message";
 
 const meta = { title: "Error message", component: ErrorMessage } satisfies Meta<
   typeof ErrorMessage
@@ -80,5 +80,26 @@ export const Conflict: Story = {
       "Sentinel that changed since you opened it.",
     );
     await expect(canvas.queryByText(/Reference/)).toBeNull();
+  },
+};
+
+/** A page that could not be read says what, and why, with the request's reference. */
+export const LoadFailed: StoryObj = {
+  render: () => (
+    <LoadError
+      what="The cases"
+      error={
+        new ApiError(500, {
+          error: { code: "internal", message: "Sentinel the list failed.", request_id: "req-9" },
+        })
+      }
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("heading", { name: "The cases could not be loaded" }),
+    ).toBeVisible();
+    await expect(canvas.getByText("Sentinel the list failed.")).toBeVisible();
+    await expect(canvas.getByText("req-9")).toBeVisible();
   },
 };

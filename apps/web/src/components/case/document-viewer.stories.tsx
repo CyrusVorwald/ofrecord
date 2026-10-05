@@ -109,10 +109,10 @@ export const Pdf: Story = {
     const percent = () => Number(zoom.textContent?.match(/(\d+)%/)?.[1]);
     // The page's width here is more than 100%, so it opens at 100%.
     await waitFor(() => expect(percent()).toBe(100));
-    const zoomed = async (keys: string, compare: "more" | "less") => {
+    const zoomed = async (press: string, compare: "more" | "less") => {
       const before = percent();
       heading.focus();
-      await userEvent.keyboard(keys);
+      await userEvent.keyboard(press);
       await waitFor(() =>
         compare === "more"
           ? expect(percent()).toBeGreaterThan(before)
@@ -133,6 +133,7 @@ export const Pdf: Story = {
     const pageField = viewer.getByRole("textbox", { name: "Page" });
     await userEvent.click(pageField);
     await userEvent.keyboard("3{Enter}");
+    await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(pageField).toHaveValue("3"));
 
     // Ctrl or Cmd with F opens the search, as the icon does.
@@ -426,7 +427,7 @@ export const NotAPdf: Story = {
 };
 
 let engines = { workers: new Set<Worker>(), blobs: new Set<string>() };
-/** Watches the engines, `init` changing the message that starts PDFium; the deadline is 50 ms. */
+/** Watches the engines, `init` changing the message that starts PDFium; `deadline` shortens OPEN_DEADLINE_MS to 50 ms. */
 const startingWith =
   (init?: Parameters<typeof watchEngines>[0], deadline = false) =>
   () => {
@@ -528,7 +529,16 @@ export const HugePage: Story = {
 export const WithoutWebAssembly: Story = {
   name: "Browser without WebAssembly",
   beforeEach: () => {
-    const restore = answers(pdf)();
+    requested.length = 0;
+    const restore = answers(pdf, [
+      [
+        /GET \/storage\/file/,
+        () => {
+          requested.push("/storage/file");
+          return json(404, {});
+        },
+      ],
+    ])();
     const wasm = Object.getOwnPropertyDescriptor(globalThis, "WebAssembly");
     Object.defineProperty(globalThis, "WebAssembly", { value: undefined, configurable: true });
     return () => {
@@ -541,6 +551,7 @@ export const WithoutWebAssembly: Story = {
     await expect(
       await viewer.findByText("This browser cannot show a PDF here. Download it to read it."),
     ).toBeVisible();
+    await expect(requested).toEqual([]);
   },
 };
 

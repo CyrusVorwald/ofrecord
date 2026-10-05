@@ -3,10 +3,11 @@ import { sql } from "drizzle-orm";
 import { caseCommands, runCaseCommand } from "../cases/command.ts";
 import { isServiceError } from "../errors.ts";
 import { type ActiveMember, activeMembers } from "../members.ts";
-import { activeGrants, holds } from "../permissions.ts";
+import { activeGrants } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 import { createNotice, noticeKey, RAISED_REQUIREMENT_PREFIX } from "./index.ts";
 import { ACKNOWLEDGE_FAILURE, failureSentence } from "./templates.ts";
 
@@ -17,8 +18,8 @@ import { ACKNOWLEDGE_FAILURE, failureSentence } from "./templates.ts";
  * who manage its Assignments when that person is gone, of them only those who may complete an
  * Assignment in the Project; with no Case, when none of them may, or when the Case refuses the
  * Requirement, a notice to the same people. Standard enforcement, so it may be waived or removed.
- * The words are plain (principle 10): the error and the audit event stay in the audit log and the
- * notice's detail, never in what a person reads.
+ * The words are plain (principle 10): the error and the audit event stay in the audit log, never in
+ * what a person reads.
  */
 export interface FailedJobSubject {
   /** The raised Requirement's name: "Deadline tracking failed: Budget review". */
@@ -33,13 +34,11 @@ export interface FailedJobSubject {
 }
 
 /** The job that failed, as the follow-up that records it knows it. */
-export interface FailedJob {
+interface FailedJob {
   id: string;
   kind: string;
   attempts: number;
 }
-
-export type RaiseOutcome = "raised" | "notified" | "audited";
 
 /**
  * Who a Case's failure goes to: the Actor who started it while that Member is active, else every
@@ -72,17 +71,21 @@ async function mayComplete(
   recipients: ActiveMember[],
   projectId: string,
 ): Promise<ActiveMember[]> {
-  const kept: ActiveMember[] = [];
-  for (const r of recipients) {
-    if (await holds(ctx.tx, r.actor_id, "project.assignments.complete", projectId)) kept.push(r);
-  }
-  return kept;
+  const may = await rows<{ actor_id: string }>(
+    ctx.tx,
+    sql`SELECT DISTINCT g.actor_id FROM ${activeGrants}
+         WHERE g.actor_id = ANY(${uuidArray(recipients.map((r) => r.actor_id))})
+           AND 'project.assignments.complete' = ANY(g.permissions)
+           AND (g.project_id IS NULL OR g.project_id = ${projectId})`,
+  );
+  const ids = new Set(may.map((m) => m.actor_id));
+  return recipients.filter((r) => ids.has(r.actor_id));
 }
 
 export async function raiseFailedJob(
   ctx: OperationContext,
-  input: { job: FailedJob; auditEventId: string; error: string; subject: FailedJobSubject },
-): Promise<RaiseOutcome> {
+  input: { job: FailedJob; auditEventId: string; subject: FailedJobSubject },
+): Promise<void> {
   const { job, auditEventId, subject } = input;
   let recipients: ActiveMember[] = [];
   let projectId: string | null = subject.projectId ?? null;
@@ -100,15 +103,14 @@ export async function raiseFailedJob(
       recipients = await caseRecipients(ctx, c);
       // With nobody the Assignment could reach, the same people get a notice instead.
       const assignees = await mayComplete(ctx, recipients, c.project_id);
-      if (assignees.length && (await raiseOnCase(ctx, c, assignees, input))) return "raised";
+      if (assignees.length && (await raiseOnCase(ctx, c, assignees, input))) return;
     }
   }
   if (!subject.caseId && subject.ownerActorId) {
     recipients = await activeMembers(ctx.tx, [subject.ownerActorId]);
   }
-  let notified = 0;
   for (const r of recipients) {
-    const id = await createNotice(ctx.tx, scopeOf(ctx), {
+    await createNotice(ctx.tx, scopeOf(ctx), {
       kind: "job_failed",
       key: noticeKey.jobFailed(job.id, r.actor_id),
       actorId: r.actor_id,
@@ -123,9 +125,7 @@ export async function raiseFailedJob(
         attempts: job.attempts,
       },
     });
-    if (id) notified++;
   }
-  return notified > 0 ? "notified" : "audited";
 }
 
 /**

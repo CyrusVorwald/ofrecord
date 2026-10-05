@@ -64,15 +64,8 @@ export function ordered(state: CaseState): CaseState {
     changes: [...state.changes].sort(
       (a, b) => a.sequence - b.sequence || byCodeUnit(changeKey(a), changeKey(b)),
     ),
-    reassignments: [...state.reassignments].sort((a, b) => a.sequence - b.sequence),
     factChanges: [...state.factChanges].sort(
       (a, b) => a.sequence - b.sequence || byCodeUnit(a.attribute, b.attribute),
-    ),
-    policies: [...state.policies].sort(
-      (a, b) =>
-        byCodeUnit(a.slug, b.slug) ||
-        b.effectiveFrom.getTime() - a.effectiveFrom.getTime() ||
-        b.versionNumber - a.versionNumber,
     ),
   };
 }
@@ -230,15 +223,13 @@ function pendingReturnsOf(
   state: CaseState,
   requirements: Map<string, Unblocked>,
 ): (Change & { kind: "returned" })[] {
-  return state.changes
-    .filter(
-      (c): c is Change & { kind: "returned" } =>
-        c.kind === "returned" &&
-        c.byRequirementId === a.id &&
-        c.sequence >= a.decisions.lastReset &&
-        !isHeld(requirements.get(c.requirementId)?.baseStatus),
-    )
-    .sort((x, y) => x.sequence - y.sequence || byCodeUnit(x.requirementId, y.requirementId));
+  return state.changes.filter(
+    (c): c is Change & { kind: "returned" } =>
+      c.kind === "returned" &&
+      c.byRequirementId === a.id &&
+      c.sequence >= a.decisions.lastReset &&
+      !isHeld(requirements.get(c.requirementId)?.baseStatus),
+  );
 }
 
 /** Blocked: dependencies, Stage entry, pending Returns. Blocking outranks needing reconfirmation. */
@@ -270,7 +261,9 @@ function analyzeBlocking(
   };
 }
 
-function analyzeCase(input: CaseState, now: Date, n: Normalized): CaseAnalysis {
+/** The analysis of a Case under its own definition, the one every command and read starts from. */
+export function analyze(input: CaseState, now: Date): CaseAnalysis {
+  const n = normalize(input.definition);
   const state = ordered(input);
   const evidence = analyzeEvidence(state);
   const unblocked = new Map<string, Unblocked>();
@@ -300,16 +293,6 @@ export function requirementSpecOf(
   const set = requirementSet(ordered(input), n);
   return (id) => set.get(id)?.spec ?? n.requirements.get(id);
 }
-
-/** Each Requirement's name as the Case knows it, else the id. */
-export function requirementNameOf(input: CaseState): (id: string) => string {
-  const spec = requirementSpecOf(input);
-  return (id) => spec(id)?.name ?? id;
-}
-
-/** The analysis of a Case under its own definition, the one every command and read starts from. */
-export const analyze = (state: CaseState, now: Date): CaseAnalysis =>
-  analyzeCase(state, now, normalize(state.definition));
 
 /**
  * What the `case_requirements.status` column stores: `blocked` and `needs_reconfirmation` are

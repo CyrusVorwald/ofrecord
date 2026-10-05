@@ -1,13 +1,15 @@
-import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isPortError } from "@ofrecord/ports";
 import { documentSourceContract, utf8 } from "@ofrecord/ports/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { contentTypeFor, localFolderSource } from "./folder-source.ts";
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "ofrecord-source-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "budget"));
   await writeFile(join(root, "budget", "fy26.csv"), "line,amount\nlaptops,1200\n");
   await writeFile(join(root, "quote.pdf"), "%PDF-1.4 not really");
@@ -29,6 +31,7 @@ documentSourceContract("local folder", async () => {
     },
     top: { id: "quote.pdf", name: "quote.pdf" },
     change: () => writeFile(join(root, "budget", "fy26.csv"), "line,amount\nlaptops,1300\n"),
+    remove: () => rm(join(root, "budget", "fy26.csv")),
   };
 });
 
@@ -41,7 +44,10 @@ describe("local folder source", () => {
 
   it("refuses a symbolic link that leaves the root", async () => {
     const root = await fixture();
-    const outside = await mkdtemp(join(tmpdir(), "ofrecord-outside-"));
+    // Shares the root's prefix, so only a check on the separator refuses it.
+    const outside = `${root}-evil`;
+    await mkdir(outside);
+    onTestFinished(() => rm(outside, { recursive: true, force: true }));
     await writeFile(join(outside, "secret.txt"), "no");
     await symlink(join(outside, "secret.txt"), join(root, "link.txt"));
     await symlink(outside, join(root, "linkdir"));
@@ -57,33 +63,20 @@ describe("local folder source", () => {
     ).rejects.toSatisfy((e) => isPortError(e, "invalid_item"));
   });
 
-  it("pages a listing", async () => {
-    const root = await fixture();
-    const source = localFolderSource({ root });
-    const first = await source.list({ account: "local", limit: 1 });
-    expect(first.items.map((i) => i.id)).toEqual(["budget"]);
-    expect(first.nextCursor).toBe("1");
-    const second = await source.list({
-      account: "local",
-      limit: 1,
-      cursor: first.nextCursor as string,
-    });
-    expect(second.items.map((i) => i.id)).toEqual(["quote.pdf"]);
-    expect(second.nextCursor).toBeUndefined();
-  });
-
   it("refuses a bad page size or cursor and reports a missing root", async () => {
     const root = await fixture();
     const source = localFolderSource({ root });
-    await expect(source.list({ account: "local", limit: 0 })).rejects.toSatisfy((e) =>
-      isPortError(e, "invalid_input"),
-    );
-    await expect(source.list({ account: "local", cursor: "-1" })).rejects.toSatisfy((e) =>
-      isPortError(e, "invalid_input"),
-    );
-    await expect(source.list({ account: "local", cursor: "9" })).rejects.toSatisfy((e) =>
-      isPortError(e, "invalid_input"),
-    );
+    for (const page of [
+      { limit: 0 },
+      { limit: 1.5 },
+      ...["-1", "9", "abc", "1.5"].map((cursor) => ({ cursor })),
+    ]) {
+      await expect(source.list({ account: "local", ...page })).rejects.toSatisfy((e) =>
+        isPortError(e, "invalid_input"),
+      );
+    }
+    // A cursor at the end of the folder is a valid, empty page.
+    expect(await source.list({ account: "local", cursor: "2" })).toEqual({ items: [] });
     const missing = localFolderSource({ root: join(root, "nope") });
     await expect(missing.list({ account: "local" })).rejects.toSatisfy((e) =>
       isPortError(e, "provider_error"),
@@ -98,9 +91,39 @@ describe("local folder source", () => {
     const source = localFolderSource({ root });
     const ids = (await source.list({ account: "local" })).items.map((i) => i.id);
     expect(ids).not.toContain(".hidden.txt");
+    for (const itemId of [".hidden.txt", "budget/.x", "budget\\fy26.csv", "a\0b"]) {
+      await expect(source.head({ account: "local", itemId })).rejects.toSatisfy((e) =>
+        isPortError(e, "invalid_item"),
+      );
+    }
+    expect(await source.head({ account: "local", itemId: "quote.pdf/x" })).toBeNull();
     expect(await source.head({ account: "local", itemId: "budget" })).toBeNull();
     await expect(source.list({ account: "local", parentId: "quote.pdf" })).rejects.toSatisfy((e) =>
       isPortError(e, "not_found"),
     );
+  });
+
+  it("refuses to fetch a file over 256 MB without reading it", async () => {
+    const root = await fixture();
+    // Sparse, so it takes no space on disk.
+    await truncate(join(root, "quote.pdf"), 256 * 1024 * 1024 + 1);
+    const source = localFolderSource({ root });
+    await expect(
+      source.fetch({ account: "local", itemId: "quote.pdf", version: "v" }),
+    ).rejects.toSatisfy((e) => isPortError(e, "invalid_item"));
+  });
+
+  it("returns the bytes of the version it checked, though the file changes before they are read", async () => {
+    const root = await fixture();
+    const source = localFolderSource({ root });
+    const head = await source.head({ account: "local", itemId: "quote.pdf" });
+    const got = await source.fetch({
+      account: "local",
+      itemId: "quote.pdf",
+      version: head?.version ?? "",
+    });
+    await writeFile(join(root, "quote.pdf"), "changed");
+    const bytes = new Uint8Array(await new Response(got.body).arrayBuffer());
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(got.version);
   });
 });

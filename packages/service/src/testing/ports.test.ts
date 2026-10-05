@@ -1,12 +1,15 @@
 import {
+  documentProcessingContract,
   documentSourceContract,
   pdfRendererContract,
   storageContract,
 } from "@ofrecord/ports/testing";
-import { memorySource, memoryStorage, staticPdfRenderer } from "./ports.ts";
+import { fakeDocumentProcessing, memorySource, memoryStorage, staticPdfRenderer } from "./ports.ts";
 
 /** The service tests' fakes meet the ports they stand in for. */
 pdfRendererContract("static", () => staticPdfRenderer());
+
+documentProcessingContract("fake", async () => fakeDocumentProcessing());
 
 // The contract judges expiry by the system clock, so the store under it reads the same clock.
 storageContract("memory", async () => memoryStorage({ now: () => new Date() }));
@@ -38,6 +41,9 @@ documentSourceContract("memory", async () => {
     async change() {
       const file = source.files["file-nested"];
       if (file) file.bytes = new TextEncoder().encode("Quote, second draft with changes");
+    },
+    async remove() {
+      delete source.files["file-nested"];
     },
   };
 });

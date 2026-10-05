@@ -40,7 +40,8 @@ export const isTextType = (contentType: string): boolean => {
 };
 
 /** Text as it is kept: no NUL characters, which Postgres `text` refuses, and cut to the limit. */
-export function cleanText(text: string, max = EXTRACTED_TEXT_MAX_CHARS): string {
+export function cleanText(text: string): string {
+  const max = EXTRACTED_TEXT_MAX_CHARS;
   const clean = text.replaceAll("\u0000", "");
   if (clean.length <= max) return clean;
   // Never end on half of a surrogate pair.

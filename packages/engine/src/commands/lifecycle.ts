@@ -19,7 +19,7 @@ export const closeCase: Handler<Input<"close-case">> = {
   check(ctx) {
     const denied = route(ctx, "close this case");
     if (denied) return denied;
-    if (!ctx.input.reason?.trim()) return refusals.reasonRequired("close", "this case");
+    if (!ctx.input.reason.trim()) return refusals.reasonRequired("close", "this case");
     const added = openAdditions(ctx.analysis);
     if (added.length) return refusals.closeBlocked(added.map((a) => a.spec.name));
     return null;
@@ -52,7 +52,7 @@ const canonicalApplicability = (r: Requirement): string =>
  * Whether `next` asks more of a Requirement than `prior`: a tighter satisfaction rule, a new or
  * larger document or evidence requirement, or a changed applicability (docs/process-definition.md, Versioning).
  */
-function tightened(prior: Requirement, next: Requirement): boolean {
+export function tightened(prior: Requirement, next: Requirement): boolean {
   const rank = (r: Requirement): number =>
     "all" in r.satisfiedBy
       ? Number.MAX_SAFE_INTEGER

@@ -86,6 +86,6 @@ test("an administrator creates an object, then adds a choice with two options, r
     await expect(row("Priority")).toHaveCount(0);
     await expect(page.getByText("Archived (1)")).toBeVisible();
   } finally {
-    await cleanUp(admin.ctx, slug);
+    await cleanUp(admin.ctx, undefined, slug);
   }
 });

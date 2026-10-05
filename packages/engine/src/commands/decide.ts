@@ -1,6 +1,7 @@
+import type { Refusal } from "@ofrecord/schemas";
 import { needsRationale } from "../definition.ts";
 import { decideRefusal } from "../evaluate/actions.ts";
-import { currentOf, latestReconfirm } from "../evaluate/decisions.ts";
+import { currentOf } from "../evaluate/decisions.ts";
 import { waitsFor } from "../evaluate/names.ts";
 import { policiesInForce } from "../evaluate/policies.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
@@ -21,20 +22,21 @@ import {
 const citedVersionIds = (ctx: Context, a: RequirementAnalysis): string[] =>
   policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).inForce.map((p) => p.versionId);
 
+/** Why a Requirement takes no Decision now, whoever asks; `decide` and `reconfirm` both start here. */
+function gate(ctx: Context, a: RequirementAnalysis, verb: string): Refusal | null {
+  if (a.status === "blocked") return refusals.blocked(a.spec.name, waitsFor(ctx.analysis, a));
+  if (!isDecidable(a.status))
+    return refusals.notWorkable(a.spec.name, verb, statusPhrase[a.status]);
+  const missing = policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).missing[0];
+  return missing ? refusals.noPolicyVersion(missing, a.spec.name) : null;
+}
+
 export const decide: Handler<Input<"decide">> = {
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   check(ctx) {
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
-    // Delegation is Phase 2; until then no Decision is recorded for someone else.
-    if (ctx.input.onBehalfOfActorId && ctx.input.onBehalfOfActorId !== ctx.actor.id) {
-      return refusals.onBehalfNotAvailable();
-    }
-    if (!a.applies) return refusals.notWorkable(a.spec.name, "decided", statusPhrase[a.status]);
-    if (a.status === "blocked") return refusals.blocked(a.spec.name, waitsFor(ctx.analysis, a));
-    if (!isDecidable(a.status)) {
-      return refusals.notWorkable(a.spec.name, "decided", statusPhrase[a.status]);
-    }
+    const closed = gate(ctx, a, "decided");
+    if (closed) return closed;
     const eligibility = decideRefusal(a, ctx.actor, ctx.state, ctx.analysis);
     if (eligibility) return eligibility;
     const outcome = a.spec.outcomes.find((o) => o.name === ctx.input.outcome);
@@ -55,8 +57,6 @@ export const decide: Handler<Input<"decide">> = {
     if (outcome.effect === "satisfies" && !a.evidence.complete) {
       return refusals.evidenceMissing(a.spec.name, outcome.name, a.evidence.missing);
     }
-    const missing = policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).missing;
-    if (missing[0]) return refusals.noPolicyVersion(missing[0], a.spec.name);
     return null;
   },
   apply(ctx) {
@@ -82,7 +82,6 @@ export const decide: Handler<Input<"decide">> = {
     };
     const changes: Change[] = [];
     const supersededDecisionIds: string[] = [];
-    const reopened: string[] = [];
     if (outcome.effect === "returns") {
       // The returning Requirement stays open: its own earlier satisfying Decisions no longer count.
       supersededDecisionIds.push(...countedDecisionIds(a, ctx.state));
@@ -97,7 +96,6 @@ export const decide: Handler<Input<"decide">> = {
           ...stamp(ctx),
         });
         supersededDecisionIds.push(...countedDecisionIds(target, ctx.state));
-        reopened.push(id);
       }
     }
     return {
@@ -113,7 +111,6 @@ export const decide: Handler<Input<"decide">> = {
       decision,
       changes,
       supersededDecisionIds: [...new Set(supersededDecisionIds)],
-      reopenedRequirementIds: reopened,
       rejects: outcome.effect === "rejects",
     };
   },
@@ -129,16 +126,13 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
     if (isRefusal(a)) return a;
     if (a.decisions.superseded.has(original.id)) return refusals.decisionSuperseded(a.spec.name);
     if (!a.decisions.affected.has(original.id)) return refusals.reconfirmNotNeeded(a.spec.name);
-    if (a.status === "blocked") return refusals.blocked(a.spec.name, waitsFor(ctx.analysis, a));
-    return decideRefusal(a, ctx.actor, ctx.state, ctx.analysis);
+    return gate(ctx, a, "reconfirmed") ?? decideRefusal(a, ctx.actor, ctx.state, ctx.analysis);
   },
   apply(ctx) {
     const original = ctx.state.decisions.find(
       (d) => d.id === ctx.input.reconfirmsDecisionId,
     ) as Decision;
     const a = ctx.analysis.requirements.get(original.requirementId) as RequirementAnalysis;
-    // What was last affirmed: the latest reconfirmation's Evidence, else the original Decision's.
-    const cited = (latestReconfirm(ctx.state, original.id) ?? original).evidenceIds;
     const decision: Decision = {
       id: ctx.input.decisionId,
       sequence: ctx.sequence,
@@ -149,7 +143,7 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
       deciderId: ctx.actor.id,
       outcome: "Reconfirm",
       effect: "satisfies",
-      evidenceIds: cited.map((id) => currentOf(id, ctx.analysis.evidence)),
+      evidenceIds: original.evidenceIds.map((id) => currentOf(id, ctx.analysis.evidence)),
       policyVersionIds: citedVersionIds(ctx, a),
       ...(a.dueAt ? { dueAt: a.dueAt } : {}),
       authority: "eligibility",

@@ -49,18 +49,12 @@ describe.skipIf(!hasDatabase() || !chromium)("the audit package with Chromium", 
     expect(read.status).toBe(200);
     const row = (await read.json()) as {
       status: string;
-      file_id: string;
       package_hash: string;
       download_url: string | null;
     };
     expect(row.status).toBe("ready");
-    expect(row.download_url).toBeTruthy();
-    // The harness's own storage holds what its worker wrote, and signs a link that names the key.
-    const inHarness = await t.harness.run<{ download_url: string }>("get-audit-package", "admin", {
-      project_id: s.projectId,
-      audit_package_id: id,
-    });
-    const key = new URL(inHarness.download_url).pathname.replace(/^\/+/, "");
+    // The API's link names the key the harness's worker wrote the package under.
+    const key = new URL(row.download_url as string).pathname.replace(/^\/storage\//, "");
     const zip = t.harness.ports.storage.objects.get(key)?.bytes;
     if (!zip) throw new Error("The package is not in storage.");
     return {

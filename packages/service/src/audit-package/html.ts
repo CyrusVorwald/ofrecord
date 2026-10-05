@@ -8,12 +8,13 @@ import {
   historyStateSentence,
   isWorkable,
 } from "@ofrecord/engine";
-import type {
-  AuditBundle,
-  AuditCase,
-  AuditDecision,
-  AuditEvidence,
-  HistoryCommand,
+import {
+  type AuditBundle,
+  type AuditCase,
+  type AuditDecision,
+  type AuditEvidence,
+  defaultEnforcement,
+  type HistoryCommand,
 } from "@ofrecord/schemas";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { historyEvidenceLabel, historyValueText } from "../cases/history-names.ts";
@@ -47,7 +48,7 @@ const day = (iso: string | null): string =>
   iso ? formatDate(new Date(`${iso.slice(0, 10)}T00:00:00Z`)) : "";
 const capital = (s: string): string => (s ? s[0]?.toUpperCase() + s.slice(1) : s);
 /** A stored word as the document prints it: "no_longer_needed" as "No longer needed". */
-export const words = (s: string): string => capital(s.replaceAll("_", " "));
+const words = (s: string): string => capital(s.replaceAll("_", " "));
 
 const channels: Record<string, string> = {
   web: "Web",
@@ -57,9 +58,12 @@ const channels: Record<string, string> = {
 };
 const channel = (c: string): string => channels[c] ?? c;
 
+/** Fonts a print host has; single quotes, since the bands put it inside a double-quoted attribute. */
+const FONT = "'Liberation Sans', 'DejaVu Sans', Arial, Helvetica, sans-serif";
+
 /** A line Chromium prints apart from the page, in the muted token it would otherwise darken. */
 const band = (content: string) =>
-  `<div style="font-size:8px;width:100%;margin:0 16mm;color:${palette.light["muted-foreground"]};-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:'Liberation Sans','DejaVu Sans',Arial,Helvetica,sans-serif">${content}</div>`;
+  `<div style="font-size:8px;width:100%;margin:0 16mm;color:${palette.light["muted-foreground"]};-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:${FONT}">${content}</div>`;
 
 /** "Case 12 · As of 3 May 2026, 14:05:07 UTC", repeated at the top of every page. */
 export const packageHeaderHtml = (bundle: AuditBundle): string =>
@@ -82,7 +86,7 @@ const STYLE = `
   --primary: oklch(0.205 0 0);
   --destructive: oklch(0.53 0.21 27.325);
   --radius: 0.625rem;
-  --font-sans: "Liberation Sans", "DejaVu Sans", Arial, Helvetica, sans-serif;
+  --font-sans: ${FONT};
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: var(--background); color: var(--foreground); }
@@ -118,24 +122,14 @@ pre { margin: 0 0 6pt; white-space: pre-wrap; }
 type Entry = AuditCase["history"][number];
 
 /** The names every sentence of one Case reads, with the Requirements of the version in force at an entry. */
-function sentenceNames(bundle: AuditBundle, c: AuditCase) {
-  const versionName = new Map(
-    bundle.process_versions.map((v) => [v.id, `${v.process.name} version ${v.version_number}`]),
-  );
-  const definitions = new Map(bundle.process_versions.map((v) => [v.id, v.definition]));
-  // Called entry by entry in order: an entry is named by the specs added by it or before it.
-  const changes: Entry["detail"]["changes"] = [];
+function sentenceNames(bundle: AuditBundle, c: AuditCase, index: BundleIndex) {
   const base: Omit<HistoryNames, "requirements" | "milestones"> = {
     actors: Object.fromEntries(bundle.actors.map((a) => [a.id, a.display_name])),
     attributes: Object.fromEntries(c.attributes.map((a) => [a.slug, a.name])),
     outcomes: Object.fromEntries(c.decisions.map((d) => [d.id, d.outcome])),
     evidence: Object.fromEntries(
       c.evidence.flatMap((x) => {
-        const label = historyEvidenceLabel({
-          document_name: x.document?.name ?? null,
-          version_number: x.document?.version.version_number ?? null,
-          form_name: c.form_responses.find((r) => r.id === x.form_response_id)?.form.name ?? null,
-        });
+        const label = evidenceName(c, x);
         return label ? [[x.id, label]] : [];
       }),
     ),
@@ -145,11 +139,13 @@ function sentenceNames(bundle: AuditBundle, c: AuditCase) {
         { attribute: v.attribute, value: historyValueText(v.value_text) },
       ]),
     ),
-    processVersions: Object.fromEntries(versionName),
+    processVersions: Object.fromEntries(
+      bundle.process_versions.map((v) => [v.id, index.versionName(v.id) ?? ""]),
+    ),
   };
-  return (entry: Entry): HistoryNames => {
-    changes.push(...entry.detail.changes);
-    const definition = definitions.get(entry.process_version_id);
+  /** An entry is named by the specs added by it or before it: `changes`. */
+  return (entry: Entry, changes: Entry["detail"]["changes"]): HistoryNames => {
+    const definition = index.version(entry.process_version_id)?.definition;
     return {
       ...base,
       requirements: RequirementCatalog.of(definition, changes).names(),
@@ -158,11 +154,16 @@ function sentenceNames(bundle: AuditBundle, c: AuditCase) {
   };
 }
 
+const evidenceName = (c: AuditCase, x: AuditEvidence) =>
+  historyEvidenceLabel({
+    document_name: x.document?.name ?? null,
+    version_number: x.document?.version.version_number ?? null,
+    form_name: c.form_responses.find((r) => r.id === x.form_response_id)?.form.name ?? null,
+  });
+
 /** "Quote version 2", or the Form's name for a response. */
 export function evidenceLabel(c: AuditCase, x: AuditEvidence): string {
-  if (x.document) return `${x.document.name} version ${x.document.version.version_number}`;
-  const response = c.form_responses.find((r) => r.id === x.form_response_id);
-  return response ? `${response.form.name} response` : "Evidence";
+  return evidenceName(c, x) ?? "Evidence";
 }
 
 /** Each history entry's timeline line and where the Case stood after it, by entry id. */
@@ -170,10 +171,13 @@ export function timelineSentences(
   bundle: AuditBundle,
 ): Map<string, { sentence: string; state: string }> {
   const out = new Map<string, { sentence: string; state: string }>();
+  const index = bundleIndex(bundle);
   for (const c of bundle.cases) {
-    const namesAt = sentenceNames(bundle, c);
+    const namesAt = sentenceNames(bundle, c, index);
+    const changes: Entry["detail"]["changes"] = [];
     for (const entry of c.history) {
-      const names = namesAt(entry);
+      changes.push(...entry.detail.changes);
+      const names = namesAt(entry, changes);
       out.set(entry.id, {
         sentence: historySentence(entry, names),
         state: historyStateSentence(entry, names),
@@ -202,13 +206,6 @@ interface CaseView {
   entryAt(sequence: number): Entry | undefined;
 }
 
-/** The first of each key, as a linear find would answer. */
-function firstBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T> {
-  const out = new Map<K, T>();
-  for (const item of items) if (!out.has(key(item))) out.set(key(item), item);
-  return out;
-}
-
 function caseView(
   bundle: AuditBundle,
   c: AuditCase,
@@ -216,8 +213,8 @@ function caseView(
   sentences: Map<string, { sentence: string; state: string }>,
   index: BundleIndex,
 ): CaseView {
-  const evidence = firstBy(c.evidence, (x) => x.id);
-  const entries = firstBy(c.history, (h) => h.sequence);
+  const evidence = new Map(c.evidence.map((x) => [x.id, x]));
+  const entries = new Map(c.history.map((h) => [h.sequence, h]));
   return {
     bundle,
     c,
@@ -239,7 +236,6 @@ const requirementChanges = {
 } satisfies Partial<Record<HistoryCommand, string>>;
 
 function coverSection({ bundle, c, meta, index }: CaseView): string {
-  const version = index.version(c.process_version_id);
   const open = c.requirements_as_of.filter((r) => isWorkable(r.status)).map((r) => r.name);
   const activeStages = c.stages_as_of.filter((s) => s.status === "active").map((s) => s.name);
   const standing = c.final_state
@@ -258,7 +254,7 @@ ${pairs([
   ["Project", e(bundle.project.name)],
   ["Case number", String(c.number)],
   ["Record", e(c.record.display_name)],
-  ["Process", e(version ? `${c.process.name} version ${version.version_number}` : c.process.name)],
+  ["Process", e(index.versionName(c.process_version_id) ?? c.process.name)],
   ["Status", e(standing)],
   ["As of", e(instant(bundle.as_of))],
   ["Generated", e(`${when(meta.generatedAt)} by ${meta.generatedBy}`)],
@@ -336,7 +332,12 @@ function decisionBlock(view: CaseView, d: AuditDecision): string {
 <h3>${e(d.requirement_name_snapshot)}: ${e(d.outcome)}</h3>
 ${pairs([
   ["Effect", e(words(d.effect))],
-  ["Decided by", e(`${d.actor_display_name_snapshot} (${index.actorKind(d.actor_id) ?? "actor"})`)],
+  [
+    "Decided by",
+    e(
+      `${d.actor_display_name_snapshot} (${(index.actorKind(d.actor_id) ?? "actor").replaceAll("_", " ")})`,
+    ),
+  ],
   [
     "Authority",
     e(
@@ -510,10 +511,10 @@ function requirementsSection({ bundle, c, index, actorName }: CaseView): string 
   const versionsRun = bundle.process_versions.filter((v) => v.process_id === c.process.id);
   const versionTables = versionsRun.map(
     (v) =>
-      `<h3>${e(`${v.process.name} version ${v.version_number}`)}</h3>${table(
+      `<h3>${e(index.versionName(v.id) ?? "")}</h3>${table(
         ["Requirement", "Kind", "Enforcement"],
         v.definition.requirements.map((r) =>
-          row([e(r.name), e(words(r.kind)), e(words(r.enforcement ?? "standard"))]),
+          row([e(r.name), e(words(r.kind)), e(words(r.enforcement ?? defaultEnforcement))]),
         ),
       )}<p class="muted">Verification report</p>${
         v.verification_report.findings.length

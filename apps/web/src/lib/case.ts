@@ -51,7 +51,7 @@ export const casePreviewOptions = <N extends CaseCommandName>(
   });
 
 /** The forms that change a requirement, each opened on the requirement in `requirement`. */
-export const requirementActs = ["reassign", "waive", "reopen", "remove"] as const;
+const requirementActs = ["reassign", "waive", "reopen", "remove"] as const;
 /** The forms that change the case. */
 const caseActs = ["add", "close", "migrate"] as const;
 export type Act = (typeof requirementActs)[number] | (typeof caseActs)[number];

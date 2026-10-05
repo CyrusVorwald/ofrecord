@@ -5,7 +5,6 @@ import {
   type AuditPackageFormat,
 } from "@ofrecord/schemas";
 import { sha256Hex } from "../hash.ts";
-import { canonicalJson, utf8 } from "./canonical.ts";
 import type { ZipEntry } from "./zip.ts";
 
 /**
@@ -23,6 +22,7 @@ export const packageFileName = (caseNumber: number, asOf: Date): string =>
 const MANIFEST_PATH = "manifest.json";
 const PACKAGE_JSON_PATH = "package.json";
 const PACKAGE_PDF_PATH = "package.pdf";
+const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 /** The package's files other than the manifest: `package.json`, the PDF when asked, then `csv/*` sorted. */
 export function packageFiles(input: {
@@ -30,9 +30,9 @@ export function packageFiles(input: {
   pdf: Uint8Array | null;
   csv: Record<string, string>;
 }): ZipEntry[] {
-  const csv = Object.keys(input.csv)
-    .sort(byCodeUnit)
-    .map((path) => ({ path, data: utf8(input.csv[path] as string) }));
+  const csv = Object.entries(input.csv)
+    .sort(([a], [b]) => byCodeUnit(a, b))
+    .map(([path, text]) => ({ path, data: utf8(text) }));
   return [
     { path: PACKAGE_JSON_PATH, data: utf8(input.packageJson) },
     ...(input.pdf ? [{ path: PACKAGE_PDF_PATH, data: input.pdf }] : []),
@@ -62,15 +62,20 @@ export function buildManifest(input: {
     generated_at: input.generatedAt,
     generated_by: input.generatedBy,
     package_hash: input.packageHash,
-    files: input.files.map((f) => ({
-      path: f.path,
-      sha256: sha256Hex(f.data),
-      size_bytes: f.data.byteLength,
-    })),
+    files: listedFiles(input.files),
   };
 }
 
+/** Each file as the manifest lists it, and the PDF's cover with it. */
+export function listedFiles(files: ZipEntry[]): AuditManifest["files"] {
+  return files.map((f) => ({
+    path: f.path,
+    sha256: sha256Hex(f.data),
+    size_bytes: f.data.byteLength,
+  }));
+}
+
 /** Every entry of the ZIP in its fixed order: the manifest first, then the files it lists. */
-export function zipEntries(manifest: AuditManifest, files: ZipEntry[]): ZipEntry[] {
-  return [{ path: MANIFEST_PATH, data: utf8(canonicalJson(manifest)) }, ...files];
+export function zipEntries(manifestJson: string, files: ZipEntry[]): ZipEntry[] {
+  return [{ path: MANIFEST_PATH, data: utf8(manifestJson) }, ...files];
 }

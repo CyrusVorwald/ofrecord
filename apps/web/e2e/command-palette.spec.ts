@@ -1,24 +1,11 @@
-import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
+import { axe, openPalette, phone } from "./support/page.ts";
 
 // The command palette against the running app: opened with Ctrl or Cmd with K on a desktop and
 // by the page header's control on a phone, it finds a case by its title, goes where its items say,
 // and leaves the page in place when the session has ended.
 
-const phone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
 const casePage = (caseId: string) => `/projects/purchasing/cases/${caseId}`;
-
-async function openPalette(page: Page) {
-  if (phone(page)) {
-    await page.getByRole("button", { name: "Go to" }).click();
-  } else {
-    await page.keyboard.press("ControlOrMeta+k");
-  }
-  const field = page.getByRole("combobox", { name: "Go to" });
-  await expect(field).toBeFocused();
-  return field;
-}
 
 test("finds a case by part of its vendor and opens it", async ({ page, atApproval }) => {
   await page.goto("/projects/purchasing/cases");
@@ -119,10 +106,7 @@ test("the open palette passes an accessibility scan", async ({ page, atApproval 
   const field = await openPalette(page);
   await field.fill("approval");
   await expect(page.getByRole("option", { name: "Decide on Approval" })).toBeVisible();
-  const scan = await new AxeBuilder({ page }).analyze();
-  expect(scan.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual(
-    [],
-  );
+  expect(await axe(page)).toEqual([]);
   await field.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

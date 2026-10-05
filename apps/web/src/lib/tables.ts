@@ -1,11 +1,25 @@
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { useRouteContext } from "@tanstack/react-router";
 import { apiFetch, type Output } from "./api";
 import { defineCollection } from "./collections";
 import { keys } from "./keys";
 
-export const projects = defineCollection("projects", "list-projects");
 export type Project = Output<"list-projects">["items"][number];
-export const projectList = projects.listOptions({ include_archived: true, limit: 200 });
+export const projectList = defineCollection("projects", "list-projects").listOptions({
+  include_archived: true,
+  limit: 200,
+});
+/**
+ * The project a page is in, as the list now reads it: the route found it at navigation, and a
+ * rename or an archive since shows once the list is read again.
+ */
+export function useProject(): Project {
+  const { project } = useRouteContext({ from: "/_app/projects/$projectSlug" });
+  return useSuspenseQuery({
+    ...projectList,
+    select: (page) => page.items.find((p) => p.id === project.id) ?? project,
+  }).data;
+}
 /** The Organization's members, Roles, and grants in force, each read whole for the settings. */
 export const memberList = defineCollection("members", "list-members").listOptions({ limit: 200 });
 export type Member = Output<"list-members">["items"][number];
@@ -71,7 +85,6 @@ export const recordOptions = (id: string, asOf?: string) => {
 /** Every value a record and its cases held, with when each held, page by page. */
 export const recordHistory = defineCollection("record-history", "get-record-history");
 const assignments = defineCollection("assignments", "list-assignments");
-const actors = defineCollection("actors", "list-actors");
 /** What comments are on: a case, under whose key its comments sit, or a record. */
 export type CommentSubject = { case_id: string } | { record_id: string };
 /** A subject's comments, replies included, in thread order, every page (200 each), now or as of an instant. */
@@ -123,7 +136,7 @@ export const templateList = (projectId: string) => {
 };
 
 /** What waits on the reader across every Project: overdue first, then by deadline, then oldest. */
-export const inbox = assignments.infiniteListOptions({ mine: true, status: "open", sort: "due" });
+export const inbox = assignments.infiniteListOptions({ mine: true, sort: "due" });
 
 /** The cases the reader follows with comments they have not read, the newest comment first. */
 export const unreadCases = defineCollection(
@@ -135,12 +148,11 @@ export const unreadCases = defineCollection(
 export const waitingCount = queryOptions({
   queryKey: keys.waitingCount(),
   queryFn: async ({ signal }) =>
-    (await apiFetch("list-assignments", { mine: true, status: "open", limit: 1 }, { signal }))
-      .total,
+    (await apiFetch("list-assignments", { mine: true, limit: 1 }, { signal })).total,
 });
 
 /** The Organization's Actor directory, read whole; reads name Actors by bare id (DECISIONS.md). */
-export const actorDirectory = actors.listOptions({ limit: 200 });
+export const actorDirectory = defineCollection("actors", "list-actors").listOptions({ limit: 200 });
 
 const namesById = (page: Output<"list-actors">) =>
   new Map(page.items.map((actor) => [actor.id, actor.display_name]));

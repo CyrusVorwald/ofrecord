@@ -10,14 +10,14 @@ import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import {
   checkMagicLink,
-  EMAIL_LINK_TTL_DAYS,
   type ResolvedLink,
   recordLinkRejection,
   resolveMagicLink,
   revokeLinksForAssignments,
 } from "./magic-links.ts";
 
-const DAY = 24 * 3_600_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
 /** A request through an emailed link, as the API builds it. */
 const emailCaller = (link: ResolvedLink, signedInAs?: string): CallerContext => ({
@@ -26,6 +26,24 @@ const emailCaller = (link: ResolvedLink, signedInAs?: string): CallerContext => 
   channel: "email",
   magicLink: { id: link.id, ...(signedInAs ? { signedInAs } : {}) },
 });
+
+/** A decision through the link, toward its own Case and Requirement unless `body` names others. */
+const decideBy = (
+  h: Harness,
+  link: ResolvedLink,
+  outcome: string,
+  {
+    signedInAs,
+    ...body
+  }: { signedInAs?: string; rationale?: string; case_id?: string; requirement_id?: string } = {},
+) =>
+  h.service.execute("decide", emailCaller(link, signedInAs), {
+    project_id: link.projectId,
+    case_id: link.caseId,
+    requirement_id: link.requirementId,
+    outcome,
+    ...body,
+  });
 
 describe.skipIf(!hasDatabase())("emailed links", () => {
   let h: Harness;
@@ -44,15 +62,6 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     const { secret, link, message } = await h.linkFor("approver", "Approval is waiting on you.");
     return { caseId: at.case.id, number: at.case.number, secret, link, message };
   };
-
-  const decideBy = (link: ResolvedLink, outcome: string, extra: Record<string, unknown> = {}) =>
-    h.service.execute("decide", emailCaller(link, extra.signedInAs as string | undefined), {
-      project_id: link.projectId,
-      case_id: link.caseId,
-      requirement_id: link.requirementId,
-      outcome,
-      ...(extra.rationale ? { rationale: extra.rationale } : {}),
-    });
 
   const linkRow = (id: string) =>
     h.sql("admin", async (tx) => {
@@ -91,7 +100,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     expect(link.email).toBe("approver@example.com");
     expect(link.requirementId).toBe("approval");
     expect(link.organization.slug).toBe(h.slug);
-    expect(row?.expires_at.getTime()).toBe(h.clock.now().getTime() + EMAIL_LINK_TTL_DAYS * DAY);
+    expect(row?.expires_at.getTime()).toBe(h.clock.now().getTime() + 30 * DAY);
     expect((await audits("magic_link.issued")).map((a) => a.subject_id)).toContain(link.id);
   });
 
@@ -113,6 +122,32 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     expect(rejected[0]?.actor_id).toBeNull();
   });
 
+  it("refuses a decision through an expired link, or toward another Requirement or Case", async () => {
+    const { link } = await approvalLink();
+    const revoked = (e: unknown) =>
+      isServiceError(e, "not_permitted") && e.details.link_rejection === "revoked";
+    await expect(decideBy(h, link, "Approve", { requirement_id: "budget" })).rejects.toSatisfy(
+      revoked,
+    );
+    const other = await h.startPurchase({ amount: "10", vendor: "Elsewhere" });
+    await expect(decideBy(h, link, "Approve", { case_id: other.case.id })).rejects.toSatisfy(
+      revoked,
+    );
+    const now = h.clock.now();
+    h.clock.set(new Date(link.expiresAt.getTime() + 1));
+    try {
+      await expect(decideBy(h, link, "Approve")).rejects.toSatisfy(
+        (e) => isServiceError(e, "not_permitted") && e.details.link_rejection === "expired",
+      );
+    } finally {
+      h.clock.set(now);
+    }
+    const reasons = (await audits("magic_link.rejected"))
+      .filter((a) => a.subject_id === link.id)
+      .map((a) => a.detail.reason);
+    expect(reasons).toEqual(["revoked", "revoked", "expired"]);
+  });
+
   it("answers unknown for a link that does not exist and names no Organization to audit", async () => {
     const before = (await audits("magic_link.rejected")).length;
     const resolved = await h.service.resolveMagicLink(randomBytes(32).toString("base64url"));
@@ -122,22 +157,15 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
 
   it("checks a link without using it, so a decision can use it after", async () => {
     const { link } = await approvalLink();
-    const executor = {
-      db: h.db,
-      ports: h.ports.ports,
-      clock: h.clock,
-      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-      publicUrl: h.publicUrl,
-    };
     const caller = { session: link.session, actor: link.actor, channel: "email" };
     const check = () =>
-      runAs(executor, caller, "test", (ctx) =>
+      runAs(h.deps, caller, "test", (ctx) =>
         checkMagicLink(ctx.tx, scopeOf(ctx), {
           linkId: link.id,
           signedInAs: undefined,
           caseId: link.caseId,
           requirementId: link.requirementId,
-          defaults: executor.defaults,
+          defaults: h.deps.defaults,
           channel: "email",
         }),
       );
@@ -151,7 +179,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     expect(await check()).toMatchObject({ id: link.id });
     expect((await linkRow(link.id))?.used_at).toBeNull();
     expect((await audits("magic_link.used")).map((a) => a.subject_id)).not.toContain(link.id);
-    await decideBy(link, "Approve");
+    await decideBy(h, link, "Approve");
     expect((await linkRow(link.id))?.used_at).toBeTruthy();
     await expect(check()).rejects.toSatisfy(
       (e) => isServiceError(e, "conflict") && e.details.link_rejection === "used",
@@ -171,7 +199,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     if (!second.ok) throw new Error("The resent link did not open.");
     expect(second.link.assignmentId).toBe(first.link.assignmentId);
 
-    const decided = await decideBy(first.link, "Approve");
+    const decided = await decideBy(h, first.link, "Approve");
     expect(decided.status).toBe(200);
     expect((await linkRow(first.link.id))?.used_at).toBeTruthy();
     expect((await linkRow(second.link.id))?.revoked_at).toBeTruthy();
@@ -184,7 +212,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
 
   it("records channel email on the history row and the Decision", async () => {
     const { link, caseId } = await approvalLink();
-    await decideBy(link, "Approve", { rationale: "Within budget." });
+    await decideBy(h, link, "Approve", { rationale: "Within budget." });
     const history = await h.sql("admin", (tx) =>
       rows<{ command: string; channel: string; actor_id: string }>(
         tx,
@@ -210,20 +238,22 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
 
   it("leaves the link usable after a refused decision and audits the refusal on channel email", async () => {
     const { link, caseId } = await approvalLink();
-    await expect(decideBy(link, "Return")).rejects.toSatisfy((e) => isServiceError(e, "refused"));
+    await expect(decideBy(h, link, "Return")).rejects.toSatisfy((e) =>
+      isServiceError(e, "refused"),
+    );
     expect((await linkRow(link.id))?.used_at).toBeNull();
     const refusals = (await audits("command_refused")).filter((a) => a.subject_id === caseId);
     expect(refusals.at(-1)?.channel).toBe("email");
     expect(refusals.at(-1)?.detail.code).toBe("rationale-required");
-    expect((await decideBy(link, "Approve")).status).toBe(200);
+    expect((await decideBy(h, link, "Approve")).status).toBe(200);
     expect((await linkRow(link.id))?.used_at).toBeTruthy();
   });
 
   it("records one decision when the same link is posted twice at once", async () => {
     const { link, caseId } = await approvalLink();
     const results = await Promise.allSettled([
-      decideBy(link, "Approve"),
-      decideBy(link, "Approve"),
+      decideBy(h, link, "Approve"),
+      decideBy(h, link, "Approve"),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const failed = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
@@ -260,12 +290,8 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
    * admin is the second approver because the reviewer's own decision opens Approval, and the acting
    * Actor is not emailed about an Assignment their command opened.
    */
-  let secondApprover = false;
   const twoApprovers = async () => {
-    if (!secondApprover) {
-      await h.grantRole("admin", "Approver");
-      secondApprover = true;
-    }
+    await h.grantRole("admin", "Approver");
     const at = await h.purchaseToApproval();
     await h.drain();
     const linkOf = async (person: "approver" | "admin") =>
@@ -281,7 +307,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     for (let round = 0; round < 3; round++) {
       const { approver, admin } = await twoApprovers();
       expectOneWinner(
-        await Promise.allSettled([decideBy(approver, "Approve"), decideBy(admin, "Approve")]),
+        await Promise.allSettled([decideBy(h, approver, "Approve"), decideBy(h, admin, "Approve")]),
       );
     }
   });
@@ -291,7 +317,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       const { caseId, approver } = await twoApprovers();
       expectOneWinner(
         await Promise.allSettled([
-          decideBy(approver, "Approve"),
+          decideBy(h, approver, "Approve"),
           h.decide("admin", caseId, "approval", "Approve"),
         ]),
       );
@@ -322,10 +348,12 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       `/auth/sign-in?organization=${h.slug}&return_to=%2Femail%2F${secret}&login_hint=approver%40example.com`,
     );
 
-    await expect(decideBy(link, "Approve")).rejects.toSatisfy(
+    await expect(decideBy(h, link, "Approve")).rejects.toSatisfy(
       (e) => isServiceError(e, "not_permitted") && e.details.link_rejection === "sign_in_required",
     );
-    await expect(decideBy(link, "Approve", { signedInAs: h.people.reviewer.id })).rejects.toSatisfy(
+    await expect(
+      decideBy(h, link, "Approve", { signedInAs: h.people.reviewer.id }),
+    ).rejects.toSatisfy(
       (e) => isServiceError(e, "not_permitted") && e.details.link_rejection === "wrong_actor",
     );
     const reasons = (await audits("magic_link.rejected"))
@@ -333,7 +361,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       .map((a) => a.detail.reason);
     expect(reasons).toEqual(["sign_in_required", "wrong_actor"]);
     expect((await linkRow(link.id))?.used_at).toBeNull();
-    const ok = await decideBy(link, "Approve", { signedInAs: h.people.approver.id });
+    const ok = await decideBy(h, link, "Approve", { signedInAs: h.people.approver.id });
     expect(ok.status).toBe(200);
     expect((await linkRow(link.id))?.used_at).toBeTruthy();
   });
@@ -370,15 +398,12 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
   });
 
   it("stops working when the Assignment completes because another approver decided", async () => {
-    if (!secondApprover) {
-      await h.grantRole("admin", "Approver");
-      secondApprover = true;
-    }
+    await h.grantRole("admin", "Approver");
     const { link, secret } = await approvalLink();
     await h.decide("admin", link.caseId, "approval", "Approve");
     expect((await linkRow(link.id))?.revoked_at).toBeTruthy();
     expect(await h.service.resolveMagicLink(secret)).toMatchObject({ reason: "revoked" });
-    await expect(decideBy(link, "Approve")).rejects.toSatisfy(
+    await expect(decideBy(h, link, "Approve")).rejects.toSatisfy(
       (e) => isServiceError(e, "not_permitted") && e.details.link_rejection === "revoked",
     );
   });
@@ -405,12 +430,32 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
         linkId: link.id,
       });
       // A page opened before the removal cannot record the decision either.
-      await expect(decideBy(link, "Approve")).rejects.toSatisfy(
+      await expect(decideBy(h, link, "Approve")).rejects.toSatisfy(
         (e) => isServiceError(e, "not_permitted") && e.details.link_rejection === "revoked",
       );
       expect((await linkRow(link.id))?.used_at).toBeNull();
     } finally {
       await restore();
+    }
+  });
+
+  it("stops working for a disabled Actor", async () => {
+    const { link, secret } = await approvalLink();
+    const disable = (at: Date | null) =>
+      h.db.transaction(async (tx) => {
+        await tx.execute(sql`ALTER TABLE actors NO FORCE ROW LEVEL SECURITY`);
+        await tx.execute(sql`UPDATE actors SET disabled_at = ${at} WHERE id = ${link.actor.id}`);
+        await tx.execute(sql`ALTER TABLE actors FORCE ROW LEVEL SECURITY`);
+      });
+    await disable(h.clock.now());
+    try {
+      expect(await h.service.resolveMagicLink(secret)).toMatchObject({
+        ok: false,
+        reason: "revoked",
+        linkId: link.id,
+      });
+    } finally {
+      await disable(null);
     }
   });
 
@@ -421,7 +466,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       tx.execute(
         sql`INSERT INTO magic_links (id, organization_id, project_id, token_hash, actor_id, assignment_id, expires_at, created_by_actor_id)
             VALUES (${stale}, ${h.organization.organizationId}, ${link.projectId}, ${randomBytes(32).toString("hex")},
-                    ${link.actor.id}, ${link.assignmentId}, ${new Date(h.clock.now().getTime() - 2 * DAY)}, ${h.people.admin.id})`,
+                    ${link.actor.id}, ${link.assignmentId}, ${new Date(h.clock.now().getTime() - 25 * HOUR)}, ${h.people.admin.id})`,
       ),
     );
     const revoked = await h.sql("admin", (tx) =>
@@ -445,7 +490,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       );
     const past = uuidv7();
     const future = uuidv7();
-    await insert(past, sql`now() - interval '3 days'`);
+    await insert(past, sql`now() - interval '25 hours'`);
     await insert(future, sql`now() + interval '30 days'`);
     const report = await h.worker.maintenance();
     expect(report?.magicLinks).toBeGreaterThanOrEqual(1);
@@ -468,22 +513,10 @@ describe.skipIf(!hasDatabase())("emailed links under a sign-in floor", () => {
     await h.purchaseToApproval();
     await h.drain();
     const { link } = await h.linkFor("approver", "Approval is waiting on you.");
-    await expect(
-      h.service.execute("decide", emailCaller(link), {
-        project_id: link.projectId,
-        case_id: link.caseId,
-        requirement_id: "approval",
-        outcome: "Approve",
-      }),
-    ).rejects.toSatisfy(
+    await expect(decideBy(h, link, "Approve")).rejects.toSatisfy(
       (e) => isServiceError(e, "not_permitted") && e.details.link_rejection === "sign_in_required",
     );
-    const ok = await h.service.execute("decide", emailCaller(link, h.people.approver.id), {
-      project_id: link.projectId,
-      case_id: link.caseId,
-      requirement_id: "approval",
-      outcome: "Approve",
-    });
+    const ok = await decideBy(h, link, "Approve", { signedInAs: h.people.approver.id });
     expect(ok.status).toBe(200);
   });
 

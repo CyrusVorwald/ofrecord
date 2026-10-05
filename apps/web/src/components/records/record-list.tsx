@@ -41,6 +41,7 @@ export function RecordList({
   const { itemProps, focusFirstLoaded } = useListNavigation(
     rows.map((r) => r.id),
     (id) => void open(id),
+    query.isFetchingNextPage,
   );
   usePaletteGroups(
     useMemo(

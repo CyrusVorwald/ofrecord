@@ -12,21 +12,21 @@ import type { CallerContext, OperationContext, ServiceDeps } from "./definition.
  * A failure's message as it is stored: without the NUL character, which `text` and `jsonb`
  * refuse, and cut to a length the audit log and the job row can hold.
  */
-const ERROR_TEXT_LIMIT = 2000;
 export function cleanError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
-  return message.replaceAll("\u0000", "").slice(0, ERROR_TEXT_LIMIT);
+  return message.replaceAll("\u0000", "").slice(0, 2000);
 }
 
-export interface ContextOptions {
+interface ContextOptions {
   /** The Actor's permissions; resolved from the caller's grants in the transaction when absent. */
   permissions?: EffectivePermissions;
   /** What an `after_commit_failed` audit names as its subject; the error joins the detail. */
   auditSubject: { kind: "operation" | "job"; id?: string; detail: Record<string, unknown> };
-  /** Maps an unforeseen unique violation to a conflict, as requests answer it. */
-  translateErrors?: boolean;
-  /** Runs a ServiceError's own after-rollback work once the rollback work has run. */
-  afterRollback?: boolean;
+  /**
+   * A request (`runAs`): maps an unforeseen unique violation to a conflict and runs a ServiceError's
+   * own after-rollback work.
+   */
+  asRequest?: boolean;
   /** The instant the context carries; the clock's when absent. */
   now?: Date;
 }
@@ -61,7 +61,6 @@ export async function runInContext<T>(
         now,
         clock: deps.clock,
         ports: deps.ports,
-        defaults: deps.defaults,
         publicUrl: deps.publicUrl,
         permissions,
         require: permissions.require,
@@ -69,11 +68,11 @@ export async function runInContext<T>(
         onRollback: (work) => onRollback.push(work),
       });
     }).catch((error: unknown) => {
-      throw options.translateErrors ? translateDatabaseError(error) : error;
+      throw options.asRequest ? translateDatabaseError(error) : error;
     });
   } catch (error) {
     for (const work of onRollback) await work().catch(() => {});
-    if (options.afterRollback && isServiceError(error) && error.afterRollback) {
+    if (options.asRequest && isServiceError(error) && error.afterRollback) {
       await error.afterRollback((session, work) => withSession(deps.db, session, work));
     }
     throw error;
@@ -112,7 +111,9 @@ async function recordAfterCommitFailure(
         detail: { ...detail, error: cleanError(error) },
       },
     ),
-  ).catch(() => {});
+  ).catch((auditError: unknown) =>
+    console.error("after_commit_failed could not be audited", cleanError(error), auditError),
+  );
 }
 
 /**

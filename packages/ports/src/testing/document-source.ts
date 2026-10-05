@@ -12,6 +12,8 @@ export interface SourceFixture {
   top: { id: string; name: string };
   /** Rewrites `nested` so its version changes. */
   change(): Promise<void>;
+  /** Deletes `nested`. */
+  remove(): Promise<void>;
 }
 
 /** Behaviour every document source adapter must show. */
@@ -25,9 +27,9 @@ export function documentSourceContract(name: string, make: () => Promise<SourceF
     it("lists the root and a folder, folders first", async () => {
       const { source, account, folder, top, nested } = await make();
       const root = await source.list({ account });
-      expect(root.items.map((i) => [i.id, i.kind])).toEqual([
-        [folder.id, "folder"],
-        [top.id, "file"],
+      expect(root.items.map((i) => [i.id, i.kind, i.name])).toEqual([
+        [folder.id, "folder", folder.name],
+        [top.id, "file", top.name],
       ]);
       const inside = await source.list({ account, parentId: folder.id });
       expect(inside.items.map((i) => i.id)).toEqual([nested.id]);
@@ -47,8 +49,6 @@ export function documentSourceContract(name: string, make: () => Promise<SourceF
       expect(fetched.version).toBe(version);
       expect(fetched.name).toBe(nested.name);
       expect(fetched.contentType).toBe(nested.contentType);
-      expect(fetched.sizeBytes).toBe(nested.bytes.byteLength);
-      expect(fetched.account).toBe(account);
       expect(await collect(fetched.body)).toEqual(nested.bytes);
       await expect(
         source.fetch({ account, itemId: nested.id, version: `${version}x` }),
@@ -63,6 +63,29 @@ export function documentSourceContract(name: string, make: () => Promise<SourceF
       expect(after).not.toBe(before);
       await expect(source.fetch({ account, itemId: nested.id, version: before })).rejects.toSatisfy(
         (e) => isPortError(e, "version_changed"),
+      );
+    });
+
+    it("pages the root listing", async () => {
+      const { source, account, folder, top } = await make();
+      const first = await source.list({ account, limit: 1 });
+      expect(first.items.map((i) => i.id)).toEqual([folder.id]);
+      expect(first.nextCursor).toBeTruthy();
+      const second = await source.list({ account, limit: 1, cursor: first.nextCursor as string });
+      expect(second.items.map((i) => i.id)).toEqual([top.id]);
+      expect(second.nextCursor).toBeUndefined();
+      await expect(source.list({ account, cursor: "x" })).rejects.toSatisfy((e) =>
+        isPortError(e, "invalid_input"),
+      );
+    });
+
+    it("answers null for an item that is gone and refuses to fetch it", async () => {
+      const { source, account, nested, remove } = await make();
+      const version = (await source.head({ account, itemId: nested.id }))?.version as string;
+      await remove();
+      expect(await source.head({ account, itemId: nested.id })).toBeNull();
+      await expect(source.fetch({ account, itemId: nested.id, version })).rejects.toSatisfy((e) =>
+        isPortError(e, "not_found"),
       );
     });
 

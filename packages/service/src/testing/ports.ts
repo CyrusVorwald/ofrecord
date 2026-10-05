@@ -15,7 +15,6 @@ import { cleanText, isStorageKey, isTextType, mediaType, PortError } from "@ofre
 import { layoutTextPdf, minimalPdfLines } from "@ofrecord/ports/testing";
 import { sha256Hex } from "../hash.ts";
 
-/** In-memory ports for service tests; the adapters have their own suites. */
 const streamOf = (bytes: Uint8Array) =>
   new ReadableStream<Uint8Array>({
     start(controller) {
@@ -86,7 +85,7 @@ export function memoryStorage(
   };
 }
 
-export function recordingEmail(): EmailPort & { sent: OutboundEmail[] } {
+function recordingEmail(): EmailPort & { sent: OutboundEmail[] } {
   const sent: OutboundEmail[] = [];
   return {
     sent,
@@ -97,7 +96,7 @@ export function recordingEmail(): EmailPort & { sent: OutboundEmail[] } {
   };
 }
 
-export const staticIdentity: IdentityPort = {
+const staticIdentity: IdentityPort = {
   async beginSignIn() {
     return { url: "https://idp.test/authorize", state: "s", nonce: "n", codeVerifier: "v" };
   },
@@ -109,9 +108,8 @@ export const staticIdentity: IdentityPort = {
   },
 };
 
-export function memoryKms(secrets: Record<string, string> = {}): KmsPort {
+function memoryKms(): KmsPort {
   return {
-    keyId: "memory",
     async encrypt({ plaintext }) {
       return plaintext;
     },
@@ -119,16 +117,13 @@ export function memoryKms(secrets: Record<string, string> = {}): KmsPort {
       return ciphertext;
     },
     async getSecret(name) {
-      const v = secrets[name];
-      if (v === undefined)
-        throw new PortError("unknown_secret", `No secret named ${name} is configured.`);
-      return v;
+      throw new PortError("unknown_secret", `No secret named ${name} is configured.`);
     },
   };
 }
 
 /** A file in the memory source: at the root, or inside the folder `parentId` names. */
-export interface MemoryFile {
+interface MemoryFile {
   name: string;
   bytes: Uint8Array;
   contentType: string;
@@ -155,33 +150,39 @@ export function memorySource(
     files,
     folders,
     provider: "memory",
-    async list({ parentId }) {
+    async list({ parentId, cursor, limit }) {
       if (parentId !== undefined && !(checked(parentId) in folders))
         throw new PortError("not_found", "That folder is not in the source.");
       const inside = (p: string | undefined) => p === parentId;
+      const items = [
+        ...Object.entries(folders)
+          .filter(([, f]) => inside(f.parentId))
+          .map(([id, f]) => ({ id, name: f.name, kind: "folder" as const })),
+        ...Object.entries(files)
+          .filter(([, f]) => inside(f.parentId))
+          .map(([id, f]) => ({
+            id,
+            name: f.name,
+            kind: "file" as const,
+            version: version(f.bytes),
+            contentType: f.contentType,
+            sizeBytes: f.bytes.byteLength,
+          })),
+      ];
+      const start = Number(cursor ?? 0);
+      if (!/^\d+$/.test(cursor ?? "0") || start > items.length)
+        throw new PortError("invalid_input", "That cursor is not valid.");
+      const end = limit === undefined ? items.length : start + limit;
       return {
-        items: [
-          ...Object.entries(folders)
-            .filter(([, f]) => inside(f.parentId))
-            .map(([id, f]) => ({ id, name: f.name, kind: "folder" as const })),
-          ...Object.entries(files)
-            .filter(([, f]) => inside(f.parentId))
-            .map(([id, f]) => ({
-              id,
-              name: f.name,
-              kind: "file" as const,
-              version: version(f.bytes),
-              contentType: f.contentType,
-              sizeBytes: f.bytes.byteLength,
-            })),
-        ],
+        items: items.slice(start, end),
+        ...(end < items.length ? { nextCursor: String(end) } : {}),
       };
     },
     async head({ itemId }) {
       const f = files[checked(itemId)];
       return f ? { version: version(f.bytes) } : null;
     },
-    async fetch({ account, itemId, version: wanted }) {
+    async fetch({ itemId, version: wanted }) {
       const f = files[checked(itemId)];
       if (!f) throw new PortError("not_found", "That item is not in the folder.");
       if (version(f.bytes) !== wanted) {
@@ -191,9 +192,7 @@ export function memorySource(
         body: streamOf(f.bytes),
         name: f.name,
         contentType: f.contentType,
-        sizeBytes: f.bytes.byteLength,
         version: wanted,
-        account,
       };
     },
   };

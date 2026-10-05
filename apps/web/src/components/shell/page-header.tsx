@@ -8,12 +8,12 @@ import {
 } from "@ofrecord/ui/components/breadcrumb";
 import { SidebarTrigger } from "@ofrecord/ui/components/sidebar";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
-import { Link, useRouteContext } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactElement, type ReactNode } from "react";
-import { NoMatches } from "@/components/empty-states";
+import { NotHere } from "@/components/empty-states";
 import { firstView } from "@/lib/case-list";
 import { managesProject, useSession } from "@/lib/session";
-import type { Project } from "@/lib/tables";
+import { type Project, useProject } from "@/lib/tables";
 import { PaletteButton } from "./command-palette";
 
 export type Crumb = { label: string; link?: ReactElement };
@@ -55,7 +55,7 @@ export function ProjectPage({
               {children}
             </>
           ) : missing ? (
-            <NoMatches title={missing} />
+            <NotHere title={missing} />
           ) : (
             <Skeleton aria-busy className="h-24 w-full" />
           )}
@@ -68,10 +68,7 @@ export function ProjectPage({
 /** A project page's states while it loads and when its address names nothing, under `useCrumbs`. */
 export function projectPageStates(useCrumbs: (project: Project) => Crumb[], missing: string) {
   const Placeholder = ({ missing }: { missing?: string }) => (
-    <ProjectPage
-      crumbs={useCrumbs(useRouteContext({ from: "/_app/projects/$projectSlug" }).project)}
-      missing={missing}
-    />
+    <ProjectPage crumbs={useCrumbs(useProject())} missing={missing} />
   );
   return {
     pendingComponent: () => <Placeholder />,
@@ -79,13 +76,21 @@ export function projectPageStates(useCrumbs: (project: Project) => Crumb[], miss
   };
 }
 
+const casesLink = (slug: string) => (
+  <Link to="/projects/$projectSlug/cases" params={{ projectSlug: slug }} search={firstView} />
+);
+
 /** The project, linking to its cases. */
 export const projectCrumb = ({ name, slug }: Project): Crumb => ({
   label: name,
-  link: (
-    <Link to="/projects/$projectSlug/cases" params={{ projectSlug: slug }} search={firstView} />
-  ),
+  link: casesLink(slug),
 });
+
+/** A project's cases, under the project. */
+export const casesCrumbs = ({ name, slug }: Project): Crumb[] => [
+  { label: name },
+  { label: "Cases", link: casesLink(slug) },
+];
 
 /**
  * Where a page of a project's definitions sits, then `trail`, less what it leaves out: from the
@@ -131,7 +136,7 @@ export function PageHeader({
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
           {crumbs.map((crumb, index) => (
-            <Fragment key={crumb.label}>
+            <Fragment key={index}>
               {index > 0 && (
                 <BreadcrumbSeparator className={back >= 0 || index === 1 ? "max-md:hidden" : ""} />
               )}

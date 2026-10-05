@@ -42,6 +42,7 @@ export interface LoadedCase {
   definition: ProcessDefinition;
   versionNumber: number;
   processObjectId: string;
+  processName: string;
   attributes: AttributeDef[];
   /** Each Attribute's value, by slug, as the Case holds it at the instant read. */
   values: Record<string, unknown>;
@@ -105,33 +106,34 @@ export async function loadCase(
     names?: OrganizationNames;
   },
 ): Promise<LoadedCase> {
-  const row = await one<CaseRow & { started_at: Date; ended_at: Date | null }>(
+  // The processes row is read, not locked.
+  const found = await one<
+    CaseRow & {
+      started_at: Date;
+      ended_at: Date | null;
+      process_object_id: string;
+      process_name: string;
+    }
+  >(
     tx,
-    input.forUpdate
-      ? sql`SELECT ${caseColumns} FROM cases WHERE id = ${input.caseId} FOR UPDATE`
-      : sql`SELECT ${caseColumns} FROM cases WHERE id = ${input.caseId}`,
+    sql`SELECT ${caseColumns}, p.object_id AS process_object_id, p.name AS process_name FROM cases JOIN processes p ON p.id = cases.process_id
+         WHERE cases.id = ${input.caseId} ${input.forUpdate ? sql`FOR UPDATE OF cases` : sql``}`,
   );
-  if (!row || (input.projectId && row.project_id !== input.projectId)) {
+  if (!found || (input.projectId && found.project_id !== input.projectId)) {
     throw notFound("That case was not found.");
   }
+  const { process_object_id: processObjectId, process_name: processName, ...row } = found;
   const asOf = input.asOf ?? null;
   // As of an instant, the history is the prefix up to the last entry recorded by then: a cut by
   // sequence, so the entries, Decisions, and Evidence read below always agree with one another.
-  const cut = asOf
-    ? ((
-        await one<{ last: number }>(
-          tx,
-          sql`SELECT COALESCE(max(sequence), 0)::int AS last FROM case_history WHERE case_id = ${row.id} AND occurred_at <= ${asOf}`,
-        )
-      )?.last ?? 0)
-    : null;
   const history = await rows<HistoryRow>(
     tx,
     sql`SELECT h.id, h.sequence::int AS sequence, h.command, h.process_version_id, h.case_requirement_id, h.occurred_at, h.detail, a.slug AS attribute_slug
           FROM case_history h
           LEFT JOIN attribute_values v ON v.id = h.attribute_value_id
           LEFT JOIN attributes a ON a.id = v.attribute_id
-         WHERE h.case_id = ${row.id} AND (${cut}::int IS NULL OR h.sequence <= ${cut}::int)
+         WHERE h.case_id = ${row.id} AND (${asOf}::timestamptz IS NULL OR h.sequence <= (
+           SELECT COALESCE(max(sequence), 0) FROM case_history WHERE case_id = ${row.id} AND occurred_at <= ${asOf}))
          ORDER BY h.sequence`,
   );
   const lastEntry = history[history.length - 1];
@@ -143,14 +145,10 @@ export async function loadCase(
     tx,
     sql`SELECT definition, version_number FROM process_versions WHERE id = ${processVersionId}`,
   );
-  const process = await one<{ object_id: string }>(
-    tx,
-    sql`SELECT object_id FROM processes WHERE id = ${row.process_id}`,
-  );
-  if (!version || !process) throw notFound("That case was not found.");
+  if (!version) throw notFound("That case was not found.");
   const definition = ProcessDefinition.parse(version.definition);
   const attributes = [
-    ...(await attributesOfObject(tx, process.object_id)),
+    ...(await attributesOfObject(tx, processObjectId)),
     ...(await attributesOfProcess(tx, row.process_id)),
   ];
 
@@ -209,7 +207,8 @@ export async function loadCase(
     projectId: row.project_id,
     definition,
     versionNumber: version.version_number,
-    processObjectId: process.object_id,
+    processObjectId,
+    processName,
     attributes,
     values,
     state,
@@ -390,8 +389,6 @@ export async function engineContext(
     attributes: Object.fromEntries(attributes.map((a) => [a.slug, a.name])),
     documentTypes: shared.documentTypes,
     documents: documentNames,
-    policies: Object.fromEntries(policies.map((p) => [p.slug, p.name])),
-    roles: shared.roles,
     ...(project ? { project } : {}),
   };
   return { requirements, policies, eligibility, names };
@@ -443,22 +440,20 @@ async function loadPolicies(
     }));
 }
 
-/** The names every Case of an Organization shares: its Projects, Actors, Roles, and document types. */
-export interface OrganizationNames {
+/** The names every Case of an Organization shares: its Projects, Actors, and document types. */
+interface OrganizationNames {
   projects: Record<string, string>;
   actors: Record<string, string>;
-  roles: Record<string, string>;
   documentTypes: Record<string, string>;
 }
 
-/** The Organization's names, in four statements, however many Cases a read then loads. */
+/** The Organization's names, in three statements, however many Cases a read then loads. */
 export async function organizationNames(tx: Tx): Promise<OrganizationNames> {
   const byId = (found: { id: string; name: string }[]) =>
     Object.fromEntries(found.map((f) => [f.id, f.name]));
   return {
     projects: byId(await rows(tx, sql`SELECT id, name FROM projects`)),
     actors: byId(await rows(tx, sql`SELECT id, display_name AS name FROM actors`)),
-    roles: byId(await rows(tx, sql`SELECT name AS id, name FROM roles`)),
     documentTypes: byId(await rows(tx, sql`SELECT slug AS id, name FROM document_types`)),
   };
 }

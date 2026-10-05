@@ -7,7 +7,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
-import { NoMatches } from "@/components/empty-states";
+import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { ProcessReport } from "@/components/process/report";
@@ -26,7 +26,7 @@ import { SettingsLayout } from "./settings-layout";
 
 type Template = Output<"list-templates">["items"][number];
 
-const HEADING = "project-heading";
+export const PROJECT_HEADING = "project-heading";
 const NAME = "project-name";
 const RENAME = "project-rename";
 const RESTORE = "project-restore";
@@ -43,7 +43,7 @@ export function ProjectPage({ slug }: { slug: string }) {
     <ProjectSettings project={project} />
   ) : (
     <SettingsLayout section="Projects">
-      <NoMatches title="This project does not exist, or you cannot configure it" />
+      <NotHere title="This project does not exist, or you cannot configure it" />
     </SettingsLayout>
   );
 }
@@ -81,7 +81,7 @@ function ProjectSettings({ project }: { project: Project }) {
     const name = String(new FormData(event.currentTarget).get("name") ?? "");
     rename.mutate(
       { project_id: project.id, name },
-      { onSuccess: () => settle(HEADING), onError: () => focusOn(NAME) },
+      { onSuccess: () => settle(PROJECT_HEADING), onError: () => focusOn(NAME) },
     );
   };
   const cancelRename = () => {
@@ -96,7 +96,7 @@ function ProjectSettings({ project }: { project: Project }) {
     <SettingsLayout section="Projects" page={project.name}>
       <div className="flex flex-wrap items-center gap-2">
         <h1
-          id={HEADING}
+          id={PROJECT_HEADING}
           tabIndex={-1}
           className="min-w-0 text-xl font-semibold tracking-tight break-words outline-none"
         >

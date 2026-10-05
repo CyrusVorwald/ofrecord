@@ -1,4 +1,4 @@
-import { byCodeUnit, evaluate, explanationWithDue, historyCommand } from "@ofrecord/engine";
+import { byCodeUnit, evaluate, explanationWithDue } from "@ofrecord/engine";
 import {
   AUDIT_BUNDLE_SCHEMA_VERSION,
   AuditBundle,
@@ -12,7 +12,6 @@ import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
 import { assignmentsAsOf, decisionsAsOf } from "../cases/as-of.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
-import { withHistoryNames } from "../cases/history-names.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { evidenceColumns, historyColumns } from "../cases/rows.ts";
 import { commentsAsOf, commentVersionsAsOf } from "../comments/reads.ts";
@@ -61,18 +60,17 @@ function compareBy<T>(...keys: ((item: T) => string | number | null | undefined)
 const iso = (d: Date | string | null | undefined): string | null =>
   d === null || d === undefined ? null : typeof d === "string" ? d : d.toISOString();
 
-/** Whether the history holds every sequence number from 1 to the last. */
+/** Whether the history, its sequences in history order, holds every number from 1 to the last. */
 export function sequenceIntegrity(sequences: readonly number[]) {
-  const sorted = [...sequences].sort((a, b) => a - b);
-  const last = sorted[sorted.length - 1] ?? null;
-  const present = new Set(sorted);
+  const last = sequences.at(-1) ?? null;
+  const present = new Set(sequences);
   const missing: number[] = [];
   for (let n = 1; last !== null && n <= last; n++) if (!present.has(n)) missing.push(n);
-  const duplicated = present.size !== sorted.length;
+  const duplicated = present.size !== sequences.length;
   return {
-    first_sequence: sorted[0] ?? null,
+    first_sequence: sequences[0] ?? null,
     last_sequence: last,
-    contiguous: missing.length === 0 && !duplicated && (last === null || sorted[0] === 1),
+    contiguous: missing.length === 0 && !duplicated,
     missing_sequences: missing,
   };
 }
@@ -107,37 +105,33 @@ async function lockForRead(tx: Tx, input: BuildInput): Promise<void> {
   );
 }
 
-type CaseRowAt = LoadedCase["row"] & { started_at: Date; ended_at: Date | null };
 type History = Omit<HistoryEntryPublic, "sentence">[];
 type Details = { entry: History[number]; detail: HistoryDetail }[];
 
 /** The names the cover and every section print: the Organization, Project, Process, and Object. */
 async function loadHeading(tx: Tx, projectId: string, processId: string) {
-  const organization = await one<{ id: string; name: string }>(
+  const row = await one<
+    Record<`${"org" | "project" | "process" | "object"}_${"id" | "name"}`, string>
+  >(
     tx,
-    sql`SELECT o.id, o.name FROM organizations o JOIN projects p ON p.organization_id = o.id WHERE p.id = ${projectId}`,
+    sql`SELECT o.id AS org_id, o.name AS org_name, p.id AS project_id, p.name AS project_name, pr.id AS process_id, pr.name AS process_name, ob.id AS object_id, ob.name AS object_name
+          FROM projects p JOIN organizations o ON o.id = p.organization_id JOIN processes pr ON pr.id = ${processId} JOIN objects ob ON ob.id = pr.object_id
+         WHERE p.id = ${projectId}`,
   );
-  const project = await one<{ id: string; name: string }>(
-    tx,
-    sql`SELECT id, name FROM projects WHERE id = ${projectId}`,
-  );
-  const process = await one<{ id: string; name: string; object_id: string }>(
-    tx,
-    sql`SELECT id, name, object_id FROM processes WHERE id = ${processId}`,
-  );
-  const object = await one<{ id: string; name: string }>(
-    tx,
-    sql`SELECT id, name FROM objects WHERE id = ${process?.object_id ?? null}`,
-  );
-  if (!organization || !project || !process || !object) throw notFound("That case was not found.");
-  return { organization, project, process, object };
+  if (!row) throw notFound("That case was not found.");
+  return {
+    organization: { id: row.org_id, name: row.org_name },
+    project: { id: row.project_id, name: row.project_name },
+    process: { id: row.process_id, name: row.process_name },
+    object: { id: row.object_id, name: row.object_name },
+  };
 }
 
 /**
  * The history by the instant, named by the version in force at each entry; every Process version
  * the Case ran under by then, oldest first; and a Requirement's name as of an entry.
  */
-async function bundleHistory(tx: Tx, row: CaseRowAt, lastSequence: number) {
+async function bundleHistory(tx: Tx, row: LoadedCase["row"], lastSequence: number) {
   const historyRows = await rows<
     Omit<
       HistoryEntryPublic,
@@ -148,9 +142,8 @@ async function bundleHistory(tx: Tx, row: CaseRowAt, lastSequence: number) {
     sql`SELECT ${historyColumns} FROM case_history h LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id
          WHERE h.case_id = ${row.id} AND h.sequence <= ${lastSequence} ORDER BY h.sequence, h.id`,
   );
-  const history = await withHistoryNames(tx, row.id, historyRows);
   const versionIds = [
-    ...new Set([...history.map((h) => h.process_version_id), row.process_version_id]),
+    ...new Set([...historyRows.map((h) => h.process_version_id), row.process_version_id]),
   ];
   const processVersionRows = await rows<{
     id: string;
@@ -164,7 +157,7 @@ async function bundleHistory(tx: Tx, row: CaseRowAt, lastSequence: number) {
     created_at: Date;
   }>(
     tx,
-    sql`SELECT id, process_id, version_number, definition, definition_schema_version, verification_report, source, saved_by_actor_id, created_at
+    sql`SELECT id, process_id, version_number, definition, definition_schema_version, verification_report, source, created_by_actor_id AS saved_by_actor_id, created_at
           FROM process_versions WHERE id = ANY(${uuidArray(versionIds)})`,
   );
   processVersionRows.sort(
@@ -176,11 +169,15 @@ async function bundleHistory(tx: Tx, row: CaseRowAt, lastSequence: number) {
   const definitions = new Map(
     processVersionRows.map((v) => [v.id, ProcessDefinition.parse(v.definition)]),
   );
-  const details: Details = history.map((h) => ({
-    entry: h,
-    detail: HistoryDetail.parse(h.detail),
-  }));
-  const changes = details.flatMap((d) => d.detail.changes);
+  // Each entry is named by its own version's definition and the specs added by it or before.
+  const changes: HistoryDetail["changes"] = [];
+  const details: Details = historyRows.map((h) => {
+    const detail = HistoryDetail.parse(h.detail);
+    changes.push(...detail.changes);
+    const names = RequirementCatalog.of(definitions.get(h.process_version_id), changes);
+    return { entry: { ...h, ...names.historyNames(h) }, detail };
+  });
+  const history = details.map((d) => d.entry);
   const bySequence = new Map(history.map((h) => [h.sequence, h]));
   const nameIn = (definition: ProcessDefinition | undefined, id: string) =>
     RequirementCatalog.of(definition, []).name(id);
@@ -209,6 +206,8 @@ async function bundleEvidence(
     Record<string, unknown> & {
       id: string;
       requirement_id: string | null;
+      form_response_id: string | null;
+      created_by_actor_id: string;
       sequence: number;
       doc_id: string | null;
       doc_name: string | null;
@@ -293,10 +292,9 @@ async function bundleFormResponses(
 ) {
   const responseIds = [
     ...new Set(
-      [
-        intakeResponseId,
-        ...evidence.map((e) => (e as { form_response_id?: string | null }).form_response_id),
-      ].filter((id): id is string => typeof id === "string"),
+      [intakeResponseId, ...evidence.map((e) => e.form_response_id)].filter(
+        (id): id is string => typeof id === "string",
+      ),
     ),
   ];
   if (responseIds.length === 0) return [];
@@ -315,7 +313,7 @@ async function bundleFormResponses(
     schema: FormSchema;
   }>(
     tx,
-    sql`SELECT r.id, r.project_id, r.form_version_id, r.values, r.submitted_by_actor_id, r.channel, r.submitted_at, r.created_at,
+    sql`SELECT r.id, r.project_id, r.form_version_id, r.values, r.created_by_actor_id AS submitted_by_actor_id, r.channel, r.submitted_at, r.created_at,
                f.id AS form_id, f.name AS form_name, v.version_number, v.schema
           FROM form_responses r JOIN form_versions v ON v.id = r.form_version_id JOIN forms f ON f.id = v.form_id
          WHERE r.id = ANY(${uuidArray(responseIds)})`,
@@ -381,7 +379,7 @@ function actorIdsNamed(parts: {
   history: readonly { actor_id: string; on_behalf_of_actor_id: string | null }[];
   details: readonly { detail: HistoryDetail }[];
   decisions: readonly { actor_id: string; on_behalf_of_actor_id: string | null }[];
-  evidence: readonly Record<string, unknown>[];
+  evidence: readonly { created_by_actor_id: string }[];
   responses: readonly { submitted_by_actor_id: string }[];
   values: readonly { created_by_actor_id: string; attribute_id: string; value: unknown }[];
   attributeById: ReadonlyMap<string, { type: string }>;
@@ -412,7 +410,7 @@ function actorIdsNamed(parts: {
     add(d.actor_id);
     add(d.on_behalf_of_actor_id);
   }
-  for (const e of parts.evidence) add(e.created_by_actor_id as string);
+  for (const e of parts.evidence) add(e.created_by_actor_id);
   for (const r of parts.responses) add(r.submitted_by_actor_id);
   for (const v of parts.values) {
     add(v.created_by_actor_id);
@@ -499,13 +497,10 @@ async function bundlePolicyVersions(
   decisions: readonly { policy_version_ids: string[] }[],
   history: History,
 ) {
-  const policyVersionIds = [
-    ...new Set([
-      ...decisions.flatMap((d) => d.policy_version_ids),
-      ...history.flatMap((h) => h.policy_version_ids),
-    ]),
-  ];
-  const policyVersions = await citedVersions(tx, policyVersionIds);
+  const policyVersions = await citedVersions(tx, [
+    ...decisions.flatMap((d) => d.policy_version_ids),
+    ...history.flatMap((h) => h.policy_version_ids),
+  ]);
   return policyVersions.sort(
     compareBy(
       (v) => v.policy_name,
@@ -517,25 +512,24 @@ async function bundlePolicyVersions(
 
 /** Each migration by the instant: the versions it moved between and what it changed. */
 function bundleMigrations(details: Details, history: History) {
-  return details
-    .filter((d) => d.entry.command === historyCommand("migrate-case") && d.detail.migration)
-    .map((d) => {
-      const before = history.filter((h) => h.sequence < d.entry.sequence).pop();
-      const m = d.detail.migration as NonNullable<HistoryDetail["migration"]>;
-      return {
-        history_id: d.entry.id,
-        sequence: d.entry.sequence,
-        occurred_at: d.entry.occurred_at,
-        actor_id: d.entry.actor_id,
-        from_process_version_id: before?.process_version_id ?? d.entry.process_version_id,
-        to_process_version_id: d.entry.process_version_id,
-        added: m.added,
-        removed: m.removed,
-        migrated: m.migrated,
-        not_re_added: m.notReAdded,
-        sentences: [...m.difference.sentences, ...(m.difference.unattended ?? [])],
-      };
-    });
+  return details.flatMap((d) => {
+    const m = d.detail.migration;
+    if (!m) return [];
+    const before = history.findLast((h) => h.sequence < d.entry.sequence);
+    return {
+      history_id: d.entry.id,
+      sequence: d.entry.sequence,
+      occurred_at: d.entry.occurred_at,
+      actor_id: d.entry.actor_id,
+      from_process_version_id: before?.process_version_id ?? d.entry.process_version_id,
+      to_process_version_id: d.entry.process_version_id,
+      added: m.added,
+      removed: m.removed,
+      migrated: m.migrated,
+      not_re_added: m.notReAdded,
+      sentences: [...m.difference.sentences, ...(m.difference.unattended ?? [])],
+    };
+  });
 }
 
 /** Each value with its Attribute's name and the value as the package prints it. */
@@ -553,10 +547,9 @@ function namedValues(
         value_text: textOf(a ?? { type: "text", config: {} }, v.value),
       };
     })
-    .map((v) => serialize(v))
     .sort(
       compareBy(
-        (v) => iso(v.active_from as Date | string),
+        (v) => iso(v.active_from),
         (v) => v.history_sequence,
         (v) => v.id,
       ),
@@ -599,7 +592,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
 
   const asOf = input.asOf;
   const loaded = await loadCase(tx, { caseId: input.caseId, projectId: input.projectId, asOf });
-  const row = loaded.row as CaseRowAt;
+  const row = loaded.row;
   const lastSequence = loaded.state.lastSequence;
   const { organization, project, process, object } = await loadHeading(
     tx,
@@ -621,18 +614,13 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   }));
 
   // Decisions, with the deadline each met or missed.
-  const decisions = (await decisionsAsOf(tx, row.id, lastSequence))
-    .map((d) => {
-      const due = iso(d.due_at_snapshot as Date | string | null);
-      const at = iso(d.occurred_at as Date | string) as string;
-      return { ...d, deadline_met: due === null ? null : at <= due };
-    })
-    .sort(
-      compareBy(
-        (d) => d.sequence,
-        (d) => d.id,
-      ),
-    );
+  const decisions = (await decisionsAsOf(tx, row.id, lastSequence)).map((d) => ({
+    ...d,
+    deadline_met:
+      d.due_at_snapshot == null
+        ? null
+        : new Date(d.occurred_at).getTime() <= new Date(d.due_at_snapshot).getTime(),
+  }));
   const evidence = await bundleEvidence(tx, row.id, lastSequence, requirementNameAt);
   const responseRows = await bundleFormResponses(tx, row.intake_form_response_id, evidence);
   const { valueRows, attributesAsOf, attributeById } = await attributesAt(
@@ -642,14 +630,9 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     asOf,
   );
   // The package's Assignment is its own shape (packages/schemas, audit-package.ts): no Role.
-  const assignments = (await assignmentsAsOf(tx, row.id, asOf, { onlyOpen: false }))
-    .map(({ assignee_role: _role, ...a }) => a)
-    .sort(
-      compareBy(
-        (a) => iso(a.created_at as Date | string),
-        (a) => a.id,
-      ),
-    );
+  const assignments = (await assignmentsAsOf(tx, row.id, asOf, { onlyOpen: false })).map(
+    ({ assignee_role: _role, ...a }) => a,
+  );
   const comments = withVersions(
     await commentsAsOf(tx, row.id, asOf),
     await commentVersionsAsOf(tx, row.id, asOf),

@@ -47,7 +47,6 @@ export const processVersions = pgTable(
     changes: jsonb("changes").$type<string[]>().notNull(),
     /** `{ kind, text?, file_id? }`: how the definition was authored; null from the editor. */
     source: jsonb("source").$type<Record<string, unknown>>(),
-    savedByActorId: uuid("saved_by_actor_id").notNull(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -56,9 +55,7 @@ export const processVersions = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.processId, (): Scoped => processes),
-      c.actor(t.savedByActorId),
       c.unique(t.processId, t.versionNumber),
-      c.index(t.processId),
     ];
   },
 );

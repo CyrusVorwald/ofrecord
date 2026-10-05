@@ -10,19 +10,19 @@ export type IdentityErrorCode =
   | "provider_error"
   | "invalid_token"
   | "discovery_failed";
-export type EmailErrorCode = "provider_error";
-export type StorageErrorCode = "invalid_key" | "invalid_input" | "provider_error";
-export type KmsErrorCode = "unknown_key" | "invalid_ciphertext" | "unknown_secret";
-export type SourceErrorCode =
+type EmailErrorCode = "provider_error";
+type StorageErrorCode = "invalid_key" | "invalid_input" | "provider_error";
+type KmsErrorCode = "invalid_ciphertext" | "unknown_secret";
+type SourceErrorCode =
   | "not_found"
   | "version_changed"
   | "invalid_item"
   | "invalid_input"
   | "provider_error";
 /** Only a failure worth retrying; a file that cannot be read answers unsupported instead. */
-export type DocumentProcessingErrorCode = "provider_error";
+type DocumentProcessingErrorCode = "provider_error";
 /** `unavailable` when the renderer cannot start; `render_failed` when one document could not be rendered. */
-export type PdfRendererErrorCode = "render_failed" | "unavailable";
+type PdfRendererErrorCode = "render_failed" | "unavailable";
 
 export type PortErrorCode =
   | IdentityErrorCode

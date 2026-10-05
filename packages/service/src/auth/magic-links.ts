@@ -20,7 +20,7 @@ import { hashSecret, newSecret } from "./secrets.ts";
  * page or attaching a file from it never uses a link, so a mail scanner that follows it changes
  * nothing.
  */
-export const EMAIL_LINK_TTL_DAYS = 30;
+const EMAIL_LINK_TTL_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Why a link did not open or did not record a decision. */
@@ -126,16 +126,15 @@ interface LinkRow {
 }
 
 /** The link stored under a secret's hash, read under a session bound to that hash. */
-export const linkByHash = (tx: Tx, magicLinkHash: string) =>
-  one<LinkRow>(
-    tx,
-    sql`SELECT id, organization_id, actor_id, assignment_id, expires_at, used_at, revoked_at FROM magic_links WHERE token_hash = ${magicLinkHash}`,
-  );
-
-const findByHash = (db: Db, secret: string) => {
+export function linkBySecret(db: Db, secret: string) {
   const magicLinkHash = hashSecret(secret);
-  return withSession(db, { magicLinkHash }, (tx) => linkByHash(tx, magicLinkHash));
-};
+  return withSession(db, { magicLinkHash }, (tx) =>
+    one<LinkRow>(
+      tx,
+      sql`SELECT id, organization_id, actor_id, assignment_id, expires_at, used_at, revoked_at FROM magic_links WHERE token_hash = ${magicLinkHash}`,
+    ),
+  );
+}
 
 /**
  * The link a secret names, or why it does not open. The row is found by its hash alone before any
@@ -143,7 +142,7 @@ const findByHash = (db: Db, secret: string) => {
  * enabled, and the Assignment visible and open. Reads only.
  */
 export async function resolveMagicLink(db: Db, secret: string, now: Date): Promise<Resolved> {
-  const row = await findByHash(db, secret);
+  const row = await linkBySecret(db, secret);
   if (!row) return { ok: false, reason: "unknown" };
   const known = { organizationId: row.organization_id, linkId: row.id, actorId: row.actor_id };
   if (row.used_at) {
@@ -205,7 +204,6 @@ export async function recordLinkRejection(
     reason: LinkRejection;
     linkId?: string;
     actorId?: string;
-    channel?: string;
     now: Date;
   },
 ): Promise<void> {
@@ -218,7 +216,7 @@ export async function recordLinkRejection(
       {
         kind: "magic_link.rejected",
         actorId: null,
-        channel: input.channel ?? "email",
+        channel: "email",
         ...(input.linkId ? { subjectKind: "magic_link", subjectId: input.linkId } : {}),
         detail: {
           reason: input.reason,

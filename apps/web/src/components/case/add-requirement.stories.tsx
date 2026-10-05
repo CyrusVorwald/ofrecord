@@ -1,12 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { expect, waitFor } from "storybook/test";
-import { failure, json } from "@/testing/fixtures";
+import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   caseQueries,
   definitionQueries,
   mockApi,
   never,
   preview,
+  requirement,
   storyCase,
 } from "@/testing/stories";
 import { AddRequirement } from "./add-requirement";
@@ -20,7 +22,18 @@ const withDiscretionary = storyCase({
     ],
   },
 });
-const newOnly = storyCase({ evaluation: { actions: [{ command: "add-requirement" }] } });
+const { evaluation } = storyCase();
+/** Only a new requirement, on a case already holding the ids reviewed to reviewed-3. */
+const newOnly = storyCase({
+  evaluation: {
+    actions: [{ command: "add-requirement" }],
+    requirements: [...evaluation.requirements, requirement({ id: "reviewed-2", name: "Reviewed" })],
+    stages: [
+      ...evaluation.stages,
+      { ...(evaluation.stages[0] as (typeof evaluation.stages)[number]), id: "reviewed-3" },
+    ],
+  },
+});
 
 /** Every body sent, a dry run's confirming it in a sentinel. */
 const sent: Record<string, unknown>[] = [];
@@ -114,10 +127,10 @@ export const NewOnly: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
     await userEvent.hover(canvas.getByRole("button", { name: "Add requirement" }));
     await expect(await canvas.findByText("Sentinel adding Reviewed.")).toBeVisible();
-    // The case already has a milestone with the id reviewed, so the new one is numbered.
+    // A milestone, a requirement, and a stage already hold reviewed to reviewed-3.
     await expect(sent.at(-1)).toMatchObject({
       requirement: {
-        id: "reviewed-2",
+        id: "reviewed-4",
         name: "Reviewed",
         kind: "acknowledgement",
         satisfiedBy: { any: true },
@@ -125,6 +138,35 @@ export const NewOnly: Story = {
       },
       reason: "Insurer asks.",
     });
+  },
+};
+
+/** Added, the form gives way to the requirement chosen, in place of the form in the history. */
+export const Added: Story = {
+  parameters: { url: "/?act=add" },
+  beforeEach: api(() => json(200, commandResult(withDiscretionary))),
+  decorators: [
+    (Story) => {
+      const router = useRouter();
+      const location = useRouterState({ select: (state) => state.location });
+      return (
+        <>
+          <Story />
+          <output aria-label="Address">{location.searchStr}</output>
+          <output aria-label="Entries">{router.history.length}</output>
+        </>
+      );
+    },
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const entries = canvas.getByRole("status", { name: "Entries" }).textContent;
+    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Vendor handles data.");
+    await userEvent.click(canvas.getByRole("button", { name: "Add requirement" }));
+    const address = canvas.getByRole("status", { name: "Address" });
+    await waitFor(() => expect(address).toHaveTextContent("?requirement=security"));
+    await expect(canvas.getByRole("status", { name: "Entries" })).toHaveTextContent(
+      entries as string,
+    );
   },
 };
 

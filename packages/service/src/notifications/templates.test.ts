@@ -100,6 +100,10 @@ const notices: Record<string, NoticeContent> = {
     ...toRequester,
     requirement: { name: "Deadline tracking failed: Approval", raised: true },
   }),
+  "raised-resent": assignment("resent", {
+    ...toRequester,
+    requirement: { name: "Deadline tracking failed: Approval", raised: true },
+  }),
   job_failed: failure({ case: onCase }),
   "job_failed-without-case": failure({ failure: { what: "process Signed quote", attempts: 1 } }),
   invited: invitation(),

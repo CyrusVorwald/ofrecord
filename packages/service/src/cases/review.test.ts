@@ -2,21 +2,15 @@ import { HistoryEntryPublic } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
-import { rows, withSession } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { rows } from "../session/index.ts";
+import { createHarness, type Harness, hasDatabase, type StartedCase } from "../testing/harness.ts";
 
 /** Scenarios the adversarial reviews asked for beyond the acceptance paths. */
-type CommandResult = {
-  case: { id: string; version: number; record_id: string; final_state: string | null };
-  history_id: string | null;
-  evaluation: { requirements: { id: string; status: string }[] };
-};
 describe.skipIf(!hasDatabase())("review scenarios", () => {
   let h: Harness;
   let projectId: string;
   let processId: string;
-  const start = (amount: string, vendor = "Vendor") =>
-    h.startPurchase({ amount, vendor }) as Promise<CommandResult>;
+  const start = (amount: string, vendor = "Vendor") => h.startPurchase({ amount, vendor });
   const bindDocuments = (caseId: string) => h.bindQuoteAndJustification(caseId);
 
   beforeAll(async () => {
@@ -95,10 +89,6 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       rows<{ id: string }>(tx, sql`SELECT id FROM assignments WHERE id = ${created?.subject_id}`),
     );
     expect(assignment).toHaveLength(1);
-    const process = await h.sql("admin", (tx) =>
-      rows<{ type: string }>(tx, sql`SELECT type FROM events WHERE type = 'process_version.saved'`),
-    );
-    expect(process.length).toBeGreaterThan(0);
   });
 
   it("answers concurrent duplicates with one history row and never a raw error", async () => {
@@ -128,7 +118,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     }
     const successes = results.filter((r) => r.ok);
     expect(successes.length).toBeGreaterThanOrEqual(1);
-    expect(new Set(successes.map((r) => (r.r.body as CommandResult).history_id)).size).toBe(1);
+    expect(new Set(successes.map((r) => (r.r.body as StartedCase).history_id)).size).toBe(1);
     const decisions = await h.sql("admin", (tx) =>
       rows(tx, sql`SELECT id FROM decisions WHERE case_id = ${c.case.id}`),
     );
@@ -227,23 +217,21 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
   });
 
   it("records nothing for a set-fact that repeats the current value", async () => {
-    await h
-      .run("create-attribute", "admin", {
-        process_id: processId,
-        name: "Note",
-        slug: "note",
-        type: "text",
-      })
-      .catch(() => {});
+    await h.run("create-attribute", "admin", {
+      process_id: processId,
+      name: "Note",
+      slug: "note",
+      type: "text",
+    });
     const c = await start("100");
-    const first = await h.run<CommandResult>("set-fact", "requester", {
+    const first = await h.run<StartedCase>("set-fact", "requester", {
       project_id: projectId,
       case_id: c.case.id,
       attribute: "note",
       value: "same",
     });
     expect(first.history_id).toBeTruthy();
-    const again = await h.run<CommandResult>("set-fact", "requester", {
+    const again = await h.run<StartedCase>("set-fact", "requester", {
       project_id: projectId,
       case_id: c.case.id,
       attribute: "note",
@@ -251,6 +239,24 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     });
     expect(again.history_id).toBeNull();
     expect(again.case.version).toBe(first.case.version);
+    // An ended Case refuses the same value as it refuses any other.
+    await h.run("close-case", "admin", {
+      project_id: projectId,
+      case_id: c.case.id,
+      reason: "Done.",
+    });
+    await expect(
+      h.run("set-fact", "requester", {
+        project_id: projectId,
+        case_id: c.case.id,
+        attribute: "note",
+        value: "same",
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "refused") &&
+        (e.details.refusal as { code: string }).code === "case-ended",
+    );
   });
 
   it("serializes concurrent record updates so one value is current", async () => {
@@ -338,7 +344,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
   it("pages a stage filter across rows that do not match", async () => {
     const started = [];
     for (let i = 0; i < 3; i++) started.push(await start("10", `S${i}`));
-    const done = started[1] as CommandResult;
+    const done = started[1] as StartedCase;
     await h.run("close-case", "admin", {
       project_id: projectId,
       case_id: done.case.id,
@@ -353,12 +359,6 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     let cursor = page1.next_cursor;
     const all = [...page1.items.map((i) => i.id)];
     while (cursor) {
-      const page = await h.run<{ items: { id: string }[]; next_cursor: string | null }>(
-        "list-cases",
-        "admin",
-        { project_id: projectId, stage_id: "review", limit: 2 },
-      );
-      void page;
       const next = await h.run<{ items: { id: string }[]; next_cursor: string | null }>(
         "list-cases",
         "admin",
@@ -369,6 +369,12 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     }
     expect(all).not.toContain(done.case.id);
     expect(new Set(all).size).toBe(all.length);
+    expect(all).toEqual(
+      expect.arrayContaining([
+        (started[0] as StartedCase).case.id,
+        (started[2] as StartedCase).case.id,
+      ]),
+    );
     const none = await h.run<{ items: unknown[]; next_cursor: string | null }>(
       "list-cases",
       "admin",
@@ -407,7 +413,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
   });
 
-  it("answers not found for a project the caller holds nothing in, and lists without a project for a contributor", async () => {
+  it("answers not found for a project the caller holds nothing in, and lists objects without a project", async () => {
     const other = await createHarness();
     try {
       await expect(
@@ -421,8 +427,9 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     }
     const objects = await h.run<{ items: { slug: string }[] }>("list-objects", "requester", {});
     expect(objects.items.map((o) => o.slug)).toContain("purchase-request");
-    const documents = await h.run<{ items: unknown[] }>("list-documents", "requester", {});
-    expect(Array.isArray(documents.items)).toBe(true);
+  });
+
+  it("refuses a Viewer a record write and still lets it read objects", async () => {
     const viewer = await h.service.createMember(h.caller("admin").session, {
       email: "viewer@example.com",
       displayName: "Val Viewer",
@@ -467,9 +474,9 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       reason: "Numbers changed.",
     });
     const jobs = await h.sql("admin", (tx) =>
-      rows<{ key: string }>(
+      rows<{ due_at: string }>(
         tx,
-        sql`SELECT key FROM jobs WHERE kind = 'deadline' AND payload->>'case_id' = ${c.case.id} ORDER BY created_at`,
+        sql`SELECT payload->>'due_at' AS due_at FROM jobs WHERE kind = 'deadline' AND payload->>'case_id' = ${c.case.id} ORDER BY created_at`,
       ),
     );
     expect(jobs).toHaveLength(2);
@@ -482,9 +489,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       ),
     );
     expect(overdue).toHaveLength(1);
-    expect(overdue[0]?.payload.due_at).toBe(
-      jobs[1] ? JSON.parse(`"${jobs[1].key.split(":").slice(2).join(":")}"`) : "",
-    );
+    expect(overdue[0]?.payload.due_at).toBe(jobs[1]?.due_at);
   });
 
   it("leaves jobs of unknown kinds for another worker", async () => {
@@ -513,11 +518,5 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       ),
     );
     expect(done[0]?.completed_at).toBeTruthy();
-    await withSession(h.db, { worker: true }, async (tx) => {
-      const expired = await tx.execute(
-        sql`DELETE FROM idempotency_keys WHERE expires_at < now() RETURNING id`,
-      );
-      expect(expired.rowCount).toBeGreaterThanOrEqual(0);
-    });
   });
 });

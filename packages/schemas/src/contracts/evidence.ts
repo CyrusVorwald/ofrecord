@@ -15,7 +15,6 @@ export const listEvidence = contract({
   input: z.object({ project_id: rowId, case_id: rowId, ...pageInput }),
   output: page(EvidenceItem),
   permissions: ["project.read"],
-  phase: 1,
   description: "Everything added to the case as evidence.",
 });
 
@@ -29,7 +28,6 @@ export const getEvidence = contract({
   input: z.object({ evidence_id: rowId }),
   output: EvidenceItem,
   permissions: ["project.read"],
-  phase: 1,
   description: "One evidence item.",
 });
 

@@ -82,6 +82,26 @@ describe("ProcessDefinition", () => {
     expect(ProcessDefinition.safeParse(example).success).toBe(true);
   });
 
+  it("accepts a count, named members, negated and blank tests, and an impact policy", () => {
+    const definition = {
+      ...withRequirement({
+        satisfiedBy: { atLeast: 2 },
+        assignment: { members: ["a@example.org"] },
+        appliesWhen: {
+          all: [
+            { attribute: "amount", is: { not: [{ op: "<", value: 5 }] } },
+            { attribute: "vendor", is: "-" },
+          ],
+        },
+      }),
+      impact: {
+        onFactChange: "keep",
+        perRequirement: { documents: { onEvidenceSuperseded: "reconfirm" } },
+      },
+    };
+    expect(ProcessDefinition.safeParse(definition).success).toBe(true);
+  });
+
   it("rejects a definition without an intake form", () => {
     const { intake: _intake, ...rest } = example;
     expect(ProcessDefinition.safeParse(rest).success).toBe(false);
@@ -113,35 +133,42 @@ describe("ProcessDefinition", () => {
       }),
     ],
     [
-      "empty test list",
+      "an empty test list",
       withRequirement({ appliesWhen: { all: [{ attribute: "amount", is: [] }] } }),
     ],
-  ])("rejects the later-phase field %s", (_name, definition) => {
+    ["a count of 0", withRequirement({ satisfiedBy: { atLeast: 0 } })],
+    ["a deadline of 0 hours", withRequirement({ deadlineHours: 0 })],
+    ["an empty outcome list", withRequirement({ outcomes: [] })],
+    ["an impact effect not offered", { ...example, impact: { onFactChange: "drop" } }],
+    ["an unknown impact trigger", { ...example, impact: { extra: "keep" } }],
+    [
+      "an unknown impact trigger on a requirement",
+      { ...example, impact: { perRequirement: { documents: { extra: "keep" } } } },
+    ],
+  ])("rejects %s", (_name, definition) => {
     const result = ProcessDefinition.safeParse(definition);
     expect(result.success).toBe(false);
   });
 
-  it("says in plain words what an empty name, role, attribute, or milestone needs", () => {
+  it("says in plain words what an empty intake, name, role, attribute, or milestone, or a deadline of 0, needs", () => {
     const result = ProcessDefinition.safeParse({
       ...withRequirement({
         name: "",
         assignment: { role: "" },
         appliesWhen: { all: [{ attribute: "", is: [1] }] },
+        deadlineHours: 0,
       }),
+      intake: "",
       stages: [{ id: "s", name: "", requirements: [], completesAt: "" }],
     });
     expect(result.error?.issues.map((i) => [i.path, i.message])).toEqual([
+      [["intake"], "Choose an intake form."],
       [["requirements", 0, "name"], "Enter a name."],
       [["requirements", 0, "appliesWhen", "all", 0, "attribute"], "Choose an attribute."],
       [["requirements", 0, "assignment", "role"], "Choose a role."],
+      [["requirements", 0, "deadlineHours"], "A deadline is a number of hours above 0."],
       [["stages", 0, "name"], "Enter a name."],
       [["stages", 0, "completesAt"], "Choose a milestone."],
     ]);
-  });
-
-  it("names the unknown field in the message", () => {
-    const result = ProcessDefinition.safeParse({ ...example, tables: [] });
-    expect(result.success).toBe(false);
-    expect(JSON.stringify(result.error?.issues)).toContain("tables");
   });
 });

@@ -33,6 +33,13 @@ describe("the active match's outline", () => {
     expect(merged).toEqual([rect(400, 100, 60), rect(10, 112, 40)]);
   });
 
+  it("keeps apart runs side by side but on lines closer than a line's height", () => {
+    expect(mergeLineRects([rect(10, 100, 20), rect(30, 107, 20)])).toEqual([
+      rect(10, 100, 20),
+      rect(30, 107, 20),
+    ]);
+  });
+
   it("keeps apart runs on one line with a gap between them wider than a letter", () => {
     expect(mergeLineRects([rect(10, 100, 20), rect(80, 100, 20)])).toHaveLength(2);
   });

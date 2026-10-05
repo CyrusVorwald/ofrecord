@@ -5,7 +5,6 @@ import type { z } from "zod";
 import { pagedRows } from "../pagination.ts";
 import { implement } from "../registry/definition.ts";
 
-/** The application audit log, readable with `org.audit.read` (docs/security.md). */
 const listAuditEvents = implement(contracts.listAuditEvents, {
   scope: "organization",
   async handler(ctx, input) {

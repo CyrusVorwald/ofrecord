@@ -4,24 +4,32 @@ import { databaseUrl } from "@ofrecord/db/testing";
 import type { OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import type { ResolvedLink } from "../auth/magic-links.ts";
-import { builtinRoles, type CreatedOrganization } from "../bootstrap.ts";
+import type { CreatedOrganization } from "../bootstrap.ts";
+import type { ProjectionReport } from "../cases/projections.ts";
 import { createService, type Service, type Worker } from "../index.ts";
 import { ensureRole } from "../permissions.ts";
-import type { ActingActor, CallerContext, ServiceDefaults } from "../registry/definition.ts";
+import type {
+  ActingActor,
+  CallerContext,
+  ServiceDefaults,
+  ServiceDeps,
+} from "../registry/definition.ts";
 import { type Tx, withSession } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { recordCovered } from "./coverage.ts";
 import { fakeClock, fakePorts } from "./ports.ts";
+
+export type Person = "admin" | "requester" | "reviewer" | "approver";
 
 /**
  * One Organization with an Admin, a requester who holds the Requester Role, and a reviewer and an
  * approver who hold Contributor, on the shared test database from the packages/db global setup.
  * `run` executes an operation as one of them and records it for the coverage check.
  */
-export type Person = "admin" | "requester" | "reviewer" | "approver";
-
 export interface Harness {
   db: Db;
+  /** What the service was built with, for a test that runs an operation or a worker directly. */
+  deps: ServiceDeps;
   service: Service;
   clock: ReturnType<typeof fakeClock>;
   ports: ReturnType<typeof fakePorts>;
@@ -77,7 +85,8 @@ export interface Harness {
   ): Promise<T>;
   /**
    * A purchase request of 30000 with its documents bound and submitted by the requester: Budget
-   * review and Legal review open. Jobs are run before the submission, none after.
+   * review and Legal review open. The documents' processing runs while they are seeded; no job runs
+   * after the submission.
    */
   submittedPurchase(input?: { vendor?: string }): Promise<StartedCase["case"]>;
   /**
@@ -127,7 +136,7 @@ export interface PurchaseRequest {
   formId: string;
 }
 
-export interface SeededDocument {
+interface SeededDocument {
   documentId: string;
   versionIds: string[];
 }
@@ -145,7 +154,13 @@ export interface StartedCase {
   history_id: string | null;
   xid: string | null;
   evaluation: {
-    requirements: { id: string; status: string; dueAt?: string; eligible: string[] }[];
+    requirements: {
+      id: string;
+      status: string;
+      dueAt?: string;
+      eligible: string[];
+      explanation: string;
+    }[];
     stages: { id: string; status: string }[];
     milestones: { id: string; reached: boolean }[];
     ended?: { state: string };
@@ -155,6 +170,14 @@ export interface StartedCase {
 }
 
 export const hasDatabase = () => databaseUrl() !== undefined;
+
+/** A projection report that names no difference. */
+export const isClean = (r: ProjectionReport) =>
+  r.requirement_statuses.length === 0 &&
+  r.assignments.opened.length === 0 &&
+  r.assignments.updated.length === 0 &&
+  r.assignments.closed.length === 0 &&
+  r.case.final_state === null;
 
 export interface HarnessOptions {
   defaults?: Partial<ServiceDefaults>;
@@ -176,7 +199,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const clock = fakeClock();
   const ports = fakePorts(clock, options.pdfRenderer ? { pdfRenderer: options.pdfRenderer } : {});
   const publicUrl = options.publicUrl ?? "http://localhost:3000";
-  const service = createService({
+  const deps: ServiceDeps = {
     db,
     ports: ports.ports,
     clock,
@@ -186,7 +209,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       ...options.defaults,
     },
     publicUrl,
-  });
+  };
+  const service = createService(deps);
   const slug = `org-${randomBytes(3).toString("hex")}`;
   const created = await service.createOrganization({
     name: `Org ${slug}`,
@@ -261,6 +285,14 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     }
   };
   const runSql: Harness["sql"] = (person, fn) => withSession(db, caller(person).session, fn);
+  const roleIdNamed = async (name: string) => {
+    const found = await runSql("admin", (tx) =>
+      tx.execute(sql`SELECT id FROM roles WHERE name = ${name}`),
+    );
+    const id = found.rows[0]?.id as string | undefined;
+    if (!id) throw new Error(`There is no role named ${name}.`);
+    return id;
+  };
   const grantRole: Harness["grantRole"] = async (
     person,
     role,
@@ -268,11 +300,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   ) => {
     // As the Admin would grant it: an identical grant is not added twice, and the open Cases the
     // grant reaches are re-projected once the repair jobs run.
-    const found = await runSql("admin", (tx) =>
-      tx.execute(sql`SELECT id FROM roles WHERE name = ${role}`),
-    );
-    const roleId = found.rows[0]?.id as string | undefined;
-    if (!roleId) throw new Error(`There is no role named ${role}.`);
+    const roleId = await roleIdNamed(role);
     await service.ensureRoleGrants(caller("admin").session, people[person].memberId, [
       { roleId, projectId },
     ]);
@@ -377,18 +405,6 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     }
     return { quote, justification };
   };
-  const purchaseToApproval: Harness["purchaseToApproval"] = async (input = {}) => {
-    const started = await startPurchase({
-      amount: "30000",
-      vendor: input.vendor ?? "Northwind",
-      reason: "New laptops",
-    });
-    const caseId = started.case.id;
-    await bindQuoteAndJustification(caseId);
-    await decide("requester", caseId, "documents", "Submit");
-    await decide("reviewer", caseId, "budget", "Approve");
-    return decide<StartedCase>("reviewer", caseId, "legal", "Approve");
-  };
   const decide: Harness["decide"] = async (person, caseId, requirementId, outcome, extra = {}) =>
     (
       await runFull("decide", person, {
@@ -402,9 +418,13 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const submittedPurchase: Harness["submittedPurchase"] = async ({ vendor = "Northwind" } = {}) => {
     const started = await startPurchase({ amount: "30000", vendor, reason: "New laptops" });
     await bindQuoteAndJustification(started.case.id);
-    await drain();
     await decide("requester", started.case.id, "documents", "Submit");
     return started.case;
+  };
+  const purchaseToApproval: Harness["purchaseToApproval"] = async (input = {}) => {
+    const c = await submittedPurchase(input);
+    await decide("reviewer", c.id, "budget", "Approve");
+    return decide<StartedCase>("reviewer", c.id, "legal", "Approve");
   };
   type Grants = { items: { id: string; role_id: string; project_id: string | null }[] };
   const grantsOf = async (person: Person) =>
@@ -433,13 +453,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     };
   };
   const revokeGrants: Harness["revokeGrants"] = async (person, filter = {}) => {
-    const roleId = filter.role
-      ? ((
-          await runSql("admin", (tx) =>
-            tx.execute(sql`SELECT id FROM roles WHERE name = ${filter.role}`),
-          )
-        ).rows[0]?.id as string | undefined)
-      : undefined;
+    const roleId = filter.role ? await roleIdNamed(filter.role) : undefined;
     for (const g of (await grantsOf(person)).items) {
       if (filter.role && g.role_id !== roleId) continue;
       if (filter.projectId === null && g.project_id !== null) continue;
@@ -485,6 +499,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   };
   return {
     db,
+    deps,
     service,
     clock,
     ports,
@@ -515,5 +530,3 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     close: () => pool.end(),
   };
 }
-
-export { builtinRoles };

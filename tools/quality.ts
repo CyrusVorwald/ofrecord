@@ -34,11 +34,14 @@ const run = (command: () => string) => {
     return { ok: false, output: `${e.stdout ?? ""}${e.stderr ?? ""}` };
   }
 };
-const sourceFiles = run(() =>
-  execFileSync("git", ["ls-files", "-co", "--exclude-standard", "*.ts", "*.tsx"], options),
-)
-  .output.split("\n")
-  .filter((f) => f && existsSync(f));
+// A file unmerged mid-merge is listed once per stage, so the list is made unique.
+const sourceFiles = [
+  ...new Set(
+    run(() =>
+      execFileSync("git", ["ls-files", "-co", "--exclude-standard", "*.ts", "*.tsx"], options),
+    ).output.split("\n"),
+  ),
+].filter((f) => f && existsSync(f));
 const failures: string[] = [];
 
 // 1. Duplication.

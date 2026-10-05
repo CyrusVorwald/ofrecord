@@ -25,10 +25,10 @@ export interface Template {
     effectiveFrom: string;
   }[];
   form: { slug: string; name: string; schema: FormSchema };
-  process: { slug: string; name: string; definition: ProcessDefinition };
+  process: { slug: string; definition: ProcessDefinition };
 }
 
-/** The example in docs/process-definition.md. The engine's test fixture is a copy of this; the template is product data. */
+/** The example in docs/process-definition.md; a test holds the engine's fixture equal to it. */
 const purchaseRequest: ProcessDefinition = {
   schemaVersion: 2,
   name: "Purchase request",
@@ -100,6 +100,12 @@ const purchaseRequest: ProcessDefinition = {
   ],
 };
 
+const categoryOptions = [
+  { id: "equipment", label: "Equipment" },
+  { id: "services", label: "Services" },
+  { id: "software", label: "Software" },
+];
+
 export const purchaseRequestTemplate = {
   name: "purchase-request",
   title: "Purchase request",
@@ -123,13 +129,7 @@ export const purchaseRequestTemplate = {
         slug: "category",
         name: "Category",
         type: "select",
-        config: {
-          options: [
-            { id: "equipment", label: "Equipment" },
-            { id: "services", label: "Services" },
-            { id: "software", label: "Software" },
-          ],
-        },
+        config: { options: categoryOptions },
       },
     ],
   },
@@ -181,17 +181,13 @@ export const purchaseRequestTemplate = {
           label: "Category",
           type: "select",
           attribute: "category",
-          options: [
-            { id: "equipment", label: "Equipment" },
-            { id: "services", label: "Services" },
-            { id: "software", label: "Software" },
-          ],
+          options: categoryOptions,
         },
         { slug: "reason", label: "Reason for the purchase", type: "text", required: true },
       ],
     },
   },
-  process: { slug: "purchase-request", name: "Purchase request", definition: purchaseRequest },
+  process: { slug: "purchase-request", definition: purchaseRequest },
 } satisfies Template;
 
 export const templates: Record<string, Template> = {

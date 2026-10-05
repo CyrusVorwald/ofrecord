@@ -47,7 +47,7 @@ export function documentProcessingContract(
       expect(textOf(result)).toBe("ab�c�");
     });
 
-    it("keeps at most the maximum number of characters", async () => {
+    it("keeps at most the maximum number of characters, never half a surrogate pair", async () => {
       const processing = await make();
       const long = "x".repeat(EXTRACTED_TEXT_MAX_CHARS + 25);
       const result = await processing.extractText({
@@ -55,6 +55,26 @@ export function documentProcessingContract(
         contentType: "text/plain",
       });
       expect(textOf(result).length).toBe(EXTRACTED_TEXT_MAX_CHARS);
+      const kept = "x".repeat(EXTRACTED_TEXT_MAX_CHARS - 1);
+      const split = await processing.extractText({
+        body: streamOf(utf8(`${kept}😀x`), 65_536),
+        contentType: "text/plain",
+      });
+      expect(textOf(split)).toBe(kept);
+    });
+
+    it("answers JSON and XML as text", async () => {
+      const processing = await make();
+      for (const contentType of [
+        "application/json",
+        "application/vnd.api+json",
+        "application/xml",
+        "image/svg+xml",
+      ]) {
+        const body = `{"type": "${contentType}"} <a>&amp;</a>`;
+        const result = await processing.extractText({ body: streamOf(utf8(body)), contentType });
+        expect(textOf(result), contentType).toBe(body);
+      }
     });
 
     it("extracts a PDF's lines in reading order, page by page", async () => {

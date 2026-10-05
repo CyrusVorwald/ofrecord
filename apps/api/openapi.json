@@ -98,7 +98,7 @@
             "type": "string"
           },
           "case_number": {
-            "type": "number"
+            "type": "integer"
           },
           "case_requirement_id": {
             "type": "string"
@@ -228,7 +228,7 @@
             "type": "string"
           },
           "case_number": {
-            "type": "number"
+            "type": "integer"
           },
           "case_requirement_id": {
             "type": "string"
@@ -372,6 +372,22 @@
             "type": "string"
           },
           "type": {
+            "enum": [
+              "text",
+              "email",
+              "phone",
+              "number",
+              "rating",
+              "currency",
+              "date",
+              "timestamp",
+              "checkbox",
+              "select",
+              "multi_select",
+              "location",
+              "record_reference",
+              "actor_reference"
+            ],
             "type": "string"
           },
           "updated_at": {
@@ -662,7 +678,7 @@
             ]
           },
           "number": {
-            "type": "number"
+            "type": "integer"
           },
           "process_id": {
             "type": "string"
@@ -695,7 +711,7 @@
             "type": "string"
           },
           "version": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -838,7 +854,7 @@
             ]
           },
           "number": {
-            "type": "number"
+            "type": "integer"
           },
           "process_id": {
             "type": "string"
@@ -859,7 +875,7 @@
             "type": "string"
           },
           "version": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -1016,7 +1032,7 @@
             "type": "string"
           },
           "version_number": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -1704,7 +1720,7 @@
             "type": "string"
           },
           "version_number": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -2021,7 +2037,7 @@
           },
           "version_number": {
             "type": [
-              "number",
+              "integer",
               "null"
             ]
           },
@@ -2421,10 +2437,10 @@
             "$ref": "#/components/schemas/FormSchema"
           },
           "schema_version": {
-            "type": "number"
+            "type": "integer"
           },
           "version_number": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -4090,11 +4106,11 @@
             "type": "string"
           },
           "effective_from": {
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date",
             "type": "string"
           },
           "effective_until": {
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date",
             "type": [
               "string",
               "null"
@@ -4119,7 +4135,7 @@
             "type": "string"
           },
           "version_number": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -4849,7 +4865,7 @@
             "$ref": "#/components/schemas/ProcessDefinition"
           },
           "definition_schema_version": {
-            "type": "number"
+            "type": "integer"
           },
           "id": {
             "type": "string"
@@ -4877,7 +4893,7 @@
             "$ref": "#/components/schemas/VerificationReport"
           },
           "version_number": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -4911,7 +4927,7 @@
             "$ref": "#/components/schemas/ProcessDefinition"
           },
           "definition_schema_version": {
-            "type": "number"
+            "type": "integer"
           },
           "id": {
             "type": "string"
@@ -4936,7 +4952,7 @@
             "$ref": "#/components/schemas/VerificationReport"
           },
           "version_number": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -5032,9 +5048,6 @@
               "null"
             ]
           },
-          "updated_at": {
-            "type": "string"
-          },
           "values": {
             "additionalProperties": {},
             "type": "object"
@@ -5046,7 +5059,6 @@
           "project_id",
           "archived_at",
           "created_at",
-          "updated_at",
           "values",
           "title",
           "title_slug",
@@ -5206,6 +5218,10 @@
                 "type": "string"
               },
               "kind": {
+                "enum": [
+                  "added",
+                  "removed"
+                ],
                 "type": "string"
               },
               "reason": {
@@ -5594,7 +5610,7 @@
             "type": "string"
           },
           "number": {
-            "type": "number"
+            "type": "integer"
           },
           "process_name": {
             "type": "string"
@@ -5649,7 +5665,7 @@
           },
           "case_number": {
             "type": [
-              "number",
+              "integer",
               "null"
             ]
           },
@@ -5669,7 +5685,7 @@
             "type": "string"
           },
           "ordinal": {
-            "type": "number"
+            "type": "integer"
           },
           "project_id": {
             "type": [
@@ -6088,20 +6104,6 @@
           },
           {
             "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "enum": [
-                "open",
-                "completed",
-                "no_longer_needed",
-                "cancelled"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "sort",
             "required": false,
             "schema": {
@@ -6380,7 +6382,7 @@
     },
     "/api/v1/attributes": {
       "get": {
-        "description": "The attributes of an object or a process.",
+        "description": "The attributes of an object, a process, or both together.",
         "operationId": "list-attribute-definitions",
         "parameters": [
           {
@@ -6701,11 +6703,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -6715,7 +6717,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -6803,7 +6805,7 @@
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "200": {
@@ -6892,11 +6894,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -6906,7 +6908,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -7055,11 +7057,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -7069,7 +7071,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -7129,10 +7131,7 @@
             "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -7141,10 +7140,7 @@
             "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -7597,11 +7593,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -7611,7 +7607,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -7780,11 +7776,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -7794,7 +7790,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -7943,11 +7939,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -7957,7 +7953,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -8334,20 +8330,21 @@
           },
           {
             "in": "query",
-            "name": "cursor",
+            "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
             }
           },
           {
             "in": "query",
-            "name": "limit",
+            "name": "cursor",
             "required": false,
             "schema": {
-              "maximum": 200,
-              "minimum": 1,
-              "type": "integer"
+              "type": "string"
             }
           }
         ],
@@ -8505,8 +8502,7 @@
         ],
         "x-ofrecord-kind": "read",
         "x-ofrecord-refusals": [
-          "source-missing",
-          "source-changed"
+          "source-missing"
         ],
         "x-ofrecord-tier": 1
       }
@@ -8763,11 +8759,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -8777,7 +8773,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -9396,11 +9392,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -9410,7 +9406,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -9696,11 +9692,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -9710,7 +9706,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -9856,11 +9852,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -9870,7 +9866,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -10227,11 +10223,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -10241,7 +10237,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -10417,11 +10413,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -10431,7 +10427,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -10611,11 +10607,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -10625,7 +10621,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -11195,11 +11191,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -11209,7 +11205,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -11505,11 +11501,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -11519,7 +11515,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -11836,11 +11832,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -11850,7 +11846,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -12170,11 +12166,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -12184,7 +12180,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -12330,11 +12326,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -12344,7 +12340,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -12672,11 +12668,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -12686,7 +12682,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -12768,7 +12764,7 @@
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "200": {
@@ -12857,11 +12853,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -12871,7 +12867,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -13195,11 +13191,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -13209,7 +13205,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -13267,7 +13263,7 @@
             "name": "as_of",
             "required": false,
             "schema": {
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "format": "date",
               "type": "string"
             }
           }
@@ -13416,11 +13412,11 @@
               "schema": {
                 "properties": {
                   "effective_from": {
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "format": "date",
                     "type": "string"
                   },
                   "effective_until": {
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "format": "date",
                     "type": [
                       "string",
                       "null"
@@ -13532,11 +13528,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -13546,7 +13542,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -13846,11 +13842,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -13860,7 +13856,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -14135,11 +14131,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -14149,7 +14145,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -14180,7 +14176,7 @@
         "tags": [
           "organization"
         ],
-        "x-ofrecord-confirmation": "Change the project.",
+        "x-ofrecord-confirmation": "Rename the project to {name}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-tier": 2
       }
@@ -14295,11 +14291,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -14309,7 +14305,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -15249,11 +15245,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -15263,7 +15259,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -15627,7 +15623,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -15667,6 +15663,7 @@
           "document-archived",
           "case-ended",
           "unknown-requirement",
+          "requirement-removed",
           "type-not-needed",
           "upload-missing",
           "upload-confirmed",
@@ -16227,7 +16224,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -16266,6 +16263,7 @@
           "requirement-unnamed",
           "not-discretionary",
           "invalid-requirement",
+          "reason-required",
           "case-ended",
           "project-archived"
         ],
@@ -16330,7 +16328,7 @@
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "202": {
@@ -16419,11 +16417,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -16433,7 +16431,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -16631,7 +16629,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -16667,6 +16665,7 @@
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "not-permitted",
+          "reason-required",
           "close-blocked",
           "case-ended",
           "project-archived"
@@ -16850,7 +16849,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -16888,6 +16887,7 @@
           "not-eligible",
           "separation-of-duties",
           "unknown-requirement",
+          "requirement-removed",
           "not-open",
           "blocked",
           "unknown-outcome",
@@ -17575,7 +17575,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -17763,11 +17763,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -17777,7 +17777,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -18154,7 +18154,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -18188,6 +18188,9 @@
         "x-ofrecord-confirmation": "Reassigning {requirement} changes only who is asked.",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
+          "unknown-requirement",
+          "requirement-removed",
+          "not-open",
           "reassign-not-eligible",
           "reassign-no-one",
           "reassign-all",
@@ -18361,7 +18364,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -18398,7 +18401,13 @@
           "unknown-decision",
           "reconfirm-not-needed",
           "decision-superseded",
+          "requirement-removed",
+          "not-open",
+          "blocked",
+          "no-policy-version",
+          "not-permitted",
           "not-eligible",
+          "separation-of-duties",
           "case-ended",
           "project-archived"
         ],
@@ -18573,7 +18582,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -18610,7 +18619,9 @@
         "x-ofrecord-refusals": [
           "not-permitted",
           "unknown-requirement",
+          "requirement-removed",
           "mandatory",
+          "reason-required",
           "case-ended",
           "project-archived"
         ],
@@ -18784,7 +18795,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -18820,7 +18831,9 @@
         "x-ofrecord-refusals": [
           "not-permitted",
           "unknown-requirement",
+          "requirement-removed",
           "not-open",
+          "reason-required",
           "case-ended",
           "project-archived"
         ],
@@ -18990,7 +19003,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -19199,7 +19212,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -19235,7 +19248,10 @@
         "x-ofrecord-refusals": [
           "not-permitted",
           "unknown-requirement",
+          "requirement-removed",
           "waive-blocked",
+          "not-open",
+          "reason-required",
           "case-ended",
           "project-archived"
         ],
@@ -19291,35 +19307,17 @@
                   "allOf": [
                     {
                       "properties": {
-                        "document_type_slugs": {
-                          "items": {
-                            "type": "string"
-                          },
-                          "type": "array"
-                        },
                         "form_id": {
                           "type": "string"
                         },
                         "object_id": {
                           "type": "string"
                         },
-                        "policy_ids": {
-                          "additionalProperties": {
-                            "type": "string"
-                          },
-                          "type": "object"
-                        },
                         "process": {
                           "$ref": "#/components/schemas/ProcessRow"
                         },
                         "process_version": {
                           "$ref": "#/components/schemas/ProcessVersionRow"
-                        },
-                        "role_ids": {
-                          "additionalProperties": {
-                            "type": "string"
-                          },
-                          "type": "object"
                         },
                         "template": {
                           "type": "string"
@@ -19330,10 +19328,7 @@
                         "object_id",
                         "process",
                         "process_version",
-                        "form_id",
-                        "role_ids",
-                        "policy_ids",
-                        "document_type_slugs"
+                        "form_id"
                       ],
                       "type": "object"
                     },
@@ -19415,11 +19410,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -19429,7 +19424,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -19635,7 +19630,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -20074,11 +20069,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -20088,7 +20083,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -20595,11 +20590,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -20609,7 +20604,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -20760,11 +20755,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -20774,7 +20769,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -20981,11 +20976,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -20995,7 +20990,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -21334,11 +21329,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -21348,7 +21343,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -21518,11 +21513,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -21532,7 +21527,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -21748,7 +21743,7 @@
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "200": {
@@ -21837,11 +21832,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -21851,7 +21846,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -22186,11 +22181,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -22200,7 +22195,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -22254,6 +22249,7 @@
                   },
                   "ids": {
                     "items": {
+                      "format": "uuid",
                       "type": "string"
                     },
                     "maxItems": 200,
@@ -22372,7 +22368,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -22526,11 +22522,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -22540,7 +22536,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -23014,11 +23010,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -23028,7 +23024,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {
@@ -23174,11 +23170,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -23188,7 +23184,7 @@
                 }
               }
             },
-            "description": "The body is larger than 4 MB."
+            "description": "The request is larger than 4 MB."
           },
           "415": {
             "content": {

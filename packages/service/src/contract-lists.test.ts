@@ -23,7 +23,11 @@ const bindings: Record<string, () => void> = {
   actorKinds: same(schemas.actorKinds, stored.actorKinds),
   assignmentStatuses: same(schemas.assignmentStatuses, stored.assignmentStatuses),
   attributeOwnerKinds: same(schemas.attributeOwnerKinds, stored.attributeOwnerKinds),
-  attributeTypeNames: same(schemas.attributeTypeNames, ruledAttributeTypes),
+  // The column's order fixes its check constraint; the contract's is the picker's.
+  attributeTypeNames: () => {
+    same(schemas.attributeTypeNames, ruledAttributeTypes)();
+    expect([...schemas.attributeTypeNames].sort()).toEqual([...stored.attributeTypes].sort());
+  },
   auditPackageFormats: same(schemas.auditPackageFormats, stored.auditPackageFormats),
   auditPackageStatuses: same(schemas.auditPackageStatuses, stored.auditPackageStatuses),
   // `strict` enforcement is Phase 2: the column allows it, no Phase 1 definition may name it.
@@ -68,6 +72,8 @@ const schemasOwned: Record<string, string> = {
   formFieldTypes: "Part of the Form schema, stored as JSON under its own schema.",
   impactEffects: "Part of the Process definition, stored as JSON under its own schema.",
   milestoneFinals: "Part of the Process definition; finalStates, which is bound, holds each.",
+  numericAttributeTypes:
+    "The attribute types a comparison may test; the engine and the process editor read this one list.",
   processFilters: "The View filters that name part of a Process; a View stores them as JSON.",
   sortDirections: "The directions a sorted list offers; nothing stores them.",
   stageStatuses: "What the evaluation reports; nothing stores them.",

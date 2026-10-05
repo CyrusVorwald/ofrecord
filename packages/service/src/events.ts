@@ -1,7 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { settingNames } from "@ofrecord/db/session";
-import { type EventType, eventTypes } from "@ofrecord/schemas";
+import type { EventType } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { systemActorOf } from "./permissions.ts";
@@ -13,16 +13,6 @@ import { jsonb } from "./sql.ts";
  * The delivery outbox (docs/api-surface.md, Events): rows written in the same transaction as the
  * change, payloads in public API shapes, and a notification on commit for the stream to wake on.
  */
-export { type EventType, eventTypes };
-
-const known = new Set<string>(eventTypes);
-
-/** An event type named elsewhere, such as by the engine's derived events, checked against the list. */
-export function eventType(type: string): EventType {
-  if (!known.has(type)) throw new Error(`${type} is not a known event type.`);
-  return type as EventType;
-}
-
 export interface OutboundEvent {
   type: EventType;
   subjectId: string;
@@ -54,16 +44,14 @@ export async function emitEvents(
   tx: Tx,
   scope: Scope,
   events: readonly OutboundEvent[],
-): Promise<string[]> {
-  if (events.length === 0) return [];
+): Promise<void> {
+  if (events.length === 0) return;
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtext(${`events:${scope.organizationId}`}))`,
   );
-  const ids: string[] = [];
   let lastSequence = 0;
   for (const e of events) {
     const id = uuidv7();
-    ids.push(id);
     const [written] = await rows<{ sequence: string }>(
       tx,
       sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, case_id, payload, occurred_at, created_by_actor_id)
@@ -77,7 +65,6 @@ export async function emitEvents(
     last_sequence: lastSequence,
   };
   await tx.execute(sql`SELECT pg_notify(${EVENTS_CHANNEL}, ${JSON.stringify(notification)})`);
-  return ids;
 }
 
 /** One row of the outbox as the stream carries it (docs/api-surface.md, REST conventions). */

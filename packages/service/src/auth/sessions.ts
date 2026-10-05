@@ -33,28 +33,24 @@ export async function createSession(
     idToken?: string | undefined;
     channel: string;
     now: Date;
-    ttlSeconds?: number;
   },
 ): Promise<CreatedSession> {
   const id = uuidv7();
   const token = newSecret();
-  const expiresAt = new Date(
-    input.now.getTime() + (input.ttlSeconds ?? SESSION_TTL_SECONDS) * 1000,
-  );
+  const expiresAt = new Date(input.now.getTime() + SESSION_TTL_SECONDS * 1000);
   const encrypted = input.idToken
     ? Buffer.from(
         await kms.encrypt({
-          keyId: kms.keyId,
           plaintext: new TextEncoder().encode(input.idToken),
           context: { session_id: id },
         }),
       ).toString("base64url")
     : null;
-  const { session, actor, member } = input.signedIn;
+  const { session, actor } = input.signedIn;
   await withSession(db, session, async (tx) => {
     await tx.execute(
-      sql`INSERT INTO sessions (id, organization_id, actor_id, member_id, token_hash, id_token_encrypted, channel, last_seen_at, expires_at, created_by_actor_id)
-          VALUES (${id}, ${session.organizationId}, ${actor.id}, ${member.id}, ${hashSecret(token)}, ${encrypted}, ${input.channel}, ${input.now}, ${expiresAt}, ${actor.id})`,
+      sql`INSERT INTO sessions (id, organization_id, actor_id, token_hash, id_token_encrypted, last_seen_at, expires_at, created_by_actor_id)
+          VALUES (${id}, ${session.organizationId}, ${actor.id}, ${hashSecret(token)}, ${encrypted}, ${input.now}, ${expiresAt}, ${actor.id})`,
     );
     await audit(
       tx,
@@ -95,13 +91,12 @@ export async function resolveSession(
       id: string;
       organization_id: string;
       actor_id: string;
-      member_id: string;
       expires_at: Date;
       revoked_at: Date | null;
       last_seen_at: Date;
     }>(
       tx,
-      sql`SELECT id, organization_id, actor_id, member_id, expires_at, revoked_at, last_seen_at FROM sessions WHERE token_hash = ${tokenHash}`,
+      sql`SELECT id, organization_id, actor_id, expires_at, revoked_at, last_seen_at FROM sessions WHERE token_hash = ${tokenHash}`,
     ),
   );
   if (!row || row.revoked_at || row.expires_at.getTime() <= now.getTime()) return null;
@@ -110,7 +105,7 @@ export async function resolveSession(
     const found = await one<{ id: string; email: string; status: string; display_name: string }>(
       tx,
       sql`SELECT m.id, m.email, m.status, a.display_name FROM members m JOIN actors a ON a.id = m.actor_id
-           WHERE m.id = ${row.member_id} AND a.disabled_at IS NULL`,
+           WHERE m.actor_id = ${row.actor_id} AND a.disabled_at IS NULL`,
     );
     if (
       found?.status === "active" &&
@@ -134,20 +129,28 @@ export async function resolveSession(
   };
 }
 
-/** Ends the session and returns the ID token the provider issued, for the sign-out hint. */
+/**
+ * Ends the session and returns the ID token the provider issued, for the sign-out hint. The token is
+ * decrypted after the revocation commits: the hint is a courtesy, and a KMS that fails must not keep
+ * the session alive.
+ */
 export async function revokeSession(
   db: Db,
   kms: KmsPort,
-  input: { resolved: ResolvedSession; channel: string; now: Date },
+  input: {
+    resolved: Pick<ResolvedSession, "id" | "session" | "actor">;
+    channel: string;
+    now: Date;
+  },
 ): Promise<{ idToken: string | null }> {
   const { resolved } = input;
-  return withSession(db, resolved.session, async (tx) => {
+  const encrypted = await withSession(db, resolved.session, async (tx) => {
     const row = await one<{ id_token_encrypted: string | null }>(
       tx,
       sql`UPDATE sessions SET revoked_at = ${input.now} WHERE id = ${resolved.id} AND revoked_at IS NULL RETURNING id_token_encrypted`,
     );
     // A second sign-out of the same session finds nothing to revoke and records nothing.
-    if (!row) return { idToken: null };
+    if (!row) return null;
     await audit(
       tx,
       {
@@ -163,14 +166,19 @@ export async function revokeSession(
         subjectId: resolved.id,
       },
     );
-    if (!row.id_token_encrypted) return { idToken: null };
+    return row.id_token_encrypted;
+  });
+  if (!encrypted) return { idToken: null };
+  try {
     const plaintext = await kms.decrypt({
-      keyId: kms.keyId,
-      ciphertext: new Uint8Array(Buffer.from(row.id_token_encrypted, "base64url")),
+      ciphertext: new Uint8Array(Buffer.from(encrypted, "base64url")),
       context: { session_id: resolved.id },
     });
     return { idToken: new TextDecoder().decode(plaintext) };
-  });
+  } catch {
+    // The session is already revoked; without the token the provider's session ends on its own.
+    return { idToken: null };
+  }
 }
 
 /**

@@ -1,4 +1,3 @@
-// @vitest-environment node
 /// <reference types="node" />
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -101,4 +100,8 @@ describe("the components", () => {
       expect(arbitraryValues(source)).toEqual(shipped[name] ?? []);
     },
   );
+
+  it("allow arbitrary values only for components that exist", () => {
+    expect(Object.keys(shipped).filter((k) => !components.some(([n]) => n === k))).toEqual([]);
+  });
 });

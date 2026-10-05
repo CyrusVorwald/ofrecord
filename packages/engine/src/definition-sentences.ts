@@ -23,16 +23,15 @@ export const decisionsNeeded = ({ satisfiedBy: s }: Requirement): string =>
 export const typeName = (types: Record<string, string>, slug: string): string =>
   lower(types[slug] ?? slug);
 
-type Parts = { id: string; name: string }[];
-/** Names a milestone "the X milestone" and a requirement or milestone by its id; an unknown id as itself. */
-export function partNamer(requirements: Parts, milestones: Parts) {
-  const requirementNames = new Map(requirements.map((r) => [r.id, r.name]));
-  const milestoneNames = new Map(milestones.map((m) => [m.id, m.name]));
+/** A Requirement's or Milestone's name by id; where several definitions name a part, the last wins. */
+export function partNames(definitions: ProcessDefinition[]) {
+  const names = new Map(definitions.flatMap((d) => d.requirements).map((r) => [r.id, r.name]));
+  const milestones = new Map(definitions.flatMap((d) => d.milestones).map((m) => [m.id, m.name]));
   const milestone = (id: string) => {
-    const name = milestoneNames.get(id);
+    const name = milestones.get(id);
     return name === undefined ? id : theMilestone(name);
   };
-  return { milestone, part: (id: string) => requirementNames.get(id) ?? milestone(id) };
+  return { milestone, part: (id: string) => names.get(id) ?? milestone(id) };
 }
 
 /** The names of the requirements whose applicability tests the attribute, in the definition's order. */
@@ -52,7 +51,7 @@ export function definitionSentences(
   const policies = bySlug(references.policies);
   const types = bySlug(references.documentTypes);
   const attributes = bySlug(references.attributes);
-  const { milestone, part } = partNamer(d.requirements, d.milestones);
+  const { milestone, part } = partNames([d]);
   const parts = (ids: string[], conjunction?: string) => joinNames(ids.map(part), conjunction);
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
@@ -63,7 +62,7 @@ export function definitionSentences(
     const asked = [
       ...(r.requires?.documents ?? []).map((e) => {
         const name = e.role ?? typeName(types, e.type);
-        return e.min && e.min > 1 ? count(e.min, name) : `the ${name}`;
+        return e.min && e.min > 1 ? count(e.min, `${name} document`) : `the ${name}`;
       }),
       ...(r.requires?.evidence ? [count(r.requires.evidence.min, "evidence item")] : []),
     ];

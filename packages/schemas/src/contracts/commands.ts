@@ -41,13 +41,22 @@ export const startCase = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/cases",
-  input: z.object({ project_id: rowId }).extend(StartCase.shape),
+  input: z
+    .object({ project_id: rowId })
+    .extend(StartCase.shape)
+    .refine((b) => !(b.record_id && b.values), {
+      path: ["values"],
+      message: "Give a record or new values, not both.",
+    })
+    .refine((b) => !b.intake_form_response_id !== !b.intake_values, {
+      path: ["intake_values"],
+      message: "Give an intake form response or intake values.",
+    }),
   output: CommandOutput,
   status: 201,
   permissions: ["project.write"],
   confirmation: "Starting a case under {process} {difference}",
   errors: ["project-archived"],
-  phase: 1,
   description:
     "Starts a case from a record and an intake form response, or from inline values that create both.",
 });
@@ -102,7 +111,6 @@ export function commandContract<const N extends CaseCommandName>(spec: {
     ...(spec.destructive ? { destructive: true as const } : {}),
     // No case of an archived Project changes (DECISIONS.md).
     errors: [...(spec.errors ?? []), "project-archived"],
-    phase: 1,
     description: spec.description,
   });
 }
@@ -121,6 +129,7 @@ export const decide = commandContract({
     "not-eligible",
     "separation-of-duties",
     "unknown-requirement",
+    "requirement-removed",
     "not-open",
     "blocked",
     "unknown-outcome",
@@ -144,7 +153,13 @@ export const reconfirm = commandContract({
     "unknown-decision",
     "reconfirm-not-needed",
     "decision-superseded",
+    "requirement-removed",
+    "not-open",
+    "blocked",
+    "no-policy-version",
+    "not-permitted",
     "not-eligible",
+    "separation-of-duties",
     "case-ended",
   ],
 });
@@ -163,6 +178,7 @@ export const addEvidence = commandContract({
     "document-archived",
     "case-ended",
     "unknown-requirement",
+    "requirement-removed",
     "type-not-needed",
     "upload-missing",
     "upload-confirmed",
@@ -191,6 +207,7 @@ export const addRequirement = commandContract({
     "requirement-unnamed",
     "not-discretionary",
     "invalid-requirement",
+    "reason-required",
     "case-ended",
   ],
 });
@@ -202,7 +219,14 @@ export const removeRequirement = commandContract({
   confirmation: "Removing {requirement} {difference}",
   description: "Removes a requirement from the case; mandatory requirements cannot be removed.",
   destructive: true,
-  errors: ["not-permitted", "unknown-requirement", "mandatory", "case-ended"],
+  errors: [
+    "not-permitted",
+    "unknown-requirement",
+    "requirement-removed",
+    "mandatory",
+    "reason-required",
+    "case-ended",
+  ],
 });
 
 export const waiveRequirement = commandContract({
@@ -211,7 +235,15 @@ export const waiveRequirement = commandContract({
   permissions: ["project.waive"],
   confirmation: "Waiving {requirement} {difference} Reason: {reason}.",
   description: "Excuses a requirement by authority, with a reason.",
-  errors: ["not-permitted", "unknown-requirement", "waive-blocked", "case-ended"],
+  errors: [
+    "not-permitted",
+    "unknown-requirement",
+    "requirement-removed",
+    "waive-blocked",
+    "not-open",
+    "reason-required",
+    "case-ended",
+  ],
 });
 
 export const reassign = commandContract({
@@ -221,6 +253,9 @@ export const reassign = commandContract({
   confirmation: "Reassigning {requirement} changes only who is asked.",
   description: "Changes who is asked to act on a requirement, without touching decisions.",
   errors: [
+    "unknown-requirement",
+    "requirement-removed",
+    "not-open",
     "reassign-not-eligible",
     "reassign-no-one",
     "reassign-all",
@@ -235,7 +270,14 @@ export const reopenRequirement = commandContract({
   permissions: ["project.route"],
   confirmation: "Reopening {requirement} {difference}",
   description: "Reopens a satisfied, waived, or vetoed requirement; its decisions are superseded.",
-  errors: ["not-permitted", "unknown-requirement", "not-open", "case-ended"],
+  errors: [
+    "not-permitted",
+    "unknown-requirement",
+    "requirement-removed",
+    "not-open",
+    "reason-required",
+    "case-ended",
+  ],
 });
 
 export const closeCase = commandContract({
@@ -245,7 +287,7 @@ export const closeCase = commandContract({
   confirmation: "Closing {case} ends it as closed. Reason: {reason}.",
   description: "Ends the case as closed, with a reason.",
   destructive: true,
-  errors: ["not-permitted", "close-blocked", "case-ended"],
+  errors: ["not-permitted", "reason-required", "close-blocked", "case-ended"],
 });
 
 export const migrateCase = commandContract({

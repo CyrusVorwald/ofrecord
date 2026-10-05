@@ -14,8 +14,9 @@ import { slugOf } from "@ofrecord/schemas/slug";
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Decorator } from "@storybook/react-vite";
 import { createElement } from "react";
-import { within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { EditProcess } from "@/components/process/editor";
+import { apple, CommandPalette } from "@/components/shell/command-palette";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import type { Session } from "@/lib/session";
@@ -39,7 +40,7 @@ import {
   versionList,
 } from "@/lib/tables";
 import { viewList } from "@/lib/views";
-import { caseDetail, json, noDifference } from "./fixtures";
+import { CASE_ID, caseDetail, json, noDifference, PROJECT_ID } from "./fixtures";
 import quoteUrl from "./quote.pdf?url";
 
 /**
@@ -53,18 +54,24 @@ export const people = {
   sam: { id: "0190a000-0000-7000-8000-0000000000e3", name: "Sam Lee" },
 };
 
-const directory: Output<"list-actors"> = {
-  items: Object.values(people).map((p) => ({
-    id: p.id,
-    kind: "member" as const,
-    display_name: p.name,
-    disabled_at: null,
-  })),
-  next_cursor: null,
-};
+/** One page of a list read, the last. */
+export const page = <T>(items: T[]) => ({ items, next_cursor: null });
 
-export const CASE_ID = "0190a000-0000-7000-8000-000000000001";
-export const PROJECT_ID = "0190a000-0000-7000-8000-0000000000aa";
+/** The Actor directory's read, seeded so names resolve: every one of `people`. */
+export const directoryQuery = [
+  actorDirectory.queryKey,
+  {
+    items: Object.values(people).map((p) => ({
+      id: p.id,
+      kind: "member" as const,
+      display_name: p.name,
+      disabled_at: null,
+    })),
+    next_cursor: null,
+  } satisfies Output<"list-actors">,
+] as const;
+
+export { CASE_ID, PROJECT_ID } from "./fixtures";
 
 /**
  * Who reads the page, Ada Approver unless a story says otherwise, reading the Project alone unless
@@ -128,10 +135,7 @@ export const template = (fields: Partial<TemplateSummary> = {}): TemplateSummary
 
 /** The reads every case story seeds: the Actor directory, so names resolve, and the reader. */
 export const caseQueries = (reader?: { id: string; name: string }) =>
-  [
-    [actorDirectory.queryKey, directory],
-    [keys.session(), session(reader)],
-  ] as const;
+  [directoryQuery, [keys.session(), session(reader)]] as const;
 
 /** A requirement as the evaluation reports it; every sentence is a sentinel naming it. */
 export function requirement(
@@ -647,7 +651,7 @@ export const processListItem = (fields: Partial<ProcessListItem> = {}): ProcessL
     project_id: PROJECT_ID,
     object_id: OBJECT_ID,
     name,
-    slug: slugOf(name),
+    slug: slugOf(name, "process"),
     current_version_id: versionId(2),
     current_version_number: 2,
     intake: "purchase-request",
@@ -738,20 +742,14 @@ export const purchaseSentences = sentinelSentences(purchaseDefinition) as {
   milestones: Record<"submitted" | "approved", string>;
 };
 
-/** A report on the purchase request: two sentinel findings, the second on when legal review applies. */
+/** A report on the purchase request: one sentinel finding on the budget review. */
 export const purchaseReport = {
   findings: [
     {
       code: "mandatory-holds",
       level: "ok" as const,
-      message: "Sentinel every approved case passes legal review.",
-      requirementIds: ["legal"],
-    },
-    {
-      code: "applicability-explained",
-      level: "ok" as const,
-      message: "Sentinel legal review applies when the amount is at least 25,000.",
-      requirementIds: ["legal"],
+      message: "Sentinel every approved case passes the budget review.",
+      requirementIds: ["budget"],
     },
   ],
   blocking: false,
@@ -811,7 +809,7 @@ export const definitionQueries = [
       next_cursor: null,
     },
   ],
-  [documentTypeList.queryKey, { items: [row(2, "Sentinel quote", "quote")], next_cursor: null }],
+  [documentTypeList.queryKey, page([row(2, "Sentinel quote", "quote")])],
   [
     formList(PROJECT_ID).queryKey,
     {
@@ -840,7 +838,7 @@ export const definitionManager = (reader = people.ada) =>
  */
 export const listQueries = (saved: ViewRow[] = []) =>
   [
-    [actorDirectory.queryKey, directory],
+    directoryQuery,
     [keys.session(), session()],
     [
       processList(PROJECT_ID).queryKey,
@@ -852,7 +850,7 @@ export const listQueries = (saved: ViewRow[] = []) =>
         next_cursor: null,
       },
     ],
-    [viewList(PROJECT_ID).queryKey, { items: saved, next_cursor: null }],
+    [viewList(PROJECT_ID).queryKey, page(saved)],
   ] as const;
 
 /** `get-document-version` for an item, whose file is at `link`. */
@@ -956,7 +954,7 @@ export const editorQueries = (options: { versions?: ProcessVersion[]; reader?: S
   const versions = options.versions ?? [purchaseV2];
   const latest = versions[0];
   return [
-    [actorDirectory.queryKey, directory],
+    directoryQuery,
     [keys.session(), options.reader ?? definitionManager()],
     ...definitionQueries,
     [
@@ -971,11 +969,8 @@ export const editorQueries = (options: { versions?: ProcessVersion[]; reader?: S
         next_cursor: null,
       },
     ],
-    [versionList(PROJECT_ID, PROCESS_ID).queryKey, { items: versions, next_cursor: null }],
-    [
-      attributeList({ object_id: OBJECT_ID, process_id: PROCESS_ID }).queryKey,
-      { items: attributes, next_cursor: null },
-    ],
+    [versionList(PROJECT_ID, PROCESS_ID).queryKey, page(versions)],
+    [attributeList({ object_id: OBJECT_ID, process_id: PROCESS_ID }).queryKey, page(attributes)],
   ];
 };
 
@@ -983,7 +978,7 @@ export const editorQueries = (options: { versions?: ProcessVersion[]; reader?: S
 export const attributeRow = (
   n: number,
   slug: string,
-  type: string,
+  type: Attribute["type"],
   config: Attribute["config"] = {},
   fields: Partial<Attribute> = {},
 ): Attribute => ({
@@ -1112,7 +1107,6 @@ export const recordRow = (n: number, fields: Partial<RecordRow> = {}): RecordRow
   project_id: PROJECT_ID,
   archived_at: null,
   created_at: "2026-09-01T09:00:00.000Z",
-  updated_at: "2026-09-01T09:00:00.000Z",
   values: { vendor: `Vendor ${n}`, amount: { amount: "1250", currency: "USD" }, category: null },
   title: `Sentinel vendor ${n}`,
   title_slug: "vendor",
@@ -1203,15 +1197,15 @@ export const formVersion = (n: number, schema: FormSchema = purchaseForm): FormV
 export const formQueries = (options: { versions?: FormVersion[]; reader?: Session } = {}) => {
   const versions = options.versions ?? [formVersion(1), formVersion(2)];
   return [
-    [actorDirectory.queryKey, directory],
+    directoryQuery,
     [keys.session(), options.reader ?? definitionManager()],
     [
       formList(PROJECT_ID).queryKey,
-      { items: [formRow({ current_version_id: versions.at(-1)?.id ?? null })], next_cursor: null },
+      page([formRow({ current_version_id: versions.at(-1)?.id ?? null })]),
     ],
-    [formVersionList(FORM_ID).queryKey, { items: versions, next_cursor: null }],
-    [processList(PROJECT_ID).queryKey, { items: [processListItem()], next_cursor: null }],
-    [attributeList({ object_id: OBJECT_ID }).queryKey, { items: attributes, next_cursor: null }],
+    [formVersionList(FORM_ID).queryKey, page(versions)],
+    [processList(PROJECT_ID).queryKey, page([processListItem()])],
+    [attributeList({ object_id: OBJECT_ID }).queryKey, page(attributes)],
   ];
 };
 
@@ -1220,3 +1214,27 @@ export const formDraftKey = () => {
   const { organization, actor } = definitionManager();
   return `ofrecord:draft:form:${organization.id}:${actor.id}:${FORM_ID}`;
 };
+
+/** Ctrl or Cmd with K, as the platform presses it. */
+export const modK = apple ? "{Meta>}k{/Meta}" : "{Control>}k{/Control}";
+/** Opens the palette and waits for its field to take focus, so typing is never lost to the opening. */
+export const openPalette = async (userEvent: { keyboard: (text: string) => Promise<void> }) => {
+  await userEvent.keyboard(modK);
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Go to" })).toHaveFocus());
+};
+
+/** The story inside the command palette, in the page's main region, where the palette returns focus. */
+export const inPalette: Decorator = (Story) =>
+  createElement(CommandPalette, {
+    projects: [],
+    project: undefined,
+    children: createElement("div", { id: "main", tabIndex: -1 }, createElement(Story)),
+  });
+
+/** Takes the browser offline for a story; the cleanup it returns brings it back. */
+export function offline() {
+  Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+  return () => {
+    Reflect.deleteProperty(navigator, "onLine");
+  };
+}

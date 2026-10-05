@@ -6,19 +6,19 @@
  * as code. The library warns about the canvas it does not need on import, so warnings are quiet
  * here.
  */
+import { fileURLToPath } from "node:url";
 import { parentPort, workerData } from "node:worker_threads";
 
 export interface PdfTextJob {
   data: Uint8Array;
   maxPages: number;
   maxChars: number;
-  /** The pdfjs-dist package directory, with a trailing slash. */
-  packageDir: string;
 }
 
 export type PdfTextAnswer = { text: string } | { unsupported: true };
 
 const job = workerData as PdfTextJob;
+const packageDir = fileURLToPath(new URL("./", import.meta.resolve("pdfjs-dist/package.json")));
 const post = (answer: PdfTextAnswer) => parentPort?.postMessage(answer);
 
 /** Runs of spaces become one, every line is trimmed, and blank lines collapse. */
@@ -41,10 +41,10 @@ async function extract(): Promise<PdfTextAnswer> {
     data: job.data,
     disableFontFace: true,
     useSystemFonts: false,
-    cMapUrl: `${job.packageDir}cmaps/`,
+    cMapUrl: `${packageDir}cmaps/`,
     cMapPacked: true,
-    standardFontDataUrl: `${job.packageDir}standard_fonts/`,
-    wasmUrl: `${job.packageDir}wasm/`,
+    standardFontDataUrl: `${packageDir}standard_fonts/`,
+    wasmUrl: `${packageDir}wasm/`,
     verbosity: 0,
   });
   try {

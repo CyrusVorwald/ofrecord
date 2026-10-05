@@ -1,11 +1,18 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import type {
+  CaseDetail,
+  CaseListItem,
+  CommandResult,
+  EvidenceItem as EvidenceRow,
+} from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { z } from "zod";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { isClean, projectionReport, repairProjections } from "./projections.ts";
+import { createHarness, type Harness, hasDatabase, isClean } from "../testing/harness.ts";
+import { projectionReport, repairProjections } from "./projections.ts";
 import { caseSearch } from "./reads.ts";
 
 /**
@@ -13,80 +20,10 @@ import { caseSearch } from "./reads.ts";
  * command, and a 409 answer; Evidence items with their Documents and standing; Assignments with
  * their names and Role; and the Case list's summary, sorts, and keyset pages.
  */
-type Detail = {
-  case: { id: string; number: number; version: number; updated_at: string };
-  title: string;
-  process_name: string;
-  process_version_number: number;
-  facts: { slug: string; label: string; text: string }[];
-  evaluation: {
-    requirements: {
-      id: string;
-      name: string;
-      status: string;
-      explanation: string;
-      dueSentence: string | null;
-    }[];
-  };
-  assignments: {
-    id: string;
-    requirement_id: string;
-    requirement_name: string;
-    requirement_kind: string;
-    assignee_actor_id: string | null;
-    assignee_role: string | null;
-    case_number: number;
-    case_title: string;
-    project_id: string;
-    overdue: boolean;
-  }[];
-  evidence: EvidenceItem[];
-  decisions: { id: string; requirement_id: string; sentence: string }[];
-};
-type Answer = Detail & { history_id: string | null; xid: string | null; difference: unknown };
-type EvidenceItem = {
-  id: string;
-  kind: string;
-  document_id: string | null;
-  document_name: string | null;
-  document_type_name: string | null;
-  version_number: number | null;
-  current_version_id: string | null;
-  version_status: string | null;
-  content_type: string | null;
-  size_bytes: number | null;
-  original_name: string | null;
-  has_text: boolean | null;
-  form_id: string | null;
-  form_name: string | null;
-  file_text: string | null;
-  version_text: string | null;
-  stale: string | null;
-  superseded_by_evidence_id: string | null;
-  superseded_sentence: string | null;
-};
-type ListedCase = {
-  id: string;
-  number: number;
-  title: string;
-  process_id: string;
-  process_name: string;
-  final_state: string | null;
-  summary: {
-    active_stages: { id: string; name: string }[];
-    open_requirements: {
-      id: string;
-      name: string;
-      due_at: string | null;
-      overdue: boolean;
-      waiting_on_actor_ids: string[];
-      waiting_on_role: string | null;
-      waiting_on_you: boolean;
-      waiting_on: string;
-    }[];
-    overdue: boolean;
-  };
-};
+type Detail = z.infer<typeof CaseDetail>;
+type Answer = z.infer<typeof CommandResult>;
+type ListedCase = z.infer<typeof CaseListItem>;
+type EvidenceItem = z.infer<typeof EvidenceRow>;
 type Page<T> = { items: T[]; next_cursor: string | null };
 type Counted<T> = Page<T> & { total: number | null };
 type Grouped = Counted<ListedCase> & {
@@ -121,7 +58,8 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     expect(withoutCommand(started)).toEqual(read);
     expect(read.title).toBe("Contoso");
     expect(read.process_name).toBe("Purchase request");
-    expect(read.facts).toContainEqual({ slug: "vendor", label: "Vendor", text: "Contoso" });
+    // The vendor is the title, so its fact is not repeated.
+    expect(read.facts.map((f) => f.slug)).not.toContain("vendor");
     expect(read.facts).toContainEqual({
       slug: "reason",
       label: "Reason for the purchase",
@@ -155,6 +93,21 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
 
   it("answers decide with the Case as get-case reads it right after, and a 409 with the same Case", async () => {
     await h.bindQuoteAndJustification(caseId);
+    // More entries follow version 1 than a conflict lists, so the list is cut to the latest five.
+    const addendum = await h.seedDocument({
+      name: "Addendum",
+      typeSlug: "quote",
+      projectId,
+      versions: 3,
+    });
+    for (const v of addendum.versionIds)
+      await h.run("add-evidence", "requester", {
+        project_id: projectId,
+        case_id: caseId,
+        kind: "document",
+        document_version_id: v,
+        requirement_id: "documents",
+      });
     const submitted = await h.decide<Answer>("requester", caseId, "documents", "Submit");
     expect(submitted.history_id).toBeTruthy();
     expect(withoutCommand(submitted)).toEqual(await getCase("requester"));
@@ -170,6 +123,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     expect(current.case.version).toBe(submitted.case.version);
     // What changed since the version the client sent, as the history tells it to the reader.
     const changes = (refused as { details: { changes: string[] } }).details.changes;
+    expect(changes).toHaveLength(5);
     const history = await h.run<{ items: { sequence: number; sentence: string }[] }>(
       "get-case-history",
       "reviewer",
@@ -612,13 +566,8 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       const evaluated = requirements.find((r) => r.id === a.requirement_id);
       expect(a.ask).toBe(`Decide on ${evaluated?.name}.`);
       expect(a.due_sentence).toBe(evaluated?.dueSentence);
-      // The facts as the case page names them, less the title, the first two.
-      expect(a.facts).toEqual(
-        detail.facts
-          .filter((f) => f.text !== detail.title)
-          .slice(0, 2)
-          .map(({ label, text }) => ({ label, text })),
-      );
+      // The facts as the case page names them, the first two.
+      expect(a.facts).toEqual(detail.facts.slice(0, 2).map(({ label, text }) => ({ label, text })));
       expect(a.facts).toHaveLength(2);
       // Opened at the instant of the entry that created it, as a read as of an instant counts it.
       expect(entries.items.map((e) => e.occurred_at)).toContain(a.since);

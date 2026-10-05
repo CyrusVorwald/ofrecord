@@ -11,6 +11,7 @@ import {
   commandApi,
   PROCESS_ID,
   PROJECT_ID,
+  page,
   people,
   preview,
   processListItem,
@@ -25,7 +26,6 @@ import {
 } from "@/testing/stories";
 import { useProcessCrumbs, VersionPage } from "./process-page";
 
-const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const older = processVersion(1, {
   definition: purchaseDefinition,
   sentences: purchaseSentences,
@@ -72,7 +72,7 @@ export const Older: Story = {
     await expect(version.getByRole("region", { name: "What changed" })).toHaveTextContent(
       "No changes",
     );
-    await expect(version.getAllByRole("definition")[2]).toHaveTextContent("4");
+    await expect(version.getAllByRole("definition")[2]).toHaveTextContent(/^4$/);
     await expect(version.getByText(purchaseSentences.requirements.budget)).toBeVisible();
     for (const name of ["Purchase request", "Current version: 2"]) {
       await expect(canvas.getByRole("link", { name })).toHaveAttribute(
@@ -87,11 +87,14 @@ export const Older: Story = {
 export const NotFound: Story = {
   render: function NotFoundPage() {
     return (
-      <ProjectPage crumbs={useProcessCrumbs(purchasing())} missing="This version does not exist" />
+      <ProjectPage
+        crumbs={useProcessCrumbs(purchasing())}
+        missing="This process or version does not exist"
+      />
     );
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("This version does not exist")).toBeVisible();
+    await expect(canvas.getByText("This process or version does not exist")).toBeVisible();
     await expect(canvas.getByRole("navigation", { name: "breadcrumb" })).toHaveTextContent(
       "Purchasing",
     );

@@ -34,7 +34,6 @@ export const rowOf = {
     id: idOf(overrides),
     ...byAdmin(org),
     actor_id: org.adminActorId,
-    member_id: org.adminMemberId,
     token_hash: uuidv7(),
     expires_at: inHours(1),
     ...overrides,
@@ -62,7 +61,6 @@ export const rowOf = {
     case_id: project.caseId,
     as_of: new Date(),
     formats: ["json"],
-    generated_by_actor_id: org.adminActorId,
     ...overrides,
   }),
 

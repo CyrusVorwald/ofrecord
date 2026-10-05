@@ -223,11 +223,9 @@ function ItemFile({
   const [rotate, setRotate] = useState<HTMLElement | null>(null);
   const slotClass = showing === "pages" ? "contents" : "hidden";
   const moves = previous || next;
+  const siblings = siblingsOf(previous, next);
   const menu: MenuItem[] = moves
-    ? [
-        { label: "Previous document", run: previous && (() => onShow(previous)) },
-        { label: "Next document", run: next && (() => onShow(next)) },
-      ]
+    ? siblings.map(({ label, to }) => ({ label, run: to && (() => onShow(to)) }))
     : [];
 
   useEffect(() => {
@@ -236,17 +234,18 @@ function ItemFile({
 
   usePaletteGroups(
     useMemo(() => {
-      const to = (label: string, other: Openable | undefined) =>
-        other
-          ? [{ value: label, label, detail: other.document_name, run: () => onShow(other) }]
-          : [];
       return [
         {
           value: item.document_name,
           items: [
             { value: "close", label: "Close document", keywords: ["escape"], run: onClose },
-            ...to("Next document", next),
-            ...to("Previous document", previous),
+            ...siblingsOf(previous, next)
+              .toReversed()
+              .flatMap(({ label, to }) =>
+                to
+                  ? [{ value: label, label, detail: to.document_name, run: () => onShow(to) }]
+                  : [],
+              ),
             {
               value: "download",
               label: "Download",
@@ -300,9 +299,15 @@ function ItemFile({
           the zoom menu while it shows, and the search opens over the row. */}
       <div className="group/row @container relative flex items-center gap-1 border-b px-2 py-1.5 max-md:flex-wrap">
         {moves && (
-          <div className="flex shrink-0 items-center @max-2xl:group-has-[.contents>[data-zoom]]/row:hidden">
-            <SiblingButton to={previous} label="Previous document" shortcut="K" onShow={onShow} />
-            <SiblingButton to={next} label="Next document" shortcut="J" onShow={onShow} />
+          <div
+            className={cn(
+              "flex shrink-0 items-center",
+              showing === "pages" && "@max-2xl:group-has-[[data-zoom]]/row:hidden",
+            )}
+          >
+            {siblings.map((sibling) => (
+              <SiblingButton key={sibling.label} {...sibling} onShow={onShow} />
+            ))}
           </div>
         )}
         {/* On a phone the name has a line of its own; wider, the kind and size give way first, and
@@ -405,18 +410,19 @@ function ItemFile({
 
 const noText = "This file has no text to show. Download it to read it.";
 
+/** The documents either side of the one open, each with its control's name, key, and icon. */
+const siblingsOf = (previous: Openable | undefined, next: Openable | undefined) => [
+  { label: "Previous document", to: previous, shortcut: "K", Icon: ChevronUpIcon },
+  { label: "Next document", to: next, shortcut: "J", Icon: ChevronDownIcon },
+];
+
 function SiblingButton({
   to,
   label,
   shortcut,
+  Icon,
   onShow,
-}: {
-  to: Openable | undefined;
-  label: string;
-  shortcut: string;
-  onShow: (item: Openable) => void;
-}) {
-  const Icon = label === "Next document" ? ChevronDownIcon : ChevronUpIcon;
+}: ReturnType<typeof siblingsOf>[number] & { onShow: (item: Openable) => void }) {
   return (
     <Tip label={label} shortcut={shortcut}>
       <Button

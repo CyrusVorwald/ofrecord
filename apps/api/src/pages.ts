@@ -11,7 +11,7 @@ import { pageCss, pageStyleSource } from "./page-style.ts";
  * identity provider.
  */
 export type Markup = ReturnType<typeof html>;
-export type PageStatus = 200 | 202 | 400 | 403 | 404 | 409 | 410 | 413 | 422 | 500;
+export type PageStatus = 200 | 202 | 400 | 403 | 404 | 409 | 410 | 413 | 422 | 500 | 503;
 
 /**
  * A page that posts only to the app, runs no script, loads nothing, allows only its own stylesheet

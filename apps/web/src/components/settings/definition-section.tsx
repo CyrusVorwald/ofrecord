@@ -103,7 +103,7 @@ export function NewDefinition({
   act: string;
   write: { error: Error | null; isPending: boolean };
   /** The slug a name with no letters takes, numbered. */
-  prefix?: string;
+  prefix: string;
   beside?: ReactNode;
   after?: ReactNode;
   paths?: string[];

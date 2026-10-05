@@ -1,19 +1,9 @@
 import type { CaseDetail } from "@ofrecord/schemas";
-import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
+import { openSidebar } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
-
-/** On a phone the sidebar is a sheet, opened from the page header. */
-async function openSidebar(page: Page) {
-  if ((page.viewportSize()?.width ?? 0) < 768) {
-    await page.getByRole("button", { name: "Toggle sidebar" }).click();
-  }
-}
-
-// A list read that other workers' events start can still be in flight as a test ends.
-test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
 test("an unsigned visit is sent to sign-in", async ({ page }) => {
   // The production process answers the page request itself; the Vite dev server serves the shell,
@@ -61,14 +51,6 @@ test("the shell lists the project's cases and opens one", async ({ page, playwri
   }
 });
 
-test("the dark mode script leaves no names behind", async ({ page, playwright, baseURL }) => {
-  const person = await signedInPage({ playwright, page, baseURL: baseURL as string }, "requester");
-  await page.goto("/work");
-  await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
-  expect(await page.evaluate("[typeof m, typeof s]")).toEqual(["undefined", "undefined"]);
-  await person.ctx.dispose();
-});
-
 test("sign out ends the session", async ({ page, playwright, baseURL }) => {
   const reviewer = await signedInPage({ playwright, page, baseURL: baseURL as string }, "reviewer");
   try {
@@ -91,8 +73,13 @@ test.describe("with the system set to dark", () => {
 
   test("the app follows the system's dark setting, and its changes", async ({
     page,
-    atApproval,
+    playwright,
+    baseURL,
   }) => {
+    const person = await signedInPage(
+      { playwright, page, baseURL: baseURL as string },
+      "requester",
+    );
     const background = () =>
       page.evaluate(() => {
         const context = document.createElement("canvas").getContext("2d");
@@ -101,12 +88,18 @@ test.describe("with the system set to dark", () => {
         context.fillRect(0, 0, 1, 1);
         return context.getImageData(0, 0, 1, 1).data[0] ?? 255;
       });
-    await page.goto(`/projects/purchasing/cases/${atApproval.caseId}`);
-    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-    expect(await background()).toBeLessThan(60);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(atApproval.run);
-    await page.emulateMedia({ colorScheme: "light" });
-    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
-    expect(await background()).toBeGreaterThan(200);
+    try {
+      await page.goto("/work");
+      await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+      expect(await background()).toBeLessThan(60);
+      await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
+      // The script leaves no names behind.
+      expect(await page.evaluate("[typeof m, typeof s]")).toEqual(["undefined", "undefined"]);
+      await page.emulateMedia({ colorScheme: "light" });
+      await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+      expect(await background()).toBeGreaterThan(200);
+    } finally {
+      await person.ctx.dispose();
+    }
   });
 });

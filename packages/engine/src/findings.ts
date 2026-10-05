@@ -3,7 +3,7 @@ import { theMilestone } from "./evaluate/names.ts";
 import { capitalize, joinNames, withArticle } from "./text.ts";
 
 /** A named thing a finding points at. */
-export interface Named {
+interface Named {
   id: string;
   name: string;
 }

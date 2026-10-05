@@ -24,6 +24,28 @@ function jar() {
   };
 }
 
+/**
+ * Keycloak's login form, driven without a browser as the adapter's own test does. Returns where the
+ * provider sends the browser back, and the provider's own cookies.
+ */
+async function login(providerUrl: string, username: string) {
+  const provider = jar();
+  const page = await fetch(providerUrl, { redirect: "manual" });
+  provider.remember(page);
+  const action = /<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"/.exec(await page.text())?.[1];
+  expect(action, "the Keycloak login form").toBeTruthy();
+  const submit = await fetch((action as string).replace(/&amp;/g, "&"), {
+    method: "POST",
+    redirect: "manual",
+    headers: { cookie: provider.header(), "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ username, password: "password", credentialId: "" }),
+  });
+  expect(submit.status).toBe(302);
+  const callback = new URL(submit.headers.get("location") as string);
+  expect(callback.pathname).toBe("/auth/callback");
+  return { callback, provider };
+}
+
 describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provider", () => {
   let t: TestApp;
   let slug: string;
@@ -57,21 +79,7 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
     const providerUrl = start.headers.get("location") as string;
     expect(providerUrl.startsWith(issuer as string)).toBe(true);
 
-    // Keycloak's login form, driven without a browser as the adapter's own test does.
-    const provider = jar();
-    const page = await fetch(providerUrl, { redirect: "manual" });
-    provider.remember(page);
-    const action = /<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"/.exec(await page.text())?.[1];
-    expect(action, "the Keycloak login form").toBeTruthy();
-    const submit = await fetch((action as string).replace(/&amp;/g, "&"), {
-      method: "POST",
-      redirect: "manual",
-      headers: { cookie: provider.header(), "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ username: "approver", password: "password", credentialId: "" }),
-    });
-    expect(submit.status).toBe(302);
-    const callback = new URL(submit.headers.get("location") as string);
-    expect(callback.pathname).toBe("/auth/callback");
+    const { callback } = await login(providerUrl, "approver");
 
     const back = await t.app.request(`${callback.pathname}${callback.search}`, {
       headers: { cookie: browser.header() },
@@ -85,7 +93,7 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
       back.headers.getSetCookie().find((c) => c.startsWith(SESSION_COOKIE)) ?? "";
     expect(sessionCookie).toMatch(/HttpOnly/i);
     expect(sessionCookie).toMatch(/SameSite=Lax/i);
-    expect(sessionCookie).toMatch(/Path=\//i);
+    expect(sessionCookie).toMatch(/Path=\/(;|$)/i);
     expect(sessionCookie).toMatch(/Max-Age=43200/i);
     // The dev profile serves plain HTTP; Secure follows the public URL's scheme.
     expect(sessionCookie).not.toMatch(/Secure/i);
@@ -101,15 +109,7 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
     expect(body.organization.slug).toBe(slug);
     expect(body.permissions.organization).toContain("org.manage");
 
-    const out = await t.app.request("/auth/sign-out", {
-      method: "POST",
-      headers: {
-        cookie: browser.header(),
-        origin: new URL(t.profile.publicUrl).origin,
-        "content-type": "application/x-www-form-urlencoded",
-      },
-      body: "",
-    });
+    const out = await t.postForm("/auth/sign-out", [], { cookie: browser.header() });
     browser.remember(out);
     expect(out.status).toBe(303);
     const logout = new URL(out.headers.get("location") as string);
@@ -134,17 +134,10 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
     const start = await t.app.request(`/auth/sign-in?organization=${t.harness.slug}`);
     browser.remember(start);
     expect(new URL(start.headers.get("location") as string).searchParams.get("prompt")).toBeNull();
-    const provider = jar();
-    const page = await fetch(start.headers.get("location") as string, { redirect: "manual" });
-    provider.remember(page);
-    const action = /<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"/.exec(await page.text())?.[1];
-    const submit = await fetch((action as string).replace(/&amp;/g, "&"), {
-      method: "POST",
-      redirect: "manual",
-      headers: { cookie: provider.header(), "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ username: "requester", password: "password", credentialId: "" }),
-    });
-    const callback = new URL(submit.headers.get("location") as string);
+    const { callback, provider } = await login(
+      start.headers.get("location") as string,
+      "requester",
+    );
     const back = await t.app.request(`${callback.pathname}${callback.search}`, {
       headers: { cookie: browser.header() },
     });

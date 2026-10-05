@@ -27,15 +27,14 @@ import { jsonb } from "../sql.ts";
 import { recordDisplayNames } from "./display-name.ts";
 import {
   type AttributeDef,
+  type AttributeTypeName,
   attributesOfObject,
   definitionIssues,
   optionsOf,
   ratingMax,
   readRecordValues,
-  readValues,
   recordIssues,
   setValues,
-  toLiteral,
   valueTexter,
   withDefaults,
 } from "./values.ts";
@@ -47,7 +46,7 @@ import {
  * Case only when `caseId` is given. As of an instant, a value set later is left out and one closed
  * later reads as still active (`active_until` null), since at that instant it was.
  */
-export interface ValueHistoryInput {
+interface ValueHistoryInput {
   recordId: string;
   caseId?: string;
   asOf: Date | null;
@@ -80,7 +79,7 @@ export function recordValueHistory(tx: Tx, input: ValueHistoryInput) {
 
 const objectColumns = sql`id, project_id, name, plural_name, slug, is_builtin, archived_at, created_at, updated_at`;
 export const attributeRowColumns = sql`id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, is_builtin, default_value, config, archived_at, created_at, updated_at`;
-const recordColumns = sql`id, object_id, project_id, archived_at, created_at, updated_at`;
+const recordColumns = sql`id, object_id, project_id, archived_at, created_at`;
 type RecordColumns = Omit<z.input<typeof RecordRow>, "values" | "title" | "title_slug" | "facts">;
 /** Records made by an instant, or every one for none: as of it, a later one did not exist. */
 const madeBy = (asOf: Date | undefined) =>
@@ -95,10 +94,10 @@ async function loadObject(ctx: OperationContext, objectId: string) {
   return object;
 }
 
-async function loadRecord(ctx: OperationContext, recordId: string) {
-  const record = await one<z.input<typeof RecordRow> & { project_id: string | null }>(
+async function loadRecord(ctx: OperationContext, recordId: string, lock = sql``) {
+  const record = await one<RecordColumns>(
     ctx.tx,
-    sql`SELECT ${recordColumns} FROM records WHERE id = ${recordId}`,
+    sql`SELECT ${recordColumns} FROM records WHERE id = ${recordId} ${lock}`,
   );
   if (!record) throw notFound("That record was not found.");
   return record;
@@ -161,7 +160,6 @@ const listObjects = implement(contracts.listObjects, {
 const listAttributeDefinitions = implement(contracts.listAttributeDefinitions, {
   scope: "handler",
   async handler(ctx, input) {
-    if (!input.object_id && !input.process_id) throw invalid("Name an object or a process.");
     return pagedRows<z.input<typeof AttributeRow>>(
       ctx.tx,
       input,
@@ -236,11 +234,7 @@ const createAttribute = implement(contracts.createAttribute, {
         owner.projectId,
         input.object_id ? "of this object or its processes" : "of this process or its object",
       );
-    const id = await insertAttribute(ctx, owner.projectId, {
-      ...(input.object_id ? { objectId: input.object_id } : {}),
-      ...(input.process_id ? { processId: input.process_id } : {}),
-      ...a,
-    });
+    const id = await insertAttribute(ctx, owner.projectId, a);
     return loadAttributeRow(ctx, id);
   },
 });
@@ -304,8 +298,8 @@ async function insertAttribute(
   ctx: OperationContext,
   projectId: string | null,
   input: {
-    objectId?: string;
-    processId?: string;
+    object_id?: string | undefined;
+    process_id?: string | null | undefined;
     name: string;
     slug: string;
     type: string;
@@ -319,7 +313,7 @@ async function insertAttribute(
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO attributes (id, organization_id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, default_value, config, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.objectId ? "object" : "process"}, ${input.objectId ?? null}, ${input.processId ?? null},
+        VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.object_id ? "object" : "process"}, ${input.object_id ?? null}, ${input.process_id ?? null},
                 ${input.name}, ${input.slug}, ${input.type}, ${input.is_required ?? false}, ${input.is_unique ?? false}, ${input.is_multi_value ?? false},
                 ${input.default_value == null ? null : jsonb(input.default_value)}, ${jsonb(input.config ?? {})}, ${ctx.actor.id})`,
   );
@@ -334,7 +328,7 @@ export interface ObjectSeed {
   attributes: {
     slug: string;
     name: string;
-    type: string;
+    type: AttributeTypeName;
     required?: boolean;
     config?: Record<string, unknown>;
   }[];
@@ -357,7 +351,7 @@ export async function ensureObject(
   const id = await insertObject(ctx, { projectId, ...object });
   for (const a of object.attributes) {
     await insertAttribute(ctx, projectId, {
-      objectId: id,
+      object_id: id,
       name: a.name,
       slug: a.slug,
       type: a.type,
@@ -595,19 +589,18 @@ const createRecord = implement(contracts.createRecord, {
 const updateRecord = implement(contracts.updateRecord, {
   scope: "handler",
   async handler(ctx, input) {
-    const record = await loadRecord(ctx, input.record_id);
+    // The read takes the Record's lock: values are read then closed then inserted, and the lock
+    // serializes writers.
+    const record = await loadRecord(ctx, input.record_id, sql`FOR UPDATE`);
     ctx.require("project.write", record.project_id);
     await refuseArchived(ctx.tx, record.project_id, "FOR KEY SHARE");
-    // Values are read then closed then inserted; the Record's lock serializes writers.
-    await ctx.tx.execute(sql`SELECT id FROM records WHERE id = ${record.id} FOR UPDATE`);
     // The values' instant is read once the Record is locked, since a package holds a share lock on
     // it: a change written after a package was read never falls before that package's `as_of`.
     const now = ctx.clock.now();
     const attributes = await attributesOfObject(ctx.tx, record.object_id);
     const issues = recordIssues(attributes, input.values, { partial: true });
     if (issues.length) throw invalidFields(issues);
-    const before = await readValues(ctx.tx, { record_id: record.id }, attributes, null);
-    const { changed } = await setValues(
+    const { changed, previous } = await setValues(
       ctx.tx,
       { ...scopeOf(ctx), now, channel: ctx.channel, projectId: record.project_id },
       { record_id: record.id },
@@ -615,12 +608,6 @@ const updateRecord = implement(contracts.updateRecord, {
       input.values,
     );
     if (changed.length) {
-      const previous = Object.fromEntries(
-        changed.map((slug) => {
-          const a = attributes.find((x) => x.slug === slug) as AttributeDef;
-          return [slug, toLiteral(a, before[slug] ?? null)];
-        }),
-      );
       await afterRecordChange(ctx, record.id, previous);
       await emitEvents(ctx.tx, { ...scopeOf(ctx), now }, [
         {

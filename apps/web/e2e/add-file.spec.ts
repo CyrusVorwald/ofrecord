@@ -1,19 +1,14 @@
 import { readFileSync } from "node:fs";
-import AxeBuilder from "@axe-core/playwright";
-import type { Page, Request } from "@playwright/test";
+import type { Request } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
+import { axe } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
 
 // Adding a file to a requirement from the case page, against the running app.
 
 const quotePdf = readFileSync(new URL("../src/testing/quote.pdf", import.meta.url));
-
-async function axe(page: Page) {
-  const scan = await new AxeBuilder({ page }).analyze();
-  return scan.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`);
-}
 
 interface Read {
   evaluation: { requirements: { id: string; explanation: string }[] };

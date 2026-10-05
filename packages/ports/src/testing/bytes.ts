@@ -30,4 +30,3 @@ export function streamOf(bytes: Uint8Array, chunkSize = 7): ReadableStream<Uint8
 }
 
 export const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
-export const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);

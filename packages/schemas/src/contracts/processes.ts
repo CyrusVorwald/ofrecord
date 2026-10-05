@@ -26,9 +26,9 @@ export const ProcessVersionRow = z
   .object({
     id: z.string(),
     process_id: z.string(),
-    version_number: z.number(),
+    version_number: z.number().int(),
     definition: ProcessDefinition,
-    definition_schema_version: z.number(),
+    definition_schema_version: z.number().int(),
     verification_report: VerificationReport,
     /** Each part of the definition in a sentence, by id, naming what it cites as named when saved. */
     sentences: DefinitionSentences,
@@ -71,7 +71,6 @@ export const listProcesses = contract({
   }),
   output: page(ProcessListItem),
   permissions: ["project.read"],
-  phase: 1,
   description:
     "The processes of a project, or only those a case can start under: not archived, with a current version.",
 });
@@ -95,7 +94,6 @@ export const getProcess = contract({
     object_attributes: z.array(AttributeRow),
   }),
   permissions: ["project.read"],
-  phase: 1,
   description:
     "One process with its current version, that version's verification report, and what starting a case asks for: the intake form and the record's attributes.",
 });
@@ -110,7 +108,6 @@ export const listProcessVersions = contract({
   input: z.object({ project_id: rowId, process_id: rowId, ...pageInput }),
   output: page(ProcessVersionListItem),
   permissions: ["project.read"],
-  phase: 1,
   description: "Every version a process has had, newest first.",
 });
 
@@ -124,7 +121,6 @@ export const getProcessVersion = contract({
   input: z.object({ project_id: rowId, process_version_id: rowId }),
   output: ProcessVersionRow,
   permissions: ["project.read"],
-  phase: 1,
   description: "One process version.",
 });
 
@@ -149,7 +145,6 @@ export const checkProcess = contract({
     changes: z.array(z.string()),
   }),
   permissions: ["project.definitions.manage"],
-  phase: 1,
   description:
     "Verifies a process definition and reports its findings, with each part of it in a sentence and what it changes from the version it is edited from; nothing is saved.",
 });
@@ -172,7 +167,6 @@ export const createProcess = contract({
   permissions: ["project.definitions.manage"],
   confirmation: "Create the process {name}.",
   errors: ["project-archived"],
-  phase: 1,
   description: "Creates a process for an object; its definition arrives with its first version.",
 });
 
@@ -197,7 +191,6 @@ export const saveProcessVersion = contract({
   confirmation:
     "Save a new version of the process. Cases in progress stay on their version until migrated.",
   errors: ["blocking-findings", "process-changed", "project-archived"],
-  phase: 1,
   description:
     "Verifies and saves a new process version and makes it current; refused while blocking findings remain.",
 });
@@ -232,7 +225,6 @@ export const listTemplates = contract({
   input: z.object({ project_id: rowId.optional() }),
   output: z.object({ items: z.array(TemplateSummary) }),
   permissions: ["org.definitions.manage"],
-  phase: 1,
   description:
     "The templates a project can install with enable-template, each with the process, forms, policies, roles, and document types it installs, and with project_id the process it installed there.",
 });
@@ -251,16 +243,12 @@ export const enableTemplate = contract({
     process: ProcessRow,
     process_version: ProcessVersionRow,
     form_id: z.string(),
-    role_ids: z.record(z.string(), z.string()),
-    policy_ids: z.record(z.string(), z.string()),
-    document_type_slugs: z.array(z.string()),
   }),
   status: 201,
   permissions: ["project.definitions.manage", "org.definitions.manage"],
   confirmation:
     "Install the {template} template: its process, forms, policies, roles, and document types.",
   errors: ["blocking-findings", "project-archived"],
-  phase: 1,
   description:
     "Installs a template's process, forms, policies, roles, object, and document types in a project.",
 });

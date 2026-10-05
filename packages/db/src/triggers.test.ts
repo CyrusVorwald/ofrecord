@@ -5,10 +5,11 @@ import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { actingAs, insertStatement } from "./testing/session.ts";
 
-describe.skipIf(!databaseUrl())("triggers", () => {
+describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
   let client: Client;
   let fx: Fixture;
   const admin = () => actingAs(client, fx.A.admin);
+  const adminB = () => actingAs(client, fx.B.admin);
   beforeAll(async () => {
     ({ client, fixture: fx } = await connectAndSeed());
   });
@@ -116,7 +117,7 @@ describe.skipIf(!databaseUrl())("triggers", () => {
       organization_id: fx.B.id,
       created_by_actor_id: fx.B.adminActorId,
     });
-    expect(await actingAs(client, fx.B.admin).error(text, values)).toBe(
+    expect(await adminB().error(text, values)).toBe(
       "The attribute for this value cannot be found.",
     );
   });
@@ -147,21 +148,25 @@ describe.skipIf(!databaseUrl())("triggers", () => {
   });
 
   describe("an event naming a Case", () => {
-    const b = () => actingAs(client, fx.B.admin);
-    const event = (id: string, projectId: string | null, type = "case.ended") =>
-      b().insert("events", {
+    const event = (
+      id: string,
+      projectId: string | null,
+      type = "case.ended",
+      caseId: string | null = fx.B.projects[0].caseId,
+    ) =>
+      adminB().insert("events", {
         id,
         organization_id: fx.B.id,
         project_id: projectId,
         type,
         subject_id: fx.B.projects[0].caseId,
-        case_id: fx.B.projects[0].caseId,
+        case_id: caseId,
         payload: {},
         created_by_actor_id: fx.B.adminActorId,
       });
     const storedProject = async (id: string) =>
       (
-        await b().one<{ project_id: string | null }>(
+        await adminB().one<{ project_id: string | null }>(
           "SELECT project_id FROM events WHERE id = $1",
           [id],
         )
@@ -178,25 +183,12 @@ describe.skipIf(!databaseUrl())("triggers", () => {
 
     it("must name its Case when it is about a Case, an Assignment, or Evidence", async () => {
       for (const type of ["case.ended", "assignment.created", "evidence.added"]) {
-        expect(
-          await b().insert("events", {
-            id: uuidv7(),
-            organization_id: fx.B.id,
-            project_id: fx.B.projects[0].id,
-            type,
-            subject_id: fx.B.projects[0].caseId,
-            case_id: null,
-            payload: {},
-            created_by_actor_id: fx.B.adminActorId,
-          }),
-          type,
-        ).toBe("23514");
+        expect(await event(uuidv7(), fx.B.projects[0].id, type, null), type).toBe("23514");
       }
     });
   });
 
   describe("case participants", () => {
-    const b = () => actingAs(client, fx.B.admin);
     const lee = () => actingAs(client, fx.B.limited.session);
     const ownCases = async (s: ReturnType<typeof actingAs>) =>
       (await s.rows<{ case_id: string }>("SELECT case_id FROM case_participants")).map(
@@ -255,17 +247,17 @@ describe.skipIf(!databaseUrl())("triggers", () => {
           },
         ],
       ] as const) {
-        expect(await b().insert(table, { ...base, ...row }), table).toBeNull();
+        expect(await adminB().insert(table, { ...base, ...row }), table).toBeNull();
       }
       return { ...ids, base };
     }
 
     it("records the starter, the Actor an Assignment names, and the Actor who decides, once each", async () => {
       const asked = await startedByAdmin();
-      expect(await ownCases(b())).toContain(asked.caseId);
+      expect(await ownCases(adminB())).toContain(asked.caseId);
       expect(await ownCases(lee())).not.toContain(asked.caseId);
       const name = () =>
-        b().insert("assignments", {
+        adminB().insert("assignments", {
           ...asked.base,
           id: uuidv7(),
           case_id: asked.caseId,
@@ -281,7 +273,7 @@ describe.skipIf(!databaseUrl())("triggers", () => {
       const decided = await startedByAdmin();
       const historyId = uuidv7();
       const decisionId = uuidv7();
-      await b().tx(async (c) => {
+      await adminB().tx(async (c) => {
         for (const [table, row] of [
           [
             "case_history",
@@ -292,7 +284,6 @@ describe.skipIf(!databaseUrl())("triggers", () => {
               sequence: 2,
               command: "decide",
               case_requirement_id: decided.requirementId,
-              decision_id: decisionId,
               actor_id: fx.B.limited.actorId,
               authority: "eligibility",
               channel: "web",
@@ -328,7 +319,7 @@ describe.skipIf(!databaseUrl())("triggers", () => {
     it("records no one for a pool Assignment", async () => {
       const pooled = await startedByAdmin();
       expect(
-        await b().insert("assignments", {
+        await adminB().insert("assignments", {
           ...pooled.base,
           id: uuidv7(),
           case_id: pooled.caseId,
@@ -359,10 +350,7 @@ describe.skipIf(!databaseUrl())("triggers", () => {
   });
 
   it("requires a failure reason exactly when a version fails", async () => {
-    const set = actingAs(client, fx.B.admin).updater(
-      "document_versions",
-      fx.B.projects[0].documentVersionId,
-    );
+    const set = adminB().updater("document_versions", fx.B.projects[0].documentVersionId);
     expect(await set("status = 'failed'")).toBe("23514");
     expect(await set("failure_reason = 'x'")).toBe("23514");
     expect(await set("status = 'failed', failure_reason = 'Unreadable file.'")).toBeNull();

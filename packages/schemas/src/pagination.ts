@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 /**
- * Cursor pagination (docs/api-surface.md): ids are UUIDv7, so `id` orders rows by creation and the
- * cursor is the last id seen, opaque to the client.
+ * Cursor pagination (docs/api-surface.md): the cursor is opaque to the client, which only echoes
+ * `next_cursor`; the service builds it from the list's keyset (packages/service/src/pagination.ts).
  */
 export const pageInput = {
   // A query string carries text, so a client may send the number or its digits; both parse the same.

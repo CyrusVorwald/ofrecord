@@ -1,10 +1,19 @@
 import { isPerson } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { consumeMagicLink } from "../auth/magic-links.ts";
-import { invalid, isServiceError, notFound, notPermitted, ServiceError } from "../errors.ts";
+import {
+  inFlight,
+  invalid,
+  invalidRequest,
+  isServiceError,
+  notFound,
+  notPermitted,
+  ServiceError,
+} from "../errors.ts";
 import { scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
 import { withSession } from "../session/index.ts";
+import { visibleProject } from "../sql.ts";
 import { runInContext } from "./context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "./definition.ts";
 import { claimKey, completeKey, releaseKey, requestHash } from "./idempotency.ts";
@@ -17,7 +26,7 @@ export interface Executed {
   replayed: boolean;
 }
 
-export interface Executor extends ServiceDeps {
+interface Executor extends ServiceDeps {
   registry: Registry;
 }
 
@@ -36,7 +45,7 @@ export async function execute(
   const op = executor.registry.get(name);
   if (!op) throw notFound("That operation does not exist.");
   const parsed = op.input.safeParse(rawInput ?? {});
-  if (!parsed.success) throw invalid("The request is not valid.", parsed.error.issues);
+  if (!parsed.success) throw invalidRequest(parsed.error);
   const input = parsed.data as Record<string, unknown>;
   if (caller.dryRun && op.kind !== "command") throw invalid("Only a command can be previewed.");
   if (op.tier === 4 && !op.tierByRequirementKind && !isPerson(caller.actor.kind)) {
@@ -78,7 +87,7 @@ export async function execute(
             if (typeof input.project_id !== "string") throw invalid("Name the project.");
             // A Project the session cannot see is not found, whatever the caller holds elsewhere.
             const visible = await tx.execute(
-              sql`SELECT 1 FROM projects WHERE id = ${input.project_id} AND id = ANY((SELECT visible_project_ids())::uuid[])`,
+              sql`SELECT 1 FROM projects WHERE id = ${input.project_id} AND ${visibleProject}`,
             );
             if (visible.rowCount === 0) throw notFound("That project was not found.");
             for (const p of op.permissions) ctx.require(p, input.project_id);
@@ -102,7 +111,7 @@ export async function execute(
         // The answer is stored in the transaction of its effect: both commit, or neither does.
         // A request that outlived its claim gives way to the retry that took the claim over.
         if (claim !== undefined && !(await completeKey(tx, claim, { status, body }))) {
-          throw new ServiceError("in_flight", "This request is still being processed.");
+          throw inFlight();
         }
         return body;
       },
@@ -111,13 +120,14 @@ export async function execute(
     return { status, body, replayed: false };
   } catch (error) {
     if (claim !== undefined) {
-      // An answer that would differ on a retry (a port that is away) is not stored.
+      // An answer that would differ on a retry (a port that is away) is not stored. Cleanup never
+      // hides the cause: a claim it leaves behind is retaken after IN_FLIGHT_TAKEOVER_MS.
       if (isServiceError(error) && error.status < 500) {
         await withSession(executor.db, caller.session, (tx) =>
           completeKey(tx, claim, { status: error.status, body: toStored(error) }),
-        );
+        ).catch(() => {});
       } else {
-        await releaseKey(executor.db, caller.session, claim);
+        await releaseKey(executor.db, caller.session, claim).catch(() => {});
       }
     }
     throw error;
@@ -142,8 +152,7 @@ export function runAs<T>(
     caller,
     {
       auditSubject: { kind: "operation", detail: { operation } },
-      translateErrors: true,
-      afterRollback: true,
+      asRequest: true,
       now,
     },
     fn,
@@ -155,14 +164,8 @@ const toStored = (error: ServiceError) => ({
 });
 
 function fromStored(body: unknown): ServiceError {
-  const e = (
-    body as { error?: { code?: string; message?: string; details?: Record<string, unknown> } }
-  )?.error;
-  const error = new ServiceError(
-    (e?.code as ServiceError["code"]) ?? "invalid",
-    e?.message ?? "The request could not be completed.",
-    e?.details ?? {},
-  );
+  const { code, message, details } = (body as ReturnType<typeof toStored>).error;
+  const error = new ServiceError(code, message, details);
   error.replayed = true;
   return error;
 }

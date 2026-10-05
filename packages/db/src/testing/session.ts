@@ -72,19 +72,6 @@ async function failure(
   }
 }
 
-async function sqlState(
-  client: Queryable,
-  role: string,
-  session: Session,
-  text: string,
-  values: unknown[],
-): Promise<string | null> {
-  const error = await failure(client, role, session, text, values);
-  if (error === null) return null;
-  if (!error.code) throw error;
-  return error.code;
-}
-
 export interface ActingAs {
   /** One statement in its own committed transaction. */
   query<T extends QueryResultRow = QueryResultRow>(
@@ -118,8 +105,11 @@ export function actingAs(client: Queryable, session: Session, role = "ofrecord_a
   const tx: ActingAs["tx"] = (fn, options) => withRole(client, role, session, fn, options);
   const rows = async <T extends QueryResultRow>(text: string, values: unknown[] = []) =>
     (await tx((c) => c.query<T>(text, values))).rows;
-  const state = (text: string, values: unknown[] = []) =>
-    sqlState(client, role, session, text, values);
+  const state = async (text: string, values: unknown[] = []) => {
+    const error = await failure(client, role, session, text, values);
+    if (error && !error.code) throw error;
+    return error?.code ?? null;
+  };
   return {
     query: (text, values = []) => tx((c) => c.query(text, values)),
     rows,

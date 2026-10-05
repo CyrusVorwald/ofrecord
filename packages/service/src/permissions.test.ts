@@ -26,10 +26,8 @@ describe("the System Actor's permissions", () => {
 
 /** DECISIONS.md, a requester reads their own cases. */
 describe("reading every case", () => {
-  it("is held by Admin, Contributor, and Viewer, and the Requester Role holds Contributor's others", () => {
-    expect(builtinRoles.Admin).toContain(readAll);
-    expect(builtinRoles.Contributor).toContain(readAll);
-    expect(builtinRoles.Viewer).toContain(readAll);
+  it("is held by every built-in Role, and the Requester Role holds Contributor's others", () => {
+    for (const permissions of Object.values(builtinRoles)) expect(permissions).toContain(readAll);
     const requester = purchaseRequestTemplate.roles.Requester;
     expect([...requester, readAll].sort()).toEqual([...builtinRoles.Contributor].sort());
   });

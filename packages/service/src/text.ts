@@ -1,6 +1,6 @@
 /**
  * Small text helpers the service shares: HTML escaping for the pages and documents it writes and
- * the shape of an id. The one string order, `byCodeUnit`, is the engine's.
+ * the shape of an id.
  */
 
 /** Text safe inside HTML element content and quoted attribute values. */

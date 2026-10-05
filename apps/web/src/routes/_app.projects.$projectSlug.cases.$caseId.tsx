@@ -4,11 +4,10 @@ import type { ReactNode } from "react";
 import { CaseActions } from "@/components/case/case-actions";
 import { CaseError, CaseNotFound, CasePageSkeleton } from "@/components/case/case-page-states";
 import { CaseView } from "@/components/case/case-view";
-import { PageHeader } from "@/components/shell/page-header";
+import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { ApiError } from "@/lib/api";
 import { caseOptions, validateCaseSearch } from "@/lib/case";
-import { firstView } from "@/lib/case-list";
-import { processList } from "@/lib/tables";
+import { processList, useProject } from "@/lib/tables";
 
 /** One case; one that does not exist, an id that is not one, and one hidden all read as not found. */
 export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId")({
@@ -45,7 +44,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId"
 });
 
 function CasePage() {
-  const { project } = Route.useRouteContext();
+  const project = useProject();
   const { caseId } = Route.useParams();
   const search = Route.useSearch();
   const { data: detail } = useSuspenseQuery(caseOptions(project.id, caseId));
@@ -73,7 +72,7 @@ function Page({
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const { project } = Route.useRouteContext();
+  const project = useProject();
   const caseCrumb =
     number === undefined
       ? []
@@ -89,17 +88,7 @@ function Page({
     <>
       <PageHeader
         crumbs={[
-          { label: project.name },
-          {
-            label: "Cases",
-            link: (
-              <Link
-                to="/projects/$projectSlug/cases"
-                params={{ projectSlug: project.slug }}
-                search={firstView}
-              />
-            ),
-          },
+          ...casesCrumbs(project),
           ...caseCrumb,
           ...(requirement ? [{ label: requirement }] : []),
         ]}

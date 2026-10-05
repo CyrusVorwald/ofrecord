@@ -2,9 +2,7 @@ import type { FormSchema } from "@ofrecord/schemas";
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { onlineManager } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
-import { CommandPalette } from "@/components/shell/command-palette";
 import { attributeList, processList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
@@ -14,9 +12,13 @@ import {
   formQueries,
   formRow,
   formVersion,
+  inPalette,
   mockApi,
   never,
   OBJECT_ID,
+  offline,
+  openPalette,
+  page,
   partyObject,
   processListItem,
   purchaseForm,
@@ -25,7 +27,6 @@ import {
 } from "@/testing/stories";
 import { EditForm } from "./form-editor";
 
-const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const v1 = formVersion(1, { schemaVersion: 1, fields: [purchaseForm.fields[0] as never] });
 const v2 = formVersion(2);
 const changed: FormSchema = {
@@ -381,12 +382,11 @@ export const Saving: Story = {
 export const Offline: Story = {
   beforeEach: () => {
     const restore = api([], { draft: changed })();
-    const onLine = Object.getOwnPropertyDescriptor(Navigator.prototype, "onLine");
-    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+    const online = offline();
     onlineManager.setOnline(false);
     return () => {
       restore();
-      if (onLine) Object.defineProperty(navigator, "onLine", onLine);
+      online();
       onlineManager.setOnline(true);
     };
   },
@@ -427,22 +427,12 @@ export const CardActions: Story = {
   },
 };
 
-const modK = /Mac|iPhone|iPad/.test(navigator.platform)
-  ? "{Meta>}k{/Meta}"
-  : "{Control>}k{/Control}";
-
 /** Discard changes from the palette opens the confirmation with focus in it. */
 export const DiscardFromThePalette: Story = {
   beforeEach: api([], { draft: changed }),
-  decorators: [
-    (Story: () => ReactNode) => (
-      <CommandPalette projects={[]} project={undefined}>
-        <Story />
-      </CommandPalette>
-    ),
-  ],
-  play: async ({ canvas }) => {
-    await userEvent.keyboard(modK);
+  decorators: [inPalette],
+  play: async ({ canvas, userEvent }) => {
+    await openPalette(userEvent);
     await userEvent.click(await screen.findByRole("option", { name: "Discard changes" }));
     await waitFor(() =>
       expect(

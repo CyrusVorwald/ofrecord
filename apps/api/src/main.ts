@@ -12,14 +12,14 @@ const { app, service, close } = createApp({ profile, db });
 // One production process (docs/client-architecture.md, Server): the API, the event stream, the
 // jobs worker (whose built-in kinds include sending the emailed notices), the emailed pages, and
 // the built web app.
-const worker = service.worker();
+const worker = service.worker({ onError: (where, error) => console.error(where, error) });
 worker.start();
 
 // In production the same process serves the built web app: static assets first, then the Start server
 // entry for every remaining request, both with the web app's headers (web-app.ts). In development the
 // web app runs under Vite and proxies /api here.
 if (process.env.NODE_ENV === "production") {
-  const webDist = resolve(process.env.WEB_DIST ?? resolve(import.meta.dirname, "../../web/dist"));
+  const webDist = resolve(process.env.WEB_DIST || resolve(import.meta.dirname, "../../web/dist"));
   const { default: start } = (await import(pathToFileURL(`${webDist}/server/server.js`).href)) as {
     default: StartEntry;
   };
@@ -32,18 +32,30 @@ if (process.env.NODE_ENV === "production") {
   });
 }
 
-const port = Number(process.env.PORT ?? 3001);
+// PORT, as a host or CI sets it, wins over API_PORT, the checkout's slot in .env.
+const port = Number(process.env.PORT || process.env.API_PORT || 3001);
 const server = serve({ fetch: app.fetch, port }, () => {
   console.log(`ofrecord api listening on :${port} (profile ${profile.name})`);
 });
+// Node closes an idle socket after 5 s, racing a client or load balancer that reuses it (a reset
+// request); outlast the common 60 s idle timeout instead.
+if ("keepAliveTimeout" in server) {
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+}
 
 const shutdown = async () => {
-  server.close();
-  await worker.stop();
-  await profile.ports.pdfRenderer.close();
-  await close();
-  await pool.end();
+  try {
+    server.close();
+    await worker.stop();
+    await profile.ports.pdfRenderer.close();
+    await close();
+    await pool.end();
+  } catch (error) {
+    console.error("shutdown", error);
+    process.exit(1);
+  }
   process.exit(0);
 };
-process.on("SIGTERM", () => void shutdown());
-process.on("SIGINT", () => void shutdown());
+process.once("SIGTERM", () => void shutdown());
+process.once("SIGINT", () => void shutdown());

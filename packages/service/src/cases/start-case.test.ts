@@ -108,7 +108,7 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
         one<{ title: string }>(tx, sql`SELECT title FROM cases WHERE id = ${caseId}`),
       );
     const shown = (caseId: string) =>
-      h.run<{ title: string; case: { number: number } }>("get-case", "requester", {
+      h.run<{ title: string }>("get-case", "requester", {
         project_id: purchase.projectId,
         case_id: caseId,
       });
@@ -129,22 +129,27 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
     const fields = got.intake_form.schema.fields;
     const save = (schema: FormSchema) =>
       h.run("save-form-version", "admin", { form_id: purchase.formId, schema });
-    // Vendor is optional on the form but required on the record.
-    await save({
-      schemaVersion: 1,
-      fields: fields.map((f) => (f.slug === "vendor" ? { ...f, required: false } : f)),
-    });
-    const fed = await failure(start({ amount: { amount: "10", currency: "USD" }, reason: "R" }));
-    expect(fed.details.issues).toEqual([
-      { path: ["intake_values", "vendor"], message: "Vendor is required." },
-    ]);
-    // No field feeds Vendor: the problem is at the record's value.
-    await save({ schemaVersion: 1, fields: fields.filter((f) => f.slug !== "vendor") });
-    const unfed = await failure(start({ amount: { amount: "10", currency: "USD" }, reason: "R" }));
-    expect(unfed.details.issues).toEqual([
-      { path: ["values", "vendor"], message: "Vendor is required." },
-    ]);
-    await save({ schemaVersion: 1, fields });
+    try {
+      // Vendor is optional on the form but required on the record.
+      await save({
+        schemaVersion: 1,
+        fields: fields.map((f) => (f.slug === "vendor" ? { ...f, required: false } : f)),
+      });
+      const fed = await failure(start({ amount: { amount: "10", currency: "USD" }, reason: "R" }));
+      expect(fed.details.issues).toEqual([
+        { path: ["intake_values", "vendor"], message: "Vendor is required." },
+      ]);
+      // No field feeds Vendor: the problem is at the record's value.
+      await save({ schemaVersion: 1, fields: fields.filter((f) => f.slug !== "vendor") });
+      const unfed = await failure(
+        start({ amount: { amount: "10", currency: "USD" }, reason: "R" }),
+      );
+      expect(unfed.details.issues).toEqual([
+        { path: ["values", "vendor"], message: "Vendor is required." },
+      ]);
+    } finally {
+      await save({ schemaVersion: 1, fields });
+    }
   });
 
   it("leaves a problem with the setup at the record's value, where the summary shows it", async () => {
@@ -175,11 +180,12 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
         reason: "R",
         finish: "matte",
       }),
+    ).finally(() =>
+      h.run("save-form-version", "admin", {
+        form_id: purchase.formId,
+        schema: { schemaVersion: 1, fields },
+      }),
     );
-    await h.run("save-form-version", "admin", {
-      form_id: purchase.formId,
-      schema: { schemaVersion: 1, fields },
-    });
     expect(error.details.issues).toEqual([
       { path: ["values", "finish"], message: "Finish is archived." },
     ]);
@@ -205,6 +211,93 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
       { ids: [started.case.record_id] },
     );
     expect(record.items[0]?.values.vendor).toBe("Fed");
+  });
+
+  it("starts from a response to the intake form, and refuses another form's response or another object's record", async () => {
+    const intake = { amount: { amount: "10", currency: "USD" }, vendor: "Given", reason: "R" };
+    const response = await h.run<{ id: string }>("submit-form", "requester", {
+      form_id: purchase.formId,
+      project_id: purchase.projectId,
+      values: intake,
+    });
+    const started = await h.run<Started & { case: { intake_form_response_id: string } }>(
+      "start-case",
+      "requester",
+      {
+        project_id: purchase.projectId,
+        process_id: purchase.processId,
+        intake_form_response_id: response.id,
+      },
+    );
+    expect(started.case.intake_form_response_id).toBe(response.id);
+    const other = await h.run<{ form: { id: string } }>("create-form", "admin", {
+      project_id: purchase.projectId,
+      name: "Feedback",
+      slug: "feedback",
+      schema: { schemaVersion: 1, fields: [{ slug: "note", label: "Note", type: "text" }] },
+    });
+    const elsewhere = await h.run<{ id: string }>("submit-form", "requester", {
+      form_id: other.form.id,
+      project_id: purchase.projectId,
+      values: { note: "Hi" },
+    });
+    const wrongForm = await failure(
+      h.run("start-case", "requester", {
+        project_id: purchase.projectId,
+        process_id: purchase.processId,
+        intake_form_response_id: elsewhere.id,
+      }),
+    );
+    expect(wrongForm.message).toBe("That intake form response was not found.");
+    // The Admin reads the Organization's Party record, so only the Object refuses it.
+    const party = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: h.organization.partyObjectId,
+    });
+    const wrongObject = await failure(
+      h.run("start-case", "admin", {
+        project_id: purchase.projectId,
+        process_id: purchase.processId,
+        record_id: party.id,
+        intake_values: intake,
+      }),
+    );
+    expect(wrongObject.message).toBe("That record was not found.");
+  });
+
+  it("refuses a record with new values, and both or neither of a response and intake values", async () => {
+    const base = { project_id: purchase.projectId, process_id: purchase.processId };
+    const intake = { amount: { amount: "10", currency: "USD" }, vendor: "V", reason: "R" };
+    const issuesOf = async (input: Record<string, unknown>) =>
+      (await failure(h.run("start-case", "requester", { ...base, ...input }))).details.issues;
+    expect(
+      await issuesOf({
+        record_id: "0190a7c0-0000-7000-8000-000000000000",
+        values: { vendor: "x" },
+        intake_values: intake,
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        path: ["values"],
+        message: "Give a record or new values, not both.",
+      }),
+    ]);
+    expect(await issuesOf({})).toEqual([
+      expect.objectContaining({
+        path: ["intake_values"],
+        message: "Give an intake form response or intake values.",
+      }),
+    ]);
+    expect(
+      await issuesOf({
+        intake_form_response_id: "0190a7c0-0000-7000-8000-000000000000",
+        intake_values: intake,
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        path: ["intake_values"],
+        message: "Give an intake form response or intake values.",
+      }),
+    ]);
   });
 
   it("lists only the processes a case can start under when asked", async () => {

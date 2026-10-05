@@ -44,11 +44,15 @@ const viewKeys = [...filterKeys, ...savedOnlyKeys, "sort", "direction", "group"]
 
 /** How long a search waits after the last key before it is read. */
 export const SEARCH_MS = 250;
+export const SEARCH_MAX = 100;
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** `rowId` in packages/schemas/src/inputs.ts, written out since zod stays out of the client. */
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PAGE = 50;
+/** The list's own order, last changed first; it differs from list-cases's (created, asc), so the list always sends it. */
+const listDefaults = { sort: "updated", direction: "desc", group: "none" } as const;
 
-const text = (value: unknown, max = 100) =>
+const text = (value: unknown, max = SEARCH_MAX) =>
   typeof value === "string" && value.length > 0 && value.length <= max ? value : undefined;
 const oneOf = <T>(value: unknown, allowed: readonly T[]) =>
   allowed.includes(value as T) ? (value as T) : undefined;
@@ -80,15 +84,15 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
     started_until: instant(search.started_until),
     sort: oneOf(
       search.sort,
-      caseSorts.filter((s) => s !== "updated"),
+      caseSorts.filter((s) => s !== listDefaults.sort),
     ),
     direction: oneOf(
       search.direction,
-      sortDirections.filter((d) => d !== "desc"),
+      sortDirections.filter((d) => d !== listDefaults.direction),
     ),
     group: oneOf(
       search.group,
-      caseGroups.filter((g) => g !== "none"),
+      caseGroups.filter((g) => g !== listDefaults.group),
     ),
     limit:
       typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit < PAGE
@@ -126,9 +130,9 @@ export function listInput(
     project_id: projectId,
     ...filters,
     ...(q ? { q: caseQuery(q) } : {}),
-    sort: sort ?? "updated",
-    direction: direction ?? "desc",
-    group: group ?? "none",
+    sort: sort ?? listDefaults.sort,
+    direction: direction ?? listDefaults.direction,
+    group: group ?? listDefaults.group,
     limit: limit ?? PAGE,
   };
 }
@@ -148,19 +152,23 @@ const columns: CaseViewDefinition["columns"] = [
 
 /** What a View saves of the list: its Process, and the rest as its definition. */
 export function viewOf(search: CasesSearch) {
-  const { process_id, overdue, sort, direction, group } = search;
-  const filters: CaseViewDefinition["filters"] = {};
-  for (const key of ["final_state", "assignee_actor_id", ...savedOnlyKeys] as const) {
-    if (search[key] !== undefined) Object.assign(filters, { [key]: search[key] });
-  }
-  if (overdue !== undefined) filters.overdue = overdue;
+  const {
+    view: _view,
+    q: _q,
+    limit: _limit,
+    process_id,
+    sort,
+    direction,
+    group,
+    ...filters
+  } = search;
   return {
     process_id: process_id ?? null,
     definition: {
       filters,
-      sort: sort ?? "updated",
-      direction: direction ?? "desc",
-      group: group ?? "none",
+      sort: sort ?? listDefaults.sort,
+      direction: direction ?? listDefaults.direction,
+      group: group ?? listDefaults.group,
       columns,
     } satisfies CaseViewDefinition,
   };
@@ -172,25 +180,43 @@ export function searchOf(view: Pick<ViewRow, "process_id" | "definition">): Case
   return validateCasesSearch({ ...filters, process_id: view.process_id, sort, direction, group });
 }
 
+export type View = { id: string; name: string; search: CasesSearch; row?: ViewRow };
+const all: View = { id: "all", name: "All", search: {} };
+
 /** The Views every list has, as code; the sidebar opens the first. */
-export const builtInViews: { id: string; name: string; search: CasesSearch }[] = [
+export const builtInViews: View[] = [
   { id: "active", name: "Active", search: { final_state: "active" } },
   { id: "mine", name: "Waiting on me", search: { assignee_actor_id: "me", final_state: "active" } },
   { id: "overdue", name: "Overdue", search: { overdue: true, final_state: "active" } },
-  { id: "all", name: "All", search: {} },
+  all,
 ];
 
 /** The View a list came from, built in or saved; one the list no longer knows reads as All. */
-export function viewFrom(
-  search: CasesSearch,
-  saved: ViewRow[],
-): { id: string; name: string; search: CasesSearch; row?: ViewRow } {
+export function viewFrom(search: CasesSearch, saved: ViewRow[]): View {
   const row = saved.find((v) => v.id === search.view);
   if (row) return { id: row.id, name: row.name, search: searchOf(row), row };
-  return (
-    builtInViews.find((v) => v.id === (search.view ?? "all")) ??
-    (builtInViews.at(-1) as (typeof builtInViews)[number])
-  );
+  return builtInViews.find((v) => v.id === (search.view ?? "all")) ?? all;
+}
+
+/**
+ * Why an empty list is empty, and its title: the search, filters changed from the View, the View
+ * itself, or no cases at all, which has no title of its own.
+ */
+export function emptyTitle(
+  search: CasesSearch,
+  view: View,
+  project: string,
+): { kind: "search" | "filters" | "view"; title: string } | { kind: "none" } {
+  if (search.q) return { kind: "search", title: "No cases match this search" };
+  if (!sameList(search, view.search))
+    return { kind: "filters", title: "No cases match these filters" };
+  const inProject: Record<string, string | undefined> = {
+    active: `No active cases in ${project}`,
+    mine: `Nothing in ${project} is waiting on you`,
+    overdue: `No active case in ${project} is overdue`,
+  };
+  const title = view.row ? "No cases match this view" : inProject[view.id];
+  return title ? { kind: "view", title } : { kind: "none" };
 }
 
 /** The search that opens a View: its list, named by its id, except All, the address with nothing. */
@@ -209,5 +235,7 @@ export const orders = [
 ] as const;
 export const orderOf = (search: CasesSearch) =>
   orders.find(
-    (o) => o.sort === (search.sort ?? "updated") && o.direction === (search.direction ?? "desc"),
+    (o) =>
+      o.sort === (search.sort ?? listDefaults.sort) &&
+      o.direction === (search.direction ?? listDefaults.direction),
   ) ?? orders[0];

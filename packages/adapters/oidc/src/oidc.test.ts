@@ -22,14 +22,16 @@ describe("oidc identity", () => {
     await provider.close();
   });
 
-  const identity = () =>
+  const identity = (at = clock) =>
     oidcIdentity({
       issuer: provider.issuer,
       clientId: provider.clientId,
       clientSecret: provider.clientSecret,
-      clock,
+      clock: at,
       allowInsecureRequests: true,
     });
+  const discoveries = () =>
+    provider.requests.filter((r) => r.path.endsWith("openid-configuration")).length;
 
   it("starts a sign-in with PKCE, state, and nonce", async () => {
     const start = await identity().beginSignIn({ redirectUri, loginHint: "ada@example.com" });
@@ -66,14 +68,12 @@ describe("oidc identity", () => {
       subject: "user-123",
       email: "approver@example.com",
       emailVerified: true,
-      name: "Ada Approver",
     });
     // The raw token is kept for the sign-out hint and never read for claims.
     expect(idToken?.split(".")).toHaveLength(3);
     const token = provider.requests.find((r) => r.path === "/token")?.body;
     expect(token?.get("client_secret")).toBe(provider.clientSecret);
     expect(token?.get("code_verifier")).toBe(start.codeVerifier);
-    expect(provider.requests.filter((r) => r.path.endsWith("openid-configuration")).length).toBe(1);
   });
 
   it("omits optional claims the provider does not send", async () => {
@@ -139,7 +139,21 @@ describe("oidc identity", () => {
     const denied = await authorize(start.url);
     await expect(
       id.completeSignIn({ redirectUri, callbackUrl: denied, ...start }),
-    ).rejects.toSatisfy((e) => isPortError(e, "provider_error") && /access_denied/.test(e.message));
+    ).rejects.toSatisfy(
+      (e) =>
+        isPortError(e, "provider_error") &&
+        e.message === "The identity provider refused the sign-in (access_denied).",
+    );
+    // A code that is not a plain word is not repeated.
+    provider.authorizationError = "<b>call 555</b>";
+    const hostile = await id.beginSignIn({ redirectUri });
+    await expect(
+      id.completeSignIn({ redirectUri, callbackUrl: await authorize(hostile.url), ...hostile }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isPortError(e, "provider_error") &&
+        e.message === "The identity provider refused the sign-in.",
+    );
 
     delete provider.authorizationError;
     provider.tokenError = { status: 401, error: "invalid_client" };
@@ -161,7 +175,7 @@ describe("oidc identity", () => {
     expect(error.message).not.toContain("eyJ");
   });
 
-  it("refuses to start when discovery fails, and caches discovery when it succeeds", async () => {
+  it("refuses to start when discovery fails", async () => {
     const closed = await startFakeProvider();
     await closed.close();
     const unreachable = oidcIdentity({
@@ -174,10 +188,48 @@ describe("oidc identity", () => {
     await expect(unreachable.beginSignIn({ redirectUri })).rejects.toSatisfy((e) =>
       isPortError(e, "discovery_failed"),
     );
+  });
+
+  it("refuses a discovery document without a token endpoint", async () => {
+    provider.discovery = ({ token_endpoint: _t, ...doc }) => doc;
+    await expect(identity().beginSignIn({ redirectUri })).rejects.toSatisfy((e) =>
+      isPortError(e, "discovery_failed"),
+    );
+  });
+
+  it("refuses a token response that is not JSON", async () => {
+    provider.tokenBody = "not json";
     const id = identity();
+    const start = await id.beginSignIn({ redirectUri });
+    await expect(
+      id.completeSignIn({ redirectUri, callbackUrl: await authorize(start.url), ...start }),
+    ).rejects.toSatisfy((e) => isPortError(e, "provider_error"));
+  });
+
+  it("shares one discovery request between concurrent calls", async () => {
+    const id = identity();
+    await Promise.all([id.beginSignIn({ redirectUri }), id.beginSignIn({ redirectUri })]);
+    expect(discoveries()).toBe(1);
+  });
+
+  it("reads discovery again once the injected clock passes the hour", async () => {
+    let offset = 0;
+    const id = identity({ now: () => new Date(Date.now() + offset) });
     await id.beginSignIn({ redirectUri });
     await id.beginSignIn({ redirectUri });
-    expect(provider.requests.filter((r) => r.path.endsWith("openid-configuration")).length).toBe(1);
+    expect(discoveries()).toBe(1);
+    offset = 3600_000 + 1000;
+    await id.beginSignIn({ redirectUri });
+    expect(discoveries()).toBe(2);
+  });
+
+  it("checks the token's times against the injected clock", async () => {
+    // The provider's token lasts five minutes by the system clock; an hour later it has expired.
+    const id = identity({ now: () => new Date(Date.now() + 3600_000) });
+    const start = await id.beginSignIn({ redirectUri });
+    await expect(
+      id.completeSignIn({ redirectUri, callbackUrl: await authorize(start.url), ...start }),
+    ).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
   });
 
   it("refuses an insecure issuer unless allowed", async () => {
@@ -198,14 +250,15 @@ describe("oidc identity", () => {
     expect(parsed.origin + parsed.pathname).toBe(`${provider.issuer}/logout`);
     expect(parsed.searchParams.get("client_id")).toBe(provider.clientId);
     expect(parsed.searchParams.get("post_logout_redirect_uri")).toBe("http://localhost:3000/");
-    provider.noEndSession = true;
+    provider.discovery = ({ end_session_endpoint: _e, ...doc }) => doc;
     expect(
       await identity().signOutUrl({ postSignOutRedirectUri: "http://localhost:3000/" }),
     ).toBeNull();
   });
 
-  it("uses the injected fetch", async () => {
+  it("uses the injected fetch and gives every request its own deadline", async () => {
     const seen: string[] = [];
+    const signals: unknown[] = [];
     const id = oidcIdentity({
       issuer: provider.issuer,
       clientId: provider.clientId,
@@ -214,6 +267,7 @@ describe("oidc identity", () => {
       allowInsecureRequests: true,
       fetch: ((input: string | URL | Request, init?: RequestInit) => {
         seen.push(String(input));
+        signals.push(init?.signal);
         return fetch(input, init);
       }) as typeof fetch,
     });
@@ -224,5 +278,7 @@ describe("oidc identity", () => {
       `${provider.issuer}/token`,
       `${provider.issuer}/jwks`,
     ]);
+    expect(signals.every((signal) => signal instanceof AbortSignal)).toBe(true);
+    expect(new Set(signals).size).toBe(3);
   });
 });

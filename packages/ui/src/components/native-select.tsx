@@ -1,7 +1,6 @@
 import {
   nativeSelectClasses,
   nativeSelectIconClasses,
-  nativeSelectOptGroupClasses,
   nativeSelectOptionClasses,
   nativeSelectWrapperClasses,
 } from "@ofrecord/ui/classes/native-select";
@@ -45,14 +44,4 @@ function NativeSelectOption({ className, ...props }: React.ComponentProps<"optio
   );
 }
 
-function NativeSelectOptGroup({ className, ...props }: React.ComponentProps<"optgroup">) {
-  return (
-    <optgroup
-      data-slot="native-select-optgroup"
-      className={cn(nativeSelectOptGroupClasses, className)}
-      {...props}
-    />
-  );
-}
-
-export { NativeSelect, NativeSelectOptGroup, NativeSelectOption };
+export { NativeSelect, NativeSelectOption };

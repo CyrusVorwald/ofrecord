@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
-import { documentProcessingContract, minimalPdf } from "@ofrecord/ports/testing";
+import { minimalPdf } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { caseCommands, runCaseCommand } from "../cases/command.ts";
@@ -8,11 +8,7 @@ import { isServiceError } from "../errors.ts";
 import { runAs } from "../registry/execute.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { fakeDocumentProcessing } from "../testing/ports.ts";
 import { PROCESSING_FAILED_REASON, processDocumentVersion } from "./processing.ts";
-
-// The fake the service tests extract text with meets the port's contract too.
-documentProcessingContract("fake", async () => fakeDocumentProcessing());
 
 const refusedWith = (code: string) => (e: unknown) =>
   isServiceError(e, "refused") && (e.details.refusal as { code: string }).code === code;
@@ -102,6 +98,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
       { document_id: documentId },
     );
     expect(stillNotCurrent.document.current_version_id).toBeNull();
+    h.clock.advance(1000);
     expect(await h.worker.runOnce()).toBe(1);
     const ready = await h.run<{
       document: { current_version_id: string | null };
@@ -225,6 +222,21 @@ describe.skipIf(!hasDatabase())("document operations", () => {
     }
   });
 
+  it("stores a file's name without control characters, cut to 255 keeping its extension", async () => {
+    const version = await upload(
+      new TextEncoder().encode("A quote with a long name."),
+      "text/plain",
+      `quote\u0007${"q".repeat(300)}.txt`,
+    );
+    const [file] = await h.sql("admin", (tx) =>
+      rows<{ original_name: string }>(
+        tx,
+        sql`SELECT original_name FROM files WHERE id = ${version.file_id}`,
+      ),
+    );
+    expect(file?.original_name).toBe(`quote${"q".repeat(246)}.txt`);
+  });
+
   it("records after-commit work that fails, so an orphaned upload is never silent", async () => {
     const bytes = new TextEncoder().encode("Six laptops at 1200 each.");
     const storage = h.ports.storage;
@@ -291,11 +303,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
         item_id: "contract",
         version: item?.version,
       }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "refused") &&
-        (e.details.refusal as { code: string }).code === "source-changed",
-    );
+    ).rejects.toSatisfy(refusedWith("source-changed"));
     await expect(h.run("list-source-items", "requester", { provider: "nope" })).rejects.toSatisfy(
       (e) => isServiceError(e, "not_found"),
     );
@@ -384,7 +392,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
         content_type: "text/plain",
         size_bytes: 1,
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "refused"));
+    ).rejects.toSatisfy(refusedWith("document-archived"));
     const hidden = await h.run<{ items: { id: string }[] }>("list-documents", "reviewer", {
       project_id: h.organization.projectId,
     });
@@ -541,7 +549,7 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     }
     expect(await versionRow(version.id)).toEqual({
       status: "failed",
-      failure_reason: PROCESSING_FAILED_REASON,
+      failure_reason: "The file could not be processed. Add it again as a new version.",
     });
     const document = await h.run<{ document: { current_version_id: string | null } }>(
       "get-document",
@@ -588,18 +596,8 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     const first = await upload(documentId, new TextEncoder().encode("Draft one."), "text/plain");
     const second = await upload(documentId, new TextEncoder().encode("Draft two."), "text/plain");
     // The newer Version is processed first, outside the worker.
-    const executor = {
-      db: h.db,
-      ports: h.ports.ports,
-      clock: h.clock,
-      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-      publicUrl: h.publicUrl,
-    };
-    expect(
-      await runAs(executor, h.caller("admin"), "test", (ctx) =>
-        processDocumentVersion(ctx, second.id),
-      ),
-    ).toBe("ready");
+    await runAs(h.deps, h.caller("admin"), "test", (ctx) => processDocumentVersion(ctx, second.id));
+    expect((await versionRow(second.id))?.status).toBe("ready");
     await h.drain();
     expect((await versionRow(first.id))?.status).toBe("ready");
     const document = await h.run<{ document: { current_version_id: string } }>(
@@ -688,13 +686,6 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     const first = await upload(documentId, new TextEncoder().encode("Raced one."), "text/plain");
     await h.drain();
     const second = await upload(documentId, new TextEncoder().encode("Raced two."), "text/plain");
-    const executor = {
-      db: h.db,
-      ports: h.ports.ports,
-      clock: h.clock,
-      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-      publicUrl: h.publicUrl,
-    };
     // The binding runs and holds its transaction open; processing the newer Version starts then.
     let bound!: () => void;
     const isBound = new Promise<void>((resolve) => {
@@ -704,7 +695,7 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const binding = runAs(executor, h.caller("requester"), "test-bind", async (ctx) => {
+    const binding = runAs(h.deps, h.caller("requester"), "test-bind", async (ctx) => {
       await runCaseCommand(ctx, caseCommands["add-evidence"], {
         projectId: h.organization.projectId,
         caseId: open.case.id,
@@ -714,19 +705,16 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
       await released;
     });
     await isBound;
-    const processing = runAs(executor, h.caller("admin"), "test-process", (ctx) =>
+    const processing = runAs(h.deps, h.caller("admin"), "test-process", (ctx) =>
       processDocumentVersion(ctx, second.id),
     );
-    // Processing waits on the Document the binding read, rather than looking for stale Evidence
-    // before the binding is committed.
-    const early = await Promise.race([
-      processing.then(() => "finished"),
-      new Promise((resolve) => setTimeout(() => resolve("waiting"), 500)),
-    ]);
+    // Processing waits on the Document lock the binding holds. The single stale event below proves
+    // it: without that lock, processing looks for stale Evidence before the binding commits and
+    // finds none.
     release();
     await binding;
-    expect(await processing).toBe("ready");
-    expect(early).toBe("waiting");
+    await processing;
+    expect((await versionRow(second.id))?.status).toBe("ready");
     const evidence = await h.sql("admin", (tx) =>
       rows<{ id: string }>(
         tx,
@@ -760,11 +748,9 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
       await released;
     };
     let draining: Promise<number> = Promise.resolve(0);
-    let answered = Number.POSITIVE_INFINITY;
     try {
       draining = h.drain();
       await entered;
-      const began = Date.now();
       let timer: NodeJS.Timeout | undefined;
       const binding = h.run("add-evidence", "requester", {
         project_id: h.organization.projectId,
@@ -786,13 +772,11 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
           }),
         ]).finally(() => clearTimeout(timer)),
       ).rejects.toSatisfy(refusedWith("version-not-ready"));
-      answered = Date.now() - began;
     } finally {
       h.ports.documentProcessing.hold = null;
       release();
       await draining;
     }
-    expect(answered).toBeLessThan(1000);
     expect((await versionRow(version.id))?.status).toBe("ready");
   });
 

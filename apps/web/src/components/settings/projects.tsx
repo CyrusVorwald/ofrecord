@@ -4,7 +4,8 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
-import { NoMatches } from "@/components/empty-states";
+import { NotHere } from "@/components/empty-states";
+import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
@@ -12,6 +13,7 @@ import { managesProject, mayRun, useSession } from "@/lib/session";
 import { type Project, projectList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { NewDefinition } from "./definition-section";
+import { PROJECT_HEADING } from "./project";
 import { SettingsLayout } from "./settings-layout";
 
 /**
@@ -35,11 +37,8 @@ export function ProjectsPage() {
     newProject.current?.focus();
   };
   const { itemProps } = useListNavigation(
-    [...open, ...archived].map((p) => p.id),
-    (id) => {
-      const slug = listed.find((p) => p.id === id)?.slug;
-      if (slug) void navigate({ to: "/settings/projects/$slug", params: { slug } });
-    },
+    [...open, ...archived].map((p) => p.slug),
+    (slug) => void navigate({ to: "/settings/projects/$slug", params: { slug } }),
   );
   const list = (projects: Project[], label: string) => (
     <ul aria-label={label} className="-mx-3 flex flex-col">
@@ -47,7 +46,7 @@ export function ProjectsPage() {
         <li key={p.id}>
           <Item
             render={<Link to="/settings/projects/$slug" params={{ slug: p.slug }} />}
-            {...itemProps(p.id)}
+            {...itemProps(p.slug)}
             className="flex-nowrap max-md:min-h-11"
           >
             <span className="min-w-0 truncate font-medium">{p.name}</span>
@@ -76,13 +75,10 @@ export function ProjectsPage() {
       }
     >
       {mayCreate && creating && <CreateProject onClose={closeCreate} />}
-      {listed.length === 0 && !mayCreate && <NoMatches title="No projects" />}
+      {listed.length === 0 && !mayCreate && <NotHere title="No projects" />}
       {open.length > 0 && list(open, "Projects")}
       {archived.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-xs font-medium text-muted-foreground">Archived</h2>
-          {list(archived, "Archived projects")}
-        </section>
+        <Section title="Archived">{list(archived, "Archived projects")}</Section>
       )}
     </SettingsLayout>
   );
@@ -96,6 +92,7 @@ function CreateProject({ onClose }: { onClose: () => void }) {
   return (
     <NewDefinition
       label="New project"
+      prefix="project"
       act="Create project"
       write={create}
       onClose={onClose}
@@ -106,7 +103,7 @@ function CreateProject({ onClose }: { onClose: () => void }) {
             onSuccess: async (project) => {
               if (!managesProject(session, project.id)) return onClose();
               await navigate({ to: "/settings/projects/$slug", params: { slug: project.slug } });
-              focusShown(document.getElementById("project-heading"));
+              focusShown(document.getElementById(PROJECT_HEADING));
             },
           },
         )

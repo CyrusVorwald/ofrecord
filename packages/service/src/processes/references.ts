@@ -23,7 +23,7 @@ export async function resolveReferences(
   const attributes = await rows<{ slug: string; name: string; type: string }>(
     tx,
     sql`SELECT slug, name, type FROM attributes
-         WHERE archived_at IS NULL AND (object_id = ${scope.objectId} OR (${scope.processId ?? null}::uuid IS NOT NULL AND process_id = ${scope.processId ?? null}::uuid))`,
+         WHERE archived_at IS NULL AND (object_id = ${scope.objectId} OR process_id = ${scope.processId ?? null}::uuid)`,
   );
   const members = await rows<{ email: string }>(
     tx,

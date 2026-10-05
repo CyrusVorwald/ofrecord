@@ -3,13 +3,13 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, type Output } from "./api";
 import { keys } from "./keys";
+import type { PartKind } from "./process-draft";
 
 /** How long after the last change the draft is checked, as a Check runs (docs/client-architecture.md). */
 const CHECK_MS = 400;
 
-type Sections = "requirements" | "stages" | "milestones";
 /** A 400's problems: each part's by its index and field, the process's by field, and the rest. */
-export type Problems = Record<Sections, Record<number, Record<string, string>>> & {
+export type Problems = Record<PartKind, Record<number, Record<string, string>>> & {
   process: Record<string, string>;
   other: string[];
 };

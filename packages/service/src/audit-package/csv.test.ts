@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCsv } from "../testing/audit-scenario.ts";
-import { CSV_BOM, csvCell, writeCsv } from "./csv.ts";
+import { CSV_BOM, type CsvValue, csvCell, csvFile } from "./csv.ts";
 
 describe("csvCell", () => {
   it("leaves plain text alone", () => {
@@ -44,31 +44,31 @@ describe("csvCell", () => {
   it("joins arrays with semicolons and treats the result as text", () => {
     expect(csvCell(["a", "b", "c"])).toBe("a;b;c");
     expect(csvCell([])).toBe("");
-    expect(csvCell([1, 2])).toBe("1;2");
     expect(csvCell(["=x", "y"])).toBe("'=x;y");
     expect(csvCell(["a,b", "c"])).toBe('"a,b;c"');
   });
 });
 
-describe("writeCsv", () => {
+/** A column per name, each reading the row's cell of that name. */
+const byName = (names: string[]) =>
+  names.map((name) => ({ name, value: (r: Record<string, CsvValue>) => r[name] }));
+
+describe("csvFile", () => {
   it("writes the BOM, a header, and CRLF-terminated rows in column order", () => {
-    const out = writeCsv(
-      ["case_number", "sequence", "sentence", "evidence_ids"],
-      [
-        {
-          sequence: 1,
-          case_number: 7,
-          sentence: "Case started by Ana Ruiz via web.",
-          evidence_ids: ["e1"],
-        },
-        {
-          case_number: 7,
-          sequence: 2,
-          sentence: 'Approval: "Approve", by Sam Lee.',
-          evidence_ids: [],
-        },
-      ],
-    );
+    const out = csvFile(byName(["case_number", "sequence", "sentence", "evidence_ids"]), [
+      {
+        sequence: 1,
+        case_number: 7,
+        sentence: "Case started by Ana Ruiz via web.",
+        evidence_ids: ["e1"],
+      },
+      {
+        case_number: 7,
+        sequence: 2,
+        sentence: 'Approval: "Approve", by Sam Lee.',
+        evidence_ids: [],
+      },
+    ]);
     expect(out).toBe(
       `${CSV_BOM}case_number,sequence,sentence,evidence_ids\r\n` +
         "7,1,Case started by Ana Ruiz via web.,e1\r\n" +
@@ -76,9 +76,8 @@ describe("writeCsv", () => {
     );
   });
 
-  it("writes an empty cell for a missing column and only the header for no rows", () => {
-    expect(writeCsv(["a", "b"], [{ a: "x" }])).toBe(`${CSV_BOM}a,b\r\nx,\r\n`);
-    expect(writeCsv(["a"], [])).toBe(`${CSV_BOM}a\r\n`);
+  it("writes only the header for no rows, escaping it as a cell", () => {
+    expect(csvFile(byName(["a", "b,c", "=d"]), [])).toBe(`${CSV_BOM}a,"b,c",'=d\r\n`);
   });
 
   it("parses back to the same cells with a strict RFC 4180 reader", () => {
@@ -86,7 +85,7 @@ describe("writeCsv", () => {
       { a: "plain", b: "with, comma", c: 'q "x"', d: "multi\r\nline" },
       { a: "=1+1", b: -3, c: null, d: true },
     ];
-    const parsed = parseCsv(writeCsv(["a", "b", "c", "d"], rows).slice(1));
+    const parsed = parseCsv(csvFile(byName(["a", "b", "c", "d"]), rows).slice(1));
     expect(parsed).toEqual([
       ["a", "b", "c", "d"],
       ["plain", "with, comma", 'q "x"', "multi\r\nline"],

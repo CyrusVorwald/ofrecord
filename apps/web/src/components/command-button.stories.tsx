@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
+import { offline } from "@/testing/stories";
 import { CommandButton } from "./command-button";
 
 const meta = {
@@ -16,23 +17,21 @@ export const Ready: Story = {
   },
 };
 
-/** At once: the label says so, and it cannot be pressed again. */
+/** At once: the label says so, and it cannot be pressed again; after 300 ms, a spinner. */
 export const Sending: Story = {
   args: { pending: true },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     const button = canvas.getByRole("button", { name: "Sending" });
     await expect(button).toHaveAttribute("aria-busy", "true");
     await expect(button).toHaveAttribute("aria-disabled", "true");
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-slot="spinner"]')).not.toBeNull(),
+    );
   },
 };
 
 export const Offline: Story = {
-  beforeEach: () => {
-    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
-    return () => {
-      Reflect.deleteProperty(navigator, "onLine");
-    };
-  },
+  beforeEach: offline,
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Approve" })).toHaveAttribute(
       "aria-disabled",

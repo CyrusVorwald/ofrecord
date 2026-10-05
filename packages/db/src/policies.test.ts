@@ -7,13 +7,13 @@ import {
   classPolicy,
   fileReferences,
   grantShape,
-  hasUpdatedAt,
   ownerScopes,
   type PolicySpec,
   policyCommands,
   policyExtras,
   READ_ALL,
   renderPolicy,
+  renderTriggers,
   tableConfig,
   tablePolicies,
 } from "./policies.ts";
@@ -82,22 +82,18 @@ describe.skipIf(!databaseUrl())("policies and grants as rendered", () => {
   it("notices a stray policy under any name", async () => {
     await client.query("BEGIN");
     try {
-      await client.query('CREATE POLICY allow_all ON "cases" USING (true)');
-      expect(await policyMismatches("cases")).toEqual(["allow_all is not rendered"]);
+      await client.query(
+        'CREATE POLICY allow_all ON "cases" AS RESTRICTIVE TO ofrecord_app USING (true)',
+      );
+      expect(await policyMismatches("cases")).toEqual([
+        "allow_all is not rendered",
+        "allow_all is RESTRICTIVE",
+        "allow_all is for ofrecord_app",
+      ]);
     } finally {
       await client.query("ROLLBACK");
     }
   });
-
-  it.each(Object.keys(policyExtras) as TableName[])(
-    "%s overrides only commands it carries a policy for",
-    (table) => {
-      const commands = policyCommands(table);
-      for (const command of Object.keys(policyExtras[table] ?? {})) {
-        expect(commands, `${table} ${command}`).toContain(command);
-      }
-    },
-  );
 
   it.each(tableNames)("%s policies deparse as rendered", async (table) => {
     await client.query("BEGIN");
@@ -139,36 +135,18 @@ describe.skipIf(!databaseUrl())("policies and grants as rendered", () => {
     expect(onColumns.rows.map((r) => r.attname).sort()).toEqual([...shape.updateColumns].sort());
   });
 
-  it("carries an owner-scope trigger exactly where rendered, with the rendered arguments", async () => {
-    const r = await client.query<{ table: string; tgname: string; tgargs: Buffer }>(
-      `SELECT c.relname AS table, t.tgname, t.tgargs FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+  it("carries exactly the rendered owner-scope and updated_at triggers, enabled", async () => {
+    const r = await client.query<{ tgenabled: string; def: string }>(
+      `SELECT t.tgenabled, pg_get_triggerdef(t.oid) AS def FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
          JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND NOT t.tgisinternal
-          AND t.tgfoid = 'public.enforce_owner_scope'::regproc`,
+          AND t.tgfoid IN ('public.enforce_owner_scope'::regproc, 'public.set_updated_at'::regproc)`,
     );
-    const actual = Object.fromEntries(
-      r.rows.map((row) => {
-        const args = row.tgargs.toString("utf8").split("\0").slice(0, -1);
-        expect(row.tgname).toBe(`${row.table}_owner_scope`);
-        return [row.table, args];
-      }),
-    );
-    const expected = Object.fromEntries(
-      Object.entries(ownerScopes).map(([table, triples]) => [table, (triples ?? []).flat()]),
-    );
-    expect(actual).toEqual(expected);
-  });
-
-  it("maintains updated_at by trigger on every table that has the column", async () => {
-    const r = await client.query<{ tgname: string }>(
-      `SELECT t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
-         JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND NOT t.tgisinternal AND t.tgfoid = 'public.set_updated_at'::regproc`,
-    );
-    expect(r.rows.map((x) => x.tgname).sort()).toEqual(
+    expect(r.rows.every((row) => row.tgenabled === "O")).toBe(true);
+    expect(r.rows.map((row) => row.def.replace(/ ON public\.(\w+) /, ' ON "$1" ')).sort()).toEqual(
       tableNames
-        .filter(hasUpdatedAt)
-        .map((t) => `${t}_set_updated_at`)
+        .flatMap(renderTriggers)
+        .map((s) => s.replace(/;$/, ""))
         .sort(),
     );
   });
@@ -235,11 +213,7 @@ describe("policy extras", () => {
       if (name in reviewedWidenings) return;
       const base: PolicySpec = classPolicy(table)[command as Command] ?? {};
       for (const key of ["using", "check"] as const) {
-        // A session function in a scalar subquery reads as the function, evaluated once.
-        const extra = spec[key]?.replace(
-          /\(SELECT ((?:app_actor_id|session_organization_id)\(\))\)/g,
-          "$1",
-        );
+        const extra = spec[key];
         const original = base[key];
         if (extra === undefined) continue;
         if (original !== undefined && extra.endsWith(` AND (${original})`)) continue;
@@ -258,9 +232,31 @@ describe("policy extras", () => {
     },
   );
 
+  it.each(Object.keys(policyExtras) as TableName[])(
+    "%s overrides only commands it carries a policy for",
+    (table) => {
+      const commands = policyCommands(table);
+      for (const command of Object.keys(policyExtras[table] ?? {})) {
+        expect(commands, `${table} ${command}`).toContain(command);
+      }
+    },
+  );
+
   it("reviews only widenings that exist", () => {
     const names = new Set<string>(extras.map(([name]) => name));
     expect(Object.keys(reviewedWidenings).filter((n) => !names.has(n))).toEqual([]);
+  });
+});
+
+describe("owner scopes", () => {
+  it("scopes every Project-scoped table that names a Case, Assignment, Record, or Document", () => {
+    const owners = ["case_id", "assignment_id", "record_id", "document_id", "document_version_id"];
+    const cols = (t: TableName) => tableConfig(t).columns.map((c) => c.name);
+    const scoped = tableNames.filter(
+      (t) => cols(t).includes("project_id") && cols(t).some((c) => owners.includes(c)),
+    );
+    expect(scoped).toEqual(expect.arrayContaining(["assignments", "magic_links", "notifications"]));
+    expect(scoped.filter((t) => !ownerScopes[t])).toEqual([]);
   });
 });
 

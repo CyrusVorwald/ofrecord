@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor } from "storybook/test";
 import { commentList, history } from "@/lib/tables";
-import { json } from "@/testing/fixtures";
+import { failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
   caseQueries,
@@ -50,6 +50,8 @@ const meta = {
                   command: "start_case",
                   sentence: "Sentinel Riley Requester started this case.",
                   occurred_at: "2026-09-26T09:00:00.000Z",
+                  evidence_ids: ["0190a000-0000-7000-8000-0000000e0001"],
+                  policy_version_ids: ["0190a000-0000-7000-8000-0000000b0001"],
                 }),
                 historyEntry({ decision_id: approved.id }),
               ],
@@ -101,6 +103,8 @@ export const Entries: Story = {
     const [identifiers] = canvas.getAllByRole("button", { name: "Identifiers" });
     await userEvent.click(identifiers as HTMLElement);
     await expect(await canvas.findByText("0190a000-0000-7000-8000-000000000f01")).toBeVisible();
+    await expect(canvas.getByText("0190a000-0000-7000-8000-0000000e0001")).toBeVisible();
+    await expect(canvas.getByText("0190a000-0000-7000-8000-0000000b0001")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Show more" }));
     await expect(await canvas.findByText("Sentinel the order was cancelled.")).toBeVisible();
     await waitFor(() => expect(canvas.queryByRole("button", { name: "Show more" })).toBeNull());
@@ -132,5 +136,42 @@ export const Loading: Story = {
   beforeEach: () => mockApi([[/GET .*\/history\?/, () => new Promise<Response>(() => {})]]),
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Loading the history")).toBeInTheDocument();
+  },
+};
+
+/** A history the reader cannot read says so in place of the list. */
+export const Unreadable: Story = {
+  parameters: { queries: caseQueries() },
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET .*\/history\?/,
+        () => json(403, failure("forbidden", "Sentinel you cannot read this history.")),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Sentinel you cannot read this history.",
+    );
+    await expect(canvas.queryByText("Loading the history")).toBeNull();
+  },
+};
+
+/** A later page that fails says so under the list, and Show more stays to ask again. */
+export const ShowMoreFails: Story = {
+  name: "Show more fails",
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET .*\/history\?.*cursor=cursor-2/,
+        () => json(500, failure("internal", "Sentinel the history could not be read.")),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Show more" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Sentinel the history could not be read.",
+    );
+    await expect(canvas.getByRole("button", { name: "Show more" })).toBeVisible();
   },
 };

@@ -15,6 +15,9 @@ export interface Session {
   sessionTokenHash?: string;
 }
 
+/** A bound session: an enabled Actor of the Organization. */
+export type BoundSession = Required<Pick<Session, "actorId" | "organizationId">>;
+
 export const settingNames: Record<keyof Session, string> = {
   actorId: "app.actor_id",
   organizationId: "app.organization_id",

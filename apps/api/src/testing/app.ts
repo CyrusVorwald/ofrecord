@@ -1,4 +1,4 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { databaseUrl } from "@ofrecord/db/testing";
@@ -108,6 +108,7 @@ export async function testApp({
       await app.close();
       await harness.close();
       await loaded.ports.pdfRenderer.close();
+      await rm(dataDir, { recursive: true, force: true });
     },
   };
 }

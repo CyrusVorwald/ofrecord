@@ -1,7 +1,7 @@
 import type { Action, ActorKind, Authority, Refusal } from "@ofrecord/schemas";
-import { refusals } from "../refusals.ts";
+import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
-import { isActive, isHeld, isPending, isSettled, isWorkable } from "../status.ts";
+import { isActive, isDecidable, isHeld, isPending, isSettled, isWorkable } from "../status.ts";
 import { actorName, requirementName } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
@@ -86,6 +86,25 @@ export function addEvidenceRefusal(
   return refusals.notEligible(name, `add evidence toward ${a.spec.name}`);
 }
 
+/**
+ * Why an Actor may not reassign a Requirement, or null when they may: workable, not asking everyone
+ * named, and they manage assignments or are asked where it allows that. The actions list and the
+ * `reassign` refusal both come from here, so they cannot disagree.
+ */
+export function reassignRefusal(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+): Refusal | null {
+  if (!isWorkable(a.status)) {
+    return refusals.notWorkable(a.spec.name, "reassigned", statusPhrase[a.status]);
+  }
+  if ("all" in a.spec.satisfiedBy) return refusals.reassignAll(a.spec.name);
+  if (actor.permissions.includes(permissions.manageAssignments)) return null;
+  if (a.spec.reassignableByAssignee && askedOf(a, state).includes(actor.id)) return null;
+  return refusals.reassignNotAllowed(actorName(state.names.actors, actor.id), a.spec.name);
+}
+
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function actionsFor(
   analysis: CaseAnalysis,
@@ -102,9 +121,8 @@ export function actionsFor(
     if (!isActive(a)) continue;
     const pending = isPending(a.status);
     const mayDecide = decideRefusal(a, actor, state, analysis) === null;
-    const decidable =
-      pending && policiesInForce(state, a.spec.cites ?? [], now).missing.length === 0;
-    if (decidable && mayDecide) {
+    const inForce = policiesInForce(state, a.spec.cites ?? [], now).missing.length === 0;
+    if (pending && inForce && mayDecide) {
       out.push({
         command: "decide",
         requirementId: id,
@@ -112,7 +130,7 @@ export function actionsFor(
         authority: "eligibility",
       });
     }
-    if (a.status !== "blocked" && mayDecide) {
+    if (isDecidable(a.status) && inForce && mayDecide) {
       for (const decisionId of a.decisions.affected.keys()) {
         out.push({ command: "reconfirm", requirementId: id, decisionId, authority: "eligibility" });
       }
@@ -128,11 +146,8 @@ export function actionsFor(
     ) {
       out.push({ command: "add-evidence", requirementId: id });
     }
-    if (isWorkable(a.status) && !("all" in a.spec.satisfiedBy)) {
-      const assignee = a.spec.reassignableByAssignee && askedOf(a, state).includes(actor.id);
-      if (has(permissions.manageAssignments) || assignee) {
-        out.push({ command: "reassign", requirementId: id, authority: reassignAuthority(actor) });
-      }
+    if (reassignRefusal(a, actor, state) === null) {
+      out.push({ command: "reassign", requirementId: id, authority: reassignAuthority(actor) });
     }
     if (isSettled(a.status) && has(permissions.route)) {
       out.push({ command: "reopen-requirement", requirementId: id, authority: "route" });

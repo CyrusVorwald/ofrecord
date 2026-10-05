@@ -22,7 +22,7 @@ interface DryTask {
 
 const checkedTasks = ["test", "typecheck", "mutation"];
 const dry = JSON.parse(
-  execFileSync("pnpm", ["exec", "turbo", "run", ...checkedTasks, "--dry=json"], {
+  execFileSync("pnpm", ["exec", "turbo", "run", ...checkedTasks, "build", "--dry=json"], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: 64 * 1024 * 1024,

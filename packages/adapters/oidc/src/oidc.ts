@@ -12,17 +12,21 @@ export interface OidcOptions {
   issuer: string;
   clientId: string;
   clientSecret: string;
-  /** Default `openid email profile`. */
-  scopes?: string[];
   clock: Clock;
   fetch?: typeof fetch;
   /** Permit an `http://` issuer. Development only. */
   allowInsecureRequests?: boolean;
-  /** How long discovery is cached. Default one hour. */
-  discoveryTtlSeconds?: number;
 }
 
-const DEFAULT_SCOPES = ["openid", "email", "profile"];
+const DISCOVERY_TTL_MS = 60 * 60 * 1000;
+
+const messages: Record<IdentityErrorCode, string> = {
+  state_mismatch: "The sign-in did not match the one that was started.",
+  nonce_mismatch: "The sign-in did not match the one that was started.",
+  invalid_token: "The identity provider's answer could not be verified.",
+  provider_error: "The identity provider refused the request.",
+  discovery_failed: "The identity provider could not be reached.",
+};
 
 function translate(error: unknown): PortError {
   if (error instanceof PortError) return error;
@@ -30,14 +34,6 @@ function translate(error: unknown): PortError {
     // The error code arrives on the callback URL; only a well-formed one is repeated.
     const code = /^[a-z_]{1,64}$/.test(error.error) ? ` (${error.error})` : "";
     return new PortError("provider_error", `The identity provider refused the sign-in${code}.`, {
-      cause: error,
-    });
-  }
-  if (
-    error instanceof oauth.ResponseBodyError ||
-    error instanceof oauth.WWWAuthenticateChallengeError
-  ) {
-    return new PortError("provider_error", "The identity provider refused the request.", {
       cause: error,
     });
   }
@@ -57,22 +53,15 @@ function translate(error: unknown): PortError {
   return new PortError("provider_error", messages.provider_error, { cause: error });
 }
 
-const messages: Record<IdentityErrorCode, string> = {
-  state_mismatch: "The sign-in did not match the one that was started.",
-  nonce_mismatch: "The sign-in did not match the one that was started.",
-  invalid_token: "The identity provider's answer could not be verified.",
-  provider_error: "The identity provider refused the request.",
-  discovery_failed: "The identity provider could not be reached.",
-};
-
 export function oidcIdentity(options: OidcOptions): IdentityPort {
   const issuer = new URL(options.issuer);
-  const scopes = options.scopes ?? DEFAULT_SCOPES;
-  const ttl = (options.discoveryTtlSeconds ?? 3600) * 1000;
   const fetchFn = options.fetch;
   const http: oauth.HttpRequestOptions<"GET" | "POST", undefined | URLSearchParams> = {
     ...(fetchFn ? { [oauth.customFetch]: (url, init) => fetchFn(url, init as RequestInit) } : {}),
     ...(options.allowInsecureRequests ? { [oauth.allowInsecureRequests]: true } : {}),
+    // Each request gets its own deadline, so a provider that accepts and never answers fails the
+    // sign-in rather than holding it, and every one queued behind its discovery, open.
+    signal: () => AbortSignal.timeout(10_000),
   };
   const auth = oauth.ClientSecretPost(options.clientSecret);
   const client = (): oauth.Client => ({
@@ -86,7 +75,7 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
   const jwks: oauth.JWKSCacheInput = {};
   function server(): Promise<oauth.AuthorizationServer> {
     const now = options.clock.now().getTime();
-    if (cached && now - cached.at < ttl) return Promise.resolve(cached.server);
+    if (cached && now - cached.at < DISCOVERY_TTL_MS) return Promise.resolve(cached.server);
     // Concurrent first calls share one discovery request; a failure is not cached.
     pending ??= (async () => {
       try {
@@ -119,7 +108,7 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
       url.searchParams.set("client_id", options.clientId);
       url.searchParams.set("redirect_uri", redirectUri);
       url.searchParams.set("response_type", "code");
-      url.searchParams.set("scope", scopes.join(" "));
+      url.searchParams.set("scope", "openid email profile");
       url.searchParams.set("code_challenge", codeChallenge);
       url.searchParams.set("code_challenge_method", "S256");
       url.searchParams.set("state", state);
@@ -164,7 +153,6 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
         if (typeof result.id_token === "string") out.idToken = result.id_token;
         if (typeof claims.email === "string") out.email = claims.email;
         if (typeof claims.email_verified === "boolean") out.emailVerified = claims.email_verified;
-        if (typeof claims.name === "string") out.name = claims.name;
         return out;
       } catch (error) {
         throw translate(error);

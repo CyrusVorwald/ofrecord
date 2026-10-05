@@ -3,6 +3,7 @@ import { partialMatchKey, QueryClient, type QueryKey } from "@tanstack/react-que
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLUSH_MS, invalidationsFor, type StreamStatus, subscribeToEvents } from "./events";
 import { keys } from "./keys";
+import { sessionOptions } from "./session";
 import {
   commentList,
   commentVersions,
@@ -218,6 +219,8 @@ describe("subscribeToEvents", () => {
     first.readyState = FakeSource.CLOSED;
     first.onerror?.();
     expect(statuses).toEqual(["open", "down"]);
+    // The session is read again, in case it ended.
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: sessionOptions.queryKey });
     await vi.advanceTimersByTimeAsync(1_000);
     const second = FakeSource.opened[1] as FakeSource;
     invalidate.mockClear();
@@ -227,7 +230,25 @@ describe("subscribeToEvents", () => {
     close();
   });
 
-  it("reopens a stream that falls silent", async () => {
+  it("leaves a dropped stream to the browser, and invalidates everything once it reconnects", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("EventSource", FakeSource);
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const statuses: StreamStatus[] = [];
+    const close = subscribeToEvents(queryClient, (status) => statuses.push(status));
+    const first = FakeSource.opened[0] as FakeSource;
+    first.onopen?.();
+    first.onerror?.();
+    expect(statuses).toEqual(["open", "down"]);
+    expect(FakeSource.opened).toHaveLength(1);
+    invalidate.mockClear();
+    first.onopen?.();
+    expect(invalidate).toHaveBeenCalledWith();
+    close();
+  });
+
+  it("reopens a stream that falls silent, after a pause that grows until one opens", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("EventSource", FakeSource);
     const close = subscribeToEvents(new QueryClient(), () => {});
@@ -235,6 +256,13 @@ describe("subscribeToEvents", () => {
     expect((FakeSource.opened[0] as FakeSource).readyState).toBe(FakeSource.CLOSED);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(FakeSource.opened).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(45_000 + 4_999);
+    expect(FakeSource.opened).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(FakeSource.opened).toHaveLength(3);
+    (FakeSource.opened[2] as FakeSource).onopen?.();
+    await vi.advanceTimersByTimeAsync(45_000 + 1_000);
+    expect(FakeSource.opened).toHaveLength(4);
     close();
   });
 });

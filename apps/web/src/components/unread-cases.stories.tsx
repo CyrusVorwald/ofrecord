@@ -63,7 +63,7 @@ export const WithAssignments: Story = {
   name: "With assignments",
   render: (args) => (
     <>
-      <AssignmentList rows={[assignmentRow(32)]} total={1} projects={[purchasing]} />
+      <AssignmentList rows={[assignmentRow(32)]} projects={[purchasing]} />
       <UnreadCases {...args} />
     </>
   ),

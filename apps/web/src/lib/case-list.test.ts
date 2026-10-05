@@ -1,12 +1,18 @@
+import type { ViewRow } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import {
   builtInViews,
+  type CasesSearch,
+  emptyTitle,
   listInput,
+  openView,
   sameList,
   searchOf,
+  type View,
   validateCasesSearch,
   viewFrom,
   viewOf,
+  withoutFilters,
 } from "./case-list";
 
 const project = "0190a000-0000-7000-8000-0000000000aa";
@@ -60,6 +66,13 @@ describe("the case list's search", () => {
     ).toEqual({});
   });
 
+  it("reads an id in capitals, as the server does, and refuses one of no UUID version", () => {
+    expect(validateCasesSearch({ process_id: process.toUpperCase() })).toEqual({
+      process_id: process.toUpperCase(),
+    });
+    expect(validateCasesSearch({ process_id: process.replace("-7000-", "-9000-") })).toEqual({});
+  });
+
   it("reads a search of digits alone, which the address carries as a number, as text", () => {
     expect(validateCasesSearch({ q: 42 })).toEqual({ q: "42" });
   });
@@ -108,6 +121,60 @@ describe("a View and the list", () => {
     expect(viewFrom({ view: "overdue" }, []).name).toBe("Overdue");
     expect(viewFrom({ view: "0190a000-0000-7000-8000-00000000e009" }, []).id).toBe("all");
     expect(viewFrom({}, []).id).toBe("all");
+  });
+
+  it("clears the filters but keeps the View, search, and display, and opens a View by its id", () => {
+    expect(
+      withoutFilters({
+        view: "x",
+        q: "a",
+        sort: "created",
+        direction: "asc",
+        group: "process",
+        limit: 10,
+        final_state: "active",
+        overdue: true,
+        stage_id: "review",
+      }),
+    ).toEqual({
+      view: "x",
+      q: "a",
+      sort: "created",
+      direction: "asc",
+      group: "process",
+      limit: 10,
+    });
+    const filtered: CasesSearch = { final_state: "active" };
+    expect(openView("all", filtered)).toBe(filtered);
+    expect(openView("mine", filtered)).toEqual({ view: "mine", final_state: "active" });
+    expect(viewOf({ overdue: false }).definition.filters).toEqual({ overdue: false });
+  });
+
+  it.each([
+    [{ q: "x" }, "active", { kind: "search", title: "No cases match this search" }],
+    [{ overdue: true }, "all", { kind: "filters", title: "No cases match these filters" }],
+    [{ final_state: "active" }, "active", { kind: "view", title: "No active cases in Purchasing" }],
+    [
+      { assignee_actor_id: "me", final_state: "active" },
+      "mine",
+      { kind: "view", title: "Nothing in Purchasing is waiting on you" },
+    ],
+    [
+      { overdue: true, final_state: "active" },
+      "overdue",
+      { kind: "view", title: "No active case in Purchasing is overdue" },
+    ],
+    [{}, "all", { kind: "none" }],
+  ] as const)("titles an empty list: %o in %s", (search, id, empty) => {
+    expect(emptyTitle(search, viewFrom({ view: id }, []), "Purchasing")).toEqual(empty);
+  });
+
+  it("titles an empty saved View as the View", () => {
+    const saved: View = { id: "e001", name: "Mine", search: {}, row: {} as ViewRow };
+    expect(emptyTitle({}, saved, "Purchasing")).toEqual({
+      kind: "view",
+      title: "No cases match this view",
+    });
   });
 });
 

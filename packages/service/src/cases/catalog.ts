@@ -9,8 +9,9 @@ interface SpecChange {
 }
 
 /**
- * The Requirements a Case knows, found by id in one way everywhere: the definition in force first,
- * then the spec a command added (or a removal recorded), the latest per id. Commands, projections,
+ * The Requirements a Case knows, found by id in one way everywhere, as the engine finds them: the
+ * spec a command added, the latest per id, then the definition in force, then the spec a removal
+ * recorded. Commands, projections,
  * the state loader, history names, the emailed pages, and the Audit package all read through it.
  */
 export class RequirementCatalog {
@@ -45,9 +46,12 @@ export class RequirementCatalog {
     return new RequirementCatalog(definition, specs, added);
   }
 
-  /** The Requirement with this id: the definition's, else the latest spec a change recorded. */
   spec(id: string): Requirement | undefined {
-    return this.definition?.requirements.find((r) => r.id === id) ?? this.specs.get(id);
+    return (
+      this.addedSpecs.get(id) ??
+      this.definition?.requirements.find((r) => r.id === id) ??
+      this.specs.get(id)
+    );
   }
 
   name(id: string): string | undefined {
@@ -59,15 +63,14 @@ export class RequirementCatalog {
     return this.specs.get(id);
   }
 
-  /** Requirements added by command with an inline spec that the definition lacks, the latest per id. */
-  added(): Requirement[] {
-    const ids = new Set(this.definition?.requirements.map((r) => r.id));
-    return [...this.addedSpecs.values()].filter((r) => !ids.has(r.id));
-  }
-
-  /** Every Requirement the Case can have: the definition's, then those added by command. */
+  /** Every Requirement the Case can have: the definition's, then those added by command that it lacks. */
   all(): Requirement[] {
-    return [...(this.definition?.requirements ?? []), ...this.added()];
+    const defined = this.definition?.requirements ?? [];
+    const ids = new Set(defined.map((r) => r.id));
+    return [
+      ...defined.map((r) => this.addedSpecs.get(r.id) ?? r),
+      ...[...this.addedSpecs.values()].filter((r) => !ids.has(r.id)),
+    ];
   }
 
   /** Every id with a name: the definition's and those a change recorded. */

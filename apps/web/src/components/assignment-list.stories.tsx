@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { useState } from "react";
+import { expect, waitFor, within } from "storybook/test";
 import type { Project } from "@/lib/tables";
 import { assignmentRow, PROJECT_ID } from "@/testing/stories";
 import { AssignmentList, AssignmentListSkeleton } from "./assignment-list";
@@ -29,7 +30,7 @@ const meta = {
   title: "My work",
   component: AssignmentList,
   parameters: { layout: "fullscreen" },
-  args: { rows, total: rows.length, projects: [purchasing] },
+  args: { rows, projects: [purchasing] },
   decorators: [
     (Story) => (
       <main className="flex min-h-svh flex-col">
@@ -71,11 +72,10 @@ export const Rows: Story = {
   },
 };
 
-/** Anything overdue leads under its own heading, the rest after, each with its count. */
+/** Anything overdue leads under its own heading, the rest after. */
 export const OverdueFirst: Story = {
   name: "Overdue first",
   args: {
-    total: 3,
     rows: [
       assignmentRow(31, {
         requirement_name: "Sentinel budget review",
@@ -87,11 +87,34 @@ export const OverdueFirst: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("heading", { name: "Overdue 1" })).toBeVisible();
-    await expect(canvas.getByRole("heading", { name: "Waiting on you 2" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Overdue" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Waiting on you" })).toBeVisible();
     const overdue = within(canvas.getByRole("list", { name: "Overdue" }));
     await expect(overdue.getByText("Sentinel it was due 3 days ago.")).toBeVisible();
     await expect(canvas.getByRole("list", { name: "Waiting on you" }).children).toHaveLength(2);
+  },
+};
+
+/** Show more reads the next rows and moves focus to the first of them. */
+export const MoreToShow: Story = {
+  name: "More to show",
+  render: function Render(args) {
+    const [shown, setShown] = useState([assignmentRow(32)]);
+    return (
+      <AssignmentList
+        {...args}
+        rows={shown}
+        more={{
+          hasNextPage: shown.length < 2,
+          isFetchingNextPage: false,
+          fetchNextPage: () => setShown((r) => [...r, assignmentRow(33)]),
+        }}
+      />
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Show more" }));
+    await waitFor(() => expect(canvas.getAllByRole("link")[1]).toHaveFocus());
   },
 };
 

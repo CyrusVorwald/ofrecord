@@ -38,28 +38,36 @@ function useViewWrite<N extends Write>(
   });
 }
 
+/** The row a View being created has until the server's read replaces it. */
+export function pendingRow(
+  input: Input<"create-view">,
+  projectId: string,
+  session: Session,
+): ViewRow {
+  const now = new Date().toISOString();
+  return {
+    id: input.id ?? "",
+    project_id: projectId,
+    name: input.name,
+    target: "cases",
+    process_id: input.process_id ?? null,
+    object_id: null,
+    definition: input.definition,
+    definition_schema_version: 1,
+    owner_actor_id: session.actor.id,
+    is_shared: input.is_shared ?? false,
+    created_at: now,
+    updated_at: now,
+    created_by_actor_id: session.actor.id,
+    may_change: true,
+    may_share: false,
+  };
+}
+
 export function useViewWrites(projectId: string, session: Session) {
-  const create = useViewWrite("create-view", projectId, (rows, input) => {
-    const now = new Date().toISOString();
-    const row: ViewRow = {
-      id: input.id ?? "",
-      project_id: projectId,
-      name: input.name,
-      target: "cases",
-      process_id: input.process_id ?? null,
-      object_id: null,
-      definition: input.definition,
-      definition_schema_version: 1,
-      owner_actor_id: session.actor.id,
-      is_shared: input.is_shared ?? false,
-      created_at: now,
-      updated_at: now,
-      created_by_actor_id: session.actor.id,
-      may_change: true,
-      may_share: false,
-    };
-    return [...rows, row].sort(byName);
-  });
+  const create = useViewWrite("create-view", projectId, (rows, input) =>
+    [...rows, pendingRow(input, projectId, session)].sort(byName),
+  );
   const update = useViewWrite("update-view", projectId, (rows, input) =>
     rows.map((row) =>
       row.id === input.view_id

@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readdir, realpath, stat } from "node:fs/promises";
+import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, extname, join, posix, resolve, sep } from "node:path";
-import { Readable } from "node:stream";
 import type { DocumentSourcePort, SourceItem } from "@ofrecord/ports";
 import { PortError } from "@ofrecord/ports";
 
@@ -33,6 +32,7 @@ export const contentTypeFor = (name: string) =>
 
 const validId = (id: string) =>
   id.length > 0 &&
+  !id.includes("\0") &&
   !id.includes("\\") &&
   !posix.isAbsolute(id) &&
   id.split("/").every((s) => s !== "" && s !== "." && s !== ".." && !s.startsWith("."));
@@ -69,7 +69,8 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
       real = await realpath(candidate);
       info = await stat(real);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") {
         throw new PortError("not_found", "That item is not in the folder.");
       }
       throw error;
@@ -120,7 +121,7 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
       if (!/^\d+$/.test(cursor ?? "0") || start > all.length) {
         throw new PortError("invalid_input", "That cursor is not valid.");
       }
-      const end = limit ? Math.min(start + limit, all.length) : all.length;
+      const end = Math.min(start + (limit ?? 100), all.length);
       // Only the page is hashed.
       const items = await Promise.all(
         all
@@ -140,19 +141,22 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
         throw error;
       }
     },
-    async fetch({ account, itemId, version }) {
+    async fetch({ itemId, version }) {
       const { real, info } = await locate(itemId, true);
-      const current = await sha256(real);
-      if (current !== version) {
+      // The file is read whole, so it is held to the upload maximum, 256 MB.
+      if (info.size > 256 * 1024 * 1024) {
+        throw new PortError("invalid_item", "That file is larger than 256 MB.");
+      }
+      // The bytes checked are the bytes returned, so a write in between cannot pass as this version.
+      const bytes = await readFile(real);
+      if (createHash("sha256").update(bytes).digest("hex") !== version) {
         throw new PortError("version_changed", "The file has changed since that version.");
       }
       return {
-        body: Readable.toWeb(createReadStream(real)) as ReadableStream<Uint8Array>,
+        body: new Blob([bytes]).stream(),
         name: basename(real),
         contentType: contentTypeFor(real),
-        sizeBytes: info.size,
         version,
-        account,
       };
     },
   };

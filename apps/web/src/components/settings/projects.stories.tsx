@@ -4,7 +4,14 @@ import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { projectList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
-import { administrator, mockApi, never, PROJECT_ID, projectAdministrator } from "@/testing/stories";
+import {
+  administrator,
+  mockApi,
+  never,
+  PROJECT_ID,
+  page,
+  projectAdministrator,
+} from "@/testing/stories";
 import { ProjectsPage } from "./projects";
 
 const at = "2026-09-20T09:00:00.000Z";
@@ -21,7 +28,6 @@ const projects = [
   project("0190a000-0000-7000-8000-00000000a301", "Field office", "field-office"),
   project("0190a000-0000-7000-8000-00000000a302", "Retired", "retired", true),
 ];
-const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const queries = (listed: typeof projects, reader = administrator()) => [
   [projectList.queryKey, page(listed)],
   [keys.session(), reader],
@@ -32,11 +38,7 @@ type Handler = Parameters<typeof mockApi>[0][number];
 const api =
   (writes: Handler[] = []) =>
   () =>
-    mockApi([
-      ...writes,
-      [/GET \/api\/v1\/projects/, () => json(200, page(projects))],
-      [/GET \/api\/v1\/whoami/, () => json(200, administrator())],
-    ]);
+    mockApi(writes);
 const creating = (answer: Handler[1]): Handler => [
   /POST \/api\/v1\/projects$/,
   (request, body) => {

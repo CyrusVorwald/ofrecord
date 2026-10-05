@@ -3,6 +3,7 @@ import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
 import {
   AddButton,
   ClosedCard,
@@ -88,73 +89,10 @@ function OpenRequirement({
     change((def) => removeRequirement(def, id));
     focusAfterRemoving(editing, order, id, "editor-heading");
   };
-  const pickers: {
-    name: string;
-    label: string;
-    problem: string | undefined;
-    options: Option[];
-    value: string[];
-    set: (value: string[]) => void;
-  }[] = [
-    {
-      name: "waits",
-      label: "Waits for",
-      problem: problems.dependsOn,
-      options: [
-        ...asOptions(others, "Requirements"),
-        ...asOptions(definition.milestones, "Milestones"),
-      ],
-      value: r.dependsOn ?? [],
-      set: (dependsOn) => update({ dependsOn }),
-    },
-    {
-      name: "distinct",
-      label: "Different decider from",
-      problem: problems.distinctFrom,
-      options: asOptions(others),
-      value: r.distinctFrom ?? [],
-      set: (distinctFrom) => update({ distinctFrom }),
-    },
-    {
-      name: "documents",
-      label: "Documents",
-      problem: problems.requires,
-      options: types.map((t) => ({ value: t.slug, label: t.name })),
-      value: [...new Set(documents.map((d) => d.type))],
-      set: (chosen) =>
-        update({
-          requires: {
-            ...r.requires,
-            documents: [
-              ...documents.filter((d) => chosen.includes(d.type)),
-              ...chosen
-                .filter((t) => !documents.some((d) => d.type === t))
-                .map((type) => ({ type })),
-            ],
-          },
-        }),
-    },
-    {
-      name: "cites",
-      label: "Cites",
-      problem: problems.cites,
-      options: policies.map((p) => ({ value: p.slug, label: p.name })),
-      value: r.cites ?? [],
-      set: (cites) => update({ cites }),
-    },
-  ];
-  const picker = (p: (typeof pickers)[number]) => (
-    <ReferencePicker
-      key={p.name}
-      id={fieldId(id, p.name)}
-      label={p.label}
-      problem={p.problem}
-      options={p.options}
-      value={p.value}
-      onChange={p.set}
-      className="md:col-span-2"
-    />
-  );
+  const picker = (
+    name: string,
+    props: Omit<ComponentProps<typeof ReferencePicker>, "id" | "className">,
+  ) => <ReferencePicker id={fieldId(id, name)} className="md:col-span-2" {...props} />;
   return (
     <OpenCard
       id={id}
@@ -241,7 +179,16 @@ function OpenRequirement({
           </NativeSelectOption>
         ))}
       </Select>
-      {pickers.slice(0, 1).map(picker)}
+      {picker("waits", {
+        label: "Waits for",
+        problem: problems.dependsOn,
+        options: [
+          ...asOptions(others, "Requirements"),
+          ...asOptions(definition.milestones, "Milestones"),
+        ],
+        value: r.dependsOn ?? [],
+        onChange: (dependsOn) => update({ dependsOn }),
+      })}
       <Applicability
         id={fieldId(id, "applies")}
         requirement={r}
@@ -249,7 +196,38 @@ function OpenRequirement({
         problem={problems.appliesWhen}
         onChange={(appliesWhen) => update({ appliesWhen })}
       />
-      {pickers.slice(1).map(picker)}
+      {picker("distinct", {
+        label: "Different decider from",
+        problem: problems.distinctFrom,
+        options: asOptions(others),
+        value: r.distinctFrom ?? [],
+        onChange: (distinctFrom) => update({ distinctFrom }),
+      })}
+      {picker("documents", {
+        label: "Documents",
+        problem: problems.requires,
+        options: types.map((t) => ({ value: t.slug, label: t.name })),
+        value: [...new Set(documents.map((d) => d.type))],
+        onChange: (chosen) =>
+          update({
+            requires: {
+              ...r.requires,
+              documents: [
+                ...documents.filter((d) => chosen.includes(d.type)),
+                ...chosen
+                  .filter((t) => !documents.some((d) => d.type === t))
+                  .map((type) => ({ type })),
+              ],
+            },
+          }),
+      })}
+      {picker("cites", {
+        label: "Cites",
+        problem: problems.cites,
+        options: policies.map((p) => ({ value: p.slug, label: p.name })),
+        value: r.cites ?? [],
+        onChange: (cites) => update({ cites }),
+      })}
       <TextField
         id={fieldId(id, "deadline")}
         label="Due within hours"

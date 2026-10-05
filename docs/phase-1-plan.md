@@ -40,6 +40,33 @@ The first mutation run (Stryker: engine 78 percent, schemas 27 percent) names th
 
 3 and 4 may run alongside 2. 9–11 may run in parallel after 6, and 14 follows 9. 15 follows 12, and the Phase 1 exit waits on it.
 
+## After the consolidation
+
+The line-by-line consolidation (October 2026) left these for the architecture pass, each with the pattern that answers it.
+
+1. Stored history details carry no schema version, so no stored shape may ever change; version them and upcast old ones on read (event versioning, as Greg Young describes it).
+2. Each operation's declared errors are kept by hand and drifted from the engine's refusals in four packages; generate them from the engine's refusal union (an exhaustive error table).
+3. Canonical JSON is written three times (idempotency, the Audit package, value comparison); use one RFC 8785 implementation.
+4. The engine's sentences build plurals by hand; render them through ICU MessageFormat with CLDR plural rules.
+5. `packages/service` is one 32,000-line package; give each area a public interface and enforce it (a modular monolith's module boundaries, as packwerk does).
+6. Grants, the frozen-column trigger arguments, and the row-level security policies repeat each table's columns; generate all three from one table declaration.
+7. Service and API tests share one database and isolate by random organization slugs, which let order-coupled tests in; give each test file its own database cloned from a migrated template.
+8. Redirect targets are sanitised strings, which let an open redirect return once; map them to an allow-list of known routes (the OWASP redirect pattern).
+9. The browser tests trust a health check on a port, which an orphaned server answered; supervise test servers by process, on ephemeral ports.
+10. The Views cache is patched by hand after writes; rely on the server's invalidation events alone.
+
+Also waiting: the dynamic review (every registry operation as each role, every screen at 1440 and 390 px in both modes, keyboard only, with axe) did not run; five findings stayed plausible (a wall-clock bound in `text.test.ts`, process versions chosen by process in a multi-case Audit package, no direct test of `toLiteral`, `grantRole` on an empty grant list, and the Views cache patches); and emailed notices still list the fact that repeats a case's title, which the case page and both emailed pages now drop.
+
+Smaller items the fix passes noticed and left, by package:
+
+- **engine and schemas**: `email/landing.test.ts` still feeds the old "2 more justifications are missing." as input; `evidence.ts` could reuse `typeName` for its local lookup; `isoTimestamp` in `records/values.ts` accepts impossible days, as `isoDate` did; update-object still confirms "Rename the object." because its name is optional; the schemas barrel exports a generic `name`.
+- **ports and adapters**: the memory document source does not validate its cursor; `e2e/support/mailpit.ts` keeps a read-side `ReplyTo`; the OIDC adapter maps a token body that does not parse (`PARSE_ERROR`, `INVALID_RESPONSE`) to `invalid_token` where `provider_error` may be right; the concurrent-upload test does not guarantee the two uploads overlap; the folder source's default page of 100 is not in `documents.md`, and its size check runs before the read, so a file growing between them is read whole; no test proves an authorization code cannot be reused (the provider's duty).
+- **db**: parallel test setups can race on `GRANT ofrecord_app, ofrecord_sql TO ofrecord_owner`; the fixture still mints a decision id before its history entry; the A-slice Organization setting `mcp_tier4_enabled` (DECISIONS) will need the settings column 0028 dropped.
+- **service**: nothing pins that a Version no longer current is not marked by a source check; `recordUpload`, `csv.ts`'s `number()`, and `holds` have one or two callers each, and `holds` runs the whole permissions query for one permission; `signedFile`'s `filename` may have no caller; nothing sets `actors.disabled_at`, and the members filter on it is shadowed on the link path; get-case derives a case's title while the lists read the stored one; RecordRow's `archived_at` is never written; phone and location values keep extra keys a caller sends; the tests' fake clock starts behind the database's, so a bundle's `roles_as_of` was empty until one test moved it; the queue test's retention check depends on an earlier test leaving a failed job; the db schema suite's session loop (SB153) was not simplified.
+- **api**: the emailed form's limit sentence still hard-codes "64 KB"; a SIGTERM followed by a SIGINT runs shutdown twice; the doc comment in `seed.ts` sits above a private constant.
+- **tools**: `apps/api/src/web-app.test.ts` reads `apps/web/src`, which `apps/api/turbo.json` does not name as an input, so a cached result survives a web change; turbo-graph and licenses have no planted-violation proof; `pnpm exec` can print an install banner before turbo's JSON and break turbo-graph's parse; the widened adapter-contracts pattern can join a parenthesised expression to a later arrow and fail falsely.
+- **web**: My work reads projects from the route context, the snapshot project pages no longer use; no story pins `useProject`; the palette's Edit process focus on the editor heading needs a browser test; several unit tests declare their own ids instead of `CASE_ID` and `PROJECT_ID`; `case-list.stories.tsx` repeats the titles `emptyTitle` owns; a render between Show more and loading can drop the focus request; `focusShown` relies on `checkVisibility`, so the browsers supported need naming (Safari before 17.4 and Firefox before 125 lack it).
+
 ## Acceptance criteria
 
 | # | Criterion | Phase | Test |

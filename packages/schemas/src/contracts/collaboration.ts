@@ -72,7 +72,6 @@ export const createComment = contract({
   permissions: ["project.write"],
   confirmation: "Post the comment.",
   errors: ["project-archived"],
-  phase: 1,
   description:
     "Posts a comment in markdown on a case or a record, optionally as a reply. A client may name the new comment's id.",
 });
@@ -96,7 +95,6 @@ export const listComments = contract({
     read_through: z.string().nullable(),
   }),
   permissions: ["project.read"],
-  phase: 1,
   description:
     "The top-level comments on a case or a record, or those posted by a time, as they stood then. With replies, every comment, replies included, in thread order. Each page says how far the caller has read the case's comments.",
 });
@@ -111,7 +109,6 @@ export const listCommentReplies = contract({
   input: z.object({ comment_id: rowId, as_of: asOf, ...pageInput }),
   output: page(CommentRow),
   permissions: ["project.read"],
-  phase: 1,
   description: "The replies to a comment, or those posted by a time, as they stood then.",
 });
 
@@ -127,7 +124,6 @@ export const updateComment = contract({
   permissions: ["project.write"],
   confirmation: "Change your comment.",
   errors: ["project-archived"],
-  phase: 1,
   description:
     "Changes the caller's own comment to a new body in markdown; every earlier body is kept, and an unchanged body changes nothing.",
 });
@@ -142,7 +138,6 @@ export const listCommentVersions = contract({
   input: z.object({ comment_id: rowId, as_of: asOf, ...pageInput }),
   output: page(CommentVersionRow),
   permissions: ["project.read"],
-  phase: 1,
   description:
     "Every body a comment has had, newest first, or those by a time. A comment deleted by then has none.",
 });
@@ -160,7 +155,6 @@ export const deleteComment = contract({
   confirmation: "Delete the comment.",
   destructive: true,
   errors: ["project-archived"],
-  phase: 1,
   description:
     "Deletes the caller's own comment, or any comment for someone who manages the project; the row is kept, with who deleted it.",
 });
@@ -180,7 +174,6 @@ export const markCaseRead = contract({
   input: z.object({ project_id: rowId, case_id: rowId, read_through: instant }),
   output: z.object({ read_through: z.string() }),
   permissions: ["project.read"],
-  phase: 1,
   description:
     "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown. The marker only moves forward and never past now.",
 });
@@ -190,7 +183,7 @@ export const UnreadCaseRow = z
   .object({
     case_id: z.string(),
     project_id: z.string(),
-    number: z.number(),
+    number: z.number().int(),
     title: z.string(),
     process_name: z.string(),
     /** How many comments the caller has not read. */
@@ -215,7 +208,6 @@ export const listUnreadCases = contract({
   }),
   output: countedPage(UnreadCaseRow),
   permissions: [],
-  phase: 1,
   description:
     "The cases the caller follows that have comments they have not read, in every project they can see, the newest comment first, 25 at most to a page, the first page saying how many there are. A person follows the cases they started, were asked on, decided, commented on, or were mentioned or answered on.",
 });
@@ -240,7 +232,6 @@ export const listViews = contract({
   }),
   output: page(ViewRow),
   permissions: ["project.read"],
-  phase: 1,
   description: "The views of a project the caller can use: their own and those shared with it.",
 });
 
@@ -254,7 +245,6 @@ export const getView = contract({
   input: z.object({ project_id: rowId, view_id: rowId }),
   output: ViewRow,
   permissions: ["project.read"],
-  phase: 1,
   description: "One view.",
 });
 
@@ -277,7 +267,6 @@ export const createView = contract({
   status: 201,
   permissions: ["project.read"],
   confirmation: "Save the view {name}.",
-  phase: 1,
   description:
     "Saves a view of the project's cases: filters, sort, grouping, and columns, private or shared with the project. Sharing needs write access. Filters that name a stage, requirement, or milestone need the view's process.",
 });
@@ -302,7 +291,6 @@ export const updateView = contract({
   output: ViewRow,
   permissions: ["project.read"],
   confirmation: "Change the view.",
-  phase: 1,
   description:
     "Changes a view: the caller's own, sharing it only with write access, or a shared one when the caller manages the project's definitions. With the time the caller last read it, a view changed since is refused rather than overwritten.",
 });
@@ -319,7 +307,6 @@ export const deleteView = contract({
   permissions: ["project.read"],
   confirmation: "Delete the view.",
   destructive: true,
-  phase: 1,
   description:
     "Deletes a view: the caller's own, a shared one only with write access, or any shared one when the caller manages the project's definitions.",
 });

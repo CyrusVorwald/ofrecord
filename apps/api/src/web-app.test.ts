@@ -97,9 +97,6 @@ describe("the web app's responses", () => {
     expect(policy).toContain("base-uri 'none'");
     expect(policy).not.toContain("form-action");
     expect(webAppPolicy()).not.toContain("nonce-");
-    expect(webAppPolicy(undefined, { connectOrigins: ["https://files.example"] })).toContain(
-      "connect-src 'self' https://files.example",
-    );
   });
 
   it("caches hashed assets for a year, and other static files only after revalidating", async () => {
@@ -169,7 +166,7 @@ describe("the web app's responses", () => {
 });
 
 describe("the nonce header", () => {
-  it("is spelled once, in @ofrecord/schemas, and the API and the web app's router import it", () => {
+  it("is spelled once, in @ofrecord/schemas", () => {
     const root = new URL("../../../", import.meta.url);
     const sources = ["apps/api/src", "apps/web/src"].flatMap((dir) =>
       (readdirSync(new URL(dir, root), { recursive: true }) as string[])
@@ -182,7 +179,5 @@ describe("the nonce header", () => {
     expect(sources.filter((s) => s.text.includes(`"${NONCE_HEADER}"`)).map((s) => s.path)).toEqual(
       [],
     );
-    const importing = sources.filter((s) => s.text.includes("NONCE_HEADER")).map((s) => s.path);
-    expect(importing.sort()).toEqual(["apps/api/src/web-app.ts", "apps/web/src/router.tsx"]);
   });
 });

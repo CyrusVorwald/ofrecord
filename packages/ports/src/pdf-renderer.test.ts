@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { PdfRendererPort } from "./pdf-renderer.ts";
-import { minimalPdf, minimalPdfLines, pageSizes } from "./testing/pdf.ts";
+import { minimalPdf, minimalPdfLines } from "./testing/pdf.ts";
 import {
   fillPageNumbers,
   htmlText,
   layoutTextPdf,
   pdfRendererContract,
-  textPdf,
 } from "./testing/pdf-renderer.ts";
 import { pdfPageSizes, pdfTextOf } from "./testing/pdf-text.ts";
 
@@ -60,11 +59,13 @@ describe("minimalPdf", () => {
     expect(await pdfTextOf(minimalPdf([["漢字 ok"]]))).toEqual(["?? ok"]);
     expect(() => minimalPdf([])).toThrow();
   });
+});
 
-  it("uses the A4 page size when asked", async () => {
-    const [size] = await pdfPageSizes(textPdf([["A4"]], "A4"));
-    expect(size?.width).toBeCloseTo(pageSizes.A4.width, 1);
-    expect(size?.height).toBeCloseTo(pageSizes.A4.height, 1);
+describe("layoutTextPdf", () => {
+  it("wraps each line at spaces to the given width and keeps every word", () => {
+    const html = "<p>alpha beta gamma delta</p><p>epsilonzeta</p>";
+    const pdf = layoutTextPdf(html, { format: "Letter" }, { linesPerPage: 40, wrapWidth: 10 });
+    expect(minimalPdfLines(pdf)).toEqual(["alpha beta", "gamma", "delta", "epsilonzeta"]);
   });
 });
 

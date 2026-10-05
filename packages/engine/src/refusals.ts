@@ -20,9 +20,14 @@ export const refusals = {
     code: "not-eligible",
     message: `${actor} may not ${act} because they are not among the people asked.`,
   }),
-  separationOfDuties: (actor: string, other: string, requirement: string): Refusal => ({
+  separationOfDuties: (
+    actor: string,
+    other: string,
+    requirement: string,
+    pronoun = "they",
+  ): Refusal => ({
     code: "separation-of-duties",
-    message: `${actor} has already decided ${other}, so they cannot decide ${requirement}.`,
+    message: `${actor} cannot decide ${requirement} because ${pronoun} decided ${other}.`,
   }),
   unknownRequirement: (): Refusal => ({
     code: "unknown-requirement",
@@ -112,10 +117,6 @@ export const refusals = {
   invalidRequirement: (messages: string[]): Refusal => ({
     code: "invalid-requirement",
     message: messages.join(" "),
-  }),
-  onBehalfNotAvailable: (): Refusal => ({
-    code: "on-behalf-not-available",
-    message: "Deciding on behalf of someone else is not available yet.",
   }),
   reassignNotEligible: (actor: string, requirement: string): Refusal => ({
     code: "reassign-not-eligible",

@@ -198,8 +198,10 @@ export function DecisionPanel({
                 id={ids.confirmOther}
                 className="flex min-h-5 flex-col gap-2 text-sm text-pretty text-muted-foreground"
               >
-                {intent && confirmation(otherPreview)}
-                {intent && <Unattended sentences={otherPreview.data?.difference.unattended} />}
+                {intent?.rationale === reason && confirmation(otherPreview)}
+                {intent?.rationale === reason && (
+                  <Unattended sentences={otherPreview.data?.difference.unattended} />
+                )}
               </div>
             )}
           </div>

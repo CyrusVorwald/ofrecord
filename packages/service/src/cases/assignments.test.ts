@@ -10,9 +10,15 @@ import { isServiceError } from "../errors.ts";
 import { runInContext } from "../registry/context.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
-import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isClean,
+  type Person,
+} from "../testing/harness.ts";
 import { caseCommands, runCaseCommand } from "./command.ts";
-import { isClean, projectionReport, repairProjections } from "./projections.ts";
+import { projectionReport, repairProjections } from "./projections.ts";
 import { listAssignments } from "./reads.ts";
 
 /**
@@ -63,6 +69,20 @@ type Detail = {
 
 const MINUTE = 60_000;
 
+/** The transaction, recording the text of each statement it runs into `statements`. */
+function recordStatements(tx: Tx, statements: string[]): Tx {
+  const dialect = new PgDialect();
+  return new Proxy(tx, {
+    get(target, property, receiver) {
+      if (property !== "execute") return Reflect.get(target, property, receiver);
+      return (query: Parameters<Tx["execute"]>[0]) => {
+        if (query instanceof SQL) statements.push(dialect.sqlToQuery(query).sql);
+        return target.execute(query);
+      };
+    },
+  });
+}
+
 describe.skipIf(!hasDatabase())("assignments", () => {
   let h: Harness;
   let projectId: string;
@@ -105,7 +125,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       items.push(...page.items);
       cursor = page.next_cursor;
     } while (cursor);
-    return { items };
+    return items;
   };
   /** A purchase of 10, below Legal review's threshold, with its documents submitted. */
   async function smallSubmitted() {
@@ -271,8 +291,8 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     );
     expect(old?.status).toBe("cancelled");
     expect(isClean(await report(caseId))).toBe(true);
-    expect((await mine("approver")).items.map((a) => a.id)).toContain(after?.id);
-    expect((await mine("reviewer")).items.map((a) => a.id)).not.toContain(after?.id);
+    expect((await mine("approver")).map((a) => a.id)).toContain(after?.id);
+    expect((await mine("reviewer")).map((a) => a.id)).not.toContain(after?.id);
     // The old Role's holder can no longer act through the link they were sent.
     expect(await h.service.resolveMagicLink(secret)).toMatchObject({ reason: "revoked" });
     const [link] = await h.sql("admin", (tx) =>
@@ -353,6 +373,17 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     });
     expect((await openRows(caseId, "budget")).map((r) => r.id)).toEqual([pool.id]);
     expect(isClean(await report(caseId))).toBe(true);
+    const events = await h.sql("admin", (tx) =>
+      rows<{ type: string; subject_id: string; payload: Record<string, unknown> }>(
+        tx,
+        sql`SELECT type, subject_id, payload FROM events WHERE case_id = ${caseId} AND type = 'assignment.closed'`,
+      ),
+    );
+    expect(events).toContainEqual({
+      type: "assignment.closed",
+      subject_id: duplicate,
+      payload: expect.objectContaining({ requirement_id: "budget", reason: "cancelled" }),
+    });
   });
 
   it("keeps the past as it was when a repair cancels a duplicate: as-of reads and the Audit package do not change", async () => {
@@ -410,43 +441,46 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     });
   });
 
-  it("keeps a read as of the latest entry when a repair runs on a clock behind it", async () => {
-    const caseId = await smallSubmitted();
-    const [pool] = await openRows(caseId, "budget");
-    if (!pool) throw new Error("no budget pool");
-    const [latest] = await h.sql("admin", (tx) =>
-      rows<{ at: Date }>(
-        tx,
-        sql`SELECT max(occurred_at) AS at FROM case_history WHERE case_id = ${caseId}`,
-      ),
-    );
-    const last = latest?.at as Date;
-    const duplicate = uuidv7();
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_role, status, created_at, updated_at, created_by_actor_id)
+  it.each([0, -10 * MINUTE])(
+    "keeps a read as of the latest entry when a repair runs on a clock at or behind it (%i ms)",
+    async (offset) => {
+      const caseId = await smallSubmitted();
+      const [pool] = await openRows(caseId, "budget");
+      if (!pool) throw new Error("no budget pool");
+      const [latest] = await h.sql("admin", (tx) =>
+        rows<{ at: Date }>(
+          tx,
+          sql`SELECT max(occurred_at) AS at FROM case_history WHERE case_id = ${caseId}`,
+        ),
+      );
+      const last = latest?.at as Date;
+      const duplicate = uuidv7();
+      await h.sql("admin", (tx) =>
+        tx.execute(
+          sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_role, status, created_at, updated_at, created_by_actor_id)
             SELECT ${duplicate}, organization_id, project_id, case_id, case_requirement_id, assignee_role, 'open', ${last}, ${last}, ${h.people.admin.id}
               FROM assignments WHERE id = ${pool.id}`,
-      ),
-    );
-    const asOfLast = () =>
-      h.run<Detail>("get-case", "admin", {
-        project_id: projectId,
-        case_id: caseId,
-        as_of: last.toISOString(),
-      });
-    const before = await asOfLast();
-    expect(before.assignments.map((a) => a.id)).toContain(duplicate);
-    const now = h.clock.now();
-    h.clock.set(new Date(last.getTime() - 10 * MINUTE));
-    try {
-      const repaired = await repair(caseId);
-      expect(repaired.assignments.closed.map((a) => a.id)).toEqual([duplicate]);
-    } finally {
-      h.clock.set(now);
-    }
-    expect((await asOfLast()).assignments).toEqual(before.assignments);
-  });
+        ),
+      );
+      const asOfLast = () =>
+        h.run<Detail>("get-case", "admin", {
+          project_id: projectId,
+          case_id: caseId,
+          as_of: last.toISOString(),
+        });
+      const before = await asOfLast();
+      expect(before.assignments.map((a) => a.id)).toContain(duplicate);
+      const now = h.clock.now();
+      h.clock.set(new Date(last.getTime() + offset));
+      try {
+        const repaired = await repair(caseId);
+        expect(repaired.assignments.closed.map((a) => a.id)).toEqual([duplicate]);
+      } finally {
+        h.clock.set(now);
+      }
+      expect((await asOfLast()).assignments).toEqual(before.assignments);
+    },
+  );
 
   it("does not fire a deadline again for a row opened after it fired", async () => {
     const caseId = await smallSubmitted();
@@ -545,33 +579,21 @@ describe.skipIf(!hasDatabase())("assignments", () => {
 
   it("reads the whole Case before it takes the Organization's events lock", async () => {
     const caseId = (await h.submittedPurchase()).id;
-    const dialect = new PgDialect();
     const statements: string[] = [];
     await runInContext(
-      {
-        db: h.db,
-        ports: h.ports.ports,
-        clock: h.clock,
-        defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-        publicUrl: h.publicUrl,
-      },
+      h.deps,
       h.caller("reviewer"),
       { auditSubject: { kind: "operation", detail: {} } },
       (ctx) => {
-        const recording = new Proxy(ctx.tx, {
-          get(target, property, receiver) {
-            if (property !== "execute") return Reflect.get(target, property, receiver);
-            return (query: Parameters<Tx["execute"]>[0]) => {
-              if (query instanceof SQL) statements.push(dialect.sqlToQuery(query).sql);
-              return target.execute(query);
-            };
+        return runCaseCommand(
+          { ...ctx, tx: recordStatements(ctx.tx, statements) },
+          caseCommands.decide,
+          {
+            projectId,
+            caseId,
+            body: { requirement_id: "budget", outcome: "Approve" },
           },
-        });
-        return runCaseCommand({ ...ctx, tx: recording }, caseCommands.decide, {
-          projectId,
-          caseId,
-          body: { requirement_id: "budget", outcome: "Approve" },
-        });
+        );
       },
     );
     const lock = statements.findIndex((s) => s.includes("pg_advisory_xact_lock"));
@@ -590,37 +612,21 @@ describe.skipIf(!hasDatabase())("assignments", () => {
 
   it("reads one inbox page of 25 cases in a bounded number of statements", async () => {
     for (let n = 0; n < 25; n++) await h.startPurchase({ amount: "10", vendor: `Inbox ${n}` });
-    const dialect = new PgDialect();
     const statements: string[] = [];
     const page = await runInContext(
-      {
-        db: h.db,
-        ports: h.ports.ports,
-        clock: h.clock,
-        defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-        publicUrl: h.publicUrl,
-      },
+      h.deps,
       h.caller("requester"),
       { auditSubject: { kind: "operation", detail: {} } },
       (ctx) => {
-        const recording = new Proxy(ctx.tx, {
-          get(target, property, receiver) {
-            if (property !== "execute") return Reflect.get(target, property, receiver);
-            return (query: Parameters<Tx["execute"]>[0]) => {
-              if (query instanceof SQL) statements.push(dialect.sqlToQuery(query).sql);
-              return target.execute(query);
-            };
-          },
-        });
         return listAssignments.handler(
-          { ...ctx, tx: recording },
-          { mine: true, status: "open", sort: "created", limit: 25 },
+          { ...ctx, tx: recordStatements(ctx.tx, statements) },
+          { mine: true, sort: "created", limit: 25 },
         );
       },
     );
     expect(new Set(page.items.map((a) => a.case_id)).size).toBe(25);
     // The page, its count, titles, and definitions, the Organization's names once, then fifteen
-    // statements a case to read it whole.
+    // statements a case to read it whole, on the largest page (DECISIONS.md, the inbox).
     expect(statements.length).toBeLessThanOrEqual(8 + 15 * 25);
     // The Organization's names are read once, not once a case.
     expect(statements.filter((s) => /FROM actors\b/.test(s))).toHaveLength(1);
@@ -642,7 +648,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         (c) => c.id,
       ),
     ).toContain(caseId);
-    expect((await mine("reviewer")).items.map((a) => a.requirement_id)).toContain("budget");
+    expect((await mine("reviewer")).map((a) => a.requirement_id)).toContain("budget");
   });
 
   it("shows a pool only to those who may act on it: a requester who also approves does not see their own Case's approval", async () => {
@@ -650,11 +656,11 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     const caseId = (await h.purchaseToApproval()).case.id;
     const [approval] = await openRows(caseId, "approval");
     if (!approval) throw new Error("no approval pool");
-    expect((await mine("requester")).items.map((a) => a.id)).not.toContain(approval.id);
+    expect((await mine("requester")).map((a) => a.id)).not.toContain(approval.id);
     expect(
       (await listCases("requester", { assignee_actor_id: "me" })).items.map((c) => c.id),
     ).not.toContain(caseId);
-    expect((await mine("approver")).items.map((a) => a.id)).toContain(approval.id);
+    expect((await mine("approver")).map((a) => a.id)).toContain(approval.id);
     expect(
       (await listCases("approver", { assignee_actor_id: "me" })).items.map((c) => c.id),
     ).toContain(caseId);
@@ -745,7 +751,6 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     expect(undated).toEqual([ids[1], ids[3]]);
     // The pool row's own deadline is 72 hours away: after the three above, before those without one.
     expect(seen.map((r) => r.id).indexOf(pool.id)).toBe(3);
-    await repair(caseId);
   });
 
   it("refuses a cursor from another list or another order", async () => {
@@ -788,6 +793,11 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         cursor: cursor(["99999999999999999", uuidv7()]),
       }),
     ).resolves.toMatchObject({ items: [] });
+    // A text key holding NUL, which `text` cannot hold, is not valid either.
+    const nul = Buffer.from(JSON.stringify({ s: "list-views", k: ["\u0000", uuidv7()] }));
+    await expect(
+      h.run("list-views", "admin", { project_id: projectId, cursor: nul.toString("base64url") }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
   });
 
   describe("the Case list and the evaluation", () => {
@@ -972,10 +982,16 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     });
 
     it("keeps each group whole across pages: by Process, every row once", async () => {
+      let last = "";
       for (let i = 0; i < 30; i++) {
         await startIn(parallelProcessId, `P${i}`, "10");
-        await h.startPurchase({ amount: "10", vendor: `Q${i}` });
+        last = (await h.startPurchase({ amount: "10", vendor: `Q${i}` })).case.id;
       }
+      await h.run("close-case", "admin", {
+        project_id: projectId,
+        case_id: last,
+        reason: "Withdrawn.",
+      });
       const all = await listCases("admin", { limit: 200 });
       const seen: ListedCase[] = [];
       let cursor: string | null = null;

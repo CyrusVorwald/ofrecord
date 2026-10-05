@@ -1,9 +1,9 @@
 import { formatDate } from "@ofrecord/engine";
 import { COMMENT_MAX } from "@ofrecord/schemas/comment-text";
+import { MAX_NAME_LENGTH } from "@ofrecord/schemas/limits";
 import {
   type CaseHeading,
   commentHtml,
-  EMAIL_UPLOAD_MAX_BYTES,
   fileSizeText,
   type LandingComment,
   type LandingView,
@@ -132,8 +132,6 @@ export interface Typed {
   comment?: { text: string; problem: string };
 }
 
-export const fileTooLarge = `Choose a file up to ${fileSizeText(EMAIL_UPLOAD_MAX_BYTES)}.`;
-
 /**
  * The form to add a file the Requirement asks for, shown above the decision form. The types
  * still missing come first in the list, and the first of them is chosen; a type whose file would
@@ -161,7 +159,7 @@ ${
   upload.accepts.some((t) => !t.replaces)
     ? html`<div class="flex flex-col gap-2"><label for="upload-name" class="${ui.label}">Name</label>
 <p id="upload-name-help" class="text-sm text-muted-foreground">Leave it empty to use the file's name.</p>
-<input id="upload-name" type="text" name="name" maxlength="255" aria-describedby="upload-name-help" data-size="touch" class="${ui.input}"></div>`
+<input id="upload-name" type="text" name="name" maxlength="${MAX_NAME_LENGTH}" aria-describedby="upload-name-help" data-size="touch" class="${ui.input}"></div>`
     : ""
 }
 <button type="submit" class="${ui.buttonOutline}">Add file</button>
@@ -214,12 +212,10 @@ ${
 }
 
 /** What the person can do here: the decision form, or why not. */
-function actions(secret: string, view: LandingView, typed: Typed, signedInName?: string) {
+function actions(secret: string, view: LandingView, typed: Typed, signedInAs?: string) {
+  if (signedInAs) return signedInAsSomeoneElse(signedInAs, view.recipient.name);
   if (view.signIn.required && !view.signIn.satisfied) {
-    const other = view.signIn.wrongActorName ?? signedInName;
-    return other
-      ? signedInAsSomeoneElse(other, view.recipient.name)
-      : html`<div class="flex flex-col gap-4"><p class="text-pretty">This decision needs you to sign in first.</p>
+    return html`<div class="flex flex-col gap-4"><p class="text-pretty">This decision needs you to sign in first.</p>
 ${signInButton(view.signIn.href)}</div>`;
   }
   const done = typed.done === "file" ? alert("success", "File added") : "";
@@ -327,8 +323,10 @@ export function landingPage(
   typed: Typed = {},
   signedInName?: string,
 ) {
-  const blocked = view.signIn.required && !view.signIn.satisfied;
-  const signOut = blocked && Boolean(view.signIn.wrongActorName ?? signedInName);
+  const other =
+    view.signIn.required && !view.signIn.satisfied
+      ? (view.signIn.wrongActorName ?? signedInName)
+      : undefined;
   return page(
     c,
     status,
@@ -340,12 +338,12 @@ ${lead(view)}
 ${facts(view.case.facts)}
 ${evidence(secret, view)}
 ${comments(view)}
-${actions(secret, view, typed, signedInName)}
+${actions(secret, view, typed, other)}
 ${footer([
   `This link works once, until ${formatDate(view.link.expiresAt)}.`,
   `Not ${view.recipient.name}? Please close this page.`,
 ])}`,
-    signOut ? { csp: policyWithSignOut } : {},
+    other ? { csp: policyWithSignOut } : {},
   );
 }
 

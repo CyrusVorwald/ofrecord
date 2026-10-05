@@ -5,11 +5,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { IntakeForm } from "@/components/case/intake-form";
 import { EnableTemplateLink, MayNotStartCases, NoProcessToStart } from "@/components/empty-states";
-import { PageHeader } from "@/components/shell/page-header";
+import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { firstView } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { processOptions, startableProcesses } from "@/lib/intake";
 import { mayRun, useSession } from "@/lib/session";
+import { useProject } from "@/lib/tables";
 
 /**
  * A new case, from the intake form of the Project's first process a case can start under: a page,
@@ -38,7 +39,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/new")({
 });
 
 function NewCasePage() {
-  const { project } = Route.useRouteContext();
+  const project = useProject();
   const list = (
     <Link
       to="/projects/$projectSlug/cases"
@@ -61,7 +62,7 @@ function NewCasePage() {
 }
 
 function Start() {
-  const { project } = Route.useRouteContext();
+  const project = useProject();
   const session = useSession();
   const [process] = useSuspenseQuery(startableProcesses(project.id)).data.items;
   return process ? (
@@ -79,7 +80,7 @@ function Start() {
 }
 
 function StartForm({ processId }: { processId: string }) {
-  const { project } = Route.useRouteContext();
+  const project = useProject();
   const navigate = Route.useNavigate();
   const { process, intake_form } = useSuspenseQuery(processOptions(project.id, processId)).data;
   if (!intake_form) return <NoProcessToStart project={project.name} />;
@@ -108,25 +109,10 @@ function StartForm({ processId }: { processId: string }) {
 
 /** From the Project to its cases, then the new case. */
 function Page({ children }: { children: ReactNode }) {
-  const { project } = Route.useRouteContext();
+  const project = useProject();
   return (
     <>
-      <PageHeader
-        crumbs={[
-          { label: project.name },
-          {
-            label: "Cases",
-            link: (
-              <Link
-                to="/projects/$projectSlug/cases"
-                params={{ projectSlug: project.slug }}
-                search={firstView}
-              />
-            ),
-          },
-          { label: "New case" },
-        ]}
-      />
+      <PageHeader crumbs={[...casesCrumbs(project), { label: "New case" }]} />
       <div className="px-4 py-6 md:px-8">{children}</div>
     </>
   );

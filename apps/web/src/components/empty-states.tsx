@@ -1,4 +1,4 @@
-import { Button, buttonVariants } from "@ofrecord/ui/components/button";
+import { buttonVariants } from "@ofrecord/ui/components/button";
 import {
   Empty,
   EmptyContent,
@@ -81,43 +81,14 @@ export function MayNotStartCases({ project, back }: { project: string; back: Rea
   );
 }
 
-/** A reader who administers nothing and typed the settings' address, and the way `back`. */
-export const NotAnAdministrator = ({ back }: { back: ReactNode }) => (
-  <NotHere title="Settings are for administrators" back={back} />
-);
-
-/** What cannot be done here, said in `title`, and the way `back`. */
-export function NotHere({ title, back }: { title: string; back: ReactNode }) {
+/** What is not here, said in `title`, and a way on when there is one. */
+export function NotHere({ title, back }: { title: string; back?: ReactNode }) {
   return (
     <Empty>
       <EmptyHeader>
         <EmptyTitle>{title}</EmptyTitle>
       </EmptyHeader>
-      <EmptyContent>{back}</EmptyContent>
-    </Empty>
-  );
-}
-
-/** A list with nothing in it: what is so, and a way back only from what the person set. */
-export function NoMatches({
-  title,
-  clear,
-}: {
-  title: string;
-  clear?: { label: string; onClick: () => void } | undefined;
-}) {
-  return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyTitle>{title}</EmptyTitle>
-      </EmptyHeader>
-      {clear && (
-        <EmptyContent>
-          <Button variant="outline" onClick={clear.onClick} touch>
-            {clear.label}
-          </Button>
-        </EmptyContent>
-      )}
+      {back && <EmptyContent>{back}</EmptyContent>}
     </Empty>
   );
 }

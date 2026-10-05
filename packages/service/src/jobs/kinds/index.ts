@@ -6,8 +6,6 @@ import type { JobKind } from "../worker.ts";
 import { deadline } from "./deadline.ts";
 import { rebuildProjections, reprojectOpenCases } from "./rebuild-projections.ts";
 
-export { deadline, processVersion };
-
 /**
  * The Phase 1 job kinds, each declared beside the work it does: a deadline re-checks at fire time,
  * projections rebuild on request and after a role change, a document version is processed after

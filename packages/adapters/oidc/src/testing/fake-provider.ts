@@ -4,13 +4,13 @@ import type { AddressInfo } from "node:net";
 
 /**
  * A minimal OpenID provider for tests: discovery, JWKS, an authorization endpoint that answers at
- * once, and a token endpoint issuing RS256 ID tokens. `shape` lets a test bend the claims.
+ * once, and a token endpoint issuing RS256 ID tokens. `shape` and `discovery` let a test bend
+ * the claims and the discovery document.
  */
 export interface FakeProvider {
   issuer: string;
   clientId: string;
   clientSecret: string;
-  user: { sub: string; email: string; name: string };
   /** Applied to the ID token claims before signing. */
   shape: (claims: Record<string, unknown>) => Record<string, unknown>;
   /** When set, the authorization endpoint answers with this error instead of a code. */
@@ -19,8 +19,10 @@ export interface FakeProvider {
   tokenError?: { status: number; error: string };
   /** Sign the token with a key the JWKS does not publish. */
   unpublishedKey?: boolean;
-  /** Omit `end_session_endpoint` from discovery. */
-  noEndSession?: boolean;
+  /** Applied to the discovery document before it is sent. */
+  discovery: (doc: Record<string, unknown>) => Record<string, unknown>;
+  /** When set, the token endpoint answers 200 with this plain text. */
+  tokenBody?: string;
   requests: { path: string; body?: URLSearchParams }[];
   close(): Promise<void>;
 }
@@ -36,7 +38,6 @@ function signJwt(claims: Record<string, unknown>, key: KeyObject, kid: string): 
 
 export async function startFakeProvider(): Promise<FakeProvider> {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const other = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const kid = "test-key";
   const jwk = {
     ...(publicKey.export({ format: "jwk" }) as Record<string, string>),
@@ -57,18 +58,21 @@ export async function startFakeProvider(): Promise<FakeProvider> {
     };
     if (url.pathname === "/.well-known/openid-configuration") {
       provider.requests.push({ path: url.pathname });
-      return json(200, {
-        issuer: provider.issuer,
-        authorization_endpoint: `${provider.issuer}/authorize`,
-        token_endpoint: `${provider.issuer}/token`,
-        jwks_uri: `${provider.issuer}/jwks`,
-        ...(provider.noEndSession ? {} : { end_session_endpoint: `${provider.issuer}/logout` }),
-        response_types_supported: ["code"],
-        subject_types_supported: ["public"],
-        id_token_signing_alg_values_supported: ["RS256"],
-        code_challenge_methods_supported: ["S256"],
-        token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic"],
-      });
+      return json(
+        200,
+        provider.discovery({
+          issuer: provider.issuer,
+          authorization_endpoint: `${provider.issuer}/authorize`,
+          token_endpoint: `${provider.issuer}/token`,
+          jwks_uri: `${provider.issuer}/jwks`,
+          end_session_endpoint: `${provider.issuer}/logout`,
+          response_types_supported: ["code"],
+          subject_types_supported: ["public"],
+          id_token_signing_alg_values_supported: ["RS256"],
+          code_challenge_methods_supported: ["S256"],
+          token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic"],
+        }),
+      );
     }
     if (url.pathname === "/jwks") return json(200, { keys: [jwk] });
     if (url.pathname === "/authorize") {
@@ -113,20 +117,26 @@ export async function startFakeProvider(): Promise<FakeProvider> {
       ) {
         return json(400, { error: "invalid_grant" });
       }
-      codes.delete(body.get("code") ?? "");
+      if (provider.tokenBody !== undefined) {
+        res.writeHead(200, { "content-type": "text/plain" });
+        return res.end(provider.tokenBody);
+      }
       const now = Math.floor(Date.now() / 1000);
       const claims = provider.shape({
         iss: provider.issuer,
-        sub: provider.user.sub,
+        sub: "user-123",
         aud: provider.clientId,
         iat: now,
         exp: now + 300,
         ...(granted.nonce ? { nonce: granted.nonce } : {}),
-        email: provider.user.email,
+        email: "approver@example.com",
         email_verified: true,
-        name: provider.user.name,
+        name: "Ada Approver",
       });
-      const idToken = signJwt(claims, provider.unpublishedKey ? other.privateKey : privateKey, kid);
+      const key = provider.unpublishedKey
+        ? generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey
+        : privateKey;
+      const idToken = signJwt(claims, key, kid);
       return json(200, {
         access_token: randomBytes(8).toString("hex"),
         token_type: "Bearer",
@@ -143,8 +153,8 @@ export async function startFakeProvider(): Promise<FakeProvider> {
     issuer: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     clientId: "test-client",
     clientSecret: "test-secret",
-    user: { sub: "user-123", email: "approver@example.com", name: "Ada Approver" },
     shape: (c) => c,
+    discovery: (doc) => doc,
     requests: [],
     close: () => new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve()))),
   };

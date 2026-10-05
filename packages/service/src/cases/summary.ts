@@ -8,38 +8,14 @@ import type { LoadedCase } from "./load-state.ts";
 
 /**
  * What a person needs to recognise a Case away from the app, as an emailed notice and the emailed
- * page show it, and as `get-case` names its facts: the Process and Object names and the key facts,
- * meaning every Attribute value the Case holds and the intake answers that name no Attribute, each
- * with its slug, in the order the Audit package prints them.
+ * page show it, and as `get-case` names its facts: every Attribute value the Case holds and the
+ * intake answers that name no Attribute, each with its slug, in the order the Audit package prints
+ * them, at the instant the Case was loaded.
  */
-export interface CaseSummary {
-  processName: string;
-  objectName: string;
-  facts: { slug: string; label: string; value: string }[];
-}
-
-/** The summary at the instant the Case was loaded: the values it held then. */
-export async function caseSummary(
-  tx: Tx,
-  loaded: Pick<LoadedCase, "row" | "attributes" | "values" | "state">,
-): Promise<CaseSummary> {
-  const names = await one<{ process_name: string; object_name: string }>(
-    tx,
-    sql`SELECT p.name AS process_name, o.name AS object_name
-          FROM processes p JOIN objects o ON o.id = p.object_id WHERE p.id = ${loaded.row.process_id}`,
-  );
-  return {
-    processName: names?.process_name ?? "",
-    objectName: names?.object_name ?? "",
-    facts: await caseFacts(tx, loaded),
-  };
-}
-
-/** The Case's facts as a person reads them, in the order the Audit package prints them. */
 export async function caseFacts(
   tx: Tx,
   loaded: Pick<LoadedCase, "row" | "attributes" | "values">,
-): Promise<CaseSummary["facts"]> {
+): Promise<{ slug: string; label: string; value: string }[]> {
   const intake = loaded.row.intake_form_response_id
     ? await one<{ values: Record<string, unknown>; schema: FormSchema }>(
         tx,
@@ -75,13 +51,12 @@ export interface CaseHeading {
 /** The Case's heading as the emailed pages and notices show it, read under the caller's session. */
 export async function caseHeading(
   tx: Tx,
-  loaded: Pick<LoadedCase, "row" | "state">,
-  processName: string,
+  loaded: Pick<LoadedCase, "row" | "state" | "processName">,
 ): Promise<CaseHeading> {
   const titleOf = await recordDisplayNames(tx, [loaded.row], null);
   return {
     title: titleOf(loaded.row),
-    processName,
+    processName: loaded.processName,
     number: loaded.row.number,
     startedBy: loaded.state.names.actors[loaded.row.created_by_actor_id] ?? "Someone",
     startedAt: new Date(loaded.row.started_at),

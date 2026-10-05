@@ -1,11 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { policyViolations, watchPolicy } from "./support/page.ts";
 import { signedInPage } from "./support/session";
-
-declare global {
-  interface Window {
-    __policyViolations?: string[];
-  }
-}
 
 // The server sends an unsigned page request to sign-in, so the shell is judged signed in.
 test("a signed-in member lands in the app shell", async ({ page, playwright, baseURL }) => {
@@ -21,12 +16,7 @@ test("a signed-in member lands in the app shell", async ({ page, playwright, bas
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
     // Registered before any script of the page runs, so a refused inline script is caught.
-    await page.addInitScript(() => {
-      window.__policyViolations = [];
-      document.addEventListener("securitypolicyviolation", (event) => {
-        window.__policyViolations?.push(`${event.violatedDirective} ${event.blockedURI}`);
-      });
-    });
+    await watchPolicy(page);
 
     const response = await page.goto("/");
     // The first page is what waits on the reader, in the shell.
@@ -47,7 +37,7 @@ test("a signed-in member lands in the app shell", async ({ page, playwright, bas
         nonce as string,
       );
     }
-    expect(await page.evaluate(() => window.__policyViolations ?? [])).toEqual([]);
+    expect(await policyViolations(page)).toEqual([]);
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   } finally {

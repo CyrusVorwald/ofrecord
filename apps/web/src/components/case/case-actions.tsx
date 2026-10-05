@@ -72,6 +72,8 @@ export function ActMenu({
   requirementId?: string;
 }) {
   const navigate = useNavigate();
+  // An item opens a form that takes focus (openAct), so the menu must not return focus to its
+  // control then; Escape still does.
   const opening = useRef(false);
   return (
     <DropdownMenu

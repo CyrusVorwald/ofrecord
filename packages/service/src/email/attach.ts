@@ -5,7 +5,6 @@ import { checkMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import { caseCommands, runCaseCommand } from "../cases/command.ts";
 import {
   checkFileSize,
-  fileTooLarge,
   readStoredFile,
   reservePendingUpload,
   UNKNOWN_CONTENT_TYPE,
@@ -66,20 +65,6 @@ async function requireType(ctx: OperationContext, spec: Requirement | undefined,
   throw refused(refusals.typeNotNeeded(spec?.name ?? "This requirement", type?.name));
 }
 
-/** The body as it is stored, refused once it passes the limit. */
-function capped(body: ReadableStream<Uint8Array>, max: number): ReadableStream<Uint8Array> {
-  let length = 0;
-  return body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        length += chunk.byteLength;
-        if (length > max) controller.error(fileTooLarge(max));
-        else controller.enqueue(chunk);
-      },
-    }),
-  );
-}
-
 /** The link a post from the emailed page acts under, checked and left unused, on channel email. */
 export const checkEmailLink = (
   ctx: OperationContext,
@@ -123,7 +108,7 @@ export async function emailAttachEvidence(
   const storage = executor.ports.storage;
   let stored: Awaited<ReturnType<typeof readStoredFile>>;
   try {
-    await storage.put(reserved.key, capped(file.body, EMAIL_UPLOAD_MAX_BYTES), contentType);
+    await storage.put(reserved.key, file.body, contentType);
     stored = await readStoredFile(executor.ports, reserved.key, contentType);
   } catch (error) {
     await storage.delete(reserved.key).catch(() => {});

@@ -1,8 +1,14 @@
-import { purchaseRequest, withMilestone } from "@ofrecord/engine/fixtures";
+import { purchaseRequest, withMilestone, withRequirement } from "@ofrecord/engine/fixtures";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { ensureRole } from "../permissions.ts";
+import { rows } from "../session/index.ts";
+import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+
+it("the template's definition is the engine fixture", () =>
+  expect(purchaseRequestTemplate.process.definition).toEqual(purchaseRequest));
 
 describe.skipIf(!hasDatabase())("process operations", () => {
   let h: Harness;
@@ -428,6 +434,102 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       base_version_id: null,
     });
     expect(first.version_number).toBe(1);
+  });
+
+  it("installs a template only over a process the template made", async () => {
+    const project = await h.run<{ id: string }>("create-project", "admin", { name: "Hand made" });
+    const object = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: project.id,
+      name: "Order",
+      plural_name: "Orders",
+      slug: "order",
+    });
+    await h.run("create-process", "admin", {
+      project_id: project.id,
+      object_id: object.id,
+      name: "Purchase request",
+      slug: "purchase-request",
+    });
+    await expect(
+      h.run("enable-template", "admin", { project_id: project.id, template: "purchase-request" }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "conflict"));
+  });
+
+  it("refers only to what the project may use now", async () => {
+    const projectId = h.organization.projectId;
+    const other = await h.run<{ id: string }>("create-project", "admin", { name: "Elsewhere" });
+    const schema = { schemaVersion: 1, fields: [{ slug: "note", label: "Note", type: "text" }] };
+    await h.run("create-form", "admin", {
+      project_id: other.id,
+      name: "Away",
+      slug: "away-form",
+      schema,
+    });
+    await h.run("create-policy", "admin", {
+      project_id: other.id,
+      name: "Away",
+      slug: "away-policy",
+    });
+    await h.run("create-form", "admin", {
+      project_id: projectId,
+      name: "Old",
+      slug: "old-form",
+      schema,
+    });
+    await h.run("create-document-type", "admin", { slug: "retired", name: "Retired" });
+    // Archived by the owner: no operation archives a form or a document type.
+    await h.db.transaction(async (tx) => {
+      for (const table of ["forms", "document_types"])
+        await tx.execute(sql`ALTER TABLE ${sql.identifier(table)} NO FORCE ROW LEVEL SECURITY`);
+      await tx.execute(sql`UPDATE forms SET archived_at = now() WHERE slug = 'old-form'`);
+      await tx.execute(sql`UPDATE document_types SET archived_at = now() WHERE slug = 'retired'`);
+      for (const table of ["forms", "document_types"])
+        await tx.execute(sql`ALTER TABLE ${sql.identifier(table)} FORCE ROW LEVEL SECURITY`);
+    });
+    const [role] = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(tx, sql`SELECT id FROM roles WHERE name = 'Requester'`),
+    );
+    await h.run("invite-member", "admin", {
+      email: "invited@example.org",
+      display_name: "Ivy Invited",
+      grants: [{ role_id: role?.id, project_id: projectId }],
+    });
+    await h.run("create-attribute", "admin", {
+      process_id: installed.process.id,
+      name: "Own",
+      slug: "own",
+      type: "text",
+    });
+    const unknown = async (definition: unknown, processId?: string) =>
+      (
+        await h.run<{ findings: { code: string; message: string }[] }>("check-process", "admin", {
+          project_id: projectId,
+          object_id: installed.object_id,
+          ...(processId ? { process_id: processId } : {}),
+          definition,
+        })
+      ).findings
+        .filter((f) => f.code === "unknown-reference")
+        .map((f) => f.message);
+    const budget = (patch: object) => withRequirement("budget", patch);
+    expect(await unknown({ ...purchaseRequest, intake: "old-form" })).toEqual([
+      "Purchase request refers to old-form, which does not exist.",
+    ]);
+    expect(await unknown({ ...purchaseRequest, intake: "away-form" })).toEqual([
+      "Purchase request refers to away-form, which does not exist.",
+    ]);
+    expect(await unknown(budget({ cites: ["away-policy"] }))).toEqual([
+      "Budget review refers to away-policy, which does not exist.",
+    ]);
+    expect(await unknown(budget({ assignment: { members: ["invited@example.org"] } }))).toEqual([
+      "Budget review refers to invited@example.org, which does not exist.",
+    ]);
+    expect(await unknown(budget({ requires: { documents: [{ type: "retired" }] } }))).toEqual([
+      "Budget review refers to retired, which does not exist.",
+    ]);
+    const own = budget({ appliesWhen: { all: [{ attribute: "own", is: ["x"] }] } });
+    expect(await unknown(own)).toEqual(["Budget review refers to own, which does not exist."]);
+    expect(await unknown(own, installed.process.id)).toEqual([]);
   });
 
   it("creates and saves no process in an archived project", async () => {

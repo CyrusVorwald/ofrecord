@@ -5,13 +5,16 @@
  * which typechecks and passes Vitest under bundler resolution but fails under Node. Since an
  * override restates the groups of the one it overlaps, every override for runtime code must carry
  * the test-helper group whole, which is checked first. Then proves `pnpm banned-words` refuses
- * exactly the fixture lines it should: the word, its plural, and its hyphenated compounds in text,
- * and an API field that contains it, but not a longer word, a class name, or a path. Last, proves
- * knip reports an unused file, export, and dependency, `pnpm quality` a clone and an unused ui
- * module, and Biome a function over the complexity limit.
+ * exactly the fixture lines it should: the word, its plural, and its hyphenated compounds in text
+ * and JSX, and an API field that contains it, but not a longer word, a class name, or a path; that
+ * `pnpm adapter-imports` refuses a relative import of test support; and that tools/check-client.ts
+ * refuses a planted build and passes a clean one. Last, proves knip reports an unused file, export,
+ * and dependency, `pnpm quality` a clone and an unused ui module, and Biome a function over the
+ * complexity limit.
  */
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 interface Override {
   includes: string[];
@@ -23,6 +26,12 @@ interface Override {
     };
   };
 }
+/** Runs a command; its exit status and its output, stdout then stderr. */
+const run = (command: string, ...args: string[]) => {
+  const { status, stdout, stderr } = spawnSync(command, args, { encoding: "utf8" });
+  return { status, output: stdout + stderr };
+};
+
 const overrides = (JSON.parse(readFileSync("biome.json", "utf8")) as { overrides: Override[] })
   .overrides;
 const runtime = overrides.filter((o) => o.includes.includes("!**/*.test.ts"));
@@ -40,17 +49,6 @@ if (runtime.length < 3 || unsynced.length) {
   );
   process.exit(1);
 }
-
-/** What a failing command printed; nothing when it passes, so a rule that only warns is caught. */
-const run = (command: string, args: string[]): string => {
-  try {
-    execFileSync(command, args, { encoding: "utf8", stdio: "pipe" });
-    return "";
-  } catch (error) {
-    const e = error as { stdout?: string; stderr?: string };
-    return `${e.stdout ?? ""}${e.stderr ?? ""}`;
-  }
-};
 
 const restricted: Record<string, string> = {
   "packages/service/src/zz_selftest_adapter.ts": 'import "@ofrecord/adapter-local";\n',
@@ -75,24 +73,29 @@ const rules = [
   { rule: "style/noRestrictedImports", fixtures: restricted },
   { rule: "correctness/useImportExtensions", fixtures: extensionless },
 ];
-const fixtures = Object.assign({}, restricted, extensionless);
 const failures: string[] = [];
-try {
-  for (const { rule, fixtures: set } of rules) {
-    for (const [file, text] of Object.entries(set)) {
-      mkdirSync(file.slice(0, file.lastIndexOf("/")), { recursive: true });
+/** Writes each file, runs `fn`, and removes the files whatever happens. */
+function planted<T>(files: Record<string, string>, fn: () => T): T {
+  try {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, text);
-      const output = run("pnpm", ["exec", "biome", "lint", `--only=${rule}`, file]);
-      if (!output.includes(rule.split("/")[1] as string)) failures.push(`${file} (${rule})`);
     }
+    return fn();
+  } finally {
+    for (const file of Object.keys(files)) rmSync(file, { force: true });
   }
-} finally {
-  for (const file of Object.keys(fixtures)) rmSync(file, { force: true });
 }
-if (failures.length) {
-  console.error(`Import rules did not fire for:\n  ${failures.join("\n  ")}`);
-  process.exit(1);
-}
+/** Whether Biome reports `rule` on `file` as an error; a rule left at its default would only warn. */
+const lintFails = (rule: string, file: string) => {
+  const { status, output } = run("pnpm", "exec", "biome", "lint", `--only=${rule}`, file);
+  return Boolean(status) && output.includes(rule.split("/")[1] as string);
+};
+planted({ ...restricted, ...extensionless }, () => {
+  for (const { rule, fixtures } of rules)
+    for (const file of Object.keys(fixtures))
+      if (!lintFails(rule, file)) failures.push(`Import rule did not fire for ${file} (${rule})`);
+});
 
 /** One literal, or in `packages/schemas` one property, per line, and whether the scan refuses it. */
 const bannedLines: Record<string, { head: string; lines: [string, boolean][]; tail: string }> = {
@@ -118,36 +121,75 @@ const bannedLines: Record<string, { head: string; lines: [string, boolean][]; ta
     lines: [
       ["  next_step: 1,", true],
       ["  stepCount: 2,", true],
+      ["  step,", true],
       ["  footstep: 3,", false],
       ["  stepwise: 4,", false],
     ],
     tail: "};",
   },
+  "apps/web/src/zz_selftest_banned.tsx": {
+    head: "export const A = () => (<>",
+    lines: [
+      ["  <p>The next step is approval.</p>", true],
+      ["  <p>Footstep</p>", false],
+    ],
+    tail: "</>);",
+  },
 };
 const expected = new Set<string>();
-const refused = new Set<string>();
-try {
-  for (const [file, { head, lines, tail }] of Object.entries(bannedLines)) {
-    writeFileSync(file, [head, ...lines.map(([line]) => line), tail, ""].join("\n"));
-    lines.forEach(([, bad], i) => {
-      if (bad) expected.add(`${file}:${i + 2}`);
-    });
-  }
-  for (const m of run("node", ["tools/banned-words.ts"]).matchAll(
-    /^(\S*zz_selftest_banned\.ts:\d+):/gm,
-  ))
-    refused.add(m[1] as string);
-} finally {
-  for (const file of Object.keys(bannedLines)) rmSync(file, { force: true });
+const bannedFiles: Record<string, string> = {};
+for (const [file, { head, lines, tail }] of Object.entries(bannedLines)) {
+  bannedFiles[file] = [head, ...lines.map(([line]) => line), tail, ""].join("\n");
+  for (const [i, [, bad]] of lines.entries()) if (bad) expected.add(`${file}:${i + 2}`);
 }
+const { output: bannedOutput } = planted(bannedFiles, () => run("node", "tools/banned-words.ts"));
+const refused = new Set(
+  [...bannedOutput.matchAll(/^(\S*zz_selftest_banned\.tsx?:\d+):/gm)].map((m) => m[1] as string),
+);
 const missed = [...expected].filter((l) => !refused.has(l));
 const extra = [...refused].filter((l) => !expected.has(l));
-if (missed.length || extra.length) {
-  console.error(
+if (missed.length || extra.length)
+  failures.push(
     `banned-words did not refuse:\n  ${missed.join("\n  ") || "(none)"}\nand refused:\n  ${extra.join("\n  ") || "(none)"}`,
   );
-  process.exit(1);
-}
+/** Relative imports of test support: `from` a bare directory, for a side effect, and dynamic. */
+const testSupport: Record<string, string> = {
+  "packages/service/src/zz_selftest_testsupport_from.ts": 'export * from "./testing";\n',
+  "packages/service/src/zz_selftest_testsupport_side.ts": 'import "./testing/harness.ts";\n',
+  "packages/service/src/zz_selftest_testsupport_dynamic.ts":
+    'export const h = () => import("./testing/harness.ts");\n',
+};
+const imports = planted(testSupport, () => run("node", "tools/adapter-imports.ts"));
+const unseen = Object.keys(testSupport).filter((f) => !imports.output.includes(f));
+if (!imports.status || unseen.length) failures.push(`adapter-imports passed ${unseen.join(", ")}`);
+
+/** A build with zod, contract text, two outside origins, and no cmdk licence; and a clean one. */
+const client = "tools/zz_selftest_client";
+const description =
+  /description:\s*"([^"]{20,})"/.exec(
+    readFileSync("packages/schemas/src/contracts/cases.ts", "utf8"),
+  )?.[1] ?? "";
+const plantedLines = [
+  "zz.js ships zod.",
+  `zz.js ships contract text: "${description}"`,
+  "zz.js names https://evil.example.",
+  "zz.js names //evil.example.com.",
+  "No built file carries cmdk's licence, which command-score.ts ports.",
+];
+const builds = {
+  [`${client}/planted/zz.js`]: `ZodError;"${description}";"https://evil.example";"//evil.example.com";`,
+  [`${client}/clean/zz.js`]:
+    '/* Copyright (c) 2022 Paco Coursey. The above copyright notice and this permission notice shall be included */"https://react.dev";',
+};
+const [bad, good] = planted(builds, () =>
+  ["planted", "clean"].map((build) => run("node", "tools/check-client.ts", `${client}/${build}`)),
+);
+rmSync(client, { recursive: true, force: true });
+const missing = plantedLines.filter((line) => !bad?.output.includes(line));
+if (bad?.status !== 1 || !description || missing.length)
+  failures.push(`check-client passed the planted build: ${missing.join("; ")}`);
+if (good?.status !== 0) failures.push(`check-client refused the clean build: ${good?.output}`);
+
 /** knip reads the engine's Vitest entries: an orphan file, an unused export, an unlisted import. */
 const knipFixtures: Record<string, string> = {
   "packages/engine/src/zz_selftest_orphan.ts": "export const orphan = 1;\n",
@@ -156,30 +198,19 @@ const knipFixtures: Record<string, string> = {
   "packages/engine/src/zz_selftest_knip.test.ts":
     'import "zz-selftest-unlisted";\nimport { used } from "./zz_selftest_exports.ts";\n\nexport const read = used;\n',
 };
-interface KnipIssue {
-  file: string;
-  files: { name: string }[];
-  exports: { name: string }[];
-  unlisted: { name: string }[];
-  unresolved: { name: string }[];
-}
-let knip: KnipIssue[] = [];
-try {
-  for (const [file, text] of Object.entries(knipFixtures)) writeFileSync(file, text);
-  knip = (
-    JSON.parse(
-      execFileSync(
-        "pnpm",
-        ["exec", "knip", "--workspace", "@ofrecord/engine", "--reporter", "json", "--no-exit-code"],
-        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-      ),
-    ) as { issues: KnipIssue[] }
-  ).issues;
-} finally {
-  for (const file of Object.keys(knipFixtures)) rmSync(file, { force: true });
-}
-const knipNames = (kind: "files" | "exports" | "unlisted" | "unresolved") =>
-  knip.flatMap((i) => i[kind].map((x) => x.name));
+/** Each issue lists its findings by kind. */
+type KnipIssue = Record<"files" | "exports" | "unlisted" | "unresolved", { name: string }[]>;
+const knipArgs = ["exec", "knip", "--workspace", "@ofrecord/engine", "--reporter", "json"];
+const knip = planted(
+  knipFixtures,
+  () =>
+    (
+      JSON.parse(
+        spawnSync("pnpm", [...knipArgs, "--no-exit-code"], { encoding: "utf8" }).stdout,
+      ) as { issues: KnipIssue[] }
+    ).issues,
+);
+const knipNames = (kind: keyof KnipIssue) => knip.flatMap((i) => i[kind].map((x) => x.name));
 const knipMissed = [
   !knipNames("files").includes("packages/engine/src/zz_selftest_orphan.ts") && "the orphan file",
   !knipNames("exports").includes("zzSelftestUnused") && "the unused export",
@@ -187,10 +218,7 @@ const knipMissed = [
   ![...knipNames("unlisted"), ...knipNames("unresolved")].includes("zz-selftest-unlisted") &&
     "the unlisted import",
 ].filter(Boolean);
-if (knipMissed.length) {
-  console.error(`knip did not report:\n  ${knipMissed.join("\n  ")}`);
-  process.exit(1);
-}
+if (knipMissed.length) failures.push(`knip did not report:\n  ${knipMissed.join("\n  ")}`);
 
 /**
  * `pnpm quality` refuses a clone of 50 tokens in the source but not in a test, a ui module nothing
@@ -220,30 +248,27 @@ const qualityFixtures: Record<string, string> = {
   "packages/ui/src/components/zz-selftest-unused.tsx": "export const Unused = () => null;\n",
   "packages/service/src/zz_selftest_complex.ts": `export function zzSelftestComplex(xs: number[]): number {\n  let n = 0;\n  for (const x of xs) {\n${ifs.join("\n")}\n  }\n  return n;\n}\n`,
 };
-let quality = "";
-let complexity = "";
-try {
-  for (const [file, text] of Object.entries(qualityFixtures)) writeFileSync(file, text);
-  quality = run("node", ["tools/quality.ts"]);
-  complexity = run("pnpm", [
-    ...["exec", "biome", "lint", "--only=complexity/noExcessiveCognitiveComplexity"],
+const [quality, complex] = planted(qualityFixtures, () => [
+  run("node", "tools/quality.ts").output,
+  lintFails(
+    "complexity/noExcessiveCognitiveComplexity",
     "packages/service/src/zz_selftest_complex.ts",
-  ]);
-} finally {
-  for (const file of Object.keys(qualityFixtures)) rmSync(file, { force: true });
-}
+  ),
+]);
 const qualityMissed = [
   !quality.includes("zz_selftest_clone_a.ts") && "the clone in a",
   !quality.includes("zz_selftest_clone_b.ts") && "the clone in b",
   quality.includes("zz_selftest_clone.test.ts") && "(reported) the clone in a test",
   !quality.includes("zz-selftest-unused.tsx") && "the ui module nothing imports",
-  !complexity.includes("noExcessiveCognitiveComplexity") && "the complex function, at error",
+  !complex && "the complex function, at error",
 ].filter(Boolean);
-if (qualityMissed.length) {
-  console.error(`pnpm quality or Biome did not report:\n  ${qualityMissed.join("\n  ")}`);
+if (qualityMissed.length)
+  failures.push(`pnpm quality or Biome did not report:\n  ${qualityMissed.join("\n  ")}`);
+if (failures.length) {
+  console.error(failures.join("\n"));
   process.exit(1);
 }
 
 console.log(
-  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; banned-words refused ${expected.size} fixture lines and passed ${Object.values(bannedLines).reduce((n, f) => n + f.lines.length, 0) - expected.size}; knip, jscpd, the ui check, and the complexity limit each fired`,
+  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; banned-words refused ${expected.size} fixture lines and passed ${Object.values(bannedLines).reduce((n, f) => n + f.lines.length, 0) - expected.size}; adapter-imports refused ${Object.keys(testSupport).length} imports of test support; check-client refused a planted build and passed a clean one; knip, jscpd, the ui check, and the complexity limit each fired`,
 );

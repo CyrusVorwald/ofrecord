@@ -13,7 +13,9 @@ import {
 } from "../fixtures/state.ts";
 import { fileTarget } from "../index.ts";
 import type { Actor, CaseState } from "../state.ts";
-import { evaluate } from "./index.ts";
+import { matchesTests } from "./applicability.ts";
+import { asks, evaluate } from "./index.ts";
+import { policiesInForce } from "./policies.ts";
 
 const now = at(50);
 const status = (state: Parameters<typeof evaluate>[0], id: string) =>
@@ -33,6 +35,10 @@ describe("evaluate", () => {
     expect(e.stages.map((s) => [s.id, s.status])).toEqual([
       ["review", "active"],
       ["decision", "not_entered"],
+    ]);
+    expect(e.stages.map((s) => s.explanation)).toEqual([
+      "Review is active with Quote and justification, Budget review, and Legal review open.",
+      "Decision starts when the Reviewed milestone is reached.",
     ]);
     expect(e.milestones.map((m) => [m.id, m.reached])).toEqual([
       ["reviewed", false],
@@ -81,6 +87,13 @@ describe("evaluate", () => {
       "Waiting on you for Legal review and on Sam Lee for Budget review.",
     );
     expect(toLee.waitingOnYou).toEqual(["legal"]);
+    const youssef = caseWith({
+      ...reviewing,
+      names: { ...reviewing.names, actors: { ...reviewing.names.actors, sam: "youssef" } },
+    });
+    expect(evaluate(youssef, now, undefined, "lee").headline).toBe(
+      "Waiting on you for Legal review and on youssef for Budget review.",
+    );
     const pool = caseWith({
       ...reviewing,
       eligibility: { ...reviewing.eligibility, budget: [], legal: [] },
@@ -91,10 +104,11 @@ describe("evaluate", () => {
     const ended = caseWith({
       changes: [change(2, { kind: "ended", state: "closed", reason: "Done." })],
     });
-    expect(evaluate(ended, now, actors.ana, "ana")).toMatchObject({
-      headline: null,
-      waitingOnYou: [],
-    });
+    const toAna = evaluate(ended, now, actors.ana, "ana");
+    expect(toAna).toMatchObject({ headline: null, waitingOnYou: [] });
+    expect(toAna.requirements.map((r) => [r.waitingOn, r.whyYouMayAct])).toEqual(
+      toAna.requirements.map(() => [[], null]),
+    );
   });
 
   it("says why the reader may act, only to someone asked or able to decide", () => {
@@ -170,6 +184,13 @@ describe("evaluate", () => {
     ]);
     expect(e.milestones.find((m) => m.id === "reviewed")?.reached).toBe(true);
     expect(e.stages.map((s) => s.status)).toEqual(["complete", "active"]);
+    expect(e.stages.map((s) => s.explanation)).toEqual([
+      "Review is complete.",
+      "Decision is active with Approval open.",
+    ]);
+    expect(e.milestones.find((m) => m.id === "reviewed")?.explanation).toBe(
+      "The Reviewed milestone has been reached.",
+    );
     expect(req(decided, "budget")?.explanation).toBe("Sam Lee chose Approve on 1 May 2026.");
     const approved = caseWith({
       ...decided,
@@ -391,12 +412,15 @@ describe("evaluate", () => {
       ],
     });
     expect(status(s, "documents")).toBe("open");
-    expect(req(s, "documents")?.explanation).toContain(
-      "Kim Chen returned it from Approval on 1 May 2026: Quote is out of date.",
+    expect(req(s, "documents")?.explanation).toBe(
+      "Waiting on Ana Ruiz. The quote is missing. The justification is missing. Kim Chen returned it from Approval on 1 May 2026: Quote is out of date.",
     );
     expect(status(s, "approval")).toBe("blocked");
     expect(req(s, "approval")?.explanation).toBe(
       "Approval waits for the Reviewed milestone. Kim Chen returned Quote and justification on 1 May 2026, and Approval waits for it to be resubmitted.",
+    );
+    expect(asks(s, now, actors.kim).get("approval")?.ask).toBe(
+      "Approval waits for the Reviewed milestone and Quote and justification to be resubmitted.",
     );
     expect(evaluate(s, now).milestones.find((m) => m.id === "reviewed")?.reached).toBe(false);
     // Resubmission reopens only what the Return named; the reviews that depended on it must reconfirm.
@@ -406,7 +430,9 @@ describe("evaluate", () => {
     });
     expect(status(resubmitted, "documents")).toBe("satisfied");
     expect(status(resubmitted, "budget")).toBe("needs_reconfirmation");
-    expect(req(resubmitted, "budget")?.explanation).toContain("Waiting on Sam Lee.");
+    expect(req(resubmitted, "budget")?.explanation).toBe(
+      "Quote and justification was returned after Sam Lee decided Budget review on 1 May 2026. Budget review needs to be reconfirmed, or decided again. Waiting on Sam Lee.",
+    );
     expect(status(resubmitted, "approval")).toBe("blocked");
     const budgetId = s.decisions[1]?.id as string;
     const legalId = s.decisions[2]?.id as string;
@@ -550,7 +576,7 @@ describe("evaluate", () => {
     const late = evaluate(s, at(80)).requirements.find((x) => x.id === "budget");
     expect(late?.overdue).toBe(true);
     expect(late?.dueSentence).toBe("It was due today.");
-    expect(late?.explanation).not.toContain("due");
+    expect(late?.explanation).toBe("Waiting on Sam Lee.");
     expect(evaluate(s, at(120)).requirements.find((x) => x.id === "budget")?.dueSentence).toBe(
       "It was due 1 day ago.",
     );
@@ -580,6 +606,34 @@ describe("evaluate", () => {
     ]);
     expect(r?.waitingOn).toEqual(["kim"]);
     expect(r?.explanation).toBe("Waiting on Kim Chen.");
+  });
+
+  it("bars whoever returned a Requirement it must be decided apart from", () => {
+    const ret = decision(3, "budget", "sam", { outcome: "Return", effect: "returns" });
+    const s = caseWith({
+      definition: withRequirement("approval", { distinctFrom: ["budget"] }),
+      eligibility: { ...caseWith().eligibility, approval: ["kim", "sam"] },
+      decisions: [
+        decision(2, "documents", "ana"),
+        ret,
+        decision(4, "documents", "ana"),
+        decision(5, "budget", "lee"),
+        decision(6, "legal", "lee"),
+      ],
+      changes: [
+        change(3, {
+          kind: "returned",
+          requirementId: "documents",
+          byRequirementId: "budget",
+          decisionId: ret.id,
+          by: "sam",
+        }),
+      ],
+    });
+    expect(req(s, "approval")?.barred).toContainEqual({
+      actorId: "sam",
+      reason: "Sam Lee cannot decide Approval because they decided Budget review.",
+    });
   });
 
   it("calls the reader you, first among those it waits on, and names everyone for no reader", () => {
@@ -795,6 +849,10 @@ describe("evaluate", () => {
     expect(e.ended).toMatchObject({ state: "rejected" });
     expect(e.blockers).toEqual(["This case ended on 1 May 2026 as rejected."]);
     expect(e.actions).toEqual([]);
+    expect(e.stages.map((x) => [x.status, x.explanation])).toEqual([
+      ["not_entered", "The case ended before Review was complete."],
+      ["not_entered", "The case ended before Decision was complete."],
+    ]);
   });
 
   it("lists the actions an Actor may take", () => {
@@ -819,6 +877,47 @@ describe("evaluate", () => {
       authority: "route",
     });
     expect(kim).toContainEqual({ command: "close-case", authority: "route" });
+    expect(kim).toContainEqual({ command: "migrate-case", authority: "route" });
+    expect(kim).toContainEqual({
+      command: "remove-requirement",
+      requirementId: "budget",
+      authority: "route",
+    });
+    expect(kim).toContainEqual({
+      command: "reassign",
+      requirementId: "budget",
+      authority: "assignments.manage",
+    });
+    expect(sam.find((a) => a.command === "reassign")).toBeUndefined();
+    const assignee = caseWith({
+      ...s,
+      definition: withRequirement("budget", { reassignableByAssignee: true }),
+    });
+    expect(evaluate(assignee, now, actors.sam).actions).toContainEqual({
+      command: "reassign",
+      requirementId: "budget",
+      authority: "assignee",
+    });
+    const everyone = caseWith({
+      ...s,
+      definition: withRequirement("budget", {
+        satisfiedBy: { all: true },
+        assignment: { members: ["sam@example.org"] },
+      }),
+    });
+    expect(
+      evaluate(everyone, now, actors.kim).actions.find(
+        (a) => a.command === "reassign" && a.requirementId === "budget",
+      ),
+    ).toBeUndefined();
+    const added = caseWith({
+      ...s,
+      definition: withRequirement("legal", { discretionary: true }),
+      changes: [change(3, { kind: "added", requirementId: "legal", reason: "Needed." })],
+    });
+    expect(
+      evaluate(added, now, actors.kim).actions.find((a) => a.command === "close-case"),
+    ).toBeUndefined();
     expect(kim).toContainEqual({ command: "add-requirement", authority: "route" });
     expect(sam.find((a) => a.command === "add-requirement")).toBeUndefined();
     expect(
@@ -846,7 +945,11 @@ describe("evaluate", () => {
 
   it("flags a cited Policy with no version in force as a blocker and offers no decision", () => {
     const s = caseWith({
-      policies: caseWith().policies.filter((p) => p.slug !== "delegation-of-authority"),
+      policies: caseWith().policies.map((p) =>
+        p.slug === "delegation-of-authority"
+          ? { ...p, effectiveUntil: new Date("2021-01-01T00:00:00Z") }
+          : p,
+      ),
     });
     expect(evaluate(s, now).blockers).toContain(
       "No version of Delegation of authority is in force today, so Approval cannot be decided yet.",
@@ -867,5 +970,60 @@ describe("evaluate", () => {
         (a) => a.command === "decide" && a.requirementId === "approval",
       ),
     ).toBeUndefined();
+    const done = caseWith({
+      ...decided,
+      decisions: [...decided.decisions, decision(5, "approval", "kim")],
+    });
+    expect(evaluate(done, now).blockers).toEqual([]);
+  });
+
+  it("takes the version in force at an instant, the latest to take effect winning", () => {
+    const at2025 = new Date("2025-01-01T00:00:00Z");
+    const s = caseWith();
+    const ids = (state: CaseState, when: Date) =>
+      policiesInForce(state, ["procurement-policy"], when).inForce.map((p) => p.versionId);
+    expect(ids(s, at2025)).toEqual(["pp-v2"]);
+    const v1Only = { ...s, policies: s.policies.filter((p) => p.versionId !== "pp-v2") };
+    expect(policiesInForce(v1Only, ["procurement-policy"], at2025).missing).toEqual([
+      "Procurement policy",
+    ]);
+    const v2 = s.policies.find((p) => p.versionId === "pp-v2") as CaseState["policies"][number];
+    const v3 = {
+      ...v2,
+      versionId: "pp-v3",
+      versionNumber: 3,
+      effectiveFrom: new Date("2026-01-01"),
+    };
+    expect(ids({ ...s, policies: [...s.policies, v3] }, now)).toEqual(["pp-v3"]);
+    const v2b = { ...v2, versionId: "pp-v2b", versionNumber: 3 };
+    expect(ids({ ...s, policies: [...s.policies, v2b] }, new Date("2025-06-01"))).toEqual([
+      "pp-v2b",
+    ]);
+  });
+});
+
+describe("matchesTests", () => {
+  it("matches a fact against unary tests", () => {
+    const cases: [
+      Parameters<typeof matchesTests>[0],
+      Parameters<typeof matchesTests>[1],
+      boolean,
+    ][] = [
+      [null, "-", false],
+      [[], "-", false],
+      ["a", "-", true],
+      [null, [null], true],
+      [[], [null], true],
+      ["a", [null], false],
+      ["b", ["a", "b"], true],
+      [["x", "a"], ["a"], true],
+      ["a", { not: ["a"] }, false],
+      ["b", { not: ["a"] }, true],
+      [5, [{ op: "<=", value: 5 }], true],
+      [6, [{ op: "<=", value: 5 }], false],
+      [[0, 2], [{ op: ">", value: 1 }], true],
+      [null, ["a"], false],
+    ];
+    expect(cases.map(([fact, tests]) => matchesTests(fact, tests))).toEqual(cases.map((c) => c[2]));
   });
 });

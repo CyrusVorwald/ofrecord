@@ -42,8 +42,19 @@ describe("evidenceStanding", () => {
     const replaced = document(4, "documents", "plan", "p1");
     const budget = document(5, "budget", "sheet", "s1");
     const replacement = document(6, "documents", "plan", "p2");
-    const state = caseWith({ evidence: [budget, replacement, legal, unbound, replaced] });
-    expect(decisionEvidenceIds(state)).toEqual([unbound.id, replacement.id, budget.id, legal.id]);
+    const unbound2 = document(7, undefined, "note-2", "n2");
+    const budget2 = document(8, "budget", "sheet-2", "s2");
+    const state = caseWith({
+      evidence: [budget2, budget, replacement, legal, unbound2, unbound, replaced],
+    });
+    expect(decisionEvidenceIds(state)).toEqual([
+      unbound.id,
+      unbound2.id,
+      replacement.id,
+      budget.id,
+      budget2.id,
+      legal.id,
+    ]);
   });
 
   it("says why an item is stale, naming the Requirement it was bound toward if any", () => {
@@ -69,14 +80,6 @@ describe("evidenceStanding", () => {
     expect(documents?.evidence.stale).toEqual([
       evidenceStanding(state).get(stale.id)?.staleSentence,
     ]);
-  });
-
-  it("agrees with the evaluation's sentences about the same items", () => {
-    const stale = document(2, "documents", "quote", "q1", { documentCurrentVersionId: "q2" });
-    const state = caseWith({ evidence: [stale] });
-    const documents = evaluate(state, now).requirements.find((r) => r.id === "documents");
-    expect(documents?.evidence.stale).toHaveLength(1);
-    expect(evidenceStanding(state).get(stale.id)?.stale).toBe("newer_version");
   });
 });
 

@@ -4,7 +4,7 @@ import { one, type Tx } from "../session/index.ts";
 async function latestEntry(tx: Tx, caseId: string): Promise<Date | null> {
   const latest = await one<{ at: Date | null }>(
     tx,
-    sql`SELECT max(occurred_at) AS at FROM case_history WHERE case_id = ${caseId}`,
+    sql`SELECT occurred_at AS at FROM case_history WHERE case_id = ${caseId} ORDER BY sequence DESC LIMIT 1`,
   );
   return latest?.at ?? null;
 }

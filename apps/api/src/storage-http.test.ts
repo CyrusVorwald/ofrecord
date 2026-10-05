@@ -1,14 +1,15 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "@ofrecord/db";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
 
 describe("signed storage URLs through the app", () => {
   it("uploads with a signed URL, downloads with another, and refuses a tampered one", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-app-storage-"));
+    onTestFinished(() => rm(dataDir, { recursive: true, force: true }));
     const profile = await loadProfile({
       name: "dev",
       env: { OFRECORD_DATA_DIR: dataDir, OFRECORD_PUBLIC_URL: "http://localhost:3000" },
@@ -61,6 +62,5 @@ describe("signed storage URLs through the app", () => {
 
     const tampered = await app.request(download.replace(/sig=[0-9a-f]{6}/, "sig=000000"));
     expect(tampered.status).toBe(403);
-    expect((await app.request("/healthz")).status).toBe(200);
   });
 });
