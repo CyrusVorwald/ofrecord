@@ -586,6 +586,9 @@
           "process_name": {
             "type": "string"
           },
+          "process_version_number": {
+            "type": "integer"
+          },
           "title": {
             "type": "string"
           }
@@ -594,6 +597,7 @@
           "case",
           "title",
           "process_name",
+          "process_version_number",
           "facts",
           "evaluation",
           "assignments",
@@ -1082,6 +1086,9 @@
           "process_name": {
             "type": "string"
           },
+          "process_version_number": {
+            "type": "integer"
+          },
           "title": {
             "type": "string"
           },
@@ -1096,6 +1103,7 @@
           "case",
           "title",
           "process_name",
+          "process_version_number",
           "facts",
           "evaluation",
           "assignments",
@@ -1464,6 +1472,12 @@
             "type": "array"
           },
           "sentences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unattended": {
             "items": {
               "type": "string"
             },
@@ -14173,6 +14187,15 @@
             "required": false,
             "schema": {
               "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "process_version_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
               "type": "string"
             }
           },

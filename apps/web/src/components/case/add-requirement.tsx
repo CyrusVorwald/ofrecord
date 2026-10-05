@@ -24,7 +24,7 @@ const kinds = Object.keys(kindLabels) as Requirement["kind"][];
  * open, so a refusal that ends the offer keeps its message.
  */
 export function AddRequirement({ detail }: { detail: CaseDetail }) {
-  const [offered] = useState(() => offeredCaseActs(detail).length > 0);
+  const [offered] = useState(() => offeredCaseActs(detail).some((item) => item.act === "add"));
   return offered ? <AddRequirementForm detail={detail} /> : null;
 }
 
@@ -60,7 +60,7 @@ function AddRequirementForm({ detail }: { detail: CaseDetail }) {
   };
   const command = useRouteCommand(
     "add-requirement",
-    detail,
+    detail.case,
     chosen ? { requirement_id: chosen, reason } : { requirement, reason },
     () => void openRequirement(navigate, chosen || requirement.id, { replace: true }),
   );

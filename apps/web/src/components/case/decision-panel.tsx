@@ -11,6 +11,7 @@ import { casePreviewOptions, type Preview } from "@/lib/case";
 import { useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
+import { Unattended } from "./route-command";
 
 type Outcome = RequirementEvaluation["outcomes"][number];
 
@@ -137,12 +138,13 @@ export function DecisionPanel({
     <div className="flex flex-col gap-2">
       {button(primary)}
       {/* A decision's confirmation keeps its line while it is read, so the buttons do not move. */}
-      <p
+      <div
         id={ids.confirm}
-        className={`text-sm text-pretty text-muted-foreground ${judgement ? "min-h-5" : "empty:hidden"}`}
+        className={`flex flex-col gap-2 text-sm text-pretty text-muted-foreground ${judgement ? "min-h-5" : "empty:hidden"}`}
       >
         {confirmation(primaryPreview)}
-      </p>
+        <Unattended sentences={primaryPreview.data?.difference.unattended} />
+      </div>
     </div>
   );
   const reasonField = (
@@ -191,12 +193,13 @@ export function DecisionPanel({
             {reasonField}
             <div className="mt-1 flex flex-col gap-2">{rest.map(button)}</div>
             {judgement && (
-              <p
+              <div
                 id={ids.confirmOther}
-                className="min-h-5 text-sm text-pretty text-muted-foreground"
+                className="flex min-h-5 flex-col gap-2 text-sm text-pretty text-muted-foreground"
               >
-                {intent ? confirmation(otherPreview) : ""}
-              </p>
+                {intent && confirmation(otherPreview)}
+                {intent && <Unattended sentences={otherPreview.data?.difference.unattended} />}
+              </div>
             )}
           </div>
         </>

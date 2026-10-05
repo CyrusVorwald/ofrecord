@@ -27,6 +27,7 @@ export async function writeCaseDetail(queryClient: QueryClient, detail: CaseDeta
     case: detail.case,
     title,
     process_name,
+    process_version_number: detail.process_version_number,
     facts,
     evaluation,
     assignments,
@@ -90,7 +91,7 @@ export function validateCaseSearch(search: Record<string, unknown>): CaseSearch 
 /**
  * Opens a form that changes the case's route over the requirements, closing any document and, for
  * the case's own forms, the requirement, so the form is in view at every width; then puts focus in
- * the first field of the element marked `data-act-form`.
+ * the first field of the element marked `data-act-form`, or on its act when it has none.
  */
 export async function openAct(
   navigate: UseNavigateResult<string>,
@@ -106,7 +107,7 @@ export async function openAct(
   });
   focusShown(
     document.querySelector<HTMLElement>(
-      "[data-act-form] :is(input:not([type=radio]:not(:checked)), select, textarea)",
+      "[data-act-form] :is(input:not([type=radio]:not(:checked)), select, textarea, button)",
     ),
   );
 }

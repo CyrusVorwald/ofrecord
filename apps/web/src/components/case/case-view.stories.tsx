@@ -1,14 +1,17 @@
 import type { EvidenceItem } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { expect, screen, userEvent as user, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
+import { caseOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
-import { history, packageList } from "@/lib/tables";
-import { failure, json } from "@/testing/fixtures";
+import { history, packageList, processList } from "@/lib/tables";
+import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
   caseQueries,
+  commandApi,
   decision,
   definitionQueries,
   documentVersion,
@@ -17,10 +20,13 @@ import {
   mockApi,
   PROJECT_ID,
   people,
+  preview,
   previews,
+  processListItem,
   quotePdf,
   requirement,
   requirementOf,
+  sent,
   session,
   storyCase,
   textRendition,
@@ -577,6 +583,269 @@ export const EndedAsClosed: Story = {
   play: async ({ canvas }) => {
     await expect(shown(canvas, "Sentinel this case ended as closed.")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Approve" })).toBeNull();
+  },
+};
+
+/** The story case offering the reader every command on the case, on version 1 of a process at 2. */
+const caseLevel = storyCase({
+  evaluation: {
+    actions: [
+      ...storyCase().evaluation.actions,
+      { command: "add-requirement" },
+      { command: "migrate-case" },
+      { command: "close-case" },
+    ],
+  },
+});
+const onVersion2 = [
+  processList(PROJECT_ID).queryKey,
+  { items: [processListItem()], next_cursor: null },
+] as const;
+/** The case page reading the story case from the cache, as the route does, so an answer shows. */
+const fromCache = {
+  render: () => <Cached />,
+  parameters: {
+    queries: [...meta.parameters.queries, onVersion2, [keys.caseDetail(CASE_ID), caseLevel]],
+  },
+};
+function Cached() {
+  const { data } = useQuery({ ...caseOptions(PROJECT_ID, CASE_ID), enabled: false });
+  return data ? <CaseView detail={data} /> : null;
+}
+const refused = (code: string, message: string) =>
+  json(422, failure("refused", message, { refusal: { code, message } }));
+
+/**
+ * The case's menu holds Add requirement, Migrate to the process's newer version, and Close case,
+ * last below a separator in the destructive colour.
+ */
+export const CaseActionsAll: Story = {
+  name: "Case actions, all three",
+  globals: wide,
+  args: { detail: caseLevel },
+  parameters: { queries: [...meta.parameters.queries, onVersion2] },
+  decorators: [
+    (Story, { args }) => (
+      <>
+        <header className="flex h-12 items-center justify-end border-b px-3">
+          <CaseActions detail={args.detail} />
+        </header>
+        <Story />
+      </>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Case actions" }));
+    const items = await screen.findAllByRole("menuitem");
+    await expect(items.map((i) => i.textContent)).toEqual([
+      "Add requirement",
+      "Migrate to version 2",
+      "Close case",
+    ]);
+    await expect(items[2]).toHaveAttribute("data-variant", "destructive");
+    await expect(
+      screen.getByRole("separator").compareDocumentPosition(items[2] as HTMLElement) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Close case" }));
+    const reason = await canvas.findByRole("textbox", { name: "Reason" });
+    await waitFor(() => expect(reason).toHaveFocus());
+    // Under where the case stands, before the tabs.
+    await expect(
+      canvas
+        .getByRole("group", { name: "Close case" })
+        .compareDocumentPosition(canvas.getByRole("tablist")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // The details name the version the case runs under.
+    await expect(canvas.getByText("Version", { selector: "dt" }).nextSibling).toHaveTextContent(
+      "Version 1",
+    );
+  },
+};
+
+/** A case already on the current version: no Migrate, though the actions carry it. */
+export const CaseActionsOnCurrent: Story = {
+  ...CaseActionsAll,
+  name: "Case actions on the current version",
+  args: { detail: { ...caseLevel, process_version_number: 2 } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Case actions" }));
+    const items = await screen.findAllByRole("menuitem");
+    await expect(items.map((i) => i.textContent)).toEqual(["Add requirement", "Close case"]);
+  },
+};
+
+/** "version" finds Migrate and "end" finds Close case; each opens its form and sends nothing. */
+export const CaseCommandsFromThePalette: Story = {
+  name: "Case commands from the palette",
+  args: { detail: caseLevel },
+  parameters: { queries: [...meta.parameters.queries, onVersion2] },
+  decorators: [inPalette],
+  beforeEach: commandApi(
+    () => json(200, preview("Sentinel moving Case 12 to version 2.")),
+    () => json(500, failure("internal", "Sentinel nothing is sent.")),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const options = () => screen.getAllByRole("option").map((o) => o.textContent);
+    await openPalette(userEvent);
+    await userEvent.keyboard("version");
+    await waitFor(() => expect(options()[0]).toBe("Migrate to version 2"));
+    await userEvent.clear(screen.getByRole("combobox", { name: "Go to" }));
+    await userEvent.keyboard("end");
+    await waitFor(() => expect(options()[0]).toBe("Close case"));
+    await userEvent.keyboard("{Enter}");
+    const form = await canvas.findByRole("group", { name: "Close case" });
+    await waitFor(() =>
+      expect(within(form).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
+    );
+    await expect(sent).toEqual([]);
+  },
+};
+
+/**
+ * Migrate asks for its confirmation as it opens, with focus on its act, and what it introduces that
+ * no one can act on stands apart; once applied the form closes, what changed is announced, and
+ * focus goes to the case's name.
+ */
+export const MigrateOpen: Story = {
+  name: "Migrate open",
+  ...fromCache,
+  globals: wide,
+  parameters: { ...fromCache.parameters, url: "/?act=migrate" },
+  beforeEach: commandApi(
+    () =>
+      json(
+        200,
+        preview("Sentinel moving Case 12 to version 2.", [], ["Sentinel no one can act on it."]),
+      ),
+    () => {
+      const result = commandResult(storyCase({ process_version_number: 2 }));
+      return json(200, {
+        ...result,
+        difference: { ...result.difference, sentences: ["Sentinel Security review was added."] },
+      });
+    },
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const form = canvas.getByRole("group", { name: "Migrate to version 2" });
+    await expect(within(form).queryByRole("textbox", { name: "Reason" })).toBeNull();
+    const act = within(form).getByRole("button", { name: "Migrate to version 2" });
+    await waitFor(() =>
+      expect(act).toHaveAccessibleDescription(
+        "Sentinel moving Case 12 to version 2. Sentinel no one can act on it.",
+      ),
+    );
+    await expect(within(form).getByRole("note")).toHaveTextContent(
+      "Sentinel no one can act on it.",
+    );
+    await expect(sent[0]).toMatchObject({
+      process_version_id: processListItem().current_version_id,
+    });
+    await userEvent.click(act);
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
+      ).toHaveFocus(),
+    );
+    await expect(canvas.queryByRole("group", { name: "Migrate to version 2" })).toBeNull();
+    await expect(
+      canvas.getAllByRole("status").find((s) => s.textContent?.includes("Security review")),
+    ).toHaveTextContent("Sentinel Security review was added.");
+    await expect(canvas.getByText("Version", { selector: "dt" }).nextSibling).toHaveTextContent(
+      "Version 2",
+    );
+  },
+};
+
+/** A case already on the version: the engine's refusal is the confirmation's line, said once. */
+export const MigrateNotNewer: Story = {
+  name: "Migrate not newer",
+  ...fromCache,
+  parameters: { ...fromCache.parameters, url: "/?act=migrate" },
+  beforeEach: commandApi(
+    () => refused("not-newer", "Sentinel this case already runs under version 2 or later."),
+    () => refused("not-newer", "Sentinel this case already runs under version 2 or later."),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const act = canvas.getByRole("button", { name: "Migrate to version 2" });
+    await waitFor(() =>
+      expect(act).toHaveAccessibleDescription(
+        "Sentinel this case already runs under version 2 or later.",
+      ),
+    );
+    await userEvent.click(act);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await expect(
+      canvas.getAllByText("Sentinel this case already runs under version 2 or later."),
+    ).toHaveLength(1);
+  },
+};
+
+/**
+ * Close case takes a reason and confirms on intent; once applied, focus goes to the case's name
+ * and where it stood says how it ended.
+ */
+export const CloseOpen: Story = {
+  name: "Close open",
+  ...fromCache,
+  globals: wide,
+  parameters: { ...fromCache.parameters, url: "/?act=close" },
+  beforeEach: commandApi(
+    () =>
+      json(200, preview("Sentinel closing Case 12 ends it as closed. Reason: No longer needed.")),
+    () =>
+      json(
+        200,
+        commandResult({
+          ...ended("closed", "Sentinel this case ended as closed."),
+          case: { ...ended("closed", "").case, version: 8 },
+        }),
+      ),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const act = canvas.getByRole("button", { name: "Close case" });
+    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "No longer needed");
+    await expect(sent).toEqual([]);
+    await userEvent.hover(act);
+    await waitFor(() =>
+      expect(act).toHaveAccessibleDescription(
+        "Sentinel closing Case 12 ends it as closed. Reason: No longer needed.",
+      ),
+    );
+    await userEvent.click(act);
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
+      ).toHaveFocus(),
+    );
+    await expect(canvas.queryByRole("group", { name: "Close case" })).toBeNull();
+    await expect(
+      canvas.getByText("Sentinel this case ended as closed.", { selector: "p:not(.sr-only *)" }),
+    ).toBeVisible();
+    await expect(sent.at(-1)).toMatchObject({ reason: "No longer needed" });
+    await expect(sent.at(-1)).not.toHaveProperty("expected_version");
+  },
+};
+
+/** Another command opened a requirement first: the engine's refusal shows under the act, the reason kept. */
+export const CloseBlocked: Story = {
+  name: "Close blocked",
+  ...fromCache,
+  parameters: { ...fromCache.parameters, url: "/?act=close" },
+  beforeEach: commandApi(
+    () => json(200, preview("Sentinel closing Case 12 ends it as closed. Reason: Done.")),
+    () => refused("close-blocked", "Sentinel Security review was added and is still open."),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const act = canvas.getByRole("button", { name: "Close case" });
+    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Done");
+    await userEvent.hover(act);
+    await waitFor(() => expect(act).not.toHaveAccessibleDescription(""));
+    await userEvent.click(act);
+    const alert = await canvas.findByRole("alert");
+    await expect(alert).toHaveTextContent("Sentinel Security review was added and is still open.");
+    await expect(alert).not.toHaveTextContent("Reference");
+    await expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveValue("Done");
   },
 };
 

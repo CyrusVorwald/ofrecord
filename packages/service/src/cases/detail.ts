@@ -98,6 +98,7 @@ export async function caseDetail(
     case: loaded.row,
     title: caseTitle,
     process_name: summary.processName,
+    process_version_number: loaded.versionNumber,
     facts: summary.facts.map((f) => ({ slug: f.slug, label: f.label, text: f.value })),
     evaluation: evaluate(state, at, actorFor(ctx, loaded.projectId), reader),
     assignments: assignments.map((a) =>

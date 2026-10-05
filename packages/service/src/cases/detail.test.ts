@@ -17,6 +17,7 @@ type Detail = {
   case: { id: string; number: number; version: number; updated_at: string };
   title: string;
   process_name: string;
+  process_version_number: number;
   facts: { slug: string; label: string; text: string }[];
   evaluation: {
     requirements: {
@@ -809,5 +810,70 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       projectionReport(tx, { caseId, now: h.clock.now() }),
     );
     expect(isClean(after), JSON.stringify(after)).toBe(true);
+  });
+
+  // Last, since it saves a version every later start would run under.
+  it("names the version a case runs under, as of an instant the one in force then, and lists a version's cases", async () => {
+    const started = (await h.startPurchase({
+      amount: "1000",
+      vendor: "Pens",
+      reason: "Pens",
+    })) as unknown as Answer & { case: { process_id: string; process_version_id: string } };
+    const { process_id, process_version_id: v1 } = started.case;
+    expect(started.process_version_number).toBe(1);
+    const { current_version } = await h.run<{
+      current_version: {
+        definition: { requirements: unknown[]; milestones: { id: string; requires: string[] }[] };
+      };
+    }>("get-process", "admin", { project_id: projectId, process_id });
+    const v2 = await h.run<{ id: string }>("save-process-version", "admin", {
+      project_id: projectId,
+      process_id,
+      definition: {
+        ...current_version.definition,
+        requirements: [
+          ...current_version.definition.requirements,
+          {
+            id: "inventory",
+            name: "Inventory check",
+            kind: "review",
+            satisfiedBy: { any: true },
+            assignment: { role: "Finance" },
+          },
+        ],
+        milestones: current_version.definition.milestones.map((m) =>
+          m.id === "reviewed" ? { ...m, requires: [...m.requires, "inventory"] } : m,
+        ),
+      },
+    });
+    const listed = async (versionId: string) =>
+      (
+        await h.run<Counted<ListedCase>>("list-cases", "admin", {
+          project_id: projectId,
+          process_version_id: versionId,
+          limit: 50,
+        })
+      ).items.map((c) => c.id);
+    expect(await listed(v1)).toContain(started.case.id);
+    expect(await listed(v2.id)).toEqual([]);
+    h.clock.advance(60_000);
+    const before = h.clock.now();
+    h.clock.advance(60_000);
+    const migrated = await h.run<Answer>("migrate-case", "admin", {
+      project_id: projectId,
+      case_id: started.case.id,
+      process_version_id: v2.id,
+    });
+    expect(migrated.process_version_number).toBe(2);
+    const read = (extra: Record<string, unknown> = {}) =>
+      h.run<Answer>("get-case", "admin", {
+        project_id: projectId,
+        case_id: started.case.id,
+        ...extra,
+      });
+    expect((await read()).process_version_number).toBe(2);
+    expect((await read({ as_of: before.toISOString() })).process_version_number).toBe(1);
+    expect(await listed(v1)).not.toContain(started.case.id);
+    expect(await listed(v2.id)).toEqual([started.case.id]);
   });
 });

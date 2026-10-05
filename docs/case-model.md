@@ -34,7 +34,7 @@ A Case is active from `start-case`. It ends when a final Milestone is reached (`
 
 ## Commands
 
-Every change to a Case is a command with a `preview` that returns the evaluation difference before anything is written: "This introduces Legal review and requires Budget review to reconfirm. Approval remains valid." Names are the registry names; `case_history.command` stores them with underscores.
+Every change to a Case is a command with a `preview` that returns the evaluation difference before anything is written: "This introduces Legal review and requires Budget review to reconfirm. Approval remains valid." A Requirement it introduces that no one is able to act on is said apart, in `unattended`, so a person sees it before acting: "No one is currently able to act on Insurance check." Names are the registry names; `case_history.command` stores them with underscores.
 
 | Command | Effect | Authority |
 |---|---|---|

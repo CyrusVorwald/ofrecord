@@ -22,8 +22,9 @@ const message = (type: EventType, caseScoped = true): EventMessage => ({
 const theCase = keys.case(caseId);
 const projectCases = keys.lists("cases", { project_id: projectId });
 const everyAssignmentList = keys.lists("assignments");
-const caseChanged = [theCase, projectCases];
-const assignmentChanged = [theCase, projectCases, everyAssignmentList];
+const projectProcesses = keys.lists("processes", { project_id: projectId });
+const caseChanged = [theCase, projectCases, projectProcesses];
+const assignmentChanged = [...caseChanged, everyAssignmentList];
 const packages = packageList(projectId, caseId).queryKey;
 
 const administration = ["member.changed", "role_grant.changed", "project.changed"] as const;
@@ -51,10 +52,7 @@ const expected: Record<Exclude<EventType, (typeof administration)[number]>, Quer
   "record.updated": [keys.everyCase(), projectCases],
   "comment.created": [theCase],
   // A template's row says whether it installed the process, so another tab shows it enabled.
-  "process_version.saved": [
-    keys.lists("processes", { project_id: projectId }),
-    keys.lists("templates", { project_id: projectId }),
-  ],
+  "process_version.saved": [projectProcesses, keys.lists("templates", { project_id: projectId })],
   "audit_package.generated": [packages],
   "audit_package.failed": [packages],
 };
@@ -163,6 +161,7 @@ describe("subscribeToEvents", () => {
     expect(invalidate.mock.calls).toEqual([
       [{ queryKey: theCase }, { cancelRefetch: false }],
       [{ queryKey: projectCases }, { cancelRefetch: false }],
+      [{ queryKey: projectProcesses }, { cancelRefetch: false }],
     ]);
 
     // A refused stream is not reopened by the browser, so the client does it.

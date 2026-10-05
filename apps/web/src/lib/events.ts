@@ -50,7 +50,8 @@ function ofProject(event: Event): Record<string, string> {
   return event.project_id ? { project_id: event.project_id } : {};
 }
 function caseChanged(event: Event): QueryKey[] {
-  return [...ofCase(event), keys.lists("cases", ofProject(event))];
+  const project = ofProject(event);
+  return [...ofCase(event), keys.lists("cases", project), keys.lists("processes", project)];
 }
 /** An assignment's change also reaches every list of Assignments and the sidebar's count. */
 function assignmentChanged(event: Event): QueryKey[] {

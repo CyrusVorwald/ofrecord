@@ -17,6 +17,7 @@ export const noDifference = (): Difference => ({
   milestonesReached: [],
   milestonesLost: [],
   sentences: [NOTHING_CHANGES],
+  unattended: [],
 });
 
 /** What changed between two evaluations, by id, with the names the sentences use. */
@@ -129,11 +130,11 @@ export function difference(before: Evaluation, after: Evaluation): Difference {
     ...(c.ended ? { ended: c.ended } : {}),
     sentences: [
       ...(clauses.length ? [`This ${joinNames(clauses)}.`] : []),
-      ...unaskedSentence(c),
       ...remainsSentence(c),
       ...(milestoneClauses.length ? [`This ${joinNames(milestoneClauses)}.`] : []),
       ...lostSentence(c),
     ],
+    unattended: unaskedSentence(c),
   };
 }
 
@@ -192,7 +193,6 @@ export function consequence(before: Evaluation, after: Evaluation, act: Act): st
   ];
   return [
     clauses.length ? `${joinNames(clauses)}.` : "changes nothing else.",
-    ...unaskedSentence(c),
     ...remainsSentence(c),
     ...lostSentence(c),
     ...(act.outcome && after.headline ? [after.headline] : []),

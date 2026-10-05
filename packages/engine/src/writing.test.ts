@@ -588,7 +588,11 @@ describe("how the engine writes", () => {
       { command: "close-case", reason: "Withdrawn by the requester" },
     ] as const) {
       const r = run(states[0] as CaseState, input, actors.kim, at(9));
-      sentences.push(...(r.ok ? r.difference.sentences : [r.refusal.message]));
+      sentences.push(
+        ...(r.ok
+          ? [...r.difference.sentences, ...(r.difference.unattended ?? [])]
+          : [r.refusal.message]),
+      );
     }
     expect(sentences.length).toBeGreaterThan(100);
     expectWritten(sentences, [
@@ -616,20 +620,22 @@ describe("how the engine writes", () => {
       );
       if (!p.ok) throw new Error(p.refusal.message);
       const act = { caseName: "Case 4", requirementId: "insurance" };
-      return [...p.difference.sentences, consequence(p.before, p.after, act)];
+      return {
+        sentences: [...p.difference.sentences, consequence(p.before, p.after, act)],
+        unattended: p.difference.unattended,
+      };
     };
     const unasked = adding(caseWith());
-    expect(unasked).toEqual([
-      "This introduces Insurance Record Check.",
-      "No one is currently able to act on Insurance Record Check.",
-      "changes nothing else. No one is currently able to act on Insurance Record Check.",
-    ]);
-    expectWritten(unasked.slice(0, 2), ["Insurance Record Check"]);
+    expect(unasked).toEqual({
+      sentences: ["This introduces Insurance Record Check.", "changes nothing else."],
+      unattended: ["No one is currently able to act on Insurance Record Check."],
+    });
+    expectWritten(unasked.unattended ?? [], ["Insurance Record Check"]);
     const asked = caseWith({ eligibility: { ...caseWith().eligibility, insurance: ["sam"] } });
-    expect(adding(asked)).toEqual([
-      "This introduces Insurance Record Check.",
-      "changes nothing else.",
-    ]);
+    expect(adding(asked)).toEqual({
+      sentences: ["This introduces Insurance Record Check.", "changes nothing else."],
+      unattended: [],
+    });
   });
 
   it("says what each requirement asks of the reader, by its kind and state", () => {

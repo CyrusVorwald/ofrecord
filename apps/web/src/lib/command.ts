@@ -15,7 +15,7 @@ export type Body<N extends CommandName> = Omit<
   "project_id" | "case_id" | "expected_version"
 >;
 /** What every command answers once it is applied: the case as it now stands. */
-type Result = Extract<Output<"decide">, { history_id: string | null }>;
+export type Result = Extract<Output<"decide">, { history_id: string | null }>;
 
 /** How long a request the server still holds is given before it is asked again, once. */
 export const IN_FLIGHT_RETRY_MS = 1000;
@@ -51,9 +51,10 @@ export function useCommand<N extends CommandName>(
       const answered = result.case.id;
       queryClient.removeQueries({ queryKey: keys.casePreviews(answered) });
       await writeCaseDetail(queryClient, result);
-      void queryClient.invalidateQueries({
-        queryKey: keys.lists("cases", { project_id: projectId }),
-      });
+      for (const list of ["cases", "processes"])
+        void queryClient.invalidateQueries({
+          queryKey: keys.lists(list, { project_id: projectId }),
+        });
       void queryClient.invalidateQueries({ queryKey: keys.lists("assignments") });
       await queryClient.invalidateQueries(filters.caseLists(answered));
     },

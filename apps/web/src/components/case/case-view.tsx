@@ -2,9 +2,15 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ofrecord/ui/components/tabs";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { Link, type UseNavigateResult, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  type UseNavigateResult,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
 import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useMemo } from "react";
+import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { type Fact, Facts } from "@/components/facts";
 import { Section } from "@/components/section";
@@ -15,11 +21,12 @@ import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
 import { mayRun, useSession } from "@/lib/session";
-import { packageList } from "@/lib/tables";
+import { packageList, processList } from "@/lib/tables";
 import { focusAddFile } from "./add-file";
 import { AddRequirement } from "./add-requirement";
 import { AuditPackages, focusAuditPackage } from "./audit-packages";
-import { offeredCaseActs } from "./case-actions";
+import { offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
+import { CASE_HEADING, CaseCommand } from "./case-command";
 import { focusDecision } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { HistoryList } from "./history-list";
@@ -40,12 +47,15 @@ const showTab = (navigate: UseNavigateResult<string>, value: string) =>
       value === "evidence" || value === "history" ? { ...prev, tab: value } : prev,
   });
 
-/** The words a reader may type for a requirement's route command. */
+/** The words a reader may type for a route command. */
 const actKeywords = {
   reassign: ["assign", "ask", "who"],
   waive: ["excuse", "waiver"],
   reopen: ["undo", "again"],
   remove: ["withdraw"],
+  add: ["requirement", "route"],
+  migrate: ["version", "move", "route"],
+  close: ["end"],
 };
 
 /**
@@ -58,6 +68,7 @@ function paletteGroups(
   search: CaseSearch,
   navigate: UseNavigateResult<string>,
   offer: boolean,
+  newer: VersionRef | undefined,
 ): PaletteGroup[] {
   const { requirements, waitingOnYou, actions } = detail.evaluation;
   const decide = (id: string) =>
@@ -106,10 +117,10 @@ function paletteGroups(
             })),
           ];
         }),
-        ...offeredCaseActs(detail).map((item) => ({
+        ...offeredCaseActs(detail, newer).map((item) => ({
           value: `act:${item.act}`,
           label: item.label,
-          keywords: ["requirement", "route"],
+          keywords: actKeywords[item.act],
           run: () => openAct(navigate, item.act),
         })),
         ...tabs
@@ -179,12 +190,15 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
   const read = useQuery({ ...packageList(detail.case.project_id, detail.case.id), enabled: false });
   const offer =
     mayRun(useSession(), "generate-audit-package", detail.case.project_id) || !!read.data?.items[0];
+  const newer = useNewerVersion(detail);
   usePaletteGroups(
     useMemo(
-      () => paletteGroups(detail, search, navigate, offer),
-      [detail, search, navigate, offer],
+      () => paletteGroups(detail, search, navigate, offer, newer),
+      [detail, search, navigate, offer, newer],
     ),
   );
+  // What the last of the case's forms changed, said once it is applied.
+  const [announcement, setAnnouncement] = useState<string[]>([]);
   const { evaluation } = detail;
   const adding = search.act === "add";
   const tab = adding ? "requirements" : (search.tab ?? "requirements");
@@ -224,8 +238,27 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
             file && "md:hidden",
           )}
         >
-          <CaseTitle detail={detail} />
+          <CaseTitle detail={detail} headingId={CASE_HEADING} />
           <Standing detail={detail} />
+          {(search.act === "close" || search.act === "migrate") && (
+            <CaseCommand
+              key={`${detail.case.id}-${search.act}`}
+              detail={detail}
+              act={search.act}
+              onDone={(result) =>
+                setAnnouncement(
+                  search.act === "migrate"
+                    ? result.difference.sentences
+                    : result.evaluation.blockers,
+                )
+              }
+            />
+          )}
+          <div role="status" className="sr-only">
+            {announcement.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
           <Facts facts={facts.slice(0, HEADING_FACTS)} />
           <Tabs
             value={tab}
@@ -325,7 +358,7 @@ function CaseStrip({ detail, facts }: { detail: CaseDetail; facts: Fact[] }) {
   );
 }
 
-function CaseTitle({ detail }: { detail: CaseDetail }) {
+function CaseTitle({ detail, headingId }: { detail: CaseDetail; headingId?: string }) {
   return (
     <div className="flex flex-col gap-1">
       <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
@@ -334,7 +367,11 @@ function CaseTitle({ detail }: { detail: CaseDetail }) {
         <span>{detail.process_name}</span>
       </p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">
+        <h1
+          id={headingId}
+          tabIndex={-1}
+          className="text-xl font-semibold tracking-tight text-balance wrap-anywhere outline-none"
+        >
           {detail.title}
         </h1>
         {detail.case.final_state && <CaseStateBadge state={detail.case.final_state} />}
@@ -403,6 +440,9 @@ function CaseRecord({ detail, facts }: { detail: CaseDetail; facts: Fact[] }) {
             <CaseStateBadge state={row.final_state} />
           </Detail>
           <Detail term="Process">{detail.process_name}</Detail>
+          <Detail term="Version">
+            <VersionLink detail={detail} />
+          </Detail>
           <Detail term="Started">
             <time dateTime={row.started_at}>{formatDate(row.started_at)}</time>
           </Detail>
@@ -457,6 +497,30 @@ function CaseRecord({ detail, facts }: { detail: CaseDetail; facts: Fact[] }) {
         </Section>
       )}
     </div>
+  );
+}
+
+/** The version the case runs under, as a link to its page once the process's address is known. */
+function VersionLink({ detail }: { detail: CaseDetail }) {
+  const { projectSlug } = useParams({ strict: false });
+  const process = useQuery(processList(detail.case.project_id)).data?.items.find(
+    (p) => p.id === detail.case.process_id,
+  );
+  const text = `Version ${detail.process_version_number}`;
+  return projectSlug && process ? (
+    <Link
+      to="/projects/$projectSlug/processes/$processSlug/versions/$number"
+      params={{
+        projectSlug,
+        processSlug: process.slug,
+        number: String(detail.process_version_number),
+      }}
+      className="underline underline-offset-4"
+    >
+      {text}
+    </Link>
+  ) : (
+    text
   );
 }
 

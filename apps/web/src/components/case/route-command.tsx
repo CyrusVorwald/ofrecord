@@ -1,4 +1,4 @@
-import type { CaseDetail } from "@ofrecord/schemas";
+import type { CaseRow } from "@ofrecord/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { Button } from "@ofrecord/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@ofrecord/ui/components/field";
@@ -10,7 +10,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { problemAt } from "@/components/settings/fields";
 import { ApiError, type Input } from "@/lib/api";
 import { casePreviewOptions } from "@/lib/case";
-import { type Body, useCommand } from "@/lib/command";
+import { type Body, type Result, useCommand } from "@/lib/command";
 import { useOnline } from "@/lib/online";
 
 /** The commands that change a case's route, each sent from this form. */
@@ -19,22 +19,24 @@ export type RouteCommand =
   | "reopen-requirement"
   | "remove-requirement"
   | "reassign"
-  | "add-requirement";
+  | "add-requirement"
+  | "close-case"
+  | "migrate-case";
 
 /**
  * A route command with its preview. A command that takes a reason asks for its confirmation when
  * `intent` is called, with the body as it is then, and only once the reason is written; one that
  * takes none asks at once and again whenever its body changes. The confirmation shows while it
- * is for the body the button would send. Once applied, `onDone` hears the case as it now stands.
+ * is for the body the button would send. Once applied, `onDone` hears the answer: the case as it
+ * now stands and what changed.
  */
 export function useRouteCommand<N extends RouteCommand>(
   name: N,
-  detail: CaseDetail,
+  row: CaseRow,
   body: Body<N>,
-  onDone: (result: CaseDetail) => void,
+  onDone: (result: Result) => void,
 ) {
   const online = useOnline();
-  const { case: row } = detail;
   const sending = useCommand(name, { projectId: row.project_id, caseId: row.id });
   const reason = "reason" in body ? String(body.reason) : null;
   const [asked, setAsked] = useState<Body<N> | null>(null);
@@ -48,10 +50,10 @@ export function useRouteCommand<N extends RouteCommand>(
     } as unknown as Input<N> & { case_id: string }),
     enabled: previewed !== null && online,
   });
-  const confirmation = !current
-    ? ""
-    : (preview.data?.confirmation ??
-      (preview.error instanceof ApiError && preview.error.refusal ? preview.error.message : ""));
+  const refused =
+    preview.error instanceof ApiError && preview.error.refusal ? preview.error.message : undefined;
+  const confirmation = !current ? "" : (refused ?? preview.data?.confirmation ?? "");
+  const unattended = current && !refused ? (preview.data?.difference.unattended ?? []) : [];
   const intent = () => {
     if (reason?.trim()) setAsked(body);
   };
@@ -60,6 +62,7 @@ export function useRouteCommand<N extends RouteCommand>(
   return {
     name,
     confirmation,
+    unattended,
     intent,
     send: async () => {
       // A waiver (tier 4) is sent only while its confirmation shows; a press before asks for it.
@@ -78,6 +81,7 @@ export function useRouteCommand<N extends RouteCommand>(
   };
 }
 type RouteCommandState = ReturnType<typeof useRouteCommand<RouteCommand>>;
+const destructive: RouteCommand[] = ["remove-requirement", "close-case"];
 
 /**
  * One route command, in place: its fields, the reason, the act with the server's confirmation
@@ -101,7 +105,7 @@ export function RouteCommandForm({
 }) {
   const id = useId();
   const online = useOnline();
-  const { confirmation, error } = command;
+  const { confirmation, unattended, error } = command;
   const conflict = error instanceof ApiError && error.code === "conflict" ? error : undefined;
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
@@ -132,7 +136,7 @@ export function RouteCommandForm({
         )}
         <div className="flex flex-wrap gap-2 max-md:flex-col">
           <CommandButton
-            variant={command.name === "remove-requirement" ? "destructive" : "default"}
+            variant={destructive.includes(command.name) ? "destructive" : "default"}
             pending={command.pending}
             disabled={disabled}
             aria-describedby={`${id}-confirm${online ? "" : ` ${id}-offline`}`}
@@ -143,12 +147,13 @@ export function RouteCommandForm({
           >
             {label}
           </CommandButton>
-          <p
+          <div
             id={`${id}-confirm`}
-            className="min-h-5 w-full text-sm text-pretty text-muted-foreground md:order-last"
+            className="flex min-h-5 w-full flex-col gap-2 text-sm text-pretty text-muted-foreground md:order-last"
           >
             {confirmation}
-          </p>
+            <Unattended sentences={unattended} />
+          </div>
           {!online && (
             <p id={`${id}-offline`} className="w-full text-sm text-muted-foreground md:order-last">
               {OFFLINE_REASON}
@@ -179,4 +184,17 @@ export function RouteCommandForm({
       </fieldset>
     </div>
   );
+}
+
+/** What a command introduces that no one is able to act on, in the server's words, set apart. */
+export function Unattended({ sentences = [] }: { sentences?: string[] | undefined }) {
+  return sentences.length ? (
+    <Alert role="note">
+      <AlertTitle>
+        {sentences.map((sentence) => (
+          <p key={sentence}>{sentence}</p>
+        ))}
+      </AlertTitle>
+    </Alert>
+  ) : null;
 }

@@ -102,7 +102,7 @@ function ReasonForm({
   const [reason, setReason] = useState("");
   const command = useRouteCommand(
     item.command,
-    detail,
+    detail.case,
     { requirement_id: requirement.id, reason },
     onDone,
   );
@@ -134,7 +134,7 @@ function ReassignForm({ detail, requirement, onDone, onCancel }: FormProps) {
   const chosen = some ? people : null;
   const command = useRouteCommand(
     "reassign",
-    detail,
+    detail.case,
     { requirement_id: requirement.id, assignee_actor_ids: chosen },
     onDone,
   );

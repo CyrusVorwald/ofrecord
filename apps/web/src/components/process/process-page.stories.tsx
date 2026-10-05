@@ -184,6 +184,27 @@ export const Versions: Story = {
   },
 };
 
+/** To a reader who may route, an earlier version's open cases link to the list where they move. */
+export const OpenCasesLink: Story = {
+  name: "Open cases link",
+  parameters: {
+    queries: queries({
+      reader: session(undefined, {
+        organization: [],
+        projects: { [PROJECT_ID]: ["project.read", "project.route"] },
+      }),
+    }),
+  },
+  play: async ({ canvas }) => {
+    const rows = within(canvas.getByRole("list", { name: "Versions" })).getAllByRole("listitem");
+    await expect(within(rows[1] as HTMLElement).getByRole("link", { name: "1" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/processes/purchase-request/versions/2#open-cases",
+    );
+    await expect(within(rows[0] as HTMLElement).queryAllByRole("link")).toHaveLength(0);
+  },
+};
+
 /** A process created and never saved says so, and shows nothing else. */
 export const NoVersion: Story = {
   parameters: { queries: queries({ saved: false }) },

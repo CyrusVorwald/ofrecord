@@ -28,6 +28,8 @@ Four small changes stood on their own and are done: the ISO 4217 minor-unit tabl
 
 Two follow-ups to package 10 wait outside Phase 1. A read-only diagram of a version and of a case's path, laid out automatically (xyflow with elkjs), waits because the stack and its sentences already say what the diagram would draw, and it adds two runtime imports for a view. A sample case run through a draft (`simulate-process`), as GitHub's evaluate mode runs a rule set before it is enforced, waits because the report already proves what criterion 1 asks, and a run needs a form of its own for the sample's values and decisions.
 
+One follow-up to package 14 waits on a word. A case that has ended still reads as under way: once closed, its stage reads "Review is active with Quote and justification, ... open." and its requirements keep their "Open" badges. The engine names no status for a stage or a requirement on a case that ended (`stageStatuses` and `requirementStatuses` hold none), so the glossary needs that word before the engine renders it.
+
 3 and 4 may run alongside 2. 9–11 may run in parallel after 6, and 14 follows 9. 15 follows 12, and the Phase 1 exit waits on it.
 
 ## Acceptance criteria

@@ -11,6 +11,7 @@ export const noDifference = {
   milestonesReached: [],
   milestonesLost: [],
   sentences: [],
+  unattended: [],
 };
 
 /** A case as `get-case` answers it, the smallest the contract accepts. */
@@ -34,6 +35,7 @@ export function caseDetail(overrides: { version?: number; title?: string } = {})
     },
     title: overrides.title ?? "Northwind",
     process_name: "Purchase request",
+    process_version_number: 1,
     facts: [],
     evaluation: {
       requirements: [],

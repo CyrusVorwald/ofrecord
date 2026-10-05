@@ -175,6 +175,8 @@ export const CaseDetail = z
     case: CaseRow,
     title: z.string(),
     process_name: z.string(),
+    /** The number of the Process version the Case runs under, or ran under as of an instant. */
+    process_version_number: z.number().int(),
     facts: z.array(CaseFact),
     evaluation: Evaluation,
     assignments: z.array(AssignmentRow),
@@ -251,6 +253,8 @@ export const listCases = contract({
   input: z.object({
     project_id: rowId,
     ...caseFilters,
+    /** The Cases running under one Process version; not a View's filter. */
+    process_version_id: rowId.optional(),
     q: z.string().min(1).max(100).optional(),
     sort: z.enum(caseSorts).default("created"),
     direction: z.enum(sortDirections).default("asc"),

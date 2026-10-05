@@ -222,6 +222,7 @@ export const listCases = implement(contracts.listCases, {
     const where = sql`c.project_id = ${input.project_id}
              AND (${input.process_id ?? null}::uuid IS NULL OR c.process_id = ${input.process_id ?? null}::uuid)
              AND (${input.record_id ?? null}::uuid IS NULL OR c.record_id = ${input.record_id ?? null}::uuid)
+             AND (${input.process_version_id ?? null}::uuid IS NULL OR c.process_version_id = ${input.process_version_id ?? null}::uuid)
              AND (${input.final_state ?? null}::text IS NULL OR (${input.final_state ?? null}::text = 'active' AND c.final_state IS NULL) OR c.final_state = ${input.final_state ?? null}::text)
              AND (${input.started_from ?? null}::timestamptz IS NULL OR c.started_at >= ${input.started_from ?? null}::timestamptz)
              AND (${input.started_until ?? null}::timestamptz IS NULL OR c.started_at < ${input.started_until ?? null}::timestamptz)

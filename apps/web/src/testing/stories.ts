@@ -401,13 +401,13 @@ export function historyEntry(fields: Partial<HistoryEntryPublic> = {}): HistoryE
 }
 
 /** A command's preview as the server answers `dry_run`, with its confirmation text. */
-export function preview(confirmation: string, sentences: string[] = []) {
+export function preview(confirmation: string, sentences: string[] = [], unattended: string[] = []) {
   const { evaluation } = storyCase();
   return {
     dry_run: true as const,
     before: evaluation,
     after: evaluation,
-    difference: { ...noDifference, sentences },
+    difference: { ...noDifference, sentences, unattended },
     confirmation,
   };
 }
@@ -446,6 +446,25 @@ export const previews: [RegExp, Handler] = [
 
 /** A request that never answers, to hold a control in its pending state. */
 export const never = () => new Promise<Response>(() => {});
+
+/** Every dry run and command a story sent, by body, since its `commandApi` was set up. */
+export const sent: Record<string, unknown>[] = [];
+/** Answers each dry run with `preview` and each command with `answer`, recording both in `sent`. */
+export const commandApi =
+  (preview: Handler, answer: Handler = never) =>
+  () => {
+    sent.length = 0;
+    const recorded =
+      (handler: Handler): Handler =>
+      (request, body) => {
+        sent.push(body);
+        return handler(request, body);
+      };
+    return mockApi([
+      [/\?dry_run=true$/, recorded(preview)],
+      [/^POST /, recorded(answer)],
+    ]);
+  };
 
 export const PROCESS_ID = "0190a000-0000-7000-8000-0000000000bb";
 export const GRANT_ID = "0190a000-0000-7000-8000-0000000000b2";

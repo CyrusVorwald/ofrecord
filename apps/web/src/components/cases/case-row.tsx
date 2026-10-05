@@ -20,7 +20,7 @@ export function CaseRow({
   row: CaseListItem;
   projectSlug: string;
   showProcess: boolean;
-} & ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>) {
+} & Partial<ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>>) {
   const { summary } = row;
   const ended = row.final_state !== null;
   const requirements = summary.open_requirements;

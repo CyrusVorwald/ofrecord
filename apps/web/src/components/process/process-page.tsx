@@ -23,6 +23,7 @@ import {
   versionList,
 } from "@/lib/tables";
 import { DefinitionView } from "./definition-view";
+import { OpenCases } from "./open-cases";
 import { Changes, ProcessReport } from "./report";
 
 /**
@@ -146,12 +147,15 @@ export const ProcessPlaceholder = ({
   </Page>
 );
 
-/** When a version was saved, by whom, and how many open cases run on it. */
-const versionFacts = (version: ProcessVersion): Fact[] => [
+/** When a version was saved, by whom, and how many open cases run on it, `cases` linking to them. */
+const versionFacts = (version: ProcessVersion, cases?: ReactNode): Fact[] => [
   ["Saved", formatDateTime(version.created_at)],
   ["Saved by", <ActorName key="by" id={version.saved_by_actor_id} />],
-  ["Open cases", version.open_cases],
+  ["Open cases", cases ?? version.open_cases],
 ];
+
+/** Whether the reader may move a project's open cases to its processes' current versions. */
+const useMigrates = (project: Project) => mayRun(useSession(), "migrate-case", project.id);
 
 /**
  * One version: when it was saved and what it changed, then `children`, then its report as saved
@@ -186,6 +190,7 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
   const current = versions.find((v) => v.id === process.current_version_id);
   const editable = !project.archived_at && mayRun(session, "save-process-version", project.id);
   const navigate = useNavigate();
+  const migrates = useMigrates(project);
   usePaletteGroups(
     useMemo(
       () =>
@@ -255,7 +260,21 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <Facts facts={versionFacts(v)} />
+                    <Facts
+                      facts={versionFacts(
+                        v,
+                        migrates && v !== current && v.open_cases > 0 ? (
+                          <Link
+                            to="/projects/$projectSlug/processes/$processSlug/versions/$number"
+                            params={{ ...params, number: String(v.version_number) }}
+                            hash="open-cases"
+                            className="underline underline-offset-4 max-md:py-3"
+                          >
+                            {v.open_cases}
+                          </Link>
+                        ) : undefined,
+                      )}
+                    />
                   </div>
                 </Item>
               ))}
@@ -269,7 +288,10 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
   );
 }
 
-/** A version by its number, read-only, with its report as it was saved. */
+/**
+ * A version by its number, read-only, with its report as it was saved; an earlier one with open
+ * cases lists them, to a reader who may move them to the current version.
+ */
 export function VersionPage({
   project,
   slug,
@@ -281,17 +303,29 @@ export function VersionPage({
 }) {
   const { process, versions, params } = useProcess(project, slug);
   const version = versions.find((v) => v.version_number === number) as ProcessVersion;
+  const { current_version_id: currentId, current_version_number: currentNumber } = process;
+  const earlier = version.id !== currentId;
+  const migrates = useMigrates(project);
   return (
     <Page project={project} process={process} version={number}>
       <Version version={version}>
-        {version.id !== process.current_version_id && (
+        {earlier && (
           <Link
             to="/projects/$projectSlug/processes/$processSlug"
             params={params}
             className="self-start underline underline-offset-4 max-md:py-3"
           >
-            Current version: {process.current_version_number}
+            Current version: {currentNumber}
           </Link>
+        )}
+        {earlier && migrates && currentId && currentNumber !== null && (
+          <OpenCases
+            key={version.id}
+            project={project}
+            processId={process.id}
+            version={version}
+            current={{ id: currentId, number: currentNumber }}
+          />
         )}
       </Version>
     </Page>

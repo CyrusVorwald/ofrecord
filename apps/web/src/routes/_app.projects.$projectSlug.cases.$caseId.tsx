@@ -8,11 +8,15 @@ import { PageHeader } from "@/components/shell/page-header";
 import { ApiError } from "@/lib/api";
 import { caseOptions, validateCaseSearch } from "@/lib/case";
 import { firstView } from "@/lib/case-list";
+import { processList } from "@/lib/tables";
 
 /** One case; one that does not exist, an id that is not one, and one hidden all read as not found. */
 export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId")({
   validateSearch: validateCaseSearch,
   loader: async ({ context: { queryClient, project }, params }) => {
+    // Read beside the case, the processes name its version's page and the version it may move to;
+    // the page shows without them.
+    void queryClient.prefetchQuery(processList(project.id));
     try {
       await queryClient.ensureQueryData(caseOptions(project.id, params.caseId));
     } catch (error) {

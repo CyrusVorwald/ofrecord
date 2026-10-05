@@ -8,7 +8,7 @@ import { driveToReviews } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
 
 // Changing a case's route from its page as the admin: reassigning, waiving, reopening, adding a
-// requirement, and removing it, each confirmed by the server before it is sent.
+// requirement, removing it, and closing the case, each confirmed by the server before it is sent.
 
 /** The open requirement, named by its heading. */
 const opened = (page: Page, name: string | RegExp) => page.getByRole("region", { name });
@@ -29,7 +29,7 @@ async function confirmWith(form: Locator, act: string, reason: string, line: Reg
   return button;
 }
 
-test("the admin reassigns, waives, reopens, adds, and removes on a case", async ({
+test("the admin reassigns, waives, reopens, adds, removes, and closes on a case", async ({
   page,
   person,
   playwright,
@@ -138,6 +138,26 @@ test("the admin reassigns, waives, reopens, adds, and removes on a case", async 
     await removeButton.click();
     await expect(opened(page, name).getByText("Withdrawn", { exact: true })).toBeVisible();
     await expect(heading(name)).toBeFocused();
+
+    // 7. Close the case, now that nothing a command added is open.
+    await page.getByRole("button", { name: "Case actions" }).click();
+    await page.getByRole("menuitem", { name: "Close case" }).click();
+    const close = page.getByRole("group", { name: "Close case" });
+    await expect(close.getByRole("textbox", { name: "Reason" })).toBeFocused();
+    const closeReason = `Bought elsewhere ${run}`;
+    const closeButton = await confirmWith(
+      close,
+      "Close case",
+      closeReason,
+      new RegExp(
+        `^Closing Case ${driven.caseNumber} ends it as closed\\. Reason: ${closeReason}\\.$`,
+      ),
+    );
+    seen.push(await describe(closeButton));
+    await closeButton.click();
+    await expect(close).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    await expect(page.getByText(/^This case ended on .* as closed\.$/).first()).toBeVisible();
 
     // The reassignment reads in History as the engine wrote it.
     await page.goto(`${casePage}?tab=history`);

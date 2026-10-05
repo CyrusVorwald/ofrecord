@@ -1,5 +1,5 @@
-import type { Locator, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
+import { add, addRequirement, choose, closed, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
@@ -13,38 +13,6 @@ const bypass =
 const holds = "Every approved case passes Legal review.";
 const unverified =
   "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified.";
-
-/** A part's closed card, or a stage's heading, by the name its sentence opens with. */
-const closed = (page: Page, name: string) =>
-  page.getByRole("button", { name: new RegExp(`^${name}(:| requires|$)`) });
-/** A part's open card, by its name. */
-const opened = (page: Page, name: string) => page.getByRole("group", { name, exact: true });
-
-/** Chooses each option in a card's chip list by its label, then closes the list. */
-async function choose(page: Page, card: Locator, label: string, ...options: string[]) {
-  const input = card.getByRole("combobox", { name: label, exact: true });
-  for (const option of options) {
-    await input.click();
-    await page.getByRole("option", { name: option, exact: true }).click();
-  }
-  await input.press("Escape");
-}
-
-/** Adds an empty part with `button`, names it, and answers its open card. */
-async function add(page: Page, button: string, unnamed: string, name: string) {
-  await page.getByRole("button", { name: button, exact: true }).click();
-  const field = opened(page, unnamed).getByRole("textbox", { name: "Name" });
-  await expect(field).toBeFocused();
-  await field.fill(name);
-  return opened(page, name);
-}
-
-async function addRequirement(page: Page, name: string, kind: string, role: string) {
-  const card = await add(page, "Add requirement", "Unnamed requirement", name);
-  await card.getByRole("combobox", { name: "Kind" }).selectOption({ label: kind });
-  await card.getByRole("combobox", { name: "Who is asked" }).selectOption(role);
-  return card;
-}
 
 test("criterion 1: an administrator builds parallel reviews, a separation-of-duties rule, and a mandatory review, and the report names the milestone that bypasses it", async ({
   page,
