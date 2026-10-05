@@ -141,6 +141,22 @@ export const refusals = {
     code: "unknown-attribute",
     message: `There is no attribute ${attribute} on this case.`,
   }),
+  /**
+   * "Purchase request uses Amount in Legal review. The form Purchase request sets Amount. Remove it
+   * there to archive Amount."
+   */
+  attributeInUse: (
+    attribute: string,
+    processes: { process: string; requirements: string[] }[],
+    forms: string[],
+  ): Refusal => ({
+    code: "attribute-in-use",
+    message: [
+      ...processes.map((p) => `${p.process} uses ${attribute} in ${joinNames(p.requirements)}.`),
+      ...forms.map((form) => `The form ${form} sets ${attribute}.`),
+      `Remove it there to archive ${attribute}.`,
+    ].join(" "),
+  }),
   projectArchived: (project: string): Refusal => ({
     code: "project-archived",
     message: `${project} is archived, so its cases can be read but nothing starts or changes in it.`,

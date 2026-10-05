@@ -475,6 +475,11 @@ describe("how the engine writes", () => {
       refusals.closeBlocked([r]),
       refusals.closeBlocked([r, name.other]),
       refusals.unknownAttribute(name.attribute),
+      refusals.attributeInUse(
+        name.attribute,
+        [{ process: name.project, requirements: [r, name.other] }],
+        [name.policy],
+      ),
       refusals.projectArchived(name.project),
       refusals.projectHasOpenCases(name.project, 1),
       refusals.projectHasOpenCases(name.project, 3),

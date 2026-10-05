@@ -159,6 +159,8 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
       slug: "finish",
       type: "text",
     });
+    // Archived before a form sets it, since archiving one a form sets is refused.
+    await h.run("archive-attribute", "admin", { attribute_id: finish.id });
     await h.run("save-form-version", "admin", {
       form_id: purchase.formId,
       schema: {
@@ -166,7 +168,6 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
         fields: [...fields, { slug: "finish", label: "Finish", type: "text", attribute: "finish" }],
       },
     });
-    await h.run("archive-attribute", "admin", { attribute_id: finish.id });
     const error = await failure(
       start({
         amount: { amount: "10", currency: "USD" },
@@ -259,5 +260,32 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
       }),
     );
     expect(refused.code).toBe("not_permitted");
+  });
+
+  it("fills a new record's unset value from its attribute's default", async () => {
+    await h.run("create-attribute", "admin", {
+      object_id: purchase.objectId,
+      name: "Priority",
+      slug: "priority",
+      type: "select",
+      config: {
+        options: [
+          { id: "normal", label: "Normal" },
+          { id: "high", label: "High" },
+        ],
+      },
+      default_value: { option_id: "normal" },
+    });
+    const started = await start({
+      amount: { amount: "10", currency: "USD" },
+      vendor: "Defaulted",
+      reason: "R",
+    });
+    const read = await h.run<{ items: { values: Record<string, unknown> }[] }>(
+      "get-records-by-ids",
+      "requester",
+      { ids: [started.case.record_id] },
+    );
+    expect(read.items[0]?.values.priority).toEqual({ option_id: "normal" });
   });
 });

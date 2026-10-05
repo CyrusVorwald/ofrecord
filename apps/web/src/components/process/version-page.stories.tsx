@@ -1,6 +1,7 @@
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
+import { ProjectPage } from "@/components/shell/page-header";
 import { keys } from "@/lib/keys";
 import { cases, processList, versionList } from "@/lib/tables";
 import { commandResult, failure, json } from "@/testing/fixtures";
@@ -22,7 +23,7 @@ import {
   storyCase,
   versionId,
 } from "@/testing/stories";
-import { ProcessPlaceholder, VersionPage } from "./process-page";
+import { useProcessCrumbs, VersionPage } from "./process-page";
 
 const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const older = processVersion(1, {
@@ -84,7 +85,11 @@ export const Older: Story = {
 
 /** A number no version has, or a slug no process has: the header stays and says so. */
 export const NotFound: Story = {
-  render: () => <ProcessPlaceholder project={purchasing()} missing="This version does not exist" />,
+  render: function NotFoundPage() {
+    return (
+      <ProjectPage crumbs={useProcessCrumbs(purchasing())} missing="This version does not exist" />
+    );
+  },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("This version does not exist")).toBeVisible();
     await expect(canvas.getByRole("navigation", { name: "breadcrumb" })).toHaveTextContent(

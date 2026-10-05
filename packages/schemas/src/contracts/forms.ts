@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { FormSchema } from "../form.ts";
-import { nullableProject, rowId, slug } from "../inputs.ts";
+import { named, nullableProject, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
@@ -80,7 +80,7 @@ export const createForm = contract({
   path: "/forms",
   input: z.object({
     project_id: nullableProject,
-    name: z.string().min(1),
+    name: named(),
     slug,
     schema: FormSchema.optional(),
   }),
@@ -88,6 +88,7 @@ export const createForm = contract({
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Create the form {name}.",
+  errors: ["project-archived"],
   phase: 1,
   description: "Creates a form, with its first version when a schema is given.",
 });
@@ -104,6 +105,7 @@ export const saveFormVersion = contract({
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Save a new version of the form.",
+  errors: ["project-archived"],
   phase: 1,
   description: "Saves a new form version and makes it current; earlier versions stay.",
 });

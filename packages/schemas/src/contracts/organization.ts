@@ -1,15 +1,8 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
-import { queryBoolean, rowId, slug } from "../inputs.ts";
+import { named, queryBoolean, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
-
-/** A project's name, as create and rename take it. */
-const projectName = z
-  .string()
-  .trim()
-  .min(1, "Enter a name.")
-  .max(200, "A name is at most 200 characters.");
 
 /** A Member's standing: invited until first sign-in, active, or removed. */
 export const memberStatuses = ["invited", "active", "removed"] as const;
@@ -178,7 +171,7 @@ export const createProject = contract({
   method: "POST",
   path: "/projects",
   input: z.object({
-    name: projectName,
+    name: named(),
     slug: slug.max(100, "A slug is at most 100 characters.").optional(),
   }),
   output: ProjectRow,
@@ -197,7 +190,7 @@ export const updateProject = contract({
   tier: 2,
   method: "PATCH",
   path: "/projects/{project_id}",
-  input: z.object({ project_id: rowId, name: projectName }),
+  input: z.object({ project_id: rowId, name: named() }),
   output: ProjectRow,
   permissions: ["project.manage"],
   confirmation: "Change the project.",
@@ -248,7 +241,7 @@ export const inviteMember = contract({
   path: "/members",
   input: z.object({
     email: z.email("Enter an email address.").max(320),
-    display_name: z.string().trim().min(1, "Enter a name.").max(200),
+    display_name: named(),
     grants: z.array(GrantInput).min(1).max(50),
   }),
   output: MemberRow,

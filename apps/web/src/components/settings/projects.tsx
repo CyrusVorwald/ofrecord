@@ -3,17 +3,15 @@ import { Item } from "@ofrecord/ui/components/item";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import { type FormEvent, useId, useRef, useState } from "react";
-import { CommandButton } from "@/components/command-button";
+import { useRef, useState } from "react";
 import { NoMatches } from "@/components/empty-states";
-import { ErrorMessage } from "@/components/error-message";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { managesProject, mayRun, useSession } from "@/lib/session";
 import { type Project, projectList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
-import { atNameOrSlug, NameAndSlug } from "./fields";
+import { NewDefinition } from "./definition-section";
 import { SettingsLayout } from "./settings-layout";
 
 /**
@@ -92,45 +90,27 @@ export function ProjectsPage() {
 
 /** New project: its name and slug. Once created, its page opens if the reader configures it. */
 function CreateProject({ onClose }: { onClose: () => void }) {
-  const id = useId();
   const session = useSession();
   const navigate = useNavigate();
   const create = useWrite("create-project", { invalidates: [keys.lists("projects")] });
-
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    create.mutate(
-      { name: String(data.get("name")), slug: String(data.get("slug")) || undefined },
-      {
-        onSuccess: async (project) => {
-          if (!managesProject(session, project.id)) return onClose();
-          await navigate({ to: "/settings/projects/$slug", params: { slug: project.slug } });
-          focusShown(document.getElementById("project-heading"));
-        },
-      },
-    );
-  };
   return (
-    <form
-      noValidate
-      onSubmit={submit}
-      onKeyDown={(event) => event.key === "Escape" && onClose()}
-      aria-label="New project"
-      className="flex flex-col gap-3"
-    >
-      <div className="flex flex-col gap-3 md:flex-row md:items-end">
-        <NameAndSlug id={id} error={create.error} />
-        <div className="flex gap-2">
-          <CommandButton type="submit" touch pending={create.isPending}>
-            Create project
-          </CommandButton>
-          <Button variant="ghost" touch onClick={onClose}>
-            Cancel
-          </Button>
-        </div>
-      </div>
-      {create.error && !atNameOrSlug(create.error) && <ErrorMessage error={create.error} />}
-    </form>
+    <NewDefinition
+      label="New project"
+      act="Create project"
+      write={create}
+      onClose={onClose}
+      onSubmit={(data) =>
+        create.mutate(
+          { name: String(data.get("name")), slug: String(data.get("slug")) || undefined },
+          {
+            onSuccess: async (project) => {
+              if (!managesProject(session, project.id)) return onClose();
+              await navigate({ to: "/settings/projects/$slug", params: { slug: project.slug } });
+              focusShown(document.getElementById("project-heading"));
+            },
+          },
+        )
+      }
+    />
   );
 }

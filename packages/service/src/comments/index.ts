@@ -182,7 +182,7 @@ export const createComment = implement(contracts.createComment, {
     const projectId = await subjectProject(ctx, input);
     ctx.require("project.write", projectId);
     checkBody(input.body);
-    if (projectId) await refuseArchived(ctx.tx, projectId, "FOR KEY SHARE");
+    await refuseArchived(ctx.tx, projectId, "FOR KEY SHARE");
     const parentAuthorId = await checkParent(ctx, input);
     // A client may mint the id (docs/client-architecture.md); one already taken is a conflict.
     const id = input.id ?? uuidv7();
@@ -216,7 +216,7 @@ const updateComment = implement(contracts.updateComment, {
       throw notFound("That comment was not found.");
     ctx.require("project.write", found.project_id);
     checkBody(input.body);
-    if (found.project_id) await refuseArchived(ctx.tx, found.project_id, "FOR KEY SHARE");
+    await refuseArchived(ctx.tx, found.project_id, "FOR KEY SHARE");
     if (found.body === input.body) return found;
     const c = {
       id: found.id,
@@ -337,7 +337,7 @@ const deleteComment = implement(contracts.deleteComment, {
     if (!found || (found.author_actor_id !== ctx.actor.id && !manages))
       throw notFound("That comment was not found.");
     ctx.require("project.write", found.project_id);
-    if (found.project_id) await refuseArchived(ctx.tx, found.project_id, "FOR KEY SHARE");
+    await refuseArchived(ctx.tx, found.project_id, "FOR KEY SHARE");
     const updated = await rows<{ id: string }>(
       ctx.tx,
       sql`UPDATE comments SET deleted_at = ${after(ctx, input.comment_id, sql`interval '0'`)}, deleted_by_actor_id = ${ctx.actor.id} WHERE id = ${input.comment_id} AND deleted_at IS NULL RETURNING id`,

@@ -23,6 +23,7 @@ import {
   effectiveValues,
   toLiteral,
 } from "../records/values.ts";
+import type { OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { caseRowAsOf } from "./as-of.ts";
@@ -63,16 +64,34 @@ interface HistoryRow {
 type RowLock = "FOR UPDATE" | "FOR KEY SHARE";
 
 /**
- * No case of an archived Project changes or starts (DECISIONS.md). A start or a save holds `FOR KEY
+ * No case of an archived Project changes or starts, nor its definitions or records (DECISIONS.md);
+ * a row of the Organization, with no Project, is never refused. A start or a save holds `FOR KEY
  * SHARE`, which archiving's `FOR UPDATE` waits on and a start's numbering does not; enabling holds
  * `FOR UPDATE`, so two enables run one at a time.
  */
-export async function refuseArchived(tx: Tx, projectId: string, lock?: RowLock): Promise<void> {
+export async function refuseArchived(
+  tx: Tx,
+  projectId: string | null,
+  lock?: RowLock,
+): Promise<void> {
+  if (!projectId) return;
   const project = await one<{ name: string; archived_at: Date | null }>(
     tx,
     sql`SELECT name, archived_at FROM projects WHERE id = ${projectId} ${sql.raw(lock ?? "")}`,
   );
   if (project?.archived_at) throw refused(refusals.projectArchived(project.name));
+}
+
+/**
+ * The caller may change definitions where they live, a Project or, for none, the Organization, and
+ * the Project is open: what every write of an Object, Attribute, Form, or Policy checks first.
+ */
+export async function mayDefine(
+  ctx: Pick<OperationContext, "tx" | "permissions">,
+  projectId: string | null,
+): Promise<void> {
+  ctx.permissions.requireOn(projectId, "definitions");
+  await refuseArchived(ctx.tx, projectId, "FOR KEY SHARE");
 }
 
 export async function loadCase(

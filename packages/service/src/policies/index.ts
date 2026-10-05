@@ -3,7 +3,8 @@ import type { PolicyRow, PolicyVersionRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/policies";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid, notFound } from "../errors.ts";
+import { mayDefine } from "../cases/load-state.ts";
+import { invalidFields, notFound, slugTaken } from "../errors.ts";
 import { pagedRows } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
@@ -65,7 +66,7 @@ const createPolicy = implement(contracts.createPolicy, {
   scope: "handler",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
-    ctx.permissions.requireOn(projectId, "definitions");
+    await mayDefine(ctx, projectId);
     const id = await insertPolicy(ctx, { projectId, ...input });
     return loadPolicy(ctx.tx, id);
   },
@@ -75,9 +76,10 @@ const savePolicyVersion = implement(contracts.savePolicyVersion, {
   scope: "handler",
   async handler(ctx, input) {
     const policy = await loadPolicy(ctx.tx, input.policy_id);
-    ctx.permissions.requireOn(policy.project_id, "definitions");
+    await mayDefine(ctx, policy.project_id);
     if (input.effective_until && input.effective_until <= input.effective_from) {
-      throw invalid("The version must end after it starts.");
+      const message = "The version must end after it starts.";
+      throw invalidFields([{ path: ["effective_until"], message }]);
     }
     const id = await insertPolicyVersion(ctx, policy, input);
     return exactlyOne<z.input<typeof PolicyVersionRow>>(
@@ -92,12 +94,14 @@ async function insertPolicy(
   ctx: OperationContext,
   input: { projectId: string | null; name: string; slug: string; citation?: string | undefined },
 ): Promise<string> {
-  const id = uuidv7();
-  await ctx.tx.execute(
+  const inserted = await one<{ id: string }>(
+    ctx.tx,
     sql`INSERT INTO policies (id, organization_id, project_id, name, slug, citation, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${input.projectId}, ${input.name}, ${input.slug}, ${input.citation ?? null}, ${ctx.actor.id})`,
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.projectId}, ${input.name}, ${input.slug}, ${input.citation ?? null}, ${ctx.actor.id})
+        ON CONFLICT DO NOTHING RETURNING id`,
   );
-  return id;
+  if (!inserted) throw slugTaken("policy", input.slug, input.projectId);
+  return inserted.id;
 }
 
 /** Saves the next version of a Policy and makes it current; answers its id. */

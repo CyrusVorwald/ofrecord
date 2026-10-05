@@ -20,6 +20,7 @@ import { managesProject, mayRun, useSession } from "@/lib/session";
 import { type Project, projectList, templateList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { problemAt, TextField } from "./fields";
+import { Forms, Objects, Policies } from "./objects";
 import { Processes } from "./processes";
 import { SettingsLayout } from "./settings-layout";
 
@@ -155,7 +156,14 @@ function ProjectSettings({ project }: { project: Project }) {
           {restore.error && <ErrorMessage error={restore.error} />}
         </div>
       )}
-      {!archived && mayRun(session, "check-process", project.id) && <Processes project={project} />}
+      {!archived && mayRun(session, "check-process", project.id) && (
+        <>
+          <Processes project={project} />
+          <Objects project={project} />
+          <Forms project={project} />
+          <Policies project={project} />
+        </>
+      )}
       {!archived && mayRun(session, "enable-template", project.id) && (
         <Templates project={project} />
       )}
@@ -235,6 +243,9 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
       keys.lists("objects"),
       // The roles a template adds, which the members page offers.
       keys.lists("roles"),
+      // The forms and policies a template adds, which the settings list.
+      keys.lists("forms"),
+      keys.lists("policies"),
     ],
   });
   const heading = useRef<HTMLHeadingElement>(null);

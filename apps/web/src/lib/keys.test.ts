@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { partialMatchKey } from "@tanstack/react-query";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { keys } from "./keys";
-import { commentList } from "./tables";
+import { attributeList, commentList } from "./tables";
 
 /**
  * Query keys are spelled in keys.ts alone (docs/client-architecture.md), so a key the cache holds
@@ -61,6 +62,15 @@ describe("query keys", () => {
 
   it("nest a case's comments under the case, so its every event reads them again", () => {
     expect(commentList("c1").queryKey.slice(0, 2)).toEqual([...keys.case("c1")]);
+  });
+
+  it("reach every list of attributes, the applicability picker's among them, from one write", () => {
+    for (const owner of [
+      { object_id: "o1" },
+      { process_id: "p1" },
+      { object_id: "o1", process_id: "p1" },
+    ])
+      expect(partialMatchKey(attributeList(owner).queryKey, keys.lists("attributes"))).toBe(true);
   });
 
   it("would be caught written anywhere else", () => {

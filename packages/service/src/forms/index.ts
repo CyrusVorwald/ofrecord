@@ -10,7 +10,8 @@ import type {
 import * as contracts from "@ofrecord/schemas/contracts/forms";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid, invalidFields, isServiceError, notFound } from "../errors.ts";
+import { mayDefine } from "../cases/load-state.ts";
+import { invalid, invalidFields, isServiceError, notFound, slugTaken } from "../errors.ts";
 import { pagedRows } from "../pagination.ts";
 import { checkElement, type TypedField } from "../records/values.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -43,13 +44,13 @@ export async function loadFormVersion(tx: Tx, versionId: string) {
 
 /**
  * The intake Form a Process names by slug, as `start-case` reads it: the Project's own, else the
- * Organization's, not archived; undefined when there is none.
+ * Organization's, not archived; undefined when there is none. `lock` holds it against a change.
  */
-export function findIntakeForm(tx: Tx, projectId: string, slug: string) {
-  return one<{ id: string; current_version_id: string | null }>(
+export function findIntakeForm(tx: Tx, projectId: string, slug: string, lock = sql``) {
+  return one<{ id: string; name: string; current_version_id: string | null }>(
     tx,
-    sql`SELECT id, current_version_id FROM forms WHERE slug = ${slug} AND archived_at IS NULL AND (project_id IS NULL OR project_id = ${projectId})
-         ORDER BY project_id NULLS LAST LIMIT 1`,
+    sql`SELECT id, name, current_version_id FROM forms WHERE slug = ${slug} AND archived_at IS NULL AND (project_id IS NULL OR project_id = ${projectId})
+         ORDER BY project_id NULLS LAST LIMIT 1 ${lock}`,
   );
 }
 
@@ -130,12 +131,14 @@ async function insertForm(
   ctx: OperationContext,
   input: { projectId: string | null; name: string; slug: string },
 ): Promise<string> {
-  const id = uuidv7();
-  await ctx.tx.execute(
+  const inserted = await one<{ id: string }>(
+    ctx.tx,
     sql`INSERT INTO forms (id, organization_id, project_id, name, slug, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${input.projectId}, ${input.name}, ${input.slug}, ${ctx.actor.id})`,
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.projectId}, ${input.name}, ${input.slug}, ${ctx.actor.id})
+        ON CONFLICT DO NOTHING RETURNING id`,
   );
-  return id;
+  if (!inserted) throw slugTaken("form", input.slug, input.projectId);
+  return inserted.id;
 }
 
 /**
@@ -189,7 +192,7 @@ const createForm = implement(contracts.createForm, {
   scope: "handler",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
-    ctx.permissions.requireOn(projectId, "definitions");
+    await mayDefine(ctx, projectId);
     const id = await insertForm(ctx, { projectId, name: input.name, slug: input.slug });
     let form = await loadForm(ctx.tx, id);
     const current_version = input.schema ? await insertVersion(ctx, form, input.schema) : null;
@@ -202,7 +205,7 @@ const saveFormVersion = implement(contracts.saveFormVersion, {
   scope: "handler",
   async handler(ctx, input) {
     const form = await loadForm(ctx.tx, input.form_id);
-    ctx.permissions.requireOn(form.project_id, "definitions");
+    await mayDefine(ctx, form.project_id);
     return insertVersion(ctx, form, input.schema);
   },
 });

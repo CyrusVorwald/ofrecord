@@ -654,7 +654,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
         slug: "amount",
         type: "number",
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    ).rejects.toSatisfy((e) => isServiceError(e, "conflict"));
     const fourth = await h.run<CommandResult>("start-case", "requester", {
       project_id: projectId,
       process_id: processId,

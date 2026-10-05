@@ -1,11 +1,22 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import type { AttributeRow, ObjectRow, RecordRow, ValueRow } from "@ofrecord/schemas";
+import { attributeUses, refusals } from "@ofrecord/engine";
+import {
+  type AttributeRow,
+  type Issue,
+  isRowId,
+  type ObjectRow,
+  ProcessDefinition,
+  type RecordRow,
+  type ValueRow,
+} from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/data";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
+import { mayDefine, refuseArchived } from "../cases/load-state.ts";
 import { afterRecordChange } from "../cases/reevaluate.ts";
-import { invalid, invalidFields, notFound } from "../errors.ts";
+import { invalid, invalidFields, notFound, refused, slugTaken } from "../errors.ts";
 import { emitEvents } from "../events.ts";
+import { findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { pagedRows } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -14,10 +25,14 @@ import { jsonb } from "../sql.ts";
 import {
   type AttributeDef,
   attributesOfObject,
+  definitionIssues,
+  optionsOf,
+  ratingMax,
   readValues,
   recordIssues,
   setValues,
   toLiteral,
+  withDefaults,
 } from "./values.ts";
 
 /** Data group (docs/api-surface.md, Data): Objects, Attributes, Records, and their values. */
@@ -135,7 +150,7 @@ const createObject = implement(contracts.createObject, {
   scope: "handler",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
-    ctx.permissions.requireOn(projectId, "definitions");
+    await mayDefine(ctx, projectId);
     const id = await insertObject(ctx, {
       projectId,
       name: input.name,
@@ -150,7 +165,7 @@ const updateObject = implement(contracts.updateObject, {
   scope: "handler",
   async handler(ctx, input) {
     const object = await loadObject(ctx, input.object_id);
-    ctx.permissions.requireOn(object.project_id, "definitions");
+    await mayDefine(ctx, object.project_id);
     await ctx.tx.execute(
       sql`UPDATE objects SET name = COALESCE(${input.name ?? null}, name), plural_name = COALESCE(${input.plural_name ?? null}, plural_name) WHERE id = ${input.object_id}`,
     );
@@ -164,43 +179,95 @@ const createAttribute = implement(contracts.createAttribute, {
     if ((input.object_id === undefined) === (input.process_id === undefined)) {
       throw invalid("Name an object or a process, not both.");
     }
-    let projectId: string | null;
-    if (input.object_id) {
-      projectId = (await loadObject(ctx, input.object_id)).project_id;
-    } else {
-      const process = await one<{ project_id: string; object_id: string }>(
-        ctx.tx,
-        sql`SELECT project_id, object_id FROM processes WHERE id = ${input.process_id}`,
+    const owner = await ownerOf(ctx, input);
+    // A Case's facts are one slug space: its Object's Attributes and its Process's own.
+    await ctx.tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`attributes:${owner.objectId}`}))`,
+    );
+    await mayDefine(ctx, owner.projectId);
+    const a = {
+      ...input,
+      process_id: input.process_id ?? null,
+      is_unique: input.is_unique ?? false,
+      is_multi_value: input.type === "multi_select" || (input.is_multi_value ?? false),
+      config: input.config ?? {},
+      default_value: input.default_value ?? null,
+    };
+    const issues = [...definitionIssues(a), ...(await targetIssues(ctx, a, owner.projectId))];
+    if (issues.length) throw invalidFields(issues);
+    const clash = await one(
+      ctx.tx,
+      sql`SELECT 1 FROM attributes WHERE slug = ${input.slug}
+           AND (object_id = ${owner.objectId} OR process_id IN (SELECT id FROM processes WHERE object_id = ${owner.objectId}))`,
+    );
+    if (clash)
+      throw slugTaken(
+        "attribute",
+        input.slug,
+        owner.projectId,
+        input.object_id ? "of this object or its processes" : "of this process or its object",
       );
-      if (!process) throw notFound("That process was not found.");
-      projectId = process.project_id;
-      // The Case's facts are one slug space: the Object's Attributes plus the Process's.
-      const clash = await one<{ id: string }>(
-        ctx.tx,
-        sql`SELECT id FROM attributes WHERE object_id = ${process.object_id} AND slug = ${input.slug}`,
-      );
-      if (clash) throw invalid(`The object already has an attribute named ${input.slug}.`);
-    }
-    ctx.permissions.requireOn(projectId, "definitions");
-    const id = await insertAttribute(ctx, projectId, {
+    const id = await insertAttribute(ctx, owner.projectId, {
       ...(input.object_id ? { objectId: input.object_id } : {}),
       ...(input.process_id ? { processId: input.process_id } : {}),
-      ...input,
+      ...a,
     });
     return loadAttributeRow(ctx, id);
   },
 });
 
+/** Where a new Attribute belongs: its Object's or Process's Project, and the Object either names. */
+async function ownerOf(
+  ctx: OperationContext,
+  input: { object_id?: string | undefined; process_id?: string | undefined },
+): Promise<{ projectId: string | null; objectId: string }> {
+  if (input.object_id)
+    return {
+      projectId: (await loadObject(ctx, input.object_id)).project_id,
+      objectId: input.object_id,
+    };
+  const process = await one<{ project_id: string; object_id: string }>(
+    ctx.tx,
+    sql`SELECT project_id, object_id FROM processes WHERE id = ${input.process_id}`,
+  );
+  if (!process) throw notFound("That process was not found.");
+  return { projectId: process.project_id, objectId: process.object_id };
+}
+
+/**
+ * A record attribute names its Object when it is made, one of the Attribute's Organization and of
+ * its Project or none (docs/data-model.md, Attribute types).
+ */
+async function targetIssues(
+  ctx: OperationContext,
+  a: { type: string; config: Record<string, unknown> },
+  projectId: string | null,
+): Promise<Issue[]> {
+  const target = a.config.object_id;
+  if (a.type !== "record_reference") return [];
+  const found =
+    typeof target === "string" &&
+    isRowId(target) &&
+    (await one(
+      ctx.tx,
+      sql`SELECT 1 FROM objects WHERE id = ${target} AND organization_id = ${ctx.session.organizationId}
+           AND (project_id IS NULL OR project_id = ${projectId})`,
+    ));
+  return found ? [] : [{ path: ["config", "object_id"], message: "Choose an object." }];
+}
+
 async function insertObject(
   ctx: OperationContext,
   input: { projectId: string | null; name: string; pluralName: string; slug: string },
 ): Promise<string> {
-  const id = uuidv7();
-  await ctx.tx.execute(
+  const inserted = await one<{ id: string }>(
+    ctx.tx,
     sql`INSERT INTO objects (id, organization_id, project_id, name, plural_name, slug, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${input.projectId}, ${input.name}, ${input.pluralName}, ${input.slug}, ${ctx.actor.id})`,
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.projectId}, ${input.name}, ${input.pluralName}, ${input.slug}, ${ctx.actor.id})
+        ON CONFLICT DO NOTHING RETURNING id`,
   );
-  return id;
+  if (!inserted) throw slugTaken("object", input.slug, input.projectId);
+  return inserted.id;
 }
 
 /** An Attribute of an Object or a Process, in a Project or the Organization. */
@@ -225,7 +292,7 @@ async function insertAttribute(
     sql`INSERT INTO attributes (id, organization_id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, default_value, config, created_by_actor_id)
         VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.objectId ? "object" : "process"}, ${input.objectId ?? null}, ${input.processId ?? null},
                 ${input.name}, ${input.slug}, ${input.type}, ${input.is_required ?? false}, ${input.is_unique ?? false}, ${input.is_multi_value ?? false},
-                ${input.default_value === undefined ? null : jsonb(input.default_value)}, ${jsonb(input.config ?? {})}, ${ctx.actor.id})`,
+                ${input.default_value == null ? null : jsonb(input.default_value)}, ${jsonb(input.config ?? {})}, ${ctx.actor.id})`,
   );
   return id;
 }
@@ -285,32 +352,105 @@ const updateAttribute = implement(contracts.updateAttribute, {
   scope: "handler",
   async handler(ctx, input) {
     const row = await loadAttributeRow(ctx, input.attribute_id);
-    ctx.permissions.requireOn(row.project_id, "definitions");
+    await mayDefine(ctx, row.project_id);
+    if (row.is_builtin) throw invalid("A built-in attribute cannot be changed.");
+    if (row.archived_at) throw invalid("An archived attribute cannot be changed.");
+    const changed = {
+      ...row,
+      is_unique: input.is_unique ?? row.is_unique,
+      config: input.config ?? row.config,
+      default_value: input.default_value === undefined ? row.default_value : input.default_value,
+    };
+    const issues = [...definitionIssues(changed), ...fixedConfig(row, changed.config)];
+    if (issues.length) throw invalidFields(issues);
     await ctx.tx.execute(
       sql`UPDATE attributes SET
             name = COALESCE(${input.name ?? null}, name),
             is_required = COALESCE(${input.is_required ?? null}, is_required),
-            is_unique = COALESCE(${input.is_unique ?? null}, is_unique),
-            default_value = CASE WHEN ${input.default_value !== undefined} THEN ${input.default_value === undefined ? null : jsonb(input.default_value)} ELSE default_value END,
-            config = COALESCE(${input.config ? jsonb(input.config) : null}, config)
+            is_unique = ${changed.is_unique},
+            default_value = ${changed.default_value == null ? null : jsonb(changed.default_value)},
+            config = ${jsonb(changed.config)}
           WHERE id = ${input.attribute_id}`,
     );
     return loadAttributeRow(ctx, input.attribute_id);
   },
 });
 
+/**
+ * What a change may not do to the configuration stored values depend on (docs/data-model.md,
+ * Attribute types): move a record's Object or a currency, lower a rating's maximum, or drop an
+ * option, by which history labels a value.
+ */
+function fixedConfig(
+  before: { type: string; config: Record<string, unknown> },
+  after: Record<string, unknown>,
+): Issue[] {
+  const kept = new Set(optionsOf(after).map((o) => o.id));
+  return [
+    ...(["object_id", "currency"] as const)
+      .filter((key) => after[key] !== before.config[key])
+      .map((key) => ({ path: ["config", key], message: "Set when the attribute is made." })),
+    ...(before.type === "rating" && ratingMax(after) < ratingMax(before.config)
+      ? [{ path: ["config", "max"], message: "The maximum cannot go down." }]
+      : []),
+    ...(optionsOf(before.config).some((o) => !kept.has(o.id))
+      ? [
+          {
+            path: ["config", "options"],
+            message: "An option cannot be removed. Rename it instead.",
+          },
+        ]
+      : []),
+  ];
+}
+
 const archiveAttribute = implement(contracts.archiveAttribute, {
   scope: "handler",
   async handler(ctx, input) {
     const row = await loadAttributeRow(ctx, input.attribute_id);
-    ctx.permissions.requireOn(row.project_id, "definitions");
+    await mayDefine(ctx, row.project_id);
     if (row.is_builtin) throw invalid("A built-in attribute cannot be archived.");
+    const uses = await usesOf(ctx, row);
+    if (uses.processes.length || uses.forms.length)
+      throw refused(refusals.attributeInUse(row.name, uses.processes, uses.forms));
     await ctx.tx.execute(
       sql`UPDATE attributes SET archived_at = ${ctx.now} WHERE id = ${input.attribute_id} AND archived_at IS NULL`,
     );
     return loadAttributeRow(ctx, input.attribute_id);
   },
 });
+
+/**
+ * Where the current versions name an Attribute: each process of its Object, or the process it
+ * belongs to, by the requirements whose applicability tests it, and each such process's intake
+ * form by a field that sets it, each held against a save until the archive commits. Archiving it
+ * then would leave the next save naming nothing.
+ */
+async function usesOf(
+  ctx: OperationContext,
+  a: { slug: string; object_id: string | null; process_id: string | null },
+) {
+  const found = await rows<{ name: string; project_id: string; definition: unknown }>(
+    ctx.tx,
+    sql`SELECT p.name, p.project_id, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
+         WHERE ${a.object_id ? sql`p.object_id = ${a.object_id}` : sql`p.id = ${a.process_id}`} AND p.archived_at IS NULL
+         ORDER BY p.name, p.id FOR SHARE OF p`,
+  );
+  const processes: { process: string; requirements: string[] }[] = [];
+  const forms = new Set<string>();
+  for (const p of found) {
+    const definition = ProcessDefinition.parse(p.definition);
+    const requirements = attributeUses(definition, a.slug);
+    if (requirements.length) processes.push({ process: p.name, requirements });
+    const form = a.object_id
+      ? await findIntakeForm(ctx.tx, p.project_id, definition.intake, sql`FOR SHARE`)
+      : undefined;
+    if (!form?.current_version_id) continue;
+    const version = await loadFormVersion(ctx.tx, form.current_version_id);
+    if (version.schema.fields.some((f) => f.attribute === a.slug)) forms.add(form.name);
+  }
+  return { processes, forms: [...forms] };
+}
 
 const listRecords = implement(contracts.listRecords, {
   scope: "handler",
@@ -373,8 +513,10 @@ const createRecord = implement(contracts.createRecord, {
     }
     // A Record of an Organization-level Object needs `project.write` held Organization-wide.
     ctx.require("project.write", projectId);
+    await refuseArchived(ctx.tx, projectId, "FOR KEY SHARE");
     const attributes = await attributesOfObject(ctx.tx, object.id);
-    const issues = recordIssues(attributes, input.values);
+    const values = withDefaults(attributes, input.values);
+    const issues = recordIssues(attributes, values);
     if (issues.length) throw invalidFields(issues);
     const id = uuidv7();
     await ctx.tx.execute(
@@ -386,7 +528,7 @@ const createRecord = implement(contracts.createRecord, {
       { ...scopeOf(ctx), channel: ctx.channel, projectId },
       { record_id: id },
       attributes,
-      input.values,
+      values,
     );
     const [row] = await withValues(ctx, [await loadRecord(ctx, id)], null);
     return row as z.input<typeof RecordRow>;
@@ -398,6 +540,7 @@ const updateRecord = implement(contracts.updateRecord, {
   async handler(ctx, input) {
     const record = await loadRecord(ctx, input.record_id);
     ctx.require("project.write", record.project_id);
+    await refuseArchived(ctx.tx, record.project_id, "FOR KEY SHARE");
     // Values are read then closed then inserted; the Record's lock serializes writers.
     await ctx.tx.execute(sql`SELECT id FROM records WHERE id = ${record.id} FOR UPDATE`);
     // The values' instant is read once the Record is locked, since a package holds a share lock on

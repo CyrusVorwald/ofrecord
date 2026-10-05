@@ -4,13 +4,13 @@ import { Item } from "@ofrecord/ui/components/item";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
-import { focusShown, useFocusOn } from "@/lib/focus";
+import { useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { useOnline } from "@/lib/online";
 import { mayGrant, mayRun, useSession } from "@/lib/session";
@@ -23,7 +23,7 @@ import {
   roleList,
 } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
-import { GrantFields, problemAt, type Role, TextField } from "./fields";
+import { GrantFields, type Role, TextField, useProblems } from "./fields";
 import { SettingsLayout } from "./settings-layout";
 
 type Grant = Output<"list-role-grants">["items"][number];
@@ -326,17 +326,12 @@ function GrantForm({
   const grant = useWrite("grant-role", { invalidates: keys.administration() });
   const { error, isPending } = member ? grant : invite;
   const under = member ? "" : "grants.0.";
-  const problems = {
-    email: problemAt(error, "email"),
-    name: problemAt(error, "display_name"),
-    role: problemAt(error, `${under}role_id`),
-    where: problemAt(error, `${under}project_id`),
-  };
-  // Once per answer: focus goes to the first field the server found a problem with.
-  useEffect(() => {
-    const first = Object.entries(problems).find(([, problem]) => problem)?.[0];
-    if (first) focusShown(document.getElementById(`${id}-${first}`));
-  }, [error]);
+  const { problems, unshown } = useProblems(error, [
+    ["email", `${id}-email`],
+    ["display_name", `${id}-name`],
+    [`${under}role_id`, `${id}-role`],
+    [`${under}project_id`, `${id}-where`],
+  ]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -381,7 +376,7 @@ function GrantForm({
             id={`${id}-name`}
             name="display_name"
             label="Name"
-            problem={problems.name}
+            problem={problems.display_name}
             aria-required
           />
         </div>
@@ -391,8 +386,8 @@ function GrantForm({
           id={id}
           roles={roles}
           projects={projects}
-          role={problems.role}
-          where={problems.where}
+          role={problems[`${under}role_id`]}
+          where={problems[`${under}project_id`]}
           autoFocus={member !== undefined}
         />
         <div className="flex gap-2">
@@ -409,7 +404,7 @@ function GrantForm({
           </Button>
         </div>
       </div>
-      {error && !Object.values(problems).some(Boolean) && <ErrorMessage error={error} />}
+      {unshown && <ErrorMessage error={unshown} />}
     </form>
   );
 }

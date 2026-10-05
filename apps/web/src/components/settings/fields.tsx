@@ -1,8 +1,8 @@
-import { slugOf } from "@ofrecord/schemas/slug";
-import { Field, FieldLabel } from "@ofrecord/ui/components/field";
+import { Checkbox } from "@ofrecord/ui/components/checkbox";
+import { Field, FieldDescription, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { type ComponentProps, useEffect, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { ApiError, type Output } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
@@ -16,12 +16,15 @@ export function TextField({
   label,
   hideLabel,
   problem,
+  description,
   ...input
 }: {
   id: string;
   label: string;
   hideLabel?: boolean;
   problem: string | undefined;
+  /** Muted under the input. */
+  description?: ReactNode;
 } & ComponentProps<typeof Input>) {
   return (
     <Field data-invalid={problem ? true : undefined} className="md:flex-1">
@@ -37,7 +40,71 @@ export function TextField({
         aria-describedby={problem ? `${id}-error` : undefined}
         data-touch
       />
+      {description && <FieldDescription>{description}</FieldDescription>}
       <FieldProblem id={id} problem={problem} />
+    </Field>
+  );
+}
+
+/** A labelled native select whose problem, as the server named it, shows under it and describes it. */
+export function Select({
+  id,
+  label,
+  hideLabel,
+  problem,
+  value,
+  onChange,
+  children,
+  className,
+}: {
+  id: string;
+  label: string;
+  hideLabel?: boolean;
+  problem?: string | undefined;
+  value: string;
+  onChange: (value: string) => void;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Field data-invalid={problem ? true : undefined} className={className}>
+      <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
+        {label}
+      </FieldLabel>
+      <NativeSelect
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={problem ? `${id}-error` : undefined}
+        data-touch
+        className="w-full text-foreground"
+      >
+        {children}
+      </NativeSelect>
+      <FieldProblem id={id} problem={problem} />
+    </Field>
+  );
+}
+
+/** A labelled checkbox, its label the touch size on a phone. */
+export function Check({
+  id,
+  label,
+  checked,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <Field orientation="horizontal" className="md:w-auto">
+      <Checkbox id={id} checked={checked} onCheckedChange={onChange} />
+      <FieldLabel htmlFor={id} className="items-center font-normal max-md:min-h-11">
+        {label}
+      </FieldLabel>
     </Field>
   );
 }
@@ -49,46 +116,19 @@ export const problemAt = (error: unknown, path: string) =>
     : undefined;
 
 /**
- * A name, and the slug the server would derive from it, filled as the name is typed until the
- * reader changes it. The server alone checks them; focus goes to the first it found a problem with.
+ * The problems the server named at `fields`, by path, each shown by the control with its id: once
+ * per answer, focus goes to the first; `unshown` is the error when no field shows it.
  */
-export function NameAndSlug({ id, error }: { id: string; error: unknown }) {
-  const [name, setName] = useState("");
-  // Null while the slug follows the name.
-  const [slug, setSlug] = useState<string | null>(null);
-  const problems = { name: problemAt(error, "name"), slug: problemAt(error, "slug") };
-  useEffect(() => {
-    const field = problems.name ? "name" : problems.slug ? "slug" : undefined;
-    if (field) focusShown(document.getElementById(`${id}-${field}`));
-  }, [error]);
-  return (
-    <>
-      <TextField
-        id={`${id}-name`}
-        name="name"
-        label="Name"
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        problem={problems.name}
-        aria-required
-        autoFocus
-      />
-      <TextField
-        id={`${id}-slug`}
-        name="slug"
-        label="Slug"
-        value={slug ?? (name.trim() ? slugOf(name) : "")}
-        onChange={(event) => setSlug(event.target.value || null)}
-        problem={problems.slug}
-        spellCheck={false}
-      />
-    </>
+export function useProblems(error: Error | null, fields: [path: string, id: string][]) {
+  const problems: Record<string, string | undefined> = Object.fromEntries(
+    fields.map(([path]) => [path, problemAt(error, path)]),
   );
+  useEffect(() => {
+    const first = fields.find(([path]) => problems[path]);
+    if (first) focusShown(document.getElementById(first[1]));
+  }, [error]);
+  return { problems, unshown: Object.values(problems).some(Boolean) ? null : error };
 }
-
-/** Whether the server named a problem at the name or the slug, which `NameAndSlug` shows. */
-export const atNameOrSlug = (error: unknown) =>
-  problemAt(error, "name") !== undefined || problemAt(error, "slug") !== undefined;
 
 /** The role, from every role of the organization, and where: an open project or the organization. */
 export function GrantFields({

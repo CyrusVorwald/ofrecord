@@ -1,7 +1,7 @@
 /**
  * The closed lists a browser reads as plain data, with no zod: how `list-cases` sorts, orders,
- * and groups its rows, and the states it filters them by. The contracts build their enums from
- * these, so the two cannot differ.
+ * and groups its rows, the states it filters them by, and what an attribute or a form field can be.
+ * The contracts build their enums from these, so the two cannot differ.
  */
 export const finalStates = ["approved", "closed", "rejected"] as const;
 
@@ -17,3 +17,42 @@ export const sortDirections = ["asc", "desc"] as const;
  * code unit, then its id), or by final state, active first, then `finalStates` in order.
  */
 export const caseGroups = ["none", "process", "final_state"] as const;
+
+/** What an Attribute belongs to: an Object, or one Process's own facts. */
+export const attributeOwnerKinds = ["object", "process"] as const;
+
+/**
+ * The Attribute types, in the order the service's type rules declare them (packages/service,
+ * records/values.ts); a service test holds the two lists equal.
+ */
+export const attributeTypeNames = [
+  "text",
+  "email",
+  "phone",
+  "number",
+  "rating",
+  "currency",
+  "date",
+  "timestamp",
+  "checkbox",
+  "select",
+  "multi_select",
+  "location",
+  "record_reference",
+  "actor_reference",
+] as const;
+export type AttributeTypeName = (typeof attributeTypeNames)[number];
+
+/** The types a Form field takes, each an Attribute type, so an intake answer can seed a Record. */
+export const formFieldTypes = [
+  "text",
+  "number",
+  "currency",
+  "date",
+  "timestamp",
+  "checkbox",
+  "select",
+  "multi_select",
+  "email",
+  "phone",
+] as const;

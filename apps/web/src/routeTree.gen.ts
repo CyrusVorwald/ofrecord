@@ -21,6 +21,7 @@ import { Route as AppSettingsProjectsSlugRouteImport } from './routes/_app.setti
 import { Route as AppProjectsProjectSlugCasesIndexRouteImport } from './routes/_app.projects.$projectSlug.cases.index'
 import { Route as AppProjectsProjectSlugCasesCaseIdRouteImport } from './routes/_app.projects.$projectSlug.cases.$caseId'
 import { Route as AppProjectsProjectSlugCasesNewRouteImport } from './routes/_app.projects.$projectSlug.cases.new'
+import { Route as AppProjectsProjectSlugObjectsObjectSlugAttributesRouteImport } from './routes/_app.projects.$projectSlug.objects.$objectSlug.attributes'
 import { Route as AppProjectsProjectSlugProcessesProcessSlugIndexRouteImport } from './routes/_app.projects.$projectSlug.processes.$processSlug.index'
 import { Route as AppProjectsProjectSlugProcessesProcessSlugEditRouteImport } from './routes/_app.projects.$projectSlug.processes.$processSlug.edit'
 import { Route as AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRouteImport } from './routes/_app.projects.$projectSlug.processes.$processSlug.versions.$number'
@@ -88,6 +89,12 @@ const AppProjectsProjectSlugCasesNewRoute =
     path: '/cases/new',
     getParentRoute: () => AppProjectsProjectSlugRoute,
   } as any)
+const AppProjectsProjectSlugObjectsObjectSlugAttributesRoute =
+  AppProjectsProjectSlugObjectsObjectSlugAttributesRouteImport.update({
+    id: '/objects/$objectSlug/attributes',
+    path: '/objects/$objectSlug/attributes',
+    getParentRoute: () => AppProjectsProjectSlugRoute,
+  } as any)
 const AppProjectsProjectSlugProcessesProcessSlugIndexRoute =
   AppProjectsProjectSlugProcessesProcessSlugIndexRouteImport.update({
     id: '/processes/$processSlug/',
@@ -119,6 +126,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
   '/projects/$projectSlug/cases/new': typeof AppProjectsProjectSlugCasesNewRoute
   '/projects/$projectSlug/cases/': typeof AppProjectsProjectSlugCasesIndexRoute
+  '/projects/$projectSlug/objects/$objectSlug/attributes': typeof AppProjectsProjectSlugObjectsObjectSlugAttributesRoute
   '/projects/$projectSlug/processes/$processSlug/edit': typeof AppProjectsProjectSlugProcessesProcessSlugEditRoute
   '/projects/$projectSlug/processes/$processSlug/': typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
   '/projects/$projectSlug/processes/$processSlug/versions/$number': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
@@ -134,6 +142,7 @@ export interface FileRoutesByTo {
   '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
   '/projects/$projectSlug/cases/new': typeof AppProjectsProjectSlugCasesNewRoute
   '/projects/$projectSlug/cases': typeof AppProjectsProjectSlugCasesIndexRoute
+  '/projects/$projectSlug/objects/$objectSlug/attributes': typeof AppProjectsProjectSlugObjectsObjectSlugAttributesRoute
   '/projects/$projectSlug/processes/$processSlug/edit': typeof AppProjectsProjectSlugProcessesProcessSlugEditRoute
   '/projects/$projectSlug/processes/$processSlug': typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
   '/projects/$projectSlug/processes/$processSlug/versions/$number': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
@@ -152,6 +161,7 @@ export interface FileRoutesById {
   '/_app/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
   '/_app/projects/$projectSlug/cases/new': typeof AppProjectsProjectSlugCasesNewRoute
   '/_app/projects/$projectSlug/cases/': typeof AppProjectsProjectSlugCasesIndexRoute
+  '/_app/projects/$projectSlug/objects/$objectSlug/attributes': typeof AppProjectsProjectSlugObjectsObjectSlugAttributesRoute
   '/_app/projects/$projectSlug/processes/$processSlug/edit': typeof AppProjectsProjectSlugProcessesProcessSlugEditRoute
   '/_app/projects/$projectSlug/processes/$processSlug/': typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
   '/_app/projects/$projectSlug/processes/$processSlug/versions/$number': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
@@ -170,6 +180,7 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/cases/$caseId'
     | '/projects/$projectSlug/cases/new'
     | '/projects/$projectSlug/cases/'
+    | '/projects/$projectSlug/objects/$objectSlug/attributes'
     | '/projects/$projectSlug/processes/$processSlug/edit'
     | '/projects/$projectSlug/processes/$processSlug/'
     | '/projects/$projectSlug/processes/$processSlug/versions/$number'
@@ -185,6 +196,7 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/cases/$caseId'
     | '/projects/$projectSlug/cases/new'
     | '/projects/$projectSlug/cases'
+    | '/projects/$projectSlug/objects/$objectSlug/attributes'
     | '/projects/$projectSlug/processes/$processSlug/edit'
     | '/projects/$projectSlug/processes/$processSlug'
     | '/projects/$projectSlug/processes/$processSlug/versions/$number'
@@ -202,6 +214,7 @@ export interface FileRouteTypes {
     | '/_app/projects/$projectSlug/cases/$caseId'
     | '/_app/projects/$projectSlug/cases/new'
     | '/_app/projects/$projectSlug/cases/'
+    | '/_app/projects/$projectSlug/objects/$objectSlug/attributes'
     | '/_app/projects/$projectSlug/processes/$processSlug/edit'
     | '/_app/projects/$projectSlug/processes/$processSlug/'
     | '/_app/projects/$projectSlug/processes/$processSlug/versions/$number'
@@ -297,6 +310,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsProjectSlugCasesNewRouteImport
       parentRoute: typeof AppProjectsProjectSlugRoute
     }
+    '/_app/projects/$projectSlug/objects/$objectSlug/attributes': {
+      id: '/_app/projects/$projectSlug/objects/$objectSlug/attributes'
+      path: '/objects/$objectSlug/attributes'
+      fullPath: '/projects/$projectSlug/objects/$objectSlug/attributes'
+      preLoaderRoute: typeof AppProjectsProjectSlugObjectsObjectSlugAttributesRouteImport
+      parentRoute: typeof AppProjectsProjectSlugRoute
+    }
     '/_app/projects/$projectSlug/processes/$processSlug/': {
       id: '/_app/projects/$projectSlug/processes/$processSlug/'
       path: '/processes/$processSlug'
@@ -343,6 +363,7 @@ interface AppProjectsProjectSlugRouteChildren {
   AppProjectsProjectSlugCasesCaseIdRoute: typeof AppProjectsProjectSlugCasesCaseIdRoute
   AppProjectsProjectSlugCasesNewRoute: typeof AppProjectsProjectSlugCasesNewRoute
   AppProjectsProjectSlugCasesIndexRoute: typeof AppProjectsProjectSlugCasesIndexRoute
+  AppProjectsProjectSlugObjectsObjectSlugAttributesRoute: typeof AppProjectsProjectSlugObjectsObjectSlugAttributesRoute
   AppProjectsProjectSlugProcessesProcessSlugEditRoute: typeof AppProjectsProjectSlugProcessesProcessSlugEditRoute
   AppProjectsProjectSlugProcessesProcessSlugIndexRoute: typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
   AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute: typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
@@ -355,6 +376,8 @@ const AppProjectsProjectSlugRouteChildren: AppProjectsProjectSlugRouteChildren =
     AppProjectsProjectSlugCasesNewRoute: AppProjectsProjectSlugCasesNewRoute,
     AppProjectsProjectSlugCasesIndexRoute:
       AppProjectsProjectSlugCasesIndexRoute,
+    AppProjectsProjectSlugObjectsObjectSlugAttributesRoute:
+      AppProjectsProjectSlugObjectsObjectSlugAttributesRoute,
     AppProjectsProjectSlugProcessesProcessSlugEditRoute:
       AppProjectsProjectSlugProcessesProcessSlugEditRoute,
     AppProjectsProjectSlugProcessesProcessSlugIndexRoute:

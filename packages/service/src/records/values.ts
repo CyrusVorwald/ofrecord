@@ -25,6 +25,7 @@ export interface AttributeDef {
   is_unique: boolean;
   is_multi_value: boolean;
   is_builtin: boolean;
+  default_value: unknown;
   config: Record<string, unknown>;
   archived_at: Date | string | null;
 }
@@ -58,6 +59,8 @@ interface AttributeType {
   literal(value: unknown): Scalar | null;
   /** One element as a person reads it, in notices, the emailed page, and the Audit package. */
   text(value: unknown, context: TextContext): string;
+  /** The problem with an Attribute's configuration for the type, at its path in it, or null. */
+  config?(config: Record<string, unknown>): Issue | null;
 }
 
 /**
@@ -87,6 +90,24 @@ const text: AttributeType = {
   text: plainText,
 };
 
+/** Options added and renamed, each labelled and each id once (docs/data-model.md, Attribute types). */
+function optionsProblem(options: unknown): Issue | null {
+  const list: unknown[] = Array.isArray(options) ? options : [];
+  if (!list.length) return { path: ["options"], message: "Add an option." };
+  const blank = list.findIndex(
+    (o) => !String((o as { label?: unknown } | null)?.label ?? "").trim(),
+  );
+  if (blank >= 0)
+    return { path: ["options", blank, "label"], message: "Each option needs a label." };
+  const parsed = SelectOptions.safeParse(list);
+  if (!parsed.success) return { path: ["options"], message: "Each option needs an id." };
+  const ids = parsed.data.map((o) => o.id);
+  const twice = ids.find((id, i) => ids.indexOf(id) !== i);
+  return twice === undefined
+    ? null
+    : { path: ["options"], message: `Two options have the id ${twice}.` };
+}
+
 const select: AttributeType = {
   check(value, field) {
     const options = optionsOf(field.config);
@@ -97,12 +118,17 @@ const select: AttributeType = {
     return { option_id: id };
   },
   literal: (v) => (v as { option_id: string }).option_id,
+  config: (c) => optionsProblem(c.options),
   // A form answer holds the option's id as it is; a stored value wraps it.
   text(v, { options }) {
     const id = typeof v === "string" ? v : ((v as { option_id?: string }).option_id ?? "");
     return options.find((o) => o.id === id)?.label ?? id;
   },
 };
+
+/** A rating's maximum: its configuration's, else 5. */
+export const ratingMax = (config: Record<string, unknown>) =>
+  typeof config.max === "number" ? config.max : 5;
 
 const reference = (
   key: "record_id" | "actor_id",
@@ -151,7 +177,7 @@ const attributeTypes = {
   },
   rating: {
     check(value, field) {
-      const max = typeof field.config.max === "number" ? field.config.max : 5;
+      const max = ratingMax(field.config);
       if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > max) {
         throw bad(field, `a whole number up to ${max}`);
       }
@@ -159,6 +185,10 @@ const attributeTypes = {
     },
     literal: (v) => (typeof v === "number" ? v : null),
     text: plainText,
+    config: ({ max }) =>
+      max === undefined || (Number.isInteger(max) && (max as number) >= 1 && (max as number) <= 10)
+        ? null
+        : { path: ["max"], message: "The maximum is a whole number from 1 to 10." },
   },
   currency: {
     // Stored as typed, less grouping commas and leading zeros: "01,250.5" is "1250.5".
@@ -194,6 +224,10 @@ const attributeTypes = {
       return { amount: fraction ? `${digits}.${fraction}` : digits, currency };
     },
     literal: (v) => Number((v as { amount: string }).amount),
+    config: ({ currency }) =>
+      currency === undefined || (typeof currency === "string" && /^[A-Z]{3}$/.test(currency))
+        ? null
+        : { path: ["currency"], message: "A currency is three capital letters, such as USD." },
     // Shown with the currency's decimals; a longer fraction, stored before the check, as stored.
     text(v) {
       const { amount, currency } = v as { amount?: string; currency?: string };
@@ -263,7 +297,7 @@ const typeOf = (field: TypedField): AttributeType => {
   return t;
 };
 
-const attributeColumns = sql`id, object_id, process_id, slug, name, type, is_required, is_unique, is_multi_value, is_builtin, config, archived_at`;
+const attributeColumns = sql`id, object_id, process_id, slug, name, type, is_required, is_unique, is_multi_value, is_builtin, default_value, config, archived_at`;
 
 export async function attributesOfObject(tx: Tx, objectId: string): Promise<AttributeDef[]> {
   return rows<AttributeDef>(
@@ -304,6 +338,60 @@ function checkNamed(bySlug: ReadonlyMap<string, AttributeDef>, slug: string, raw
   if (a.is_required && elements.every((e) => typeof e === "string" && e.trim() === ""))
     throw invalid(`${a.name} is required.`);
   return [a, elements] as const;
+}
+
+/** Types whose default would name a row or a place no check can vouch for. */
+const takesNoDefault = new Set(["record_reference", "actor_reference", "location"]);
+
+/**
+ * The first problem with an Attribute's definition, at its field: its configuration, by its type,
+ * then its default, which only an Object's Attribute, not unique, of a type that names no row
+ * takes, checked as a value of the Attribute.
+ */
+export function definitionIssues(
+  a: Pick<
+    AttributeDef,
+    "name" | "type" | "is_multi_value" | "is_unique" | "process_id" | "config" | "default_value"
+  >,
+): Issue[] {
+  const problem = typeOf(a).config?.(a.config);
+  if (problem) return [{ path: ["config", ...problem.path], message: problem.message }];
+  if (a.is_multi_value && (a.type === "select" || a.type === "checkbox"))
+    return [
+      {
+        path: ["is_multi_value"],
+        message: "Choice and Yes or no hold one value; Choices hold several.",
+      },
+    ];
+  if (a.default_value == null) return [];
+  const refused = a.is_unique
+    ? "A unique attribute takes no default."
+    : a.process_id
+      ? "A process's own attribute takes no default."
+      : takesNoDefault.has(a.type)
+        ? "A record, person, or address attribute takes no default."
+        : null;
+  if (refused) return [{ path: ["default_value"], message: refused }];
+  try {
+    checkValue(a as AttributeDef, a.default_value);
+    return [];
+  } catch (error) {
+    if (!isServiceError(error, "invalid")) throw error;
+    return [{ path: ["default_value"], message: error.message }];
+  }
+}
+
+/** A new Record's values, each Attribute not archived and given none taking its default. */
+export function withDefaults(
+  attributes: readonly AttributeDef[],
+  values: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const out = { ...values };
+  for (const a of attributes) {
+    if (!a.archived_at && a.default_value != null && out[a.slug] == null)
+      out[a.slug] = a.default_value;
+  }
+  return out;
 }
 
 /** Who writes the values, where, and at what instant: the scope, the channel, and the Project. */

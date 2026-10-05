@@ -37,13 +37,17 @@ export const documentTypeList = defineCollection(
   "document-types",
   "list-document-types",
 ).listOptions({ limit: 200 });
-/** The attributes a process's applicability may name, read whole: its object's and its own. */
-export const attributeList = (objectId: string, processId: string) =>
+/**
+ * Attributes, archived ones among them, by creation, read whole: an object's, a process's own, or,
+ * as a process's applicability may name them, both.
+ */
+export const attributeList = (owner: { object_id?: string; process_id?: string }) =>
   defineCollection("attributes", "list-attribute-definitions").listOptions({
-    object_id: objectId,
-    process_id: processId,
+    ...owner,
     limit: 200,
   });
+export type Attribute = Output<"list-attribute-definitions">["items"][number];
+export type DataObject = Output<"list-objects">["items"][number];
 const assignments = defineCollection("assignments", "list-assignments");
 const actors = defineCollection("actors", "list-actors");
 /** A case's comments, replies included, in thread order, every page (200 each), under the case. */

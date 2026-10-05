@@ -84,6 +84,8 @@ REST bindings follow `GET /projects/{p}/cases`, `GET .../cases/{id}`, `POST` for
 | `create-object`, `update-object`, `create-attribute`, `update-attribute`, `archive-attribute` | 2 | 1 |
 | `search-records`, `upsert-record`, `link-duplicate` | 1 / 2 / 2 | 2 |
 
+`create-object`, `create-form`, and `create-policy` answer an empty name with 400 "Enter a name." (an Object's plural name with "Enter a plural name."), one over 200 characters with "A name is at most 200 characters.", and a slug another of its kind has in the same Project, or in the Organization for one of no Project, with 409 and the issue at `slug` ("Another object in this project has the slug vendor."). A Case's facts are one slug space, its Object's Attributes and its Process's own, so `create-attribute` answers a slug either already holds the same way ("Another attribute of this object or its processes has the slug amount.", or for a Process's own, "of this process or its object"), checked under a lock on the Object. `create-attribute` and `update-attribute` check `config` and `default_value` by the Attribute's type ([Data model](data-model.md), Attribute types): the configuration, then the default, in `issues` at `config.<key>`, `is_multi_value`, or `default_value`. `update-attribute` refuses a built-in or archived Attribute (400), and a `config` that moves what was set when the Attribute was made ("Set when the attribute is made."), lowers a rating's maximum ("The maximum cannot go down."), or drops an option the Attribute held ("An option cannot be removed. Rename it instead."). `archive-attribute` refuses a built-in Attribute (400) and answers 422 `attribute-in-use` while the current version of a Process of its Object, or of the Process it belongs to, tests it in a Requirement's applicability, or that Process's intake Form's current version sets it, the engine's sentence saying where. `create-record` and `start-case`'s inline values fill each unset value from its Attribute's `default_value`. Every write of this group but the reads, and `create-form`, `save-form-version`, `create-policy`, and `save-policy-version`, answers 422 `project-archived` in an archived Project; a row of the Organization is never refused for one.
+
 ### Processes and Cases
 
 | Operation | Tier | Phase | Notes |
@@ -152,7 +154,7 @@ No operation submits past a held Check by itself: the reason travels on the subm
 
 | Operation | Tier | Phase |
 |---|---|---|
-| `list-policies`, `get-policy` (with version; `as_of`), `create-policy`, `save-policy-version` | 1 / 1 / 2 / 2 | 1 |
+| `list-policies`, `get-policy` (with version; `as_of`), `create-policy`, `save-policy-version` (an end on or before the start is refused at `effective_until`: "The version must end after it starts."; a `source_url` that is not an address: "Enter a web address, such as https://example.gov/policy.") | 1 / 1 / 2 / 2 | 1 |
 | `search-policies`, `explain-requirement`, `ask-knowledge-base` | 1 | 3 |
 
 ### Process authoring

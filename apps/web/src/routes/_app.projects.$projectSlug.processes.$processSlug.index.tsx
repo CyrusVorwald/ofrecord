@@ -1,22 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
+  loadProcessAttributes,
   loadProcessPage,
   ProcessPage,
-  ProcessPlaceholder,
+  useProcessCrumbs,
 } from "@/components/process/process-page";
+import { projectPageStates } from "@/components/shell/page-header";
 
 /** A process by its slug: its current version read-only, and its versions; readable by its readers. */
 export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$processSlug/")({
   loader: async ({ context: { queryClient, project }, params }) => {
-    await loadProcessPage(queryClient, project.id, params.processSlug);
+    const { process } = await loadProcessPage(queryClient, project.id, params.processSlug);
+    await loadProcessAttributes(queryClient, project.id, process.id);
   },
-  pendingComponent: () => <ProcessPlaceholder project={Route.useRouteContext().project} />,
-  notFoundComponent: () => (
-    <ProcessPlaceholder
-      project={Route.useRouteContext().project}
-      missing="This process does not exist"
-    />
-  ),
+  ...projectPageStates(useProcessCrumbs, "This process does not exist"),
   component: function Page() {
     return (
       <ProcessPage project={Route.useRouteContext().project} slug={Route.useParams().processSlug} />

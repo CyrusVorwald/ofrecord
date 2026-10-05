@@ -1,10 +1,7 @@
 import type { DefinitionSentences, ProcessDefinition, Stage } from "@ofrecord/schemas";
 import { type ReactNode, useId } from "react";
+import { cardClass } from "@/components/card-stack";
 import { stackOf } from "@/lib/process-draft";
-
-/** A card of the stack, one part of the definition: side by side from `md` with the rest of its tier. */
-export const cardClass =
-  "min-w-0 rounded-lg border bg-card text-sm text-pretty md:min-w-64 md:flex-1";
 
 /**
  * `card` renders a requirement's card in place of its sentence, `header` a stage's heading, and
@@ -88,7 +85,7 @@ export function DefinitionView({
 }
 
 /** A group of the stack under its heading, with its sentence muted under it, or under `header`. */
-function Group({
+export function Group({
   title,
   sentence,
   level,

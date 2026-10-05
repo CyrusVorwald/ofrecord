@@ -65,9 +65,43 @@ describe.skipIf(!hasDatabase())("policy operations", () => {
         effective_from: "2025-01-01",
         effective_until: "2025-01-01",
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "invalid") &&
+        JSON.stringify(e.details.issues) ===
+          JSON.stringify([
+            { path: ["effective_until"], message: "The version must end after it starts." },
+          ]),
+    );
     await expect(h.run("create-policy", "reviewer", { name: "x", slug: "x" })).rejects.toSatisfy(
       (e) => isServiceError(e, "not_permitted"),
     );
+  });
+
+  it("answers a taken slug at the slug, and saves no policy in an archived project", async () => {
+    const taken = h.run("create-policy", "admin", { name: "Again", slug: "procurement" });
+    await expect(taken).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "conflict") &&
+        (e.details.issues as { message: string }[])[0]?.message ===
+          "Another policy in the organization has the slug procurement.",
+    );
+    const { id: projectId } = await h.run<{ id: string }>("create-project", "admin", {
+      name: "Policy shop",
+    });
+    const local = await h.run<{ id: string }>("create-policy", "admin", {
+      project_id: projectId,
+      name: "Local rule",
+      slug: "local-rule",
+    });
+    await h.run("archive-project", "admin", { project_id: projectId });
+    for (const [operation, input] of [
+      ["create-policy", { project_id: projectId, name: "Later", slug: "later" }],
+      ["save-policy-version", { policy_id: local.id, text: "T", effective_from: "2026-01-01" }],
+    ] as const) {
+      await expect(h.run(operation, "admin", input)).rejects.toSatisfy(
+        (e) => isServiceError(e, "refused") && e.message.startsWith("Policy shop is archived"),
+      );
+    }
   });
 });

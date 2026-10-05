@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { asOf, nullableProject, rowId, slug } from "../inputs.ts";
+import { asOf, named, nullableProject, rowId, slug } from "../inputs.ts";
+import { attributeOwnerKinds, attributeTypeNames } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
@@ -19,8 +20,7 @@ export const ObjectRow = z
   })
   .meta({ id: "ObjectRow" });
 
-/** What an Attribute belongs to: an Object, or one Process's own facts. */
-export const attributeOwnerKinds = ["object", "process"] as const;
+export { attributeOwnerKinds, attributeTypeNames };
 
 export const AttributeRow = z
   .object({
@@ -73,30 +73,8 @@ export const ValueRow = z
   })
   .meta({ id: "ValueRow" });
 
-/**
- * The Attribute types, in the order the service's type rules declare them (packages/service,
- * records/values.ts); a service test holds the two lists equal.
- */
-export const attributeTypeNames = [
-  "text",
-  "email",
-  "phone",
-  "number",
-  "rating",
-  "currency",
-  "date",
-  "timestamp",
-  "checkbox",
-  "select",
-  "multi_select",
-  "location",
-  "record_reference",
-  "actor_reference",
-] as const;
-export type AttributeTypeName = (typeof attributeTypeNames)[number];
-
 const attributeBody = {
-  name: z.string().min(1),
+  name: named(),
   slug,
   type: z.enum(attributeTypeNames),
   is_required: z.boolean().optional(),
@@ -147,14 +125,15 @@ export const createObject = contract({
   path: "/objects",
   input: z.object({
     project_id: nullableProject,
-    name: z.string().min(1),
-    plural_name: z.string().min(1),
+    name: named(),
+    plural_name: named("plural name"),
     slug,
   }),
   output: ObjectRow,
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Create the object {name}.",
+  errors: ["project-archived"],
   phase: 1,
   description: "Creates an object, organization-level or in a project.",
 });
@@ -168,12 +147,13 @@ export const updateObject = contract({
   path: "/objects/{object_id}",
   input: z.object({
     object_id: rowId,
-    name: z.string().min(1).optional(),
-    plural_name: z.string().min(1).optional(),
+    name: named().optional(),
+    plural_name: named("plural name").optional(),
   }),
   output: ObjectRow,
   permissions: ["project.definitions.manage"],
   confirmation: "Rename the object.",
+  errors: ["project-archived"],
   phase: 1,
   description: "Renames an object.",
 });
@@ -194,6 +174,7 @@ export const createAttribute = contract({
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Add the attribute {name}.",
+  errors: ["project-archived"],
   phase: 1,
   description: "Adds an attribute to an object or a process.",
 });
@@ -207,7 +188,7 @@ export const updateAttribute = contract({
   path: "/attributes/{attribute_id}",
   input: z.object({
     attribute_id: rowId,
-    name: z.string().min(1).optional(),
+    name: named().optional(),
     is_required: z.boolean().optional(),
     is_unique: z.boolean().optional(),
     default_value: z.unknown().optional(),
@@ -216,6 +197,7 @@ export const updateAttribute = contract({
   output: AttributeRow,
   permissions: ["project.definitions.manage"],
   confirmation: "Change the attribute.",
+  errors: ["project-archived"],
   phase: 1,
   description:
     "Changes an attribute's name, requiredness, uniqueness, default, or options. Turning uniqueness on fails while duplicates exist.",
@@ -233,8 +215,10 @@ export const archiveAttribute = contract({
   permissions: ["project.definitions.manage"],
   confirmation: "Archive the attribute. Its values stay readable.",
   destructive: true,
+  errors: ["attribute-in-use", "project-archived"],
   phase: 1,
-  description: "Archives an attribute; built-in attributes cannot be archived.",
+  description:
+    "Archives an attribute; built-in attributes cannot be archived, nor one the current version of a process or of an intake form uses.",
 });
 
 export const listRecords = contract({
@@ -301,6 +285,7 @@ export const createRecord = contract({
   status: 201,
   permissions: ["project.write"],
   confirmation: "Create the record.",
+  errors: ["project-archived"],
   phase: 1,
   description: "Creates a record of an object with its first values.",
 });
@@ -316,6 +301,7 @@ export const updateRecord = contract({
   output: RecordRow,
   permissions: ["project.write"],
   confirmation: "Change the record's values. Earlier values are kept.",
+  errors: ["project-archived"],
   phase: 1,
   description:
     "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated.",

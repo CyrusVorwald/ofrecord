@@ -2,7 +2,6 @@ import { z } from "zod";
 import { actorKinds } from "./actors.ts";
 import { evidenceKinds } from "./commands.ts";
 import { assignmentStatuses } from "./contracts/cases.ts";
-import { attributeOwnerKinds } from "./contracts/data.ts";
 import {
   EvidenceStatus,
   finalStates,
@@ -11,6 +10,7 @@ import {
   StageEvaluation,
 } from "./evaluation.ts";
 import { HistoryEntryPublic } from "./history.ts";
+import { attributeOwnerKinds } from "./lists.ts";
 import { ProcessDefinition } from "./process-definition.ts";
 import { VerificationReport } from "./verification.ts";
 

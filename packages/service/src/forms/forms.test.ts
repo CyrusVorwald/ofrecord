@@ -151,4 +151,41 @@ describe.skipIf(!hasDatabase())("form operations", () => {
       h.run("create-form", "requester", { name: "Org form", slug: "org-form" }),
     ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
   });
+
+  it("answers a taken slug at the slug, and saves no form in an archived project", async () => {
+    const project = await h.run<{ id: string }>("create-project", "admin", { name: "Form shop" });
+    const create = (slug: string) =>
+      h.run<{ form: { id: string } }>("create-form", "admin", {
+        project_id: project.id,
+        name: "Intake",
+        slug,
+      });
+    const { form } = await create("intake");
+    await expect(create("intake")).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "conflict") &&
+        JSON.stringify(e.details.issues) ===
+          JSON.stringify([
+            { path: ["slug"], message: "Another form in this project has the slug intake." },
+          ]),
+    );
+    const org = () => h.run("create-form", "admin", { name: "Shared", slug: "shared-intake" });
+    await org();
+    await expect(org()).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "conflict") &&
+        e.message === "Another form in the organization has the slug shared-intake.",
+    );
+    await h.run("archive-project", "admin", { project_id: project.id });
+    const archived = (e: unknown) =>
+      isServiceError(e, "refused") &&
+      (e.details.refusal as { code: string }).code === "project-archived";
+    await expect(create("second")).rejects.toSatisfy(archived);
+    await expect(
+      h.run("save-form-version", "admin", {
+        form_id: form.id,
+        schema: { schemaVersion: 1, fields: [{ slug: "why", label: "Why", type: "text" }] },
+      }),
+    ).rejects.toSatisfy(archived);
+  });
 });

@@ -2,11 +2,13 @@ import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import { keys } from "@/lib/keys";
-import { processList, versionList } from "@/lib/tables";
+import { attributeList, objectList, processList, versionList } from "@/lib/tables";
 import {
+  attributeRow,
   caseQueries,
   definitionManager,
   draftKey,
+  objectRow,
   PROCESS_ID,
   PROJECT_ID,
   processListItem,
@@ -53,6 +55,23 @@ const queries = (options: { saved?: boolean; reader?: ReturnType<typeof session>
       ]),
     ],
     [versionList(PROJECT_ID, PROCESS_ID).queryKey, page(saved ? versions : [])],
+    [
+      attributeList({ process_id: PROCESS_ID }).queryKey,
+      page([
+        attributeRow(
+          7,
+          "rush",
+          "checkbox",
+          {},
+          {
+            owner_kind: "process",
+            object_id: null,
+            process_id: PROCESS_ID,
+          },
+        ),
+      ]),
+    ],
+    [objectList(PROJECT_ID).queryKey, page([objectRow()])],
   ];
 };
 
@@ -129,6 +148,20 @@ export const Reader: Story = {
       "/projects/purchasing/cases?view=active&final_state=active",
     );
     await expect(canvas.getByRole("list", { name: "Versions" })).toBeVisible();
+    const attributes = within(canvas.getByRole("region", { name: "Attributes" }));
+    await expect(attributes.getByText("Sentinel rush")).toBeVisible();
+    await expect(attributes.queryByRole("button")).toBeNull();
+  },
+};
+
+/** The process's own attributes end the page, with Add attribute for one who manages definitions. */
+export const Attributes: Story = {
+  play: async ({ canvas }) => {
+    const section = within(canvas.getByRole("region", { name: "Attributes" }));
+    await expect(section.getByRole("button", { name: /^Sentinel rush/ })).toHaveTextContent(
+      "Sentinel rushYes or no",
+    );
+    await expect(section.getByRole("button", { name: "Add attribute" })).toBeVisible();
   },
 };
 

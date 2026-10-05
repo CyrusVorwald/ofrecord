@@ -19,9 +19,11 @@ import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import type { Session } from "@/lib/session";
 import {
+  type Attribute,
   actorDirectory,
   attributeList,
   type Comment,
+  type DataObject,
   documentTypeList,
   formList,
   type ProcessListItem,
@@ -606,6 +608,28 @@ export const purchasing = (archived = false) => ({
 });
 
 export const OBJECT_ID = "0190a000-0000-7000-8000-0000000000d1";
+/** The purchase request's object, the project's, unless `fields` say otherwise. */
+export const objectRow = (fields: Partial<DataObject> = {}): DataObject => ({
+  id: OBJECT_ID,
+  project_id: PROJECT_ID,
+  name: "Purchase request",
+  plural_name: "Purchase requests",
+  slug: "purchase-request",
+  is_builtin: false,
+  archived_at: null,
+  created_at: "2026-09-01T09:00:00.000Z",
+  updated_at: "2026-09-01T09:00:00.000Z",
+  ...fields,
+});
+/** The built-in Party, the organization's. */
+export const partyObject = objectRow({
+  id: "0190a000-0000-7000-8000-0000000000d2",
+  project_id: null,
+  name: "Party",
+  plural_name: "Parties",
+  slug: "party",
+  is_builtin: true,
+});
 /** The id of a process's version `n`. */
 export const versionId = (n: number) =>
   `0190a000-0000-7000-8000-0000000001${String(n).padStart(2, "0")}`;
@@ -942,13 +966,21 @@ export const editorQueries = (options: { versions?: ProcessVersion[]; reader?: S
       },
     ],
     [versionList(PROJECT_ID, PROCESS_ID).queryKey, { items: versions, next_cursor: null }],
-    [attributeList(OBJECT_ID, PROCESS_ID).queryKey, { items: attributes, next_cursor: null }],
+    [
+      attributeList({ object_id: OBJECT_ID, process_id: PROCESS_ID }).queryKey,
+      { items: attributes, next_cursor: null },
+    ],
   ];
 };
 
-type Attribute = Output<"list-attribute-definitions">["items"][number];
 /** An attribute of the purchase request's object, with a sentinel name. */
-const attribute = (n: number, slug: string, type: string, config: Attribute["config"] = {}) => ({
+export const attributeRow = (
+  n: number,
+  slug: string,
+  type: string,
+  config: Attribute["config"] = {},
+  fields: Partial<Attribute> = {},
+): Attribute => ({
   id: `0190a000-0000-7000-8000-0000000002${String(n).padStart(2, "0")}`,
   project_id: PROJECT_ID,
   owner_kind: "object" as const,
@@ -966,13 +998,14 @@ const attribute = (n: number, slug: string, type: string, config: Attribute["con
   archived_at: null,
   created_at: "2026-09-01T09:00:00.000Z",
   updated_at: "2026-09-01T09:00:00.000Z",
+  ...fields,
 });
 
 /** What a requirement's applicability may name: an amount, a yes or no, and a choice of three. */
 const attributes: Attribute[] = [
-  attribute(1, "amount", "currency"),
-  attribute(2, "urgent", "checkbox"),
-  attribute(3, "category", "select", {
+  attributeRow(1, "amount", "currency"),
+  attributeRow(2, "urgent", "checkbox"),
+  attributeRow(3, "category", "select", {
     options: [
       { id: "equipment", label: "Sentinel equipment" },
       { id: "services", label: "Sentinel services" },

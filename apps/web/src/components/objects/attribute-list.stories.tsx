@@ -1,0 +1,347 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, waitFor, within } from "storybook/test";
+import { keys } from "@/lib/keys";
+import { attributeList, objectList } from "@/lib/tables";
+import { failure, json } from "@/testing/fixtures";
+import {
+  attributeRow,
+  definitionManager,
+  mockApi,
+  OBJECT_ID,
+  objectRow,
+  PROJECT_ID,
+  partyObject,
+  session,
+} from "@/testing/stories";
+import { AttributeList } from "./attribute-list";
+
+const rows = [
+  attributeRow(1, "amount", "currency", { currency: "USD" }, { is_required: true }),
+  attributeRow(2, "vendor", "text", {}, { is_unique: true }),
+  attributeRow(3, "category", "select", {
+    options: [
+      { id: "equipment", label: "Sentinel equipment" },
+      { id: "services", label: "Sentinel services" },
+    ],
+  }),
+  attributeRow(4, "name", "text", {}, { is_builtin: true, is_required: true }),
+  attributeRow(5, "fax", "phone", {}, { archived_at: "2026-09-10T09:00:00.000Z" }),
+  attributeRow(6, "score", "rating", { max: 5, scale: "kept" }),
+];
+const page = { items: rows, next_cursor: null };
+const queries = (reader = definitionManager()) => [
+  [keys.session(), reader],
+  [attributeList({ object_id: OBJECT_ID }).queryKey, page],
+  [objectList(PROJECT_ID).queryKey, { items: [objectRow(), partyObject], next_cursor: null }],
+];
+
+type Handler = Parameters<typeof mockApi>[0][number];
+/** The list read again after a write, behind the story's own answers. */
+const api =
+  (writes: Handler[] = []) =>
+  () =>
+    mockApi([...writes, [/GET \/api\/v1\/attributes/, () => json(200, page)]]);
+
+const meta = {
+  title: "Objects/Attribute list",
+  component: AttributeList,
+  args: { owner: { object_id: OBJECT_ID }, projectId: PROJECT_ID, editable: true },
+  parameters: { queries: queries() },
+  beforeEach: api(),
+} satisfies Meta<typeof AttributeList>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const sent: Record<string, unknown>[] = [];
+const card = (canvas: ReturnType<typeof within>, name: string) =>
+  canvas.getByRole("button", { name: new RegExp(`^Sentinel ${name}`) });
+
+/**
+ * The attributes in the order they were made, each its name, its type, its settings, its flags,
+ * and its options; a built-in one a static row; Add attribute after them, and the archived behind
+ * their disclosure, closed.
+ */
+export const List: Story = {
+  play: async ({ canvas }) => {
+    const list = within(canvas.getByRole("list", { name: "Attributes" }));
+    await expect(list.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Sentinel amountCurrencyUSDRequired",
+      "Sentinel vendorTextUnique",
+      "Sentinel categoryChoiceSentinel equipment, Sentinel services",
+      "Sentinel scoreRatingMaximum 5",
+    ]);
+    await expect(list.getByText("Sentinel name")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Add attribute" })).toBeVisible();
+    await expect(canvas.getByText("Archived (1)")).toBeVisible();
+    await expect(canvas.getByText("Sentinel fax")).not.toBeVisible();
+  },
+};
+
+/** A row opens in place with focus on its name, its key under it; the arrows move between rows; Escape closes it. */
+export const OpenRow: Story = {
+  play: async ({ canvas, userEvent }) => {
+    card(canvas, "amount").focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(card(canvas, "vendor")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    const row = within(canvas.getByRole("group", { name: "Sentinel vendor" }));
+    await waitFor(() => expect(row.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    await expect(row.getByText("Key vendor")).toBeVisible();
+    await expect(row.getByRole("checkbox", { name: "Unique" })).toBeChecked();
+    await expect(row.queryByRole("checkbox", { name: "Multiple values" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Save" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(card(canvas, "vendor")).toHaveFocus());
+  },
+};
+
+/** A choice's saved options are renamed, never removed; one added can be, focus going to the one before. */
+export const SelectWithOptions: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(card(canvas, "category"));
+    const options = within(canvas.getByRole("group", { name: "Options" }));
+    await expect(options.getByRole("textbox", { name: "Option 1" })).toHaveValue(
+      "Sentinel equipment",
+    );
+    await expect(options.queryByRole("button", { name: /^Remove/ })).toBeNull();
+    await userEvent.click(options.getByRole("button", { name: "Add option" }));
+    const added = options.getByRole("textbox", { name: "Option 3" });
+    await waitFor(() => expect(added).toHaveFocus());
+    await userEvent.click(options.getByRole("button", { name: "Remove option 3" }));
+    await waitFor(() => expect(options.getByRole("textbox", { name: "Option 2" })).toHaveFocus());
+  },
+};
+
+/** Enter in an option's label adds the next option and sends nothing. */
+export const EnterAddsOption: Story = {
+  beforeEach: api([[/POST \/api\/v1\/attributes$/, () => json(500, {})]]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add attribute" }));
+    const form = within(canvas.getByRole("form", { name: "New attribute" }));
+    await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    await userEvent.keyboard("Priority");
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "Type" }), "select");
+    await userEvent.click(form.getByRole("button", { name: "Add option" }));
+    await userEvent.keyboard("Low{Enter}");
+    await waitFor(() => expect(form.getByRole("textbox", { name: "Option 2" })).toHaveFocus());
+    await expect(form.getByRole("textbox", { name: "Option 1" })).toHaveValue("Low");
+    await expect(canvas.getByRole("form", { name: "New attribute" })).toBeVisible();
+  },
+};
+
+/** An option left blank: the server's sentence under the options, and focus in that label. */
+export const BlankOption: Story = {
+  beforeEach: api([
+    [
+      /PATCH \/api\/v1\/attributes\//,
+      () =>
+        json(
+          400,
+          failure("invalid", "Sentinel each option needs a label.", {
+            issues: [
+              {
+                path: ["config", "options", 2, "label"],
+                message: "Sentinel each option needs a label.",
+              },
+            ],
+          }),
+        ),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(card(canvas, "category"));
+    await userEvent.click(canvas.getByRole("button", { name: "Add option" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    const blank = canvas.getByRole("textbox", { name: "Option 3" });
+    await waitFor(() => expect(blank).toHaveFocus());
+    await expect(blank).toHaveAttribute("aria-invalid", "true");
+    await expect(blank).toHaveAccessibleDescription("Sentinel each option needs a label.");
+  },
+};
+
+/** A rating's maximum is sent as a number over the configuration the attribute held; a new currency's code as typed. */
+export const SavesTypeFields: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH \/api\/v1\/attributes\//,
+        (_request, body) => {
+          sent.push(body);
+          return json(200, rows[5]);
+        },
+      ],
+      [
+        /POST \/api\/v1\/attributes$/,
+        (_request, body) => {
+          sent.push(body);
+          return json(201, attributeRow(7, "cost", "currency", { currency: "EUR" }));
+        },
+      ],
+      [/GET \/api\/v1\/attributes/, () => json(200, page)],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    sent.length = 0;
+    await userEvent.click(card(canvas, "score"));
+    const max = canvas.getByRole("spinbutton", { name: "Maximum" });
+    await userEvent.clear(max);
+    await userEvent.type(max, "8");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await expect(sent[0]?.config).toEqual({ max: 8, scale: "kept" });
+    await userEvent.click(canvas.getByRole("button", { name: "Add attribute" }));
+    const form = within(canvas.getByRole("form", { name: "New attribute" }));
+    await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    await userEvent.keyboard("Cost");
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "Type" }), "currency");
+    await expect(form.getByRole("textbox", { name: "Currency" })).toHaveAttribute(
+      "placeholder",
+      "USD",
+    );
+    await userEvent.type(form.getByRole("textbox", { name: "Currency" }), "EUR");
+    await userEvent.click(form.getByRole("button", { name: "Add attribute" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await expect(sent[1]).toMatchObject({
+      slug: "cost",
+      type: "currency",
+      config: { currency: "EUR" },
+    });
+  },
+};
+
+/** A built-in attribute is a static row: its facts, with nothing to open, save, or archive. */
+export const BuiltIn: Story = {
+  play: async ({ canvas }) => {
+    const list = within(canvas.getByRole("list", { name: "Attributes" }));
+    await expect(list.getByText("Built in")).toBeVisible();
+    await expect(list.queryByRole("button", { name: /^Sentinel name/ })).toBeNull();
+  },
+};
+
+/** The archived open from their disclosure, read-only. */
+export const ArchivedGroup: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText("Archived (1)"));
+    const archived = within(canvas.getByRole("list", { name: "Archived attributes" }));
+    await expect(archived.getByText("Sentinel fax")).toBeVisible();
+    await expect(archived.queryByRole("button")).toBeNull();
+  },
+};
+
+/** A name the server refuses: its sentence at Name, which takes focus, and no alert. */
+export const NameProblem: Story = {
+  beforeEach: api([
+    [
+      /PATCH \/api\/v1\/attributes\//,
+      () =>
+        json(
+          400,
+          failure("invalid", "Sentinel enter a name.", {
+            issues: [{ path: ["name"], message: "Sentinel enter a name." }],
+          }),
+        ),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(card(canvas, "vendor"));
+    const name = canvas.getByRole("textbox", { name: "Name" });
+    await userEvent.clear(name);
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(name).toHaveAccessibleDescription("Sentinel enter a name."));
+    await expect(name).toHaveFocus();
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
+/**
+ * Archive confirms in place with the registry's text, Escape returning to Archive with the row
+ * still open; a use the server names shows under it.
+ */
+export const InUse: Story = {
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/attributes\/[^/]+\/archive$/,
+      () =>
+        json(
+          422,
+          failure("refused", "Sentinel Purchase request uses Amount in Legal review.", {
+            refusal: { code: "attribute-in-use", message: "Sentinel refusal." },
+          }),
+        ),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(card(canvas, "amount"));
+    await userEvent.click(canvas.getByRole("button", { name: "Archive" }));
+    let confirm = within(canvas.getByRole("group", { name: "Archive attribute" }));
+    await expect(
+      confirm.getByText("Archive the attribute. Its values stay readable."),
+    ).toBeVisible();
+    await expect(confirm.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Archive" })).toHaveFocus());
+    await userEvent.click(canvas.getByRole("button", { name: "Archive" }));
+    confirm = within(canvas.getByRole("group", { name: "Archive attribute" }));
+    await userEvent.click(confirm.getByRole("button", { name: "Archive attribute" }));
+    await expect(await confirm.findByRole("alert")).toHaveTextContent(
+      "Sentinel Purchase request uses Amount in Legal review.",
+    );
+  },
+};
+
+/**
+ * A new attribute: its key follows its name, a choice asks for its options, and Multiple values is
+ * asked only of a type whose number of values it does not fix.
+ */
+export const NewAttribute: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add attribute" }));
+    const form = within(canvas.getByRole("form", { name: "New attribute" }));
+    await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    await userEvent.keyboard("Cost centre");
+    await expect(form.getByText("Key cost_centre")).toBeVisible();
+    await expect(form.queryByRole("textbox", { name: "Slug" })).toBeNull();
+    await expect(form.getByRole("checkbox", { name: "Multiple values" })).not.toBeChecked();
+    for (const type of ["select", "multi_select", "checkbox"]) {
+      await userEvent.selectOptions(form.getByRole("combobox", { name: "Type" }), type);
+      await expect(form.queryByRole("checkbox", { name: "Multiple values" })).toBeNull();
+    }
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "Type" }), "multi_select");
+    await expect(form.getByRole("group", { name: "Options" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Add attribute" })).toHaveFocus(),
+    );
+  },
+};
+
+/** A reader who may not change them sees static rows, options inline, and no Add attribute. */
+export const Reader: Story = {
+  args: { editable: false },
+  parameters: { queries: queries(session()) },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("button", { name: "Add attribute" })).toBeNull();
+    const list = within(canvas.getByRole("list", { name: "Attributes" }));
+    await expect(list.queryByRole("button")).toBeNull();
+    await expect(list.getByText("Sentinel equipment, Sentinel services")).toBeVisible();
+  },
+};
+
+/** At 390 px rows and a row's controls are at touch size, Archive on its own line, and nothing scrolls sideways. */
+export const Phone: Story = {
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas, userEvent }) => {
+    await expect(card(canvas, "vendor").getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    await userEvent.click(card(canvas, "category"));
+    for (const name of ["Save", "Cancel", "Archive", "Add option"]) {
+      await expect(canvas.getByRole("button", { name }).getBoundingClientRect().height).toBe(44);
+    }
+    const top = (name: string) => canvas.getByRole("button", { name }).getBoundingClientRect().top;
+    await expect(top("Archive")).toBeGreaterThan(top("Cancel"));
+    const page = document.documentElement;
+    await expect(page.scrollWidth).toBe(page.clientWidth);
+  },
+};

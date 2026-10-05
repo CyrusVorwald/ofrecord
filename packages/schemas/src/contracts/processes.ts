@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { FormSchema } from "../form.ts";
-import { queryBoolean, rowId, slug } from "../inputs.ts";
+import { named, queryBoolean, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { ProcessDefinition } from "../process-definition.ts";
 import { contract } from "../registry.ts";
@@ -162,7 +162,7 @@ export const createProcess = contract({
   input: z.object({
     project_id: rowId,
     object_id: rowId,
-    name: z.string().trim().min(1, "Enter a name.").max(200, "A name is at most 200 characters."),
+    name: named(),
     slug,
   }),
   output: ProcessRow,

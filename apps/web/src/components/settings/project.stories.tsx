@@ -2,7 +2,14 @@ import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
-import { objectList, processList, projectList, templateList } from "@/lib/tables";
+import {
+  formList,
+  objectList,
+  policyList,
+  processList,
+  projectList,
+  templateList,
+} from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   administrator,
@@ -11,8 +18,10 @@ import {
   mockApi,
   never,
   OBJECT_ID,
+  objectRow,
   PROCESS_ID,
   PROJECT_ID,
+  partyObject,
   processListItem,
   projectAdministrator,
   purchasing,
@@ -37,19 +46,17 @@ const processes = page([
   }),
   processListItem({ open_cases: 1 }),
 ]);
-const objects = page([
-  {
-    id: OBJECT_ID,
-    project_id: PROJECT_ID,
-    name: "Purchase request",
-    plural_name: "Purchase requests",
-    slug: "purchase-request",
-    is_builtin: false,
-    archived_at: null,
-    created_at: at,
-    updated_at: at,
-  },
-]);
+const objects = page([objectRow(), partyObject]);
+const definition = (n: number, name: string, project_id: string | null) => ({
+  id: `0190a000-0000-7000-8000-0000000003${n}0`,
+  project_id,
+  name,
+  slug: name.toLowerCase().replaceAll(" ", "-"),
+  current_version_id: null,
+  archived_at: null,
+  created_at: at,
+  updated_at: at,
+});
 const queries = (
   options: { archived?: boolean; reader?: ReturnType<typeof administrator> } = {},
 ) => [
@@ -58,6 +65,11 @@ const queries = (
   [templateList(PROJECT_ID).queryKey, { items: [grant, template()] }],
   [processList(PROJECT_ID).queryKey, processes],
   [objectList(PROJECT_ID).queryKey, objects],
+  [formList(PROJECT_ID).queryKey, page([definition(1, "Sentinel purchase form", PROJECT_ID)])],
+  [
+    policyList(PROJECT_ID).queryKey,
+    page([{ ...definition(2, "Sentinel procurement policy", null), citation: null }]),
+  ],
 ];
 
 /** What `enable-template` answers, the saved version carrying `findings`. */
@@ -127,6 +139,7 @@ const api =
 const enabling: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/enable-template$`);
 const archiving: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/archive$`);
 const creating: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/processes$`);
+const creatingObject: Handler[0] = /POST \/api\/v1\/objects$/;
 
 const meta = {
   title: "Settings/Project",
@@ -317,7 +330,13 @@ export const NoProcesses: Story = {
 
 /** No object a process can be about: New process waits for a template. */
 export const NoObject: Story = {
-  parameters: { queries: [...queries(), [objectList(PROJECT_ID).queryKey, page([])]] },
+  parameters: {
+    queries: [
+      ...queries(),
+      [objectList(PROJECT_ID).queryKey, page([])],
+      [processList(PROJECT_ID).queryKey, page([])],
+    ],
+  },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Enable a template first.")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "New process" })).toBeNull();
@@ -387,6 +406,71 @@ export const CreatingProcess: Story = {
       "aria-busy",
       "true",
     );
+  },
+};
+
+/**
+ * The objects, each a link to its attributes, the organization's marked, then the forms and the
+ * policies, listed with no page yet; New object in the objects' heading row.
+ */
+export const Definitions: Story = {
+  play: async ({ canvas }) => {
+    const objectRows = within(canvas.getByRole("list", { name: "Objects" }));
+    const [party, purchase] = objectRows.getAllByRole("link");
+    await expect(purchase).toHaveAttribute(
+      "href",
+      "/projects/purchasing/objects/purchase-request/attributes",
+    );
+    await expect(party).toHaveTextContent("PartypartyAcross the organization");
+    await expect(canvas.getByRole("button", { name: "New object" })).toBeVisible();
+    const forms = within(canvas.getByRole("list", { name: "Forms" }));
+    await expect(forms.getByText("Sentinel purchase form")).toBeVisible();
+    await expect(forms.queryByRole("link")).toBeNull();
+    const policies = within(canvas.getByRole("list", { name: "Policies" }));
+    await expect(policies.getByRole("listitem")).toHaveTextContent(
+      "Sentinel procurement policysentinel-procurement-policyAcross the organization",
+    );
+  },
+};
+
+/** New object: a name, its plural, and the slug that follows the name; Escape returns to the button. */
+export const NewObject: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New object" }));
+    const form = within(canvas.getByRole("form", { name: "New object" }));
+    await expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await userEvent.keyboard("Vendor site");
+    await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("vendor-site");
+    await userEvent.type(form.getByRole("textbox", { name: "Plural name" }), "Vendor sites");
+    await userEvent.keyboard("{Escape}");
+    await expect(canvas.getByRole("button", { name: "New object" })).toHaveFocus();
+  },
+};
+
+/** A taken object slug: the server's sentence at Slug, which takes focus. */
+export const ObjectSlugTaken: Story = {
+  beforeEach: api([
+    [
+      creatingObject,
+      () =>
+        json(
+          409,
+          failure("conflict", "Sentinel object slug taken.", {
+            issues: [{ path: ["slug"], message: "Sentinel object slug taken." }],
+          }),
+        ),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New object" }));
+    const form = within(canvas.getByRole("form", { name: "New object" }));
+    await userEvent.keyboard("Purchase request");
+    await userEvent.type(form.getByRole("textbox", { name: "Plural name" }), "Purchase requests");
+    await userEvent.click(form.getByRole("button", { name: "Create object" }));
+    const slug = form.getByRole("textbox", { name: "Slug" });
+    await waitFor(() => expect(slug).toHaveAccessibleDescription("Sentinel object slug taken."));
+    await expect(slug).toHaveFocus();
+    await expect(canvas.queryByRole("alert")).toBeNull();
   },
 };
 

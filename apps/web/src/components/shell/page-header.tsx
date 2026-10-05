@@ -7,8 +7,105 @@ import {
   BreadcrumbSeparator,
 } from "@ofrecord/ui/components/breadcrumb";
 import { SidebarTrigger } from "@ofrecord/ui/components/sidebar";
+import { Skeleton } from "@ofrecord/ui/components/skeleton";
+import { Link, useRouteContext } from "@tanstack/react-router";
 import { Fragment, type ReactElement, type ReactNode } from "react";
+import { NoMatches } from "@/components/empty-states";
+import { firstView } from "@/lib/case-list";
+import { managesProject, useSession } from "@/lib/session";
+import type { Project } from "@/lib/tables";
 import { PaletteButton } from "./command-palette";
+
+type Crumb = { label: string; link?: ReactElement };
+
+/**
+ * A page under a project: its header, then `heading`, which takes focus by `headingId`, over
+ * `children`; with no `heading`, the page while it is read, or `missing` when its address names
+ * nothing.
+ */
+export function ProjectPage({
+  crumbs,
+  heading,
+  headingId,
+  actions,
+  missing,
+  children,
+}: {
+  crumbs: Crumb[];
+  heading?: string;
+  headingId?: string;
+  actions?: ReactNode;
+  missing?: string | undefined;
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      <PageHeader actions={actions} crumbs={crumbs} />
+      <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
+        <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 text-sm md:px-8">
+          {heading ? (
+            <>
+              <h1
+                id={headingId}
+                tabIndex={-1}
+                className="min-w-0 text-xl font-semibold tracking-tight break-words outline-none"
+              >
+                {heading}
+              </h1>
+              {children}
+            </>
+          ) : missing ? (
+            <NoMatches title={missing} />
+          ) : (
+            <Skeleton aria-busy className="h-24 w-full" />
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** A project page's states while it loads and when its address names nothing, under `useCrumbs`. */
+export function projectPageStates(useCrumbs: (project: Project) => Crumb[], missing: string) {
+  const Placeholder = ({ missing }: { missing?: string }) => (
+    <ProjectPage
+      crumbs={useCrumbs(useRouteContext({ from: "/_app/projects/$projectSlug" }).project)}
+      missing={missing}
+    />
+  );
+  return {
+    pendingComponent: () => <Placeholder />,
+    notFoundComponent: () => <Placeholder missing={missing} />,
+  };
+}
+
+/** The project, linking to its cases. */
+export const projectCrumb = ({ name, slug }: Project): Crumb => ({
+  label: name,
+  link: (
+    <Link to="/projects/$projectSlug/cases" params={{ projectSlug: slug }} search={firstView} />
+  ),
+});
+
+/**
+ * Where a page of a project's definitions sits, then `trail`: from the settings to the project's,
+ * or, for a reader who does not configure the project, from the project's cases.
+ */
+export function useProjectCrumbs(project: Project, trail: Crumb[]): Crumb[] {
+  return [
+    ...(managesProject(useSession(), project.id)
+      ? [
+          { label: "Settings" },
+          { label: "Projects", link: <Link to="/settings/projects" /> },
+          {
+            label: project.name,
+            link: <Link to="/settings/projects/$slug" params={{ slug: project.slug }} />,
+          },
+        ]
+      : [projectCrumb(project)]),
+    ...trail,
+  ];
+}
 
 /**
  * The sidebar's trigger and where the page sits, from its Project down; each crumb above the page
@@ -21,7 +118,7 @@ export function PageHeader({
   children,
   actions,
 }: {
-  crumbs: { label: string; link?: ReactElement }[];
+  crumbs: Crumb[];
   children?: ReactNode;
   actions?: ReactNode;
 }) {

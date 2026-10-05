@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isServiceError } from "../errors.ts";
+import { isServiceError, type ServiceError } from "../errors.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
 describe.skipIf(!hasDatabase())("data operations", () => {
@@ -341,5 +341,315 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     await expect(
       h.run("update-record", "requester", { record_id: record.id, values: { name: "" } }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && e.message === "Name is required.");
+  });
+
+  /** The error an operation answers with, or throws when it succeeds. */
+  async function failure(run: Promise<unknown>): Promise<ServiceError> {
+    try {
+      await run;
+    } catch (error) {
+      if (isServiceError(error)) return error;
+      throw error;
+    }
+    throw new Error("expected the operation to fail");
+  }
+  const issues = async (run: Promise<unknown>) =>
+    ((await failure(run)).details.issues as { path: string[]; message: string }[]).map(
+      (i) => `${i.path.join(".")}: ${i.message}`,
+    );
+
+  it("answers a taken slug with 409 at the slug, and a missing name at the name", async () => {
+    const taken = await failure(
+      h.run("create-object", "admin", {
+        project_id: h.organization.projectId,
+        name: "Vendor again",
+        plural_name: "Vendors",
+        slug: "vendor",
+      }),
+    );
+    expect(taken.code).toBe("conflict");
+    expect(taken.details.issues).toEqual([
+      { path: ["slug"], message: "Another object in this project has the slug vendor." },
+    ]);
+    expect(
+      await issues(
+        h.run("create-attribute", "admin", {
+          object_id: objectId,
+          name: "Amount",
+          slug: "amount",
+          type: "text",
+        }),
+      ),
+    ).toEqual(["slug: Another attribute of this object or its processes has the slug amount."]);
+    expect(
+      await issues(
+        h.run("create-object", "admin", { name: "Party", plural_name: "Parties", slug: "party" }),
+      ),
+    ).toEqual(["slug: Another object in the organization has the slug party."]);
+    expect(
+      await issues(h.run("create-object", "admin", { name: " ", plural_name: "", slug: "blank" })),
+    ).toEqual(["name: Enter a name.", "plural_name: Enter a plural name."]);
+  });
+
+  it("checks an attribute's configuration and default by its type, and never removes an option", async () => {
+    const add = (fields: Record<string, unknown>) =>
+      issues(
+        h.run("create-attribute", "admin", {
+          object_id: objectId,
+          name: "Field",
+          slug: "field",
+          ...fields,
+        }),
+      );
+    expect(await add({ type: "select" })).toEqual(["config.options: Add an option."]);
+    expect(await add({ type: "currency", config: { currency: "usd" } })).toEqual([
+      "config.currency: A currency is three capital letters, such as USD.",
+    ]);
+    expect(await add({ type: "rating", config: { max: 11 } })).toEqual([
+      "config.max: The maximum is a whole number from 1 to 10.",
+    ]);
+    const elsewhere = await h.run<{ id: string }>("create-project", "admin", { name: "Elsewhere" });
+    const theirs = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: elsewhere.id,
+      name: "Site",
+      plural_name: "Sites",
+      slug: "site",
+    });
+    for (const config of [{}, { object_id: h.organization.projectId }, { object_id: theirs.id }])
+      expect(await add({ type: "record_reference", config })).toEqual([
+        "config.object_id: Choose an object.",
+      ]);
+    expect(await add({ type: "number", default_value: "ten" })).toEqual([
+      "default_value: Field must be a number.",
+    ]);
+    expect(await add({ type: "text", is_unique: true, default_value: "X" })).toEqual([
+      "default_value: A unique attribute takes no default.",
+    ]);
+    expect(await add({ type: "actor_reference", default_value: { actor_id: "nobody" } })).toEqual([
+      "default_value: A record, person, or address attribute takes no default.",
+    ]);
+    expect(await add({ type: "checkbox", is_multi_value: true })).toEqual([
+      "is_multi_value: Choice and Yes or no hold one value; Choices hold several.",
+    ]);
+    const choices = await h.run<{ is_multi_value: boolean }>("create-attribute", "admin", {
+      object_id: objectId,
+      name: "Areas",
+      slug: "areas",
+      type: "multi_select",
+      config: { options: [{ id: "north", label: "North" }] },
+    });
+    expect(choices.is_multi_value).toBe(true);
+
+    const fixed = async (type: string, config: Record<string, unknown>, change: object) => {
+      const made = await h.run<{ id: string }>("create-attribute", "admin", {
+        object_id: objectId,
+        name: `Fixed ${type}`,
+        slug: `fixed_${type}`,
+        type,
+        config,
+      });
+      return issues(h.run("update-attribute", "admin", { attribute_id: made.id, ...change }));
+    };
+    expect(await fixed("currency", { currency: "USD" }, { config: { currency: "usd" } })).toEqual([
+      "config.currency: A currency is three capital letters, such as USD.",
+      "config.currency: Set when the attribute is made.",
+    ]);
+    expect(
+      (await failure(h.run("update-attribute", "admin", { attribute_id: amountId, name: "Sum" })))
+        .message,
+    ).toBe("An archived attribute cannot be changed.");
+    expect(await fixed("rating", { max: 10 }, { config: { max: 3 } })).toEqual([
+      "config.max: The maximum cannot go down.",
+    ]);
+    expect(
+      await fixed(
+        "record_reference",
+        { object_id: h.organization.partyObjectId },
+        { config: { object_id: objectId } },
+      ),
+    ).toEqual(["config.object_id: Set when the attribute is made."]);
+    const code = (
+      await h.run<{ items: { id: string; slug: string }[] }>(
+        "list-attribute-definitions",
+        "admin",
+        { object_id: objectId },
+      )
+    ).items.find((a) => a.slug === "code");
+    expect(
+      await issues(
+        h.run("update-attribute", "admin", { attribute_id: code?.id, default_value: "X" }),
+      ),
+    ).toEqual(["default_value: A unique attribute takes no default."]);
+    const partyName = (
+      await h.run<{ items: { id: string; slug: string }[] }>(
+        "list-attribute-definitions",
+        "admin",
+        { object_id: h.organization.partyObjectId },
+      )
+    ).items.find((a) => a.slug === "name");
+    expect(
+      (
+        await failure(
+          h.run("update-attribute", "admin", { attribute_id: partyName?.id, name: "X" }),
+        )
+      ).message,
+    ).toBe("A built-in attribute cannot be changed.");
+
+    const tier = (
+      await h.run<{ items: { id: string; slug: string }[] }>(
+        "list-attribute-definitions",
+        "admin",
+        { object_id: objectId },
+      )
+    ).items.find((a) => a.slug === "tier");
+    expect(
+      await issues(
+        h.run("update-attribute", "admin", {
+          attribute_id: tier?.id,
+          config: { options: [{ id: "gold", label: "Gold" }] },
+        }),
+      ),
+    ).toEqual(["config.options: An option cannot be removed. Rename it instead."]);
+    const renamed = await h.run<{ config: unknown; default_value: unknown }>(
+      "update-attribute",
+      "admin",
+      {
+        attribute_id: tier?.id,
+        config: {
+          options: [
+            { id: "gold", label: "Gold tier" },
+            { id: "silver", label: "Silver" },
+            { id: "bronze", label: "Bronze" },
+          ],
+        },
+        default_value: { option_id: "bronze" },
+      },
+    );
+    expect(renamed.default_value).toEqual({ option_id: "bronze" });
+    const record = await h.run<{ values: Record<string, unknown> }>("create-record", "requester", {
+      object_id: objectId,
+      values: { code: "V-default" },
+    });
+    expect(record.values.tier).toEqual({ option_id: "bronze" });
+    await h.run("update-attribute", "admin", { attribute_id: tier?.id, default_value: null });
+  });
+
+  it("refuses to archive an attribute a current process or intake form uses, and names where", async () => {
+    const purchase = await h.installPurchaseRequest();
+    const attributes = (
+      await h.run<{ items: { id: string; slug: string }[] }>(
+        "list-attribute-definitions",
+        "admin",
+        { object_id: purchase.objectId },
+      )
+    ).items;
+    const id = (slug: string) => attributes.find((a) => a.slug === slug)?.id;
+    const inUse = await failure(
+      h.run("archive-attribute", "admin", { attribute_id: id("amount") }),
+    );
+    expect(inUse.details.refusal).toEqual({
+      code: "attribute-in-use",
+      message:
+        "Purchase request uses Amount in Legal review. The form Purchase request sets Amount. Remove it there to archive Amount.",
+    });
+    expect(
+      (await failure(h.run("archive-attribute", "admin", { attribute_id: id("vendor") }))).message,
+    ).toBe("The form Purchase request sets Vendor. Remove it there to archive Vendor.");
+    const add = (fields: Record<string, unknown>) =>
+      h.run<{ id: string }>("create-attribute", "admin", { type: "checkbox", ...fields });
+    const rush = await add({ process_id: purchase.processId, name: "Rush", slug: "rush" });
+    expect(
+      await issues(add({ process_id: purchase.processId, name: "Amount", slug: "amount" })),
+    ).toEqual(["slug: Another attribute of this process or its object has the slug amount."]);
+    expect(
+      await issues(add({ process_id: purchase.processId, name: "Rush", slug: "rush" })),
+    ).toEqual(["slug: Another attribute of this process or its object has the slug rush."]);
+    expect(await issues(add({ object_id: purchase.objectId, name: "Rush", slug: "rush" }))).toEqual(
+      ["slug: Another attribute of this object or its processes has the slug rush."],
+    );
+    const { current_version: current } = await h.run<{
+      current_version: { definition: { requirements: { id: string; appliesWhen?: unknown }[] } };
+    }>("get-process", "admin", { project_id: purchase.projectId, process_id: purchase.processId });
+    await h.run("save-process-version", "admin", {
+      project_id: purchase.projectId,
+      process_id: purchase.processId,
+      definition: {
+        ...current.definition,
+        requirements: current.definition.requirements.map((r) =>
+          r.id === "legal"
+            ? { ...r, appliesWhen: { all: [{ attribute: "rush", is: [true] }] } }
+            : r,
+        ),
+      },
+    });
+    expect(
+      (await failure(h.run("archive-attribute", "admin", { attribute_id: rush.id }))).message,
+    ).toBe("Purchase request uses Rush in Legal review. Remove it there to archive Rush.");
+  });
+
+  it("changes no object, attribute, or record in an archived project", async () => {
+    const project = await h.run<{ id: string }>("create-project", "admin", {
+      name: "Shut data",
+    });
+    const enabled = await h.run<{ object_id: string }>("enable-template", "admin", {
+      project_id: project.id,
+      template: "purchase-request",
+    });
+    const attribute = (
+      await h.run<{ items: { id: string; slug: string }[] }>(
+        "list-attribute-definitions",
+        "admin",
+        { object_id: enabled.object_id },
+      )
+    ).items.find((a) => a.slug === "urgent");
+    const record = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: enabled.object_id,
+      values: { amount: { amount: "5", currency: "USD" }, vendor: "V" },
+    });
+    await h.run("archive-project", "admin", { project_id: project.id });
+    const writes: [string, Record<string, unknown>][] = [
+      [
+        "create-object",
+        { project_id: project.id, name: "Site", plural_name: "Sites", slug: "site" },
+      ],
+      ["update-object", { object_id: enabled.object_id, name: "Renamed" }],
+      [
+        "create-attribute",
+        { object_id: enabled.object_id, name: "Note", slug: "note", type: "text" },
+      ],
+      ["update-attribute", { attribute_id: attribute?.id, name: "Rush" }],
+      ["archive-attribute", { attribute_id: attribute?.id }],
+      [
+        "create-record",
+        {
+          object_id: enabled.object_id,
+          values: { amount: { amount: "5", currency: "USD" }, vendor: "W" },
+        },
+      ],
+      ["update-record", { record_id: record.id, values: { vendor: "X" } }],
+    ];
+    for (const [operation, input] of writes) {
+      const error = await failure(h.run(operation, "admin", input));
+      expect([operation, (error.details.refusal as { message: string }).message]).toEqual([
+        operation,
+        "Shut data is archived, so its cases can be read but nothing starts or changes in it.",
+      ]);
+    } // A definition of the organization belongs to no project, so none refuses it.
+    const scratch = await h.run<{ id: string }>("create-object", "admin", {
+      name: "Scratch",
+      plural_name: "Scratches",
+      slug: "scratch",
+    });
+    const note = await h.run<{ id: string }>("create-attribute", "admin", {
+      object_id: scratch.id,
+      name: "Note",
+      slug: "note",
+      type: "text",
+    });
+    const renamed = await h.run<{ name: string }>("update-attribute", "admin", {
+      attribute_id: note.id,
+      name: "Remark",
+    });
+    expect(renamed.name).toBe("Remark");
   });
 });

@@ -20,6 +20,10 @@ export const slug = z
     "A slug is lower-case letters, digits, dashes, and underscores, and starts with a letter.",
   );
 
+/** A name a person gives a definition, trimmed: "Enter a name." when empty; `what` names the field. */
+export const named = (what = "name") =>
+  z.string().trim().min(1, `Enter a ${what}.`).max(200, `A ${what} is at most 200 characters.`);
+
 /** An ISO 8601 instant with its offset, as JSON carries one. */
 export const instant = z.iso.datetime({ offset: true });
 

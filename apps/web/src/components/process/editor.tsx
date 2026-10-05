@@ -6,16 +6,17 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactElement, useCallback, useMemo, useRef, useState } from "react";
+import { type ReactElement, useMemo, useRef, useState } from "react";
+import { useCardStack } from "@/components/card-stack";
 import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { Section } from "@/components/section";
+import { Select } from "@/components/settings/fields";
 import { usePaletteGroups } from "@/components/shell/command-palette";
 import { PageHeader } from "@/components/shell/page-header";
-import { useListNavigation } from "@/hooks/use-list-navigation";
 import { ApiError } from "@/lib/api";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
@@ -39,13 +40,10 @@ import { useWrite } from "@/lib/writes";
 import { DefinitionView } from "./definition-view";
 import {
   AddButton,
-  cardId,
   type Editing,
   milestoneFields,
-  nameFieldId,
   PartCard,
   type Section as Sections,
-  Select,
   stageFields,
   unnamed,
 } from "./part-card";
@@ -182,20 +180,12 @@ function ProcessEditor({
         ? "Fix the blocking findings to save."
         : null;
   const [discarding, setDiscarding] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
-
   // One roving order over the stack: each stage's heading, then its requirements; then the milestones.
   const order = stackOf(definition)
     .flatMap((g) => [...(g.stage ? [g.stage.id] : []), ...g.tiers.flat()])
     .concat(definition.milestones.map((m) => m.id));
-  const open = useCallback(
-    (id: string) => {
-      setOpenId(id);
-      focusOn(nameFieldId(id));
-    },
-    [focusOn],
-  );
-  const { itemProps } = useListNavigation(order, open);
+  const stack = useCardStack(order, focusOn);
+  const { open } = stack;
   const add = (stageId: string | null) => {
     const id = mintId(definition, "requirement");
     change((def) => addRequirement(def, id, stageId));
@@ -210,6 +200,7 @@ function ProcessEditor({
   const adding = useRef({ add, addOne });
   adding.current = { add, addOne };
   const editing: Editing = {
+    ...stack,
     projectId: project.id,
     objectId: process.object_id,
     processId: process.id,
@@ -217,16 +208,8 @@ function ProcessEditor({
     change,
     add,
     sentenceOf,
-    openId,
-    open,
-    close: (id) => {
-      setOpenId(null);
-      focusOn(cardId(id));
-    },
-    focusOn,
     problems: problems ?? noProblems(),
     findings: report?.findings ?? [],
-    itemProps,
   };
   const actionOf = (finding: Finding) => {
     const target = findingTarget(finding, definition);

@@ -28,6 +28,7 @@ import {
   recordIssues,
   setValues,
   toLiteral,
+  withDefaults,
 } from "../records/values.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -126,10 +127,11 @@ async function resolveRecord(
   intake: Awaited<ReturnType<typeof resolveIntake>>,
 ): Promise<string> {
   const fields = intake.formVersion.schema.fields;
-  const values: Record<string, unknown> = { ...input.values };
+  const given: Record<string, unknown> = { ...input.values };
   for (const field of fields) {
-    if (field.attribute) values[field.attribute] ??= intake.values[field.slug];
+    if (field.attribute) given[field.attribute] ??= intake.values[field.slug];
   }
+  const values = withDefaults(objectAttributes, given);
   const issues: Issue[] = [...intake.issues];
   for (const issue of input.record_id ? [] : recordIssues(objectAttributes, values)) {
     const slug = issue.path[1] as string;

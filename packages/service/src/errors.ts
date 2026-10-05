@@ -66,6 +66,20 @@ export const notPermitted = (message = "You do not have permission to do that.")
   new ServiceError("not_permitted", message);
 export const refused = (refusal: Refusal) =>
   new ServiceError("refused", refusal.message, { refusal });
+/**
+ * A slug another row of its scope has, its Project's or, in none, the Organization's unless
+ * `where` names it: 409 with the problem at `slug`, "Another object in this project has the slug
+ * vendor."
+ */
+export function slugTaken(
+  what: string,
+  slug: string,
+  projectId: string | null,
+  where = projectId ? "in this project" : "in the organization",
+) {
+  const message = `Another ${what} ${where} has the slug ${slug}.`;
+  return new ServiceError("conflict", message, { issues: [{ path: ["slug"], message }] });
+}
 /** A client-minted id that another row already has (docs/client-architecture.md). */
 export const idTaken = () => new ServiceError("conflict", "That id is already taken.");
 export const isServiceError = (e: unknown, code?: ServiceErrorCode): e is ServiceError =>

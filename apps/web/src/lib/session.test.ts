@@ -48,6 +48,16 @@ describe("the session", () => {
     expect(mayRun(everywhere, "start-case")).toBe(true);
   });
 
+  it("changes an organization's object's attributes only with definitions held across it", () => {
+    const inProject = reader([], { p1: ["project.read", "project.definitions.manage"] });
+    const across = reader(["project.definitions.manage"], {});
+    // A project's object: its project's grant is enough.
+    expect(mayRun(inProject, "create-attribute", "p1")).toBe(true);
+    // The organization's, such as Party, named with no project: only a grant across it.
+    expect(mayRun(inProject, "create-attribute")).toBe(false);
+    expect(mayRun(across, "create-attribute")).toBe(true);
+  });
+
   it("administers with an organization permission or project.manage anywhere", () => {
     expect(administers(reader(["org.definitions.manage"], {}))).toBe(true);
     expect(mayGrant(reader(["org.definitions.manage"], {}))).toBe(false);

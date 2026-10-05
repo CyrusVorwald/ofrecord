@@ -5,7 +5,7 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { FieldProblem } from "@/components/field-problem";
-import { TextField } from "@/components/settings/fields";
+import { Select, TextField } from "@/components/settings/fields";
 import {
   applicabilityOf,
   type Comparison,
@@ -13,7 +13,7 @@ import {
   conditionsOf,
 } from "@/lib/process-draft";
 import { attributeList } from "@/lib/tables";
-import { AddButton, type Editing, Select } from "./part-card";
+import { AddButton, type Editing } from "./part-card";
 
 /** Types whose values are numbers, which alone compare by more or less, as the engine compares. */
 const numeric = new Set(["number", "currency", "rating"]);
@@ -55,7 +55,7 @@ export function Applicability({
   onChange: (appliesWhen: Requirement["appliesWhen"]) => void;
 }) {
   const attributes = useSuspenseQuery(
-    attributeList(editing.objectId, editing.processId),
+    attributeList({ object_id: editing.objectId, process_id: editing.processId }),
   ).data.items.filter((a) => !a.archived_at);
   const conditions = conditionsOf(requirement);
   if (!conditions) {

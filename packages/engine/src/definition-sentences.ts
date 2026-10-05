@@ -35,6 +35,12 @@ export function partNamer(requirements: Parts, milestones: Parts) {
   return { milestone, part: (id: string) => requirementNames.get(id) ?? milestone(id) };
 }
 
+/** The names of the requirements whose applicability tests the attribute, in the definition's order. */
+export const attributeUses = (d: ProcessDefinition, slug: string): string[] =>
+  d.requirements
+    .filter((r) => r.appliesWhen?.all.some((t) => t.attribute === slug))
+    .map((r) => r.name);
+
 /**
  * One sentence for each Requirement, Stage, and Milestone of a definition, by id, naming what each
  * refers to as `references` name it: what the process editor's cards and a version's page read.

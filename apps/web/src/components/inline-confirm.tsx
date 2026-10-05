@@ -31,7 +31,12 @@ export function InlineConfirm({
     <fieldset
       aria-label={action}
       className="flex min-w-0 flex-col gap-2 text-sm"
-      onKeyDown={(event) => event.key === "Escape" && onCancel()}
+      onKeyDown={(event) => {
+        // Taken here, so a card or form around the confirmation stays open.
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        onCancel();
+      }}
     >
       <p>{text}</p>
       <div className="flex flex-wrap items-center gap-2">

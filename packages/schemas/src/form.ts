@@ -1,26 +1,16 @@
 import { z } from "zod";
+import { formFieldTypes } from "./lists.ts";
+
+export { formFieldTypes };
+
+/** A select's options, by id and label, as a Form field and an Attribute's `config` hold them. */
+export const SelectOptions = z.array(z.object({ id: z.string().min(1), label: z.string().min(1) }));
 
 /**
  * A Form version's `schema` (docs/data-model.md, forms). Fields are typed like Attributes so an
  * intake response can seed a Record: a field with `attribute` writes its value to that Attribute
  * of the Process's Object. Values are keyed by field slug.
  */
-export const formFieldTypes = [
-  "text",
-  "number",
-  "currency",
-  "date",
-  "timestamp",
-  "checkbox",
-  "select",
-  "multi_select",
-  "email",
-  "phone",
-] as const;
-
-/** A select's options, by id and label, as a Form field and an Attribute's `config` hold them. */
-export const SelectOptions = z.array(z.object({ id: z.string().min(1), label: z.string().min(1) }));
-
 export const FormField = z
   .strictObject({
     slug: z.string().regex(/^[a-z][a-z0-9_]*$/),

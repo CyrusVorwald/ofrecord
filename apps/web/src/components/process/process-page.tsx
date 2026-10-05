@@ -1,28 +1,28 @@
 import { buttonVariants } from "@ofrecord/ui/components/button";
 import { Item } from "@ofrecord/ui/components/item";
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo } from "react";
 import { ActorName } from "@/components/actor-name";
-import { NoMatches } from "@/components/empty-states";
 import { type Fact, Facts } from "@/components/facts";
+import { AttributeList } from "@/components/objects/attribute-list";
 import { Section } from "@/components/section";
 import { usePaletteGroups } from "@/components/shell/command-palette";
-import { PageHeader } from "@/components/shell/page-header";
-import { firstView } from "@/lib/case-list";
+import { ProjectPage, useProjectCrumbs } from "@/components/shell/page-header";
 import { focusShown } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
 import { hasDraft } from "@/lib/process-drafts";
-import { managesProject, mayRun, useSession } from "@/lib/session";
+import { mayRun, useSession } from "@/lib/session";
 import {
+  attributeList,
+  objectList,
   type ProcessListItem,
   type ProcessVersion,
   type Project,
   processList,
   versionList,
 } from "@/lib/tables";
-import { DefinitionView } from "./definition-view";
+import { DefinitionView, Group } from "./definition-view";
 import { OpenCases } from "./open-cases";
 import { Changes, ProcessReport } from "./report";
 
@@ -38,6 +38,18 @@ export async function loadProcessPage(queryClient: QueryClient, projectId: strin
   return { process, versions: versions.items };
 }
 
+/** The process page reads its own attributes too, and the objects a record attribute may be of. */
+export async function loadProcessAttributes(
+  queryClient: QueryClient,
+  projectId: string,
+  processId: string,
+) {
+  await Promise.all([
+    queryClient.ensureQueryData(attributeList({ process_id: processId })),
+    queryClient.ensureQueryData(objectList(projectId)),
+  ]);
+}
+
 /** Found by the loader, which answers not found for a slug no process has. */
 export function useProcess(project: Project, slug: string) {
   const process = useSuspenseQuery(processList(project.id)).data.items.find(
@@ -47,31 +59,9 @@ export function useProcess(project: Project, slug: string) {
   return { process, versions, params: { projectSlug: project.slug, processSlug: process.slug } };
 }
 
-/**
- * Where a process's page sits: from the settings to the project's, then the process, and `last`
- * when one of its pages is open; for a reader who does not configure the project, from the
- * project's cases.
- */
-export function useProcessCrumbs(project: Project, process?: ProcessListItem, last?: string) {
-  const projectSlug = project.slug;
-  return [
-    ...(managesProject(useSession(), project.id)
-      ? [
-          { label: "Settings" },
-          { label: "Projects", link: <Link to="/settings/projects" /> },
-          {
-            label: project.name,
-            link: <Link to="/settings/projects/$slug" params={{ slug: projectSlug }} />,
-          },
-        ]
-      : [
-          {
-            label: project.name,
-            link: (
-              <Link to="/projects/$projectSlug/cases" params={{ projectSlug }} search={firstView} />
-            ),
-          },
-        ]),
+/** Where a process's page sits: under its project, then the process, then `last` when given. */
+export const useProcessCrumbs = (project: Project, process?: ProcessListItem, last?: string) =>
+  useProjectCrumbs(project, [
     ...(process
       ? [
           {
@@ -79,73 +69,14 @@ export function useProcessCrumbs(project: Project, process?: ProcessListItem, la
             link: (
               <Link
                 to="/projects/$projectSlug/processes/$processSlug"
-                params={{ projectSlug, processSlug: process.slug }}
+                params={{ projectSlug: project.slug, processSlug: process.slug }}
               />
             ),
           },
         ]
       : []),
     ...(last ? [{ label: last }] : []),
-  ];
-}
-
-/**
- * A process's page under its crumbs, a version's when `version` is given, with `actions` in the
- * header; then its name over `children`. Without `process`, a placeholder.
- */
-function Page({
-  project,
-  process,
-  version,
-  actions,
-  children,
-}: {
-  project: Project;
-  process?: ProcessListItem;
-  version?: number;
-  actions?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      <PageHeader
-        actions={actions}
-        crumbs={useProcessCrumbs(
-          project,
-          process,
-          version === undefined ? undefined : `Version ${version}`,
-        )}
-      />
-      <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
-        <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 text-sm md:px-8">
-          {process && (
-            <h1
-              id="process-heading"
-              tabIndex={-1}
-              className="min-w-0 text-xl font-semibold tracking-tight break-words outline-none"
-            >
-              {process.name}
-            </h1>
-          )}
-          {children}
-        </div>
-      </div>
-    </>
-  );
-}
-
-/** A process's page while it is read, or with `missing` when its address names none: the header stays. */
-export const ProcessPlaceholder = ({
-  project,
-  missing,
-}: {
-  project: Project;
-  missing?: string;
-}) => (
-  <Page project={project}>
-    {missing ? <NoMatches title={missing} /> : <Skeleton aria-busy className="h-24 w-full" />}
-  </Page>
-);
+  ]);
 
 /** When a version was saved, by whom, and how many open cases run on it, `cases` linking to them. */
 const versionFacts = (version: ProcessVersion, cases?: ReactNode): Fact[] => [
@@ -218,9 +149,10 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
     ),
   );
   return (
-    <Page
-      project={project}
-      process={process}
+    <ProjectPage
+      crumbs={useProcessCrumbs(project, process)}
+      heading={process.name}
+      headingId="process-heading"
       actions={
         editable && (
           <Link
@@ -284,7 +216,18 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
       ) : (
         <p className="text-muted-foreground">No version yet</p>
       )}
-    </Page>
+      <Group
+        level={2}
+        title="Attributes"
+        sentence="The process's own facts, beside those of its object, which a requirement may test."
+      >
+        <AttributeList
+          owner={{ process_id: process.id }}
+          projectId={project.id}
+          editable={!project.archived_at && mayRun(session, "create-attribute", project.id)}
+        />
+      </Group>
+    </ProjectPage>
   );
 }
 
@@ -307,7 +250,11 @@ export function VersionPage({
   const earlier = version.id !== currentId;
   const migrates = useMigrates(project);
   return (
-    <Page project={project} process={process} version={number}>
+    <ProjectPage
+      crumbs={useProcessCrumbs(project, process, `Version ${number}`)}
+      heading={process.name}
+      headingId="process-heading"
+    >
       <Version version={version}>
         {earlier && (
           <Link
@@ -328,6 +275,6 @@ export function VersionPage({
           />
         )}
       </Version>
-    </Page>
+    </ProjectPage>
   );
 }

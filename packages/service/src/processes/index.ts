@@ -14,7 +14,7 @@ import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { refuseArchived } from "../cases/load-state.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
-import { invalid, notFound, refused, ServiceError } from "../errors.ts";
+import { invalid, notFound, refused, ServiceError, slugTaken } from "../errors.ts";
 import { emitEvents } from "../events.ts";
 import { ensureForm, findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
@@ -372,10 +372,7 @@ async function insertProcess(
         VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${projectId}, ${input.objectId}, ${input.name}, ${input.slug}, ${ctx.actor.id})
         ON CONFLICT (project_id, slug) DO NOTHING RETURNING id`,
   );
-  if (!inserted) {
-    const message = `Another process in this project has the slug ${input.slug}.`;
-    throw new ServiceError("conflict", message, { issues: [{ path: ["slug"], message }] });
-  }
+  if (!inserted) throw slugTaken("process", input.slug, projectId);
   return inserted.id;
 }
 

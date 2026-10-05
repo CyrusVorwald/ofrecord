@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isoDate, nullableProject, rowId, slug } from "../inputs.ts";
+import { isoDate, named, nullableProject, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
@@ -74,7 +74,7 @@ export const createPolicy = contract({
   path: "/policies",
   input: z.object({
     project_id: nullableProject,
-    name: z.string().min(1),
+    name: named(),
     slug,
     citation: z.string().optional(),
   }),
@@ -82,6 +82,7 @@ export const createPolicy = contract({
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Create the policy {name}.",
+  errors: ["project-archived"],
   phase: 1,
   description: "Creates a policy; its text arrives with its first version.",
 });
@@ -98,12 +99,13 @@ export const savePolicyVersion = contract({
     text: z.string().min(1),
     effective_from: isoDate,
     effective_until: isoDate.nullable().optional(),
-    source_url: z.string().url().optional(),
+    source_url: z.url("Enter a web address, such as https://example.gov/policy.").optional(),
   }),
   output: PolicyVersionRow,
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Save a new version of the policy, in force from {effective_from}.",
+  errors: ["project-archived"],
   phase: 1,
   description: "Saves a new policy version with the dates it is in force and makes it current.",
 });

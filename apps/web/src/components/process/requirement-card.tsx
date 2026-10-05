@@ -3,9 +3,10 @@ import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { ClosedCard, fieldId, OpenCard } from "@/components/card-stack";
 import { Facts } from "@/components/facts";
 import { FieldProblem } from "@/components/field-problem";
-import { TextField } from "@/components/settings/fields";
+import { Check, Select, TextField } from "@/components/settings/fields";
 import { kindLabels } from "@/lib/format";
 import {
   decisionsOf,
@@ -21,14 +22,11 @@ import { documentTypeList, policyList, roleList } from "@/lib/tables";
 import { Applicability } from "./applicability";
 import {
   AddButton,
-  Check,
-  ClosedCard,
   type Editing,
-  fieldId,
   focusAfterRemoving,
   movesOf,
-  OpenCard,
-  Select,
+  partActions,
+  partNotes,
   unnamed,
 } from "./part-card";
 import { type Option, ReferencePicker } from "./reference-picker";
@@ -40,7 +38,7 @@ export function RequirementCard({ id, editing }: { id: string; editing: Editing 
   if (editing.openId === id)
     return <OpenRequirement id={id} editing={editing} moves={moves} move={move} />;
   return (
-    <ClosedCard id={id} editing={editing} move={move}>
+    <ClosedCard id={id} stack={editing} move={move}>
       {editing.sentenceOf("requirements", id)}
     </ClosedCard>
   );
@@ -160,22 +158,24 @@ function OpenRequirement({
   return (
     <OpenCard
       id={id}
-      editing={editing}
+      stack={editing}
       label={r.name || unnamed.requirements}
       name={r.name}
       onName={(name) => update({ name })}
       nameProblem={problems.name}
       sentence={editing.sentenceOf("requirements", id)}
-      findings={findings}
-      notes={
-        <>
-          {r.outcomes && <Facts facts={[["Outcomes", r.outcomes.map((o) => o.name).join(", ")]]} />}
-          {preserved && <p>Some settings of this requirement are edited through the API.</p>}
-        </>
-      }
-      moves={moves}
-      move={move}
-      remove={remove}
+      notes={partNotes(
+        findings,
+        (r.outcomes || preserved) && (
+          <>
+            {r.outcomes && (
+              <Facts facts={[["Outcomes", r.outcomes.map((o) => o.name).join(", ")]]} />
+            )}
+            {preserved && <p>Some settings of this requirement are edited through the API.</p>}
+          </>
+        ),
+      )}
+      actions={partActions(id, moves, move, remove)}
       className="md:basis-full"
     >
       <Select

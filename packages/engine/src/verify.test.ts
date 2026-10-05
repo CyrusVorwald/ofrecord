@@ -1,11 +1,13 @@
 import type { ProcessDefinition, Requirement, Test } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
+import { attributeUses } from "./definition-sentences.ts";
 import {
   purchaseRequest,
   references,
   withMilestone,
   withRequirement,
 } from "./fixtures/purchase-request.ts";
+import { refusals } from "./refusals.ts";
 import { verify, verifyRequirement } from "./verify.ts";
 
 const messages = (definition: ProcessDefinition, code: string) =>
@@ -349,5 +351,19 @@ describe("verify", () => {
     expect(report.findings.map((f) => f.message)).toEqual([
       "Security review refers to Nobody, which does not exist.",
     ]);
+  });
+});
+
+describe("attributeUses", () => {
+  it("names the requirements that test an attribute, and the refusal to archive it says where", () => {
+    expect(attributeUses(purchaseRequest, "amount")).toEqual(["Legal review"]);
+    expect(attributeUses(purchaseRequest, "vendor")).toEqual([]);
+    const uses = [{ process: purchaseRequest.name, requirements: ["Legal review"] }];
+    expect(refusals.attributeInUse("Amount", uses, ["Purchase request"]).message).toBe(
+      "Purchase request uses Amount in Legal review. The form Purchase request sets Amount. Remove it there to archive Amount.",
+    );
+    expect(refusals.attributeInUse("Vendor", [], ["Purchase request"]).message).toBe(
+      "The form Purchase request sets Vendor. Remove it there to archive Vendor.",
+    );
   });
 });

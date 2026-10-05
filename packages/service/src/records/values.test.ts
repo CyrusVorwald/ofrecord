@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { type AttributeDef, checkElement, recordIssues, valueText } from "./values.ts";
+import {
+  type AttributeDef,
+  checkElement,
+  definitionIssues,
+  recordIssues,
+  valueText,
+  withDefaults,
+} from "./values.ts";
 
 describe("a value as a person reads it", () => {
   const context = {
@@ -154,6 +161,7 @@ describe("a required value", () => {
     is_unique: false,
     is_multi_value: multi,
     is_builtin: false,
+    default_value: null,
     config: { options: [{ id: "a", label: "A" }] },
     archived_at: null,
   });
@@ -168,5 +176,97 @@ describe("a required value", () => {
     for (const blank of ["", "  "])
       expect(messages({ vendor: blank, areas: [] })).toEqual(required);
     expect(messages({ vendor: "Northwind", areas: [{ option_id: "a" }] })).toEqual([]);
+  });
+});
+
+describe("an attribute's definition", () => {
+  const issues = (
+    type: string,
+    config: Record<string, unknown>,
+    default_value: unknown = null,
+    more: { is_unique?: boolean; process_id?: string; is_multi_value?: boolean } = {},
+  ) =>
+    definitionIssues({
+      name: "Tier",
+      type,
+      is_multi_value: false,
+      is_unique: false,
+      process_id: null,
+      config,
+      default_value,
+      ...more,
+    }).map((i) => `${i.path.join(".")}: ${i.message}`);
+
+  it("checks each type's configuration at its key", () => {
+    expect(issues("select", {})).toEqual(["config.options: Add an option."]);
+    expect(issues("multi_select", { options: [{ id: "a", label: "A" }, { id: "b" }] })).toEqual([
+      "config.options.1.label: Each option needs a label.",
+    ]);
+    expect(issues("select", { options: [{ id: "a", label: " " }] })).toEqual([
+      "config.options.0.label: Each option needs a label.",
+    ]);
+    expect(issues("select", { options: [{ label: "A" }] })).toEqual([
+      "config.options: Each option needs an id.",
+    ]);
+    expect(
+      issues("select", {
+        options: [
+          { id: "a", label: "A" },
+          { id: "a", label: "B" },
+        ],
+      }),
+    ).toEqual(["config.options: Two options have the id a."]);
+    expect(issues("select", { options: [{ id: "a", label: "A" }] })).toEqual([]);
+    expect(issues("currency", { currency: "usd" })).toEqual([
+      "config.currency: A currency is three capital letters, such as USD.",
+    ]);
+    expect(issues("currency", {})).toEqual([]);
+    for (const max of [0, 11, 2.5, "5"])
+      expect(issues("rating", { max })).toEqual([
+        "config.max: The maximum is a whole number from 1 to 10.",
+      ]);
+    expect(issues("rating", { max: 10 })).toEqual([]);
+  });
+
+  it("checks a default as a value of the attribute", () => {
+    const options = { options: [{ id: "gold", label: "Gold" }] };
+    expect(issues("select", options, { option_id: "gold" })).toEqual([]);
+    expect(issues("select", options, { option_id: "lead" })).toEqual([
+      "default_value: Tier must be one of its options.",
+    ]);
+    expect(issues("rating", { max: 3 }, 4)).toEqual([
+      "default_value: Tier must be a whole number up to 3.",
+    ]);
+  });
+
+  it("takes a default only on an object's attribute, not unique, of a type naming no row", () => {
+    expect(issues("text", {}, "X", { is_unique: true })).toEqual([
+      "default_value: A unique attribute takes no default.",
+    ]);
+    expect(issues("text", {}, "low", { process_id: "p" })).toEqual([
+      "default_value: A process's own attribute takes no default.",
+    ]);
+    for (const type of ["record_reference", "actor_reference", "location"])
+      expect(issues(type, {}, { record_id: "r" })).toEqual([
+        "default_value: A record, person, or address attribute takes no default.",
+      ]);
+  });
+
+  it("holds several values only for Choices", () => {
+    const options = { options: [{ id: "a", label: "A" }] };
+    for (const type of ["select", "checkbox"])
+      expect(
+        issues(type, type === "select" ? options : {}, null, { is_multi_value: true }),
+      ).toEqual(["is_multi_value: Choice and Yes or no hold one value; Choices hold several."]);
+    expect(issues("multi_select", options, null, { is_multi_value: true })).toEqual([]);
+  });
+
+  it("fills a new record's unset values from the defaults of attributes not archived", () => {
+    const def = (slug: string, default_value: unknown, archived_at: string | null = null) =>
+      ({ slug, default_value, archived_at }) as AttributeDef;
+    const attributes = [def("tier", "gold"), def("old", "x", "2026-01-01"), def("note", null)];
+    expect(withDefaults(attributes, {})).toEqual({ tier: "gold" });
+    expect(withDefaults(attributes, { tier: null })).toEqual({ tier: "gold" });
+    expect(withDefaults(attributes, { tier: "silver" })).toEqual({ tier: "silver" });
   });
 });

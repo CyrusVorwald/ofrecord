@@ -29,6 +29,7 @@ import {
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
+import { useProblems } from "@/components/settings/fields";
 import { apple } from "@/components/shell/command-palette";
 import { ApiError } from "@/lib/api";
 import { useCommand } from "@/lib/command";
@@ -63,19 +64,15 @@ export function IntakeForm({
   // The fields edited since this answer, whose problems no longer show.
   const [edited, setEdited] = useState({ answer: error, slugs: new Set<string>() });
   const cleared = edited.answer === error ? edited.slugs : new Set<string>();
-  const problems = new Map(
-    issues.filter((i) => i.path[0] === "intake_values").map((i) => [String(i.path[1]), i.message]),
+  const { problems } = useProblems(
+    error,
+    schema.fields.map((f) => [`intake_values.${f.slug}`, `${id}-${f.slug}`]),
   );
   const unshown = issues.filter((i) => !schema.fields.some((f) => at(i, f.slug)));
   const [started, setStarted] = useState(false);
 
   // Once, on arrival: a schema read again is a new object, and not an arrival.
   useEffect(() => focusShown(document.getElementById(`${id}-${schema.fields[0]?.slug}`)), []);
-  // Once per answer, which is a new error each time the server refuses.
-  useEffect(() => {
-    const first = schema.fields.find((f) => issues.some((i) => at(i, f.slug)));
-    if (first) focusShown(document.getElementById(`${id}-${first.slug}`));
-  }, [error]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -95,7 +92,7 @@ export function IntakeForm({
   };
   const clear = (event: FormEvent<HTMLFormElement>) => {
     const { name } = event.target as HTMLInputElement;
-    if (problems.has(name) && !cleared.has(name))
+    if (problems[`intake_values.${name}`] && !cleared.has(name))
       setEdited({ answer: error, slugs: new Set([...cleared, name]) });
   };
 
@@ -114,7 +111,7 @@ export function IntakeForm({
             key={field.slug}
             field={field}
             id={`${id}-${field.slug}`}
-            problem={cleared.has(field.slug) ? undefined : problems.get(field.slug)}
+            problem={cleared.has(field.slug) ? undefined : problems[`intake_values.${field.slug}`]}
           />
         ))}
       </FieldGroup>

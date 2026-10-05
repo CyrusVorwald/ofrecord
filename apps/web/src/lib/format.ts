@@ -1,5 +1,5 @@
 import type { Requirement, RequirementStatus, StageEvaluation } from "@ofrecord/schemas";
-import type { caseStates } from "@ofrecord/schemas/lists";
+import type { AttributeTypeName, caseStates } from "@ofrecord/schemas/lists";
 
 // The little the client words itself: identifiers and instants, as the engine writes them.
 
@@ -81,4 +81,22 @@ export const stageStatusLabels: Record<StageEvaluation["status"], string> = {
   not_entered: "Not started",
   active: "Active",
   complete: "Complete",
+};
+
+/** Each attribute type as the type picker and an attribute's row name it. */
+export const attributeTypeLabels: Record<AttributeTypeName, string> = {
+  text: "Text",
+  email: "Email",
+  phone: "Phone",
+  number: "Number",
+  rating: "Rating",
+  currency: "Currency",
+  date: "Date",
+  timestamp: "Date and time",
+  checkbox: "Yes or no",
+  select: "Choice",
+  multi_select: "Choices",
+  location: "Address",
+  record_reference: "Record",
+  actor_reference: "Person",
 };

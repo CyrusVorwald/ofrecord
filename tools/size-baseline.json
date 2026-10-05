@@ -16,36 +16,36 @@
       "reason": "first baseline"
     },
     "@ofrecord/api": {
-      "lines": 2122,
-      "reason": "comments (package 14, slice 14d), +22 over 2100: the emailed page's comments section, drawn with the shared comment recipe"
+      "lines": 2180,
+      "reason": "Package 14's comments, never recorded in this baseline."
     },
     "@ofrecord/db": {
-      "lines": 2166,
-      "reason": "comments (package 14, slice 14d), +8 over 2158: comments.deleted_by_actor_id, its update policy, and its grant"
+      "lines": 2241,
+      "reason": "Package 14's comments, never recorded in this baseline."
     },
     "@ofrecord/engine": {
-      "lines": 4535,
-      "reason": "first baseline"
+      "lines": 4551,
+      "reason": "Package 11a: attributeUses and the attribute-in-use refusal sentence (+16)."
     },
     "@ofrecord/ports": {
       "lines": 266,
       "reason": "first baseline"
     },
     "@ofrecord/schemas": {
-      "lines": 4442,
-      "reason": "comments (package 14, slice 14d), +150 over 4292: comment-markdown (the one markdown configuration, the mention rule, the tree) and comment-text (limits, the stored mention, threads), and the contract's limits, replies, and deleted_by_actor_id"
+      "lines": 4642,
+      "reason": "Package 14's comments (+187, never recorded) and package 11a (+13): the attribute and form field type lists moved to lists.ts as plain data for the browser, one named() name input shared by every create and rename, and project-archived on the definitions' and records' writes."
     },
     "@ofrecord/service": {
-      "lines": 13464,
-      "reason": "comments (package 14, slice 14d), +156 over 13308: moderation, comment.deleted, project-archived, the refusals of an empty body and a reply to a reply, commentHtml, the emailed page's threads, and the PDF's rendered comments"
+      "lines": 14159,
+      "reason": "Package 14's comments (+471, never recorded) and package 11a (+224): definitions refused field by field at a taken slug (slugTaken), definitions and records refused in an archived project (mayDefine), attribute configurations and defaults checked by type, a default only where it can apply, and defaults filled at record creation (values.ts), and in records an attribute's slug checked across its object and its processes under a lock, its fixed configuration kept, a record attribute's object checked in its scope, and archive-attribute refusing an attribute in use."
     },
     "@ofrecord/ui": {
-      "lines": 3150,
-      "reason": "comments (package 14, slice 14d), +12 over 3138: the comment class recipe the web app and the emailed page share"
+      "lines": 3222,
+      "reason": "Package 14's comments, never recorded in this baseline."
     },
     "@ofrecord/web": {
-      "lines": 13047,
-      "reason": "comments (package 14, slice 14d), +905 over 12142: the History feed with threads, actions, delete, and links, the TipTap field and its markdown bridge, the composer with its pending row and offline wait, the body renderer and the timeline; past the plan's 750, mostly the bridge and the row's menu as their own components to stay under the complexity limit"
+      "lines": 14494,
+      "reason": "Package 14's comments (+622, never recorded) and package 11a (+825), lowered by 209 from its first count in 11a's fix pass: the attribute editor, AttributeList with its rows opened in place, static rows for what the reader cannot change, and OptionsEditor (+539); the object's page and its one route, the Records placeholder and the sidebar's objects held until 11b (+45); the settings' Objects, Forms, and Policies sections with DefinitionSection, which opens a row's page, and NewDefinition, which New project and New process now share, and useProblems, which the members and intake forms share (+239 net); the one ProjectPage shell, crumbs, and page states the object and process pages share (+22); type labels (+16); the card shells moved from part-card into card-stack (-38); the rest +2."
     },
     "tools": {
       "lines": 898,
