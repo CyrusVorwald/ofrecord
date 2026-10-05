@@ -154,6 +154,21 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
 
   it("answers decide with the Case as get-case reads it right after, and a 409 with the same Case", async () => {
     await h.bindQuoteAndJustification(caseId);
+    // More entries follow version 1 than a conflict lists, so the list is cut to the latest five.
+    const addendum = await h.seedDocument({
+      name: "Addendum",
+      typeSlug: "quote",
+      projectId,
+      versions: 3,
+    });
+    for (const v of addendum.versionIds)
+      await h.run("add-evidence", "requester", {
+        project_id: projectId,
+        case_id: caseId,
+        kind: "document",
+        document_version_id: v,
+        requirement_id: "documents",
+      });
     const submitted = await h.decide<Answer>("requester", caseId, "documents", "Submit");
     expect(submitted.history_id).toBeTruthy();
     expect(withoutCommand(submitted)).toEqual(await getCase("requester"));
@@ -169,6 +184,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     expect(current.case.version).toBe(submitted.case.version);
     // What changed since the version the client sent, as the history tells it to the reader.
     const changes = (refused as { details: { changes: string[] } }).details.changes;
+    expect(changes).toHaveLength(5);
     const history = await h.run<{ items: { sequence: number; sentence: string }[] }>(
       "get-case-history",
       "reviewer",

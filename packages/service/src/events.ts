@@ -1,7 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { settingNames } from "@ofrecord/db/session";
-import { type EventType, eventTypes } from "@ofrecord/schemas";
+import type { EventType } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { systemActorOf } from "./permissions.ts";
@@ -13,8 +13,6 @@ import { jsonb } from "./sql.ts";
  * The delivery outbox (docs/api-surface.md, Events): rows written in the same transaction as the
  * change, payloads in public API shapes, and a notification on commit for the stream to wake on.
  */
-export { type EventType, eventTypes };
-
 export interface OutboundEvent {
   type: EventType;
   subjectId: string;

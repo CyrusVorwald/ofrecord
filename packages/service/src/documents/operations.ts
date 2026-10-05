@@ -328,7 +328,7 @@ export const listSourceItems = implement(contracts.listSourceItems, {
         account: ctx.actor.id,
         ...(input.parent_id ? { parentId: input.parent_id } : {}),
         ...(input.cursor ? { cursor: input.cursor } : {}),
-        ...(input.limit ? { limit: input.limit } : {}),
+        limit: input.limit,
       });
       return {
         items: listing.items.map((i) => ({

@@ -64,9 +64,9 @@ export type Issue = z.infer<typeof Issue>;
 export const CONFLICT_CHANGES_LIMIT = 5;
 
 /**
- * What each field beside `error` holds: `issues` on 400; `current` and `changes` on 409, the case
- * as it now stands and what changed since the version the client sent, addressed to the reader;
- * `refusal` and `report` on 422.
+ * What each field beside `error` holds: `issues` on 400 and on a 409 for a taken slug; `current`
+ * and `changes` on a command's 409, the case as it now stands and what changed since the version
+ * the client sent, addressed to the reader; `refusal` and `report` on 422.
  */
 export const errorDetails = {
   issues: z.array(Issue).optional(),
@@ -77,11 +77,10 @@ export const errorDetails = {
 };
 export type ErrorDetailKey = keyof typeof errorDetails;
 
-/** 400: `issues` names each problem. */
+/** 400, and 409 for a taken slug: `issues` names each problem. */
 export const InvalidError = ErrorBody.extend({ issues: errorDetails.issues }).meta({
   id: "InvalidError",
 });
-export type InvalidError = z.infer<typeof InvalidError>;
 
 /**
  * 409 on a command: `current` is the Case as it now stands, as `get-case` reads it, and `changes`
@@ -99,7 +98,6 @@ export const RefusedError = ErrorBody.extend({
   refusal: errorDetails.refusal,
   report: errorDetails.report,
 }).meta({ id: "RefusedError" });
-export type RefusedError = z.infer<typeof RefusedError>;
 
 /** Any error body the API answers: `error`, and whichever details the status carries. */
 export const ApiErrorBody = ErrorBody.extend(errorDetails);

@@ -76,6 +76,10 @@ Evidence superseding cited Evidence, a fact change, the reopening of a dependenc
 | delegation (2) | may decide on behalf of another Actor | an active delegation |
 | route | may add, remove, or reopen Requirements; close, reopen, or migrate a Case | `project.route` |
 | waive | may waive a `mandatory` or `standard` Requirement | `project.waive` |
+| assignments.manage | may reassign any Assignment | `project.assignments.manage` |
+| assignee | may reassign their own Assignment where the Requirement allows | the assignment policy |
+| project.write | may change a Case's data (`start-case`, `set-fact`, `add-evidence`) | `project.write` |
+| system | the System Actor's own commands | the System Actor |
 | override (2) | may supersede a veto | `project.override` |
 | check (A) | may satisfy a submission or acknowledgement Requirement | a Check on the Requirement whose setting in force is `decide` |
 

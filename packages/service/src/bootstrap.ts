@@ -145,7 +145,7 @@ export async function insertProject(
   scope: { organizationId: string; actorId: string },
   input: { name: string; slug?: string | undefined },
 ): Promise<string> {
-  const slug = input.slug ?? slugOf(input.name);
+  const slug = input.slug ?? slugOf(input.name, "project");
   const inserted = await one<{ id: string }>(
     tx,
     sql`INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id)

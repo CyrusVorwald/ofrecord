@@ -117,7 +117,6 @@ export const listObjects = implement(contracts.listObjects, {
 export const listAttributeDefinitions = implement(contracts.listAttributeDefinitions, {
   scope: "handler",
   async handler(ctx, input) {
-    if (!input.object_id && !input.process_id) throw invalid("Name an object or a process.");
     return pagedRows<z.input<typeof AttributeRow>>(
       ctx.tx,
       input,
@@ -161,9 +160,6 @@ export const updateObject = implement(contracts.updateObject, {
 export const createAttribute = implement(contracts.createAttribute, {
   scope: "handler",
   async handler(ctx, input) {
-    if ((input.object_id === undefined) === (input.process_id === undefined)) {
-      throw invalid("Name an object or a process, not both.");
-    }
     let projectId: string | null;
     if (input.object_id) {
       projectId = (await loadObject(ctx, input.object_id)).project_id;

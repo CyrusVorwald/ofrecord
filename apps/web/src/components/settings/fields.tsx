@@ -52,7 +52,16 @@ export const problemAt = (error: unknown, path: string) =>
  * A name, and the slug the server would derive from it, filled as the name is typed until the
  * reader changes it. The server alone checks them; focus goes to the first it found a problem with.
  */
-export function NameAndSlug({ id, error }: { id: string; error: unknown }) {
+export function NameAndSlug({
+  id,
+  error,
+  prefix,
+}: {
+  id: string;
+  error: unknown;
+  /** What opens a slug whose name does not start with a letter: `project` or `process`. */
+  prefix: string;
+}) {
   const [name, setName] = useState("");
   // Null while the slug follows the name.
   const [slug, setSlug] = useState<string | null>(null);
@@ -77,7 +86,7 @@ export function NameAndSlug({ id, error }: { id: string; error: unknown }) {
         id={`${id}-slug`}
         name="slug"
         label="Slug"
-        value={slug ?? (name.trim() ? slugOf(name) : "")}
+        value={slug ?? (name.trim() ? slugOf(name, prefix) : "")}
         onChange={(event) => setSlug(event.target.value || null)}
         problem={problems.slug}
         spellCheck={false}

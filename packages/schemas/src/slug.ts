@@ -1,9 +1,10 @@
 /**
  * A name as a slug: lower-case words joined by dashes, accents dropped, opening with a letter, else
- * with `prefix`. The service derives a project's slug with it and the web app shows the same as it
- * is typed, and mints a requirement's id; it imports nothing, so the browser ships no zod with it.
+ * with `prefix`. The service derives a project's slug with it, the web app shows a project's or a
+ * process's as its name is typed and mints a requirement's id; it imports nothing, so the browser
+ * ships no zod with it.
  */
-export const slugOf = (name: string, prefix = "project") => {
+export const slugOf = (name: string, prefix: string) => {
   const words = name
     .toLowerCase()
     .normalize("NFKD")

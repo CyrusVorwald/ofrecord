@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type ExtractedText, isPortError, type Ports, type StoragePort } from "@ofrecord/ports";
 import type { FileInfo } from "@ofrecord/schemas";
+import { fileName } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalidFields, refused, ServiceError } from "../errors.ts";
@@ -155,7 +156,7 @@ export async function recordFile(
   }
   await ctx.tx.execute(
     sql`INSERT INTO files (id, organization_id, storage_key, sha256, size_bytes, content_type, original_name, channel, created_by_actor_id)
-        VALUES (${input.fileId}, ${ctx.session.organizationId}, ${input.key}, ${input.sha256}, ${input.size}, ${input.contentType}, ${input.originalName}, ${ctx.channel}, ${ctx.actor.id})`,
+        VALUES (${input.fileId}, ${ctx.session.organizationId}, ${input.key}, ${input.sha256}, ${input.size}, ${input.contentType}, ${fileName(input.originalName)}, ${ctx.channel}, ${ctx.actor.id})`,
   );
   return input.fileId;
 }

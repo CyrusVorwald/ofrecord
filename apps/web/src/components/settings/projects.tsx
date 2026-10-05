@@ -120,7 +120,7 @@ function CreateProject({ onClose }: { onClose: () => void }) {
       className="flex flex-col gap-3"
     >
       <div className="flex flex-col gap-3 md:flex-row md:items-end">
-        <NameAndSlug id={id} error={create.error} />
+        <NameAndSlug id={id} error={create.error} prefix="project" />
         <div className="flex gap-2">
           <CommandButton type="submit" touch pending={create.isPending}>
             Create project

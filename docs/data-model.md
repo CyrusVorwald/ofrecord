@@ -114,7 +114,7 @@ attribute_values
 | `forms` | `project_id` (nullable), `name`, `slug`, `current_version_id`, `archived_at` | 1 |
 | `form_versions` | `form_id`, `version_number`, `schema` (jsonb: typed fields by slug, each optionally naming the Attribute an intake response seeds), `saved_by_actor_id` | 1 |
 | `form_responses` | `project_id`, `form_version_id`, `values` (jsonb), `submitted_by_actor_id`, `channel`, `submitted_at` | 1 |
-| `evidence` | `case_id`, `case_requirement_id` (nullable), `kind` (`document` \| `form_response`; `reference` is 2), `document_version_id` with its `document_id` (one key to the Version's Document and id, which a Document's read policy reads), or `form_response_id`, or `url`, `role`, `supersedes_evidence_id`, `channel`, `history_id` | 1 |
+| `evidence` | `case_id`, `case_requirement_id` (nullable), `kind` (`document` \| `form_response`; `reference` is 2), `document_version_id` with its `document_id` (one key to the Version's Document and id, which a Document's read policy reads), or `form_response_id`, `role`, `supersedes_evidence_id`, `channel`, `history_id` | 1 |
 | `policies` | `project_id` (nullable), `name`, `slug`, `citation`, `current_version_id`, `archived_at` | 1 |
 | `policy_versions` | `policy_id`, `version_number`, `text`, `effective_from`, `effective_until`, `source_url`, `saved_by_actor_id` | 1 |
 

@@ -439,7 +439,7 @@ Runs are ordered by creation time, then `id`, and cut at `as_of`. The result of 
 
 ## API surface
 
-The registry's `phase` gains the value `A`. Operations of the slice are absent until built, not stubbed. They are contracts in `packages/schemas` like every other, and follow the conventions of [API and MCP surface](api-surface.md): row ids are UUIDs, names travel beside ids, lists page on keyset cursors that name their list, and a read's added fields are display fields the client never writes back. The values the slice adds to closed lists (the Actor kind, authority, and channel `check`, the event type, the audit kinds, and the refusal and finding codes) join those lists, and the enums OpenAPI prints, when the slice ships; no Phase 1 list carries them.
+Operations of the slice are absent until built, not stubbed. They are contracts in `packages/schemas` like every other, and follow the conventions of [API and MCP surface](api-surface.md): row ids are UUIDs, names travel beside ids, lists page on keyset cursors that name their list, and a read's added fields are display fields the client never writes back. The values the slice adds to closed lists (the Actor kind, authority, and channel `check`, the event type, the audit kinds, and the refusal and finding codes) join those lists, and the enums OpenAPI prints, when the slice ships; no Phase 1 list carries them.
 
 | Operation | Kind | Tier | Phase | Notes |
 |---|---|---|---|---|

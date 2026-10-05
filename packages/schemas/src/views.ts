@@ -23,7 +23,6 @@ export const caseViewColumns = [
   "updated",
   "state",
 ] as const;
-export type CaseViewColumn = (typeof caseViewColumns)[number];
 
 /** What a View may target; Phase 1 saves Views of Cases only, and Views of Records arrive with package 11. */
 export const viewTargets = ["cases"] as const;

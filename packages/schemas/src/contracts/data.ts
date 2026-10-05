@@ -22,6 +22,27 @@ export const ObjectRow = z
 /** What an Attribute belongs to: an Object, or one Process's own facts. */
 export const attributeOwnerKinds = ["object", "process"] as const;
 
+/**
+ * The Attribute types, in the order the service's type rules declare them (packages/service,
+ * records/values.ts); a service test holds the two lists equal.
+ */
+export const attributeTypeNames = [
+  "text",
+  "email",
+  "phone",
+  "number",
+  "rating",
+  "currency",
+  "date",
+  "timestamp",
+  "checkbox",
+  "select",
+  "multi_select",
+  "location",
+  "record_reference",
+  "actor_reference",
+] as const;
+
 export const AttributeRow = z
   .object({
     id: z.string(),
@@ -31,7 +52,7 @@ export const AttributeRow = z
     process_id: z.string().nullable(),
     name: z.string(),
     slug: z.string(),
-    type: z.string(),
+    type: z.enum(attributeTypeNames),
     is_required: z.boolean(),
     is_unique: z.boolean(),
     is_multi_value: z.boolean(),
@@ -62,7 +83,7 @@ export const ValueRow = z
     attribute_id: z.string(),
     attribute: z.string(),
     value: z.unknown(),
-    ordinal: z.number(),
+    ordinal: z.number().int(),
     active_from: z.string(),
     active_until: z.string().nullable(),
     channel: z.string(),
@@ -72,28 +93,6 @@ export const ValueRow = z
     case_id: z.string().nullable(),
   })
   .meta({ id: "ValueRow" });
-
-/**
- * The Attribute types, in the order the service's type rules declare them (packages/service,
- * records/values.ts); a service test holds the two lists equal.
- */
-export const attributeTypeNames = [
-  "text",
-  "email",
-  "phone",
-  "number",
-  "rating",
-  "currency",
-  "date",
-  "timestamp",
-  "checkbox",
-  "select",
-  "multi_select",
-  "location",
-  "record_reference",
-  "actor_reference",
-] as const;
-export type AttributeTypeName = (typeof attributeTypeNames)[number];
 
 const attributeBody = {
   name: z.string().min(1),
@@ -116,7 +115,6 @@ export const listObjects = contract({
   input: z.object({ project_id: nullableProject, ...pageInput }),
   output: page(ObjectRow),
   permissions: ["project.read"],
-  phase: 1,
   description: "The objects the caller can see: organization-level ones and those of a project.",
 });
 
@@ -127,15 +125,15 @@ export const listAttributeDefinitions = contract({
   tier: 1,
   method: "GET",
   path: "/attributes",
-  input: z.object({
-    object_id: rowId.optional(),
-    process_id: rowId.optional(),
-    ...pageInput,
-  }),
+  input: z
+    .object({ object_id: rowId.optional(), process_id: rowId.optional(), ...pageInput })
+    .refine(
+      (v) => v.object_id !== undefined || v.process_id !== undefined,
+      "Name an object or a process.",
+    ),
   output: page(AttributeRow),
   permissions: ["project.read"],
-  phase: 1,
-  description: "The attributes of an object or a process.",
+  description: "The attributes of an object, a process, or both together.",
 });
 
 export const createObject = contract({
@@ -155,7 +153,6 @@ export const createObject = contract({
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Create the object {name}.",
-  phase: 1,
   description: "Creates an object, organization-level or in a project.",
 });
 
@@ -174,7 +171,6 @@ export const updateObject = contract({
   output: ObjectRow,
   permissions: ["project.definitions.manage"],
   confirmation: "Rename the object.",
-  phase: 1,
   description: "Renames an object.",
 });
 
@@ -185,16 +181,16 @@ export const createAttribute = contract({
   tier: 2,
   method: "POST",
   path: "/attributes",
-  input: z.object({
-    object_id: rowId.optional(),
-    process_id: rowId.optional(),
-    ...attributeBody,
-  }),
+  input: z
+    .object({ object_id: rowId.optional(), process_id: rowId.optional(), ...attributeBody })
+    .refine(
+      (v) => (v.object_id === undefined) !== (v.process_id === undefined),
+      "Name an object or a process, not both.",
+    ),
   output: AttributeRow,
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Add the attribute {name}.",
-  phase: 1,
   description: "Adds an attribute to an object or a process.",
 });
 
@@ -216,7 +212,6 @@ export const updateAttribute = contract({
   output: AttributeRow,
   permissions: ["project.definitions.manage"],
   confirmation: "Change the attribute.",
-  phase: 1,
   description:
     "Changes an attribute's name, requiredness, uniqueness, default, or options. Turning uniqueness on fails while duplicates exist.",
 });
@@ -233,7 +228,6 @@ export const archiveAttribute = contract({
   permissions: ["project.definitions.manage"],
   confirmation: "Archive the attribute. Its values stay readable.",
   destructive: true,
-  phase: 1,
   description: "Archives an attribute; built-in attributes cannot be archived.",
 });
 
@@ -252,7 +246,6 @@ export const listRecords = contract({
   }),
   output: page(RecordRow),
   permissions: ["project.read"],
-  phase: 1,
   description: "The records of an object with their current values, or their values as of a time.",
 });
 
@@ -263,10 +256,9 @@ export const getRecordsByIds = contract({
   tier: 1,
   method: "POST",
   path: "/records/by-ids",
-  input: z.object({ ids: z.array(z.string()).min(1).max(200), as_of: asOf }),
+  input: z.object({ ids: z.array(rowId).min(1).max(200), as_of: asOf }),
   output: z.object({ items: z.array(RecordRow) }),
   permissions: ["project.read"],
-  phase: 1,
   description: "Records by id, with their values; ids the caller cannot see are left out.",
 });
 
@@ -280,7 +272,6 @@ export const getRecordHistory = contract({
   input: z.object({ record_id: rowId, as_of: asOf, ...pageInput }),
   output: page(ValueRow),
   permissions: ["project.read"],
-  phase: 1,
   description:
     "Every value a record and its cases have held, with the interval each was active. As of a time, a value closed later reads as still active.",
 });
@@ -301,7 +292,6 @@ export const createRecord = contract({
   status: 201,
   permissions: ["project.write"],
   confirmation: "Create the record.",
-  phase: 1,
   description: "Creates a record of an object with its first values.",
 });
 
@@ -316,7 +306,6 @@ export const updateRecord = contract({
   output: RecordRow,
   permissions: ["project.write"],
   confirmation: "Change the record's values. Earlier values are kept.",
-  phase: 1,
   description:
     "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated.",
 });

@@ -157,7 +157,7 @@ function CreateProcess({
       className="flex flex-col gap-3"
     >
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
-        <NameAndSlug id={id} error={create.error} />
+        <NameAndSlug id={id} error={create.error} prefix="process" />
         <Field className="md:w-auto">
           <FieldLabel htmlFor={`${id}-object`}>Object</FieldLabel>
           <NativeSelect

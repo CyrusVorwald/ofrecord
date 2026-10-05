@@ -1,8 +1,11 @@
 import { z } from "zod";
 
-/** A verification finding (docs/process-definition.md, Verification). Only `message` is shown. */
 export const findingLevels = ["ok", "warning", "blocking"] as const;
 
+/**
+ * A verification finding (docs/process-definition.md, Verification). Only `message` is shown to a
+ * person; code, level and the ids route the finding to its part.
+ */
 export const Finding = z
   .object({
     code: z.string(),

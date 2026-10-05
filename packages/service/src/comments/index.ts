@@ -55,7 +55,7 @@ async function subjectProject(
   input: { case_id?: string | undefined; record_id?: string | undefined },
 ) {
   if ((input.case_id === undefined) === (input.record_id === undefined))
-    throw invalid("Name a case or a record, not both.");
+    throw invalid("Name a case or a record.");
   if (input.case_id) {
     const c = await one<{ project_id: string }>(
       ctx.tx,
@@ -165,11 +165,12 @@ export const deleteComment = implement(contracts.deleteComment, {
   scope: "handler",
   async handler(ctx, input) {
     // Only the author may delete, and anyone else learns nothing (not found, never forbidden).
-    const updated = await rows<{ id: string }>(
+    const [updated] = await rows<{ project_id: string | null }>(
       ctx.tx,
-      sql`UPDATE comments SET deleted_at = ${ctx.now} WHERE id = ${input.comment_id} AND author_actor_id = ${ctx.actor.id} AND deleted_at IS NULL RETURNING id`,
+      sql`UPDATE comments SET deleted_at = ${ctx.now} WHERE id = ${input.comment_id} AND author_actor_id = ${ctx.actor.id} AND deleted_at IS NULL RETURNING project_id`,
     );
-    if (updated.length === 0) throw notFound("That comment was not found.");
+    if (!updated) throw notFound("That comment was not found.");
+    ctx.require("project.write", updated.project_id);
     return loadComment(ctx, input.comment_id);
   },
 });

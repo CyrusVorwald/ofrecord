@@ -469,8 +469,7 @@ type ListedAssignment = AssignmentBase & {
 export const listAssignments = implement(contracts.listAssignments, {
   scope: "handler",
   async handler(ctx, input) {
-    const status = input.status ?? "open";
-    const where = sql`a.status = ${status}
+    const where = sql`a.status = 'open'
               AND ${ctx.permissions.projectFilter("project.read", sql`a.project_id`)}
               AND (${input.case_id ?? null}::uuid IS NULL OR a.case_id = ${input.case_id ?? null}::uuid)
               AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = (a.due_at IS NOT NULL AND a.due_at < ${ctx.now}))

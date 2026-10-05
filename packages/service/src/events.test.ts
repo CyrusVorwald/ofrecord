@@ -1,15 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { eventTypes } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  emitEvents,
-  eventsAfter,
-  eventTypes,
-  newestEventQuery,
-  newestEventSequence,
-} from "./events.ts";
+import { emitEvents, eventsAfter, newestEventQuery, newestEventSequence } from "./events.ts";
 import { rows } from "./session/index.ts";
 import {
   createHarness,

@@ -225,6 +225,21 @@ describe.skipIf(!hasDatabase())("document operations", () => {
     }
   });
 
+  it("stores a file's name without control characters, cut to 255 keeping its extension", async () => {
+    const version = await upload(
+      new TextEncoder().encode("A quote with a long name."),
+      "text/plain",
+      `quote\u0007${"q".repeat(300)}.txt`,
+    );
+    const [file] = await h.sql("admin", (tx) =>
+      rows<{ original_name: string }>(
+        tx,
+        sql`SELECT original_name FROM files WHERE id = ${version.file_id}`,
+      ),
+    );
+    expect(file?.original_name).toBe(`quote${"q".repeat(246)}.txt`);
+  });
+
   it("records after-commit work that fails, so an orphaned upload is never silent", async () => {
     const bytes = new TextEncoder().encode("Six laptops at 1200 each.");
     const storage = h.ports.storage;

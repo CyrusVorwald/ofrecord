@@ -385,13 +385,10 @@ async function insertProcess(
  */
 async function installTemplate(ctx: OperationContext, projectId: string, t: Template) {
   // Roles the template names exist as eligibility groups with the permissions it gives them (docs/tenancy-and-authorization.md).
-  const role_ids: Record<string, string> = {};
   for (const [name, permissions] of Object.entries(t.roles))
-    role_ids[name] = await ensureRole(ctx.tx, scopeOf(ctx), name, permissions);
-  const document_type_slugs: string[] = [];
-  for (const d of t.documentTypes) document_type_slugs.push(await ensureDocumentType(ctx, d));
-  const policy_ids: Record<string, string> = {};
-  for (const p of t.policies) policy_ids[p.slug] = await ensurePolicy(ctx, p);
+    await ensureRole(ctx.tx, scopeOf(ctx), name, permissions);
+  for (const d of t.documentTypes) await ensureDocumentType(ctx, d);
+  for (const p of t.policies) await ensurePolicy(ctx, p);
   const object = { id: await ensureObject(ctx, projectId, t.object) };
   const form = { id: await ensureForm(ctx, projectId, t.form) };
   let process = await one<z.input<typeof ProcessRow>>(
@@ -416,9 +413,6 @@ async function installTemplate(ctx: OperationContext, projectId: string, t: Temp
     process,
     process_version,
     form_id: form.id,
-    role_ids,
-    policy_ids,
-    document_type_slugs,
   };
 }
 

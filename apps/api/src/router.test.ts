@@ -128,8 +128,9 @@ describe("registry binding", async () => {
       "#/components/schemas/CaseDetail",
     );
     expect(bodyOf("decide", "422")).toBe("#/components/schemas/RefusedError");
-    // A write names no Case version and declares no refusal: its 409 and 422 carry neither.
-    expect(bodyOf("create-view", "409")).toBe("#/components/schemas/Error");
+    // A write names no Case version and declares no refusal: its 409 names a taken slug in
+    // `issues`, and its 422 carries no refusal.
+    expect(bodyOf("create-view", "409")).toBe("#/components/schemas/InvalidError");
     expect(bodyOf("create-view", "422")).toBe("#/components/schemas/Error");
   });
 

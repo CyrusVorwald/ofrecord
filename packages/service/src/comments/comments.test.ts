@@ -148,6 +148,14 @@ describe.skipIf(!hasDatabase())("comments and the audit log", () => {
       as_of: beforeDeletion.toISOString(),
     });
     expect(then.items.map((c) => [c.body, c.deleted_at])).toEqual([["Preferred vendor.", null]]);
+    // The author needs write access still: a reviewer who now only reads is refused.
+    await h.revokeGrants("reviewer");
+    await h.grantRole("reviewer", "Viewer");
+    await expect(h.run("delete-comment", "reviewer", { comment_id: reply.id })).rejects.toSatisfy(
+      (e) => isServiceError(e, "not_permitted"),
+    );
+    await h.revokeGrants("reviewer");
+    await h.grantRole("reviewer", "Contributor");
     await h.run("delete-comment", "reviewer", { comment_id: reply.id });
     const replied = await h.run<Listed>("list-comment-replies", "requester", {
       comment_id: top.id,

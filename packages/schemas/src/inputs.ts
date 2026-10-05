@@ -9,6 +9,13 @@ import { z } from "zod";
  */
 export const rowId = z.uuid();
 
+/** A name a person gives a project, a process, or a member. */
+export const name = z
+  .string()
+  .trim()
+  .min(1, "Enter a name.")
+  .max(200, "A name is at most 200 characters.");
+
 /** Whether a string is a row's id as `rowId` reads one; the one test for a UUID. */
 export const isRowId = (value: string): boolean => rowId.safeParse(value).success;
 
@@ -27,7 +34,7 @@ export const instant = z.iso.datetime({ offset: true });
 export const asOf = instant.transform((d) => new Date(d)).optional();
 
 /** A day, `YYYY-MM-DD`. */
-export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "must be a date");
+export const isoDate = z.iso.date({ error: "must be a date" });
 
 /** A Project id, or null for the Organization level; absent means both. */
 export const nullableProject = rowId.nullable().optional();

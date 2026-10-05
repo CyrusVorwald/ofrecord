@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { rowId } from "./inputs.ts";
-import { ProcessDefinition, Requirement } from "./process-definition.ts";
+import { Requirement } from "./process-definition.ts";
 
 /** Request bodies for the Phase 1 commands (docs/api-surface.md). Field names are the wire names. */
 export const evidenceKinds = ["document", "form_response"] as const;
@@ -22,13 +22,9 @@ export const Decide = z.object({
   outcome: z.string(),
   rationale: z.string().trim().optional(),
   evidence_ids: evidenceIds,
-  expected_version: z.number().int().optional(),
 });
 
-export const Reconfirm = z.object({
-  decision_id: rowId,
-  expected_version: z.number().int().optional(),
-});
+export const Reconfirm = z.object({ decision_id: rowId });
 
 /**
  * A ready Version, a form response, or an uploaded file (`file_id` from `create-upload`), which
@@ -64,18 +60,15 @@ export const SetFact = z.object({
   value: z.unknown(),
 });
 
-export const AddRequirement = z.object({
-  requirement_id: z.string().optional(),
-  requirement: Requirement.optional(),
-  reason,
-});
+export const AddRequirement = z
+  .object({ requirement_id: z.string().optional(), requirement: Requirement.optional(), reason })
+  .refine(
+    (b) => !(b.requirement_id && b.requirement),
+    "Give requirement_id or requirement, not both.",
+  );
 
 export const RemoveRequirement = z.object({ requirement_id: z.string(), reason });
-export const WaiveRequirement = z.object({
-  requirement_id: z.string(),
-  reason,
-  expected_version: z.number().int().optional(),
-});
+export const WaiveRequirement = z.object({ requirement_id: z.string(), reason });
 export const Reassign = z.object({
   requirement_id: z.string(),
   assignee_actor_ids: z.array(rowId).nullable(),
@@ -98,5 +91,3 @@ export const commandBodies = {
   "close-case": CloseCase,
   "migrate-case": MigrateCase,
 } as const;
-
-export const CheckProcess = z.object({ definition: ProcessDefinition });

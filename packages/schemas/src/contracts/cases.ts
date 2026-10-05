@@ -19,8 +19,8 @@ export const CaseRow = z
     process_version_id: z.string(),
     record_id: z.string(),
     intake_form_response_id: z.string().nullable(),
-    number: z.number(),
-    version: z.number(),
+    number: z.number().int(),
+    version: z.number().int(),
     final_state: z.enum(finalStates).nullable(),
     started_at: z.string(),
     ended_at: z.string().nullable(),
@@ -43,7 +43,7 @@ export const AssignmentRow = z
     id: z.string(),
     project_id: z.string(),
     case_id: z.string(),
-    case_number: z.number(),
+    case_number: z.number().int(),
     case_title: z.string(),
     case_requirement_id: z.string(),
     requirement_id: z.string(),
@@ -62,13 +62,13 @@ export const AssignmentRow = z
 export type AssignmentRow = z.infer<typeof AssignmentRow>;
 
 /** A Policy version a Decision cited, named as the Case page shows it. */
-export const CitedPolicyVersion = z
+const CitedPolicyVersion = z
   .object({
     policy_version_id: z.string(),
     policy_id: z.string(),
     policy_name: z.string(),
     citation: z.string().nullable(),
-    version_number: z.number(),
+    version_number: z.number().int(),
     /** The day it took effect, `YYYY-MM-DD`. */
     effective_from: z.string(),
     /** The version as the Audit package cites it: "Delegation of authority, schedule A, version 1". */
@@ -137,7 +137,7 @@ export const EvidenceItem = EvidenceRow.extend({
   document_name: z.string().nullable(),
   document_type_slug: z.string().nullable(),
   document_type_name: z.string().nullable(),
-  version_number: z.number().nullable(),
+  version_number: z.number().int().nullable(),
   current_version_id: z.string().nullable(),
   version_status: z.enum(versionStatuses).nullable(),
   content_type: z.string().nullable(),
@@ -160,7 +160,7 @@ export const EvidenceItem = EvidenceRow.extend({
 export type EvidenceItem = z.infer<typeof EvidenceItem>;
 
 /** One fact as a person reads it, rendered as the Audit package and the emailed page print it. */
-export const CaseFact = z
+const CaseFact = z
   .object({ slug: z.string(), label: z.string(), text: z.string() })
   .meta({ id: "CaseFact" });
 
@@ -194,7 +194,7 @@ export type CaseDetail = z.infer<typeof CaseDetail>;
  * (docs/api-surface.md): the active Stages, the Requirements someone is asked to act on with who is
  * asked, and whether anything is overdue.
  */
-export const CaseListSummary = z
+const CaseListSummary = z
   .object({
     active_stages: z.array(z.object({ id: z.string(), name: z.string() })),
     open_requirements: z.array(
@@ -221,8 +221,6 @@ export const CaseListItem = CaseRow.extend({
   summary: CaseListSummary,
 }).meta({ id: "CaseListItem" });
 export type CaseListItem = z.infer<typeof CaseListItem>;
-
-export { caseGroups, caseSorts, caseStates, sortDirections };
 
 /** A definition id a filter names: a Stage's, Requirement's, or Milestone's. */
 const definitionId = z.string().min(1).max(100);
@@ -264,7 +262,6 @@ export const listCases = contract({
       .nullable(),
   }),
   permissions: ["project.read"],
-  phase: 1,
   description:
     "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, and whether anything is overdue. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A search matches a case's number, or text in its title.",
 });
@@ -279,7 +276,6 @@ export const getCase = contract({
   input: z.object({ project_id: rowId, case_id: rowId, as_of: asOf }),
   output: CaseDetail,
   permissions: ["project.read"],
-  phase: 1,
   description:
     "One case with its evaluation: stages, requirements with status and what remains, milestones, open assignments, evidence, and decisions.",
 });
@@ -307,7 +303,6 @@ export const explainCase = contract({
     ended: z.string().nullable(),
   }),
   permissions: ["project.read"],
-  phase: 1,
   description:
     "Plain-language answers: what blocks completion, why each requirement applies, and what the caller may do.",
 });
@@ -322,7 +317,6 @@ export const getCaseHistory = contract({
   input: z.object({ project_id: rowId, case_id: rowId, as_of: asOf, ...pageInput }),
   output: page(HistoryEntryPublic),
   permissions: ["project.read"],
-  phase: 1,
   description: "Every command applied to the case, in order.",
 });
 

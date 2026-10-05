@@ -36,7 +36,7 @@ export const DocumentVersionRow = z
   .object({
     id: z.string(),
     document_id: z.string(),
-    version_number: z.number(),
+    version_number: z.number().int(),
     file_id: z.string(),
     status: z.enum(versionStatuses),
     failure_reason: z.string().nullable(),
@@ -112,7 +112,6 @@ export const listDocumentTypes = contract({
   input: z.object(pageInput),
   output: page(DocumentTypeRow),
   permissions: [],
-  phase: 1,
   description: "The document types of the organization.",
 });
 
@@ -128,7 +127,6 @@ export const createDocumentType = contract({
   status: 201,
   permissions: ["org.definitions.manage"],
   confirmation: "Create the document type {name}.",
-  phase: 1,
   description: "Creates a document type that requirements can name.",
 });
 
@@ -147,7 +145,6 @@ export const listDocuments = contract({
   }),
   output: page(DocumentRow),
   permissions: ["project.read"],
-  phase: 1,
   description: "The documents the caller can see.",
 });
 
@@ -161,7 +158,6 @@ export const getDocument = contract({
   input: z.object({ document_id: rowId }),
   output: z.object({ document: DocumentRow, current_version: DocumentVersionRow.nullable() }),
   permissions: ["project.read"],
-  phase: 1,
   description: "One document with its current version.",
 });
 
@@ -181,7 +177,6 @@ export const createDocument = contract({
   status: 201,
   permissions: ["project.write"],
   confirmation: "Create the document {name}.",
-  phase: 1,
   description: "Creates a document; its content arrives as versions.",
 });
 
@@ -196,7 +191,6 @@ export const updateDocument = contract({
   output: DocumentRow,
   permissions: ["project.write"],
   confirmation: "Rename the document to {name}.",
-  phase: 1,
   description: "Renames a document.",
 });
 
@@ -213,7 +207,6 @@ export const archiveDocument = contract({
   confirmation:
     "Archive the document. It can no longer be added as evidence; existing evidence stays.",
   destructive: true,
-  phase: 1,
   description:
     "Archives a document: it can no longer be added as evidence, and nothing else changes.",
 });
@@ -228,7 +221,6 @@ export const listDocumentVersions = contract({
   input: z.object({ document_id: rowId, ...pageInput }),
   output: page(DocumentVersionRow),
   permissions: ["project.read"],
-  phase: 1,
   description: "Every version of a document.",
 });
 
@@ -248,7 +240,6 @@ export const getDocumentVersion = contract({
     download_url_expires_at: z.string(),
   }),
   permissions: ["project.read"],
-  phase: 1,
   description: "One document version with its file and a signed download link.",
 });
 
@@ -269,7 +260,6 @@ export const createDocumentVersion = contract({
   permissions: ["project.write"],
   confirmation: "Add a new version to the document.",
   errors: ["document-archived"],
-  phase: 1,
   description:
     "Starts a new version by upload: answers a signed upload link; confirm the upload to create the version. An upload never confirmed is removed an hour after its link expires.",
 });
@@ -291,7 +281,6 @@ export const createUpload = contract({
   status: 201,
   permissions: ["project.write"],
   confirmation: "Upload a file.",
-  phase: 1,
   description:
     "Starts an upload for a file to add to a case: answers a signed upload link, before any document exists. Send the file_id with add-evidence once the bytes are uploaded. A file that is empty or too large is refused here, before anything is uploaded. An upload never added is removed an hour after its link expires.",
 });
@@ -314,7 +303,6 @@ export const confirmDocumentVersion = contract({
   permissions: ["project.write"],
   confirmation: "Record the uploaded file as a new version of the document.",
   errors: ["upload-missing", "upload-confirmed", "document-archived"],
-  phase: 1,
   description:
     "Confirms your own upload once: reads the stored bytes back, records their hash and size, and creates the version.",
 });
@@ -326,30 +314,21 @@ export const listSourceItems = contract({
   tier: 1,
   method: "GET",
   path: "/document-sources/{provider}/items",
-  input: z.object({
-    provider: z.string(),
-    parent_id: z.string().optional(),
-    cursor: z.string().optional(),
-    limit: z.coerce.number().int().min(1).max(200).optional(),
-  }),
-  output: z.object({
-    items: z.array(
-      z.object({
-        id: z.string(),
-        name: z.string(),
-        kind: z.enum(["file", "folder"]),
-        version: z.string().optional(),
-        content_type: z.string().optional(),
-        size_bytes: z.number().optional(),
-        modified_at: z.string().optional(),
-      }),
-    ),
-    next_cursor: z.string().nullable(),
-  }),
+  input: z.object({ provider: z.string(), parent_id: z.string().optional(), ...pageInput }),
+  output: page(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      kind: z.enum(["file", "folder"]),
+      version: z.string().optional(),
+      content_type: z.string().optional(),
+      size_bytes: z.number().optional(),
+      modified_at: z.string().optional(),
+    }),
+  ),
   permissions: [],
   errors: ["source-missing", "source-changed"],
   unavailable: true,
-  phase: 1,
   description: "The items a member may see in a document source.",
 });
 
@@ -373,7 +352,6 @@ export const importSourceItem = contract({
   confirmation: "Import this exact version from {provider} as a new version of the document.",
   errors: ["source-changed", "source-missing", "document-archived"],
   unavailable: true,
-  phase: 1,
   description: "Creates a version from one exact external version, recording where it came from.",
 });
 
@@ -394,7 +372,6 @@ export const getRendition = contract({
     download_url_expires_at: z.string().nullable(),
   }),
   permissions: ["project.read"],
-  phase: 1,
   description:
     "One derived form of a document version, such as its extracted text. Never authoritative; the version is.",
 });

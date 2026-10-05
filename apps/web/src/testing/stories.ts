@@ -571,7 +571,7 @@ export const processListItem = (fields: Partial<ProcessListItem> = {}): ProcessL
     project_id: PROJECT_ID,
     object_id: OBJECT_ID,
     name,
-    slug: slugOf(name),
+    slug: slugOf(name, "process"),
     current_version_id: versionId(2),
     current_version_number: 2,
     open_cases: 0,
@@ -901,7 +901,12 @@ export const editorQueries = (options: { versions?: ProcessVersion[]; reader?: S
 
 type Attribute = Output<"list-attribute-definitions">["items"][number];
 /** An attribute of the purchase request's object, with a sentinel name. */
-const attribute = (n: number, slug: string, type: string, config: Attribute["config"] = {}) => ({
+const attribute = (
+  n: number,
+  slug: string,
+  type: Attribute["type"],
+  config: Attribute["config"] = {},
+) => ({
   id: `0190a000-0000-7000-8000-0000000002${String(n).padStart(2, "0")}`,
   project_id: PROJECT_ID,
   owner_kind: "object" as const,

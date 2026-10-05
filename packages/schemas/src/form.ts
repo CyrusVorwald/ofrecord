@@ -51,3 +51,26 @@ export const FormSchema = z
   })
   .meta({ id: "FormSchema" });
 export type FormSchema = z.infer<typeof FormSchema>;
+
+/**
+ * A schema as `create-form` and `save-form-version` take it: a select field lists its options and
+ * no other takes any, and each field has its own slug. Stored versions are read as written.
+ */
+export const NewFormSchema = FormSchema.superRefine((schema, ctx) => {
+  const seen = new Set<string>();
+  schema.fields.forEach((f, i) => {
+    if ((f.type === "select" || f.type === "multi_select") !== (f.options?.length ?? 0) > 0)
+      ctx.addIssue({
+        code: "custom",
+        message: "A select field lists its options, and no other field takes any.",
+        path: ["fields", i, "options"],
+      });
+    if (seen.has(f.slug))
+      ctx.addIssue({
+        code: "custom",
+        message: `Two fields cannot share the slug ${f.slug}.`,
+        path: ["fields", i, "slug"],
+      });
+    seen.add(f.slug);
+  });
+}).meta({ id: "NewFormSchema" });

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * Phase 1 Process definition (docs/process-definition.md, Schema). Objects are strict so every
- * field marked Phase 2 or 3 in the document is rejected with a message naming it. Defaults are
+ * field marked Phase 2 or 3 in the document is rejected. Defaults are
  * applied by the engine at verification and evaluation, never here, so a saved definition is
  * exactly what the author wrote.
  */
@@ -16,7 +16,6 @@ export type ImpactEffect = (typeof impactEffects)[number];
 export const comparisons = ["<", "<=", ">", ">="] as const;
 /** How a final Milestone ends a Case; a rejection ends it without one. */
 export const milestoneFinals = ["approved", "closed"] as const;
-export type MilestoneFinal = (typeof milestoneFinals)[number];
 
 export const Literal = z.union([z.number(), z.string(), z.boolean(), z.null()]);
 export type Literal = z.infer<typeof Literal>;
@@ -43,21 +42,19 @@ export type Test = z.infer<typeof Test>;
 export const Applicability = z.strictObject({ all: z.array(Test).min(1) });
 export type Applicability = z.infer<typeof Applicability>;
 
-export const Satisfaction = z.union([
+const Satisfaction = z.union([
   z.strictObject({ any: z.literal(true) }),
   z.strictObject({ all: z.literal(true) }),
   z.strictObject({ atLeast: z.number().int().min(1) }),
 ]);
-export type Satisfaction = z.infer<typeof Satisfaction>;
 
-export const AssignmentPolicy = z.union(
+const AssignmentPolicy = z.union(
   [
     z.strictObject({ role: z.string().min(1, "Choose a role.") }),
     z.strictObject({ members: z.array(z.string().min(1)) }),
   ],
   { error: "Choose a role." },
 );
-export type AssignmentPolicy = z.infer<typeof AssignmentPolicy>;
 
 export const Outcome = z.strictObject({
   name: z.string().min(1),
@@ -66,12 +63,11 @@ export const Outcome = z.strictObject({
 });
 export type Outcome = z.infer<typeof Outcome>;
 
-export const DocumentRequirement = z.strictObject({
+const DocumentRequirement = z.strictObject({
   type: z.string().min(1),
   min: z.number().int().min(1).optional(),
   role: z.string().min(1).optional(),
 });
-export type DocumentRequirement = z.infer<typeof DocumentRequirement>;
 
 export const Requirement = z.strictObject({
   id: z.string().min(1),

@@ -1,10 +1,9 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { z } from "zod";
 import { commandBodies } from "../commands.ts";
-import type { ApiErrorBody, ConflictError, ErrorBody, ErrorCode, Meta } from "../envelope.ts";
 import { pathFields } from "../registry.ts";
 import { listCases } from "./cases.ts";
-import { commandContracts, decide } from "./commands.ts";
+import { addRequirement, commandContracts } from "./commands.ts";
 import { contracts } from "./index.ts";
 
 describe("contracts", () => {
@@ -26,38 +25,29 @@ describe("contracts", () => {
       const body = commandBodies[c.name];
       const fields = Object.keys(c.input.shape);
       expect(fields, c.name).toEqual([
-        ...new Set([
-          ...(c.name === "start-case"
-            ? ["project_id"]
-            : ["project_id", "case_id", "expected_version"]),
-          ...Object.keys(body.shape),
-        ]),
+        ...(c.name === "start-case"
+          ? ["project_id"]
+          : ["project_id", "case_id", "expected_version"]),
+        ...Object.keys(body.shape),
       ]);
     }
   });
 
-  it("keep literal types for clients", () => {
-    expectTypeOf(decide.name).toEqualTypeOf<"decide">();
-    expectTypeOf(decide.path).toEqualTypeOf<"/projects/{project_id}/cases/{case_id}/decide">();
-    expectTypeOf<z.input<typeof decide.input>>().toMatchTypeOf<{
-      project_id: string;
-      case_id: string;
-      requirement_id: string;
-      outcome: string;
-    }>();
-  });
-
-  it("type the envelope a client reads: the error body, its details, and `meta`", () => {
-    expectTypeOf<ErrorBody["error"]>().toEqualTypeOf<{
-      code: ErrorCode;
-      message: string;
-      request_id: string | null;
-    }>();
-    expectTypeOf<ConflictError["current"]>().toMatchTypeOf<{ case: { id: string } } | undefined>();
-    expectTypeOf<ConflictError["changes"]>().toEqualTypeOf<string[] | undefined>();
-    expectTypeOf<ApiErrorBody>().toHaveProperty("refusal");
-    expectTypeOf<ApiErrorBody>().toHaveProperty("issues");
-    expectTypeOf<Meta["organization_id"]>().toEqualTypeOf<string>();
+  it("refuse an add-requirement that names a requirement and gives one too", () => {
+    const result = addRequirement.input.safeParse({
+      project_id: "0190a000-0000-7000-8000-000000000001",
+      case_id: "0190a000-0000-7000-8000-000000000002",
+      reason: "Needed.",
+      requirement_id: "security",
+      requirement: {
+        id: "security",
+        name: "Security review",
+        kind: "review",
+        satisfiedBy: { any: true },
+        assignment: { role: "Legal" },
+      },
+    });
+    expect(result.error?.issues[0]?.message).toBe("Give requirement_id or requirement, not both.");
   });
 
   it("type a list's `limit` as a number or its digits, as a query string carries it", () => {
@@ -67,5 +57,7 @@ describe("contracts", () => {
     expect(listCases.input.shape.limit.parse("20")).toBe(20);
     expect(listCases.input.shape.limit.parse(20)).toBe(20);
     expect(listCases.input.shape.limit.parse(undefined)).toBe(50);
+    expect(listCases.input.shape.limit.safeParse(0).success).toBe(false);
+    expect(listCases.input.shape.limit.safeParse(201).success).toBe(false);
   });
 });

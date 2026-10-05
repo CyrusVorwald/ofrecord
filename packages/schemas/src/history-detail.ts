@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Difference } from "./difference.ts";
-import { finalStates } from "./evaluation.ts";
+import { finalStates } from "./lists.ts";
 import { Requirement } from "./process-definition.ts";
 
 /**

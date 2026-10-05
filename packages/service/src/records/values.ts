@@ -1,6 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type Fact, groupDigits, type Scalar } from "@ofrecord/engine";
-import { type Issue, SelectOptions } from "@ofrecord/schemas";
+import { type Issue, isoDate, SelectOptions } from "@ofrecord/schemas";
 import { minorUnits } from "@ofrecord/schemas/currency";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -67,7 +67,6 @@ interface AttributeType {
  */
 const AMOUNT_DIGITS = 15;
 
-const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 const bad = (field: TypedField, what: string) => invalid(`${field.name} must be ${what}.`);
 const asString = (v: unknown): string | null => (typeof v === "string" ? v : null);
@@ -205,7 +204,8 @@ export const attributeTypes = {
   },
   date: {
     check(value, field) {
-      if (typeof value !== "string" || !isoDate.test(value)) throw bad(field, "a date");
+      if (typeof value !== "string" || !isoDate.safeParse(value).success)
+        throw bad(field, "a date");
       return value;
     },
     literal: asString,

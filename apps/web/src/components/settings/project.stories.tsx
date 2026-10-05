@@ -95,9 +95,6 @@ const enabled = (findings: { code: string; level: string; message: string }[]) =
     created_at: at,
   },
   form_id: "0190a000-0000-7000-8000-0000000000f1",
-  role_ids: {},
-  policy_ids: {},
-  document_type_slugs: [],
 });
 const findings = ["Sentinel first finding.", "Sentinel second finding.", "Sentinel third."].map(
   (message, n) => ({ code: `finding-${n}`, level: "ok", message }),

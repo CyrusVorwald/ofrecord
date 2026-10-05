@@ -22,7 +22,7 @@ export const PolicyVersionRow = z
   .object({
     id: z.string(),
     policy_id: z.string(),
-    version_number: z.number(),
+    version_number: z.number().int(),
     text: z.string(),
     effective_from: isoDate,
     effective_until: isoDate.nullable(),
@@ -42,7 +42,6 @@ export const listPolicies = contract({
   input: z.object({ project_id: nullableProject, ...pageInput }),
   output: page(PolicyRow),
   permissions: ["project.read"],
-  phase: 1,
   description: "The policies the caller can see.",
 });
 
@@ -61,7 +60,6 @@ export const getPolicy = contract({
     versions: z.array(PolicyVersionRow),
   }),
   permissions: ["project.read"],
-  phase: 1,
   description: "One policy with the version in force on a day and every version it has had.",
 });
 
@@ -82,7 +80,6 @@ export const createPolicy = contract({
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Create the policy {name}.",
-  phase: 1,
   description: "Creates a policy; its text arrives with its first version.",
 });
 
@@ -104,7 +101,6 @@ export const savePolicyVersion = contract({
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Save a new version of the policy, in force from {effective_from}.",
-  phase: 1,
   description: "Saves a new policy version with the dates it is in force and makes it current.",
 });
 

@@ -32,23 +32,17 @@ export const createComment = contract({
   tier: 2,
   method: "POST",
   path: "/comments",
-  input: z
-    .object({
-      id: clientId,
-      case_id: rowId.optional(),
-      record_id: rowId.optional(),
-      parent_comment_id: rowId.optional(),
-      body: z.string().min(1),
-    })
-    .refine(
-      (v) => (v.case_id === undefined) !== (v.record_id === undefined),
-      "Name a case or a record, not both.",
-    ),
+  input: z.object({
+    id: clientId,
+    case_id: rowId.optional(),
+    record_id: rowId.optional(),
+    parent_comment_id: rowId.optional(),
+    body: z.string().min(1),
+  }),
   output: CommentRow,
   status: 201,
   permissions: ["project.write"],
   confirmation: "Post the comment.",
-  phase: 1,
   description:
     "Posts a comment on a case or a record, optionally as a reply. A client may name the new comment's id.",
 });
@@ -68,7 +62,6 @@ export const listComments = contract({
   }),
   output: page(CommentRow),
   permissions: ["project.read"],
-  phase: 1,
   description:
     "The top-level comments on a case or a record, or those posted by a time, as they stood then.",
 });
@@ -83,7 +76,6 @@ export const listCommentReplies = contract({
   input: z.object({ comment_id: rowId, as_of: asOf, ...pageInput }),
   output: page(CommentRow),
   permissions: ["project.read"],
-  phase: 1,
   description: "The replies to a comment, or those posted by a time, as they stood then.",
 });
 
@@ -99,7 +91,6 @@ export const deleteComment = contract({
   permissions: ["project.write"],
   confirmation: "Delete your comment.",
   destructive: true,
-  phase: 1,
   description: "Deletes the caller's own comment; the row is kept.",
 });
 
@@ -123,7 +114,6 @@ export const listViews = contract({
   }),
   output: page(ViewRow),
   permissions: ["project.read"],
-  phase: 1,
   description: "The views of a project the caller can use: their own and those shared with it.",
 });
 
@@ -137,7 +127,6 @@ export const getView = contract({
   input: z.object({ project_id: rowId, view_id: rowId }),
   output: ViewRow,
   permissions: ["project.read"],
-  phase: 1,
   description: "One view.",
 });
 
@@ -160,7 +149,6 @@ export const createView = contract({
   status: 201,
   permissions: ["project.read"],
   confirmation: "Save the view {name}.",
-  phase: 1,
   description:
     "Saves a view of the project's cases: filters, sort, grouping, and columns, private or shared with the project. Sharing needs write access. Filters that name a stage, requirement, or milestone need the view's process.",
 });
@@ -185,7 +173,6 @@ export const updateView = contract({
   output: ViewRow,
   permissions: ["project.read"],
   confirmation: "Change the view.",
-  phase: 1,
   description:
     "Changes a view: the caller's own, sharing it only with write access, or a shared one when the caller manages the project's definitions. With the time the caller last read it, a view changed since is refused rather than overwritten.",
 });
@@ -202,7 +189,6 @@ export const deleteView = contract({
   permissions: ["project.read"],
   confirmation: "Delete the view.",
   destructive: true,
-  phase: 1,
   description:
     "Deletes a view: the caller's own, a shared one only with write access, or any shared one when the caller manages the project's definitions.",
 });

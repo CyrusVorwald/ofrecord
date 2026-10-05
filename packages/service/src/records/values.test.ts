@@ -170,3 +170,11 @@ describe("a required value", () => {
     expect(messages({ vendor: "Northwind", areas: [{ option_id: "a" }] })).toEqual([]);
   });
 });
+
+describe("a date", () => {
+  const due = { name: "Due", type: "date", config: {} };
+  it("is a day the calendar has", () => {
+    expect(checkElement(due, "2028-02-29")).toBe("2028-02-29");
+    expect(() => checkElement(due, "2026-02-30")).toThrow("Due must be a date.");
+  });
+});

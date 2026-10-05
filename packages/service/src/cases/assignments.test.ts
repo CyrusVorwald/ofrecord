@@ -614,7 +614,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         });
         return listAssignments.handler(
           { ...ctx, tx: recording },
-          { mine: true, status: "open", sort: "created", limit: 25 },
+          { mine: true, sort: "created", limit: 25 },
         );
       },
     );

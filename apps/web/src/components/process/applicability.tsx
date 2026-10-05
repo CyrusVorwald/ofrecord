@@ -85,7 +85,8 @@ export function Applicability({
       {conditions.map((c, i) => {
         const attribute = attributes.find((a) => a.slug === c.attribute);
         const type = attribute?.type ?? "text";
-        const choices = { checkbox: yesNo, select: optionsOf(attribute) }[type];
+        const choices =
+          type === "checkbox" ? yesNo : type === "select" ? optionsOf(attribute) : undefined;
         const label = { hideLabel: i > 0, className: "md:flex-1" };
         return (
           <Fragment key={i}>

@@ -23,7 +23,6 @@ export type RequirementStatus = (typeof requirementStatuses)[number];
 
 export const requirementOrigins = ["definition", "added", "condition"] as const;
 export const stageStatuses = ["not_entered", "active", "complete"] as const;
-export { finalStates };
 export type FinalState = (typeof finalStates)[number];
 
 export const DecisionRef = z
@@ -45,7 +44,6 @@ export const Remaining = z
     sentence: z.string(),
   })
   .meta({ id: "Remaining" });
-export type Remaining = z.infer<typeof Remaining>;
 
 export const EvidenceStatus = z
   .object({
@@ -87,7 +85,7 @@ export const RequirementEvaluation = z
     waivedBy: z.object({ actorId: z.string(), reason: z.string(), at: z.string() }).optional(),
     changedBy: z
       .object({
-        kind: z.string(),
+        kind: z.enum(["added", "removed"]),
         actorId: z.string(),
         reason: z.string().optional(),
         at: z.string(),

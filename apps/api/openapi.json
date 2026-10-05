@@ -98,7 +98,7 @@
             "type": "string"
           },
           "case_number": {
-            "type": "number"
+            "type": "integer"
           },
           "case_requirement_id": {
             "type": "string"
@@ -228,7 +228,7 @@
             "type": "string"
           },
           "case_number": {
-            "type": "number"
+            "type": "integer"
           },
           "case_requirement_id": {
             "type": "string"
@@ -372,6 +372,22 @@
             "type": "string"
           },
           "type": {
+            "enum": [
+              "text",
+              "email",
+              "phone",
+              "number",
+              "rating",
+              "currency",
+              "date",
+              "timestamp",
+              "checkbox",
+              "select",
+              "multi_select",
+              "location",
+              "record_reference",
+              "actor_reference"
+            ],
             "type": "string"
           },
           "updated_at": {
@@ -658,7 +674,7 @@
             ]
           },
           "number": {
-            "type": "number"
+            "type": "integer"
           },
           "process_id": {
             "type": "string"
@@ -688,7 +704,7 @@
             "type": "string"
           },
           "version": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -830,7 +846,7 @@
             ]
           },
           "number": {
-            "type": "number"
+            "type": "integer"
           },
           "process_id": {
             "type": "string"
@@ -851,7 +867,7 @@
             "type": "string"
           },
           "version": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -1008,7 +1024,7 @@
             "type": "string"
           },
           "version_number": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -1649,7 +1665,7 @@
             "type": "string"
           },
           "version_number": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -1966,7 +1982,7 @@
           },
           "version_number": {
             "type": [
-              "number",
+              "integer",
               "null"
             ]
           },
@@ -2366,10 +2382,10 @@
             "$ref": "#/components/schemas/FormSchema"
           },
           "schema_version": {
-            "type": "number"
+            "type": "integer"
           },
           "version_number": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -3925,6 +3941,29 @@
         ],
         "type": "object"
       },
+      "NewFormSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FormField"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "schemaVersion": {
+            "enum": [
+              1
+            ],
+            "type": "number"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "fields"
+        ],
+        "type": "object"
+      },
       "ObjectRow": {
         "properties": {
           "archived_at": {
@@ -4035,11 +4074,11 @@
             "type": "string"
           },
           "effective_from": {
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date",
             "type": "string"
           },
           "effective_until": {
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date",
             "type": [
               "string",
               "null"
@@ -4064,7 +4103,7 @@
             "type": "string"
           },
           "version_number": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -4787,7 +4826,7 @@
             "$ref": "#/components/schemas/ProcessDefinition"
           },
           "definition_schema_version": {
-            "type": "number"
+            "type": "integer"
           },
           "id": {
             "type": "string"
@@ -4815,7 +4854,7 @@
             "$ref": "#/components/schemas/VerificationReport"
           },
           "version_number": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -4849,7 +4888,7 @@
             "$ref": "#/components/schemas/ProcessDefinition"
           },
           "definition_schema_version": {
-            "type": "number"
+            "type": "integer"
           },
           "id": {
             "type": "string"
@@ -4874,7 +4913,7 @@
             "$ref": "#/components/schemas/VerificationReport"
           },
           "version_number": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -5123,6 +5162,10 @@
                 "type": "string"
               },
               "kind": {
+                "enum": [
+                  "added",
+                  "removed"
+                ],
                 "type": "string"
               },
               "reason": {
@@ -5538,7 +5581,7 @@
             "type": "string"
           },
           "ordinal": {
-            "type": "number"
+            "type": "integer"
           },
           "value": {}
         },
@@ -5944,20 +5987,6 @@
           },
           {
             "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "enum": [
-                "open",
-                "completed",
-                "no_longer_needed",
-                "cancelled"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "sort",
             "required": false,
             "schema": {
@@ -6236,7 +6265,7 @@
     },
     "/api/v1/attributes": {
       "get": {
-        "description": "The attributes of an object or a process.",
+        "description": "The attributes of an object, a process, or both together.",
         "operationId": "list-attribute-definitions",
         "parameters": [
           {
@@ -6556,11 +6585,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -6743,11 +6772,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -6903,11 +6932,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -6973,10 +7002,7 @@
             "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -6985,10 +7011,7 @@
             "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -7425,11 +7448,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -7585,11 +7608,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -7816,20 +7839,21 @@
           },
           {
             "in": "query",
-            "name": "cursor",
+            "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
             }
           },
           {
             "in": "query",
-            "name": "limit",
+            "name": "cursor",
             "required": false,
             "schema": {
-              "maximum": 200,
-              "minimum": 1,
-              "type": "integer"
+              "type": "string"
             }
           }
         ],
@@ -8245,11 +8269,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -8878,11 +8902,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -9178,11 +9202,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -9338,11 +9362,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -9709,11 +9733,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -9899,11 +9923,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -10093,11 +10117,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -10560,7 +10584,7 @@
                     ]
                   },
                   "schema": {
-                    "$ref": "#/components/schemas/FormSchema"
+                    "$ref": "#/components/schemas/NewFormSchema"
                   },
                   "slug": {
                     "pattern": "^[a-z][a-z0-9_-]*$",
@@ -10676,11 +10700,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -10983,11 +11007,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -11062,7 +11086,7 @@
               "schema": {
                 "properties": {
                   "schema": {
-                    "$ref": "#/components/schemas/FormSchema"
+                    "$ref": "#/components/schemas/NewFormSchema"
                   }
                 },
                 "required": [
@@ -11161,11 +11185,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -11491,11 +11515,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -11651,11 +11675,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -11991,11 +12015,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -12171,11 +12195,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -12505,11 +12529,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -12574,7 +12598,7 @@
             "name": "as_of",
             "required": false,
             "schema": {
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "format": "date",
               "type": "string"
             }
           }
@@ -12723,11 +12747,11 @@
               "schema": {
                 "properties": {
                   "effective_from": {
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "format": "date",
                     "type": "string"
                   },
                   "effective_until": {
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "format": "date",
                     "type": [
                       "string",
                       "null"
@@ -12839,11 +12863,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -13150,11 +13174,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -13439,11 +13463,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -13484,7 +13508,7 @@
         "tags": [
           "organization"
         ],
-        "x-ofrecord-confirmation": "Change the project.",
+        "x-ofrecord-confirmation": "Rename the project to {name}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-tier": 2
       }
@@ -13599,11 +13623,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -14544,11 +14568,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -15716,11 +15740,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -18242,35 +18266,17 @@
                   "allOf": [
                     {
                       "properties": {
-                        "document_type_slugs": {
-                          "items": {
-                            "type": "string"
-                          },
-                          "type": "array"
-                        },
                         "form_id": {
                           "type": "string"
                         },
                         "object_id": {
                           "type": "string"
                         },
-                        "policy_ids": {
-                          "additionalProperties": {
-                            "type": "string"
-                          },
-                          "type": "object"
-                        },
                         "process": {
                           "$ref": "#/components/schemas/ProcessRow"
                         },
                         "process_version": {
                           "$ref": "#/components/schemas/ProcessVersionRow"
-                        },
-                        "role_ids": {
-                          "additionalProperties": {
-                            "type": "string"
-                          },
-                          "type": "object"
                         },
                         "template": {
                           "type": "string"
@@ -18281,10 +18287,7 @@
                         "object_id",
                         "process",
                         "process_version",
-                        "form_id",
-                        "role_ids",
-                        "policy_ids",
-                        "document_type_slugs"
+                        "form_id"
                       ],
                       "type": "object"
                     },
@@ -18366,11 +18369,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -19025,11 +19028,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -19546,11 +19549,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -19711,11 +19714,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -19932,11 +19935,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -20285,11 +20288,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -20469,11 +20472,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -20788,11 +20791,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -21137,11 +21140,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -21202,6 +21205,7 @@
                   },
                   "ids": {
                     "items": {
+                      "format": "uuid",
                       "type": "string"
                     },
                     "maxItems": 200,
@@ -21474,11 +21478,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -21959,11 +21963,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
@@ -22119,11 +22123,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/InvalidError"
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
           },
           "413": {
             "content": {
