@@ -135,12 +135,13 @@ describe.skipIf(!databaseUrl())("policies and grants as rendered", () => {
     expect(onColumns.rows.map((r) => r.attname).sort()).toEqual([...shape.updateColumns].sort());
   });
 
-  it("carries exactly the rendered owner-scope and updated_at triggers, enabled", async () => {
+  it("carries exactly the rendered owner-scope, frozen-columns, and updated_at triggers, enabled", async () => {
     const r = await client.query<{ tgenabled: string; def: string }>(
       `SELECT t.tgenabled, pg_get_triggerdef(t.oid) AS def FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
          JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND NOT t.tgisinternal
-          AND t.tgfoid IN ('public.enforce_owner_scope'::regproc, 'public.set_updated_at'::regproc)`,
+          AND t.tgfoid IN ('public.enforce_owner_scope'::regproc, 'public.guard_frozen_columns'::regproc,
+                          'public.set_updated_at'::regproc)`,
     );
     expect(r.rows.every((row) => row.tgenabled === "O")).toBe(true);
     expect(r.rows.map((row) => row.def.replace(/ ON public\.(\w+) /, ' ON "$1" ')).sort()).toEqual(
@@ -180,9 +181,11 @@ function split(condition: string, joiner: " OR " | " AND "): string[] {
 
 const PROJECTS_BRANCH = "project_id = ANY((SELECT visible_project_ids())::uuid[])";
 
-/** A branch only an unbound session or the worker can satisfy. */
+/** A branch only an unbound session or the worker can satisfy; `split` unwraps the worker test. */
 const unboundOrWorker = (branch: string) =>
-  split(branch, " AND ").some((c) => c === "app_actor_id() IS NULL" || c === "app_is_worker()");
+  split(branch, " AND ").some(
+    (c) => c === "(SELECT app_actor_id()) IS NULL" || c === "SELECT app_is_worker()",
+  );
 
 /** Extras that widen access for a bound session, each reviewed. */
 const reviewedWidenings: Record<string, string> = {
@@ -203,8 +206,9 @@ describe("policy extras", () => {
     expect(split("((a OR b) AND (c)) OR d", " OR ")).toEqual(["(a OR b) AND (c)", "d"]);
     expect(split("a OR (b OR c) OR (d AND e)", " OR ")).toEqual(["a", "b OR c", "d AND e"]);
     expect(split("(a) AND (b)", " AND ")).toEqual(["a", "b"]);
-    expect(unboundOrWorker("app_is_worker() AND expires_at < now()")).toBe(true);
-    expect(unboundOrWorker("organization_id = session_organization_id()")).toBe(false);
+    expect(unboundOrWorker("(SELECT app_is_worker()) AND expires_at < now()")).toBe(true);
+    expect(unboundOrWorker("(SELECT app_actor_id()) IS NULL AND x = y")).toBe(true);
+    expect(unboundOrWorker("organization_id = (SELECT session_organization_id())")).toBe(false);
   });
 
   it.each(extras)(

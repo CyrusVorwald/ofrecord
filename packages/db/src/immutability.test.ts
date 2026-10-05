@@ -2,7 +2,7 @@ import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { TableName } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
-import { appendOnlyTables, grantShape } from "./policies.ts";
+import { appendOnlyTables } from "./policies.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { inHours, rowOf } from "./testing/rows.ts";
@@ -204,34 +204,8 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await admin().state("DELETE FROM case_history WHERE id = $1", [id])).toBe(DENIED);
   });
 
+  // policies.test.ts holds each table's guard to grants.ts; here the guard refuses the owner.
   it("freezes every column but the granted ones, whatever the role", async () => {
-    const r = await client.query<{ table: string; tgargs: Buffer }>(
-      "SELECT c.relname AS table, t.tgargs FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE t.tgfoid = 'public.guard_frozen_columns'::regproc",
-    );
-    const frozen = Object.fromEntries(
-      r.rows.map((row) => [row.table, row.tgargs.toString("utf8").split("\0").slice(0, -1)]),
-    );
-    // enforced_unique has no grant: the uniqueness trigger on attributes writes it as the owner.
-    const granted = (t: TableName) => [
-      ...grantShape(t).updateColumns,
-      ...(t === "attribute_values" ? ["enforced_unique"] : []),
-    ];
-    expect(Object.keys(frozen).sort()).toEqual(
-      [
-        "attribute_values",
-        "audit_packages",
-        "comments",
-        "comment_versions",
-        "decisions",
-        "document_versions",
-        "idempotency_keys",
-        "jobs",
-        "pending_uploads",
-      ].sort(),
-    );
-    for (const [table, columns] of Object.entries(frozen)) {
-      expect(columns, table).toEqual(granted(table as TableName));
-    }
     const { owner } = await admin().one<{ owner: string }>("SELECT session_user AS owner");
     // Each change also makes a permitted transition, so only the frozen column refuses it.
     const asOwner = actingAs(client, fx.A.admin, owner);

@@ -129,6 +129,8 @@ export const assignments = pgTable(
       c.index(t.caseRequirementId),
       c.index(t.caseId),
       c.index(t.completedByHistoryId),
+      // My work and its count page the open few among mostly closed rows.
+      index("assignments_open_idx").on(t.id).where(sql`${t.status} = 'open'`),
     ];
   },
 );

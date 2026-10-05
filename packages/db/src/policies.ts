@@ -8,7 +8,7 @@ import { type Session, settingNames } from "./session.ts";
  * The row-level policies, grants, and standard triggers of each table, rendered from grants.ts.
  * A custom migration pastes `renderSql` for its new tables (`pnpm --filter @ofrecord/db render`),
  * and policies.test.ts asserts the database equals this rendering for every table, so the
- * migrations and this file cannot drift. Guards and other hand-written triggers are not rendered.
+ * migrations and this file cannot drift. Of the guards, only the frozen columns are rendered.
  */
 
 export type Command = "select" | "insert" | "update" | "delete";
@@ -53,13 +53,20 @@ const referencedFiles: string = fileReferences
   })
   .join(" OR ");
 
+/**
+ * Every session function sits in a scalar subquery, so the planner evaluates it once per statement
+ * as an InitPlan instead of once per row (docs/tenancy-and-authorization.md).
+ */
+const ACTOR = "(SELECT app_actor_id())";
+const ORGANIZATION = "(SELECT app_organization_id())";
+const WORKER = "(SELECT app_is_worker())";
 const HOME = "organization_id = (SELECT session_organization_id())";
-const WORKER = "app_is_worker()";
 const ORGANIZATIONS = "organization_id = ANY((SELECT visible_organization_ids())::uuid[])";
 const PROJECTS = "project_id = ANY((SELECT visible_project_ids())::uuid[])";
 const NULLABLE_READ = `(project_id IS NULL AND ${ORGANIZATIONS}) OR ${PROJECTS}`;
 const NULLABLE_WRITE = `(project_id IS NULL AND ${HOME}) OR ${PROJECTS}`;
-const CREATOR = `${HOME} AND created_by_actor_id = app_actor_id()`;
+const CREATED = `created_by_actor_id = ${ACTOR}`;
+const CREATOR = `${HOME} AND ${CREATED}`;
 /**
  * The row's Project is one where the session's Actor holds `permission` (migration 0012,
  * `permitted_project_ids`), evaluated once per statement as `visible_project_ids()` is.
@@ -69,7 +76,6 @@ const permitted = (permission: string) =>
 export const READ_ALL = permitted("project.cases.read_all");
 const ownCase = (column: string) => `${column} = ANY((SELECT own_case_ids())::uuid[])`;
 const OWN = ownCase("case_id");
-const CREATED = "created_by_actor_id = app_actor_id()";
 /** The Project branch, read with `read_all` or through `ownership`. */
 const owned = (ownership: string) => `${READ_ALL} OR ((${ownership}) AND (${PROJECTS}))`;
 /** The nullable-Project read with its Project branch owned. */
@@ -77,10 +83,10 @@ const ownedNullable = (ownership: string) =>
   `(project_id IS NULL AND ${ORGANIZATIONS}) OR ${owned(ownership)}`;
 /** A row about a Case or a Record: an own Case's, or a visible Record's. */
 const CASE_OR_RECORD = `${OWN} OR record_id IN (SELECT id FROM records)`;
-const OWNER = "owner_actor_id = app_actor_id()";
-const OWN_KEY = `actor_id = app_actor_id() AND (${HOME})`;
+const OWNER = `owner_actor_id = ${ACTOR}`;
+const OWN_KEY = `actor_id = ${ACTOR} AND (${HOME})`;
 /** The Actor's own row in a visible Project. */
-const OWN_IN_PROJECT = `actor_id = app_actor_id() AND (${PROJECTS}) AND (${HOME})`;
+const OWN_IN_PROJECT = `actor_id = ${ACTOR} AND (${PROJECTS}) AND (${HOME})`;
 /**
  * Views, as Linear and GitHub keep them: an owner keeps private Views with read access alone; a
  * shared View is changed by its owner with `project.write`, or by anyone who manages the Project's
@@ -88,7 +94,7 @@ const OWN_IN_PROJECT = `actor_id = app_actor_id() AND (${PROJECTS}) AND (${HOME}
  * owner as they could then change it.
  */
 const VIEW_CHANGE = `${PROJECTS} AND ((NOT is_shared AND ${OWNER}) OR (is_shared AND ((${OWNER} AND ${permitted("project.write")}) OR ${permitted("project.definitions.manage")})))`;
-const COMMENT_DELETER = `author_actor_id = app_actor_id() OR ${permitted("project.manage")}`;
+const COMMENT_DELETER = `author_actor_id = ${ACTOR} OR ${permitted("project.manage")}`;
 /** The worker, on a row past its expiry. */
 const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
 
@@ -97,7 +103,7 @@ const setting = (key: keyof Session) => `NULLIF(current_setting('${settingNames[
 
 /** A row found by its token hash alone, before any Actor is bound. */
 const byHash = (column: string, key: keyof Session) =>
-  `(app_actor_id() IS NULL AND ${column} = ${setting(key)})`;
+  `(${ACTOR} IS NULL AND ${column} = ${setting(key)})`;
 
 const read = (using: string): PolicySpec => ({ using });
 const write = (check: string): PolicySpec => ({ check });
@@ -110,14 +116,14 @@ const both = (using: string, check = using): PolicySpec => ({ using, check });
 const classPolicies = {
   /** `organizations`: its own id, or the pre-session slug. */
   self: {
-    select: read(`id = app_organization_id() OR slug = ${setting("organizationSlug")}`),
-    insert: write("id = app_organization_id() AND system_actor_id = app_actor_id()"),
+    select: read(`id = ${ORGANIZATION} OR slug = ${setting("organizationSlug")}`),
+    insert: write(`id = ${ORGANIZATION} AND system_actor_id = ${ACTOR}`),
   },
   /** `actors`: the raw Organization setting, because the session binding is derived from it. */
   actors: {
-    select: read("organization_id = app_organization_id()"),
+    select: read(`organization_id = ${ORGANIZATION}`),
     insert: write(
-      `organization_id = app_organization_id() AND (${HOME} OR (id = app_actor_id() AND id = (SELECT system_actor_id FROM organizations WHERE id = app_organization_id())))`,
+      `organization_id = ${ORGANIZATION} AND (${HOME} OR (id = ${ACTOR} AND id = (SELECT system_actor_id FROM organizations WHERE id = ${ORGANIZATION})))`,
     ),
   },
   /** Grant tables, sessions, and idempotency keys: the bound session Organization, never a set function. */
@@ -140,7 +146,7 @@ const classPolicies = {
   },
   /** Home Organization, and created by the Actor or referenced by a row the session sees. */
   files: {
-    select: read(`${HOME} AND (created_by_actor_id = app_actor_id() OR ${referencedFiles})`),
+    select: read(`${HOME} AND (${CREATED} OR ${referencedFiles})`),
     insert: write(HOME),
   },
   /** Organization or worker session; completed rows may be deleted. */
@@ -172,13 +178,11 @@ export type PolicyClass = keyof typeof classPolicies;
 export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   members: {
     select: read(
-      `${HOME} OR (app_actor_id() IS NULL AND organization_id = app_organization_id() AND idp_issuer = ${setting("idpIssuer")} AND idp_subject = ${setting("idpSubject")})`,
+      `${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION} AND idp_issuer = ${setting("idpIssuer")} AND idp_subject = ${setting("idpSubject")})`,
     ),
   },
   role_grants: {
-    select: read(
-      `${HOME} OR member_id IN (SELECT id FROM members WHERE actor_id = app_actor_id())`,
-    ),
+    select: read(`${HOME} OR member_id IN (SELECT id FROM members WHERE actor_id = ${ACTOR})`),
   },
   sessions: {
     select: read(`${HOME} OR ${byHash("token_hash", "sessionTokenHash")} OR (${WORKER_EXPIRED})`),
@@ -193,9 +197,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     ),
   },
   audit_events: {
-    insert: write(
-      `${HOME} OR (app_actor_id() IS NULL AND organization_id = app_organization_id())`,
-    ),
+    insert: write(`${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION})`),
   },
   /**
    * Read as the nullable-Project class, a Case's events as its Case; the worker reads events across
@@ -212,14 +214,14 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(ownedNullable(CASE_OR_RECORD)),
     update: both(
       `(${COMMENT_DELETER}) AND (${NULLABLE_READ})`,
-      `(${COMMENT_DELETER}) AND deleted_by_actor_id = app_actor_id() AND (${NULLABLE_WRITE})`,
+      `(${COMMENT_DELETER}) AND deleted_by_actor_id = ${ACTOR} AND (${NULLABLE_WRITE})`,
     ),
   },
   /** A Comment's versions are read as it is, and written by its author alone, on its subject, while it lives. */
   comment_versions: {
     select: read(ownedNullable(CASE_OR_RECORD)),
     insert: write(
-      `${CREATED} AND comment_id IN (SELECT c.id FROM comments c WHERE c.author_actor_id = app_actor_id() AND c.deleted_at IS NULL AND c.case_id IS NOT DISTINCT FROM comment_versions.case_id AND c.record_id IS NOT DISTINCT FROM comment_versions.record_id) AND (${NULLABLE_WRITE})`,
+      `${CREATED} AND comment_id IN (SELECT c.id FROM comments c WHERE c.author_actor_id = ${ACTOR} AND c.deleted_at IS NULL AND c.case_id IS NOT DISTINCT FROM comment_versions.case_id AND c.record_id IS NOT DISTINCT FROM comment_versions.record_id) AND (${NULLABLE_WRITE})`,
     ),
   },
   /**
@@ -228,7 +230,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   case_reads: {
     select: read(
-      `(${OWN_KEY}) OR (app_actor_id() = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (${HOME}))`,
+      `(${OWN_KEY}) OR (${ACTOR} = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (${HOME}))`,
     ),
     insert: write(OWN_IN_PROJECT),
     update: both(OWN_IN_PROJECT),
@@ -247,7 +249,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   cases: { select: read(owned(`${CREATED} OR ${ownCase("id")}`)) },
   /** Each session function once per statement: an Admin may have started every Case. */
   case_participants: {
-    select: read(`actor_id = (SELECT app_actor_id()) AND (${HOME})`),
+    select: read(`actor_id = ${ACTOR} AND (${HOME})`),
     insert: write(`pg_trigger_depth() > 0 AND (${HOME})`),
   },
   /** A Record is read by its creator and with the Cases it is the subject of. */
@@ -411,14 +413,23 @@ export const ownerScopes: Partial<
   events: [["case_id", "cases", "case"]],
 };
 
-/** Standard triggers: the owner scope when the table has an owner, `updated_at` when it has the column. */
+/**
+ * Standard triggers: the owner scope when the table has an owner, the frozen columns when grants.ts
+ * freezes it, `updated_at` when it has the column.
+ */
 export function renderTriggers(table: TableName): string[] {
   const out: string[] = [];
+  const quoted = (args: readonly string[]) => args.map((a) => `'${a}'`).join(", ");
   const scopes = ownerScopes[table];
   if (scopes) {
-    const args = scopes.flat().map((a) => `'${a}'`);
     out.push(
-      `CREATE TRIGGER ${table}_owner_scope BEFORE INSERT OR UPDATE ON "${table}" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope(${args.join(", ")});`,
+      `CREATE TRIGGER ${table}_owner_scope BEFORE INSERT OR UPDATE ON "${table}" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope(${quoted(scopes.flat())});`,
+    );
+  }
+  const { freeze }: TableGrant = tableGrants[table];
+  if (freeze) {
+    out.push(
+      `CREATE TRIGGER ${table}_frozen_columns BEFORE UPDATE ON "${table}" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns(${quoted([...grantShape(table).updateColumns, ...freeze])});`,
     );
   }
   if (hasUpdatedAt(table)) {
@@ -429,7 +440,7 @@ export function renderTriggers(table: TableName): string[] {
   return out;
 }
 
-/** Everything a custom migration writes for a new table but its guards, one statement per line. */
+/** Everything a custom migration writes for a new table but its hand-written guards, one statement per line. */
 export function renderSql(table: TableName): string {
   return [
     `ALTER TABLE "${table}" ENABLE ROW LEVEL SECURITY;`,

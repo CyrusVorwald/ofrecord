@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   bigint,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -82,6 +83,10 @@ export const cases = pgTable(
       c.index(t.recordId),
       c.index(t.intakeFormResponseId),
       c.index(t.projectId, t.updatedAt, t.id),
+      // The default list, its count, and the reads of active cases walk the open set alone.
+      index("cases_open_project_updated_idx")
+        .on(t.projectId, t.updatedAt, t.id)
+        .where(sql`${t.finalState} is null`),
     ];
   },
 );

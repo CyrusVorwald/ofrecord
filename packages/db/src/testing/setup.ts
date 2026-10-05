@@ -24,9 +24,11 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
   const admin = new Client({ connectionString: adminUrl });
   await admin.connect();
   try {
-    // Created here, not by the migration, because setups run in parallel and a role is created
-    // once per cluster: whoever loses the race finds it present. The superuser grants the owner the
-    // two roles, which the migration cannot without the admin option, and tests need SET ROLE.
+    // Created here, not by the migration, because a role is created once per cluster. Setups run
+    // in parallel, and concurrent GRANTs of one role collide, so each takes the lock in turn; it is
+    // released when the client ends. The superuser grants the owner the two roles, which the
+    // migration cannot without the admin option, and tests need SET ROLE.
+    await admin.query("SELECT pg_advisory_lock(hashtext('ofrecord_test_roles'))");
     for (const spec of [
       `${OWNER_ROLE} LOGIN CREATEDB CREATEROLE NOSUPERUSER NOBYPASSRLS PASSWORD '${OWNER_PASSWORD}'`,
       "ofrecord_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",

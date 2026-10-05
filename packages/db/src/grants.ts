@@ -16,6 +16,11 @@ export interface TableGrant {
    */
   update: false | readonly string[];
   delete: boolean;
+  /**
+   * Present: a `guard_frozen_columns` trigger refuses a change to any other column, whatever the
+   * role, the owner included. Lists the columns the owner writes besides `update`.
+   */
+  freeze?: readonly string[];
 }
 
 export const tableGrants = {
@@ -45,7 +50,13 @@ export const tableGrants = {
    * on one column; the trigger sets `updated_at` whatever is written.
    */
   records: { policy: "nullable_project", update: ["updated_at"], delete: false },
-  attribute_values: { policy: "nullable_project", update: ["active_until"], delete: false },
+  attribute_values: {
+    policy: "nullable_project",
+    update: ["active_until"],
+    delete: false,
+    // The uniqueness trigger on attributes writes it as the owner.
+    freeze: ["enforced_unique"],
+  },
   processes: { policy: "project", update: ["current_version_id"], delete: false },
   process_versions: { policy: "project", update: false, delete: false },
   cases: {
@@ -86,10 +97,16 @@ export const tableGrants = {
     policy: "nullable_project",
     update: ["status", "failure_reason", "source_changed_at", "ready_at"],
     delete: false,
+    freeze: [],
   },
   renditions: { policy: "nullable_project", update: false, delete: false },
   files: { policy: "files", update: false, delete: false },
-  pending_uploads: { policy: "creator_or_worker", update: ["confirmed_at"], delete: true },
+  pending_uploads: {
+    policy: "creator_or_worker",
+    update: ["confirmed_at"],
+    delete: true,
+    freeze: [],
+  },
   forms: { policy: "nullable_project", update: ["current_version_id"], delete: false },
   form_versions: { policy: "nullable_project", update: false, delete: false },
   form_responses: { policy: "project", update: false, delete: false },
@@ -97,7 +114,7 @@ export const tableGrants = {
   policies: { policy: "nullable_project", update: ["current_version_id"], delete: false },
   policy_versions: { policy: "nullable_project", update: false, delete: false },
   case_history: { policy: "case", update: false, delete: false },
-  decisions: { policy: "case", update: ["superseded_by_history_id"], delete: false },
+  decisions: { policy: "case", update: ["superseded_by_history_id"], delete: false, freeze: [] },
   audit_packages: {
     policy: "case",
     update: [
@@ -110,14 +127,16 @@ export const tableGrants = {
       "generated_at",
     ],
     delete: false,
+    freeze: [],
   },
   /** `deleted_at` and `deleted_by_actor_id` once, together, by trigger: a comment is deleted and never edited. */
   comments: {
     policy: "nullable_project",
     update: ["deleted_at", "deleted_by_actor_id"],
     delete: false,
+    freeze: [],
   },
-  comment_versions: { policy: "nullable_project", update: false, delete: false },
+  comment_versions: { policy: "nullable_project", update: false, delete: false, freeze: [] },
   /** `read_through`, forward only by the service: how far a Member has read a Case's comments. */
   case_reads: { policy: "settings", update: ["read_through"], delete: false },
   views: {
@@ -138,11 +157,13 @@ export const tableGrants = {
     policy: "jobs",
     update: ["run_at", "locked_at", "locked_by", "attempts", "last_error", "completed_at"],
     delete: true,
+    freeze: [],
   },
   idempotency_keys: {
     policy: "settings",
     update: ["state", "status", "response"],
     delete: true,
+    freeze: [],
   },
 } as const satisfies Record<string, TableGrant>;
 
