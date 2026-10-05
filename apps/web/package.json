@@ -5,7 +5,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "dev": "vite dev --port 3000",
+    "dev": "vite dev",
     "build": "vite build && node ../../tools/check-client.ts dist/client/assets && node ../../tools/precompress.ts dist/client/assets",
     "preview": "vite preview",
     "typecheck": "tsc",

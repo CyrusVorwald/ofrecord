@@ -32,7 +32,8 @@ if (process.env.NODE_ENV === "production") {
   });
 }
 
-const port = Number(process.env.PORT ?? 3001);
+// PORT, as a host or CI sets it, wins over API_PORT, the checkout's slot in .env.
+const port = Number(process.env.PORT ?? process.env.API_PORT ?? 3001);
 const server = serve({ fetch: app.fetch, port }, () => {
   console.log(`ofrecord api listening on :${port} (profile ${profile.name})`);
 });

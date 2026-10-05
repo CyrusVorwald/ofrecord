@@ -2,11 +2,11 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 
-// The repository's .env, as `pnpm dev` reads it, so MAILPIT_URL reaches the email test locally.
+// The repository's .env, as `pnpm dev` reads it, so MAILPIT_URL and the slot's ports reach the tests.
 const envFile = fileURLToPath(new URL("../../.env", import.meta.url));
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
-const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${process.env.WEB_PORT ?? 3000}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -21,7 +21,7 @@ export default defineConfig({
         webServer: [
           {
             command: "pnpm --filter @ofrecord/api dev",
-            url: "http://localhost:3001/healthz",
+            url: `http://localhost:${process.env.API_PORT ?? 3001}/healthz`,
             reuseExistingServer: !process.env.CI,
             timeout: 120_000,
           },

@@ -29,7 +29,8 @@
     "adapter-contracts": "node tools/adapter-contracts.ts",
     "lint-selftest": "node tools/lint-selftest.ts",
     "turbo-graph": "node tools/turbo-graph.ts",
-    "dev:seed": "pnpm --filter @ofrecord/api seed"
+    "dev:seed": "pnpm --filter @ofrecord/api seed",
+    "dev:slot": "node tools/dev-slot.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

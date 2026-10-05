@@ -1,8 +1,17 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import { defineConfig } from "vite";
 import { shared } from "./vite.shared.ts";
 
-const api = { target: process.env.API_URL ?? "http://localhost:3001", changeOrigin: true };
+// The repository's .env, as the API reads it, so the checkout's slot sets both ports.
+const envFile = fileURLToPath(new URL("../../.env", import.meta.url));
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+
+const api = {
+  target: process.env.API_URL ?? `http://localhost:${process.env.API_PORT ?? 3001}`,
+  changeOrigin: true,
+};
 
 export default defineConfig({
   ...shared,
@@ -10,5 +19,9 @@ export default defineConfig({
   plugins: [tanstackStart(), ...shared.plugins],
   // Licence comments stay in the built client, as the MIT licence of the code it ports requires.
   build: { rolldownOptions: { output: { comments: { legal: true } } } },
-  server: { proxy: { "/api": api, "/auth": api, "/email": api, "/storage": api } },
+  server: {
+    port: Number(process.env.WEB_PORT ?? 3000),
+    strictPort: true,
+    proxy: { "/api": api, "/auth": api, "/email": api, "/storage": api },
+  },
 });

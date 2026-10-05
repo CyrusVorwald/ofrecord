@@ -2,6 +2,8 @@
 #   postgres  the schema, service, and API suites (DATABASE_URL)
 #   keycloak  the development identity provider, realm imported from dev/keycloak (OIDC_ISSUER)
 #   mailpit   the development mail sink, UI at http://localhost:8025 (MAILPIT_URL)
+# Named, so every checkout of the repository reaches the one stack (pnpm dev:slot).
+name: ofrecord
 services:
   postgres:
     image: postgres:16
