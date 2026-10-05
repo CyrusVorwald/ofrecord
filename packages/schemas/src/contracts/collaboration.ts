@@ -1,13 +1,15 @@
 import { z } from "zod";
-import { asOf, clientId, instant, rowId } from "../inputs.ts";
+import { COMMENT_MAX } from "../comment-text.ts";
+import { asOf, clientId, instant, queryBoolean, rowId } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { CaseViewDefinition, ViewRow, viewTargets } from "../views.ts";
 
 /**
- * Comments (docs/api-surface.md, Collaboration): threaded remarks on a Case or Record; the author
- * may delete their own. A deleted Comment keeps its row and loses its body in every read, so the
- * API and the Audit package show it the same way.
+ * Comments (docs/api-surface.md, Collaboration): threaded remarks on a Case or Record, written in
+ * markdown; the author may delete their own, and whoever manages the Project may delete any. A
+ * deleted Comment keeps its row and loses its body in every read, so the API and the Audit package
+ * show it the same way.
  */
 export const CommentRow = z
   .object({
@@ -16,11 +18,13 @@ export const CommentRow = z
     case_id: z.string().nullable(),
     record_id: z.string().nullable(),
     parent_comment_id: z.string().nullable(),
-    /** Null once its author deleted it. */
+    /** Markdown; null once deleted. */
     body: z.string().nullable(),
     author_actor_id: z.string(),
     channel: z.string(),
     deleted_at: z.string().nullable(),
+    /** Who deleted it: its author, or someone who manages the Project. */
+    deleted_by_actor_id: z.string().nullable(),
     created_at: z.string(),
   })
   .meta({ id: "CommentRow" });
@@ -38,7 +42,11 @@ export const createComment = contract({
       case_id: rowId.optional(),
       record_id: rowId.optional(),
       parent_comment_id: rowId.optional(),
-      body: z.string().min(1),
+      body: z
+        .string()
+        .trim()
+        .min(1, "Write a comment first.")
+        .max(COMMENT_MAX, "A comment can be up to 10,000 characters."),
     })
     .refine(
       (v) => (v.case_id === undefined) !== (v.record_id === undefined),
@@ -48,9 +56,10 @@ export const createComment = contract({
   status: 201,
   permissions: ["project.write"],
   confirmation: "Post the comment.",
+  errors: ["project-archived"],
   phase: 1,
   description:
-    "Posts a comment on a case or a record, optionally as a reply. A client may name the new comment's id.",
+    "Posts a comment in markdown on a case or a record, optionally as a reply. A client may name the new comment's id.",
 });
 
 export const listComments = contract({
@@ -63,6 +72,7 @@ export const listComments = contract({
   input: z.object({
     case_id: rowId.optional(),
     record_id: rowId.optional(),
+    replies: queryBoolean,
     as_of: asOf,
     ...pageInput,
   }),
@@ -70,7 +80,7 @@ export const listComments = contract({
   permissions: ["project.read"],
   phase: 1,
   description:
-    "The top-level comments on a case or a record, or those posted by a time, as they stood then.",
+    "The top-level comments on a case or a record, or those posted by a time, as they stood then. With replies, every comment, replies included, in thread order.",
 });
 
 export const listCommentReplies = contract({
@@ -97,10 +107,12 @@ export const deleteComment = contract({
   input: z.object({ comment_id: rowId }),
   output: CommentRow,
   permissions: ["project.write"],
-  confirmation: "Delete your comment.",
+  confirmation: "Delete the comment.",
   destructive: true,
+  errors: ["project-archived"],
   phase: 1,
-  description: "Deletes the caller's own comment; the row is kept.",
+  description:
+    "Deletes the caller's own comment, or any comment for someone who manages the project; the row is kept, with who deleted it.",
 });
 
 /**

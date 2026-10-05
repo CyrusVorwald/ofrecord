@@ -635,7 +635,7 @@ export const operations = {
     pathFields: ["comment_id"],
     kind: "write",
     permissions: ["project.write"],
-    confirmation: "Delete your comment.",
+    confirmation: "Delete the comment.",
   },
   "list-views": {
     method: "GET",

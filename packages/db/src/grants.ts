@@ -111,7 +111,12 @@ export const tableGrants = {
     ],
     delete: false,
   },
-  comments: { policy: "nullable_project", update: ["deleted_at"], delete: false },
+  /** `deleted_at` and `deleted_by_actor_id` once, together, by trigger: a comment is deleted and never edited. */
+  comments: {
+    policy: "nullable_project",
+    update: ["deleted_at", "deleted_by_actor_id"],
+    delete: false,
+  },
   views: {
     policy: "views",
     update: ["name", "process_id", "definition", "definition_schema_version", "is_shared"],

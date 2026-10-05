@@ -21,6 +21,7 @@ import type { Session } from "@/lib/session";
 import {
   actorDirectory,
   attributeList,
+  type Comment,
   documentTypeList,
   formList,
   type ProcessListItem,
@@ -365,6 +366,31 @@ export function requirementOf(
   if (!found) throw new Error(`The story case has no requirement ${id}.`);
   return { ...found, ...fields };
 }
+
+/** A comment on the story case by Rowan Reviewer, the `n`th, posted a minute after the last. */
+export function comment(n: number, fields: Partial<Comment> = {}): Comment {
+  return {
+    id: `0190a000-0000-7000-8000-0000000c00${String(n).padStart(2, "0")}`,
+    project_id: PROJECT_ID,
+    case_id: CASE_ID,
+    record_id: null,
+    parent_comment_id: null,
+    body: `Sentinel comment ${n}.`,
+    author_actor_id: people.rowan.id,
+    channel: "web",
+    deleted_at: null,
+    deleted_by_actor_id: null,
+    created_at: `2026-09-26T15:${String(n).padStart(2, "0")}:00.000Z`,
+    ...fields,
+  };
+}
+
+/** A reader who may comment on the story's project, Ada Approver unless named. */
+export const commenter = (reader = people.ada) =>
+  session(reader, {
+    organization: [],
+    projects: { [PROJECT_ID]: ["project.read", "project.write"] },
+  });
 
 /** One history entry, a decision on the budget review unless told otherwise. */
 export function historyEntry(fields: Partial<HistoryEntryPublic> = {}): HistoryEntryPublic {

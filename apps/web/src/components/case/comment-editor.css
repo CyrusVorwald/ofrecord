@@ -1,0 +1,16 @@
+/*
+ * The two rules TipTap's own stylesheet would add, which the editor does not inject
+ * (`injectCSS: false`): typed spaces and breaks are kept, and an empty editor shows its placeholder.
+ */
+.ProseMirror {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--muted-foreground);
+}

@@ -35,7 +35,6 @@ import {
   AUDIT_PACKAGE_JOB,
   AUDIT_PACKAGE_REVOKED_REASON,
 } from "./job.ts";
-import { AUDIT_PACKAGE_GENERATOR_VERSION } from "./manifest.ts";
 
 type PackageRow = {
   id: string;
@@ -139,7 +138,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(ready).toMatchObject({
       status: "ready",
       failure_reason: null,
-      generator_version: AUDIT_PACKAGE_GENERATOR_VERSION,
+      generator_version: "ofrecord-audit-package/4",
       file: {
         content_type: "application/zip",
         original_name: `case-${s.caseNumber}-audit-${s.at.approved.toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")}.zip`,

@@ -178,11 +178,12 @@ export const AuditComment = z.strictObject({
   case_id: z.string().nullable(),
   record_id: z.string().nullable(),
   parent_comment_id: z.string().nullable(),
-  /** Null when the author deleted it at or before `as_of`. */
+  /** Markdown; null when it was deleted at or before `as_of`. */
   body: z.string().nullable(),
   author_actor_id: z.string(),
   channel: z.string(),
   deleted_at: z.string().nullable(),
+  deleted_by_actor_id: z.string().nullable(),
   created_at: z.string(),
 });
 

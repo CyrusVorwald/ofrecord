@@ -16,12 +16,12 @@
       "reason": "first baseline"
     },
     "@ofrecord/api": {
-      "lines": 2100,
-      "reason": "first baseline"
+      "lines": 2122,
+      "reason": "comments (package 14, slice 14d), +22 over 2100: the emailed page's comments section, drawn with the shared comment recipe"
     },
     "@ofrecord/db": {
-      "lines": 2158,
-      "reason": "first baseline"
+      "lines": 2166,
+      "reason": "comments (package 14, slice 14d), +8 over 2158: comments.deleted_by_actor_id, its update policy, and its grant"
     },
     "@ofrecord/engine": {
       "lines": 4535,
@@ -32,24 +32,24 @@
       "reason": "first baseline"
     },
     "@ofrecord/schemas": {
-      "lines": 4292,
-      "reason": "first baseline"
+      "lines": 4442,
+      "reason": "comments (package 14, slice 14d), +150 over 4292: comment-markdown (the one markdown configuration, the mention rule, the tree) and comment-text (limits, the stored mention, threads), and the contract's limits, replies, and deleted_by_actor_id"
     },
     "@ofrecord/service": {
-      "lines": 13308,
-      "reason": "first baseline"
+      "lines": 13464,
+      "reason": "comments (package 14, slice 14d), +156 over 13308: moderation, comment.deleted, project-archived, the refusals of an empty body and a reply to a reply, commentHtml, the emailed page's threads, and the PDF's rendered comments"
     },
     "@ofrecord/ui": {
-      "lines": 3138,
-      "reason": "first baseline"
+      "lines": 3150,
+      "reason": "comments (package 14, slice 14d), +12 over 3138: the comment class recipe the web app and the emailed page share"
     },
     "@ofrecord/web": {
-      "lines": 12142,
-      "reason": "first baseline"
+      "lines": 13047,
+      "reason": "comments (package 14, slice 14d), +905 over 12142: the History feed with threads, actions, delete, and links, the TipTap field and its markdown bridge, the composer with its pending row and offline wait, the body renderer and the timeline; past the plan's 750, mostly the bridge and the row's menu as their own components to stay under the complexity limit"
     },
     "tools": {
-      "lines": 896,
-      "reason": "first baseline"
+      "lines": 898,
+      "reason": "comments (package 14, slice 14d), +2 over 896: check-client allows the prosemirror.net address TipTap ships"
     }
   }
 }

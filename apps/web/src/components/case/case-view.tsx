@@ -17,11 +17,12 @@ import { Section } from "@/components/section";
 import { type PaletteGroup, usePaletteGroups } from "@/components/shell/command-palette";
 import { CaseStateBadge } from "@/components/status";
 import { type CaseSearch, openAct } from "@/lib/case";
+import { focusComposer, useMayComment } from "@/lib/comments";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
 import { mayRun, useSession } from "@/lib/session";
-import { packageList, processList } from "@/lib/tables";
+import { commentList, packageList, processList } from "@/lib/tables";
 import { focusAddFile } from "./add-file";
 import { AddRequirement } from "./add-requirement";
 import { AuditPackages, focusAuditPackage } from "./audit-packages";
@@ -69,6 +70,7 @@ function paletteGroups(
   navigate: UseNavigateResult<string>,
   offer: boolean,
   newer: VersionRef | undefined,
+  mayComment: boolean,
 ): PaletteGroup[] {
   const { requirements, waitingOnYou, actions } = detail.evaluation;
   const decide = (id: string) =>
@@ -143,7 +145,19 @@ function paletteGroups(
             focusAuditPackage();
           },
         },
-      ].filter((item) => offer || item.value !== "audit-package"),
+        {
+          value: "comment",
+          label: "Comment",
+          keywords: ["comment", "note", "discuss", "message", "reply"],
+          run: async () => {
+            await showTab(navigate, "history");
+            focusComposer();
+          },
+        },
+      ].filter(
+        (item) =>
+          (offer || item.value !== "audit-package") && (mayComment || item.value !== "comment"),
+      ),
     },
     {
       value: "Requirements",
@@ -192,12 +206,17 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
   const offer =
     mayRun(useSession(), "generate-audit-package", detail.case.project_id) || !!read.data?.items[0];
   const newer = useNewerVersion(detail);
+  const mayComment = useMayComment(detail.case.project_id);
   usePaletteGroups(
     useMemo(
-      () => paletteGroups(detail, search, navigate, offer, newer),
-      [detail, search, navigate, offer, newer],
+      () => paletteGroups(detail, search, navigate, offer, newer, mayComment),
+      [detail, search, navigate, offer, newer, mayComment],
     ),
   );
+  const comments = useQuery({
+    ...commentList(detail.case.id),
+    select: (page) => page.items.filter((c) => c.deleted_at === null).length,
+  }).data;
   // What the last of the case's forms changed, said once it is applied.
   const [announcement, setAnnouncement] = useState<string[]>([]);
   const { evaluation } = detail;
@@ -276,6 +295,9 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
               </TabsTrigger>
               <TabsTrigger value="history" className="max-md:h-11">
                 History
+                {comments ? (
+                  <span className="text-muted-foreground tabular-nums">{comments}</span>
+                ) : null}
               </TabsTrigger>
             </TabsList>
             <TabsContent value="requirements" className={panel}>

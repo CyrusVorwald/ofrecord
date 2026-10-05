@@ -65,12 +65,13 @@ const shipped: Record<string, string[]> = {
 };
 
 describe("the class recipes the server pages share", () => {
-  it("are the eight the server pages import", () => {
+  it("are the nine the server pages import", () => {
     expect(recipes.map(([name]) => name)).toEqual([
       "alert",
       "badge",
       "button",
       "card",
+      "comment",
       "input",
       "label",
       "native-select",

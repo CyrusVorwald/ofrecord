@@ -298,6 +298,8 @@ export function bundleCsvFiles(
         col("author_name", ({ item: x }) => actorName(x.author_actor_id)),
         col("created_at", ({ item: x }) => x.created_at),
         col("deleted_at", ({ item: x }) => x.deleted_at),
+        col("deleted_by_actor_id", ({ item: x }) => x.deleted_by_actor_id),
+        col("deleted_by_name", ({ item: x }) => actorName(x.deleted_by_actor_id)),
         col("channel", ({ item: x }) => x.channel),
         col("body", ({ item: x }) => x.body),
       ],

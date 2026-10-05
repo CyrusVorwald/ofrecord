@@ -105,6 +105,40 @@ const view: LandingView = {
     maxBytes: 32 * 1024 * 1024,
   },
   signIn: { required: false, satisfied: true, href: "/auth/sign-in?organization=acme" },
+  comments: [
+    {
+      id: "m1",
+      author: "Rowan Reviewer",
+      at: "26 September 2026, 14:05 UTC",
+      body: "**Please** attach the [signed quote](https://example.com/q) <b>now</b>, @[Ada](actor:0190a000-0000-7000-8000-0000000000a1).\n\n- one\n- two\n\n> quoted\n\n```\ncode\n```",
+      replies: [
+        {
+          id: "m2",
+          author: "Ada Approver",
+          at: "26 September 2026, 15:00 UTC",
+          body: "Done.",
+          replies: [],
+        },
+        {
+          id: "m3",
+          author: "Riley Requester",
+          at: "26 September 2026, 15:30 UTC",
+          body: null,
+          deletedBy: "Avery Admin",
+          replies: [],
+        },
+      ],
+    },
+    {
+      id: "m4",
+      author: "Ada Approver",
+      at: "27 September 2026, 9:00 UTC",
+      body: null,
+      replies: [],
+    },
+  ],
+  earlier: 3,
+  names: { "0190a000-0000-7000-8000-0000000000a1": "Ada Approver" },
 };
 
 const app = new Hono();
@@ -311,6 +345,28 @@ describe("the decision page", () => {
       ">Version 2, replaces version 1</span>",
     ]);
     expect(page.match(/>Budget review</g)).toHaveLength(1);
+  });
+
+  it("shows the latest comments after the Evidence and before the forms, rendered and escaped", async () => {
+    const page = await text("/landing/outcomes");
+    inOrder(page, [
+      ">Evidence</h2>",
+      ">Comments</h2>",
+      "3 earlier comments are not shown.",
+      ">Rowan Reviewer</span>",
+      '<strong class="font-semibold">Please</strong> attach the <a href="https://example.com/q"',
+      ">signed quote</a> &lt;b&gt;now&lt;/b&gt;, ",
+      '<span class="font-medium">@Ada Approver</span>',
+      '<ul class="list-disc space-y-0.5 pl-5"><li>one</li><li>two</li></ul>',
+      '<blockquote class="border-l-2 pl-3 text-muted-foreground"><p>quoted</p></blockquote>',
+      ">Ada Approver</span>",
+      "Done.",
+      ">Deleted by Avery Admin</p>",
+      ">Deleted</p>",
+      'action="/email/s/decide#decision"',
+    ]);
+    expect(page).not.toContain("<b>now</b>");
+    expect(await text("/landing/done")).toContain(">Comments</h2>");
   });
 
   it("asks for a name only when some type makes a new document", async () => {

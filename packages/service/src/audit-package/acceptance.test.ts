@@ -142,7 +142,7 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
     for (const [i, title] of SECTION_TITLES.entries())
       expect(pdfText).toContain(`${i + 2}. ${title}`);
     expect(pdfText).not.toContain("1. Cover");
-    expect(pdfText).toContain("[deleted by author at");
+    expect(pdfText).toContain("Reply. [deleted at");
     expect(pdfText).toContain("This package reflects the record as of");
   });
 
@@ -190,6 +190,7 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
       created_by_actor_id: ["created_by_name"],
       assignee_actor_id: ["assignee_name"],
       author_actor_id: ["author_name"],
+      deleted_by_actor_id: ["deleted_by_name"],
       waived_by_actor_id: ["waived_by_name"],
       changed_by_actor_id: ["changed_by_name"],
       document_id: ["document_name"],

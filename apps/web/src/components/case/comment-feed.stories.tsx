@@ -1,0 +1,336 @@
+import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useQuery } from "@tanstack/react-query";
+import { expect, waitFor, within } from "storybook/test";
+import { keys } from "@/lib/keys";
+import { commentList } from "@/lib/tables";
+import { failure, json } from "@/testing/fixtures";
+import {
+  CASE_ID,
+  caseQueries,
+  comment,
+  commenter,
+  historyEntry,
+  mockApi,
+  people,
+  projectAdministrator,
+  session,
+  storyCase,
+} from "@/testing/stories";
+import { CommentFeed } from "./comment-feed";
+
+const started = historyEntry({
+  id: "0190a000-0000-7000-8000-000000000f01",
+  sequence: 1,
+  command: "start_case",
+  sentence: "Sentinel Riley Requester started this case.",
+  occurred_at: "2026-09-26T09:00:00.000Z",
+});
+const mine = comment(1, { author_actor_id: people.ada.id, body: "Sentinel my own comment." });
+const history = (hasNextPage = false) => ({
+  entries: [started],
+  hasNextPage,
+  isFetchingNextPage: false,
+  fetchNextPage: () => undefined,
+});
+const listKey = commentList(CASE_ID).queryKey;
+
+const meta = {
+  title: "Case/Comments",
+  component: CommentFeed,
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.session(), commenter()],
+      [listKey, { items: [], next_cursor: null }],
+    ],
+  },
+  args: {
+    detail: storyCase(),
+    history: history(),
+    comments: [comment(2)],
+    commentsError: null,
+    more: null,
+  },
+  decorators: [
+    (Story) => (
+      <div className="max-w-3xl p-4">
+        <Story />
+      </div>
+    ),
+  ],
+} satisfies Meta<typeof CommentFeed>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const row = (canvas: HTMLElement, author: string) =>
+  within(canvas).getByRole("article", { name: `Comment by ${author}` });
+
+/** A plain comment after the entry it follows: its author, its time as a link to it, its words. */
+export const Plain: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    const article = row(canvasElement, "Rowan Reviewer");
+    await expect(within(article).getByText("Sentinel comment 2.")).toBeVisible();
+    await expect(
+      within(article).getByRole("link", { name: "26 September 2026, 15:02 UTC" }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringContaining("#comment-0190a000-0000-7000-8000-0000000c0002"),
+    );
+    const items = canvasElement.querySelectorAll("ol > li");
+    await expect(items[0]).toHaveTextContent("Sentinel Riley Requester started this case.");
+    await expect(await canvas.findByRole("textbox", { name: "Comment" })).toBeVisible();
+  },
+};
+
+/** Markdown drawn as the editor draws it, a long address broken to fit, and no raw HTML. */
+export const Formatted: Story = {
+  args: {
+    comments: [
+      comment(2, {
+        body: "**Bold**, *italic*, ~~struck~~, `code` and <b>raw</b> <img src=x onerror=alert(1)>.\n\n- one\n- two\n\n> quoted\n\n```\nPO-1234\n```\n\nhttps://example.com/a/very/long/address/that/goes/on/and/on/without/a/single/space/to/break/it/anywhere/at/all",
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const article = row(canvasElement, "Rowan Reviewer");
+    await expect(article.querySelector("strong")).toHaveTextContent("Bold");
+    await expect(article.querySelector("em")).toHaveTextContent("italic");
+    await expect(article.querySelector("s")).toHaveTextContent("struck");
+    await expect(article.querySelectorAll("li")).toHaveLength(2);
+    await expect(article.querySelector("blockquote")).toHaveTextContent("quoted");
+    await expect(article.querySelector("pre")).toHaveTextContent("PO-1234");
+    await expect(article.querySelector("b, img")).toBeNull();
+    await expect(article).toHaveTextContent("<b>raw</b> <img src=x onerror=alert(1)>");
+    const link = within(article).getByRole("link", { name: /^https:\/\/example\.com\/a\/very/ });
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(article.scrollWidth).toBeLessThanOrEqual(article.clientWidth);
+  },
+};
+
+/** A mention names the person as they are named now, and one of the reader is marked. */
+export const Mentions: Story = {
+  args: {
+    comments: [
+      comment(2, {
+        body: `Over to ${mentionMarkdown("Sam", people.sam.id)} and ${mentionMarkdown("Ada", people.ada.id)}.`,
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const article = row(canvasElement, "Rowan Reviewer");
+    await expect(article).toHaveTextContent("Over to @Sam Lee and @Ada Approver.");
+  },
+};
+
+/** Deleted: its place kept, "Deleted", or who deleted it when that was not its author. */
+export const Deleted: Story = {
+  args: {
+    comments: [
+      comment(2, {
+        body: null,
+        deleted_at: "2026-09-26T16:00:00.000Z",
+        deleted_by_actor_id: people.rowan.id,
+      }),
+      comment(3, {
+        author_actor_id: people.riley.id,
+        body: null,
+        deleted_at: "2026-09-26T16:00:00.000Z",
+        deleted_by_actor_id: people.sam.id,
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    await expect(row(canvasElement, "Rowan Reviewer")).toHaveTextContent(/Deleted$/);
+    await expect(row(canvasElement, "Riley Requester")).toHaveTextContent("Deleted by Sam Lee");
+    await expect(within(canvasElement).queryByRole("button", { name: /^Actions for/ })).toBeNull();
+  },
+};
+
+/** A thread: replies under the first comment, then a one-line field to reply. */
+export const Thread: Story = {
+  args: {
+    comments: [
+      comment(2),
+      comment(3, { parent_comment_id: comment(2).id, author_actor_id: people.riley.id }),
+      comment(4, { parent_comment_id: comment(2).id, author_actor_id: people.sam.id }),
+    ],
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const reply = row(canvasElement, "Riley Requester");
+    await expect(row(canvasElement, "Rowan Reviewer").parentElement).toContainElement(reply);
+    await expect(row(canvasElement, "Sam Lee").parentElement).toBe(reply.parentElement);
+    await expect(await canvas.findByRole("textbox", { name: "Reply" })).toBeVisible();
+  },
+};
+
+/** The actions: Reply on the first comment of a thread, Copy link, and Delete for its author. */
+export const ActionsOpen: Story = {
+  name: "Actions open",
+  args: { comments: [mine] },
+  play: async ({ canvasElement, userEvent }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole("button", {
+        name: "Actions for the comment by Ada Approver",
+      }),
+    );
+    const menu = await within(document.body).findByRole("menu");
+    await expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Reply", "Copy link", "Delete"]);
+  },
+};
+
+/** Someone else's comment: no Delete, but for whoever manages the project. */
+export const OthersComment: Story = {
+  name: "Another's comment",
+  parameters: {
+    queries: [...caseQueries(), [keys.session(), projectAdministrator()]],
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole("button", {
+        name: "Actions for the comment by Rowan Reviewer",
+      }),
+    );
+    const menu = await within(document.body).findByRole("menu");
+    await waitFor(() =>
+      expect(within(menu).getByRole("menuitem", { name: "Delete" })).toBeVisible(),
+    );
+  },
+};
+
+/** A reader who may only read: no field, and Copy link alone. */
+export const Reader: Story = {
+  parameters: { queries: [...caseQueries(), [keys.session(), session()]] },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+    await userEvent.click(
+      within(canvasElement).getByRole("button", {
+        name: "Actions for the comment by Rowan Reviewer",
+      }),
+    );
+    const menu = await within(document.body).findByRole("menu");
+    await expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent),
+    ).toEqual(["Copy link"]);
+  },
+};
+
+/** Delete confirms in place with the registry's words, Cancel first. */
+export const DeleteConfirm: Story = {
+  name: "Delete confirm",
+  args: { comments: [mine] },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole("button", {
+        name: "Actions for the comment by Ada Approver",
+      }),
+    );
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete" }));
+    await expect(await canvas.findByText("Delete the comment.")).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Cancel" })).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(row(canvasElement, "Ada Approver")).toHaveFocus());
+  },
+};
+
+/** A refused delete says why under the confirm, which stays. */
+export const DeleteRefused: Story = {
+  name: "Delete refused",
+  args: { comments: [mine] },
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST .*\/comments\/.*\/delete$/,
+        () => json(404, failure("not_found", "That comment was not found.")),
+      ],
+      [/GET .*\/comments\?/, () => json(200, { items: [mine], next_cursor: null })],
+    ]),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole("button", {
+        name: "Actions for the comment by Ada Approver",
+      }),
+    );
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Delete" }));
+    await expect(await canvas.findByText("That comment was not found.")).toBeVisible();
+    await expect(canvas.getByText("Delete the comment.")).toBeVisible();
+  },
+};
+
+/** A refused comment leaves the feed when the comments are read again, its text back in the field. */
+export const Failed: Story = {
+  render: function Render(args) {
+    const comments = useQuery(commentList(CASE_ID)).data?.items ?? [];
+    return <CommentFeed {...args} comments={comments} />;
+  },
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST .*\/comments$/,
+        () => json(404, failure("not_found", "Sentinel the comment was not posted.")),
+      ],
+      [/GET .*\/comments\?/, () => json(200, { items: [], next_cursor: null })],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    const textbox = await canvas.findByRole("textbox", { name: "Comment" });
+    await userEvent.type(textbox, "Kept when refused");
+    await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
+    await expect(await canvas.findByText("Sentinel the comment was not posted.")).toBeVisible();
+    await expect(canvas.getByText("req-1")).toBeVisible();
+    await waitFor(() => expect(textbox).toHaveTextContent("Kept when refused"));
+    await expect(canvas.queryByRole("article", { name: "Comment by Ada Approver" })).toBeNull();
+  },
+};
+
+/** Posted and not yet confirmed: muted, and saying it is sending. */
+export const Sending: Story = {
+  args: { comments: [{ ...mine, pending: true }] },
+  play: async ({ canvasElement }) => {
+    const article = row(canvasElement, "Ada Approver");
+    await expect(within(article).getByText("Sending")).toBeVisible();
+    await expect(within(article).queryByRole("button", { name: /^Actions for/ })).toBeNull();
+  },
+};
+
+/** Posted offline: it waits for the connection, and says so. */
+export const WaitingForAConnection: Story = {
+  name: "Waiting for a connection",
+  args: { comments: [{ ...mine, pending: true }] },
+  beforeEach: () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+    return () => {
+      Reflect.deleteProperty(navigator, "onLine");
+    };
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(row(canvasElement, "Ada Approver")).getByText("Waiting for a connection"),
+    ).toBeVisible();
+  },
+};
+
+/** A link to a comment: it is scrolled to, takes focus, and is marked for a moment. */
+export const Linked: Story = {
+  parameters: { url: `/?tab=history#comment-${comment(2).id}` },
+  play: async ({ canvasElement }) => {
+    const article = row(canvasElement, "Rowan Reviewer");
+    await waitFor(() => expect(article).toHaveFocus());
+  },
+};
+
+/** A comment later than the history read so far waits until the history is read to its end. */
+export const HeldBack: Story = {
+  name: "Held back",
+  args: { history: history(true), comments: [comment(2)] },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText("Sentinel comment 2.")).toBeNull();
+  },
+};

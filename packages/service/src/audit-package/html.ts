@@ -17,6 +17,7 @@ import type {
 } from "@ofrecord/schemas";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { historyEvidenceLabel, historyValueText } from "../cases/history-names.ts";
+import { commentHtml } from "../comments/html.ts";
 import { palette } from "../palette.ts";
 import { citedVersionText } from "../policies/cited.ts";
 import { escapeHtml } from "../text.ts";
@@ -104,8 +105,13 @@ dd { margin: 0; padding: 2pt 0; }
 .block h3 { margin-top: 0; }
 .muted { color: var(--muted-foreground); }
 .hash { font-family: "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace; font-size: 8pt; }
-td .hash { overflow-wrap: anywhere; }
+td { overflow-wrap: anywhere; }
 .notice { border-left: 3px solid var(--primary); padding-left: 8pt; }
+td p:last-child, td ul:last-child, td ol:last-child, td pre:last-child, td blockquote:last-child { margin-bottom: 0; }
+ul, ol { margin: 0 0 6pt; padding-left: 14pt; }
+blockquote { margin: 0 0 6pt; padding-left: 8pt; border-left: 2px solid var(--border); color: var(--muted-foreground); }
+code, pre { font-family: "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace; font-size: 9pt; }
+pre { margin: 0 0 6pt; white-space: pre-wrap; }
 .gap { color: var(--destructive); }
 `;
 
@@ -542,8 +548,15 @@ ${migrationLines.length ? `<h3>Migrations</h3>${migrationLines.join("\n")}` : "<
 function collaborationSection({ c, actorName }: CaseView): string {
   const commentLine = (x: AuditCase["comments"][number]): string => {
     const reply = x.parent_comment_id ? "Reply. " : "";
-    const text = x.body === null ? `[deleted by author at ${when(x.deleted_at)}]` : x.body;
-    return row([e(when(x.created_at)), e(actorName(x.author_actor_id)), e(`${reply}${text}`)]);
+    const by =
+      x.deleted_by_actor_id && x.deleted_by_actor_id !== x.author_actor_id
+        ? `by ${actorName(x.deleted_by_actor_id)} `
+        : "";
+    const text =
+      x.body === null
+        ? e(`${reply}[deleted ${by}at ${when(x.deleted_at)}]`)
+        : `${reply ? `<p class="muted">${reply.trim()}</p>` : ""}${commentHtml(x.body, { names: actorName, printed: true })}`;
+    return row([e(when(x.created_at)), e(actorName(x.author_actor_id)), text]);
   };
   return `<section>
 <h2>10. Shares and comments</h2>

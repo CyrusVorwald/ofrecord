@@ -148,6 +148,12 @@ describe.skipIf(!hasDatabase())("events carry their Project", () => {
       body: "On the party.",
     });
     expect(await projectsOf({ type: "comment.created", subjectId: onRecord.id })).toEqual([null]);
+    await h.run("delete-comment", "requester", { comment_id: onCase.id });
+    await h.run("delete-comment", "admin", { comment_id: onRecord.id });
+    expect(await projectsOf({ type: "comment.deleted", subjectId: onCase.id })).toEqual([
+      projectId,
+    ]);
+    expect(await projectsOf({ type: "comment.deleted", subjectId: onRecord.id })).toEqual([null]);
   });
 
   it("names the Document's Project on processing, and the Case's on a stale binding", async () => {

@@ -31,8 +31,9 @@ export const comments = pgTable(
     body: text("body").notNull(),
     authorActorId: uuid("author_actor_id").notNull(),
     channel: text("channel").notNull(),
-    /** The only soft delete: by the author; the row is preserved. */
+    /** The only soft delete: by the author or a Project manager; the row is preserved. */
     deletedAt: timestamptz("deleted_at"),
+    deletedByActorId: uuid("deleted_by_actor_id"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -44,7 +45,9 @@ export const comments = pgTable(
       c.ref(t.recordId, (): Scoped => records),
       c.ref(t.parentCommentId, (): Scoped => comments),
       c.actor(t.authorActorId),
+      c.actor(t.deletedByActorId),
       c.check("subject", sql`(${t.caseId} is not null) <> (${t.recordId} is not null)`),
+      c.check("deleted", sql`(${t.deletedAt} is null) = (${t.deletedByActorId} is null)`),
       c.index(t.caseId),
       c.index(t.recordId),
       c.index(t.parentCommentId),

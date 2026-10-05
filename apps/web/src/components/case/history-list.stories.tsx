@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor } from "storybook/test";
-import { history } from "@/lib/tables";
+import { commentList, history } from "@/lib/tables";
 import { json } from "@/testing/fixtures";
 import {
   CASE_ID,
   caseQueries,
+  comment,
   decision,
   historyEntry,
   mockApi,
@@ -20,12 +21,23 @@ const listKey = history.infiniteListOptions({
   limit: 25,
 }).queryKey;
 
+const commentsKey = commentList(CASE_ID).queryKey;
+/** A comment between the two entries of the first page, and one after the entry the next page reads. */
+const comments = {
+  items: [
+    comment(1, { created_at: "2026-09-26T10:00:00.000Z", body: "Sentinel between the entries." }),
+    comment(2, { created_at: "2026-09-27T09:00:00.000Z", body: "Sentinel after the close." }),
+  ],
+  next_cursor: null,
+};
+
 const meta = {
   title: "Case/History",
   component: HistoryList,
   parameters: {
     queries: [
       ...caseQueries(),
+      [commentsKey, comments],
       [
         listKey,
         {
@@ -63,6 +75,7 @@ const meta = {
                 command: "close_case",
                 sentence: "Sentinel Ada Approver closed this case.",
                 reason: "Sentinel the order was cancelled.",
+                occurred_at: "2026-09-26T18:00:00.000Z",
               }),
             ],
             next_cursor: null,
@@ -82,7 +95,7 @@ export const Entries: Story = {
       "Sentinel within the quarter's budget.",
       "26 September 2026, 14:05 UTC",
     ]) {
-      await expect(canvas.getByText(text, { exact: true })).toBeVisible();
+      await expect(await canvas.findByText(text, { exact: true })).toBeVisible();
     }
     await expect(canvas.queryByText("81234")).toBeNull();
     const [identifiers] = canvas.getAllByRole("button", { name: "Identifiers" });
@@ -91,6 +104,25 @@ export const Entries: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Show more" }));
     await expect(await canvas.findByText("Sentinel the order was cancelled.")).toBeVisible();
     await waitFor(() => expect(canvas.queryByRole("button", { name: "Show more" })).toBeNull());
+  },
+};
+
+/**
+ * Comments in the entries' story: one between the first page's entries, and one after the close,
+ * which waits until Show more has read the history to its end.
+ */
+export const WithComments: Story = {
+  name: "With comments",
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const between = await canvas.findByText("Sentinel between the entries.");
+    const rows = [...canvasElement.querySelectorAll("ol > li")].map((li) => li.textContent ?? "");
+    await expect(rows.findIndex((t) => t.includes("Sentinel between the entries."))).toBe(1);
+    await expect(between).toBeVisible();
+    await expect(canvas.queryByText("Sentinel after the close.")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Show more" }));
+    await expect(await canvas.findByText("Sentinel after the close.")).toBeVisible();
+    const after = [...canvasElement.querySelectorAll("ol > li")].map((li) => li.textContent ?? "");
+    await expect(after.at(-1)).toContain("Sentinel after the close.");
   },
 };
 

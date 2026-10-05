@@ -781,6 +781,25 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toBe("42501");
   });
 
+  it("lets whoever manages a Project delete another person's Comment in it, as themselves", async () => {
+    const [mine] = fx.B.projects;
+    const row = rowOf.comment(fx.B, mine);
+    expect(await as(fx.B.admin).insert("comments", row)).toBeNull();
+    const moderator = await memberWith([
+      "project.read",
+      "project.cases.read_all",
+      "project.manage",
+    ]);
+    const set = as(moderator).updater("comments", row.id as string);
+    const deleteAs = (actorId: string) =>
+      set("deleted_at = now(), deleted_by_actor_id = $2", [actorId]);
+    expect(await deleteAs(fx.B.adminActorId)).toBe("42501");
+    expect(await deleteAs(moderator.actorId)).toBeNull();
+    expect(
+      await as(fx.B.admin).one("SELECT deleted_by_actor_id FROM comments WHERE id = $1", [row.id]),
+    ).toEqual({ deleted_by_actor_id: moderator.actorId });
+  });
+
   /** A new Member of B granted `permissions` in B's first Project only, written by B's System Actor. */
   /** A Member of `org` holding `permissions` in its first Project, signing in as `subject`. */
   async function memberWith(

@@ -86,6 +86,7 @@ const OWN_KEY = `actor_id = app_actor_id() AND (${HOME})`;
  * owner as they could then change it.
  */
 const VIEW_CHANGE = `${PROJECTS} AND ((NOT is_shared AND ${OWNER}) OR (is_shared AND ((${OWNER} AND ${permitted("project.write")}) OR ${permitted("project.definitions.manage")})))`;
+const COMMENT_DELETER = `author_actor_id = app_actor_id() OR ${permitted("project.manage")}`;
 /** The worker, on a row past its expiry. */
 const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
 
@@ -203,11 +204,15 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   events: {
     select: read(`${ownedNullable(`case_id IS NULL OR ${OWN}`)} OR ${WORKER}`),
   },
+  /**
+   * A comment is deleted by its author, or by whoever manages its Project (Slack's and Linear's
+   * administrators delete others' messages), and records who deleted it.
+   */
   comments: {
     select: read(ownedNullable(CASE_OR_RECORD)),
     update: both(
-      `author_actor_id = app_actor_id() AND (${NULLABLE_READ})`,
-      `author_actor_id = app_actor_id() AND (${NULLABLE_WRITE})`,
+      `(${COMMENT_DELETER}) AND (${NULLABLE_READ})`,
+      `(${COMMENT_DELETER}) AND deleted_by_actor_id = app_actor_id() AND (${NULLABLE_WRITE})`,
     ),
   },
   /**

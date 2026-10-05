@@ -186,10 +186,11 @@ const syntheticBundle = (): AuditBundle =>
             case_id: CASE,
             record_id: null,
             parent_comment_id: null,
-            body: "Looks fine <b>to me</b>",
+            body: `Looks fine <b>to me</b>, **@[Ana](actor:${ANA})**.\n\n- [quote](https://example.com/q)`,
             author_actor_id: SAM,
             channel: "web",
             deleted_at: null,
+            deleted_by_actor_id: null,
             created_at: "2026-05-02T10:00:00.000Z",
           },
           {
@@ -202,6 +203,7 @@ const syntheticBundle = (): AuditBundle =>
             author_actor_id: ANA,
             channel: "web",
             deleted_at: "2026-05-03T09:30:00.000Z",
+            deleted_by_actor_id: SAM,
             created_at: "2026-05-03T09:00:00.000Z",
           },
         ],
@@ -383,8 +385,16 @@ describe("the package HTML", () => {
   });
 
   it("shows a deleted comment, the versions the case ran under, the migration, and a sequence gap", () => {
-    expect(text).toContain("Looks fine <b>to me</b>");
-    expect(text).toContain("Reply. [deleted by author at 3 May 2026, 09:30 UTC]");
+    expect(html).toContain(
+      `Looks fine &lt;b&gt;to me&lt;/b&gt;, <strong><span>@Ana Ruiz</span></strong>.</p><ul><li>quote (https://example.com/q)</li></ul>`,
+    );
+    expect(text).toContain("Reply. [deleted by Sam Lee at 3 May 2026, 09:30 UTC]");
+    const [c] = bundle.cases as [AuditBundle["cases"][number]];
+    const own = c.comments.map((x) => ({ ...x, deleted_by_actor_id: x.deleted_at && ANA }));
+    const shown = htmlText(
+      renderPackageHtml({ ...bundle, cases: [{ ...c, comments: own }] }, meta),
+    );
+    expect(shown.join("\n")).toContain("Reply. [deleted at 3 May 2026, 09:30 UTC]");
     expect(text).toContain("Purchase request version 1");
     expect(text).toContain("Purchase request version 2");
     expect(text).toContain("Inventory check Review Standard");

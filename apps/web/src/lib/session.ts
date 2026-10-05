@@ -35,6 +35,12 @@ const holdsAnywhere = ({ permissions: { organization, projects } }: Session, per
 /** Whether the reader grants roles somewhere: `project.manage` across the Organization or in a Project. */
 export const mayGrant = (session: Session): boolean => holdsAnywhere(session, "project.manage");
 
+/** Whether the reader deletes others' comments in the Project: `project.manage` there or across the Organization. */
+export const moderates = (
+  { permissions: { organization, projects } }: Session,
+  projectId: string,
+) => [...organization, ...(projects[projectId] ?? [])].includes("project.manage");
+
 /** Whether the reader administers anything, and so sees the settings (docs/client-architecture.md, Settings). */
 export const administers = (session: Session): boolean =>
   session.permissions.organization.some((p) => administering.includes(p)) ||

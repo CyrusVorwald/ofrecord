@@ -1,8 +1,10 @@
 import { formatDate } from "@ofrecord/engine";
 import {
   type CaseHeading,
+  commentHtml,
   EMAIL_UPLOAD_MAX_BYTES,
   fileSizeText,
+  type LandingComment,
   type LandingView,
   type LinkRejection,
   linkRejectionMessages,
@@ -274,6 +276,30 @@ ${
 </section>`;
 }
 
+/**
+ * The case's discussion, read only: the latest threads, oldest first, each comment's author and
+ * time, then its markdown rendered, or that it was deleted; replies under their comment.
+ */
+function comments(view: LandingView) {
+  if (!view.comments.length) return "";
+  const names = (id: string) => view.names[id] ?? "Someone";
+  const item = (c: LandingComment): Markup =>
+    html`<li class="flex flex-col gap-1"><p class="flex flex-wrap items-baseline gap-x-2 text-sm"><span class="font-medium">${c.author}</span><span class="text-muted-foreground">${c.at}</span></p>${
+      c.body === null
+        ? html`<p class="text-muted-foreground">${c.deletedBy ? `Deleted by ${c.deletedBy}` : "Deleted"}</p>`
+        : html`<div class="${ui.comment.body}">${raw(commentHtml(c.body, { names, classes: ui.comment }))}</div>`
+    }${c.replies.length ? html`<ul class="mt-3 ml-6 flex flex-col gap-4 border-l pl-4">${c.replies.map(item)}</ul>` : ""}</li>`;
+  const earlier =
+    view.earlier === 1
+      ? "1 earlier comment is not shown."
+      : `${view.earlier} earlier comments are not shown.`;
+  return html`<section class="flex flex-col gap-3">
+<h2 class="text-lg font-semibold tracking-tight">Comments</h2>
+${view.earlier ? html`<p class="text-sm text-muted-foreground">${earlier}</p>` : ""}
+<ul class="flex flex-col gap-5">${view.comments.map(item)}</ul>
+</section>`;
+}
+
 export function landingPage(
   c: Context,
   status: PageStatus,
@@ -294,6 +320,7 @@ ${view.case.ended ? alert("default", "This case has ended", view.case.ended) : "
 ${lead(view)}
 ${facts(view.case.facts)}
 ${evidence(secret, view)}
+${comments(view)}
 ${actions(secret, view, typed, signedInName)}
 ${footer([
   `This link works once, until ${formatDate(view.link.expiresAt)}.`,

@@ -46,6 +46,15 @@ export const attributeList = (objectId: string, processId: string) =>
   });
 const assignments = defineCollection("assignments", "list-assignments");
 const actors = defineCollection("actors", "list-actors");
+/** A case's comments, replies included, in thread order, every page (200 each), under the case. */
+export const commentList = (caseId: string) =>
+  defineCollection("comments", "list-comments").listOptions({
+    case_id: caseId,
+    replies: true,
+    limit: 200,
+  });
+/** A comment as read, or as posted and not yet confirmed (`pending`). */
+export type Comment = Output<"list-comments">["items"][number] & { pending?: true };
 /** A case's history, which nests under the case since its input names it. */
 export const history = defineCollection("history", "get-case-history");
 /** A case's latest 200 audit packages, newest first, in one read, under the case like its history. */

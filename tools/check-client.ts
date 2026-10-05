@@ -25,6 +25,8 @@ const named: Record<string, string> = {
   "https://emscripten.org": "a link in PDFium's loader's message for file URLs",
   "https://github.com": "a comment in PDFium's worker source, and cmdk's in its licence",
   "https://tailwindcss.com": "Tailwind's licence comment",
+  "https://prosemirror.net":
+    "a link in ProseMirror's schema error message, which the comment editor's fixed schema never raises",
   "http://localhost": "the router's placeholder origin for a page with none",
 };
 

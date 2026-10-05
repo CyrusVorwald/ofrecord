@@ -9,6 +9,7 @@ import {
 import { badgeVariants } from "@ofrecord/ui/classes/badge";
 import { buttonVariants } from "@ofrecord/ui/classes/button";
 import { cardClasses, cardContentClasses } from "@ofrecord/ui/classes/card";
+import { commentClasses } from "@ofrecord/ui/classes/comment";
 import { inputClasses } from "@ofrecord/ui/classes/input";
 import { labelClasses } from "@ofrecord/ui/classes/label";
 import {
@@ -26,9 +27,10 @@ import { Scanner } from "@tailwindcss/oxide";
  * templates use, taken from the design system's class recipes and lucide's icons, and the
  * stylesheet Tailwind builds from the templates and those classes. The API reads both at run time
  * without importing @ofrecord/ui; page-styles.test.ts holds the committed files equal to a fresh
- * build. Each recipe is merged as the components merge it, with `cn`.
+ * build. Each recipe is merged as the components merge it, with `cn`; a recipe of several elements
+ * is an object of classes by element.
  */
-const recipes: Record<string, string> = {
+const recipes: Record<string, string | Record<string, string>> = {
   button: cn(buttonVariants({ size: "touch" })),
   buttonOutline: cn(buttonVariants({ variant: "outline", size: "touch" })),
   buttonDestructive: cn(buttonVariants({ variant: "destructive", size: "touch" })),
@@ -45,6 +47,7 @@ const recipes: Record<string, string> = {
   alertTitle: alertTitleClasses,
   alertDescription: alertDescriptionClasses,
   badgeWarning: cn(badgeVariants({ variant: "warning" })),
+  comment: commentClasses,
 };
 
 /** lucide's own modules, found through @ofrecord/ui, which depends on lucide-react. */
@@ -100,7 +103,7 @@ export async function stylesheet(): Promise<string> {
   const candidates = [
     ...new Scanner({ sources: compiler.sources }).scan(),
     ...[...Object.values(recipes), nativeSelectIconClasses].flatMap((classes) =>
-      classes.split(" "),
+      (typeof classes === "string" ? classes : Object.values(classes).join(" ")).split(" "),
     ),
   ];
   return optimize(compiler.build(candidates), { minify: true }).code;

@@ -47,11 +47,11 @@ Permissions are flat strings and answer what an Actor may do to a Case. A Role i
 | `org.members.manage` | organization administration: invite and remove Members, grant and revoke any Role anywhere in the Organization |
 | `org.definitions.manage` | Organization-level Policies, Objects, Forms, Documents, document types |
 | `org.audit.read` | read and export the audit log |
-| `project.manage` | rename and archive the Project; invite Members into it; grant and revoke Roles in it that carry no `org.*` permission |
+| `project.manage` | rename and archive the Project; invite Members into it; grant and revoke Roles in it that carry no `org.*` permission; delete anyone's comment in it |
 | `project.definitions.manage` | Processes and versions, Project-level Objects, Forms, Policies |
 | `project.read` | own Cases (those one started or is or was asked on) and what belongs to them, with the Records and Documents they name; the Records and Documents one created; Views; save own private Views |
 | `project.cases.read_all` | every Case of the Project, not only one's own, and what belongs to them |
-| `project.write` | start Cases, set facts, create Documents and Versions, add Evidence, comment, share own Views and change or delete own shared ones |
+| `project.write` | start Cases, set facts, create Documents and Versions, add Evidence, comment and delete own comments, share own Views and change or delete own shared ones |
 | `project.assignments.complete` | decide Assignments one is eligible for |
 | `project.assignments.manage` | reassign any Assignment |
 | `project.route` | add, remove, or reopen Requirements; close, reopen, or migrate a Case |
@@ -126,7 +126,7 @@ The grant tables the functions read (`members`, `role_grants`, `organization_edg
 | `files` | home Organization, and the row was created by this Actor or is referenced by a visible Version, Rendition, or Audit package; Phase 2 adds the Share branch through Versions | home Organization |
 | `views` | Project-scoped, and shared or owned by this Actor | Project-scoped; insert as its owner, shared only with `project.write` or `project.definitions.manage`; update and delete of own private rows, of own shared rows with `project.write`, and of any shared row with `project.definitions.manage`, each checked by `permitted_project_ids`; UPDATE is granted only on the columns the service changes, so no one takes a View's ownership or moves it to another Project |
 | `events` | Organization-scoped when `project_id` is null (an Organization-level subject), else Project-scoped; the worker reads across Organizations | home Organization with null `project_id`, or a visible Project; a Case's event carries the Case's Project; INSERT only, by grant |
-| `comments` | as its Case or Record | as its Case or Record; `deleted_at` by the author only |
+| `comments` | as its Case or Record | as its Case or Record; `deleted_at` and `deleted_by_actor_id`, naming the session's Actor, by the author or a holder of `project.manage` in its Project |
 | `case_history` | Project-scoped only; no Share branch | INSERT only, by grant |
 | `check_runs` (A) | Project-scoped where `case_id` is set, with the Share branch (2) joined to `share_requirements` on the run's Requirement; where `case_id` is null, Project-scoped and created by this Actor | Project-scoped; INSERT, and `case_id` once from null, by grant and trigger |
 | `shares` | owner's Project, or `recipient_organization_id = app.organization_id`, or `recipient_actor_id = app.actor_id` | owner's Project |

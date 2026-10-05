@@ -19,6 +19,7 @@ export const eventTypes = [
   "evidence.added",
   "record.updated",
   "comment.created",
+  "comment.deleted",
   "process_version.saved",
   "audit_package.generated",
   "audit_package.failed",

@@ -16,12 +16,14 @@
     "mutation": "stryker run"
   },
   "dependencies": {
+    "markdown-it": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@ofrecord/typescript-config": "workspace:*",
     "@stryker-mutator/core": "catalog:",
     "@stryker-mutator/vitest-runner": "catalog:",
+    "@types/markdown-it": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

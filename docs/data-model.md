@@ -7,7 +7,7 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 - **Ids** are UUIDv7. `cases.number` is a per-Project display sequence; nothing else has a friendly id.
 - **Timestamps** are `timestamptz` in UTC. Every table has `created_at` and `created_by_actor_id`. Append-only tables have no `updated_at`.
 - **Tenancy.** Every row carries `organization_id`. Project-owned rows also carry `project_id`. Predicates are in [Tenancy and authorization](tenancy-and-authorization.md).
-- **Archive, not delete.** User-visible entities carry `archived_at`. The only soft delete is a Comment by its author (`deleted_at`, row preserved). Attribute values and case-history rows are never deleted by any role. Views are preferences, deleted by their owner.
+- **Archive, not delete.** User-visible entities carry `archived_at`. The only soft delete is a Comment, by its author or by whoever manages its Project (`deleted_at` and `deleted_by_actor_id`, set once together, row preserved). Attribute values and case-history rows are never deleted by any role. Views are preferences, deleted by their owner.
 - **Version tables.** Processes, Forms, Policies, and Documents are a header row plus an immutable version table.
 - **JSON columns** hold only user-defined shapes (definitions, Form schemas, View layouts, Share scopes) and immutable snapshots. Each has a zod schema and a stored schema version.
 - **Phase.** Tables marked 2 or 3 are named so Phase 1 migrations do not block them; no code is written for them in Phase 1. Tables, columns, and values marked A belong to the assisted submission slice, which follows Phase 1 ([Assisted submission](assisted-submission.md)); its migration adds them, and widens the value lists of `actors.kind`, `authority`, and `channel` by `check`.
@@ -175,7 +175,7 @@ decisions                     -- immutable except the supersession pointer
 
 | Table | Key fields | Phase |
 |---|---|---|
-| `comments` | `case_id` or `record_id`, `parent_comment_id`, `body`, `author_actor_id`, `channel`, `deleted_at` | 1 |
+| `comments` | `case_id` or `record_id`, `parent_comment_id`, `body` (markdown, read by `@ofrecord/schemas/comment-markdown`), `author_actor_id`, `channel`, `deleted_at`, `deleted_by_actor_id` | 1 |
 | `views` | `project_id`, `name`, `target` (`cases` \| `records`), `process_id` or `object_id`, `definition` (jsonb, a saved `list-cases` query), `definition_schema_version`, `owner_actor_id`, `is_shared` | 1 |
 | `magic_links` | `project_id`, `token_hash`, `actor_id`, `assignment_id`, `expires_at`, `used_at`, `revoked_at`; bound to one Actor and one Assignment; purged by the worker a day past `expires_at` | 1 |
 | `sessions` | `token_hash`, `actor_id`, `member_id`, `id_token_encrypted` (the provider's ID token through the KMS port, for the sign-out hint), `channel`, `last_seen_at`, `expires_at`, `revoked_at`; a signed-in browser | 1 |
@@ -217,7 +217,7 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `document_versions` | yes | yes | `status`, `failure_reason`, forward only, `ready_at` once with the move to `ready`, and `source_changed_at` once, by trigger | no |
 | `decisions` | yes | yes | `superseded_by_history_id`, from null only | no |
 | `attribute_values` | yes | yes | `active_until` only | no |
-| `comments` | yes | yes | `deleted_at` only | no |
+| `comments` | yes | yes | `deleted_at` and `deleted_by_actor_id` only | no |
 | `magic_links` | its Project, or its own hash before a session, or the worker for expired rows | yes | `used_at` and `revoked_at` once, by trigger | expired rows, by the worker |
 | `sessions` | yes | yes | `last_seen_at` forward and `revoked_at` once, by trigger | expired rows, by the worker |
 | `notifications` | yes | yes | `sent_at`, `dropped_at`, `drop_reason`, `provider_message_id`, once, by trigger | no |

@@ -1,0 +1,51 @@
+import { type CommentNode, commentTree } from "@ofrecord/schemas/comment-markdown";
+import { commentClasses } from "@ofrecord/ui/classes/comment";
+import { cn } from "@ofrecord/ui/lib/utils";
+import { createElement, type ReactNode, useMemo } from "react";
+import { ActorName } from "@/components/actor-name";
+
+/**
+ * A comment's markdown drawn as React elements from the one configuration every reader uses, so
+ * nothing is set as HTML. A mention is "@" and the Actor's name as it is now, marked when it names
+ * the reader; a link opens in a new tab.
+ */
+export function CommentBody({ body, readerId }: { body: string; readerId: string }) {
+  const tree = useMemo(() => commentTree(body), [body]);
+  return createElement("div", { className: commentClasses.body }, ...draw(tree, readerId));
+}
+
+function draw(nodes: CommentNode[], readerId: string, inCode = false): ReactNode[] {
+  return nodes.map((node) => {
+    if (typeof node === "string") return node;
+    if ("mention" in node)
+      return createElement(
+        "span",
+        {
+          className: cn(
+            commentClasses.mention,
+            node.mention === readerId && commentClasses.mentionOfReader,
+          ),
+        },
+        "@",
+        createElement(ActorName, { id: node.mention }),
+      );
+    if (node.tag === "br") return createElement("br");
+    const children = draw(node.children, readerId, node.tag === "pre");
+    if (node.tag === "a")
+      return createElement(
+        "a",
+        {
+          href: node.href,
+          target: "_blank",
+          rel: "noopener noreferrer",
+          className: commentClasses.a,
+        },
+        ...children,
+      );
+    const className =
+      node.tag === "code" && inCode
+        ? undefined
+        : commentClasses[node.tag as keyof typeof commentClasses];
+    return createElement(node.tag, { className, start: node.start }, ...children);
+  });
+}

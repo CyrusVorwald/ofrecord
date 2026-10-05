@@ -1,0 +1,151 @@
+import MarkdownIt, { type Token } from "markdown-it";
+import { MENTION_SCHEME } from "./comment-text.ts";
+
+/**
+ * The one markdown configuration a comment is read by (docs/api-surface.md, Collaboration): the
+ * editor's parser and serializer, the web app's rows, the emailed page, and the Audit package's PDF
+ * all read its tokens, so what any markdown means is decided once. From markdown-it's `zero`
+ * preset it enables paragraphs and line breaks, emphasis, strikethrough, code, fenced and indented
+ * code, quotes, lists, links, and autolinks. Raw HTML prints as text, entities stay as typed, a link
+ * is kept only to `http`, `https`, `mailto`, or an Actor, and a bare `https://` address links.
+ */
+export const commentMarkdown = new MarkdownIt("zero", { html: false, linkify: true }).enable([
+  "newline",
+  "emphasis",
+  "strikethrough",
+  "backticks",
+  "fence",
+  "code",
+  "blockquote",
+  "list",
+  "link",
+  "autolink",
+  "escape",
+  "linkify",
+]);
+commentMarkdown.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
+
+const MENTION = new RegExp(
+  `^${MENTION_SCHEME}:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`,
+  "i",
+);
+commentMarkdown.validateLink = (url) => /^(https?|mailto):/i.test(url) || MENTION.test(url);
+
+/**
+ * A link to an Actor with the "@" typed before it becomes one `mention` token naming the Actor; a
+ * link to an Actor without it stays a link, and a mention inside code is code.
+ */
+commentMarkdown.core.ruler.push("mention", (state) => {
+  for (const block of state.tokens) {
+    const children = block.children ?? [];
+    for (let i = 1; i < children.length; i++) {
+      const before = children[i - 1];
+      if (before?.type !== "text" || !before.content.endsWith("@")) continue;
+      const mention = mentionAt(children, i);
+      if (!mention) continue;
+      before.content = before.content.slice(0, -1);
+      const token = new state.Token("mention", "", 0);
+      token.meta = { id: mention.id };
+      token.content = mention.label;
+      children.splice(i, mention.length, token);
+    }
+  }
+});
+
+/** The mention a link to an Actor opening at `i` makes: whom, its label, and how many tokens it spans. */
+function mentionAt(children: Token[], i: number) {
+  const open = children[i];
+  const id = open?.type === "link_open" ? MENTION.exec(open.attrGet("href") ?? "")?.[1] : undefined;
+  if (!id) return undefined;
+  let close = i + 1;
+  while (close < children.length && children[close]?.type !== "link_close") close++;
+  if (close === children.length) return undefined;
+  const label = children
+    .slice(i + 1, close)
+    .map((t) => t.content)
+    .join("");
+  return { id, label, length: close - i + 1 };
+}
+
+export type CommentTag =
+  | "p"
+  | "ul"
+  | "ol"
+  | "li"
+  | "blockquote"
+  | "pre"
+  | "code"
+  | "strong"
+  | "em"
+  | "s"
+  | "a"
+  | "br";
+
+/**
+ * A comment as a tree, which each renderer draws as it must (React, escaped HTML, plain text):
+ * text, a mention by its Actor's id, or an element with its children.
+ */
+export type CommentNode =
+  | string
+  | { mention: string }
+  | { tag: CommentTag; href?: string; start?: number; children: CommentNode[] };
+
+function tree(tokens: Token[]): CommentNode[] {
+  const root: CommentNode[] = [];
+  const stack = [root];
+  for (const t of tokens) {
+    const top = stack.at(-1) ?? root;
+    if (t.nesting === -1) stack.pop();
+    // A tight list's paragraphs are hidden: their text sits in the item itself.
+    else if (t.nesting === 1) stack.push(t.hidden ? top : opened(top, t));
+    else top.push(...leaf(t));
+  }
+  return root;
+}
+
+/** An element its opening token starts, added to `parent`; answers where its children go. */
+function opened(parent: CommentNode[], t: Token): CommentNode[] {
+  const href = t.attrGet("href");
+  const start = Number(t.attrGet("start") ?? 1);
+  const children: CommentNode[] = [];
+  parent.push({
+    tag: t.tag as CommentTag,
+    ...(href ? { href } : {}),
+    ...(start !== 1 ? { start } : {}),
+    children,
+  });
+  return children;
+}
+
+function leaf(t: Token): CommentNode[] {
+  switch (t.type) {
+    case "inline":
+      return tree(t.children ?? []);
+    case "text":
+      return t.content ? [t.content] : [];
+    case "code_inline":
+      return [{ tag: "code", children: [t.content] }];
+    case "fence":
+    case "code_block":
+      return [{ tag: "pre", children: [{ tag: "code", children: [t.content] }] }];
+    case "softbreak":
+    case "hardbreak":
+      return [{ tag: "br", children: [] }];
+    case "mention":
+      return [{ mention: (t.meta as { id: string }).id }];
+    default:
+      return [];
+  }
+}
+
+export const commentTree = (body: string): CommentNode[] => tree(commentMarkdown.parse(body, {}));
+
+/** The Actors a comment mentions, each once, in the order first mentioned. */
+export const mentionIds = (body: string): string[] => [
+  ...new Set(
+    commentMarkdown
+      .parse(body, {})
+      .flatMap((block) => block.children ?? [])
+      .flatMap((t) => (t.type === "mention" ? [(t.meta as { id: string }).id] : [])),
+  ),
+];

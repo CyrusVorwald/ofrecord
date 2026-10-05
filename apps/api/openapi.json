@@ -1145,6 +1145,12 @@
               "null"
             ]
           },
+          "deleted_by_actor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -1177,6 +1183,7 @@
           "author_actor_id",
           "channel",
           "deleted_at",
+          "deleted_by_actor_id",
           "created_at"
         ],
         "type": "object"
@@ -7141,7 +7148,7 @@
     },
     "/api/v1/comments": {
       "get": {
-        "description": "The top-level comments on a case or a record, or those posted by a time, as they stood then.",
+        "description": "The top-level comments on a case or a record, or those posted by a time, as they stood then. With replies, every comment, replies included, in thread order.",
         "operationId": "list-comments",
         "parameters": [
           {
@@ -7160,6 +7167,14 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "replies",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -7305,7 +7320,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Posts a comment on a case or a record, optionally as a reply. A client may name the new comment's id.",
+        "description": "Posts a comment in markdown on a case or a record, optionally as a reply. A client may name the new comment's id.",
         "operationId": "create-comment",
         "parameters": [
           {
@@ -7323,6 +7338,7 @@
               "schema": {
                 "properties": {
                   "body": {
+                    "maxLength": 10000,
                     "minLength": 1,
                     "type": "string"
                   },
@@ -7469,11 +7485,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/RefusedError"
                 }
               }
             },
-            "description": "The Idempotency-Key was used before with a different body."
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
           }
         },
         "security": [
@@ -7486,12 +7502,15 @@
         ],
         "x-ofrecord-confirmation": "Post the comment.",
         "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived"
+        ],
         "x-ofrecord-tier": 2
       }
     },
     "/api/v1/comments/{comment_id}/delete": {
       "post": {
-        "description": "Deletes the caller's own comment; the row is kept.",
+        "description": "Deletes the caller's own comment, or any comment for someone who manages the project; the row is kept, with who deleted it.",
         "operationId": "delete-comment",
         "parameters": [
           {
@@ -7629,11 +7648,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/RefusedError"
                 }
               }
             },
-            "description": "The Idempotency-Key was used before with a different body."
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
           }
         },
         "security": [
@@ -7644,9 +7663,12 @@
         "tags": [
           "collaboration"
         ],
-        "x-ofrecord-confirmation": "Delete your comment.",
+        "x-ofrecord-confirmation": "Delete the comment.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived"
+        ],
         "x-ofrecord-tier": 2
       }
     },

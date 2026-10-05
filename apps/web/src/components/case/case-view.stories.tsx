@@ -6,12 +6,14 @@ import { expect, screen, userEvent as user, waitFor, within } from "storybook/te
 import { ApiError } from "@/lib/api";
 import { caseOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
-import { history, packageList, processList } from "@/lib/tables";
+import { commentList, history, packageList, processList } from "@/lib/tables";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
   caseQueries,
   commandApi,
+  comment,
+  commenter,
   decision,
   definitionQueries,
   documentVersion,
@@ -59,7 +61,7 @@ const packages = (n: number) =>
         file_id: `0190a000-0000-7000-8000-0000000af00${n - i}`,
         package_hash: "9f2c".repeat(16),
         manifest_hash: "9f2c".repeat(16),
-        generator_version: "ofrecord-audit-package/3",
+        generator_version: "ofrecord-audit-package/4",
         generated_at: `2026-09-2${n - i}T14:05:30.000Z`,
         generated_by_actor_id: people.ada.id,
         created_at: `2026-09-2${n - i}T14:05:07.000Z`,
@@ -1374,6 +1376,65 @@ export const HistoryTab: Story = {
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     await user.click(panel.getByRole("button", { name: "Identifiers" }));
+  },
+};
+
+/** The History tab counts the live comments, as Evidence counts its items; a deleted one is not counted. */
+export const HistoryWithComments: Story = {
+  name: "History with comments",
+  parameters: {
+    url: "/?tab=history",
+    queries: [
+      ...caseQueries(),
+      [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
+      noPackages,
+      [
+        commentList(CASE_ID).queryKey,
+        {
+          items: [
+            comment(1),
+            comment(2, {
+              body: null,
+              deleted_at: "2026-09-26T16:00:00.000Z",
+              deleted_by_actor_id: people.rowan.id,
+            }),
+            comment(3, { parent_comment_id: comment(1).id }),
+          ],
+          next_cursor: null,
+        },
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("tab", { name: "History 2" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(await canvas.findByText("Sentinel comment 3.")).toBeVisible();
+  },
+};
+
+/** "Comment" from the palette opens History and puts focus in the new comment's field. */
+export const CommentFromThePalette: Story = {
+  name: "Comment from the command palette",
+  decorators: [inPalette],
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.session(), commenter()],
+      [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
+      noPackages,
+    ],
+  },
+  play: async ({ userEvent }) => {
+    await openPalette(userEvent);
+    await userEvent.keyboard("discuss");
+    await userEvent.click(await screen.findByRole("option", { name: "Comment" }));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Comment" })).toHaveFocus());
+    await expect(screen.getByRole("tab", { name: "History" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   },
 };
 

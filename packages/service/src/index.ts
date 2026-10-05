@@ -70,6 +70,7 @@ export type {
 } from "./bootstrap.ts";
 export { builtinRoles } from "./bootstrap.ts";
 export { type CaseHeading, startedSentence } from "./cases/summary.ts";
+export { commentHtml } from "./comments/html.ts";
 export { fileSizeText } from "./documents/files.ts";
 export {
   EMAIL_UPLOAD_MAX_BYTES,
@@ -77,6 +78,7 @@ export {
   type EmailAttachInput,
 } from "./email/attach.ts";
 export type {
+  LandingComment,
   LandingView,
   RejectedLinkView,
   UsedLinkView,

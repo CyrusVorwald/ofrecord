@@ -99,6 +99,11 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       }));
     const casePath = `/api/v1/projects/${driven.projectId}/cases/${driven.caseId}`;
     const requesterApi = api(requester.ctx);
+    await test.step("the reviewer comments, with a link, through the API", () =>
+      api(reviewer.ctx).post("/api/v1/comments", {
+        case_id: driven.caseId,
+        body: `**Please** check [the signed quote](https://example.com/quote) ${marker}`,
+      }));
     const approvalDecides = async () =>
       (await requesterApi.get<Page<HistoryEntry>>(`${casePath}/history?limit=200`)).items.filter(
         (h) => h.command === "decide" && h.requirement_id === "approval",
@@ -183,6 +188,16 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       await expect(page.getByText(`Quote ${marker}`).first()).toBeVisible();
       await expect(page.getByText(`Justification ${marker}`).first()).toBeVisible();
       await expect(page.getByText(`Not ${approverName}?`).first()).toBeVisible();
+      // The discussion, read only, after the evidence: the comment's markdown rendered.
+      const comments = page.locator("section", {
+        has: page.getByRole("heading", { level: 2, name: "Comments" }),
+      });
+      await expect(comments.getByText("Rowan Reviewer")).toBeVisible();
+      await expect(comments.locator("strong")).toHaveText("Please");
+      await expect(comments.getByRole("link", { name: "the signed quote" })).toHaveAttribute(
+        "href",
+        "https://example.com/quote",
+      );
 
       // One decision form: Approve first, then the reason, then the other Outcomes, each button
       // posting its Outcome's name.

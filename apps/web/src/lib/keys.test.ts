@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { keys } from "./keys";
+import { commentList } from "./tables";
 
 /**
  * Query keys are spelled in keys.ts alone (docs/client-architecture.md), so a key the cache holds
@@ -55,6 +57,10 @@ describe("query keys", () => {
     const scanned = files(src).filter((path) => !path.endsWith(join("lib", "keys.ts")));
     expect(scanned.length).toBeGreaterThan(10);
     expect(scanned.flatMap((path) => literalKeys(path))).toEqual([]);
+  });
+
+  it("nest a case's comments under the case, so its every event reads them again", () => {
+    expect(commentList("c1").queryKey.slice(0, 2)).toEqual([...keys.case("c1")]);
   });
 
   it("would be caught written anywhere else", () => {

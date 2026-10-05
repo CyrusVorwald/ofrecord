@@ -51,6 +51,7 @@ const expected: Record<Exclude<EventType, (typeof administration)[number]>, Quer
   "evidence.added": [theCase],
   "record.updated": [keys.everyCase(), projectCases],
   "comment.created": [theCase],
+  "comment.deleted": [theCase],
   // A template's row says whether it installed the process, so another tab shows it enabled.
   "process_version.saved": [projectProcesses, keys.lists("templates", { project_id: projectId })],
   "audit_package.generated": [packages],

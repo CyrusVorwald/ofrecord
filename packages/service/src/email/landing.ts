@@ -1,5 +1,13 @@
-import { decisionEvidenceIds, decisionSentence, evaluate, preview } from "@ofrecord/engine";
+import {
+  decisionEvidenceIds,
+  decisionSentence,
+  evaluate,
+  formatDateTime,
+  preview,
+} from "@ofrecord/engine";
 import type { RequirementEvaluation } from "@ofrecord/schemas";
+import { mentionIds } from "@ofrecord/schemas/comment-markdown";
+import { threads } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
 import type { Resolved, ResolvedLink } from "../auth/magic-links.ts";
 import { actorFor } from "../cases/actor.ts";
@@ -7,11 +15,13 @@ import { evidenceItems } from "../cases/evidence-items.ts";
 import { loadCase } from "../cases/load-state.ts";
 import { loadRequirementSpec, requiresSignIn } from "../cases/sign-in.ts";
 import { type CaseHeading, caseHeading, caseSummary } from "../cases/summary.ts";
+import { commentsAsOf } from "../comments/index.ts";
 import { signedFile } from "../documents/files.ts";
 import { activeMembers } from "../members.ts";
 import { runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
-import { one, withSession } from "../session/index.ts";
+import { one, rows, type Tx, withSession } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 import { isUuid } from "../text.ts";
 import { EMAIL_UPLOAD_MAX_BYTES } from "./attach.ts";
 
@@ -91,6 +101,13 @@ export interface LandingView {
     accepts: RequirementEvaluation["evidence"]["accepts"];
     maxBytes: number;
   };
+  /**
+   * The case's discussion: its latest 20 threads, oldest first, each reply under its comment, and
+   * how many comments the threads left out hold. `names` names everyone the comments mention.
+   */
+  comments: LandingComment[];
+  earlier: number;
+  names: Record<string, string>;
   /** Why this person cannot decide now, in the engine's words; absent when they can. */
   cannotDecide?: string;
   signIn: {
@@ -99,6 +116,56 @@ export interface LandingView {
     /** The name of whoever is signed in on this browser when it is someone else. */
     wrongActorName?: string;
     href: string;
+  };
+}
+
+export interface LandingComment {
+  id: string;
+  author: string;
+  /** "26 September 2026, 14:05 UTC" */
+  at: string;
+  /** The markdown, or null once deleted. */
+  body: string | null;
+  /** Who deleted it, when that was not its author. */
+  deletedBy?: string;
+  replies: LandingComment[];
+}
+
+const THREADS = 20;
+
+/** Every comment on the case as it is now, as threads; the latest 20 threads are kept. */
+async function latestThreads(tx: Tx, caseId: string, now: Date) {
+  const all = await commentsAsOf(tx, caseId, now);
+  const named = all.flatMap((c) => [
+    c.author_actor_id,
+    ...(c.deleted_by_actor_id ? [c.deleted_by_actor_id] : []),
+    ...(c.body ? mentionIds(c.body) : []),
+  ]);
+  const names = Object.fromEntries(
+    (
+      await rows<{ id: string; display_name: string }>(
+        tx,
+        sql`SELECT id, display_name FROM actors WHERE id = ANY(${uuidArray([...new Set(named)])})`,
+      )
+    ).map((a) => [a.id, a.display_name]),
+  );
+  const nameOf = (id: string) => names[id] ?? "Someone";
+  const item = (c: (typeof all)[number]): LandingComment => ({
+    id: c.id,
+    author: nameOf(c.author_actor_id),
+    at: formatDateTime(new Date(c.created_at)),
+    body: c.body,
+    ...(c.deleted_by_actor_id && c.deleted_by_actor_id !== c.author_actor_id
+      ? { deletedBy: nameOf(c.deleted_by_actor_id) }
+      : {}),
+    replies: [],
+  });
+  const list = threads(all).map((t) => ({ ...item(t.comment), replies: t.replies.map(item) }));
+  const left = list.slice(0, Math.max(0, list.length - THREADS));
+  return {
+    comments: list.slice(left.length),
+    earlier: left.reduce((n, t) => n + 1 + t.replies.length, 0),
+    names,
   };
 }
 
@@ -226,6 +293,7 @@ export async function emailLanding(
       outcomes,
       reasonHelp: requirement.reasonHelp,
       upload,
+      ...(await latestThreads(tx, link.caseId, now)),
       ...(cannotDecide ? { cannotDecide } : {}),
       signIn: {
         required,

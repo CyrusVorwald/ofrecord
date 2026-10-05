@@ -282,7 +282,7 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
         await fresh("audit_packages", rowOf.auditPackage(fx.A, project())),
       );
     const results =
-      "package_hash = repeat('a', 64), manifest_hash = repeat('b', 64), generator_version = 'ofrecord-audit-package/3', generated_at = now()";
+      "package_hash = repeat('a', 64), manifest_hash = repeat('b', 64), generator_version = 'ofrecord-audit-package/4', generated_at = now()";
     const ready = (set: Set) =>
       set(`status = 'ready', file_id = $2, ${results}`, [project().auditPackageFileId]);
     const failed = (set: Set) =>
@@ -361,12 +361,15 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await set("size_bytes = 1")).toBe(DENIED);
   });
 
-  it("deletes a comment once and never edits it", async () => {
+  it("deletes a comment once, naming who deleted it, and never edits it", async () => {
     const id = project().commentId;
     const set = admin().updater("comments", id);
+    const by = [fx.A.adminActorId];
     expect(await set("body = 'x'")).toBe(DENIED);
-    expect(await set("deleted_at = now()")).toBeNull();
     expect(await set("deleted_at = now()")).toBe(REFUSED);
+    expect(await set("deleted_by_actor_id = $2", by)).toBe(REFUSED);
+    expect(await set("deleted_at = now(), deleted_by_actor_id = $2", by)).toBeNull();
+    expect(await set("deleted_at = now(), deleted_by_actor_id = $2", by)).toBe(REFUSED);
     expect(await admin().state("DELETE FROM comments WHERE id = $1", [id])).toBe(DENIED);
   });
 

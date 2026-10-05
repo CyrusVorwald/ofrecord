@@ -8,6 +8,7 @@ import {
   type HistoryEntryPublic,
   ProcessDefinition,
 } from "@ofrecord/schemas";
+import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
 import { assignmentsAsOf, decisionsAsOf } from "../cases/as-of.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
@@ -365,7 +366,11 @@ function actorIdsNamed(parts: {
   values: readonly { created_by_actor_id: string; attribute_id: string; value: unknown }[];
   attributeById: ReadonlyMap<string, { type: string }>;
   assignments: readonly { assignee_actor_id: string | null }[];
-  comments: readonly { author_actor_id: string }[];
+  comments: readonly {
+    author_actor_id: string;
+    deleted_by_actor_id?: string | null;
+    body?: string | null;
+  }[];
   requirements: readonly AuditRequirement[];
   processVersions: readonly { saved_by_actor_id: string }[];
   policyVersions: readonly { saved_by_actor_id: string }[];
@@ -394,7 +399,11 @@ function actorIdsNamed(parts: {
       add((v.value as { actor_id?: string }).actor_id);
   }
   for (const a of parts.assignments) add(a.assignee_actor_id);
-  for (const c of parts.comments) add(c.author_actor_id);
+  for (const c of parts.comments) {
+    add(c.author_actor_id);
+    add(c.deleted_by_actor_id);
+    for (const id of c.body ? mentionIds(c.body) : []) add(id);
+  }
   for (const r of parts.requirements) {
     for (const s of r.satisfiedBy) {
       add(s.actorId);
