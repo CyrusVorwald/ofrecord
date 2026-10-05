@@ -71,7 +71,7 @@ export const ChoosingAFilter: Story = {
     const find = await within(document.body).findByRole("combobox", { name: "Filter by" });
     await waitFor(() => expect(find).toHaveFocus());
     await userEvent.keyboard("Sam");
-    await expect(await option("Sam Lee")).toBeVisible();
+    await waitFor(async () => expect(await option("Sam Lee")).toBeVisible());
     await waitFor(() =>
       expect([...document.querySelectorAll("[role=option]")].map((o) => o.textContent)).toEqual([
         "Sam Lee",
