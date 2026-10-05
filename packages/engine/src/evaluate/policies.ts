@@ -26,10 +26,7 @@ export function policiesInForce(
       );
     const version = candidates[0];
     if (version) inForce.push(version);
-    else missing.push(policyName(state, slug));
+    else missing.push(state.policies.find((p) => p.slug === slug)?.name ?? slug);
   }
   return { inForce, missing };
 }
-
-export const policyName = (state: CaseState, slug: string): string =>
-  state.names.policies?.[slug] ?? state.policies.find((p) => p.slug === slug)?.name ?? slug;

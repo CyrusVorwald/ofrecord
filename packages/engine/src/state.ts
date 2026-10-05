@@ -83,8 +83,6 @@ export interface Names {
   attributes: Record<string, string>;
   documentTypes: Record<string, string>;
   documents: Record<string, string>;
-  policies?: Record<string, string>;
-  roles?: Record<string, string>;
   /** The Case's Project, which "You hold the Approver role in Purchasing." names. */
   project?: string;
 }

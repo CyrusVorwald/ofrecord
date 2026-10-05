@@ -1,7 +1,6 @@
 import type { Requirement, Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
 import type { Fact, Scalar } from "../state.ts";
 
-/** Unary tests over facts (docs/process-definition.md, Applicability). */
 function compare(fact: Scalar, op: "<" | "<=" | ">" | ">=", value: number): boolean {
   if (typeof fact !== "number") return false;
   switch (op) {
@@ -16,7 +15,7 @@ function compare(fact: Scalar, op: "<" | "<=" | ">" | ">=", value: number): bool
   }
 }
 
-export function matchesUnary(fact: Fact, test: UnaryTest): boolean {
+function matchesUnary(fact: Fact, test: UnaryTest): boolean {
   if (test !== null && typeof test === "object") {
     if (typeof test.value !== "number" || fact === null) return false;
     const value = test.value;
@@ -29,6 +28,7 @@ export function matchesUnary(fact: Fact, test: UnaryTest): boolean {
   return Array.isArray(fact) ? fact.some((f) => f === test) : fact === test;
 }
 
+/** Unary tests over facts (docs/process-definition.md, Applicability). */
 export function matchesTests(fact: Fact, tests: UnaryTests): boolean {
   if (tests === "-") return fact !== null && !(Array.isArray(fact) && fact.length === 0);
   if (Array.isArray(tests)) return tests.some((t) => matchesUnary(fact, t));

@@ -13,7 +13,8 @@ import type {
 } from "@ofrecord/schemas";
 import { difference } from "../difference.ts";
 import { isJudgement } from "../evaluate/actions.ts";
-import { analyze, type CaseAnalysis, render } from "../evaluate/index.ts";
+import { render } from "../evaluate/index.ts";
+import { analyze, type CaseAnalysis } from "../evaluate/requirements.ts";
 import { reachedMilestones } from "../milestones.ts";
 import {
   type Assignment,
@@ -106,9 +107,6 @@ export interface Result extends Preview {
   evidence?: EvidenceItem;
   supersedesEvidenceId?: string;
   supersededDecisionIds: string[];
-  reopenedRequirementIds: string[];
-  opened: Opened[];
-  changes: Change[];
   ended?: Ended;
   assignments: Assignment[];
   /** The Requirements a `reassign` moved to other Actors. */
@@ -116,7 +114,6 @@ export interface Result extends Preview {
   events: CaseEvent[];
   /** False for a `reevaluate` that changed nothing; the service then writes no history row. */
   changed: boolean;
-  notReAdded?: string[];
 }
 
 export type Refused = { ok: false; refusal: Refusal };
@@ -176,18 +173,16 @@ function openRequirements(
   state: CaseState,
   analysis: CaseAnalysis,
   now: Date,
-  reset: string[] = [],
 ): { state: CaseState; opened: Opened[] } {
   const opened: Opened[] = [];
   const openedAt = { ...state.openedAt };
   for (const id of analysis.order) {
-    if (!isActive(analysis.requirements.get(id)) || reset.includes(id)) continue;
+    if (!isActive(analysis.requirements.get(id))) continue;
     if (openedAt[id] === undefined) {
       openedAt[id] = now;
       opened.push({ requirementId: id, at: now });
     }
   }
-  for (const id of reset) opened.push({ requirementId: id, at: now });
   return { state: { ...state, openedAt }, opened };
 }
 
@@ -266,10 +261,6 @@ function common(applied: Applied) {
   return {
     changes: applied.changes ?? [],
     supersededDecisionIds: applied.supersededDecisionIds ?? [],
-    reopenedRequirementIds:
-      applied.command === "decide" || applied.command === "reopen-requirement"
-        ? applied.reopenedRequirementIds
-        : [],
     rejects: applied.command === "decide" && applied.rejects,
     decision:
       applied.command === "decide" || applied.command === "reconfirm"
@@ -299,8 +290,10 @@ export function run(
   const a = common(applied);
 
   const afterApply = analyze(applied.state, now);
-  const reset = input.command === "reopen-requirement" ? a.reopenedRequirementIds : [];
-  const opening = openRequirements(applied.state, afterApply, now, reset);
+  const opening = openRequirements(applied.state, afterApply, now);
+  if (input.command === "reopen-requirement") {
+    opening.opened.push({ requirementId: input.requirementId, at: now });
+  }
   const ending = recordEnding(opening.state, afterApply, a, actor, ctx.sequence, now);
   const next = ending.state;
   const changes = ending.recorded && ending.ended ? [...a.changes, ending.ended] : a.changes;
@@ -346,14 +339,10 @@ export function run(
     ...(a.evidence ? { evidence: a.evidence } : {}),
     ...(a.supersedesEvidenceId ? { supersedesEvidenceId: a.supersedesEvidenceId } : {}),
     supersededDecisionIds: a.supersededDecisionIds,
-    reopenedRequirementIds: a.reopenedRequirementIds,
-    opened: opening.opened,
-    changes,
     ...(ending.ended ? { ended: asEnded(ending.ended) } : {}),
     ...projections(before, after, input.command === "reassign"),
     // Ending a Case is always worth recording, even from a re-evaluation that changed nothing else.
     changed: a.changed || ending.recorded,
-    ...(a.migration ? { notReAdded: a.migration.notReAdded } : {}),
   };
 }
 
@@ -376,7 +365,6 @@ export interface Started {
   state: CaseState;
   evaluation: Evaluation;
   entry: HistoryEntry;
-  opened: Opened[];
   evidence: EvidenceItem;
   ended?: Ended;
   assignments: Assignment[];
@@ -470,10 +458,12 @@ export function startCase(input: StartInput, actor: Actor, now: Date): Started {
         })),
       },
     },
-    opened: opening.opened,
     evidence,
     ...(ending.ended ? { ended: asEnded(ending.ended) } : {}),
-    ...projections(before, after, false),
+    assignments: after.assignments,
+    reassigned: [],
+    // Diffed against an empty Case every Requirement and unentered Stage looks changed; a start
+    // reports only the Stages it enters, the Milestones, and an end.
     events: events(before, after).filter(
       (e) =>
         e.type !== "case.requirement_changed" &&

@@ -1,11 +1,9 @@
+/** What a command changes, structured and in sentences (docs/case-model.md, Commands). */
 import type { Difference, Evaluation } from "@ofrecord/schemas";
 import { theMilestone } from "./evaluate/names.ts";
 import { milestoneDelta, reachedMilestones } from "./milestones.ts";
 import { isGone, isSettled, isWorkable } from "./status.ts";
 import { capitalize, joinNames } from "./text.ts";
-
-/** What a command changes, structured and in sentences (docs/case-model.md, Commands). */
-export const NOTHING_CHANGES = "Nothing about this case changes.";
 
 /** The difference of a command that changes nothing, such as a migration to identical content. */
 export const noDifference = (): Difference => ({
@@ -16,7 +14,7 @@ export const noDifference = (): Difference => ({
   remainsValid: [],
   milestonesReached: [],
   milestonesLost: [],
-  sentences: [NOTHING_CHANGES],
+  sentences: ["Nothing about this case changes."],
 });
 
 /** What changed between two evaluations, by id, with the names the sentences use. */

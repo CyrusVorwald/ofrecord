@@ -235,10 +235,18 @@ describe.skipIf(!hasDatabase())("cases", () => {
   it("serializes racing decisions under the case lock and replays an idempotent repeat", async () => {
     await h.grantRole("approver", "Finance");
     const [a, b] = await Promise.all([
-      h.decide<CommandResult>("reviewer", c.case.id, "budget", "Approve"),
+      h.decide<CommandResult>("reviewer", c.case.id, "budget", "Approve", { rationale: "   " }),
       h.decide<CommandResult>("approver", c.case.id, "budget", "Approve"),
     ]);
     expect(new Set([a.case.version, b.case.version]).size).toBe(2);
+    // A reason of only spaces is no reason, and is not stored.
+    const stored = await h.sql("admin", (tx) =>
+      rows<{ rationale: string | null }>(
+        tx,
+        sql`SELECT rationale FROM decisions WHERE history_id = ${a.history_id}`,
+      ),
+    );
+    expect(stored).toEqual([{ rationale: null }]);
     expect(status(a.evaluation, "budget")).toBe("satisfied");
     expect(status(b.evaluation, "budget")).toBe("satisfied");
     const key = `decide-legal-${Date.now()}`;

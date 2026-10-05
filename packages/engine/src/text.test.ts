@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, formatDateTime, formatInstant, groupDigits, renderLiteral } from "./text.ts";
+import {
+  describeTests,
+  formatDate,
+  formatDateTime,
+  formatInstant,
+  groupDigits,
+  renderLiteral,
+} from "./text.ts";
 
 describe("dates and instants", () => {
   const at = new Date("2026-05-03T14:05:07.900Z");
@@ -13,6 +20,9 @@ describe("dates and instants", () => {
   it("keeps notices to the minute and dates to the day", () => {
     expect(formatDateTime(at)).toBe("3 May 2026, 14:05 UTC");
     expect(formatDate(at)).toBe("3 May 2026");
+    expect(formatDateTime(new Date("2026-01-09T00:00:59.999Z"))).toBe("9 January 2026, 00:00 UTC");
+    expect(formatDateTime(new Date("2026-12-31T23:59:59Z"))).toBe("31 December 2026, 23:59 UTC");
+    expect(formatDateTime(new Date("2026-05-03T23:30:00-05:00"))).toBe("4 May 2026, 04:30 UTC");
   });
 });
 
@@ -48,7 +58,41 @@ describe("numbers", () => {
     expect(renderLiteral(-12500)).toBe("-12,500");
   });
 
-  it("renders an empty text literal as empty", () => {
-    expect(renderLiteral("")).toBe("empty");
+  it("renders an empty text literal, a missing value, and yes or no", () => {
+    expect([renderLiteral(""), renderLiteral(null), renderLiteral(undefined)]).toEqual([
+      "empty",
+      "not set",
+      "not set",
+    ]);
+    expect([renderLiteral(true), renderLiteral(false)]).toEqual(["yes", "no"]);
+  });
+});
+
+describe("describeTests", () => {
+  it("says each comparison and list in words", () => {
+    const said = (tests: Parameters<typeof describeTests>[1]) => describeTests("Amount", tests);
+    expect(
+      [
+        [{ op: "<", value: 1000 }],
+        [{ op: "<=", value: 1000 }],
+        [{ op: ">", value: 1000 }],
+        [{ op: ">=", value: 1000 }],
+        ["services", "works"],
+        "-",
+        { not: [true] },
+        { not: ["a", "b"] },
+        { not: ["a", "b", "c"] },
+      ].map((t) => said(t as Parameters<typeof describeTests>[1])),
+    ).toEqual([
+      "Amount is less than 1,000",
+      "Amount is at most 1,000",
+      "Amount is more than 1,000",
+      "Amount is at least 1,000",
+      "Amount is services or works",
+      "Amount is set",
+      "Amount is not yes",
+      "Amount is neither a nor b",
+      "Amount is not a, b, or c",
+    ]);
   });
 });

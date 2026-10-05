@@ -19,7 +19,7 @@ export const closeCase: Handler<Input<"close-case">> = {
   check(ctx) {
     const denied = route(ctx, "close this case");
     if (denied) return denied;
-    if (!ctx.input.reason?.trim()) return refusals.reasonRequired("close", "this case");
+    if (!ctx.input.reason.trim()) return refusals.reasonRequired("close", "this case");
     const added = openAdditions(ctx.analysis);
     if (added.length) return refusals.closeBlocked(added.map((a) => a.spec.name));
     return null;

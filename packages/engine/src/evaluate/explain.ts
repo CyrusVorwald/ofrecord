@@ -27,17 +27,15 @@ import { satisfyingDecisions, type Trigger } from "./decisions.ts";
 import { evidenceLabel, the } from "./evidence.ts";
 import {
   actorName,
-  attributeName,
   dependencyNames,
   milestoneName,
+  nameOrId,
   requirementName,
   theMilestone,
   waitsFor,
 } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
-
-/** Plain-language sentences for every state (docs/product-principles.md, 8). */
 
 export const decisionRef = (d: Decision): DecisionRef => ({
   id: d.id,
@@ -89,10 +87,10 @@ export function whyRequired(
     return a.spec.description ? `${added} ${a.spec.description}` : added;
   }
   const rule = joinNames(
-    tests.map((t) => describeTests(attributeName(state.names.attributes, t.attribute), t.is)),
+    tests.map((t) => describeTests(nameOrId(state.names.attributes, t.attribute), t.is)),
   );
   const fact = (t: (typeof tests)[number]) =>
-    `${attributeName(state.names.attributes, t.attribute)} is ${renderLiteral(factOf(state.facts, t.attribute))}`;
+    `${nameOrId(state.names.attributes, t.attribute)} is ${renderLiteral(factOf(state.facts, t.attribute))}`;
   if (!a.applies) {
     const failing = tests.filter((t) => !matchesTests(factOf(state.facts, t.attribute), t.is));
     return `${name} does not apply because ${joinNames(failing.map(fact))}. It applies only when ${rule}.`;
@@ -117,7 +115,7 @@ export function triggerSentence(
       return `${the(label)} changed ${after}.`;
     }
     case "fact":
-      return `${attributeName(state.names.attributes, t.attribute)} changed ${after}.`;
+      return `${nameOrId(state.names.attributes, t.attribute)} changed ${after}.`;
     case "dependency":
       return `${requirementName(analysis, t.requirementId)} was ${t.change.kind === "returned" ? "returned" : "reopened"} ${after}.`;
     default:
@@ -140,8 +138,6 @@ export function waitingOn(a: RequirementAnalysis, state: CaseState): string[] {
   return askedOf(a, state).filter((id) => !a.decisions.deciders.has(id) && !a.barred.has(id));
 }
 
-const roleName = (state: CaseState, role: string): string => state.names.roles?.[role] ?? role;
-
 /**
  * Whom a Requirement waits on, the one wording for the Case page and a list row: the Actors asked,
  * the reader first as "you", then a pool's Role. "Sam Lee and Rowan Reviewer"; to Ada Approver,
@@ -150,7 +146,7 @@ const roleName = (state: CaseState, role: string): string => state.names.roles?.
  * the Role of a pool that asks someone, and whether the pool asks the reader (`poolAsksReader`).
  * Null when it waits on no one.
  */
-export function waitingOnWords(input: {
+function waitingOnWords(input: {
   actorIds: readonly string[];
   role: string | null;
   poolAsksReader: boolean;
@@ -209,10 +205,9 @@ export function whyYouMayAct(
   const policy = a.spec.assignment;
   if ("members" in policy) return "You are named on this requirement.";
   if ("role" in policy) {
-    const role = roleName(state, policy.role);
     return state.names.project
-      ? `You hold the ${role} role in ${state.names.project}.`
-      : `You hold the ${role} role.`;
+      ? `You hold the ${policy.role} role in ${state.names.project}.`
+      : `You hold the ${policy.role} role.`;
   }
   return "You were asked to act on this requirement.";
 }
@@ -243,15 +238,14 @@ export function headline(
     : [];
   const groups = new Map<string, string[]>();
   const nobody: string[] = [];
-  for (const a of pending) {
+  // The reader's own turn leads.
+  const mine = (a: RequirementAnalysis) => Number(waitingOnYou.includes(a.id));
+  for (const a of [...pending].sort((x, y) => mine(y) - mine(x))) {
     const who = whoIsAsked(a, state, reader);
     if (who) groups.set(who, [...(groups.get(who) ?? []), a.spec.name]);
     else nobody.push(a.spec.name);
   }
-  // The reader's own turn leads.
-  const ordered = [...groups].sort(
-    ([x], [y]) => Number(y.startsWith("you")) - Number(x.startsWith("you")),
-  );
+  const ordered = [...groups];
   const text = ordered.length
     ? `Waiting on ${joinNames(ordered.map(([who, names], i) => `${i ? "on " : ""}${who} for ${joinNames(names)}`))}.`
     : nobody.length
@@ -415,28 +409,32 @@ export function barredSentences(
     .sort(([x], [y]) => byCodeUnit(x, y))
     .map(([actorId, otherId]) => ({
       actorId,
-      reason: `${capitalize(actorName(state.names.actors, actorId, reader))} cannot decide ${a.spec.name} because ${actorId === reader ? "you" : "they"} decided ${requirementName(analysis, otherId)}.`,
+      reason: refusals.separationOfDuties(
+        capitalize(actorName(state.names.actors, actorId, reader)),
+        requirementName(analysis, otherId),
+        a.spec.name,
+        actorId === reader ? "you" : "they",
+      ).message,
     }));
 }
 
 export function milestoneExplanation(id: string, analysis: CaseAnalysis): string {
-  const m = analysis.milestones.get(id);
-  if (!m) return "";
+  const m = analysis.milestones.get(id) as { reached: boolean; blockedBy: string[] };
   const subject = capitalize(theMilestone(milestoneName(analysis, id)));
   if (m.reached) return `${subject} has been reached.`;
   return `${subject} waits for ${joinNames(m.blockedBy.map((r) => requirementName(analysis, r)))}.`;
 }
 
 /** A Stage with its status and the Requirements open in it. */
-export type StageStanding = Stage & Pick<StageEvaluation, "status" | "open">;
+type StageStanding = Stage & Pick<StageEvaluation, "status" | "open">;
 
 export function stageExplanation(stage: StageStanding, analysis: CaseAnalysis): string {
   const { name, status, open, entersWhen } = stage;
   if (status === "complete") return `${name} is complete.`;
+  if (analysis.ended) return `The case ended before ${name} was complete.`;
+  // Only a Stage that waits for a Milestone is not entered while the case runs.
   if (status === "not_entered") {
-    return entersWhen
-      ? `${name} starts when ${theMilestone(milestoneName(analysis, entersWhen))} is reached.`
-      : `${name} has not started.`;
+    return `${name} starts when ${theMilestone(milestoneName(analysis, entersWhen as string))} is reached.`;
   }
   return open.length
     ? `${name} is active with ${joinNames(open.map((r) => requirementName(analysis, r)))} open.`
@@ -485,8 +483,8 @@ export function blockers(
   };
   for (const m of analysis.normalized.milestones.values()) {
     if (!m.final) continue;
-    const status = analysis.milestones.get(m.id);
-    if (!status || status.reached) continue;
+    const status = analysis.milestones.get(m.id) as { reached: boolean; blockedBy: string[] };
+    if (status.reached) continue;
     const subject = capitalize(theMilestone(m.name));
     const only =
       status.blockedBy.length === 1
@@ -504,7 +502,7 @@ export function blockers(
     for (const r of status.blockedBy) explain(r);
   }
   for (const a of analysis.requirements.values()) {
-    if (!isActive(a)) continue;
+    if (!isWorkable(a.status)) continue;
     for (const policy of policiesInForce(state, a.spec.cites ?? [], now).missing) {
       out.push(refusals.noPolicyVersion(policy, a.spec.name).message);
     }

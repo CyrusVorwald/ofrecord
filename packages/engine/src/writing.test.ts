@@ -1,4 +1,4 @@
-import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import { historyCommands, type ProcessDefinition, type Requirement } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { preview, run } from "./commands/run.ts";
 import { definitionChanges } from "./definition-changes.ts";
@@ -7,7 +7,13 @@ import { consequence } from "./difference.ts";
 import { waitingOnPhrase } from "./evaluate/explain.ts";
 import { asks, evaluate } from "./evaluate/index.ts";
 import { findings } from "./findings.ts";
-import { names, purchaseRequest, references, withMilestone } from "./fixtures/purchase-request.ts";
+import {
+  names,
+  purchaseRequest,
+  references,
+  withMilestone,
+  withRequirement,
+} from "./fixtures/purchase-request.ts";
 import {
   actors,
   at,
@@ -23,7 +29,6 @@ import {
   type HistorySentenceEntry,
   historySentence,
   historyStateSentence,
-  sentenceCommands,
 } from "./history-sentence.ts";
 import { evidenceStanding } from "./index.ts";
 import { refusals } from "./refusals.ts";
@@ -85,7 +90,6 @@ function breaches(sentence: string, names: readonly string[]): string[] {
 
 function expectWritten(sentences: string[], names: readonly string[]): void {
   const broken = sentences
-    .filter((s) => s !== "")
     .map((s) => ({ s, why: breaches(s, names) }))
     .filter((b) => b.why.length > 0);
   expect(broken).toEqual([]);
@@ -235,7 +239,7 @@ describe("how the engine writes", () => {
     );
     expect(sampled.requirements).toEqual({
       r: `${name.requirement}: an acknowledgement by anyone with the ${name.role} role, needing 2 decisions, due within 1 hour, added only when needed.`,
-      o: `${name.other}: an acknowledgement by ana@example.org and sam@example.org, needing a decision from each person asked, asking for the Signed Form, 2 budgets, and 1 evidence item.`,
+      o: `${name.other}: an acknowledgement by ana@example.org and sam@example.org, needing a decision from each person asked, asking for the Signed Form, 2 budget documents, and 1 evidence item.`,
       n: `${name.requirement}: an acknowledgement, with no one asked, after gone, by someone other than whoever decided gone.`,
     });
     expect(sampled.stages).toEqual({
@@ -467,7 +471,6 @@ describe("how the engine writes", () => {
       refusals.nameTheRequirement(),
       refusals.notDiscretionary("vendor-record-review"),
       refusals.invalidRequirement([`${r} waits for itself.`]),
-      refusals.onBehalfNotAvailable(),
       refusals.reassignNotEligible(name.actor, r),
       refusals.reassignNoOne(r),
       refusals.reassignAll(r),
@@ -632,6 +635,29 @@ describe("how the engine writes", () => {
     ]);
   });
 
+  it("counts what is missing without guessing the plural of an authored name", () => {
+    const s = caseWith({
+      definition: withRequirement("documents", {
+        requires: { documents: [{ type: "policy", min: 2 }, { type: "justification" }] },
+      }),
+      names: {
+        ...caseWith().names,
+        documentTypes: { ...caseWith().names.documentTypes, policy: "Policy" },
+      },
+    });
+    const documents = evaluate(s, at(9)).requirements.find((r) => r.id === "documents");
+    const ask = asks(s, at(9), actors.ana).get("documents")?.ask;
+    expect(documents?.evidence.needs).toEqual(["2 policy documents", "justification"]);
+    expect(documents?.evidence.missing).toEqual([
+      "2 more policy documents are missing.",
+      "The justification is missing.",
+    ]);
+    expect(ask).toBe(
+      "Add 2 more policy documents and the justification to Quote and justification.",
+    );
+    expectWritten([...(documents?.evidence.missing ?? []), ask ?? ""], ["Quote and justification"]);
+  });
+
   it("says what each requirement asks of the reader, by its kind and state", () => {
     const quote = document(2, "documents", "doc-quote", "v1");
     const justification = document(2, "documents", "doc-just", "v1", {
@@ -775,7 +801,7 @@ describe("how the engine writes", () => {
       })),
     ];
     const rendered: string[] = [];
-    for (const command of [...sentenceCommands, "override_veto" as const]) {
+    for (const command of historyCommands) {
       for (const channel of ["web", "email", "api", "system", "import"]) {
         for (const variant of [0, 1]) {
           const entry: HistorySentenceEntry = {
@@ -807,7 +833,6 @@ describe("how the engine writes", () => {
         }
       }
     }
-    expect(rendered.length).toBe((sentenceCommands.length + 1) * 5 * 2 * 3);
     expectWritten(rendered, [
       ...sampleNames,
       ...Object.values(names.requirements),
@@ -867,8 +892,6 @@ function renamed(s: CaseState): CaseState {
       attributes: map(s.names.attributes),
       documentTypes: s.names.documentTypes,
       documents: map(s.names.documents),
-      policies: map(s.names.policies),
-      roles: map(s.names.roles),
     },
     policies: policies.map((p) => ({ ...p, name: zed(p.name) })),
   };

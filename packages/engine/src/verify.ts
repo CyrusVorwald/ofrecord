@@ -19,6 +19,7 @@ import {
   normalizeRequirement,
   requirementNode,
 } from "./definition.ts";
+import { bySlug, typeName } from "./definition-sentences.ts";
 import { literalsOf, matchesTests } from "./evaluate/applicability.ts";
 import { findings } from "./findings.ts";
 import type { Fact, References, Scalar } from "./state.ts";
@@ -114,7 +115,7 @@ function requirementFindings(
 ): Finding[] {
   const out: Finding[] = [];
   if ("members" in r.assignment) {
-    const distinct = new Set(r.assignment.members).size;
+    const distinct = new Set(r.assignment.members.map(memberKey)).size;
     if (distinct === 0)
       out.push(findings.unsatisfiable(r.name, "no one is asked to decide it", r.id));
     else if ("atLeast" in r.satisfiedBy && r.satisfiedBy.atLeast > distinct) {
@@ -156,8 +157,8 @@ function requirementFindings(
   for (const doc of r.requires?.documents ?? []) {
     const key = `${doc.type}::${doc.role ?? ""}`;
     if (seen.has(key)) {
-      const typeName = references.documentTypes.find((t) => t.slug === doc.type)?.name ?? doc.type;
-      out.push(findings.duplicateDocumentRole(r.name, typeName, r.id));
+      const type = typeName(bySlug(references.documentTypes), doc.type);
+      out.push(findings.duplicateDocumentRole(r.name, type, r.id));
     }
     seen.add(key);
   }
@@ -317,14 +318,10 @@ export function verifyRequirement(
   };
   const n = normalize(merged);
   const r = normalizeRequirement(requirement, merged);
-  const edges = graph(n);
-  const cycle = findCycle(edges);
-  const structural: Finding[] = [];
-  if (cycle?.includes(requirementNode(requirement.id))) structural.push(cycleFinding(cycle, n));
-  structural.push(...sodOrderFindings(r, n, edges));
+  const cycle = findCycle(graph(n));
   return report([
     ...referenceFindings(n, references).filter((f) => f.requirementIds?.includes(requirement.id)),
     ...requirementFindings(r, n, references),
-    ...structural,
+    ...(cycle?.includes(requirementNode(requirement.id)) ? [cycleFinding(cycle, n)] : []),
   ]);
 }

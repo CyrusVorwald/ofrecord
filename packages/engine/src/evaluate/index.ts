@@ -28,9 +28,6 @@ import {
 } from "./explain.ts";
 import { analyze, type CaseAnalysis, type RequirementAnalysis } from "./requirements.ts";
 
-export type { CaseAnalysis, RequirementAnalysis };
-export { analyze };
-
 /**
  * One pure function over the Case state (docs/case-model.md, Evaluation). `actor` gives the actions
  * open to that Actor; `reader`, the Actor the explanations are shown to, whom they call "you".
@@ -77,11 +74,11 @@ export function render(
     const a = analysis.requirements.get(id) as RequirementAnalysis;
     const satisfying = satisfyingDecisions(a.decisions);
     const eligibleAll = state.eligibility[id] ?? [];
-    const active = isActive(a);
+    const active = isActive(a) && !analysis.ended;
     const barred = active ? barredSentences(a, analysis, state, reader) : [];
     const barredIds = new Set(barred.map((b) => b.actorId));
     const changedBy = a.removedBy ?? (a.addedBy && !a.addedBy.byMigration ? a.addedBy : undefined);
-    const waiting = active ? waitingOn(a, state).filter((x) => !barredIds.has(x)) : [];
+    const waiting = active ? waitingOn(a, state) : [];
     const mayAct =
       (reader !== undefined && waiting.includes(reader)) ||
       actions.some(
@@ -156,7 +153,7 @@ export function render(
 
   const milestones: MilestoneEvaluation[] = [...analysis.normalized.milestones.values()].map(
     (m) => {
-      const status = analysis.milestones.get(m.id) ?? { reached: false, blockedBy: [] };
+      const status = analysis.milestones.get(m.id) as { reached: boolean; blockedBy: string[] };
       return {
         id: m.id,
         name: m.name,
@@ -171,8 +168,8 @@ export function render(
   const stages: StageEvaluation[] = [...analysis.normalized.stages.values()].map((s) => {
     const entered = !s.entersWhen || (analysis.milestones.get(s.entersWhen)?.reached ?? false);
     const complete = analysis.milestones.get(s.completesAt)?.reached ?? false;
-    const status = complete ? "complete" : entered ? "active" : "not_entered";
-    const open = s.requirements.filter((id) => {
+    const status = complete ? "complete" : entered && !analysis.ended ? "active" : "not_entered";
+    const open = (analysis.ended ? [] : s.requirements).filter((id) => {
       const st = analysis.requirements.get(id)?.status;
       return st !== undefined && isWorkable(st);
     });

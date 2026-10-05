@@ -45,7 +45,7 @@ export interface Normalized {
 export const needsRationale = (effect: Outcome["effect"]): boolean => effect !== "satisfies";
 
 /** Return is part of the default only when the Requirement has something to return to. */
-export function defaultOutcomes(kind: Requirement["kind"], canReturn: boolean): Outcome[] {
+function defaultOutcomes(kind: Requirement["kind"], canReturn: boolean): Outcome[] {
   const satisfies: Outcome = {
     name: kind === "submission" ? "Submit" : kind === "acknowledgement" ? "Acknowledge" : "Approve",
     effect: "satisfies",

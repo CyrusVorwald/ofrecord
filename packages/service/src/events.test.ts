@@ -6,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   emitEvents,
   eventsAfter,
-  eventType,
   eventTypes,
   newestEventQuery,
   newestEventSequence,
@@ -27,11 +26,6 @@ describe("event types", () => {
     expect(phase1).not.toBe("");
     expect(eventTypes.filter((type) => !phase1.includes(`\`${type}\``))).toEqual([]);
     expect(new Set(eventTypes).size).toBe(eventTypes.length);
-  });
-
-  it("refuses a type that is not on the list", () => {
-    expect(eventType("case.ended")).toBe("case.ended");
-    expect(() => eventType("case.exploded")).toThrow("is not a known event type.");
   });
 });
 

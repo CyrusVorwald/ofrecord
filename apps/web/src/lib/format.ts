@@ -78,7 +78,7 @@ export const requirementStatusLabels: Record<RequirementStatus, string> = {
 };
 
 export const stageStatusLabels: Record<StageEvaluation["status"], string> = {
-  not_entered: "Not started",
+  not_entered: "Not active",
   active: "Active",
   complete: "Complete",
 };

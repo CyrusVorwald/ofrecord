@@ -8,7 +8,7 @@ import {
 } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
-import { emitEvents, eventType, type OutboundEvent } from "../events.ts";
+import { emitEvents, type OutboundEvent } from "../events.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
@@ -340,7 +340,7 @@ async function emitCaseEvents(
   }
   for (const e of derived) {
     events.push({
-      type: eventType(e.type),
+      type: e.type,
       // A Requirement's change names its row; every other derived event names the Case.
       subjectId:
         (e.type === "case.requirement_changed"

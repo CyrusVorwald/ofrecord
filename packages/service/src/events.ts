@@ -15,14 +15,6 @@ import { jsonb } from "./sql.ts";
  */
 export { type EventType, eventTypes };
 
-const known = new Set<string>(eventTypes);
-
-/** An event type named elsewhere, such as by the engine's derived events, checked against the list. */
-export function eventType(type: string): EventType {
-  if (!known.has(type)) throw new Error(`${type} is not a known event type.`);
-  return type as EventType;
-}
-
 export interface OutboundEvent {
   type: EventType;
   subjectId: string;

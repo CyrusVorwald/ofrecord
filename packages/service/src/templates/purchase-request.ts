@@ -38,7 +38,7 @@ export interface Template {
   process: { slug: string; name: string; definition: ProcessDefinition };
 }
 
-/** The example in docs/process-definition.md. The engine's test fixture is a copy of this; the template is product data. */
+/** The example in docs/process-definition.md; a test holds the engine's fixture equal to it. */
 const purchaseRequest: ProcessDefinition = {
   schemaVersion: 2,
   name: "Purchase request",

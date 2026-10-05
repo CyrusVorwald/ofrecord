@@ -4,6 +4,7 @@ import {
   bySlug,
   decisionsNeeded,
   definitionSentences,
+  partNames,
   typeName,
 } from "./definition-sentences.ts";
 import { theMilestone } from "./evaluate/names.ts";
@@ -42,17 +43,7 @@ export function definitionChanges(
   const types = bySlug(references.documentTypes);
   const attributes = bySlug(references.attributes);
   const sentences = definitionSentences(after, references).requirements;
-  const requirements = new Map(
-    [...(before?.requirements ?? []), ...after.requirements].map((r) => [r.id, r.name]),
-  );
-  const milestones = new Map(
-    [...(before?.milestones ?? []), ...after.milestones].map((m) => [m.id, m.name]),
-  );
-  const milestone = (id: string) => {
-    const name = milestones.get(id);
-    return name === undefined ? id : theMilestone(name);
-  };
-  const part = (id: string) => requirements.get(id) ?? milestone(id);
+  const { milestone, part } = partNames(before ? [before, after] : [after]);
   const out: string[] = [];
   /** What `now` names that `was` did not, and the reverse, each a sentence about `subject`. */
   const delta = (
@@ -158,7 +149,7 @@ export function definitionChanges(
     if (before.intake !== after.intake) out.push("The intake form changed.");
     if ((before.description ?? "") !== (after.description ?? ""))
       out.push("The description of the process changed.");
-    const rest = (d: ProcessDefinition) => [d.name, d.schemaVersion, d.impact];
+    const rest = (d: ProcessDefinition) => [d.name, d.impact];
     if (!same(rest(before), rest(after))) out.push("Other settings of the process changed.");
   }
   return out;

@@ -32,7 +32,7 @@ Every Version records where its bytes came from: `upload`, or a source provider 
 
 ## Requirements over documents
 
-A submission Requirement may require documents by type and role (schema in [Process definition](process-definition.md)). An entry matches Evidence toward the Requirement of that type whose role equals the entry's, or any role when the entry has none. The evaluation names each missing, stale, or superseded item by role, else by type: "The justification is missing." "The budget attachment changed after Budget review."
+A submission Requirement may require documents by type and role (schema in [Process definition](process-definition.md)). An entry matches Evidence toward the Requirement of that type whose role equals the entry's, or any role when the entry has none. The evaluation names a missing item by role, else by type ("The justification is missing.", or "2 more quote documents are missing." when an entry asks for more than one, so the engine plurals only its own noun, never an authored name), and a stale or superseded item by its Document's name, else by type ("The quote changed after it was added to Budget review.").
 
 ## Access
 

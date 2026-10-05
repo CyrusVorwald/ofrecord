@@ -23,6 +23,17 @@ export const decisionsNeeded = ({ satisfiedBy: s }: Requirement): string =>
 export const typeName = (types: Record<string, string>, slug: string): string =>
   lower(types[slug] ?? slug);
 
+/** A Requirement's or Milestone's name by id; where several definitions name a part, the last wins. */
+export function partNames(definitions: ProcessDefinition[]) {
+  const names = new Map(definitions.flatMap((d) => d.requirements).map((r) => [r.id, r.name]));
+  const milestones = new Map(definitions.flatMap((d) => d.milestones).map((m) => [m.id, m.name]));
+  const milestone = (id: string) => {
+    const name = milestones.get(id);
+    return name === undefined ? id : theMilestone(name);
+  };
+  return { milestone, part: (id: string) => names.get(id) ?? milestone(id) };
+}
+
 /**
  * One sentence for each Requirement, Stage, and Milestone of a definition, by id, naming what each
  * refers to as `references` name it: what the process editor's cards and a version's page read.
@@ -34,13 +45,7 @@ export function definitionSentences(
   const policies = bySlug(references.policies);
   const types = bySlug(references.documentTypes);
   const attributes = bySlug(references.attributes);
-  const requirements = new Map(d.requirements.map((r) => [r.id, r.name]));
-  const milestones = new Map(d.milestones.map((m) => [m.id, m.name]));
-  const milestone = (id: string) => {
-    const name = milestones.get(id);
-    return name === undefined ? id : theMilestone(name);
-  };
-  const part = (id: string) => requirements.get(id) ?? milestone(id);
+  const { milestone, part } = partNames([d]);
   const parts = (ids: string[], conjunction?: string) => joinNames(ids.map(part), conjunction);
 
   const requirement = (r: Requirement): string => {
@@ -50,7 +55,7 @@ export function definitionSentences(
     const asked = [
       ...(r.requires?.documents ?? []).map((e) => {
         const name = e.role ?? typeName(types, e.type);
-        return e.min && e.min > 1 ? count(e.min, name) : `the ${name}`;
+        return e.min && e.min > 1 ? count(e.min, `${name} document`) : `the ${name}`;
       }),
       ...(r.requires?.evidence ? [count(r.requires.evidence.min, "evidence item")] : []),
     ];

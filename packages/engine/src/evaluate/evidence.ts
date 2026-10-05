@@ -51,8 +51,8 @@ export function supersedes(later: EvidenceItem, earlier: EvidenceItem): boolean 
   if ((later.requirementId ?? null) !== (earlier.requirementId ?? null)) return false;
   if ((later.role ?? null) !== (earlier.role ?? null)) return false;
   if (later.kind === "document")
-    return later.documentId === earlier.documentId && later.id !== earlier.id;
-  return later.formId === earlier.formId && later.id !== earlier.id;
+    return later.documentId !== undefined && later.documentId === earlier.documentId;
+  return later.formId !== undefined && later.formId === earlier.formId;
 }
 
 export interface RequirementEvidence {
@@ -66,7 +66,7 @@ export interface RequirementEvidence {
     /** The Document a file of the type becomes a new Version of, by `documentTarget`. */
     replaces: { id: string; name: string; sentence: string } | null;
   }[];
-  /** What is missing as it follows a verb: "the quote", "2 more quotes". */
+  /** What is missing as it follows a verb: "the quote", "2 more quote documents". */
   short: string[];
   stale: string[];
   superseded: string[];
@@ -93,10 +93,6 @@ type DocumentEntry = NonNullable<
   NonNullable<NormalizedRequirement["requires"]>["documents"]
 >[number];
 
-/** The items toward a Requirement no later item superseded. */
-const currentToward = (id: string, analysis: EvidenceAnalysis, state: CaseState) =>
-  state.evidence.filter((e) => e.requirementId === id && !analysis.superseded.has(e.id));
-
 /** The items an entry counts: of its type, and in its role when it names one. */
 const matching = (entry: DocumentEntry, items: EvidenceItem[]) =>
   items.filter(
@@ -115,7 +111,7 @@ export function requirementEvidence(
   state: CaseState,
 ): RequirementEvidence {
   const toward = state.evidence.filter((e) => e.requirementId === requirement.id);
-  const current = currentToward(requirement.id, analysis, state);
+  const current = toward.filter((e) => !analysis.superseded.has(e.id));
   const needs: string[] = [];
   const missing: string[] = [];
   const short: string[] = [];
@@ -124,11 +120,11 @@ export function requirementEvidence(
   for (const entry of requirement.requires?.documents ?? []) {
     const min = entry.min ?? 1;
     const label = entry.role ?? typeName(entry.type);
-    needs.push(min === 1 ? label : count(min, label));
+    needs.push(min === 1 ? label : count(min, `${label} document`));
     const lacking = lackingFor(entry, current);
     types.set(entry.type, (types.get(entry.type) ?? false) || lacking > 0);
     if (lacking > 0) {
-      const what = min === 1 ? `the ${label}` : count(lacking, `more ${label}`);
+      const what = min === 1 ? `the ${label}` : count(lacking, `more ${label} document`);
       short.push(what);
       missing.push(`${capitalize(what)} ${lacking === 1 ? "is" : "are"} missing.`);
     }
@@ -170,6 +166,11 @@ export function requirementEvidence(
   return { needs, missing, accepts, short, stale, superseded, complete: missing.length === 0 };
 }
 
+export interface DocumentTarget {
+  role?: string;
+  replaces?: { documentId: string; name: string };
+}
+
 /**
  * Where a file of a document type goes toward a Requirement (docs/documents.md, Versions on
  * Cases): a new Document in the first entry of its type still short, in that entry's role; when
@@ -177,11 +178,6 @@ export function requirementEvidence(
  * in the earlier binding's own role so the new one supersedes it. Null when the Requirement does
  * not ask for the type.
  */
-export interface DocumentTarget {
-  role?: string;
-  replaces?: { documentId: string; name: string };
-}
-
 export function documentTarget(
   requirement: NormalizedRequirement,
   analysis: EvidenceAnalysis,
@@ -191,7 +187,9 @@ export function documentTarget(
   const entries = requirement.requires?.documents?.filter((e) => e.type === type) ?? [];
   const [first] = entries;
   if (!first) return null;
-  const current = currentToward(requirement.id, analysis, state);
+  const current = state.evidence.filter(
+    (e) => e.requirementId === requirement.id && !analysis.superseded.has(e.id),
+  );
   const short = entries.find((e) => lackingFor(e, current) > 0);
   const existing = short
     ? undefined

@@ -7,11 +7,7 @@ import type { RequirementStatus } from "@ofrecord/schemas";
 
 /** Nothing remains to be done on it, so a dependency or a Milestone that waits for it is released. An absent Requirement holds. */
 export const isHeld = (status: RequirementStatus | undefined): boolean =>
-  status === undefined ||
-  status === "satisfied" ||
-  status === "waived" ||
-  status === "not_applicable" ||
-  status === "withdrawn";
+  status === undefined || isSettled(status) || isGone(status);
 
 /** Not on the Case any more, or never was. */
 export const isGone = (status: RequirementStatus): boolean =>

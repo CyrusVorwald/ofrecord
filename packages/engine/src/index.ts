@@ -11,13 +11,7 @@ import {
   staleSentence,
   supersededSentence,
 } from "./evaluate/evidence.ts";
-import {
-  analyze,
-  ordered,
-  requirementNameOf,
-  requirementOrder,
-  requirementSpecOf,
-} from "./evaluate/requirements.ts";
+import { analyze, ordered, requirementOrder, requirementSpecOf } from "./evaluate/requirements.ts";
 import { type Assignment, assignments as project } from "./projections.ts";
 import { refusals } from "./refusals.ts";
 import type { Actor, CaseState } from "./state.ts";
@@ -41,11 +35,9 @@ export {
   startCase,
   targetsJudgement,
 } from "./commands/run.ts";
-export type { Normalized, NormalizedRequirement } from "./definition.ts";
-export { defaultOutcomes, needsRationale, normalize, normalizeRequirement } from "./definition.ts";
 export { definitionChanges } from "./definition-changes.ts";
 export { definitionSentences } from "./definition-sentences.ts";
-export { type Act, consequence, difference, noDifference } from "./difference.ts";
+export { consequence, difference, noDifference } from "./difference.ts";
 export { isPerson } from "./evaluate/actions.ts";
 export type { DocumentTarget, StaleReason } from "./evaluate/evidence.ts";
 /**
@@ -54,7 +46,6 @@ export type { DocumentTarget, StaleReason } from "./evaluate/evidence.ts";
  */
 export { decisionSentence, explanationWithDue, waitingOnPhrase } from "./evaluate/explain.ts";
 export { asks, evaluate } from "./evaluate/index.ts";
-export { policiesInForce } from "./evaluate/policies.ts";
 export { storedStatus } from "./evaluate/requirements.ts";
 export {
   type HistoryNameFields,
@@ -64,11 +55,11 @@ export {
   historySentence,
   historyStateSentence,
 } from "./history-sentence.ts";
-export type { Assignment, CaseEvent, ClosedReason } from "./projections.ts";
+export type { Assignment, ClosedReason } from "./projections.ts";
 export { closedReason } from "./projections.ts";
 export { refusals } from "./refusals.ts";
 export type * from "./state.ts";
-export * from "./status.ts";
+export { isPending, isWorkable } from "./status.ts";
 /**
  * The one date format, number grouping, list of names, and full stop after a typed reason the
  * product shows (the engine's sentences, the emailed notices, and the emailed page), and the one
@@ -80,10 +71,9 @@ export {
   formatDateTime,
   formatInstant,
   groupDigits,
-  joinNames,
   stop,
 } from "./text.ts";
-export { memberKey, verify, verifyRequirement } from "./verify.ts";
+export { memberKey, verify } from "./verify.ts";
 
 /** The desired Assignments for a Case as it stands; the service re-projects on Role grant changes. */
 export function assignments(state: CaseState, now: Date): Assignment[] {
@@ -159,7 +149,7 @@ export interface EvidenceStanding {
  */
 export function evidenceStanding(state: CaseState): Map<string, EvidenceStanding> {
   const analysis = analyzeEvidence(ordered(state));
-  const nameOf = requirementNameOf(state);
+  const specOf = requirementSpecOf(state);
   return new Map(
     [...analysis.byId.values()].map((item) => {
       const stale = analysis.stale.get(item.id) ?? null;
@@ -172,7 +162,9 @@ export function evidenceStanding(state: CaseState): Map<string, EvidenceStanding
                 item,
                 stale,
                 state.names,
-                item.requirementId ? nameOf(item.requirementId) : undefined,
+                item.requirementId
+                  ? (specOf(item.requirementId)?.name ?? item.requirementId)
+                  : undefined,
               )
             : null,
           supersededBy: analysis.superseded.get(item.id)?.id ?? null,

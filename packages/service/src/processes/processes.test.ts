@@ -2,7 +2,11 @@ import { purchaseRequest, withMilestone } from "@ofrecord/engine/fixtures";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { ensureRole } from "../permissions.ts";
+import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+
+it("the template's definition is the engine fixture", () =>
+  expect(purchaseRequestTemplate.process.definition).toEqual(purchaseRequest));
 
 describe.skipIf(!hasDatabase())("process operations", () => {
   let h: Harness;

@@ -44,9 +44,13 @@ export async function resolveEligibility(
     out[r.id] = (
       "role" in policy
         ? [...new Set(pooled.filter((p) => p.role === policy.role).map((p) => p.actor_id))]
-        : policy.members
-            .map((e) => byEmail.get(memberKey(e)))
-            .filter((id): id is string => id !== undefined)
+        : [
+            ...new Set(
+              policy.members
+                .map((e) => byEmail.get(memberKey(e)))
+                .filter((id): id is string => id !== undefined),
+            ),
+          ]
     ).sort();
   }
   return out;

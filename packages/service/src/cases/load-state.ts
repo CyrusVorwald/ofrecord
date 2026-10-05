@@ -370,8 +370,6 @@ export async function engineContext(
     attributes: Object.fromEntries(attributes.map((a) => [a.slug, a.name])),
     documentTypes: shared.documentTypes,
     documents: documentNames,
-    policies: Object.fromEntries(policies.map((p) => [p.slug, p.name])),
-    roles: shared.roles,
     ...(project ? { project } : {}),
   };
   return { requirements, policies, eligibility, names };
@@ -423,22 +421,20 @@ export async function loadPolicies(
     }));
 }
 
-/** The names every Case of an Organization shares: its Projects, Actors, Roles, and document types. */
+/** The names every Case of an Organization shares: its Projects, Actors, and document types. */
 export interface OrganizationNames {
   projects: Record<string, string>;
   actors: Record<string, string>;
-  roles: Record<string, string>;
   documentTypes: Record<string, string>;
 }
 
-/** The Organization's names, in four statements, however many Cases a read then loads. */
+/** The Organization's names, in three statements, however many Cases a read then loads. */
 export async function organizationNames(tx: Tx): Promise<OrganizationNames> {
   const byId = (found: { id: string; name: string }[]) =>
     Object.fromEntries(found.map((f) => [f.id, f.name]));
   return {
     projects: byId(await rows(tx, sql`SELECT id, name FROM projects`)),
     actors: byId(await rows(tx, sql`SELECT id, display_name AS name FROM actors`)),
-    roles: byId(await rows(tx, sql`SELECT name AS id, name FROM roles`)),
     documentTypes: byId(await rows(tx, sql`SELECT slug AS id, name FROM document_types`)),
   };
 }

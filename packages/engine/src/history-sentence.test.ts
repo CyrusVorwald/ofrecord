@@ -13,7 +13,6 @@ import {
   historySentence,
   historyStateSentence,
 } from "./history-sentence.ts";
-import { formatDateTime } from "./text.ts";
 
 const historyNames: HistoryNames = {
   actors: { ana: "Ana Ruiz", sam: "Sam Lee", lee: "Lee Park", kim: "Kim Chen", system: "System" },
@@ -326,12 +325,13 @@ describe("historySentence change clauses", () => {
             change({ kind: "added", requirementId: "security", byMigration: true }),
             change({ kind: "added", requirementId: "legal", byMigration: true }),
             change({ kind: "removed", requirementId: "budget", byMigration: true }),
+            change({ kind: "removed", requirementId: "documents", byMigration: true }),
             change({ kind: "migrated", requirementIds: ["approval"], byMigration: true }),
           ],
         },
       }),
     ).toBe(
-      "Kim Chen moved the case to Purchase request version 2. Security clearance and Legal review were added by the new version. Budget review was removed by the new version. Approval asks more under the new version.",
+      "Kim Chen moved the case to Purchase request version 2. Security clearance and Legal review were added by the new version. Budget review and Quote and justification were removed by the new version. Approval asks more under the new version.",
     );
     expect(
       say({
@@ -450,10 +450,12 @@ describe("historyStateSentence", () => {
           approval: "needs_reconfirmation",
           security: "not_applicable",
         },
-        milestones_before: [],
+        milestones_before: ["reviewed"],
         milestones_after: ["submitted"],
       }),
-    ).toBe("Open: Approval, Budget review, and Legal review. Milestone reached: Submitted.");
+    ).toBe(
+      "Open: Approval, Budget review, and Legal review. Milestone reached: Submitted. Milestone lost: Reviewed.",
+    );
   });
 
   it("says nothing is open and names Milestones lost", () => {
@@ -473,20 +475,12 @@ describe("historyStateSentence", () => {
         milestones_after: ["submitted", "custom"],
       }),
     ).toBe("Open: Legal review. Milestones reached: Submitted and custom.");
-  });
-});
-
-describe("formatDateTime", () => {
-  it("writes the date and the 24-hour UTC time", () => {
-    expect(formatDateTime(new Date("2026-05-03T14:05:00Z"))).toBe("3 May 2026, 14:05 UTC");
-  });
-
-  it("pads hours and minutes and drops seconds", () => {
-    expect(formatDateTime(new Date("2026-01-09T00:00:59.999Z"))).toBe("9 January 2026, 00:00 UTC");
-    expect(formatDateTime(new Date("2026-12-31T23:59:59Z"))).toBe("31 December 2026, 23:59 UTC");
-  });
-
-  it("uses UTC, not the local day", () => {
-    expect(formatDateTime(new Date("2026-05-03T23:30:00-05:00"))).toBe("4 May 2026, 04:30 UTC");
+    expect(
+      state({
+        requirement_statuses_after: {},
+        milestones_before: ["custom"],
+        milestones_after: [],
+      }),
+    ).toBe("Nothing open. Milestone lost: custom.");
   });
 });

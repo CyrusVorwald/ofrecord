@@ -379,13 +379,6 @@ async function mapAddRequirement(
 ): Promise<Mapped> {
   vars.requirement = b.requirement?.name ?? requirementName(loaded, b.requirement_id);
   vars.reason = b.reason;
-  const references = b.requirement
-    ? await resolveReferences(ctx.tx, {
-        projectId: loaded.projectId,
-        objectId: loaded.processObjectId,
-        processId: loaded.row.process_id,
-      })
-    : undefined;
   // An inline Requirement is not in the definition the loader resolved eligibility for, so who
   // may work toward it is resolved here; otherwise a `members` policy would ask nobody. A
   // Requirement the Case already knows keeps the eligibility the loader resolved.
@@ -398,13 +391,22 @@ async function mapAddRequirement(
       )
     : undefined;
   return {
-    input: {
-      command: "add-requirement",
-      ...(b.requirement_id ? { requirementId: b.requirement_id } : {}),
-      ...(b.requirement ? { requirement: b.requirement as Requirement } : {}),
-      reason: b.reason,
-      ...(references ? { references } : {}),
-    },
+    input: b.requirement
+      ? {
+          command: "add-requirement",
+          requirement: b.requirement as Requirement,
+          reason: b.reason,
+          references: await resolveReferences(ctx.tx, {
+            projectId: loaded.projectId,
+            objectId: loaded.processObjectId,
+            processId: loaded.row.process_id,
+          }),
+        }
+      : {
+          command: "add-requirement",
+          ...(b.requirement_id ? { requirementId: b.requirement_id } : {}),
+          reason: b.reason,
+        },
     ...(eligibility
       ? {
           state: {

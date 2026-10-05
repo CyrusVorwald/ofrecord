@@ -24,9 +24,9 @@ export const addEvidence: Handler<Input<"add-evidence">> = {
   apply(ctx) {
     const { command, evidenceId, ...rest } = ctx.input;
     const item: EvidenceItem = { id: evidenceId, sequence: ctx.sequence, at: ctx.now, ...rest };
-    const superseded = [...ctx.state.evidence]
-      .filter((e) => !ctx.analysis.evidence.superseded.has(e.id) && supersedes(item, e))
-      .sort((x, y) => y.sequence - x.sequence)[0];
+    const superseded = ctx.state.evidence.find(
+      (e) => !ctx.analysis.evidence.superseded.has(e.id) && supersedes(item, e),
+    );
     return {
       command,
       state: { ...ctx.state, evidence: [...ctx.state.evidence, item], lastSequence: ctx.sequence },

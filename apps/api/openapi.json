@@ -14962,6 +14962,7 @@
           "document-archived",
           "case-ended",
           "unknown-requirement",
+          "requirement-removed",
           "type-not-needed",
           "upload-missing",
           "upload-confirmed",
@@ -15561,6 +15562,7 @@
           "requirement-unnamed",
           "not-discretionary",
           "invalid-requirement",
+          "reason-required",
           "case-ended",
           "project-archived"
         ],
@@ -15962,6 +15964,7 @@
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "not-permitted",
+          "reason-required",
           "close-blocked",
           "case-ended",
           "project-archived"
@@ -16183,6 +16186,7 @@
           "not-eligible",
           "separation-of-duties",
           "unknown-requirement",
+          "requirement-removed",
           "not-open",
           "blocked",
           "unknown-outcome",
@@ -17119,6 +17123,9 @@
         "x-ofrecord-confirmation": "Reassigning {requirement} changes only who is asked.",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
+          "unknown-requirement",
+          "requirement-removed",
+          "not-open",
           "reassign-not-eligible",
           "reassign-no-one",
           "reassign-all",
@@ -17329,7 +17336,13 @@
           "unknown-decision",
           "reconfirm-not-needed",
           "decision-superseded",
+          "requirement-removed",
+          "not-open",
+          "blocked",
+          "no-policy-version",
+          "not-permitted",
           "not-eligible",
+          "separation-of-duties",
           "case-ended",
           "project-archived"
         ],
@@ -17541,7 +17554,9 @@
         "x-ofrecord-refusals": [
           "not-permitted",
           "unknown-requirement",
+          "requirement-removed",
           "mandatory",
+          "reason-required",
           "case-ended",
           "project-archived"
         ],
@@ -17751,7 +17766,9 @@
         "x-ofrecord-refusals": [
           "not-permitted",
           "unknown-requirement",
+          "requirement-removed",
           "not-open",
+          "reason-required",
           "case-ended",
           "project-archived"
         ],
@@ -18166,7 +18183,10 @@
         "x-ofrecord-refusals": [
           "not-permitted",
           "unknown-requirement",
+          "requirement-removed",
           "waive-blocked",
+          "not-open",
+          "reason-required",
           "case-ended",
           "project-archived"
         ],

@@ -74,7 +74,7 @@ export const purchaseRequest: ProcessDefinition = {
 };
 
 export const references: References = {
-  roles: ["Requester", "Finance", "Legal", "Approver", "Admin"],
+  roles: ["Requester", "Finance", "Legal", "Approver"],
   forms: ["purchase-request"],
   policies: [
     { slug: "procurement-policy", name: "Procurement policy" },
@@ -96,14 +96,9 @@ export const references: References = {
 
 export const names: Names = {
   actors: { ana: "Ana Ruiz", sam: "Sam Lee", lee: "Lee Park", kim: "Kim Chen", system: "System" },
-  attributes: { amount: "Amount", vendor: "Vendor", urgent: "Urgent", category: "Category" },
+  attributes: { amount: "Amount" },
   documentTypes: { quote: "Quote", justification: "Justification", budget: "Budget" },
   documents: {},
-  policies: {
-    "procurement-policy": "Procurement policy",
-    "delegation-of-authority": "Delegation of authority",
-  },
-  roles: {},
 };
 
 /** A copy with one Requirement patched. */

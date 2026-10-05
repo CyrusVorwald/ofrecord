@@ -20,7 +20,7 @@ export const StartCase = z.object({
 export const Decide = z.object({
   requirement_id: z.string(),
   outcome: z.string(),
-  rationale: z.string().optional(),
+  rationale: z.string().trim().optional(),
   evidence_ids: evidenceIds,
   expected_version: z.number().int().optional(),
 });
