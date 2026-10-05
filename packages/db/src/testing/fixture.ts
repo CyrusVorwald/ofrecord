@@ -857,6 +857,7 @@ async function seedProject(
     definition_schema_version: 2,
     verification_report: { findings: [] },
     sentences: { requirements: {}, stages: {}, milestones: {} },
+    changes: [],
     saved_by_actor_id: adminActorId,
     ...base,
   });

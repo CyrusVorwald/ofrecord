@@ -1,0 +1,116 @@
+import type { ProcessDefinition } from "@ofrecord/schemas";
+import type { StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, type within } from "storybook/test";
+import { json } from "@/testing/fixtures";
+import {
+  editorApi as api,
+  editorMeta,
+  opened,
+  purchaseDefinition,
+  sentinelSentences,
+} from "@/testing/stories";
+
+/** The purchase request with the budget review waiting for the submitted milestone. */
+const waiting: ProcessDefinition = {
+  ...purchaseDefinition,
+  requirements: purchaseDefinition.requirements.map((r) =>
+    r.id === "budget" ? { ...r, dependsOn: ["documents", "submitted"] } : r,
+  ),
+  stages: purchaseDefinition.stages?.map((s) => ({ ...s, entersWhen: "submitted" })),
+};
+const sentences = sentinelSentences(waiting).milestones as Record<"submitted" | "approved", string>;
+
+const meta = { title: "Process/Milestone card", ...editorMeta(api([], { draft: waiting })) };
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const card = (canvas: ReturnType<typeof within>, id: keyof typeof sentences) =>
+  canvas.getByRole("button", { name: sentences[id] });
+
+/**
+ * A milestone is the stack's end, its card its sentence; opened, the sentence stays over its name,
+ * what it requires as chips, and how it ends the case. Escape closes it and returns focus to it.
+ */
+export const Opens: Story = {
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(card(canvas, "approved")).toBeVisible());
+    await userEvent.click(card(canvas, "approved"));
+    const fields = opened(canvas, "Sentinel approved");
+    await waitFor(() => expect(fields.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    await expect(
+      fields.getByRole("button", { name: "Remove Sentinel budget review" }),
+    ).toBeVisible();
+    await expect(fields.getByRole("combobox", { name: "Ends the case" })).toHaveValue("approved");
+    await expect(canvas.getByText(sentences.approved)).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(card(canvas, "approved")).toHaveFocus());
+  },
+};
+
+/**
+ * Removing a milestone takes it out of what waits for it and the stage entered at it, and focus
+ * goes to the milestone after it.
+ */
+export const RemovePrunes: Story = {
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(card(canvas, "submitted")).toBeVisible());
+    await userEvent.click(card(canvas, "submitted"));
+    await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(card(canvas, "approved")).toHaveFocus());
+    await userEvent.click(canvas.getByRole("button", { name: "Sentinel review" }));
+    await expect(
+      opened(canvas, "Sentinel review").getByRole("combobox", { name: "Entered at" }),
+    ).toHaveValue("");
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Sentinel budget review: sentinel review." }),
+    );
+    const budget = opened(canvas, "Sentinel budget review");
+    await expect(
+      budget.getByRole("combobox", { name: "Waits for" }).parentElement,
+    ).toHaveTextContent("Sentinel documents");
+    await expect(budget.queryByRole("button", { name: "Remove Sentinel submitted" })).toBeNull();
+  },
+};
+
+/** Add milestone adds an empty one at the end, opened with focus on its name, ending nothing. */
+export const AddMilestone: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Add milestone" }));
+    const added = opened(canvas, "Unnamed milestone");
+    await waitFor(() => expect(added.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    await expect(added.getByRole("combobox", { name: "Ends the case" })).toHaveValue("");
+  },
+};
+
+const unreachable = {
+  code: "unreachable-milestone",
+  level: "blocking",
+  message: "Sentinel no case can reach the approved milestone.",
+  milestoneIds: ["approved"],
+};
+
+/** A finding about a milestone is a button that opens its card, and the card shows it too. */
+export const FindingOpens: Story = {
+  beforeEach: api(
+    [
+      [
+        /POST .*\/process-check$/,
+        () =>
+          json(200, {
+            findings: [unreachable],
+            blocking: true,
+            sentences: sentinelSentences(waiting),
+            changes: [],
+          }),
+      ],
+    ],
+    { draft: waiting },
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: unreachable.message }));
+    const fields = opened(canvas, "Sentinel approved");
+    await waitFor(() => expect(fields.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    // In the report, in the status region, and in the card.
+    await expect(canvas.getAllByText(unreachable.message)).toHaveLength(3);
+  },
+};

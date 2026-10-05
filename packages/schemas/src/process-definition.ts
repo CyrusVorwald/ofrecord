@@ -34,7 +34,10 @@ export const UnaryTests = z.union([
 ]);
 export type UnaryTests = z.infer<typeof UnaryTests>;
 
-export const Test = z.strictObject({ attribute: z.string().min(1), is: UnaryTests });
+export const Test = z.strictObject({
+  attribute: z.string().min(1, "Choose an attribute."),
+  is: UnaryTests,
+});
 export type Test = z.infer<typeof Test>;
 
 export const Applicability = z.strictObject({ all: z.array(Test).min(1) });
@@ -101,7 +104,7 @@ export const Stage = z.strictObject({
   name: z.string().min(1, "Enter a name."),
   requirements: z.array(z.string().min(1)),
   entersWhen: z.string().min(1).optional(),
-  completesAt: z.string().min(1),
+  completesAt: z.string().min(1, "Choose a milestone."),
 });
 export type Stage = z.infer<typeof Stage>;
 

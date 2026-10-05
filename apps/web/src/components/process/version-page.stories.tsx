@@ -51,13 +51,16 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * An older version, read-only, with its report as saved, its open cases, and its definition in the
- * sentences it was saved with.
+ * An older version, read-only, with its report as saved, its open cases, its definition in the
+ * sentences it was saved with, and, where it changed nothing, a line that says so.
  */
 export const Older: Story = {
   play: async ({ canvas }) => {
     const version = within(canvas.getByRole("region", { name: "Version 1" }));
     await expect(version.getByText("Sentinel a finding as it was saved.")).toBeVisible();
+    await expect(version.getByRole("region", { name: "What changed" })).toHaveTextContent(
+      "No changes",
+    );
     await expect(version.getAllByRole("definition")[2]).toHaveTextContent("4");
     await expect(version.getByText(purchaseSentences.requirements.budget)).toBeVisible();
     for (const name of ["Purchase request", "Current version: 2"]) {

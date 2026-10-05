@@ -4,7 +4,7 @@ import { openAdditions } from "../evaluate/actions.ts";
 import type { CaseAnalysis } from "../evaluate/requirements.ts";
 import { refusals } from "../refusals.ts";
 import type { Change } from "../state.ts";
-import { byCodeUnit } from "../text.ts";
+import { byCodeUnit, canonical } from "../text.ts";
 import {
   countedDecisionIds,
   type Handler,
@@ -40,22 +40,6 @@ export const closeCase: Handler<Input<"close-case">> = {
     };
   },
 };
-
-/** A stable text form: keys sorted, applicability tests sorted by attribute. */
-function canonical(value: unknown): string {
-  const sortKeys = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(sortKeys);
-    if (v && typeof v === "object") {
-      return Object.fromEntries(
-        Object.entries(v as Record<string, unknown>)
-          .sort(([a], [b]) => byCodeUnit(a, b))
-          .map(([k, x]) => [k, sortKeys(x)]),
-      );
-    }
-    return v;
-  };
-  return JSON.stringify(sortKeys(value));
-}
 
 const canonicalApplicability = (r: Requirement): string =>
   canonical(

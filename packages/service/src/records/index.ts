@@ -124,8 +124,7 @@ export const listAttributeDefinitions = implement(contracts.listAttributeDefinit
       contracts.listAttributeDefinitions.name,
       sql`id`,
       (p) => sql`SELECT ${attributeRowColumns} FROM attributes
-           WHERE (${input.object_id ?? null}::uuid IS NULL OR object_id = ${input.object_id ?? null}::uuid)
-             AND (${input.process_id ?? null}::uuid IS NULL OR process_id = ${input.process_id ?? null}::uuid)
+           WHERE (object_id = ${input.object_id ?? null}::uuid OR process_id = ${input.process_id ?? null}::uuid)
              AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
              AND ${p.after} ${p.tail}`,
     );

@@ -23,7 +23,7 @@ import {
   versionList,
 } from "@/lib/tables";
 import { DefinitionView } from "./definition-view";
-import { ProcessReport } from "./report";
+import { Changes, ProcessReport } from "./report";
 
 /**
  * What a process's pages read, found by its slug among the Project's processes: its versions, the
@@ -115,17 +115,19 @@ function Page({
           version === undefined ? undefined : `Version ${version}`,
         )}
       />
-      <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 text-sm md:px-8">
-        {process && (
-          <h1
-            id="process-heading"
-            tabIndex={-1}
-            className="min-w-0 text-xl font-semibold tracking-tight break-words outline-none"
-          >
-            {process.name}
-          </h1>
-        )}
-        {children}
+      <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
+        <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 text-sm md:px-8">
+          {process && (
+            <h1
+              id="process-heading"
+              tabIndex={-1}
+              className="min-w-0 text-xl font-semibold tracking-tight break-words outline-none"
+            >
+              {process.name}
+            </h1>
+          )}
+          {children}
+        </div>
       </div>
     </>
   );
@@ -151,7 +153,10 @@ const versionFacts = (version: ProcessVersion): Fact[] => [
   ["Open cases", version.open_cases],
 ];
 
-/** One version: when it was saved, then `children`, then its report as saved and its definition. */
+/**
+ * One version: when it was saved and what it changed, then `children`, then its report as saved
+ * and its definition.
+ */
 function Version({ version, children }: { version: ProcessVersion; children: ReactNode }) {
   return (
     <section aria-labelledby="version-heading" className="flex flex-col gap-6">
@@ -161,6 +166,9 @@ function Version({ version, children }: { version: ProcessVersion; children: Rea
         </h2>
         <Facts facts={versionFacts(version)} />
       </div>
+      <Section title="What changed" level={3}>
+        {version.changes.length ? <Changes changes={version.changes} /> : <p>No changes</p>}
+      </Section>
       {children}
       <ProcessReport report={version.verification_report} headingLevel={3} />
       <DefinitionView definition={version.definition} sentences={version.sentences} />

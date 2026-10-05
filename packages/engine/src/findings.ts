@@ -22,6 +22,11 @@ export const findings = {
     message: `${item} refers to ${name}, which does not exist.`,
     ...(requirementId ? { requirementIds: [requirementId] } : {}),
   }),
+  unknownCompletion: (stage: string): Finding => ({
+    code: "unknown-reference",
+    level: "blocking",
+    message: `The ${stage} stage completes at a milestone that does not exist.`,
+  }),
   unsatisfiable: (requirement: string, reason: string, id: string): Finding => ({
     code: "unsatisfiable",
     level: "blocking",

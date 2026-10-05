@@ -4,8 +4,24 @@ import type { References } from "./state.ts";
 import { count, describeApplicability, joinNames, lower, withArticle } from "./text.ts";
 
 type Named = { slug: string; name: string }[];
-const bySlug = (list: Named): Record<string, string> =>
+export const bySlug = (list: Named): Record<string, string> =>
   Object.fromEntries(list.map((x) => [x.slug, x.name]));
+
+/** Whom a requirement asks: "anyone with the Legal role", or its members; "" for none. */
+export const askedOf = (r: Requirement): string =>
+  "role" in r.assignment
+    ? `anyone with the ${r.assignment.role} role`
+    : joinNames(r.assignment.members, "all" in r.satisfiedBy ? "and" : "or");
+
+/** The decisions a requirement needs: "a decision from each person asked", or "2 decisions". */
+export const decisionsNeeded = ({ satisfiedBy: s }: Requirement): string =>
+  "all" in s
+    ? "a decision from each person asked"
+    : count("atLeast" in s ? s.atLeast : 1, "decision");
+
+/** A document type by its name, lowercase, or by its slug when the project has none by it. */
+export const typeName = (types: Record<string, string>, slug: string): string =>
+  lower(types[slug] ?? slug);
 
 /**
  * One sentence for each Requirement, Stage, and Milestone of a definition, by id, naming what each
@@ -28,23 +44,19 @@ export function definitionSentences(
   const parts = (ids: string[], conjunction?: string) => joinNames(ids.map(part), conjunction);
 
   const requirement = (r: Requirement): string => {
-    const all = "all" in r.satisfiedBy;
-    const who =
-      "role" in r.assignment
-        ? `anyone with the ${r.assignment.role} role`
-        : joinNames(r.assignment.members, all ? "and" : "or");
-    const atLeast = "atLeast" in r.satisfiedBy ? r.satisfiedBy.atLeast : 1;
+    const who = askedOf(r);
+    const several =
+      "all" in r.satisfiedBy || ("atLeast" in r.satisfiedBy && r.satisfiedBy.atLeast > 1);
     const asked = [
       ...(r.requires?.documents ?? []).map((e) => {
-        const name = e.role ?? lower(types[e.type] ?? e.type);
+        const name = e.role ?? typeName(types, e.type);
         return e.min && e.min > 1 ? count(e.min, name) : `the ${name}`;
       }),
       ...(r.requires?.evidence ? [count(r.requires.evidence.min, "evidence item")] : []),
     ];
     const clauses = [
       who ? `${withArticle(r.kind)} by ${who}` : `${withArticle(r.kind)}, with no one asked`,
-      atLeast > 1 && `needing ${count(atLeast, "decision")}`,
-      all && "needing a decision from each person asked",
+      several && `needing ${decisionsNeeded(r)}`,
       r.dependsOn?.length && `after ${parts(r.dependsOn)}`,
       r.appliesWhen && `when ${describeApplicability(r.appliesWhen.all, attributes)}`,
       asked.length > 0 && `asking for ${joinNames(asked)}`,

@@ -43,6 +43,8 @@ export const processVersions = pgTable(
     verificationReport: jsonb("verification_report").$type<Record<string, unknown>>().notNull(),
     /** Each part of the definition in the engine's sentence, by id, rendered as it was saved. */
     sentences: jsonb("sentences").$type<Record<string, unknown>>().notNull(),
+    /** What it changed from the version it replaced, a sentence each, rendered as it was saved. */
+    changes: jsonb("changes").$type<string[]>().notNull(),
     /** `{ kind, text?, file_id? }`: how the definition was authored; null from the editor. */
     source: jsonb("source").$type<Record<string, unknown>>(),
     savedByActorId: uuid("saved_by_actor_id").notNull(),

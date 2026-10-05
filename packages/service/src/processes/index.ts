@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { byCodeUnit, definitionSentences, verify } from "@ofrecord/engine";
+import { byCodeUnit, definitionChanges, definitionSentences, verify } from "@ofrecord/engine";
 import type {
   AttributeRow,
   ProcessDefinition,
@@ -31,7 +31,7 @@ import { resolveReferences } from "./references.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
 const processColumns = sql`id, project_id, object_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
-const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, source, saved_by_actor_id, created_at`;
+const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, saved_by_actor_id, created_at`;
 
 /**
  * A Process a case can start under: not archived, with a current version. `start-case` finds its
@@ -57,17 +57,34 @@ export async function loadProcessVersion(tx: Tx, versionId: string) {
   return version;
 }
 
-/** A definition's report and its sentences, against what the Project may refer to now. */
+/**
+ * A definition's report, its sentences, and what it changes from `base` (a version id, null for
+ * none), against what the Project may refer to now.
+ */
 async function check(
   ctx: OperationContext,
   scope: { projectId: string; objectId: string; processId?: string },
   definition: ProcessDefinition,
+  base: string | null,
 ) {
   const references = await resolveReferences(ctx.tx, scope);
+  const before = base ? (await loadProcessVersion(ctx.tx, base)).definition : null;
   return {
-    ...verify(definition, references),
+    report: verify(definition, references),
     sentences: definitionSentences(definition, references),
+    changes: definitionChanges(before as ProcessDefinition | null, definition, references),
   };
+}
+
+/** A version of a Process in the Project, or not found. */
+async function versionIn(ctx: OperationContext, projectId: string, versionId: string) {
+  const version = await loadProcessVersion(ctx.tx, versionId);
+  const process = await one<{ project_id: string }>(
+    ctx.tx,
+    sql`SELECT project_id FROM processes WHERE id = ${version.process_id}`,
+  );
+  if (process?.project_id !== projectId) throw notFound("That process version was not found.");
+  return version;
 }
 
 /**
@@ -96,10 +113,12 @@ export async function saveVersion(
       });
     }
   }
-  const { sentences, ...report } = await check(
+  // What it changes from the version it replaces: the base, which a save after another refuses.
+  const { sentences, report, changes } = await check(
     ctx,
     { projectId: process.project_id, objectId: process.object_id, processId: process.id },
     definition,
+    base === undefined ? process.current_version_id : base,
   );
   if (report.blocking) {
     throw new ServiceError(
@@ -121,8 +140,8 @@ export async function saveVersion(
   });
   const id = uuidv7();
   await ctx.tx.execute(
-    sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, source, saved_by_actor_id, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${process.project_id}, ${process.id}, ${versionNumber}, ${jsonb(definition)}, ${definition.schemaVersion}, ${jsonb(report)}, ${jsonb(sentences)}, ${source ? jsonb(source) : null}, ${ctx.actor.id}, ${ctx.actor.id})`,
+    sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, saved_by_actor_id, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${process.project_id}, ${process.id}, ${versionNumber}, ${jsonb(definition)}, ${definition.schemaVersion}, ${jsonb(report)}, ${jsonb(sentences)}, ${jsonb(changes)}, ${source ? jsonb(source) : null}, ${ctx.actor.id}, ${ctx.actor.id})`,
   );
   await setCurrentVersion(ctx.tx, parent, id);
   const scope = scopeOf(ctx);
@@ -225,15 +244,8 @@ export const listProcessVersions = implement(contracts.listProcessVersions, {
 
 export const getProcessVersion = implement(contracts.getProcessVersion, {
   scope: "project",
-  async handler(ctx, input) {
-    const version = await loadProcessVersion(ctx.tx, input.process_version_id);
-    const process = await one<{ project_id: string }>(
-      ctx.tx,
-      sql`SELECT project_id FROM processes WHERE id = ${version.process_id}`,
-    );
-    if (process?.project_id !== input.project_id)
-      throw notFound("That process version was not found.");
-    return version;
+  handler(ctx, input) {
+    return versionIn(ctx, input.project_id, input.process_version_id);
   },
 });
 
@@ -246,7 +258,13 @@ export const checkProcess = implement(contracts.checkProcess, {
       sql`SELECT id FROM objects WHERE id = ${input.object_id}`,
     );
     if (!object) throw notFound("That object was not found.");
-    return check(
+    const base = input.base_version_id ?? null;
+    if (base) {
+      const version = await versionIn(ctx, input.project_id, base);
+      if (input.process_id && version.process_id !== input.process_id)
+        throw notFound("That process version was not found.");
+    }
+    const { report, sentences, changes } = await check(
       ctx,
       {
         projectId: input.project_id,
@@ -254,7 +272,9 @@ export const checkProcess = implement(contracts.checkProcess, {
         ...(input.process_id ? { processId: input.process_id } : {}),
       },
       input.definition,
+      base,
     );
+    return { ...report, sentences, changes: input.base_version_id === undefined ? [] : changes };
   },
 });
 

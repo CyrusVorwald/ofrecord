@@ -1,16 +1,23 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import {
+  addPart,
   addRequirement,
+  applicabilityOf,
+  conditionsOf,
   decisionsOf,
   mintId,
+  movePart,
   moveRequirement,
+  removeMilestone,
   removeRequirement,
+  removeStage,
   sameDefinition,
   satisfactionOf,
   setDescription,
   setStageOf,
   stackOf,
+  updatePart,
   updateRequirement,
 } from "./process-draft";
 
@@ -95,16 +102,17 @@ describe("the process draft", () => {
     expect(JSON.stringify(setStageOf(purchase, "legal", "review"))).toBe(JSON.stringify(purchase));
   });
 
-  it("mints ids from names, unique across every part, kept through a rename", () => {
-    expect(mintId(purchase, "Legal review")).toBe("legal-review");
-    expect(mintId(purchase, "Reviewed")).toBe("reviewed-2");
-    expect(mintId(purchase, "Review")).toBe("review-2");
-    expect(mintId(purchase, "  ")).toBe("requirement");
-    expect(mintId(purchase, "", "milestone")).toBe("milestone");
-    expect(mintId(purchase, "Ревью", "stage")).toBe("stage");
-    expect(mintId(purchase, "1st review")).toBe("requirement-1st-review");
-    expect(mintId(purchase, "Project review")).toBe("project-review");
-    const added = addRequirement(purchase, mintId(purchase, ""), "decision");
+  it("mints ids from the part's kind, unique across every part, kept through a rename", () => {
+    expect(mintId(purchase, "milestone")).toBe("milestone");
+    const staged = addPart(purchase, "stages", "stage");
+    expect(mintId(staged, "stage")).toBe("stage-2");
+    expect(
+      mintId(
+        { ...purchase, milestones: [{ id: "requirement", name: "", requires: [] }] },
+        "requirement",
+      ),
+    ).toBe("requirement-2");
+    const added = addRequirement(purchase, mintId(purchase, "requirement"), "decision");
     expect(added.stages?.[1]?.requirements).toEqual(["approval", "requirement"]);
     expect(
       updateRequirement(added, "requirement", { name: "Sign-off" }).requirements.at(-1),
@@ -242,5 +250,89 @@ describe("the process draft", () => {
     expect(sameDefinition(reordered, purchase)).toBe(true);
     expect(sameDefinition(setDescription(purchase, "Why"), purchase)).toBe(false);
     expect(sameDefinition({ requirements: [1, 2] }, { requirements: [2, 1] })).toBe(false);
+  });
+  it("adds an empty stage and milestone for their fields to fill, and edits each in place", () => {
+    const added = addPart(addPart(purchase, "stages", "stage"), "milestones", "milestone");
+    expect(added.stages?.at(-1)).toEqual({
+      id: "stage",
+      name: "",
+      requirements: [],
+      completesAt: "",
+    });
+    expect(added.milestones.at(-1)).toEqual({ id: "milestone", name: "", requires: [] });
+    const { stages: _none, ...unstaged } = purchase;
+    expect(addPart(unstaged, "stages", "stage").stages).toHaveLength(1);
+    const edited = updatePart(
+      updatePart(added, "stages", "decision", { entersWhen: "", name: "Decide" }),
+      "milestones",
+      "approved",
+      { final: undefined, requires: [] },
+    );
+    expect(edited.stages?.[1]).toEqual({
+      id: "decision",
+      name: "Decide",
+      requirements: ["approval"],
+      completesAt: "approved",
+    });
+    expect(edited.milestones[1]).toEqual({ id: "approved", name: "Approved", requires: [] });
+    // A Completes at emptied stays, for the schema's "Choose a milestone." to mark.
+    expect(updatePart(added, "stages", "stage", { completesAt: "" }).stages?.at(-1)).toHaveProperty(
+      "completesAt",
+      "",
+    );
+  });
+
+  it("removes a milestone from what waits for it or enters at it, and empties what completes at it", () => {
+    const removed = removeMilestone(purchase, "reviewed");
+    expect(removed.milestones.map((m) => m.id)).toEqual(["approved"]);
+    expect(removed.requirements[3]).not.toHaveProperty("dependsOn");
+    expect(removed.stages?.[1]).not.toHaveProperty("entersWhen");
+    expect(removed.stages?.[0]?.completesAt).toBe("");
+  });
+
+  it("removes a stage alone, and the stages with the last", () => {
+    const one = removeStage(purchase, "review");
+    expect(one.stages?.map((s) => s.id)).toEqual(["decision"]);
+    expect(one.requirements).toBe(purchase.requirements);
+    expect(removeStage(one, "decision")).not.toHaveProperty("stages");
+  });
+
+  it("moves a stage or a milestone past its neighbour, and no further", () => {
+    expect(movePart(purchase, "stages", "decision", -1).stages?.map((s) => s.id)).toEqual([
+      "decision",
+      "review",
+    ]);
+    expect(movePart(purchase, "stages", "review", -1)).toBe(purchase);
+    expect(movePart(purchase, "milestones", "reviewed", 1).milestones.map((m) => m.id)).toEqual([
+      "approved",
+      "reviewed",
+    ]);
+    expect(movePart(purchase, "milestones", "approved", 1)).toBe(purchase);
+  });
+
+  it("reads an applicability as conditions, and writes conditions back as it was", () => {
+    const legal = purchase.requirements[2] as ProcessDefinition["requirements"][number];
+    const conditions = conditionsOf(legal);
+    expect(conditions).toEqual([{ attribute: "amount", op: ">=", value: 25000 }]);
+    expect(applicabilityOf(conditions ?? [])).toEqual(legal.appliesWhen);
+    expect(applicabilityOf([{ attribute: "urgent", op: "is", value: false }])).toEqual({
+      all: [{ attribute: "urgent", is: [false] }],
+    });
+    expect(applicabilityOf([])).toBeUndefined();
+    expect(conditionsOf({ ...legal, appliesWhen: undefined })).toEqual([]);
+    const other = (is: unknown) =>
+      conditionsOf({ ...legal, appliesWhen: { all: [{ attribute: "category", is }] } } as never);
+    expect(other(["services", "software"])).toBeNull();
+    expect(other({ not: ["services"] })).toBeNull();
+    expect(other("-")).toBeNull();
+    const cleared = updateRequirement(purchase, "legal", { appliesWhen: undefined });
+    expect(cleared.requirements[2]).not.toHaveProperty("appliesWhen");
+    // A condition still being filled is sent as it stands, for the check to mark.
+    const filling = applicabilityOf([{ attribute: "", op: "is", value: "" }]);
+    expect(
+      updateRequirement(purchase, "legal", { appliesWhen: filling }).requirements[2]?.appliesWhen,
+    ).toEqual({
+      all: [{ attribute: "", is: [""] }],
+    });
   });
 });

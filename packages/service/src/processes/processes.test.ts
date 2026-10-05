@@ -197,6 +197,82 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
   });
 
+  it("keeps what each version changed from the one before it, and says what a draft changes from its base", async () => {
+    const [v2, v1] = (
+      await h.run<{ items: { id: string; changes: string[] }[] }>(
+        "list-process-versions",
+        "admin",
+        {
+          project_id: h.organization.projectId,
+          process_id: installed.process.id,
+        },
+      )
+    ).items as [{ id: string; changes: string[] }, { id: string; changes: string[] }];
+    const added = [
+      "Quote and justification added: a submission by anyone with the Requester role, asking for the quote and the justification.",
+      "Budget review added: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.",
+      "Legal review added: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory.",
+      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever decided Quote and justification.",
+      "Review stage added.",
+      "Decision stage added.",
+      "Reviewed milestone added.",
+      "Approved milestone added.",
+    ];
+    expect(v1.changes).toEqual(added);
+    expect(v2.changes).toEqual(["The description of the process changed."]);
+    const read = await h.run<{ changes: string[] }>("get-process-version", "requester", {
+      project_id: h.organization.projectId,
+      process_version_id: v2.id,
+    });
+    expect(read.changes).toEqual(v2.changes);
+    const draft = {
+      ...purchaseRequest,
+      description: "Second version.",
+      requirements: purchaseRequest.requirements.map((r) =>
+        r.id === "budget" ? { ...r, deadlineHours: 48 } : r,
+      ),
+    };
+    const check = async (base?: string | null, process_id = installed.process.id) =>
+      (
+        await h.run<{ changes: string[] }>("check-process", "admin", {
+          project_id: h.organization.projectId,
+          object_id: installed.object_id,
+          process_id,
+          definition: draft,
+          ...(base === undefined ? {} : { base_version_id: base }),
+        })
+      ).changes;
+    expect(await check(v2.id)).toEqual(["Budget review is now due within 48 hours, not 72."]);
+    expect(await check(null)).toEqual(added.map((c) => c.replace("72 hours", "48 hours")));
+    expect(await check()).toEqual([]);
+    await expect(check(installed.object_id)).rejects.toSatisfy((e) =>
+      isServiceError(e, "not_found"),
+    );
+    // A version of another process is no base for this one.
+    const other = (
+      await h.run<{ items: { id: string; slug: string }[] }>("list-processes", "admin", {
+        project_id: h.organization.projectId,
+      })
+    ).items.find((p) => p.slug === "other") as { id: string };
+    await expect(check(v2.id, other.id)).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+  });
+
+  it("lists the attributes of an object and of a process together", async () => {
+    const own = await h.run<{ id: string }>("create-attribute", "admin", {
+      process_id: installed.process.id,
+      name: "Urgency",
+      slug: "urgency",
+      type: "text",
+    });
+    const both = await h.run<{ items: { id: string; slug: string }[] }>(
+      "list-attribute-definitions",
+      "admin",
+      { object_id: installed.object_id, process_id: installed.process.id },
+    );
+    expect(both.items.map((a) => a.id)).toContain(own.id);
+    expect(both.items.map((a) => a.slug)).toEqual(expect.arrayContaining(["amount", "urgency"]));
+  });
+
   it("says each part in a sentence, and keeps a version's as named when it was saved", async () => {
     type Sentences = { sentences: { requirements: Record<string, string> } };
     const legal = (when: string) =>

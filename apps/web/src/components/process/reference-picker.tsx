@@ -83,6 +83,7 @@ export function ReferencePicker({
                   aria-label={label}
                   aria-invalid={problem ? true : undefined}
                   aria-describedby={problem ? `${id}-error` : undefined}
+                  className="max-md:min-h-11"
                 />
               </>
             )}

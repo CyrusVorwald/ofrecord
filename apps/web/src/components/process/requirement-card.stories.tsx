@@ -1,16 +1,14 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { failure, json } from "@/testing/fixtures";
 import {
   editorApi as api,
+  editorMeta,
+  opened,
   purchaseDefinition,
-  purchasing,
-  editorQueries as queries,
   sentinelSentences,
 } from "@/testing/stories";
-import { EditProcess } from "./editor";
 
 /** The purchase request with a legal review beside the budget review, both waiting for the documents. */
 const parallel: ProcessDefinition = {
@@ -40,31 +38,17 @@ const sentences = sentinelSentences(parallel).requirements as Record<
   string
 >;
 
-const meta = {
-  title: "Process/Requirement card",
-  component: EditProcess,
-  args: { project: purchasing(), slug: "purchase-request" },
-  parameters: { layout: "fullscreen", queries: queries() },
-  beforeEach: api([], { draft: parallel }),
-  decorators: [
-    (Story) => (
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
-} satisfies Meta<typeof EditProcess>;
+const meta = { title: "Process/Requirement card", ...editorMeta(api([], { draft: parallel })) };
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 const card = (canvas: ReturnType<typeof within>, id: keyof typeof sentences) =>
   canvas.getByRole("button", { name: sentences[id] });
-const opened = (canvas: ReturnType<typeof within>, name: string) =>
-  within(canvas.getByRole("group", { name }));
 
-/** Closed, each card is its sentence, and the keys move through the cards in the stack's order. */
+/**
+ * Closed, each card is its sentence, and the keys move through the stack in its order as one stop:
+ * the stage's heading, its cards, then the milestones.
+ */
 export const Closed: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
@@ -74,6 +58,12 @@ export const Closed: Story = {
     await userEvent.keyboard("{ArrowDown}");
     await expect(card(canvas, "legal")).toHaveFocus();
     await expect(card(canvas, "documents")).toHaveAttribute("tabindex", "-1");
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(
+      canvas.getByRole("button", { name: "Sentinel submitted sentinel requires documents." }),
+    ).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    await expect(canvas.getByRole("button", { name: "Sentinel review" })).toHaveFocus();
   },
 };
 

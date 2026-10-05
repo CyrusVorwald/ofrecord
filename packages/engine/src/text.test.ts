@@ -47,4 +47,8 @@ describe("numbers", () => {
     expect(renderLiteral(1234.5678)).toBe("1,234.5678");
     expect(renderLiteral(-12500)).toBe("-12,500");
   });
+
+  it("renders an empty text literal as empty", () => {
+    expect(renderLiteral("")).toBe("empty");
+  });
 });

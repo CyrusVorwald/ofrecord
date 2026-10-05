@@ -162,6 +162,13 @@
       "when": 1791146335924,
       "tag": "0022_process_version_sentences",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1791158600967,
+      "tag": "0023_process_version_changes",
+      "breakpoints": true
     }
   ]
 }

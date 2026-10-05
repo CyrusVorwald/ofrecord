@@ -14,10 +14,18 @@ export type Problems = Record<Sections, Record<number, Record<string, string>>> 
   other: string[];
 };
 
+export const noProblems = (): Problems => ({
+  requirements: {},
+  stages: {},
+  milestones: {},
+  process: {},
+  other: [],
+});
+
 /** Where a 400 from checking or saving a definition puts each issue; null for any other answer. */
 export function problemsOf(error: unknown): Problems | null {
   if (!(error instanceof ApiError) || error.status !== 400) return null;
-  const out: Problems = { requirements: {}, stages: {}, milestones: {}, process: {}, other: [] };
+  const out = noProblems();
   for (const { path, message } of error.issues ?? []) {
     const [root, section, index, field] = path;
     if (root !== "definition") out.other.push(message);
@@ -49,12 +57,13 @@ export function findingTarget(
 
 /**
  * The draft checked by `check-process` a moment after its last change: the latest answer, its
- * report and sentences; whether that answer is for the draft as it stands; and a 400's problems.
+ * report, sentences, and changes from `base`; whether that answer is for the draft as it stands; and a 400's problems.
  * Offline the read pauses, and the latest answer stays.
  */
 export function useProcessCheck(
   process: { project_id: string; id: string; object_id: string },
   definition: ProcessDefinition,
+  base: string | null,
 ) {
   const [debounced, setDebounced] = useState(definition);
   useEffect(() => {
@@ -62,7 +71,7 @@ export function useProcessCheck(
     return () => clearTimeout(timer);
   }, [definition]);
   const query = useQuery({
-    queryKey: keys.processCheck(process.project_id, process.id, debounced),
+    queryKey: keys.processCheck(process.project_id, process.id, debounced, base),
     queryFn: ({ signal }) =>
       apiFetch(
         "check-process",
@@ -71,6 +80,7 @@ export function useProcessCheck(
           object_id: process.object_id,
           process_id: process.id,
           definition: debounced,
+          base_version_id: base,
         },
         { signal },
       ),

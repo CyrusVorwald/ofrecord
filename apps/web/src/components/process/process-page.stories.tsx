@@ -25,6 +25,7 @@ const versions = [
     definition: purchaseDefinition,
     sentences: purchaseSentences,
     verification_report: purchaseReport,
+    changes: ["Sentinel version 3 changed the budget review."],
     open_cases: 2,
   }),
   processVersion(2, { open_cases: 1 }),
@@ -77,7 +78,7 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * A reader of the project sees the current version: when and by whom it was saved, its open cases,
- * its report as the server wrote it, and its definition. The crumbs lead back to the project's
+ * what it changed and its report as the server wrote them, and its definition. The crumbs lead back to the project's
  * settings.
  */
 export const Current: Story = {
@@ -90,6 +91,9 @@ export const Current: Story = {
         .map((d) => d.textContent)
         .slice(0, 3),
     ).toEqual(["3 September 2026, 09:00 UTC", "Ada Approver", "2"]);
+    await expect(
+      within(version.getByRole("region", { name: "What changed" })).getByRole("listitem"),
+    ).toHaveTextContent("Sentinel version 3 changed the budget review.");
     const report = version.getByRole("heading", { name: "Verification report", level: 3 });
     await expect(
       within(report.parentElement as HTMLElement)

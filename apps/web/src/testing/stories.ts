@@ -10,11 +10,17 @@ import type {
   ViewRow,
 } from "@ofrecord/schemas";
 import { slugOf } from "@ofrecord/schemas/slug";
+import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
+import type { Decorator } from "@storybook/react-vite";
+import { createElement } from "react";
+import { within } from "storybook/test";
+import { EditProcess } from "@/components/process/editor";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import type { Session } from "@/lib/session";
 import {
   actorDirectory,
+  attributeList,
   documentTypeList,
   formList,
   type ProcessListItem,
@@ -594,6 +600,7 @@ export const processVersion = (
   definition_schema_version: 2,
   verification_report: { findings: [], blocking: false },
   sentences: { requirements: {}, stages: {}, milestones: {} },
+  changes: [],
   source: null,
   saved_by_actor_id: people.ada.id,
   open_cases: 0,
@@ -888,8 +895,43 @@ export const editorQueries = (options: { versions?: ProcessVersion[]; reader?: S
       },
     ],
     [versionList(PROJECT_ID, PROCESS_ID).queryKey, { items: versions, next_cursor: null }],
+    [attributeList(OBJECT_ID, PROCESS_ID).queryKey, { items: attributes, next_cursor: null }],
   ];
 };
+
+type Attribute = Output<"list-attribute-definitions">["items"][number];
+/** An attribute of the purchase request's object, with a sentinel name. */
+const attribute = (n: number, slug: string, type: string, config: Attribute["config"] = {}) => ({
+  id: `0190a000-0000-7000-8000-0000000002${String(n).padStart(2, "0")}`,
+  project_id: PROJECT_ID,
+  owner_kind: "object" as const,
+  object_id: OBJECT_ID,
+  process_id: null,
+  name: `Sentinel ${slug}`,
+  slug,
+  type,
+  is_required: false,
+  is_unique: false,
+  is_multi_value: false,
+  is_builtin: false,
+  default_value: null,
+  config,
+  archived_at: null,
+  created_at: "2026-09-01T09:00:00.000Z",
+  updated_at: "2026-09-01T09:00:00.000Z",
+});
+
+/** What a requirement's applicability may name: an amount, a yes or no, and a choice of three. */
+export const attributes: Attribute[] = [
+  attribute(1, "amount", "currency"),
+  attribute(2, "urgent", "checkbox"),
+  attribute(3, "category", "select", {
+    options: [
+      { id: "equipment", label: "Sentinel equipment" },
+      { id: "services", label: "Sentinel services" },
+    ],
+  }),
+];
 
 /** The process editor's draft as this browser keeps it for the story's reader. */
 export const draftKey = () => {
@@ -898,8 +940,9 @@ export const draftKey = () => {
 };
 
 /**
- * Answers the editor's calls for one story: `handlers` first, then each check with no findings and
- * the sentinel sentences of the draft sent; with `draft`, keeps it stored, edited from `base`.
+ * Answers the editor's calls for one story: `handlers` first, then each check with no findings, the
+ * sentinel sentences of the draft sent, and a sentinel change; with `draft`, keeps it stored, edited
+ * from `base`.
  */
 export const editorApi =
   (
@@ -926,6 +969,7 @@ export const editorApi =
             findings: [],
             blocking: false,
             sentences: sentinelSentences(body.definition as ProcessDefinition),
+            changes: ["Sentinel the draft changes."],
           }),
       ],
     ]);
@@ -934,3 +978,26 @@ export const editorApi =
       localStorage.removeItem(draftKey());
     };
   };
+
+/**
+ * What each story of the process editor shares: the purchase request's editor beside a sidebar,
+ * its calls answered by `beforeEach`. Each story file names its own title.
+ */
+export const editorMeta = (beforeEach = editorApi()) => ({
+  component: EditProcess,
+  args: { project: purchasing(), slug: "purchase-request" },
+  parameters: { layout: "fullscreen", queries: editorQueries() },
+  beforeEach,
+  decorators: [
+    (Story) =>
+      createElement(
+        SidebarProvider,
+        null,
+        createElement("div", { className: "flex w-full flex-col" }, createElement(Story)),
+      ),
+  ] satisfies Decorator[],
+});
+
+/** A part's open card, by its name. */
+export const opened = (canvas: ReturnType<typeof within>, name: string) =>
+  within(canvas.getByRole("group", { name }));

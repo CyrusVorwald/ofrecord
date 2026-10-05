@@ -546,7 +546,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     drift(CommentRow, c.comments);
     drift(FormResponseRow, c.form_responses);
     drift(PolicyVersionRow, bundle.policy_versions);
-    drift(ProcessVersionRow.omit({ sentences: true }), bundle.process_versions);
+    drift(ProcessVersionRow.omit({ sentences: true, changes: true }), bundle.process_versions);
     // Without what a page for a reader adds, and with each Outcome's name and effect alone.
     drift(
       RequirementEvaluation.omit({

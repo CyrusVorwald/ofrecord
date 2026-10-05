@@ -57,3 +57,12 @@ export function Findings({
     </ul>
   );
 }
+
+/** What a version changes, or changed, a sentence each as the server wrote it. */
+export const Changes = ({ changes }: { changes: string[] }) => (
+  <ul className="list-disc pl-5">
+    {changes.map((change, i) => (
+      <li key={i}>{change}</li>
+    ))}
+  </ul>
+);

@@ -1,8 +1,21 @@
-import type { ProcessDefinition, Requirement, Stage } from "@ofrecord/schemas";
-import { slugOf } from "@ofrecord/schemas/slug";
+import type {
+  comparisons,
+  Literal,
+  Milestone,
+  ProcessDefinition,
+  Requirement,
+  Stage,
+} from "@ofrecord/schemas";
 
 type Definition = ProcessDefinition;
-const required = new Set(["id", "name", "kind", "satisfiedBy", "assignment"]);
+/** Each part's fields an edit sets as given, deleted only when undefined; the rest are pruned. */
+const requirementKeys = new Set(["id", "name", "kind", "satisfiedBy", "assignment", "appliesWhen"]);
+const partKeys = {
+  stages: new Set(["id", "name", "requirements", "completesAt"]),
+  milestones: new Set(["id", "name", "requires"]),
+};
+/** The parts that are lists of their own beside the requirements. */
+export type Part = keyof typeof partKeys;
 
 /** An optional value emptied by an edit is no value: "", false, [], or an object of empties. */
 function pruned(value: unknown): unknown {
@@ -18,10 +31,10 @@ function pruned(value: unknown): unknown {
 }
 
 /** `object` with `patch` over it, each optional field the patch empties deleted, the rest untouched. */
-function patched<T extends object>(object: T, patch: Partial<T>): T {
+function patched<T extends object>(object: T, patch: Partial<T>, kept = requirementKeys): T {
   const out: Record<string, unknown> = { ...object, ...patch };
   for (const key of Object.keys(patch)) {
-    const value = required.has(key) ? out[key] : pruned(out[key]);
+    const value = kept.has(key) ? out[key] : pruned(out[key]);
     if (value === undefined) delete out[key];
     else out[key] = value;
   }
@@ -29,23 +42,15 @@ function patched<T extends object>(object: T, patch: Partial<T>): T {
 }
 
 /**
- * An id for a new part, from its name, unique across requirements, stages, and milestones, which
+ * An id for a new part, from its kind, unique across requirements, stages, and milestones, which
  * `dependsOn` names in one namespace; never shown, and never changed by a rename.
  */
-export function mintId(
-  def: Definition,
-  name: string,
-  fallback: "requirement" | "stage" | "milestone" = "requirement",
-): string {
+export function mintId(def: Definition, kind: "requirement" | "stage" | "milestone"): string {
   const taken = new Set(
     [...def.requirements, ...(def.stages ?? []), ...def.milestones].map((p) => p.id),
   );
-  // The slugger opens a name that starts with no letter with "project".
-  const base = /^\s*project/i.test(name)
-    ? slugOf(name)
-    : slugOf(name).replace(/^project/, fallback);
-  let id = base;
-  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  let id: string = kind;
+  for (let n = 2; taken.has(id); n++) id = `${kind}-${n}`;
   return id;
 }
 
@@ -225,3 +230,113 @@ export function sameDefinition(a: unknown, b: unknown): boolean {
     )
   );
 }
+
+/** Adds an empty stage, or milestone, with the id `id`, last, for its card to fill. */
+export const addPart = (def: Definition, section: Part, id: string): Definition => ({
+  ...def,
+  [section]: [
+    ...(def[section] ?? []),
+    section === "stages"
+      ? { id, name: "", requirements: [], completesAt: "" }
+      : { id, name: "", requires: [] },
+  ],
+});
+
+export function updatePart(
+  def: Definition,
+  section: Part,
+  id: string,
+  patch: Partial<Stage> | Partial<Milestone>,
+): Definition {
+  const list = def[section] as { id: string }[] | undefined;
+  if (!list) return def;
+  return {
+    ...def,
+    [section]: list.map((p) => (p.id === id ? patched(p, patch, partKeys[section]) : p)),
+  };
+}
+
+/** Removes a stage alone, its requirements left with none, and `stages` with the last. */
+export function removeStage(def: Definition, id: string): Definition {
+  const { stages, ...rest } = def;
+  const kept = stages?.filter((s) => s.id !== id) ?? [];
+  return kept.length ? { ...rest, stages: kept } : rest;
+}
+
+/**
+ * Removes a milestone and what waits for it or is entered at it; a stage that completes at it is
+ * left to choose another, so the check marks its field.
+ */
+export function removeMilestone(def: Definition, id: string): Definition {
+  const out: Definition = {
+    ...def,
+    requirements: def.requirements.map((r) =>
+      r.dependsOn?.includes(id)
+        ? patched(r, { dependsOn: r.dependsOn.filter((x) => x !== id) })
+        : r,
+    ),
+    milestones: def.milestones.filter((m) => m.id !== id),
+  };
+  if (def.stages)
+    out.stages = def.stages.map((s) =>
+      patched(
+        s,
+        {
+          ...(s.entersWhen === id ? { entersWhen: undefined } : {}),
+          ...(s.completesAt === id ? { completesAt: "" } : {}),
+        },
+        partKeys.stages,
+      ),
+    );
+  return out;
+}
+
+/** `list` with the part `id` swapped with the one before (-1) or after (1) it; `list` with none. */
+function swapped<T extends { id: string }>(list: T[], id: string, delta: -1 | 1): T[] {
+  const i = list.findIndex((x) => x.id === id);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= list.length) return list;
+  const out = [...list];
+  [out[i], out[j]] = [out[j] as T, out[i] as T];
+  return out;
+}
+
+export function movePart(def: Definition, section: Part, id: string, delta: -1 | 1): Definition {
+  const list = def[section] as { id: string }[] | undefined;
+  const moved = list && swapped(list, id, delta);
+  return moved === list ? def : { ...def, [section]: moved };
+}
+
+export type Comparison = "is" | (typeof comparisons)[number];
+/** One test of an applicability as the editor sets it: an attribute, a comparison, and a value. */
+export interface Condition {
+  attribute: string;
+  op: Comparison;
+  value: Literal;
+}
+
+/** A requirement's applicability as the editor's tests, each one value; null when it holds more. */
+export function conditionsOf(r: Requirement): Condition[] | null {
+  const out: Condition[] = [];
+  for (const { attribute, is } of r.appliesWhen?.all ?? []) {
+    if (!Array.isArray(is) || is.length !== 1) return null;
+    const [test] = is;
+    out.push(
+      test !== null && typeof test === "object"
+        ? { attribute, op: test.op, value: test.value }
+        : { attribute, op: "is", value: test as Literal },
+    );
+  }
+  return out;
+}
+
+/** The applicability the tests set; none for none. */
+export const applicabilityOf = (conditions: Condition[]): Requirement["appliesWhen"] =>
+  conditions.length
+    ? {
+        all: conditions.map(({ attribute, op, value }) => ({
+          attribute,
+          is: [op === "is" ? value : { op, value }],
+        })),
+      }
+    : undefined;

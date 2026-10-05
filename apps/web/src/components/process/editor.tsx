@@ -12,6 +12,7 @@ import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { InlineConfirm } from "@/components/inline-confirm";
+import { Section } from "@/components/section";
 import { usePaletteGroups } from "@/components/shell/command-palette";
 import { PageHeader } from "@/components/shell/page-header";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -20,10 +21,12 @@ import { focusShown, useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { useOnline } from "@/lib/online";
 import { usePendingIndicator } from "@/lib/pending";
-import { findingTarget, useProcessCheck } from "@/lib/process-check";
+import { findingTarget, noProblems, useProcessCheck } from "@/lib/process-check";
 import {
+  addPart,
   addRequirement,
   mintId,
+  type Part,
   sameDefinition,
   setDescription,
   setIntake,
@@ -33,17 +36,22 @@ import { clearDraft, loadDraft, storeDraft } from "@/lib/process-drafts";
 import { mayRun, useSession } from "@/lib/session";
 import { formList, type ProcessListItem, type ProcessVersion, type Project } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
-import { DefinitionView, milestoneCardId } from "./definition-view";
-import { useProcess, useProcessCrumbs } from "./process-page";
-import { Findings, ProcessReport } from "./report";
+import { DefinitionView } from "./definition-view";
 import {
-  AddRequirement,
+  AddButton,
   cardId,
   type Editing,
+  milestoneFields,
   nameFieldId,
-  RequirementCard,
+  PartCard,
+  type Section as Sections,
   Select,
-} from "./requirement-card";
+  stageFields,
+  unnamed,
+} from "./part-card";
+import { useProcess, useProcessCrumbs } from "./process-page";
+import { Changes, Findings, ProcessReport } from "./report";
+import { AddRequirement, RequirementCard } from "./requirement-card";
 
 type Crumbs = { label: string; link?: ReactElement }[];
 
@@ -80,6 +88,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
 }
 
 type Definition = ProcessDefinition;
+const item = (value: string, label: string, run: () => void) => ({ value, label, run });
 
 function ProcessEditor({
   project,
@@ -143,14 +152,14 @@ function ProcessEditor({
     focusOn("editor-heading");
   };
 
-  const check = useProcessCheck(process, definition);
+  const check = useProcessCheck(process, definition, base);
   const refusal = save.error instanceof ApiError ? save.error.refusal?.code : undefined;
   const problems = check.problems;
   const report = check.answer;
-  const sentenceOf = (id: string) =>
-    report?.sentences.requirements[id] ??
-    baseVersion?.sentences.requirements[id] ??
-    (definition.requirements.find((r) => r.id === id)?.name || "Unnamed requirement");
+  const sentenceOf = (section: Sections, id: string) =>
+    report?.sentences[section][id] ??
+    baseVersion?.sentences[section][id] ??
+    ((definition[section] ?? []).find((p) => p.id === id)?.name || unnamed[section]);
   const leave = async () => {
     clearDraft(session, process.id);
     await navigate({ to: "/projects/$projectSlug/processes/$processSlug", params });
@@ -174,7 +183,10 @@ function ProcessEditor({
   const [discarding, setDiscarding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const order = stackOf(definition).flatMap((g) => g.tiers.flat());
+  // One roving order over the stack: each stage's heading, then its requirements; then the milestones.
+  const order = stackOf(definition)
+    .flatMap((g) => [...(g.stage ? [g.stage.id] : []), ...g.tiers.flat()])
+    .concat(definition.milestones.map((m) => m.id));
   const open = useCallback(
     (id: string) => {
       setOpenId(id);
@@ -184,15 +196,22 @@ function ProcessEditor({
   );
   const { itemProps } = useListNavigation(order, open);
   const add = (stageId: string | null) => {
-    const id = mintId(definition, "");
+    const id = mintId(definition, "requirement");
     change((def) => addRequirement(def, id, stageId));
     open(id);
   };
-  // The palette's groups outlive a render; its Add requirement adds to the draft as it stands.
-  const adding = useRef(add);
-  adding.current = add;
+  const addOne = (section: Part) => {
+    const id = mintId(definition, section === "stages" ? "stage" : "milestone");
+    change((def) => addPart(def, section, id));
+    open(id);
+  };
+  // The palette's groups outlive a render; their adds add to the draft as it stands.
+  const adding = useRef({ add, addOne });
+  adding.current = { add, addOne };
   const editing: Editing = {
     projectId: project.id,
+    objectId: process.object_id,
+    processId: process.id,
     definition,
     change,
     add,
@@ -204,16 +223,13 @@ function ProcessEditor({
       focusOn(cardId(id));
     },
     focusOn,
-    problems: problems?.requirements ?? {},
+    problems: problems ?? noProblems(),
     findings: report?.findings ?? [],
     itemProps,
   };
   const actionOf = (finding: Finding) => {
     const target = findingTarget(finding, definition);
-    if (!target) return undefined;
-    return target.section === "requirements"
-      ? () => open(target.id)
-      : () => focusShown(document.getElementById(milestoneCardId(target.id)));
+    return target ? () => open(target.id) : undefined;
   };
   usePaletteGroups(
     useMemo(
@@ -221,27 +237,26 @@ function ProcessEditor({
         {
           value: "Edit",
           items: [
-            { value: "add-requirement", label: "Add requirement", run: () => adding.current(null) },
-            {
-              value: "report",
-              label: "Verification report",
-              run: () => focusShown(document.getElementById("report-heading")),
-            },
-            ...(changed
-              ? [{ value: "discard", label: "Discard changes", run: () => setDiscarding(true) }]
-              : []),
-          ],
+            item("add-requirement", "Add requirement", () => adding.current.add(null)),
+            definition.milestones.length > 0 &&
+              item("add-stage", "Add stage", () => adding.current.addOne("stages")),
+            item("add-milestone", "Add milestone", () => adding.current.addOne("milestones")),
+            item("report", "Verification report", () =>
+              focusShown(document.getElementById("report-heading")),
+            ),
+            changed && item("discard", "Discard changes", () => setDiscarding(true)),
+          ].filter((x) => x !== false),
         },
         {
-          value: "Requirements",
-          items: definition.requirements.map((r) => ({
-            value: `requirement-${r.id}`,
-            label: `Go to ${r.name}`,
-            run: () => open(r.id),
-          })),
+          value: "Go to",
+          items: (["requirements", "stages", "milestones"] as const).flatMap((section) =>
+            (definition[section] ?? []).map((p) =>
+              item(`go-${p.id}`, `Go to ${p.name || unnamed[section]}`, () => open(p.id)),
+            ),
+          ),
         },
       ],
-      [changed, definition.requirements, open],
+      [changed, definition, open],
     ),
   );
 
@@ -263,7 +278,9 @@ function ProcessEditor({
                 aria-label="Discard changes"
                 onClick={() => setDiscarding(true)}
               >
-                Discard<span className="max-md:hidden">changes</span>
+                <span>
+                  Discard<span className="max-md:hidden"> changes</span>
+                </span>
               </Button>
             )}
             <CommandButton
@@ -274,12 +291,14 @@ function ProcessEditor({
               onClick={send}
               touch
             >
-              Save<span className="max-md:hidden">as version {next}</span>
+              <span>
+                Save<span className="max-md:hidden"> as version {next}</span>
+              </span>
             </CommandButton>
           </>
         }
       />
-      <div className="flex flex-col gap-6 px-4 py-6 text-sm md:px-8 xl:flex-row xl:items-start">
+      <div className="flex flex-col gap-6 px-4 py-6 text-sm md:min-h-0 md:flex-1 md:overflow-y-auto md:px-8 xl:flex-row xl:items-start">
         <div className="flex max-w-3xl min-w-0 flex-col gap-6 xl:flex-1">
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1">
@@ -299,6 +318,11 @@ function ProcessEditor({
                 </p>
               )}
             </div>
+            {changed && check.current && report && report.changes.length > 0 && (
+              <Section title="What changes">
+                <Changes changes={report.changes} />
+              </Section>
+            )}
             {discarding && (
               <InlineConfirm
                 text={`Discard your changes to ${process.name}.`}
@@ -369,18 +393,53 @@ function ProcessEditor({
               <FieldProblem id="process-description" problem={problems?.process.description} />
             </Field>
           </div>
-          <DefinitionView
-            definition={definition}
-            sentences={report?.sentences ?? baseVersion?.sentences}
-            level={2}
-            card={(id) => <RequirementCard key={id} id={id} editing={editing} />}
-            after={(stageId) => (
-              <AddRequirement
-                stage={definition.stages?.find((s) => s.id === stageId) ?? null}
-                editing={editing}
-              />
-            )}
-          />
+          <div className="flex flex-col gap-2">
+            <DefinitionView
+              definition={definition}
+              sentences={report?.sentences ?? baseVersion?.sentences}
+              level={2}
+              card={(id) => <RequirementCard key={id} id={id} editing={editing} />}
+              header={(stage, headingId) => (
+                <PartCard
+                  section="stages"
+                  id={stage.id}
+                  editing={editing}
+                  fields={stageFields(editing)}
+                  heading={headingId}
+                />
+              )}
+              milestone={(id) => (
+                <PartCard
+                  section="milestones"
+                  id={id}
+                  editing={editing}
+                  fields={milestoneFields(editing)}
+                />
+              )}
+              after={(stageId) => (
+                <>
+                  <AddRequirement
+                    stage={definition.stages?.find((s) => s.id === stageId) ?? null}
+                    editing={editing}
+                  />
+                  {/* After the last stage, or among the requirements while there is none. */}
+                  {stageId === (definition.stages?.at(-1)?.id ?? null) &&
+                    (definition.milestones.length ? (
+                      <AddButton id="add-stage" onClick={() => addOne("stages")}>
+                        Add stage
+                      </AddButton>
+                    ) : (
+                      <p className="text-muted-foreground">
+                        Stages complete at a milestone. Add a milestone first.
+                      </p>
+                    ))}
+                </>
+              )}
+            />
+            <AddButton id="add-milestone" onClick={() => addOne("milestones")}>
+              Add milestone
+            </AddButton>
+          </div>
         </div>
         <section
           aria-labelledby="report-heading"

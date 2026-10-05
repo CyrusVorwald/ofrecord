@@ -14,12 +14,20 @@ export type Role = Output<"list-roles">["items"][number];
 export function TextField({
   id,
   label,
+  hideLabel,
   problem,
   ...input
-}: { id: string; label: string; problem: string | undefined } & ComponentProps<typeof Input>) {
+}: {
+  id: string;
+  label: string;
+  hideLabel?: boolean;
+  problem: string | undefined;
+} & ComponentProps<typeof Input>) {
   return (
     <Field data-invalid={problem ? true : undefined} className="md:flex-1">
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
+        {label}
+      </FieldLabel>
       <Input
         id={id}
         autoComplete="off"

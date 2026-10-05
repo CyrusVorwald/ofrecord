@@ -95,8 +95,7 @@ function referenceFindings(n: Normalized, references: References): Finding[] {
       if (!requirementIds.has(id)) out.push(findings.unknownReference(s.name, id));
     if (s.entersWhen && !milestoneIds.has(s.entersWhen))
       out.push(findings.unknownReference(s.name, s.entersWhen));
-    if (!milestoneIds.has(s.completesAt))
-      out.push(findings.unknownReference(s.name, s.completesAt));
+    if (!milestoneIds.has(s.completesAt)) out.push(findings.unknownCompletion(s.name));
   }
   for (const m of n.milestones.values()) {
     for (const id of m.requires)

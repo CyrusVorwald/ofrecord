@@ -37,6 +37,13 @@ export const documentTypeList = defineCollection(
   "document-types",
   "list-document-types",
 ).listOptions({ limit: 200 });
+/** The attributes a process's applicability may name, read whole: its object's and its own. */
+export const attributeList = (objectId: string, processId: string) =>
+  defineCollection("attributes", "list-attribute-definitions").listOptions({
+    object_id: objectId,
+    process_id: processId,
+    limit: 200,
+  });
 const assignments = defineCollection("assignments", "list-assignments");
 export const actors = defineCollection("actors", "list-actors");
 /** A case's history, which nests under the case since its input names it. */

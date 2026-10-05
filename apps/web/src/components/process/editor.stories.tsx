@@ -1,12 +1,12 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { StoryObj } from "@storybook/react-vite";
 import { onlineManager } from "@tanstack/react-query";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
 import {
   editorApi as api,
+  editorMeta,
   never,
   PROCESS_ID,
   PROJECT_ID,
@@ -14,13 +14,11 @@ import {
   processVersion,
   purchaseDefinition,
   purchaseSentences,
-  purchasing,
   editorQueries as queries,
   sentinelSentences,
   session,
   purchaseV2 as v2,
 } from "@/testing/stories";
-import { EditProcess } from "./editor";
 
 const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const v3 = processVersion(3, { definition: purchaseDefinition, sentences: purchaseSentences });
@@ -30,27 +28,13 @@ const answer = (fields: object = {}) => ({
   findings: [],
   blocking: false,
   sentences: sentinelSentences(changed),
+  changes: [],
   ...fields,
 });
 const checking = /POST .*\/process-check$/;
 const saving = /POST .*\/processes\/[^/]+\/versions$/;
 
-const meta = {
-  title: "Process/Editor",
-  component: EditProcess,
-  args: { project: purchasing(), slug: "purchase-request" },
-  parameters: { layout: "fullscreen", queries: queries() },
-  beforeEach: api(),
-  decorators: [
-    (Story) => (
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
-} satisfies Meta<typeof EditProcess>;
+const meta = { title: "Process/Editor", ...editorMeta() };
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -78,6 +62,35 @@ export const Unchanged: Story = {
     await expect(canvas.getByRole("combobox", { name: "Intake form" })).toHaveValue(
       "purchase-request",
     );
+    await expect(canvas.queryByRole("region", { name: "What changes" })).toBeNull();
+  },
+};
+
+let checkedFrom: unknown;
+
+/**
+ * Once the draft differs from its version, what saving it changes shows under Save, as the server
+ * wrote it against the version the draft was edited from.
+ */
+export const WhatChanges: Story = {
+  beforeEach: api(
+    [
+      [
+        checking,
+        (_request, body) => {
+          checkedFrom = body.base_version_id;
+          return json(200, answer({ changes: ["Sentinel the description changed."] }));
+        },
+      ],
+    ],
+    { draft: changed },
+  ),
+  play: async ({ canvas }) => {
+    const changes = await canvas.findByRole("region", { name: "What changes" });
+    await expect(within(changes).getByRole("listitem")).toHaveTextContent(
+      "Sentinel the description changed.",
+    );
+    await expect(checkedFrom).toBe(v2.id);
   },
 };
 
@@ -383,7 +396,7 @@ export const Offline: Story = {
   parameters: {
     queries: [
       ...queries(),
-      [keys.processCheck(PROJECT_ID, PROCESS_ID, changed), answer({ findings: [bypass] })],
+      [keys.processCheck(PROJECT_ID, PROCESS_ID, changed, v2.id), answer({ findings: [bypass] })],
     ],
   },
   beforeEach: () => {

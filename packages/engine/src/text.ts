@@ -1,12 +1,28 @@
 import type { Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
 
-/** Sentence helpers. Every user-facing sentence in the engine is built here or in findings, refusals, explain, and definition-sentences. */
+/** Sentence helpers. Every user-facing sentence in the engine is built here or in findings, refusals, explain, definition-sentences, and definition-changes. */
 
 /**
  * Compares strings by UTF-16 code unit: the one order for every tie-break and sorted list, which
  * never depends on a locale.
  */
 export const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A stable text form of a JSON value, its keys sorted, so equal values have equal forms. */
+export function canonical(value: unknown): string {
+  const sortKeys = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(sortKeys);
+    if (v && typeof v === "object") {
+      return Object.fromEntries(
+        Object.entries(v as Record<string, unknown>)
+          .sort(([a], [b]) => byCodeUnit(a, b))
+          .map(([k, x]) => [k, sortKeys(x)]),
+      );
+    }
+    return v;
+  };
+  return JSON.stringify(sortKeys(value));
+}
 
 export function joinNames(names: string[], conjunction = "and"): string {
   if (names.length === 0) return "";
@@ -79,7 +95,7 @@ export function renderLiteral(value: unknown): string {
   if (value === null || value === undefined) return "not set";
   if (typeof value === "boolean") return value ? "yes" : "no";
   if (typeof value === "number") return groupDigits(String(value));
-  return String(value);
+  return value === "" ? "empty" : String(value);
 }
 
 export const literalType = (value: unknown): string =>

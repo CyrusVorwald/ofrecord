@@ -4,6 +4,7 @@ import { organizationSlug, requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { message, search } from "./support/mailpit.ts";
 import { pollOptions } from "./support/poll.ts";
+import { cleanUp } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { type SignedIn, signedInPage } from "./support/session.ts";
 
@@ -182,15 +183,7 @@ test("an administrator creates a project, renames it, enables a template, and ar
     await page.getByRole("button", { name: "Restore project" }).click();
     await expect(page.getByRole("button", { name: "Archive project" })).toBeVisible();
   } finally {
-    // Closed and archived, so no later run or parallel worker finds it open or in the switcher.
-    const calls = api(admin.ctx);
-    if (started)
-      await calls.post(`${started.casePath}/close-case`, { reason: `E2E ${run}` }).catch(() => {});
-    const read: { items: { id: string; slug: string; archived_at: string | null }[] } =
-      await calls.get("/api/v1/projects?limit=200");
-    const left = read.items.find((p) => p.slug === slug);
-    if (left) await calls.post(`/api/v1/projects/${left.id}/archive`).catch(() => {});
-    await admin.ctx.dispose();
+    await cleanUp(admin.ctx, slug, started?.casePath);
   }
 });
 

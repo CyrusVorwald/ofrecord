@@ -32,6 +32,8 @@ export const ProcessVersionRow = z
     verification_report: VerificationReport,
     /** Each part of the definition in a sentence, by id, naming what it cites as named when saved. */
     sentences: DefinitionSentences,
+    /** What it changed from the version it replaced, a sentence each, as rendered when it was saved. */
+    changes: z.array(z.string()),
     source: z.record(z.string(), z.unknown()).nullable(),
     saved_by_actor_id: z.string(),
     created_at: z.string(),
@@ -136,12 +138,18 @@ export const checkProcess = contract({
     object_id: rowId,
     process_id: rowId.optional(),
     definition: ProcessDefinition,
+    /** The version the definition is edited from, null for none, which `changes` is told against. */
+    base_version_id: rowId.nullable().optional(),
   }),
-  output: VerificationReport.extend({ sentences: DefinitionSentences }),
+  output: VerificationReport.extend({
+    sentences: DefinitionSentences,
+    /** What saving the definition over `base_version_id` changes, a sentence each; empty without it. */
+    changes: z.array(z.string()),
+  }),
   permissions: ["project.definitions.manage"],
   phase: 1,
   description:
-    "Verifies a process definition and reports its findings, with each part of it in a sentence; nothing is saved.",
+    "Verifies a process definition and reports its findings, with each part of it in a sentence and what it changes from the version it is edited from; nothing is saved.",
 });
 
 export const createProcess = contract({

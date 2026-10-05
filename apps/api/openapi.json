@@ -4771,6 +4771,12 @@
       },
       "ProcessVersionListItem": {
         "properties": {
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "created_at": {
             "type": "string"
           },
@@ -4817,6 +4823,7 @@
           "definition_schema_version",
           "verification_report",
           "sentences",
+          "changes",
           "source",
           "saved_by_actor_id",
           "created_at",
@@ -4826,6 +4833,12 @@
       },
       "ProcessVersionRow": {
         "properties": {
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "created_at": {
             "type": "string"
           },
@@ -4869,6 +4882,7 @@
           "definition_schema_version",
           "verification_report",
           "sentences",
+          "changes",
           "source",
           "saved_by_actor_id",
           "created_at"
@@ -18385,7 +18399,7 @@
     },
     "/api/v1/projects/{project_id}/process-check": {
       "post": {
-        "description": "Verifies a process definition and reports its findings, with each part of it in a sentence; nothing is saved.",
+        "description": "Verifies a process definition and reports its findings, with each part of it in a sentence and what it changes from the version it is edited from; nothing is saved.",
         "operationId": "check-process",
         "parameters": [
           {
@@ -18403,6 +18417,13 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "base_version_id": {
+                    "format": "uuid",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "definition": {
                     "$ref": "#/components/schemas/ProcessDefinition"
                   },
@@ -18436,6 +18457,12 @@
                         "blocking": {
                           "type": "boolean"
                         },
+                        "changes": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
                         "findings": {
                           "items": {
                             "$ref": "#/components/schemas/Finding"
@@ -18449,7 +18476,8 @@
                       "required": [
                         "findings",
                         "blocking",
-                        "sentences"
+                        "sentences",
+                        "changes"
                       ],
                       "type": "object"
                     },

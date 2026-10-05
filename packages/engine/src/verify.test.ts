@@ -88,6 +88,18 @@ describe("verify", () => {
     ).toEqual(["Reviewed refers to x, which does not exist."]);
     expect(
       messages(
+        {
+          ...purchaseRequest,
+          stages: purchaseRequest.stages?.map((s) => ({ ...s, completesAt: "gone" })),
+        },
+        "unknown-reference",
+      ),
+    ).toEqual([
+      "The Review stage completes at a milestone that does not exist.",
+      "The Decision stage completes at a milestone that does not exist.",
+    ]);
+    expect(
+      messages(
         withRequirement("legal", { appliesWhen: { all: [when("size", "-")] } }),
         "unknown-reference",
       ),

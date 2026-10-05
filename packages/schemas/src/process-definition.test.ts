@@ -121,13 +121,21 @@ describe("ProcessDefinition", () => {
     expect(result.success).toBe(false);
   });
 
-  it("says in plain words what an empty name or role needs", () => {
-    const result = ProcessDefinition.safeParse(
-      withRequirement({ name: "", assignment: { role: "" } }),
-    );
+  it("says in plain words what an empty name, role, attribute, or milestone needs", () => {
+    const result = ProcessDefinition.safeParse({
+      ...withRequirement({
+        name: "",
+        assignment: { role: "" },
+        appliesWhen: { all: [{ attribute: "", is: [1] }] },
+      }),
+      stages: [{ id: "s", name: "", requirements: [], completesAt: "" }],
+    });
     expect(result.error?.issues.map((i) => [i.path, i.message])).toEqual([
       [["requirements", 0, "name"], "Enter a name."],
+      [["requirements", 0, "appliesWhen", "all", 0, "attribute"], "Choose an attribute."],
       [["requirements", 0, "assignment", "role"], "Choose a role."],
+      [["stages", 0, "name"], "Enter a name."],
+      [["stages", 0, "completesAt"], "Choose a milestone."],
     ]);
   });
 
