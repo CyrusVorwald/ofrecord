@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  byCodeUnit,
+  canonical,
   describeTests,
   formatDate,
   formatDateTime,
   formatInstant,
   groupDigits,
+  literalType,
+  lower,
   renderLiteral,
+  stop,
 } from "./text.ts";
 
 describe("dates and instants", () => {
@@ -23,6 +28,45 @@ describe("dates and instants", () => {
     expect(formatDateTime(new Date("2026-01-09T00:00:59.999Z"))).toBe("9 January 2026, 00:00 UTC");
     expect(formatDateTime(new Date("2026-12-31T23:59:59Z"))).toBe("31 December 2026, 23:59 UTC");
     expect(formatDateTime(new Date("2026-05-03T23:30:00-05:00"))).toBe("4 May 2026, 04:30 UTC");
+  });
+
+  it("names every month", () => {
+    const months = Array.from({ length: 12 }, (_, m) => formatDate(new Date(Date.UTC(2026, m, 1))));
+    expect(months.map((d) => d.split(" ")[1])).toEqual([
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December",
+    ]);
+  });
+});
+
+describe("words", () => {
+  it("orders by code unit, and writes a value with its keys sorted, arrays kept in order", () => {
+    expect(["b", "a", "B", "a"].sort(byCodeUnit)).toEqual(["B", "a", "a", "b"]);
+    expect(byCodeUnit("a", "a")).toBe(0);
+    expect(canonical([{ b: 1, a: [2, { d: 3, c: 4 }] }])).toBe('[{"a":[2,{"c":4,"d":3}],"b":1}]');
+  });
+
+  it("names a literal's type, lowers a name unless it opens with two capitals, and ends a sentence once", () => {
+    expect([null, 1, true, "x"].map(literalType)).toEqual([
+      "not set",
+      "a number",
+      "yes or no",
+      "text",
+    ]);
+    expect(lower("User GUIDE")).toBe("user GUIDE");
+    expect(lower("NDA")).toBe("NDA");
+    expect(stop("Done. Really")).toBe("Done. Really.");
+    expect(stop("Done?")).toBe("Done?");
   });
 });
 

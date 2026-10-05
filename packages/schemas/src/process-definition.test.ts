@@ -89,9 +89,13 @@ describe("ProcessDefinition", () => {
         assignment: { members: ["a@example.org"] },
         appliesWhen: {
           all: [
-            { attribute: "amount", is: { not: [{ op: "<", value: 5 }] } },
+            { attribute: "amount", is: { not: [{ op: "<", value: 5 }, 10] } },
             { attribute: "vendor", is: "-" },
           ],
+        },
+        requires: {
+          documents: [{ type: "quote", min: 2, role: "primary" }],
+          evidence: { min: 2 },
         },
       }),
       impact: {
@@ -100,6 +104,9 @@ describe("ProcessDefinition", () => {
       },
     };
     expect(ProcessDefinition.safeParse(definition).success).toBe(true);
+    expect(
+      ProcessDefinition.safeParse(withRequirement({ satisfiedBy: { all: true } })).success,
+    ).toBe(true);
   });
 
   it("rejects a definition without an intake form", () => {
@@ -137,6 +144,7 @@ describe("ProcessDefinition", () => {
       withRequirement({ appliesWhen: { all: [{ attribute: "amount", is: [] }] } }),
     ],
     ["a count of 0", withRequirement({ satisfiedBy: { atLeast: 0 } })],
+    ["all that is not true", withRequirement({ satisfiedBy: { all: false } })],
     ["a deadline of 0 hours", withRequirement({ deadlineHours: 0 })],
     ["an empty outcome list", withRequirement({ outcomes: [] })],
     ["an impact effect not offered", { ...example, impact: { onFactChange: "drop" } }],
@@ -160,6 +168,7 @@ describe("ProcessDefinition", () => {
       }),
       intake: "",
       stages: [{ id: "s", name: "", requirements: [], completesAt: "" }],
+      milestones: [{ id: "m", name: "", requires: [] }],
     });
     expect(result.error?.issues.map((i) => [i.path, i.message])).toEqual([
       [["intake"], "Choose an intake form."],
@@ -169,6 +178,11 @@ describe("ProcessDefinition", () => {
       [["requirements", 0, "deadlineHours"], "A deadline is a number of hours above 0."],
       [["stages", 0, "name"], "Enter a name."],
       [["stages", 0, "completesAt"], "Choose a milestone."],
+      [["milestones", 0, "name"], "Enter a name."],
+    ]);
+    const unassigned = ProcessDefinition.safeParse(withRequirement({ assignment: {} }));
+    expect(unassigned.error?.issues.map((i) => [i.path, i.message])).toEqual([
+      [["requirements", 0, "assignment"], "Choose a role."],
     ]);
   });
 });

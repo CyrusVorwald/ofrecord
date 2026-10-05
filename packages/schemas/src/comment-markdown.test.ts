@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commentPlainText, commentTree, mentionIds } from "./comment-markdown.ts";
+import { commentMarkdown, commentPlainText, commentTree, mentionIds } from "./comment-markdown.ts";
 import { mentionMarkdown } from "./comment-text.ts";
 
 const ADA = "0190a000-0000-7000-8000-0000000000a1";
@@ -60,6 +60,10 @@ describe("the comment markdown", () => {
     for (const href of ["javascript:alert(1)", "data:text/html,x", "vbscript:x", "file:///etc"]) {
       expect(commentTree(`[x](${href})`)).toEqual([p(`[x](${href})`)]);
     }
+    expect(commentMarkdown.validateLink("javascript:https://x")).toBe(false);
+    expect(commentTree("[site](http://example.com)")).toEqual([
+      p({ tag: "a", href: "http://example.com", children: ["site"] }),
+    ]);
     expect(commentTree("[mail](mailto:ada@example.com)")).toEqual([
       p({ tag: "a", href: "mailto:ada@example.com", children: ["mail"] }),
     ]);
@@ -100,6 +104,21 @@ describe("the comment markdown", () => {
       p({ tag: "a", href: `actor:${ADA}`, children: ["Ada"] }),
     ]);
     expect(commentTree(`@[Ada](actor:${ADA})`)).toEqual([p({ mention: ADA })]);
+    expect(commentTree(`Hi [Ada](actor:${ADA})`)).toEqual([
+      p("Hi ", { tag: "a", href: `actor:${ADA}`, children: ["Ada"] }),
+    ]);
+    expect(commentTree("@[site](https://example.com)")).toEqual([
+      p("@", { tag: "a", href: "https://example.com", children: ["site"] }),
+    ]);
+    // The editor takes a mention's label from its token, as typed.
+    const [paragraph] = commentMarkdown
+      .parse(mentionMarkdown("Ada [Approver]", ADA), {})
+      .filter((t) => t.type === "inline");
+    expect(paragraph?.children?.find((t) => t.type === "mention")?.content).toBe("Ada [Approver]");
+    const [styled] = commentMarkdown
+      .parse(`@[*Ada* Lee](actor:${ADA})`, {})
+      .filter((t) => t.type === "inline");
+    expect(styled?.children?.find((t) => t.type === "mention")?.content).toBe("Ada Lee");
   });
 
   it("reads a long run of markers in linear time", () => {
@@ -119,7 +138,7 @@ describe("the comment markdown", () => {
       "",
       "- one\n  - nested\n- two",
       "",
-      "2. second",
+      "2. second\n3. third",
       "",
       "> quoted\nline",
       "",
@@ -131,6 +150,7 @@ describe("the comment markdown", () => {
       "  - nested",
       "- two",
       "2. second",
+      "3. third",
       "> quoted",
       "> line",
       "const a = 1;",

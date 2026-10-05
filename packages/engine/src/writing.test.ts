@@ -31,7 +31,7 @@ import {
   historyStateSentence,
 } from "./history-sentence.ts";
 import { evidenceStanding } from "./index.ts";
-import { refusals } from "./refusals.ts";
+import { refusals, statusPhrase } from "./refusals.ts";
 import type { CaseState } from "./state.ts";
 import { capitalize } from "./text.ts";
 import { verify } from "./verify.ts";
@@ -156,6 +156,33 @@ describe("how the engine writes", () => {
     ];
     // unknown-reference has a second form, for a stage's Completes at.
     expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 1);
+    // Each finding's level decides whether a version can be saved, and its ids what it points at.
+    expect(
+      rendered.map((f) => [f.code, f.level, f.requirementIds ?? [], f.milestoneIds ?? []]),
+    ).toEqual([
+      ["dependency-cycle", "blocking", ["r", "o"], []],
+      ["dependency-cycle", "blocking", ["r"], []],
+      ["unknown-reference", "blocking", ["r"], []],
+      ["unknown-reference", "blocking", [], []],
+      ["unsatisfiable", "blocking", ["r"], []],
+      ["mandatory-bypass", "blocking", ["r"], ["m"]],
+      ["no-final", "blocking", [], []],
+      ["never-satisfies", "blocking", ["r"], []],
+      ["non-human-judgement", "blocking", ["r"], []],
+      ["duplicate-document-role", "blocking", ["r"], []],
+      ["sod-self-reference", "blocking", ["r"], []],
+      ["sod-unordered", "warning", ["r", "o"], []],
+      ["sod-unverified", "ok", [], []],
+      ["unreachable-milestone", "warning", ["r"], ["m"]],
+      ["milestone-requires-discretionary", "warning", ["r"], ["m"]],
+      ["return-empty", "warning", ["r"], []],
+      ["return-self", "blocking", ["r"], []],
+      ["stage-membership", "blocking", ["r"], []],
+      ["test-type-mismatch", "blocking", ["r"], []],
+      ["mandatory-holds", "ok", ["r"], []],
+      ["applicability-explained", "ok", ["r"], []],
+      ["applicability-explained", "ok", ["r"], []],
+    ]);
     const verified = [
       ...verify(withMilestone("reviewed", { requires: ["documents"] }), references).findings,
       ...verify(purchaseRequest, references).findings,
@@ -242,6 +269,23 @@ describe("how the engine writes", () => {
       o: `${name.other}: an acknowledgement by ana@example.org and sam@example.org, needing a decision from each person asked, asking for the Signed Form, 2 budget documents, and 1 evidence item.`,
       n: `${name.requirement}: an acknowledgement, with no one asked, after gone, by someone other than whoever decided gone.`,
     });
+    const worded = definitionSentences(
+      {
+        ...purchaseRequest,
+        requirements: [
+          other({
+            satisfiedBy: { atLeast: 1 },
+            assignment: { members: ["ana@example.org", "sam@example.org"] },
+            requires: { documents: [{ type: "quote", min: 1 }] },
+            distinctFrom: ["documents", "budget"],
+          }),
+        ],
+      },
+      references,
+    );
+    expect(worded.requirements.r).toBe(
+      `${name.requirement}: an acknowledgement by ana@example.org or sam@example.org, asking for the quote, by someone other than whoever decided documents or budget.`,
+    );
     expect(sampled.stages).toEqual({
       s: `${name.other} begins when the case starts and completes at gone.`,
     });
@@ -488,8 +532,115 @@ describe("how the engine writes", () => {
       refusals.projectHasOpenCases(name.project, 3),
     ];
     expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length);
+    // The codes are the contract's and each sentence is pinned, as the person reads it.
+    expect(rendered.map((x) => [x.code, x.message])).toEqual([
+      ["case-ended", "This case ended on 1 May 2026 as closed."],
+      ["not-permitted", `${name.actor} does not have permission to close this case.`],
+      ["not-a-person", `${name.actor} is not a person, so it cannot decide ${r}.`],
+      [
+        "not-eligible",
+        `${name.actor} may not decide ${r} because they are not among the people asked.`,
+      ],
+      [
+        "not-eligible",
+        `${name.actor} may not add evidence toward ${r} because they are not among the people asked.`,
+      ],
+      [
+        "separation-of-duties",
+        `${name.actor} cannot decide ${r} because they decided ${name.other}.`,
+      ],
+      ["unknown-requirement", "That requirement is not on this case."],
+      ["type-not-needed", `${r} asks for no budget.`],
+      ["type-not-needed", `${r} asks for no document of that kind.`],
+      ["requirement-removed", `${r} was removed from this case on 1 May 2026.`],
+      ["not-open", `${r} cannot be decided because it is already satisfied.`],
+      [
+        "evidence-target-closed",
+        `Evidence cannot be added toward ${r} because it no longer applies.`,
+      ],
+      [
+        "blocked",
+        `${r} cannot be decided yet because it waits for ${name.other} and the ${name.milestone} milestone.`,
+      ],
+      [
+        "unknown-outcome",
+        `Maybe is not an outcome of ${r}. The outcomes are ${name.outcome} and Return.`,
+      ],
+      ["rationale-required", `${name.outcome} on ${r} needs a reason.`],
+      ["reason-required", `A reason is required to waive ${r}.`],
+      [
+        "evidence-replaced",
+        `The evidence cited for ${r} has been replaced. Cite the current version.`,
+      ],
+      ["evidence-unknown", `The evidence cited for ${r} is not on this case.`],
+      ["evidence-missing", `${r} is not ready for ${name.outcome}. The quote is missing.`],
+      [
+        "no-policy-version",
+        `No version of ${name.policy} is in force today, so ${r} cannot be decided yet.`,
+      ],
+      ["unknown-decision", "There is no such decision on this case."],
+      ["reconfirm-not-needed", `That decision on ${r} does not need to be reconfirmed.`],
+      [
+        "decision-superseded",
+        `That decision on ${r} has been superseded and cannot be reconfirmed.`,
+      ],
+      ["waive-blocked", `${r} cannot be waived while it waits for ${name.other}.`],
+      ["mandatory", `${r} is mandatory and cannot be removed.`],
+      ["already-present", `${r} is already on this case.`],
+      ["requirement-unnamed", "Name the requirement to add."],
+      [
+        "not-discretionary",
+        "vendor-record-review is not a requirement this process adds when needed.",
+      ],
+      ["invalid-requirement", `${r} waits for itself.`],
+      ["reassign-not-eligible", `${name.actor} is not eligible for ${r}.`],
+      ["reassign-no-one", `Name at least one person to reassign ${r} to.`],
+      ["reassign-all", `${r} cannot be reassigned because everyone named must decide it.`],
+      [
+        "reassign-not-allowed",
+        `${name.actor} cannot reassign ${r}. Only someone who manages assignments can.`,
+      ],
+      [
+        "close-blocked",
+        `${r} was added to this case and must be satisfied, waived, or withdrawn before the case can be closed.`,
+      ],
+      [
+        "close-blocked",
+        `${r} and ${name.other} were added to this case and must be satisfied, waived, or withdrawn before the case can be closed.`,
+      ],
+      ["unknown-attribute", `There is no attribute ${name.attribute} on this case.`],
+      [
+        "attribute-in-use",
+        `${name.project} uses ${name.attribute} in ${r} and ${name.other}. The form ${name.policy} sets ${name.attribute}. Remove it there to archive ${name.attribute}.`,
+      ],
+      [
+        "project-archived",
+        `${name.project} is archived, so its cases can be read but nothing starts or changes in it.`,
+      ],
+      ["project-has-open-cases", `${name.project} has 1 open case. Close it before archiving it.`],
+      [
+        "project-has-open-cases",
+        `${name.project} has 3 open cases. Close them before archiving it.`,
+      ],
+    ]);
+    // How each status reads inside a refusal.
+    const statuses = Object.values(statusPhrase).map(
+      (phrase) => refusals.notWorkable(r, "waived", phrase).message,
+    );
+    expect(statuses).toEqual(
+      [
+        "does not apply to this case",
+        "has not been decided yet",
+        "is still open",
+        "is already satisfied",
+        "has been waived",
+        "has been vetoed",
+        "needs to be reconfirmed",
+        "no longer applies",
+      ].map((phrase) => `${r} cannot be waived because it ${phrase}.`),
+    );
     expectWritten(
-      rendered.map((x) => x.message),
+      [...rendered.map((x) => x.message), ...statuses],
       [...sampleNames, "Maybe", "Return"],
     );
   });
@@ -668,6 +819,12 @@ describe("how the engine writes", () => {
       "Add 2 more policy documents and the justification to Quote and justification.",
     );
     expectWritten([...(documents?.evidence.missing ?? []), ask ?? ""], ["Quote and justification"]);
+    const pieces = caseWith({
+      definition: withRequirement("documents", { requires: { evidence: { min: 2 } } }),
+    });
+    expect(asks(pieces, at(9), actors.ana).get("documents")?.ask).toBe(
+      "Add 2 more pieces of evidence to Quote and justification.",
+    );
   });
 
   it("says what each requirement asks of the reader, by its kind and state", () => {
@@ -707,6 +864,11 @@ describe("how the engine writes", () => {
     });
     expect(ask(replaced, actors.sam, "budget")).toBe("Reconfirm your decision on Budget review.");
     expect(ask(replaced, actors.kim, "budget")).toBeNull();
+    const another = caseWith({
+      ...replaced,
+      eligibility: { ...caseWith().eligibility, budget: ["sam", "lee"] },
+    });
+    expect(ask(another, actors.lee, "budget")).toBe("Reconfirm the decision on Budget review.");
     const acknowledged = caseWith({
       definition: {
         ...purchaseRequest,

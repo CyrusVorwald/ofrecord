@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { caseFilters, listCases } from "./contracts/cases.ts";
 import { caseStates } from "./lists.ts";
-import { CaseViewDefinition, CaseViewFilters, caseViewColumns } from "./views.ts";
+import {
+  CaseViewDefinition,
+  CaseViewFilters,
+  caseViewColumns,
+  viewDefinitionSchemas,
+} from "./views.ts";
 
 const definition = {
   filters: { final_state: "active", assignee_actor_id: "me" },
@@ -72,5 +77,13 @@ describe("View definitions", () => {
     ]) {
       expect(CaseViewDefinition.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
     }
+    expect(
+      CaseViewDefinition.safeParse({ ...definition, columns: ["number", "number"] }).error
+        ?.issues[0],
+    ).toMatchObject({ path: ["columns"], message: "Name each column once." });
+  });
+
+  it("read a stored definition by its own schema version", () => {
+    expect(viewDefinitionSchemas[1]?.parse(definition)).toEqual(definition);
   });
 });

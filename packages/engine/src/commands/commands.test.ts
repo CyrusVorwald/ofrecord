@@ -1,6 +1,6 @@
 import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { consequence } from "../difference.ts";
+import { consequence, difference, noDifference } from "../difference.ts";
 import { evaluate } from "../evaluate/index.ts";
 import {
   purchaseRequest,
@@ -94,6 +94,7 @@ describe("decide", () => {
       payload: { requirement_id: "budget", from: "open", to: "satisfied" },
     });
     expect(r.assignments.some((a) => a.requirementId === "budget")).toBe(false);
+    expect(r.events.filter((e) => e.type === "case.stage_changed")).toEqual([]);
     expect(closedReason(r.after, { requirementId: "budget", assigneeActorId: null })).toBe(
       "completed",
     );
@@ -184,6 +185,14 @@ describe("decide", () => {
     expect(second.after.requirements.find((r) => r.id === "budget")?.satisfiedBy).toHaveLength(2);
     expect(second.after.requirements.find((r) => r.id === "budget")?.remaining.decided).toBe(1);
     expect(second.difference.sentences).toEqual([]);
+    for (const assigneeActorId of ["sam", "lee"]) {
+      expect(closedReason(second.after, { requirementId: "budget", assigneeActorId })).toBe(
+        "completed",
+      );
+    }
+    expect(closedReason(second.after, { requirementId: "legal", assigneeActorId: "lee" })).toBe(
+      "no_longer_needed",
+    );
   });
 
   it("returns, supersedes the returned Decisions, and blocks the returner until resubmission", () => {
@@ -343,7 +352,12 @@ describe("reconfirm", () => {
       kind: "reconfirm",
       reconfirmsDecisionId: budget.id,
       evidenceIds: [newer.id],
+      outcome: "Reconfirm",
+      effect: "satisfies",
+      authority: "eligibility",
+      dueAt: at(1 + 72),
     });
+    expect(r.entry).toMatchObject({ command: "reconfirm", decisionId: r.decision?.id });
     expect(status(r, "budget")).toBe("satisfied");
     expect(r.entry.requirementStatusesBefore.budget).toBe("needs_reconfirmation");
   });
@@ -520,6 +534,7 @@ describe("add-evidence and facts", () => {
       sentences: ["This introduces Legal review."],
     });
     const applied = ok(low, { command: "set-fact", attribute: "amount", value: 30000 }, actors.ana);
+    expect(applied.entry.command).toBe("set_fact");
     expect(applied.entry.detail.opened).toEqual([
       { requirement_id: "legal", at: now.toISOString() },
     ]);
@@ -558,6 +573,7 @@ describe("add-evidence and facts", () => {
       actors.system,
     );
     expect(loud.changed).toBe(true);
+    expect(loud.entry.command).toBe("reevaluate");
     expect(loud.entry.detail.changed_attributes).toEqual(["amount"]);
     expect(status(loud, "legal")).toBe("withdrawn");
   });
@@ -703,6 +719,18 @@ describe("requirement changes", () => {
     expect(
       refused(back.state, { command: "close-case", reason: "Done." }, actors.kim, at(12)).code,
     ).toBe("close-blocked");
+    // A decision made before the removal does not count once it is added back.
+    const decided = ok(
+      ok(
+        reviewed(),
+        { command: "remove-requirement", requirementId: "budget", reason: "Renewal." },
+        actors.kim,
+      ).state,
+      { command: "add-requirement", requirementId: "budget", reason: "Needed after all." },
+      actors.kim,
+      at(11),
+    );
+    expect(status(decided, "budget")).toBe("open");
   });
 
   it("removes a standard Requirement, superseding its Decisions, and refuses a mandatory one", () => {
@@ -726,7 +754,11 @@ describe("requirement changes", () => {
     );
     expect(status(r, "budget")).toBe("withdrawn");
     expect(r.supersededDecisionIds).toEqual([s.decisions[1]?.id]);
-    expect(r.entry).toMatchObject({ enforcement: "standard", reason: "Renewal." });
+    expect(r.entry).toMatchObject({
+      command: "remove_requirement",
+      enforcement: "standard",
+      reason: "Renewal.",
+    });
     expect(r.difference.sentences).toEqual(["This withdraws Budget review."]);
     expect(closedReason(r.after, { requirementId: "budget", assigneeActorId: "sam" })).toBe(
       "cancelled",
@@ -757,7 +789,11 @@ describe("requirement changes", () => {
       actors.kim,
     );
     expect(status(w, "legal")).toBe("waived");
-    expect(w.entry).toMatchObject({ authority: "waive", enforcement: "mandatory" });
+    expect(w.entry).toMatchObject({
+      command: "waive_requirement",
+      authority: "waive",
+      enforcement: "mandatory",
+    });
     expect(
       refused(
         w.state,
@@ -789,6 +825,7 @@ describe("requirement changes", () => {
       at(11),
     );
     expect(status(reopened, "legal")).toBe("open");
+    expect(reopened.entry.command).toBe("reopen_requirement");
     expect(reopened.entry.detail.opened).toEqual([
       { requirement_id: "legal", at: at(11).toISOString() },
     ]);
@@ -831,9 +868,11 @@ describe("requirement changes", () => {
       dueAt: at(73),
     });
     expect(r.reassigned).toEqual(["budget"]);
+    expect(r.entry.command).toBe("reassign");
     const sam = { requirementId: "budget", assigneeActorId: "sam" };
     const lee = { requirementId: "budget", assigneeActorId: "lee" };
     expect(reassignedRequirements([sam, lee], [lee, sam])).toEqual([]);
+    expect(reassignedRequirements([sam], [lee])).toEqual(["budget"]);
     expect(r.entry.detail.reassignment).toEqual({ actor_ids: ["lee"] });
     expect(r.difference.sentences).toEqual([]);
     expect(r.entry.authority).toBe("assignments.manage");
@@ -855,6 +894,7 @@ describe("requirement changes", () => {
       actors.kim,
     );
     expect(r.ended).toEqual({ state: "closed", reason: "Withdrawn by requester." });
+    expect(r.entry.command).toBe("close_case");
     expect(r.events).toEqual([{ type: "case.ended", payload: { state: "closed" } }]);
     expect(r.after.blockers).toEqual(["This case ended on 1 May 2026 as closed."]);
     expect(r.assignments).toEqual([]);
@@ -909,6 +949,54 @@ describe("migrate-case", () => {
     const again = ok(r.state, { command: "migrate-case", definition: v2 }, actors.kim, at(11));
     expect(again.difference.sentences).toEqual([]);
     expect(again.entry.detail.changes).toEqual([]);
+  });
+
+  it("keeps a requirement the case added itself, adds only what the case lacks, and re-adds one a migration removed", () => {
+    const plan = (s: CaseState, definition: ProcessDefinition) => {
+      const { difference: _d, ...rest } =
+        ok(s, { command: "migrate-case", definition }, actors.kim, at(20)).entry.detail.migration ??
+        {};
+      return rest;
+    };
+    const none = { added: [], removed: [], migrated: [], notReAdded: [] };
+    const spec = {
+      id: "insurance",
+      name: "Insurance check",
+      kind: "acknowledgement",
+      satisfiedBy: { any: true },
+      assignment: { role: "Finance" },
+    } as const;
+    const inline = ok(
+      caseWith(),
+      { command: "add-requirement", requirement: spec, reason: "x", references },
+      actors.kim,
+    ).state;
+    expect(plan(inline, purchaseRequest)).toEqual(none);
+    const withInsurance = {
+      ...purchaseRequest,
+      requirements: [...purchaseRequest.requirements, spec],
+    };
+    expect(plan(inline, withInsurance)).toEqual(none);
+    const low = caseWith({
+      facts: { amount: 100 },
+      openedAt: { documents: at(1), budget: at(1), approval: at(1) },
+    });
+    expect(plan(low, purchaseRequest)).toEqual(none);
+    const unasked = {
+      ...purchaseRequest,
+      requirements: [...purchaseRequest.requirements, { ...spec, discretionary: true }],
+    };
+    expect(plan(caseWith(), unasked)).toEqual(none);
+    const noBudget = withMilestone(
+      "reviewed",
+      { requires: ["documents", "legal"] },
+      {
+        ...purchaseRequest,
+        requirements: purchaseRequest.requirements.filter((r) => r.id !== "budget"),
+      },
+    );
+    const migrated = ok(caseWith(), { command: "migrate-case", definition: noBudget }, actors.kim);
+    expect(plan(migrated.state, purchaseRequest)).toEqual({ ...none, added: ["budget"] });
   });
 
   it("supersedes Decisions on a removed Requirement and names Milestones the migration reaches", () => {
@@ -1041,6 +1129,184 @@ describe("targetsJudgement", () => {
     expect(targetsJudgement(decided, reconfirmOf(approval.id), now)).toBe(true);
     expect(targetsJudgement(s, decideOn("documents", "Submit"), now)).toBe(false);
     expect(targetsJudgement(s, reconfirmOf("ghost"), now)).toBe(false);
+    expect(targetsJudgement(s, decideOn("ghost", "Approve"), now)).toBe(false);
+    expect(targetsJudgement(s, { command: "set-fact", attribute: "amount", value: 1 }, now)).toBe(
+      false,
+    );
+    // A review the case has not added yet is still a judgement.
+    const unadded = caseWith({
+      ...s,
+      definition: withRequirement("legal", { discretionary: true }),
+    });
+    expect(targetsJudgement(unadded, decideOn("legal", "Approve"), now)).toBe(true);
+  });
+});
+
+describe("evidence, facts, and decisions", () => {
+  it("refuses someone without the permission, and evidence toward a requirement that does not apply", () => {
+    const s = caseWith({ evidence: [quote], decisions: [decision(3, "documents", "ana")] });
+    const reader: Actor = { id: "sam", kind: "member", permissions: ["project.read"] };
+    const file = (requirementId: string, version = "v9"): CommandInput => ({
+      command: "add-evidence",
+      evidenceId: id("e"),
+      kind: "document",
+      requirementId,
+      documentId: "doc-quote",
+      documentVersionId: version,
+      documentTypeSlug: "quote",
+    });
+    expect(
+      [
+        file("documents"),
+        { command: "set-fact", attribute: "amount", value: 1 },
+        decideOn("budget", "Approve"),
+      ].map((input) => refused(s, input as CommandInput, reader).message),
+    ).toEqual([
+      "Sam Lee does not have permission to add evidence.",
+      "Sam Lee does not have permission to change this case.",
+      "Sam Lee does not have permission to decide Budget review.",
+    ]);
+    const { legal: _legal, ...openedAt } = caseWith().openedAt;
+    const low = caseWith({ facts: { amount: 100 }, openedAt });
+    expect(refused(low, file("legal"), actors.lee).message).toBe(
+      "Evidence cannot be added toward Legal review because it does not apply to this case.",
+    );
+    expect(
+      refused(s, decideOn("budget", "Approve", { evidenceIds: ["nope"] }), actors.sam).message,
+    ).toBe("The evidence cited for Budget review is not on this case.");
+    expect(
+      refused(s, { command: "reassign", requirementId: "documents", actorIds: ["ana"] }, actors.kim)
+        .message,
+    ).toBe("Quote and justification cannot be reassigned because it is already satisfied.");
+    // A new version replaces the current one, toward the same requirement.
+    const v2 = document(3, "documents", "doc-quote", "v2");
+    const added = ok(caseWith({ evidence: [quote, v2] }), file("documents"), actors.ana);
+    expect(added.supersedesEvidenceId).toBe(v2.id);
+    expect(added.entry.requirementId).toBe("documents");
+    expect(added.state.evidence).toHaveLength(3);
+  });
+
+  it("lets an external participant decide, records a return's reason without the evidence it lacks, and logs a re-evaluated fact", () => {
+    const s = caseWith({ evidence: [quote], decisions: [decision(3, "documents", "ana")] });
+    const external: Actor = { ...actors.sam, kind: "external_participant" };
+    expect(ok(s, decideOn("budget", "Approve"), external).decision?.deciderId).toBe("sam");
+    const withDocs = caseWith({
+      ...s,
+      definition: withRequirement("budget", { requires: { documents: [{ type: "budget" }] } }),
+    });
+    expect(
+      ok(withDocs, decideOn("budget", "Return", { rationale: "Old quote." }), actors.sam).decision,
+    ).toMatchObject({ outcome: "Return", rationale: "Old quote.", evidenceIds: [] });
+    const loud = ok(
+      caseWith(),
+      { command: "reevaluate", facts: { amount: 100 }, changedAttributes: ["amount"] },
+      actors.system,
+    );
+    expect(loud.state.factChanges).toEqual([{ attribute: "amount", sequence: 2, at: now }]);
+  });
+});
+
+describe("routing a case", () => {
+  it("refuses someone without the permission, a blank reason, and a requirement not on the case, and records the change", () => {
+    const s = caseWith({ evidence: [quote], decisions: [decision(3, "documents", "ana")] });
+    const spec = {
+      id: "insurance",
+      name: "Insurance check",
+      kind: "acknowledgement",
+      satisfiedBy: { any: true },
+      assignment: { role: "Finance" },
+    } as const;
+    const commands: [CommandInput, string, string, string | null][] = [
+      [{ command: "close-case", reason: "x" }, "close this case", "this case", null],
+      [
+        { command: "add-requirement", requirement: spec, reason: "x", references },
+        "add a requirement",
+        "Insurance check",
+        null,
+      ],
+      [
+        { command: "remove-requirement", requirementId: "budget", reason: "x" },
+        "remove a requirement",
+        "Budget review",
+        "removed",
+      ],
+      [
+        { command: "waive-requirement", requirementId: "budget", reason: "x" },
+        "waive a requirement",
+        "Budget review",
+        "waived",
+      ],
+      [
+        { command: "reopen-requirement", requirementId: "documents", reason: "x" },
+        "reopen a requirement",
+        "Quote and justification",
+        "reopened",
+      ],
+    ];
+    for (const [input, act, subject, kind] of commands) {
+      expect(refused(s, input, actors.ana).message).toBe(
+        `Ana Ruiz does not have permission to ${act}.`,
+      );
+      const verb = act.split(" ")[0];
+      expect(refused(s, { ...input, reason: "  " } as CommandInput, actors.kim).message).toBe(
+        `A reason is required to ${verb} ${subject}.`,
+      );
+      if (kind) {
+        expect(
+          refused(s, { ...input, requirementId: "ghost" } as CommandInput, actors.kim).code,
+        ).toBe("unknown-requirement");
+        const r = ok(s, input, actors.kim);
+        expect(r.state.changes.map((c) => c.kind)).toEqual([kind]);
+        expect(r.entry.authority).toBe(kind === "waived" ? "waive" : "route");
+      }
+    }
+    expect(
+      refused(s, { command: "migrate-case", definition: purchaseRequest }, actors.ana).message,
+    ).toBe("Ana Ruiz does not have permission to migrate this case.");
+    expect(refused(s, { command: "add-requirement", reason: "x" }, actors.kim).code).toBe(
+      "requirement-unnamed",
+    );
+    expect(
+      refused(s, { command: "reassign", requirementId: "ghost", actorIds: ["sam"] }, actors.kim)
+        .code,
+    ).toBe("unknown-requirement");
+    expect(ok(s, { command: "close-case", reason: "x" }, actors.kim).entry).toMatchObject({
+      command: "close_case",
+      authority: "route",
+    });
+  });
+});
+
+describe("difference", () => {
+  it("withdraws a requirement the new version leaves out, and says nothing of one that already needed reconfirming", () => {
+    const without: ProcessDefinition = {
+      ...purchaseRequest,
+      requirements: purchaseRequest.requirements.filter((r) => r.id !== "budget"),
+      milestones: purchaseRequest.milestones.map((m) => ({
+        ...m,
+        requires: m.requires.filter((x) => x !== "budget"),
+      })),
+    };
+    const d = difference(
+      evaluate(caseWith(), now),
+      evaluate(caseWith({ definition: without }), now),
+    );
+    expect(d).toMatchObject({
+      withdrawn: ["budget"],
+      sentences: ["This withdraws Budget review."],
+    });
+    const replaced = caseWith({
+      evidence: [quote, document(4, "documents", "doc-quote", "v2", { documentTypeSlug: "quote" })],
+      decisions: [
+        decision(2, "documents", "ana"),
+        decision(3, "budget", "sam", { evidenceIds: [quote.id] }),
+      ],
+    });
+    expect(
+      ok(replaced, { command: "set-fact", attribute: "amount", value: 40000 }, actors.ana)
+        .difference,
+    ).toEqual({ ...noDifference(), sentences: [] });
+    expect(noDifference().sentences).toEqual(["Nothing about this case changes."]);
   });
 });
 
@@ -1086,7 +1352,23 @@ describe("start-case", () => {
       milestonesAfter: [],
     });
     expect(s.entry.detail.opened).toHaveLength(4);
-    expect(s.events.map((e) => e.type)).toEqual(["case.stage_changed"]);
+    expect(s.entry).toMatchObject({
+      evidenceId: s.evidence.id,
+      evidenceIds: [s.evidence.id],
+      policyVersionIds: [],
+      detail: { changes: [] },
+    });
+    expect(s.state).toMatchObject({
+      factChanges: [],
+      evidence: [s.evidence],
+      decisions: [],
+      changes: [],
+      reassignments: [],
+    });
+    expect(s.reassigned).toEqual([]);
+    expect(s.events).toEqual([
+      { type: "case.stage_changed", payload: { stage_id: "review", status: "active" } },
+    ]);
     expect(s.ended).toBeUndefined();
     const low = startCase(input({ amount: 100 }, "2"), actors.ana, now);
     expect(low.evaluation.requirements.find((r) => r.id === "legal")?.status).toBe(

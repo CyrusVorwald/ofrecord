@@ -7,6 +7,12 @@ describe("a form field's currency", () => {
     expect(FormField.parse(amount)).toEqual(amount);
     expect(FormField.safeParse({ ...amount, currency: "usd" }).success).toBe(false);
     expect(FormField.safeParse({ ...amount, currency: "US" }).success).toBe(false);
+    for (const currency of ["XUSD", "USDX"]) {
+      expect(FormField.safeParse({ ...amount, currency }).error?.issues[0]).toMatchObject({
+        path: ["currency"],
+        message: "must be three capital letters",
+      });
+    }
   });
 
   it("is required on a currency field", () => {
@@ -51,9 +57,11 @@ describe("a form's schema", () => {
     expect(problems([])).toEqual([["fields", "Add a field."]]);
     expect(problems([text("why", "")])).toEqual([["fields.0.label", "Enter a label."]]);
     expect(problems([text("why", "  ")])).toEqual([["fields.0.label", "Enter a label."]]);
-    expect(problems([{ ...text("why"), slug: "Why" }])).toEqual([
-      ["fields.0.slug", "A slug is lowercase letters, digits, and underscores."],
-    ]);
+    for (const slug of ["Why", "why-not"]) {
+      expect(problems([{ ...text("why"), slug }])).toEqual([
+        ["fields.0.slug", "A slug is lowercase letters, digits, and underscores."],
+      ]);
+    }
     expect(problems([text("why"), text("when"), text("why")])).toEqual([
       ["fields.2.slug", "Two fields have the slug why."],
     ]);
@@ -64,9 +72,11 @@ describe("a form's schema", () => {
       expect(problems([choice(type)])).toEqual([["fields.0.options", "Add an option."]]);
       expect(problems([choice(type, [])])).toEqual([["fields.0.options", "Add an option."]]);
     }
-    expect(problems([choice("select", [{ id: "a", label: " " }])])).toEqual([
-      ["fields.0.options.0.label", "Each option needs a label."],
-    ]);
+    for (const option of [{ id: "a", label: " " }, { id: "a" }]) {
+      expect(problems([choice("select", [option])])).toEqual([
+        ["fields.0.options.0.label", "Each option needs a label."],
+      ]);
+    }
     expect(problems([choice("select", [{ id: "", label: "A" }, { label: "B" }])])).toEqual([
       ["fields.0.options.0.id", "Each option needs an id."],
       ["fields.0.options.1.id", "Each option needs an id."],

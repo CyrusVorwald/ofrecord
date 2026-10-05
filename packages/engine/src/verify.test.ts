@@ -69,7 +69,17 @@ describe("verify", () => {
         },
       ],
     };
-    expect(messages(stageEntry, "dependency-cycle")).toHaveLength(1);
+    // A cycle through a milestone names it and points at the requirements only.
+    expect(
+      verify(stageEntry, references).findings.filter((f) => f.code === "dependency-cycle"),
+    ).toEqual([
+      {
+        code: "dependency-cycle",
+        level: "blocking",
+        message: "Reviewed and Budget review each wait for the other.",
+        requirementIds: ["budget"],
+      },
+    ]);
   });
 
   it("unknown-reference", () => {
@@ -79,6 +89,22 @@ describe("verify", () => {
     expect(
       messages(withRequirement("budget", { dependsOn: ["ghost"] }), "unknown-reference"),
     ).toEqual(["Budget review refers to ghost, which does not exist."]);
+    // Said even when no Return outcome repeats the dependency.
+    expect(
+      messages(
+        withRequirement("budget", {
+          dependsOn: ["ghost"],
+          outcomes: [{ name: "Approve", effect: "satisfies" }],
+        }),
+        "unknown-reference",
+      ),
+    ).toEqual(["Budget review refers to ghost, which does not exist."]);
+    expect(
+      messages(
+        { ...purchaseRequest, impact: { perRequirement: { budget: { onFactChange: "keep" } } } },
+        "unknown-reference",
+      ),
+    ).toEqual([]);
     expect(messages({ ...purchaseRequest, intake: "nope" }, "unknown-reference")).toEqual([
       "Purchase request refers to nope, which does not exist.",
     ]);
@@ -164,6 +190,21 @@ describe("verify", () => {
     ).toEqual([
       "Budget review can never be satisfied: it asks for 2 decisions but names 1 person.",
     ]);
+    const twoMembers = { members: ["ana@example.org", "sam@example.org"] };
+    expect(
+      messages(
+        withRequirement("budget", { assignment: twoMembers, satisfiedBy: { atLeast: 3 } }),
+        "unsatisfiable",
+      ),
+    ).toEqual([
+      "Budget review can never be satisfied: it asks for 3 decisions but names 2 people.",
+    ]);
+    expect(
+      messages(
+        withRequirement("budget", { assignment: twoMembers, satisfiedBy: { atLeast: 2 } }),
+        "unsatisfiable",
+      ),
+    ).toEqual([]);
     expect(
       messages(withRequirement("budget", { satisfiedBy: { all: true } }), "unsatisfiable"),
     ).toEqual([
@@ -201,6 +242,14 @@ describe("verify", () => {
       })),
     };
     expect(messages(none, "no-final")).toEqual(["No milestone or outcome ends the case."]);
+    // With no approved milestone, no mandatory requirement is said to hold.
+    expect(messages(none, "mandatory-holds")).toEqual([]);
+    // A rejecting outcome ends a case without a final milestone, and a final milestone without one.
+    const rejecting = { ...none, requirements: purchaseRequest.requirements };
+    expect(messages(rejecting, "no-final")).toEqual([]);
+    expect(messages({ ...purchaseRequest, requirements: none.requirements }, "no-final")).toEqual(
+      [],
+    );
   });
 
   it("never-satisfies", () => {
@@ -225,6 +274,14 @@ describe("verify", () => {
     expect(messages(automation, "non-human-judgement")).toEqual([
       "Approval is an approval, so it must be decided by a person.",
     ]);
+    const submission = withRequirement("documents", {
+      assignment: { agent: "bot" } as unknown as Requirement["assignment"],
+    });
+    expect(messages(submission, "non-human-judgement")).toEqual([]);
+    const unknown = withRequirement("budget", {
+      assignment: {} as unknown as Requirement["assignment"],
+    });
+    expect(messages(unknown, "non-human-judgement")).toEqual([]);
   });
 
   it("duplicate-document-role", () => {
@@ -249,6 +306,12 @@ describe("verify", () => {
     expect(
       messages(withRequirement("approval", { distinctFrom: ["approval"] }), "sod-self-reference"),
     ).toEqual(["Approval cannot require a different decider from itself."]);
+    // A rule naming only itself or an unknown id has no partner to order or verify.
+    for (const distinctFrom of [["approval"], ["ghost"]]) {
+      const lone = withRequirement("approval", { distinctFrom });
+      expect(messages(lone, "sod-unordered")).toEqual([]);
+      expect(messages(lone, "sod-unverified")).toEqual([]);
+    }
   });
 
   it("sod-unordered", () => {
@@ -281,6 +344,23 @@ describe("verify", () => {
     });
     expect(messages(notCovers, "unreachable-milestone")).toHaveLength(1);
     expect(messages(purchaseRequest, "unreachable-milestone")).toEqual([]);
+    // Each is met only by a value beside a literal or between two of them.
+    for (const all of [
+      [when("amount", [{ op: ">", value: 5 }])],
+      [when("amount", [{ op: "<", value: -5 }])],
+      [
+        when("amount", [{ op: "<", value: 6 }]),
+        when("amount", { not: [10] }),
+        when("amount", [{ op: ">", value: 5 }]),
+      ],
+      [when("vendor", "-")],
+      [when("vendor", ["Acme"])],
+      [when("urgent", { not: [true] })],
+    ]) {
+      expect(
+        messages(withRequirement("legal", { appliesWhen: { all } }), "unreachable-milestone"),
+      ).toEqual([]);
+    }
   });
 
   it("milestone-requires-discretionary", () => {
@@ -289,6 +369,17 @@ describe("verify", () => {
       "The Reviewed milestone requires Legal review, which is only added when needed.",
     ]);
     expect(messages(disc, "mandatory-bypass")).toEqual([]);
+  });
+
+  it("holds mandatory requirements to approved milestones only", () => {
+    const dropped: ProcessDefinition = {
+      ...purchaseRequest,
+      milestones: [
+        ...purchaseRequest.milestones,
+        { id: "dropped", name: "Dropped", requires: ["documents"], final: "closed" },
+      ],
+    };
+    expect(messages(dropped, "mandatory-bypass")).toEqual([]);
   });
 
   it("return-empty and return-self", () => {
@@ -357,6 +448,27 @@ describe("verify", () => {
         "test-type-mismatch",
       ),
     ).toEqual([]);
+    // Null fits any attribute, text a text one, and "is set" names no literal.
+    for (const t of [
+      when("amount", [null]),
+      when("vendor", [null]),
+      when("vendor", ["Acme"]),
+      when("amount", "-"),
+      when("size", [1]),
+    ]) {
+      expect(
+        messages(withRequirement("legal", { appliesWhen: { all: [t] } }), "test-type-mismatch"),
+      ).toEqual([]);
+    }
+    // One ordered comparison in a list is enough to need a number.
+    expect(
+      messages(
+        withRequirement("legal", {
+          appliesWhen: { all: [when("vendor", ["Acme", { op: ">", value: "B" }])] },
+        }),
+        "test-type-mismatch",
+      ),
+    ).toEqual(["Legal review compares Vendor with text, which it is not."]);
   });
 
   it("applicability-explained without policies and with lists", () => {
@@ -373,6 +485,16 @@ describe("verify", () => {
     expect(messages(d, "applicability-explained")).toEqual([
       "Legal review applies when Category is services or works, Urgent is not yes, and Vendor is set.",
     ]);
+    const { cites: _cites, ...uncited } = d.requirements.find(
+      (r) => r.id === "legal",
+    ) as Requirement;
+    const noCites = {
+      ...d,
+      requirements: d.requirements.map((r) => (r.id === "legal" ? uncited : r)),
+    };
+    expect(messages(noCites, "applicability-explained")).toEqual(
+      messages(d, "applicability-explained"),
+    );
   });
 
   it("orders blocking findings first, then warnings, then the rest, each by code", () => {
@@ -420,6 +542,15 @@ describe("verify", () => {
       { ...references, roles: references.roles.filter((x) => x !== "Legal") },
     );
     expect(finance.findings).toEqual([]);
+    // A requirement already in the version replaces it, and what the rest gets wrong is not its own.
+    const budget = purchaseRequest.requirements.find((r) => r.id === "budget") as Requirement;
+    expect(
+      verifyRequirement(
+        { ...budget, name: "Budget check" },
+        { ...purchaseRequest, intake: "nope" },
+        references,
+      ).findings,
+    ).toEqual([]);
   });
 });
 
@@ -427,6 +558,15 @@ describe("attributeUses", () => {
   it("names the requirements that test an attribute, and the refusal to archive it says where", () => {
     expect(attributeUses(purchaseRequest, "amount")).toEqual(["Legal review"]);
     expect(attributeUses(purchaseRequest, "vendor")).toEqual([]);
+    const both = withRequirement("legal", {
+      appliesWhen: {
+        all: [
+          { attribute: "amount", is: [{ op: ">=", value: 1 }] },
+          { attribute: "vendor", is: "-" },
+        ],
+      },
+    });
+    expect(attributeUses(both, "vendor")).toEqual(["Legal review"]);
     const uses = [{ process: purchaseRequest.name, requirements: ["Legal review"] }];
     expect(refusals.attributeInUse("Amount", uses, ["Purchase request"]).message).toBe(
       "Purchase request uses Amount in Legal review. The form Purchase request sets Amount. Remove it there to archive Amount.",

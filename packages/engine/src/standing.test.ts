@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { withRequirement } from "./fixtures/purchase-request.ts";
 import { at, caseWith, decision, document, reassignment } from "./fixtures/state.ts";
 import { assignments, decisionEvidenceIds, evaluate, evidenceStanding } from "./index.ts";
+import type { EvidenceItem } from "./state.ts";
 
 const now = at(50);
 
@@ -34,6 +35,52 @@ describe("evidenceStanding", () => {
       "The quote was replaced by a newer version.",
     );
     expect(standing.get(replacement.id)?.supersededSentence).toBeNull();
+  });
+
+  it("supersedes an item only by a later one for the same document or form, requirement, and role", () => {
+    const form = (sequence: number, formId?: string): EvidenceItem => ({
+      id: `fr-${sequence}-${formId ?? "none"}`,
+      sequence,
+      at: at(sequence),
+      kind: "form_response",
+      requirementId: "documents",
+      ...(formId ? { formId, formResponseId: `fr-${sequence}` } : {}),
+    });
+    const unnamed = (sequence: number): EvidenceItem => {
+      const { documentId: _id, ...item } = document(sequence, "documents", "", "v1");
+      return item;
+    };
+    const supersededBy = (...evidence: EvidenceItem[]) => {
+      const standing = evidenceStanding(caseWith({ evidence }));
+      return evidence.map((e) => standing.get(e.id)?.supersededBy ?? null);
+    };
+    const quote = document(2, "documents", "plan", "p1");
+    expect(supersededBy(quote, document(3, "budget", "plan", "p2"))).toEqual([null, null]);
+    expect(supersededBy(quote, document(3, "documents", "plan", "p2", { role: "Signed" }))).toEqual(
+      [null, null],
+    );
+    expect(supersededBy(quote, document(3, "documents", "other", "o1"))).toEqual([null, null]);
+    expect(supersededBy(unnamed(2), unnamed(3))).toEqual([null, null]);
+    // A later form response for the same form replaces the earlier one; a document never does.
+    const response = form(4, "purchase-request");
+    const resubmitted = form(5, "purchase-request");
+    expect(supersededBy(response, resubmitted)).toEqual([resubmitted.id, null]);
+    expect(supersededBy(response, form(5, "other-form"))).toEqual([null, null]);
+    expect(supersededBy(form(4), form(5))).toEqual([null, null]);
+    const sameForm = document(4, "documents", "plan", "p1", { formId: "purchase-request" });
+    expect(supersededBy(sameForm, resubmitted)).toEqual([null, null]);
+    expect(
+      evidenceStanding(caseWith({ evidence: [response, resubmitted] })).get(response.id)
+        ?.supersededSentence,
+    ).toBe("The form response was replaced by a newer version.");
+    // A document whose type has no name is called a document.
+    const { documentTypeSlug: _type, ...untyped } = document(2, "documents", "plan", "p1");
+    const standing = evidenceStanding(
+      caseWith({ evidence: [untyped, document(3, "documents", "plan", "p2")] }),
+    );
+    expect(standing.get(untyped.id)?.supersededSentence).toBe(
+      "The document was replaced by a newer version.",
+    );
   });
 
   it("cites every current item on the case, those toward no requirement first, then by requirement", () => {
@@ -122,6 +169,48 @@ describe("assignments", () => {
     expect(
       assignments(before, now).find((a) => a.requirementId === "budget")?.barredActorIds,
     ).toBeUndefined();
+  });
+
+  it("follows the latest reassignment, leaves out whoever decided, keeps the deadline, and asks nothing of a requirement not added", () => {
+    const eligibility = {
+      ...caseWith().eligibility,
+      documents: ["ana", "kim", "sam"],
+      budget: ["sam", "lee"],
+    };
+    const latest = caseWith({
+      eligibility,
+      reassignments: [reassignment(3, "documents", ["kim"]), reassignment(2, "documents", ["sam"])],
+    });
+    expect(assignments(latest, now)).toEqual([
+      { requirementId: "documents", assigneeActorId: "kim" },
+    ]);
+    const submitted = [decision(2, "documents", "ana")];
+    const three = withRequirement("budget", { satisfiedBy: { atLeast: 3 } });
+    const pool = caseWith({
+      definition: three,
+      decisions: [...submitted, decision(3, "budget", "sam"), decision(4, "budget", "lee")],
+    });
+    expect(assignments(pool, now).find((a) => a.requirementId === "budget")).toEqual({
+      requirementId: "budget",
+      assigneeActorId: null,
+      assigneeRole: "Finance",
+      barredActorIds: ["lee", "sam"],
+      dueAt: at(73),
+    });
+    const named = caseWith({
+      definition: three,
+      eligibility,
+      decisions: [...submitted, decision(3, "budget", "sam")],
+      reassignments: [reassignment(2, "budget", ["sam", "lee"])],
+    });
+    expect(assignments(named, now).filter((a) => a.requirementId === "budget")).toEqual([
+      { requirementId: "budget", assigneeActorId: "lee", dueAt: at(73) },
+    ]);
+    const unadded = caseWith({
+      definition: withRequirement("legal", { discretionary: true }),
+      decisions: submitted,
+    });
+    expect(assignments(unadded, now).map((a) => a.requirementId)).toEqual(["budget"]);
   });
 
   it("names no Role under a members policy", () => {
