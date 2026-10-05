@@ -487,11 +487,13 @@ function previewAnswer(
   mapped: Mapped,
 ): Output {
   const { input, confirmationVars: vars } = mapped;
+  // The Requirement the command names, by id or, for one written for the case, inline.
+  const requirementId =
+    ("requirementId" in input && input.requirementId) ||
+    ("requirement" in input && input.requirement?.id);
   const act = {
     caseName: String(vars.case),
-    ...("requirementId" in input && input.requirementId
-      ? { requirementId: input.requirementId }
-      : {}),
+    ...(requirementId ? { requirementId } : {}),
     ...(input.command === "decide" ? { outcome: input.outcome } : {}),
   };
   return {

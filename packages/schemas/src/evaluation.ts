@@ -147,6 +147,8 @@ export const Action = z
     decisionId: z.string().optional(),
     outcomes: z.array(z.string()).optional(),
     authority: z.enum(authorities).optional(),
+    /** The Requirement's name, where the Case does not show it: a discretionary one not yet added. */
+    name: z.string().optional(),
   })
   .meta({ id: "Action" });
 export type Action = z.infer<typeof Action>;

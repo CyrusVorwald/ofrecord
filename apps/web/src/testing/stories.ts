@@ -710,10 +710,10 @@ export const definitionQueries = [
   [
     roleList.queryKey,
     {
-      items: ["Requester", "Finance", "Legal"].map((name, i) => ({
+      items: ["Requester", "Finance", "Legal", "Viewer"].map((name, i) => ({
         id: `0190a000-0000-7000-8000-0000000000f${i}`,
         name,
-        permissions: [],
+        permissions: name === "Viewer" ? [] : ["project.assignments.complete"],
         is_builtin: false,
         created_at: "2026-09-01T09:00:00.000Z",
       })),

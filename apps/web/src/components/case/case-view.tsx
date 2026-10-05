@@ -10,17 +10,20 @@ import { type Fact, Facts } from "@/components/facts";
 import { Section } from "@/components/section";
 import { type PaletteGroup, usePaletteGroups } from "@/components/shell/command-palette";
 import { CaseStateBadge } from "@/components/status";
-import type { CaseSearch } from "@/lib/case";
+import { type CaseSearch, openAct } from "@/lib/case";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
 import { mayRun, useSession } from "@/lib/session";
 import { packageList } from "@/lib/tables";
 import { focusAddFile } from "./add-file";
+import { AddRequirement } from "./add-requirement";
 import { AuditPackages, focusAuditPackage } from "./audit-packages";
+import { offeredCaseActs } from "./case-actions";
 import { focusDecision } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { HistoryList } from "./history-list";
+import { offeredActs } from "./requirement-actions";
 import { openRequirement, RequirementDetail } from "./requirement-detail";
 import { RequirementList } from "./requirement-list";
 
@@ -36,6 +39,14 @@ const showTab = (navigate: UseNavigateResult<string>, value: string) =>
     search: ({ tab: _tab, ...prev }: CaseSearch): CaseSearch =>
       value === "evidence" || value === "history" ? { ...prev, tab: value } : prev,
   });
+
+/** The words a reader may type for a requirement's route command. */
+const actKeywords = {
+  reassign: ["assign", "ask", "who"],
+  waive: ["excuse", "waiver"],
+  reopen: ["undo", "again"],
+  remove: ["withdraw"],
+};
 
 /**
  * What the palette offers on a case, each but the one shown. Adding a file to a requirement comes
@@ -85,8 +96,22 @@ function paletteGroups(
               },
             },
           ].filter((item) => typeof item === "object");
-          return r.evidence.missing.length ? items.reverse() : items;
+          return [
+            ...(r.evidence.missing.length ? items.reverse() : items),
+            ...offeredActs(detail, r.id).map((item) => ({
+              value: `${item.act}:${r.id}`,
+              label: `${item.label} ${r.name}`,
+              keywords: actKeywords[item.act],
+              run: () => openAct(navigate, item.act, r.id),
+            })),
+          ];
         }),
+        ...offeredCaseActs(detail).map((item) => ({
+          value: `act:${item.act}`,
+          label: item.label,
+          keywords: ["requirement", "route"],
+          run: () => openAct(navigate, item.act),
+        })),
         ...tabs
           .filter((t) => t.value !== tab)
           .map((t) => ({
@@ -161,7 +186,8 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
     ),
   );
   const { evaluation } = detail;
-  const tab = search.tab ?? "requirements";
+  const adding = search.act === "add";
+  const tab = adding ? "requirements" : (search.tab ?? "requirements");
   const selected =
     tab === "requirements"
       ? evaluation.requirements.find((r) => r.id === search.requirement)
@@ -220,7 +246,10 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
             </TabsList>
             <TabsContent value="requirements" className={panel}>
               <h2 className="sr-only">Requirements</h2>
-              <RequirementList evaluation={evaluation} />
+              <div className="flex flex-col gap-4">
+                <RequirementList evaluation={evaluation} />
+                {adding && <AddRequirement key={detail.case.id} detail={detail} />}
+              </div>
             </TabsContent>
             <TabsContent value="evidence" className={panel}>
               <h2 className="sr-only">Evidence</h2>
@@ -264,6 +293,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
               key={selected.id}
               detail={detail}
               requirement={selected}
+              act={search.act}
               facts={
                 <div className="xl:hidden">
                   <Facts facts={facts} />

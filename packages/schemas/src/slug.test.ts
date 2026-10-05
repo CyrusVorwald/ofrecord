@@ -12,4 +12,9 @@ describe("a name as a slug", () => {
   ])("%s is %s", (name, slug) => {
     expect(slugOf(name)).toBe(slug);
   });
+
+  it("opens with the prefix it is given", () => {
+    expect(slugOf("2026 insurance", "requirement")).toBe("requirement-2026-insurance");
+    expect(slugOf("保険", "requirement")).toBe("requirement");
+  });
 });

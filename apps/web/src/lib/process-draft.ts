@@ -45,12 +45,17 @@ function patched<T extends object>(object: T, patch: Partial<T>, kept = requirem
  * An id for a new part, from its kind, unique across requirements, stages, and milestones, which
  * `dependsOn` names in one namespace; never shown, and never changed by a rename.
  */
-export function mintId(def: Definition, kind: "requirement" | "stage" | "milestone"): string {
-  const taken = new Set(
+export const mintId = (def: Definition, kind: "requirement" | "stage" | "milestone"): string =>
+  uniqueId(
+    kind,
     [...def.requirements, ...(def.stages ?? []), ...def.milestones].map((p) => p.id),
   );
-  let id: string = kind;
-  for (let n = 2; taken.has(id); n++) id = `${kind}-${n}`;
+
+/** `base`, numbered from 2 until no id in `taken` has it. */
+export function uniqueId(base: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  let id = base;
+  for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
   return id;
 }
 

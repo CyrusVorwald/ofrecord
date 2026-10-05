@@ -10,6 +10,7 @@ import {
   CASE_ID,
   caseQueries,
   decision,
+  definitionQueries,
   documentVersion,
   evidence,
   historyEntry,
@@ -26,6 +27,7 @@ import {
   watchEngines,
 } from "@/testing/stories";
 import { CommandPalette } from "../shell/command-palette";
+import { CaseActions } from "./case-actions";
 import { CaseError, CaseNotFound, CasePageSkeleton } from "./case-page-states";
 import { CaseView } from "./case-view";
 
@@ -423,6 +425,86 @@ export const AddingAFileFromThePalette: Story = {
     await waitFor(() => expect(options()[0]).toBe("Add a file to Quote and justification"));
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(screen.getByRole("button", { name: "Choose file" })).toHaveFocus());
+  },
+};
+
+/** The story case with every route command offered to the reader on the budget review. */
+const routable = storyCase({
+  evaluation: {
+    actions: [
+      ...storyCase().evaluation.actions,
+      ...["reassign", "waive-requirement", "reopen-requirement", "remove-requirement"].map(
+        (command) => ({ command, requirementId: "budget" }),
+      ),
+      { command: "add-requirement" },
+    ],
+  },
+});
+
+/**
+ * The case's commands sit behind one control in the page's header; Add requirement opens its form
+ * at the end of the requirements, with focus in its first field, and Cancel returns to the control.
+ */
+export const CaseActionsMenu: Story = {
+  name: "Case actions",
+  globals: wide,
+  args: { detail: routable },
+  parameters: { queries: [...meta.parameters.queries, definitionQueries[0]] },
+  decorators: [
+    (Story, { args }) => (
+      <>
+        <header className="flex h-12 items-center justify-end border-b px-3">
+          <CaseActions detail={args.detail} />
+        </header>
+        <Story />
+      </>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Case actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Add requirement" }));
+    const name = await canvas.findByRole("textbox", { name: "Name" });
+    await waitFor(() => expect(name).toHaveFocus());
+    const form = canvas.getByRole("group", { name: "Add requirement" });
+    const list = canvas.getByRole("link", { name: /Approval/ });
+    await expect(
+      list.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(canvas.queryByRole("group", { name: "Add requirement" })).toBeNull(),
+    );
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Case actions" })).toHaveFocus());
+  },
+};
+
+/**
+ * Each route command the engine offers is in the palette under the words a reader may type for
+ * it; choosing one opens its form with focus in it and sends nothing.
+ */
+export const RouteCommandsFromThePalette: Story = {
+  name: "Route commands from the palette",
+  globals: wide,
+  args: { detail: routable },
+  decorators: [inPalette],
+  play: async ({ canvas, userEvent }) => {
+    const options = () => screen.getAllByRole("option").map((o) => o.textContent);
+    await openPalette(userEvent);
+    await expect(options().slice(0, 6)).toEqual([
+      "Decide on Budget review",
+      "Reassign Budget review",
+      "Waive Budget review",
+      "Reopen Budget review",
+      "Remove Budget review",
+      "Add requirement",
+    ]);
+    await userEvent.keyboard("excuse");
+    await waitFor(() => expect(options()[0]).toBe("Waive Budget review"));
+    await userEvent.keyboard("{Enter}");
+    const form = await canvas.findByRole("group", { name: "Waive" });
+    await waitFor(() =>
+      expect(within(form).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
+    );
   },
 };
 

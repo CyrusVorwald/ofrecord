@@ -8,23 +8,29 @@ import { ActorName } from "@/components/actor-name";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Section } from "@/components/section";
 import { Overdue, RequirementStatusBadge } from "@/components/status";
-import type { CaseSearch } from "@/lib/case";
+import type { Act, CaseSearch } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
 import { useSession } from "@/lib/session";
 import { AddFile } from "./add-file";
 import { DecisionPanel } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { ReconfirmButton } from "./reconfirm-button";
+import { RequirementCommand, RequirementMenu } from "./requirement-actions";
 
 export const REQUIREMENT_HEADING = "requirement-heading";
 export const requirementRowId = (id: string) => `requirement-${id}`;
 const heading = () => document.getElementById(REQUIREMENT_HEADING);
 
 /** Opens a requirement over the case's tabs and any open document, with focus on its name. */
-export async function openRequirement(navigate: UseNavigateResult<string>, id: string) {
+export async function openRequirement(
+  navigate: UseNavigateResult<string>,
+  id: string,
+  { replace = false } = {},
+) {
   await navigate({
     to: ".",
-    search: ({ tab: _tab, file: _file, ...prev }: CaseSearch) => ({
+    replace,
+    search: ({ tab: _tab, file: _file, act: _act, ...prev }: CaseSearch) => ({
       ...prev,
       requirement: id,
     }),
@@ -42,10 +48,13 @@ export function RequirementDetail({
   detail,
   requirement,
   facts,
+  act,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   facts?: ReactNode;
+  /** The route command's form open on the requirement. */
+  act?: Act | undefined;
 }) {
   const navigate = useNavigate();
   const reader = useSession().actor.id;
@@ -95,7 +104,10 @@ export function RequirementDetail({
     );
   };
   const close = async () => {
-    await navigate({ to: ".", search: ({ requirement: _requirement, ...prev }) => prev });
+    await navigate({
+      to: ".",
+      search: ({ requirement: _requirement, act: _act, ...prev }: CaseSearch) => prev,
+    });
     focusShown(document.getElementById(requirementRowId(requirement.id)));
   };
   const onKeyDown = (event: KeyboardEvent) => {
@@ -125,9 +137,10 @@ export function RequirementDetail({
             </h2>
             <RequirementStatusBadge status={requirement.status} />
           </div>
+          <RequirementMenu detail={detail} requirement={requirement} />
           <Link
             to="."
-            search={({ requirement: _requirement, ...prev }) => prev}
+            search={({ requirement: _requirement, act: _act, ...prev }) => prev}
             aria-label="Close"
             className={buttonVariants({
               variant: "ghost",
@@ -178,6 +191,14 @@ export function RequirementDetail({
           ))}
         </div>
       </div>
+
+      <RequirementCommand
+        key={act}
+        detail={detail}
+        requirement={requirement}
+        act={act}
+        onDone={(result) => announce(result, [])}
+      />
 
       {cited.length > 0 && (
         <Section title="Evidence" level={3}>

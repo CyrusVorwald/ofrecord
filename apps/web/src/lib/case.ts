@@ -1,6 +1,8 @@
 import type { CaseCommandName, CaseDetail } from "@ofrecord/schemas";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import type { UseNavigateResult } from "@tanstack/react-router";
 import { apiFetch, type Input, type Output } from "./api";
+import { focusShown } from "./focus";
 import { keys } from "./keys";
 
 export const caseOptions = (projectId: string, caseId: string) =>
@@ -47,22 +49,70 @@ export const casePreviewOptions = <N extends CaseCommandName>(
     staleTime: 0,
   });
 
+/** The forms that change a requirement, each opened on the requirement in `requirement`. */
+export const requirementActs = ["reassign", "waive", "reopen", "remove"] as const;
+/** The forms that change the case. */
+export const caseActs = ["add", "close", "migrate"] as const;
+export type Act = (typeof requirementActs)[number] | (typeof caseActs)[number];
+const isAct = (value: unknown): value is Act =>
+  [...requirementActs, ...caseActs].includes(value as Act);
+export const isRequirementAct = (act: Act | undefined) =>
+  requirementActs.includes(act as (typeof requirementActs)[number]);
+
 /**
- * The case page's search: the tab open, absent for the requirements, the requirement open, and the
- * evidence item whose document is open.
+ * The case page's search: the tab open, absent for the requirements, the requirement open, the
+ * evidence item whose document is open, and the form open that changes the case's route.
  */
 export interface CaseSearch {
   tab?: "evidence" | "history";
   requirement?: string;
   file?: string;
+  act?: Act;
 }
 
-/** Reads the case page's search, each field falling back to its absence on a value it cannot read. */
+/**
+ * Reads the case page's search, each field falling back to its absence on a value it cannot read;
+ * a requirement's form without its requirement is dropped, and so is the requirement under a
+ * case's form.
+ */
 export function validateCaseSearch(search: Record<string, unknown>): CaseSearch {
-  const { tab, requirement, file } = search;
+  const { tab, requirement, file, act } = search;
+  const named = typeof requirement === "string" && requirement !== "";
+  const caseAct = isAct(act) && !isRequirementAct(act);
   return {
     ...(tab === "evidence" || tab === "history" ? { tab } : {}),
-    ...(typeof requirement === "string" && requirement ? { requirement } : {}),
+    ...(named && !caseAct ? { requirement } : {}),
     ...(typeof file === "string" && file ? { file } : {}),
+    ...(isAct(act) && (named || caseAct) ? { act } : {}),
   };
+}
+
+/**
+ * Opens a form that changes the case's route over the requirements, closing any document and, for
+ * the case's own forms, the requirement, so the form is in view at every width; then puts focus in
+ * the first field of the element marked `data-act-form`.
+ */
+export async function openAct(
+  navigate: UseNavigateResult<string>,
+  act: Act,
+  requirementId?: string,
+) {
+  await navigate({
+    to: ".",
+    search: ({ tab: _tab, file: _file, requirement, ...prev }: CaseSearch): CaseSearch => {
+      const on = isRequirementAct(act) ? (requirementId ?? requirement) : undefined;
+      return { ...prev, ...(on ? { requirement: on } : {}), act };
+    },
+  });
+  focusShown(
+    document.querySelector<HTMLElement>(
+      "[data-act-form] :is(input:not([type=radio]:not(:checked)), select, textarea)",
+    ),
+  );
+}
+
+/** Closes the open form in place of its history entry, then puts focus on the element `focusId`. */
+export async function closeAct(navigate: UseNavigateResult<string>, focusId?: string) {
+  await navigate({ to: ".", search: ({ act: _act, ...prev }: CaseSearch) => prev, replace: true });
+  if (focusId) focusShown(document.getElementById(focusId));
 }

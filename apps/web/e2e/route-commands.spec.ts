@@ -1,0 +1,159 @@
+import type { HistoryEntryPublic } from "@ofrecord/schemas";
+import type { Locator, Page } from "@playwright/test";
+import type { Page as ListPage } from "../src/lib/collections.ts";
+import { api } from "./support/api.ts";
+import { expect, marker, test } from "./support/fixtures.ts";
+import { cleanUp } from "./support/projects.ts";
+import { driveToReviews } from "./support/purchase.ts";
+import { signedInPage } from "./support/session.ts";
+
+// Changing a case's route from its page as the admin: reassigning, waiving, reopening, adding a
+// requirement, and removing it, each confirmed by the server before it is sent.
+
+/** The open requirement, named by its heading. */
+const opened = (page: Page, name: string | RegExp) => page.getByRole("region", { name });
+
+/** Opens `item` from the requirement's menu, which puts focus in its form. */
+async function choose(page: Page, requirement: string, item: string) {
+  await page.getByRole("button", { name: `Actions for ${requirement}` }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+  return page.getByRole("group", { name: item });
+}
+
+/** Writes the reason, then rests on the act until its confirmation describes it. */
+async function confirmWith(form: Locator, act: string, reason: string, line: RegExp) {
+  await form.getByRole("textbox", { name: "Reason" }).fill(reason);
+  const button = form.getByRole("button", { name: act });
+  await button.hover();
+  await expect(button).toHaveAccessibleDescription(line);
+  return button;
+}
+
+test("the admin reassigns, waives, reopens, adds, and removes on a case", async ({
+  page,
+  person,
+  playwright,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const requester = await person("requester");
+  // Signed in once, so the reviewer is a member the reviews may ask.
+  await person("reviewer");
+  const run = marker();
+  const driven = await driveToReviews({
+    requester: requester.ctx,
+    marker: run,
+    baseURL: baseURL as string,
+  });
+  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const casePage = `/projects/purchasing/cases/${driven.caseId}`;
+  const seen: string[] = [];
+  try {
+    // 1. Reassign the pool to Rowan Reviewer, whom the budget review asks now.
+    await page.goto(`${casePage}?requirement=budget`);
+    const budget = opened(page, "Budget review");
+    const heading = (name: string) => page.getByRole("heading", { level: 2, name });
+    const reassign = await choose(page, "Budget review", "Reassign");
+    await expect(reassign.getByRole("radio", { name: "Whoever the process asks" })).toBeFocused();
+    const reassignButton = reassign.getByRole("button", { name: "Reassign" });
+    await expect(reassignButton).toHaveAttribute("aria-disabled", "true");
+    await reassign.getByRole("radio", { name: "These people" }).check();
+    await expect(reassign.getByRole("button", { name: "Remove Rowan Reviewer" })).toBeVisible();
+    await expect(reassignButton).toHaveAccessibleDescription(
+      "Reassigning Budget review changes only who is asked.",
+    );
+    seen.push("Reassigning Budget review changes only who is asked.");
+    await reassignButton.click();
+    await expect(reassign).toHaveCount(0);
+    await expect(heading("Budget review")).toBeFocused();
+    const entries = await api(admin.ctx).get<ListPage<HistoryEntryPublic>>(
+      `${driven.casePath}/history?limit=200`,
+    );
+    const reassigned = entries.items.find((e) => e.command === "reassign");
+    expect(reassigned, "the reassignment is recorded").toBeTruthy();
+
+    // 2. Waive, its confirmation naming the reason.
+    const reason = `Covered by annual budget ${run}`;
+    const waive = await choose(page, "Budget review", "Waive");
+    await expect(waive.getByRole("textbox", { name: "Reason" })).toBeFocused();
+    const waiveButton = await confirmWith(
+      waive,
+      "Waive",
+      reason,
+      new RegExp(`^Waiving Budget review .* Reason: ${reason}\\.$`),
+    );
+    seen.push(await describe(waiveButton));
+    await waiveButton.click();
+    await expect(budget.getByText("Waived", { exact: true })).toBeVisible();
+    await expect(heading("Budget review")).toBeFocused();
+
+    // 3. Reopen.
+    const reopen = await choose(page, "Budget review", "Reopen");
+    const reopenButton = await confirmWith(
+      reopen,
+      "Reopen",
+      `Waived in error ${run}`,
+      /^Reopening Budget review/,
+    );
+    seen.push(await describe(reopenButton));
+    await reopenButton.click();
+    await expect(budget.getByText("Open", { exact: true })).toBeVisible();
+    await expect(heading("Budget review")).toBeFocused();
+
+    // 4. The legal review is mandatory, so it cannot be removed.
+    await page.goto(`${casePage}?requirement=legal`);
+    await page.getByRole("button", { name: "Actions for Legal review" }).click();
+    await expect(page.getByRole("menuitem", { name: "Reassign" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Remove" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // 5. Add a requirement written for this case.
+    const name = `Insurance check ${run}`;
+    await page.getByRole("button", { name: "Case actions" }).click();
+    await page.getByRole("menuitem", { name: "Add requirement" }).click();
+    const add = page.getByRole("group", { name: "Add requirement" });
+    await expect(add.getByRole("textbox", { name: "Name" })).toBeFocused();
+    await add.getByRole("textbox", { name: "Name" }).fill(name);
+    await add.getByRole("combobox", { name: "Kind" }).selectOption("Acknowledgement");
+    await add.getByRole("combobox", { name: "Who is asked" }).selectOption("Legal");
+    const addButton = await confirmWith(
+      add,
+      "Add requirement",
+      `The insurer asks for it ${run}`,
+      new RegExp(`^Adding ${name}`),
+    );
+    seen.push(await describe(addButton));
+    await addButton.click();
+    await expect(heading(name)).toBeFocused();
+
+    // 6. Remove it again.
+    const remove = await choose(page, name, "Remove");
+    const removeButton = await confirmWith(
+      remove,
+      "Remove",
+      `Not needed after all ${run}`,
+      new RegExp(`^Removing ${name}`),
+    );
+    seen.push(await describe(removeButton));
+    await removeButton.click();
+    await expect(opened(page, name).getByText("Withdrawn", { exact: true })).toBeVisible();
+    await expect(heading(name)).toBeFocused();
+
+    // The reassignment reads in History as the engine wrote it.
+    await page.goto(`${casePage}?tab=history`);
+    await expect(page.getByText(reassigned?.sentence as string, { exact: true })).toBeVisible();
+    test.info().annotations.push({ type: "confirmations", description: seen.join("\n") });
+  } finally {
+    await cleanUp(admin.ctx, "", driven.casePath);
+  }
+});
+
+/** The text that describes `element`, as a reader hears it. */
+const describe = (element: Locator) =>
+  element.evaluate((el) =>
+    (el.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ")
+      .trim(),
+  );

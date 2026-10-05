@@ -1,6 +1,7 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { consequence } from "../difference.ts";
+import { evaluate } from "../evaluate/index.ts";
 import {
   purchaseRequest,
   references,
@@ -594,6 +595,25 @@ describe("requirement changes", () => {
     );
     const final = ok(decided, decideOn("security", "Approve"), actors.lee, at(12));
     expect(final.ended).toEqual({ state: "approved" });
+  });
+
+  it("adds a discretionary Requirement by the id its action names, then offers it no more", () => {
+    const s = caseWith({
+      ...submitted(),
+      definition: withRequirement("legal", { discretionary: true }),
+    });
+    const offered = (st: CaseState) =>
+      evaluate(st, now, actors.kim)
+        .actions.filter((a) => a.command === "add-requirement")
+        .map((a) => a.requirementId);
+    expect(offered(s)).toEqual(["legal", undefined]);
+    const added = ok(
+      s,
+      { command: "add-requirement", requirementId: "legal", reason: "Vendor handles data." },
+      actors.kim,
+    );
+    expect(status(added, "legal")).toBe("open");
+    expect(offered(added.state)).toEqual([undefined]);
   });
 
   it("re-adding a removed definition Requirement makes it an addition that blocks closure", () => {

@@ -33,9 +33,12 @@ export function ReferencePicker({
   onChange,
   problem,
   className,
+  labelHidden,
 }: {
   id: string;
   label: string;
+  /** For screen readers alone, where the form around it already names the field. */
+  labelHidden?: boolean;
   options: Option[];
   value: string[];
   onChange: (value: string[]) => void;
@@ -50,7 +53,9 @@ export function ReferencePicker({
   }));
   return (
     <Field data-invalid={problem ? true : undefined} className={className}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} className={labelHidden ? "sr-only" : undefined}>
+        {label}
+      </FieldLabel>
       <Combobox
         multiple
         autoHighlight

@@ -819,12 +819,29 @@ describe("evaluate", () => {
       authority: "route",
     });
     expect(kim).toContainEqual({ command: "close-case", authority: "route" });
+    expect(kim).toContainEqual({ command: "add-requirement", authority: "route" });
+    expect(sam.find((a) => a.command === "add-requirement")).toBeUndefined();
     expect(
       kim.find((a) => a.command === "remove-requirement" && a.requirementId === "legal"),
     ).toBeUndefined();
     expect(
       evaluate(s, now, actors.system).actions.find((a) => a.command === "decide"),
     ).toBeUndefined();
+  });
+
+  it("names a discretionary Requirement not yet added, which the Case does not show", () => {
+    const s = caseWith({ definition: withRequirement("legal", { discretionary: true }) });
+    expect(evaluate(s, now).requirements.map((r) => r.id)).not.toContain("legal");
+    const kim = evaluate(s, now, actors.kim).actions.filter((a) => a.command === "add-requirement");
+    expect(kim).toEqual([
+      {
+        command: "add-requirement",
+        requirementId: "legal",
+        name: "Legal review",
+        authority: "route",
+      },
+      { command: "add-requirement", authority: "route" },
+    ]);
   });
 
   it("flags a cited Policy with no version in force as a blocker and offers no decision", () => {

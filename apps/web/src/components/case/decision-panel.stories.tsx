@@ -159,6 +159,46 @@ export const Refused: Story = {
   },
 };
 
+/** Every dry run the conflict story asked for. */
+const confirmed: unknown[] = [];
+
+/** The case changed since it was read: what changed, and the confirmation asked for again. */
+export const Conflict: Story = {
+  beforeEach: () => {
+    confirmed.length = 0;
+    return mockApi([
+      [
+        previews[0],
+        (request, body) => {
+          confirmed.push(body);
+          return previews[1](request, body);
+        },
+      ],
+      [
+        /POST .*\/decide$/,
+        () =>
+          json(
+            409,
+            failure("conflict", "Sentinel the case changed since you last saw it.", {
+              current: storyCase(),
+              changes: ["Sentinel Sam Lee chose Approve on Budget review."],
+            }),
+          ),
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByText("Sentinel confirm Approve.");
+    await expect(confirmed).toHaveLength(1);
+    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+    await expect(
+      await canvas.findByText("Sentinel the case changed since you last saw it."),
+    ).toBeVisible();
+    await expect(canvas.getByText("Check the case and decide again.")).toBeVisible();
+    await waitFor(() => expect(confirmed).toHaveLength(2));
+  },
+};
+
 /** The session ended: a sign-in beside the control, and the reason kept to send again. */
 export const SessionEnded: Story = {
   name: "Session ended",
@@ -188,14 +228,14 @@ export const Offline: Story = {
     };
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getAllByText("You are offline. Decisions need a connection.")).toHaveLength(
+    await expect(canvas.getAllByText("You are offline. Changes need a connection.")).toHaveLength(
       1,
     );
     for (const name of ["Approve", "Return", "Reject"]) {
       const button = canvas.getByRole("button", { name });
       await expect(button).toHaveAttribute("aria-disabled", "true");
       await expect(button).toHaveAccessibleDescription(
-        /You are offline\. Decisions need a connection\./,
+        /You are offline\. Changes need a connection\./,
       );
     }
   },

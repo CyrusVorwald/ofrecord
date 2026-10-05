@@ -54,4 +54,22 @@ describe("the case page's search", () => {
       requirement: "legal",
     });
   });
+
+  it("reads a form open on a requirement, and a case's form without one", () => {
+    expect(validateCaseSearch({ requirement: "budget", act: "waive" })).toEqual({
+      requirement: "budget",
+      act: "waive",
+    });
+    expect(validateCaseSearch({ act: "add" })).toEqual({ act: "add" });
+    expect(validateCaseSearch({ requirement: "budget", act: "close" })).toEqual({ act: "close" });
+  });
+
+  it("drops a form it cannot read, and a requirement's form without its requirement", () => {
+    expect(validateCaseSearch({ requirement: "budget", act: "approve" })).toEqual({
+      requirement: "budget",
+    });
+    expect(validateCaseSearch({ act: "reassign" })).toEqual({});
+    expect(validateCaseSearch({ requirement: "", act: "remove" })).toEqual({});
+    expect(validateCaseSearch({ act: ["add"] })).toEqual({});
+  });
 });

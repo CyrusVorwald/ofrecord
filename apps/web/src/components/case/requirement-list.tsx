@@ -40,7 +40,7 @@ function RequirementRow({
   return (
     <Link
       to="."
-      search={(prev) => ({ ...prev, requirement: requirement.id })}
+      search={({ act: _act, ...prev }) => ({ ...prev, requirement: requirement.id })}
       id={requirementRowId(requirement.id)}
       {...props}
       className={cn(

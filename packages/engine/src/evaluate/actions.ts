@@ -144,9 +144,16 @@ export function actionsFor(
     for (const r of analysis.normalized.requirements.values()) {
       const existing = analysis.requirements.get(r.id);
       if (r.discretionary && !(existing?.present ?? false)) {
-        out.push({ command: "add-requirement", requirementId: r.id, authority: "route" });
+        out.push({
+          command: "add-requirement",
+          requirementId: r.id,
+          name: r.name,
+          authority: "route",
+        });
       }
     }
+    // A Requirement written for this Case alone, named in the command.
+    out.push({ command: "add-requirement", authority: "route" });
     if (openAdditions(analysis).length === 0)
       out.push({ command: "close-case", authority: "route" });
     out.push({ command: "migrate-case", authority: "route" });

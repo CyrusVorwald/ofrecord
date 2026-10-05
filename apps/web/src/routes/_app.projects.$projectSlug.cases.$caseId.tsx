@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { CaseActions } from "@/components/case/case-actions";
 import { CaseError, CaseNotFound, CasePageSkeleton } from "@/components/case/case-page-states";
 import { CaseView } from "@/components/case/case-view";
 import { PageHeader } from "@/components/shell/page-header";
@@ -46,7 +47,11 @@ function CasePage() {
   const { data: detail } = useSuspenseQuery(caseOptions(project.id, caseId));
   const requirement = detail.evaluation.requirements.find((r) => r.id === search.requirement);
   return (
-    <Page number={detail.case.number} requirement={search.tab ? undefined : requirement?.name}>
+    <Page
+      number={detail.case.number}
+      requirement={search.tab ? undefined : requirement?.name}
+      actions={<CaseActions detail={detail} />}
+    >
       <CaseView detail={detail} />
     </Page>
   );
@@ -56,10 +61,12 @@ function CasePage() {
 function Page({
   number,
   requirement,
+  actions,
   children,
 }: {
   number?: number;
   requirement?: string | undefined;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const { project } = Route.useRouteContext();
@@ -69,7 +76,9 @@ function Page({
       : [
           {
             label: `Case ${number}`,
-            link: <Link to="." search={({ requirement: _requirement, ...prev }) => prev} />,
+            link: (
+              <Link to="." search={({ requirement: _requirement, act: _act, ...prev }) => prev} />
+            ),
           },
         ];
   return (
@@ -90,6 +99,7 @@ function Page({
           ...caseCrumb,
           ...(requirement ? [{ label: requirement }] : []),
         ]}
+        actions={actions}
       />
       {children}
     </>

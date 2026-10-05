@@ -10,7 +10,10 @@ import { filters, keys } from "./keys";
 
 /** A command on a case, or `start-case`, which has no case until it answers. */
 type CommandName = CaseCommandName | "start-case";
-type Body<N extends CommandName> = Omit<Input<N>, "project_id" | "case_id" | "expected_version">;
+export type Body<N extends CommandName> = Omit<
+  Input<N>,
+  "project_id" | "case_id" | "expected_version"
+>;
 /** What every command answers once it is applied: the case as it now stands. */
 type Result = Extract<Output<"decide">, { history_id: string | null }>;
 
@@ -62,7 +65,11 @@ export function useCommand<N extends CommandName>(
         error.status < 500 && error.code !== "in_flight" && error.code !== "unreadable";
       if (stored) armed.current = null;
       if (error.current) await writeCaseDetail(queryClient, error.current);
-      if (caseId) void queryClient.invalidateQueries({ queryKey: keys.caseDetail(caseId) });
+      if (!caseId) return;
+      // A confirmation worked out for the case as it was is asked for again before the next press.
+      if (error.code === "conflict")
+        queryClient.removeQueries({ queryKey: keys.casePreviews(caseId) });
+      void queryClient.invalidateQueries({ queryKey: keys.caseDetail(caseId) });
     },
   });
 

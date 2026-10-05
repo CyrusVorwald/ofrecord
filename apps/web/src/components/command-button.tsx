@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { useOnline } from "@/lib/online";
 import { usePendingIndicator } from "@/lib/pending";
 
-export const OFFLINE_REASON = "You are offline. Decisions need a connection.";
+export const OFFLINE_REASON = "You are offline. Changes need a connection.";
 
 /**
  * A button that sends a command: "Sending", busy, and disabled at once, a spinner after 300 ms,

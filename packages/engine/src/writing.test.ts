@@ -599,6 +599,39 @@ describe("how the engine writes", () => {
     ]);
   });
 
+  it("says when a requirement a command introduces asks no one", () => {
+    const requirement = {
+      id: "insurance",
+      name: "Insurance Record Check",
+      kind: "acknowledgement",
+      satisfiedBy: { any: true },
+      assignment: { role: "Finance" },
+    } as const;
+    const adding = (s: CaseState) => {
+      const p = preview(
+        s,
+        { command: "add-requirement", requirement, reason: "Insurer asks", references },
+        actors.kim,
+        at(9),
+      );
+      if (!p.ok) throw new Error(p.refusal.message);
+      const act = { caseName: "Case 4", requirementId: "insurance" };
+      return [...p.difference.sentences, consequence(p.before, p.after, act)];
+    };
+    const unasked = adding(caseWith());
+    expect(unasked).toEqual([
+      "This introduces Insurance Record Check.",
+      "No one is currently able to act on Insurance Record Check.",
+      "changes nothing else. No one is currently able to act on Insurance Record Check.",
+    ]);
+    expectWritten(unasked.slice(0, 2), ["Insurance Record Check"]);
+    const asked = caseWith({ eligibility: { ...caseWith().eligibility, insurance: ["sam"] } });
+    expect(adding(asked)).toEqual([
+      "This introduces Insurance Record Check.",
+      "changes nothing else.",
+    ]);
+  });
+
   it("says what each requirement asks of the reader, by its kind and state", () => {
     const quote = document(2, "documents", "doc-quote", "v1");
     const justification = document(2, "documents", "doc-just", "v1", {

@@ -22,6 +22,9 @@
           "decisionId": {
             "type": "string"
           },
+          "name": {
+            "type": "string"
+          },
           "outcomes": {
             "items": {
               "type": "string"

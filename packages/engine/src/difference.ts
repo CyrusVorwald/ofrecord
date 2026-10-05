@@ -28,14 +28,17 @@ function changesOf(before: Evaluation, after: Evaluation) {
   const reopened: string[] = [];
   const needsReconfirmation: string[] = [];
   const remainsValid: string[] = [];
+  const unasked: string[] = [];
   for (const r of after.requirements) {
     const p = prior.get(r.id);
     const wasPresent = p !== undefined && !isGone(p.status);
     const isPresent = !isGone(r.status);
     const affected = r.needsReconfirmation.length > 0;
     const wasAffected = (p?.needsReconfirmation.length ?? 0) > 0;
-    if (!wasPresent && isPresent && isWorkable(r.status)) introduced.push(r.id);
-    else if (wasPresent && !isPresent) withdrawn.push(r.id);
+    if (!wasPresent && isPresent && isWorkable(r.status)) {
+      introduced.push(r.id);
+      if (r.eligible.length === 0) unasked.push(r.id);
+    } else if (wasPresent && !isPresent) withdrawn.push(r.id);
     else if (p && isSettled(p.status) && isWorkable(r.status) && !affected) {
       reopened.push(r.id);
     }
@@ -62,6 +65,7 @@ function changesOf(before: Evaluation, after: Evaluation) {
     remainsValid: atStake ? remainsValid : [],
     milestonesReached: reached,
     milestonesLost: lost,
+    unasked,
     ended: after.ended && !before.ended ? after.ended.state : undefined,
     name: (id: string) => names.get(id) ?? id,
     milestone: (id: string) => theMilestone(milestoneNames.get(id) ?? id),
@@ -95,6 +99,12 @@ const remainsSentence = (c: Changes): string[] =>
       ]
     : [];
 
+/** "No one is currently able to act on Insurance check.", for a Requirement introduced asking no one. */
+const unaskedSentence = (c: Changes): string[] =>
+  c.unasked.length
+    ? [`No one is currently able to act on ${joinNames(c.unasked.map(c.name))}.`]
+    : [];
+
 /** "The Approved milestone would no longer be reached." */
 const lostSentence = (c: Changes): string[] =>
   c.milestonesLost.length
@@ -119,6 +129,7 @@ export function difference(before: Evaluation, after: Evaluation): Difference {
     ...(c.ended ? { ended: c.ended } : {}),
     sentences: [
       ...(clauses.length ? [`This ${joinNames(clauses)}.`] : []),
+      ...unaskedSentence(c),
       ...remainsSentence(c),
       ...(milestoneClauses.length ? [`This ${joinNames(milestoneClauses)}.`] : []),
       ...lostSentence(c),
@@ -181,6 +192,7 @@ export function consequence(before: Evaluation, after: Evaluation, act: Act): st
   ];
   return [
     clauses.length ? `${joinNames(clauses)}.` : "changes nothing else.",
+    ...unaskedSentence(c),
     ...remainsSentence(c),
     ...lostSentence(c),
     ...(act.outcome && after.headline ? [after.headline] : []),

@@ -17,6 +17,7 @@ import {
   setDescription,
   setStageOf,
   stackOf,
+  uniqueId,
   updatePart,
   updateRequirement,
 } from "./process-draft";
@@ -100,6 +101,11 @@ describe("the process draft", () => {
     const touched = updateRequirement(purchase, "budget", { name: "Budget review" });
     expect(JSON.stringify(touched)).toBe(JSON.stringify(purchase));
     expect(JSON.stringify(setStageOf(purchase, "legal", "review"))).toBe(JSON.stringify(purchase));
+  });
+
+  it("numbers an id from 2 until it is free", () => {
+    expect(uniqueId("insurance-check", ["budget"])).toBe("insurance-check");
+    expect(uniqueId("budget", ["budget", "budget-2", "legal"])).toBe("budget-3");
   });
 
   it("mints ids from the part's kind, unique across every part, kept through a rename", () => {

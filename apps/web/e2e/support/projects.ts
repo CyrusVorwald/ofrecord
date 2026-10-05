@@ -1,3 +1,4 @@
+import type { CaseDetail } from "@ofrecord/schemas";
 import type { APIRequestContext } from "@playwright/test";
 import { api } from "./api.ts";
 
@@ -18,8 +19,9 @@ export async function projectWithTemplate(
 }
 
 /**
- * Closes the case at `casePath`, if one was started, archives the project with this slug, if there
- * is one, and disposes of the context, so no later run or parallel worker finds either open.
+ * Closes the case at `casePath`, if one was started, first removing what a command added and left
+ * open, which would block closing it; archives the project with this slug, if there is one; and
+ * disposes of the context, so no later run or parallel worker finds either open.
  */
 export async function cleanUp(
   ctx: APIRequestContext,
@@ -27,8 +29,15 @@ export async function cleanUp(
   casePath?: string,
 ): Promise<void> {
   const calls = api(ctx);
-  if (casePath)
+  if (casePath) {
+    const read = await calls.get<CaseDetail>(casePath).catch(() => null);
+    for (const r of read?.evaluation.requirements ?? []) {
+      if (r.origin !== "added" || r.status === "withdrawn") continue;
+      const body = { requirement_id: r.id, reason: "E2E cleanup" };
+      await calls.post(`${casePath}/remove-requirement`, body).catch(() => {});
+    }
     await calls.post(`${casePath}/close-case`, { reason: "E2E cleanup" }).catch(() => {});
+  }
   const read = await calls.get<{ items: { id: string; slug: string }[] }>(
     "/api/v1/projects?limit=200",
   );
