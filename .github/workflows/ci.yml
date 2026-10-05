@@ -53,6 +53,10 @@ jobs:
       - run: pnpm adapter-imports
       - run: pnpm adapter-contracts
       - run: pnpm lint-selftest
+      # Nothing unused, and duplication, complexity, and code size only fall (tools/*-baseline.json).
+      - run: pnpm knip
+      - run: pnpm quality
+      - run: pnpm size:report
       # A cached test result is valid only while every package it reads is unchanged.
       - run: pnpm turbo-graph
       - run: pnpm banned-words
@@ -70,6 +74,26 @@ jobs:
       - run: pnpm tree:report
       - if: failure()
         run: docker compose logs keycloak mailpit
+
+  # Mutation testing of the engine and the schemas; turbo's cache skips it when neither changed.
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@v6
+        with:
+          path: .turbo
+          key: turbo-mutation-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-mutation-${{ runner.os }}-
+      - run: pnpm turbo run mutation --cache-dir=.turbo
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-reports
+          path: packages/*/reports/mutation
+          retention-days: 7
 
   e2e:
     runs-on: ubuntu-latest

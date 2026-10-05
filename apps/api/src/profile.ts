@@ -209,5 +209,3 @@ export async function loadProfile({
     http: [storage.http].filter((s): s is HttpSurface => s !== undefined),
   };
 }
-
-export type { Env };

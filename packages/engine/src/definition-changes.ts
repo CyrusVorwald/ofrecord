@@ -4,6 +4,7 @@ import {
   bySlug,
   decisionsNeeded,
   definitionSentences,
+  partNamer,
   typeName,
 } from "./definition-sentences.ts";
 import { theMilestone } from "./evaluate/names.ts";
@@ -42,17 +43,10 @@ export function definitionChanges(
   const types = bySlug(references.documentTypes);
   const attributes = bySlug(references.attributes);
   const sentences = definitionSentences(after, references).requirements;
-  const requirements = new Map(
-    [...(before?.requirements ?? []), ...after.requirements].map((r) => [r.id, r.name]),
+  const { milestone, part } = partNamer(
+    [...(before?.requirements ?? []), ...after.requirements],
+    [...(before?.milestones ?? []), ...after.milestones],
   );
-  const milestones = new Map(
-    [...(before?.milestones ?? []), ...after.milestones].map((m) => [m.id, m.name]),
-  );
-  const milestone = (id: string) => {
-    const name = milestones.get(id);
-    return name === undefined ? id : theMilestone(name);
-  };
-  const part = (id: string) => requirements.get(id) ?? milestone(id);
   const out: string[] = [];
   /** What `now` names that `was` did not, and the reverse, each a sentence about `subject`. */
   const delta = (
@@ -97,6 +91,7 @@ export function definitionChanges(
     before?.requirements ?? [],
     after.requirements,
     ["", null],
+    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
     (p, q) => {
       const r = q.name;
       if (p.kind !== q.kind) out.push(`${r} is now ${withArticle(q.kind)}.`);

@@ -47,6 +47,7 @@ type View = { id: string; name: string; search: CasesSearch; row?: ViewRow };
  * the reader may, or save it as a new View. Saving asks the server to refuse a View that changed
  * since it was read, and a refusal offers to read it again.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function ViewsBar({
   projectId,
   search,

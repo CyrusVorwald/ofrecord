@@ -132,6 +132,7 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
     return c.redirect(start.url, 302);
   });
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   app.get("/auth/callback", async (c) => {
     const sealed = getCookie(c, SIGN_IN_COOKIE);
     deleteCookie(c, SIGN_IN_COOKIE, { path: "/auth" });

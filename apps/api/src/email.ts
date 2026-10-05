@@ -38,8 +38,8 @@ export interface EmailDeps {
 }
 
 /** A decision or resend form is small; an upload is its file plus the form around it. */
-export const EMAIL_FORM_LIMIT = 64 * 1024;
-export const EMAIL_UPLOAD_LIMIT = EMAIL_UPLOAD_MAX_BYTES + EMAIL_FORM_LIMIT;
+const EMAIL_FORM_LIMIT = 64 * 1024;
+const EMAIL_UPLOAD_LIMIT = EMAIL_UPLOAD_MAX_BYTES + EMAIL_FORM_LIMIT;
 
 /** The fields a decision form sends; a repeated `evidence_id` arrives as a list. */
 async function formFields(c: Context) {
@@ -213,6 +213,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     return landingPage(c, 200, secret, view, {}, signedInName(link, signedIn));
   });
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   email.post("/:link/decide", formLimit, async (c) => {
     const secret = c.req.param("link");
     const opened = await open(c, secret, 409);
@@ -310,6 +311,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
    * Attaches a file the Requirement asks for (docs/api-surface.md, Emailed pages). The link stays
    * unused, so the page comes back with the file listed and the decision form still there.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   email.post("/:link/evidence", uploadLimit, async (c) => {
     const secret = c.req.param("link");
     const opened = await open(c, secret, 409);

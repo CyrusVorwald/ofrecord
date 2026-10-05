@@ -24,7 +24,7 @@ import * as ui from "./styles/classes.gen.ts";
 /** A page with the sign-out form: sign-out ends at the identity provider, so form posts may leave. */
 const policyWithSignOut = pagePolicy.replace(" form-action 'self';", "");
 
-export const base = (secret: string) => `/email/${secret}`;
+const base = (secret: string) => `/email/${secret}`;
 
 /** Whose page this is: the Organization, and the person the link was sent to when that is shown. */
 const header = (organization: string, recipient?: string) =>

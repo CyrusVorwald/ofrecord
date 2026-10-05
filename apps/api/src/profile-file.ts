@@ -4,7 +4,7 @@ import { z } from "zod";
  * The shape of a profile file (docs/deployment-profiles.md). Adapter names are the selections the
  * specification lists; which of them this build includes is the loader's check, not the schema's.
  */
-export const adapterNames = {
+const adapterNames = {
   identity: ["oidc", "workos"],
   identity_external: ["magic-link", "none"],
   email_out: ["mailpit", "postmark", "ses", "graph", "smtp"],
@@ -20,7 +20,7 @@ export const adapterNames = {
 
 const named = <const T extends readonly [string, ...string[]]>(values: T) => z.enum(values);
 
-export const profileFileSchema = z.strictObject({
+const profileFileSchema = z.strictObject({
   profile: z.string().regex(/^[a-z][a-z0-9-]*$/),
   organization_mode: z.enum(["multi-tree", "single-tree"]),
   adapters: z.strictObject({

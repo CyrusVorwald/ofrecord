@@ -17,7 +17,7 @@ interface TextValue {
 }
 
 /** The Record's text, over its Object's text Attributes' values: the first held, on one line, or null. */
-export function recordText(values: readonly TextValue[]): string | null {
+function recordText(values: readonly TextValue[]): string | null {
   const held = values
     .filter((v) => typeof v.value === "string" && v.value.trim() !== "")
     .sort((a, b) => byCodeUnit(a.attribute_id, b.attribute_id));

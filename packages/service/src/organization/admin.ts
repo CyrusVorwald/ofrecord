@@ -145,7 +145,7 @@ async function setArchived(ctx: OperationContext, projectId: string, archived: b
   return rowOf(ctx.tx, "projects", projectId);
 }
 
-export const createProject = implement(contracts.createProject, {
+const createProject = implement(contracts.createProject, {
   scope: "organization",
   async handler(ctx, input) {
     const id = await insertProject(ctx.tx, scopeOf(ctx), input);
@@ -155,7 +155,7 @@ export const createProject = implement(contracts.createProject, {
   },
 });
 
-export const updateProject = implement(contracts.updateProject, {
+const updateProject = implement(contracts.updateProject, {
   scope: "project",
   async handler(ctx, input) {
     await ctx.tx.execute(
@@ -166,7 +166,7 @@ export const updateProject = implement(contracts.updateProject, {
   },
 });
 
-export const archiveProject = implement(contracts.archiveProject, {
+const archiveProject = implement(contracts.archiveProject, {
   scope: "project",
   async handler(ctx, input) {
     // The row lock `start-case` takes too, so no case starts while the open ones are counted.
@@ -187,12 +187,12 @@ export const archiveProject = implement(contracts.archiveProject, {
   },
 });
 
-export const restoreProject = implement(contracts.restoreProject, {
+const restoreProject = implement(contracts.restoreProject, {
   scope: "project",
   handler: (ctx, input) => setArchived(ctx, input.project_id, false),
 });
 
-export const inviteMember = implement(contracts.inviteMember, {
+const inviteMember = implement(contracts.inviteMember, {
   scope: "handler",
   async handler(ctx, input) {
     const grants = await checkedGrants(ctx, input.grants, (i) => ["grants", i, "project_id"]);
@@ -249,7 +249,7 @@ export const inviteMember = implement(contracts.inviteMember, {
   },
 });
 
-export const removeMember = implement(contracts.removeMember, {
+const removeMember = implement(contracts.removeMember, {
   scope: "organization",
   async handler(ctx, input) {
     await lockAdministrators(ctx);
@@ -279,7 +279,7 @@ export const removeMember = implement(contracts.removeMember, {
   },
 });
 
-export const listRoleGrants = implement(contracts.listRoleGrants, {
+const listRoleGrants = implement(contracts.listRoleGrants, {
   scope: "organization",
   async handler(ctx, input) {
     const { member_id, project_id } = input;
@@ -297,7 +297,7 @@ export const listRoleGrants = implement(contracts.listRoleGrants, {
   },
 });
 
-export const grantRole = implement(contracts.grantRole, {
+const grantRole = implement(contracts.grantRole, {
   scope: "handler",
   async handler(ctx, input) {
     const member = await one<{ status: string }>(
@@ -321,7 +321,7 @@ export const grantRole = implement(contracts.grantRole, {
   },
 });
 
-export const revokeRole = implement(contracts.revokeRole, {
+const revokeRole = implement(contracts.revokeRole, {
   scope: "handler",
   async handler(ctx, input) {
     const grant = await one<{

@@ -202,7 +202,7 @@ export async function loadCase(
  * What the history says beyond its rows, folded in order: every change and opening from the detail,
  * each reassignment, and each fact change with the entry that made it.
  */
-export function readHistory(
+function readHistory(
   history: readonly HistoryRow[],
   definitionIdOf: ReadonlyMap<string, string>,
 ): Pick<CaseState, "changes" | "openedAt" | "reassignments" | "factChanges"> {
@@ -318,6 +318,7 @@ async function readEvidence(
          WHERE e.case_id = ${caseId} AND h.sequence <= ${lastSequence} ORDER BY h.sequence`,
   );
   const documentNames: Record<string, string> = {};
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   const evidence: EvidenceItem[] = evidenceRows.map((e) => {
     if (e.document_id && e.document_name) documentNames[e.document_id] = e.document_name;
     // A change at the source counts from when the poll saw it, so a read as of earlier ignores it.
@@ -388,7 +389,7 @@ export const currentVersionAt = (document: SQL, asOf: Date | null): SQL =>
             ORDER BY cv.version_number DESC LIMIT 1)`
     : sql`${document}.current_version_id`;
 
-export async function loadPolicies(
+async function loadPolicies(
   tx: Tx,
   projectId: string,
   requirements: Requirement[],

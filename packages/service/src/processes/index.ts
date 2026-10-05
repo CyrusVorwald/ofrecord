@@ -39,7 +39,7 @@ const versionColumns = sql`id, process_id, version_number, definition, definitio
  */
 export const startable = sql`archived_at IS NULL AND current_version_id IS NOT NULL`;
 
-export async function loadProcess(tx: Tx, projectId: string, processId: string) {
+async function loadProcess(tx: Tx, projectId: string, processId: string) {
   const process = await one<z.input<typeof ProcessRow>>(
     tx,
     sql`SELECT ${processColumns} FROM processes WHERE id = ${processId} AND project_id = ${projectId}`,
@@ -48,7 +48,7 @@ export async function loadProcess(tx: Tx, projectId: string, processId: string) 
   return process;
 }
 
-export async function loadProcessVersion(tx: Tx, versionId: string) {
+async function loadProcessVersion(tx: Tx, versionId: string) {
   const version = await one<z.input<typeof ProcessVersionRow>>(
     tx,
     sql`SELECT ${versionColumns} FROM process_versions WHERE id = ${versionId}`,
@@ -91,7 +91,7 @@ async function versionIn(ctx: OperationContext, projectId: string, versionId: st
  * Saves version n+1 and moves the pointer; refuses on blocking findings, and with `base` (null for
  * none), a save after another version, under the process's row lock, so of two saves one wins.
  */
-export async function saveVersion(
+async function saveVersion(
   ctx: OperationContext,
   process: z.input<typeof ProcessRow>,
   definition: ProcessDefinition,
@@ -170,7 +170,7 @@ const countAs = <T>(ctx: OperationContext, projectId: string, list: (tx: Tx) => 
     ? asSystem(ctx.tx, ctx.session, list)
     : list(ctx.tx);
 
-export const listProcesses = implement(contracts.listProcesses, {
+const listProcesses = implement(contracts.listProcesses, {
   scope: "project",
   handler(ctx, input) {
     return countAs(ctx, input.project_id, (tx) =>
@@ -190,7 +190,7 @@ export const listProcesses = implement(contracts.listProcesses, {
   },
 });
 
-export const getProcess = implement(contracts.getProcess, {
+const getProcess = implement(contracts.getProcess, {
   scope: "project",
   async handler(ctx, input) {
     const process = await loadProcess(ctx.tx, input.project_id, input.process_id);
@@ -224,7 +224,7 @@ export const getProcess = implement(contracts.getProcess, {
   },
 });
 
-export const listProcessVersions = implement(contracts.listProcessVersions, {
+const listProcessVersions = implement(contracts.listProcessVersions, {
   scope: "project",
   async handler(ctx, input) {
     await loadProcess(ctx.tx, input.project_id, input.process_id);
@@ -242,14 +242,14 @@ export const listProcessVersions = implement(contracts.listProcessVersions, {
   },
 });
 
-export const getProcessVersion = implement(contracts.getProcessVersion, {
+const getProcessVersion = implement(contracts.getProcessVersion, {
   scope: "project",
   handler(ctx, input) {
     return versionIn(ctx, input.project_id, input.process_version_id);
   },
 });
 
-export const checkProcess = implement(contracts.checkProcess, {
+const checkProcess = implement(contracts.checkProcess, {
   scope: "project",
   async handler(ctx, input) {
     if (input.process_id) await loadProcess(ctx.tx, input.project_id, input.process_id);
@@ -278,7 +278,7 @@ export const checkProcess = implement(contracts.checkProcess, {
   },
 });
 
-export const createProcess = implement(contracts.createProcess, {
+const createProcess = implement(contracts.createProcess, {
   scope: "project",
   async handler(ctx, input) {
     await refuseArchived(ctx.tx, input.project_id, "FOR KEY SHARE");
@@ -298,7 +298,7 @@ export const createProcess = implement(contracts.createProcess, {
   },
 });
 
-export const saveProcessVersion = implement(contracts.saveProcessVersion, {
+const saveProcessVersion = implement(contracts.saveProcessVersion, {
   scope: "project",
   async handler(ctx, input) {
     await refuseArchived(ctx.tx, input.project_id, "FOR KEY SHARE");
@@ -311,7 +311,7 @@ export const saveProcessVersion = implement(contracts.saveProcessVersion, {
  * The templates `enable-template` installs, each with what it installs by name, by code unit, and
  * with a Project named, the Process each installed there: its slug, saved from that template.
  */
-export const listTemplates = implement(contracts.listTemplates, {
+const listTemplates = implement(contracts.listTemplates, {
   scope: "organization",
   async handler(ctx, input) {
     const enabled = new Map<string, string>();
@@ -350,7 +350,7 @@ export const listTemplates = implement(contracts.listTemplates, {
   },
 });
 
-export const enableTemplate = implement(contracts.enableTemplate, {
+const enableTemplate = implement(contracts.enableTemplate, {
   scope: "project",
   async handler(ctx, input) {
     const template = templates[input.template];

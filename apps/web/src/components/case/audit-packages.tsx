@@ -32,6 +32,7 @@ export const focusAuditPackage = () =>
  * each queued, ready with its download and hash, or failed with the server's reason, and changed in
  * place by the stream's events. The latest shows; the earlier ones fold away.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function AuditPackages({ detail }: { detail: CaseDetail }) {
   const { project_id: projectId, id: caseId } = detail.case;
   const may = mayRun(useSession(), "generate-audit-package", projectId);

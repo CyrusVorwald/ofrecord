@@ -25,6 +25,10 @@
       "dependsOn": ["transit"]
     },
     "lint": {},
+    "mutation": {
+      "dependsOn": ["transit"],
+      "outputs": ["reports/mutation/**"]
+    },
     "test": {
       "dependsOn": ["transit"],
       "env": ["DATABASE_URL", "CI"]

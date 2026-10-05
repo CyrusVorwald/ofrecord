@@ -45,7 +45,7 @@ export const attributeList = (objectId: string, processId: string) =>
     limit: 200,
   });
 const assignments = defineCollection("assignments", "list-assignments");
-export const actors = defineCollection("actors", "list-actors");
+const actors = defineCollection("actors", "list-actors");
 /** A case's history, which nests under the case since its input names it. */
 export const history = defineCollection("history", "get-case-history");
 /** A case's latest 200 audit packages, newest first, in one read, under the case like its history. */

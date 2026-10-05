@@ -203,8 +203,9 @@ interface ListedCase {
   overdue: boolean;
 }
 
-export const listCases = implement(contracts.listCases, {
+const listCases = implement(contracts.listCases, {
   scope: "project",
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   async handler(ctx, input) {
     const assignee = input.assignee_actor_id === "me" ? ctx.actor.id : input.assignee_actor_id;
     // A Stage is active when its entry Milestone is reached (or it has none), its completion
@@ -331,7 +332,7 @@ export const listCases = implement(contracts.listCases, {
   },
 });
 
-export const getCase = implement(contracts.getCase, {
+const getCase = implement(contracts.getCase, {
   scope: "project",
   async handler(ctx, input) {
     const asOf = input.as_of ?? null;
@@ -344,7 +345,7 @@ export const getCase = implement(contracts.getCase, {
   },
 });
 
-export const explainCase = implement(contracts.explainCase, {
+const explainCase = implement(contracts.explainCase, {
   scope: "project",
   async handler(ctx, input) {
     const loaded = await loadCase(ctx.tx, { caseId: input.case_id, projectId: input.project_id });
@@ -371,7 +372,7 @@ export const explainCase = implement(contracts.explainCase, {
   },
 });
 
-export const getCaseHistory = implement(contracts.getCaseHistory, {
+const getCaseHistory = implement(contracts.getCaseHistory, {
   scope: "project",
   async handler(ctx, input) {
     const c = await one<{ id: string }>(
@@ -400,7 +401,7 @@ export const getCaseHistory = implement(contracts.getCaseHistory, {
   },
 });
 
-export const listEvidence = implement(contracts.listEvidence, {
+const listEvidence = implement(contracts.listEvidence, {
   scope: "project",
   async handler(ctx, input) {
     const loaded = await loadCase(ctx.tx, { caseId: input.case_id, projectId: input.project_id });
@@ -416,7 +417,7 @@ export const listEvidence = implement(contracts.listEvidence, {
   },
 });
 
-export const getEvidence = implement(contracts.getEvidence, {
+const getEvidence = implement(contracts.getEvidence, {
   scope: "handler",
   async handler(ctx, input) {
     const found = await one<{ case_id: string; project_id: string }>(
@@ -562,7 +563,7 @@ export const listAssignments = implement(contracts.listAssignments, {
   },
 });
 
-export const getAssignment = implement(contracts.getAssignment, {
+const getAssignment = implement(contracts.getAssignment, {
   scope: "handler",
   async handler(ctx, input) {
     const a = await one<AssignmentBase & { project_id: string }>(

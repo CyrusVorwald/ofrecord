@@ -18,7 +18,7 @@ export const requiresSignIn = (
  * The Requirement as the Case knows it: from the Process version's definition, else the inline
  * spec an `add-requirement` stored on `case_requirements.spec`.
  */
-export function requirementSpec(
+function requirementSpec(
   definition: ProcessDefinition,
   addedSpec: unknown,
   id: string,

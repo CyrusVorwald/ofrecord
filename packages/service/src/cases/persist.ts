@@ -201,6 +201,7 @@ async function insertHistory(
 }
 
 /** One `case_requirements` row per Requirement the evaluation knows, with the stored status. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 async function upsertCaseRequirements(
   w: Writer,
   result: Result | Started,

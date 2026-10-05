@@ -86,6 +86,7 @@ export function addEvidenceRefusal(
   return refusals.notEligible(name, `add evidence toward ${a.spec.name}`);
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function actionsFor(
   analysis: CaseAnalysis,
   state: CaseState,

@@ -48,6 +48,7 @@ export async function startFakeProvider(): Promise<FakeProvider> {
 
   // The handler reads the provider through this binding, which the listen below fills in.
   let provider: FakeProvider;
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", provider.issuer);
     const json = (status: number, body: unknown) => {

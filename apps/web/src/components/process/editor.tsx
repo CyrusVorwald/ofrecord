@@ -90,6 +90,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
 type Definition = ProcessDefinition;
 const item = (value: string, label: string, run: () => void) => ({ value, label, run });
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function ProcessEditor({
   project,
   process,

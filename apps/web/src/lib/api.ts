@@ -57,6 +57,7 @@ export interface FetchOptions {
   signal?: AbortSignal;
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export async function apiFetch<N extends OperationName>(
   name: N,
   input: Input<N>,

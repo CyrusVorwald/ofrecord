@@ -286,6 +286,7 @@ function common(applied: Applied) {
 }
 
 /** Checks, applies, settles opening and ending, and derives everything the service persists. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function run(
   state: CaseState,
   input: CommandInput,

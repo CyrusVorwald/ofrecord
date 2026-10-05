@@ -49,13 +49,28 @@ export async function loadDocument(tx: Tx, id: string) {
   return d;
 }
 
-export async function loadVersion(tx: Tx, id: string) {
+async function loadVersion(tx: Tx, id: string) {
   const v = await one<z.input<typeof DocumentVersionRow>>(
     tx,
     sql`SELECT ${versionColumns} FROM document_versions WHERE id = ${id}`,
   );
   if (!v) throw notFound("That document version was not found.");
   return v;
+}
+
+/** A document the caller may change: loaded, then held to its Project's write permission. */
+async function writableDocument(ctx: OperationContext, id: string) {
+  const document = await loadDocument(ctx.tx, id);
+  ctx.permissions.requireOn(document.project_id, "write");
+  return document;
+}
+
+/** A version the caller may read: loaded, then held to its document's Project's read permission. */
+async function readableVersion(ctx: OperationContext, id: string) {
+  const version = await loadVersion(ctx.tx, id);
+  const document = await loadDocument(ctx.tx, version.document_id);
+  ctx.permissions.requireOn(document.project_id, "read");
+  return version;
 }
 
 /**
@@ -140,7 +155,7 @@ export async function insertDocument(
   return loadDocument(ctx.tx, id);
 }
 
-export const listDocumentTypes = implement(contracts.listDocumentTypes, {
+const listDocumentTypes = implement(contracts.listDocumentTypes, {
   scope: "organization",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof DocumentTypeRow>>(
@@ -153,7 +168,7 @@ export const listDocumentTypes = implement(contracts.listDocumentTypes, {
   },
 });
 
-export const createDocumentType = implement(contracts.createDocumentType, {
+const createDocumentType = implement(contracts.createDocumentType, {
   scope: "organization",
   async handler(ctx, input) {
     const id = await insertDocumentType(ctx, input);
@@ -165,7 +180,7 @@ export const createDocumentType = implement(contracts.createDocumentType, {
   },
 });
 
-export const listDocuments = implement(contracts.listDocuments, {
+const listDocuments = implement(contracts.listDocuments, {
   scope: "handler",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof DocumentRow>>(
@@ -183,7 +198,7 @@ export const listDocuments = implement(contracts.listDocuments, {
   },
 });
 
-export const getDocument = implement(contracts.getDocument, {
+const getDocument = implement(contracts.getDocument, {
   scope: "handler",
   async handler(ctx, input) {
     const document = await loadDocument(ctx.tx, input.document_id);
@@ -195,7 +210,7 @@ export const getDocument = implement(contracts.getDocument, {
   },
 });
 
-export const createDocument = implement(contracts.createDocument, {
+const createDocument = implement(contracts.createDocument, {
   scope: "handler",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
@@ -208,21 +223,19 @@ export const createDocument = implement(contracts.createDocument, {
   },
 });
 
-export const updateDocument = implement(contracts.updateDocument, {
+const updateDocument = implement(contracts.updateDocument, {
   scope: "handler",
   async handler(ctx, input) {
-    const document = await loadDocument(ctx.tx, input.document_id);
-    ctx.permissions.requireOn(document.project_id, "write");
+    const document = await writableDocument(ctx, input.document_id);
     await ctx.tx.execute(sql`UPDATE documents SET name = ${input.name} WHERE id = ${document.id}`);
     return loadDocument(ctx.tx, document.id);
   },
 });
 
-export const archiveDocument = implement(contracts.archiveDocument, {
+const archiveDocument = implement(contracts.archiveDocument, {
   scope: "handler",
   async handler(ctx, input) {
-    const document = await loadDocument(ctx.tx, input.document_id);
-    ctx.permissions.requireOn(document.project_id, "write");
+    const document = await writableDocument(ctx, input.document_id);
     await ctx.tx.execute(
       sql`UPDATE documents SET archived_at = ${ctx.now} WHERE id = ${document.id} AND archived_at IS NULL`,
     );
@@ -230,7 +243,7 @@ export const archiveDocument = implement(contracts.archiveDocument, {
   },
 });
 
-export const listDocumentVersions = implement(contracts.listDocumentVersions, {
+const listDocumentVersions = implement(contracts.listDocumentVersions, {
   scope: "handler",
   async handler(ctx, input) {
     const document = await loadDocument(ctx.tx, input.document_id);
@@ -246,12 +259,10 @@ export const listDocumentVersions = implement(contracts.listDocumentVersions, {
   },
 });
 
-export const getDocumentVersion = implement(contracts.getDocumentVersion, {
+const getDocumentVersion = implement(contracts.getDocumentVersion, {
   scope: "handler",
   async handler(ctx, input) {
-    const version = await loadVersion(ctx.tx, input.document_version_id);
-    const document = await loadDocument(ctx.tx, version.document_id);
-    ctx.permissions.requireOn(document.project_id, "read");
+    const version = await readableVersion(ctx, input.document_version_id);
     const signed = await signedFile(ctx, version.file_id);
     if (!signed) throw notFound("That document version was not found.");
     return {
@@ -263,11 +274,10 @@ export const getDocumentVersion = implement(contracts.getDocumentVersion, {
   },
 });
 
-export const createDocumentVersion = implement(contracts.createDocumentVersion, {
+const createDocumentVersion = implement(contracts.createDocumentVersion, {
   scope: "handler",
   async handler(ctx, input) {
-    const document = await loadDocument(ctx.tx, input.document_id);
-    ctx.permissions.requireOn(document.project_id, "write");
+    const document = await writableDocument(ctx, input.document_id);
     requireNotArchived(document);
     return reserveUpload(ctx, {
       documentId: document.id,
@@ -283,7 +293,7 @@ export const createDocumentVersion = implement(contracts.createDocumentVersion, 
  * is refused here when it is empty or larger than the product reads in the request, and a browser
  * that names no type sends it as the type the emailed page uses.
  */
-export const createUpload = implement(contracts.createUpload, {
+const createUpload = implement(contracts.createUpload, {
   scope: "project",
   async handler(ctx, input) {
     checkFileSize(input.size_bytes, MAX_PDF_READ_BYTES);
@@ -296,11 +306,10 @@ export const createUpload = implement(contracts.createUpload, {
   },
 });
 
-export const confirmDocumentVersion = implement(contracts.confirmDocumentVersion, {
+const confirmDocumentVersion = implement(contracts.confirmDocumentVersion, {
   scope: "handler",
   async handler(ctx, input) {
-    const document = await loadDocument(ctx.tx, input.document_id);
-    ctx.permissions.requireOn(document.project_id, "write");
+    const document = await writableDocument(ctx, input.document_id);
     requireNotArchived(document);
     const { key } = await confirmPendingUpload(ctx, {
       fileId: input.file_id,
@@ -319,7 +328,7 @@ export const confirmDocumentVersion = implement(contracts.confirmDocumentVersion
   },
 });
 
-export const listSourceItems = implement(contracts.listSourceItems, {
+const listSourceItems = implement(contracts.listSourceItems, {
   scope: "organization",
   async handler(ctx, input) {
     const source = sourceNamed(ctx, input.provider);
@@ -348,11 +357,10 @@ export const listSourceItems = implement(contracts.listSourceItems, {
   },
 });
 
-export const importSourceItem = implement(contracts.importSourceItem, {
+const importSourceItem = implement(contracts.importSourceItem, {
   scope: "handler",
   async handler(ctx, input) {
-    const document = await loadDocument(ctx.tx, input.document_id);
-    ctx.permissions.requireOn(document.project_id, "write");
+    const document = await writableDocument(ctx, input.document_id);
     requireNotArchived(document);
     const source = sourceNamed(ctx, input.provider);
     let fetched: Awaited<ReturnType<typeof source.fetch>>;
@@ -383,12 +391,10 @@ export const importSourceItem = implement(contracts.importSourceItem, {
   },
 });
 
-export const getRendition = implement(contracts.getRendition, {
+const getRendition = implement(contracts.getRendition, {
   scope: "handler",
   async handler(ctx, input) {
-    const version = await loadVersion(ctx.tx, input.document_version_id);
-    const document = await loadDocument(ctx.tx, version.document_id);
-    ctx.permissions.requireOn(document.project_id, "read");
+    const version = await readableVersion(ctx, input.document_version_id);
     const rendition = await one<{
       id: string;
       kind: (typeof renditionKinds)[number];

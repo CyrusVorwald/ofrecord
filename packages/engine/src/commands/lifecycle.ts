@@ -52,7 +52,7 @@ const canonicalApplicability = (r: Requirement): string =>
  * Whether `next` asks more of a Requirement than `prior`: a tighter satisfaction rule, a new or
  * larger document or evidence requirement, or a changed applicability (docs/process-definition.md, Versioning).
  */
-export function tightened(prior: Requirement, next: Requirement): boolean {
+function tightened(prior: Requirement, next: Requirement): boolean {
   const rank = (r: Requirement): number =>
     "all" in r.satisfiedBy
       ? Number.MAX_SAFE_INTEGER
@@ -69,6 +69,7 @@ export function tightened(prior: Requirement, next: Requirement): boolean {
 }
 
 /** The difference between the running version and a newer one (docs/process-definition.md, Versioning). */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function migrationPlan(
   state: { definition: ProcessDefinition; changes: Change[] },
   analysis: CaseAnalysis,

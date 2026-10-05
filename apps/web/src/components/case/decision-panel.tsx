@@ -27,6 +27,7 @@ export const focusDecision = () =>
  * has Return and Reject under their hand. Another Outcome's confirmation is asked for when its
  * button gains focus or the pointer rests on it, with the reason as typed then.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function DecisionPanel({
   detail,
   requirement,

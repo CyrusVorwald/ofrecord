@@ -103,6 +103,7 @@ const sameIds = (a: readonly string[], b: readonly string[]) =>
  * person keeps their way in, else the first by id. A kept row takes the desired barred Actors; every
  * other open row closes; a desired Assignment without a row opens one.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 async function planAssignments(tx: Tx, input: ReconcileInput, now: Date): Promise<Reconciled> {
   const open = await rows<{
     id: string;

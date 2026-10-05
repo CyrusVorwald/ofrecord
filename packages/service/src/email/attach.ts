@@ -32,7 +32,7 @@ import { one } from "../session/index.ts";
  * bytes are deleted and the unconfirmed row is left for the worker's sweep.
  */
 export const EMAIL_UPLOAD_MAX_BYTES = 32 * 1024 * 1024;
-export const EMAIL_ATTACH_OPERATION = "email-attach-evidence";
+const EMAIL_ATTACH_OPERATION = "email-attach-evidence";
 
 export interface EmailAttachInput {
   /** The Actor of a signed-in session on the same browser, if any, for the sign-in rule. */

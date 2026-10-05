@@ -1,7 +1,8 @@
 /**
- * Every installed production dependency must carry a permissive license (ADR 0007). SPDX expressions
- * are evaluated: every operand of AND must be allowed, one operand of OR suffices. Recorded exceptions
- * are pinned to a package and the exact license string; a change to either fails the check.
+ * Every installed dependency must carry a permissive license (ADR 0007): the production tree, and
+ * the whole tree with the development tools. SPDX expressions are evaluated: every operand of AND
+ * must be allowed, one operand of OR suffices. Recorded exceptions are pinned to a package and the
+ * exact license string; a change to either fails the check.
  */
 import { execSync } from "node:child_process";
 
@@ -32,6 +33,15 @@ const exceptions: Record<string, string> = {
   "lightningcss-win32-x64-msvc": "MPL-2.0",
 };
 
+/** Development tooling only, run unmodified and never in the production tree (DECISIONS.md). */
+const devExceptions: Record<string, string> = {
+  ...exceptions,
+  "axe-core": "MPL-2.0",
+  "@axe-core/playwright": "MPL-2.0",
+  "@csstools/color-helpers": "MIT-0",
+  "@csstools/css-syntax-patches-for-csstree": "MIT-0",
+};
+
 function expressionAllowed(expression: string): boolean {
   const e = expression.trim().replace(/^\((.*)\)$/, "$1");
   if (/\bOR\b/i.test(e)) return e.split(/\s+OR\s+/i).some(expressionAllowed);
@@ -39,23 +49,31 @@ function expressionAllowed(expression: string): boolean {
   return allowed.has(e);
 }
 
-const raw = execSync("pnpm licenses list --json --prod", {
-  encoding: "utf8",
-  maxBuffer: 64 * 1024 * 1024,
-});
-const byLicense = JSON.parse(raw) as Record<string, { name: string; versions: string[] }[]>;
 const failures: string[] = [];
-let count = 0;
-for (const [license, packages] of Object.entries(byLicense)) {
-  for (const p of packages) {
-    count++;
-    if (expressionAllowed(license)) continue;
-    if (exceptions[p.name] === license) continue;
-    failures.push(`${p.name}@${p.versions.join(",")}: ${license}`);
+const counts: number[] = [];
+for (const [flag, allowedHere] of [
+  ["--prod", exceptions],
+  ["", devExceptions],
+] as const) {
+  const raw = execSync(`pnpm licenses list --json ${flag}`, {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const byLicense = JSON.parse(raw) as Record<string, { name: string; versions: string[] }[]>;
+  let count = 0;
+  for (const [license, packages] of Object.entries(byLicense)) {
+    for (const p of packages) {
+      count++;
+      if (expressionAllowed(license) || allowedHere[p.name] === license) continue;
+      failures.push(`${p.name}@${p.versions.join(",")}: ${license}${flag ? "" : " (development)"}`);
+    }
   }
+  counts.push(count);
 }
 if (failures.length) {
   console.error(`Disallowed licenses:\n  ${failures.join("\n  ")}`);
   process.exit(1);
 }
-console.log(`licenses: ${count} production packages, all allowed or recorded`);
+console.log(
+  `licenses: ${counts[0]} production packages and ${counts[1]} in all, every one allowed or recorded`,
+);

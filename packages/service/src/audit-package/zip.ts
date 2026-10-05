@@ -68,6 +68,7 @@ interface Prepared {
   offset: number;
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function writeZip(entries: readonly ZipEntry[], options: { modifiedAt: Date }): Uint8Array {
   if (entries.length > MAX_ENTRIES) {
     throw new RangeError(`A ZIP without ZIP64 holds at most ${MAX_ENTRIES} entries.`);

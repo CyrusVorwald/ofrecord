@@ -1,0 +1,124 @@
+/**
+ * Our own code, counted per workspace package and for `tools`, against `tools/size-baseline.json`.
+ * A code line is a line that holds a token: comments and blank lines are not counted, so
+ * documentation is never charged. Tests, stories, test support, generated files, migrations,
+ * snapshots, and test configuration are left out. A package fails when it grows past its baseline
+ * by more than `growthPercent` or `growthFloor` lines, whichever is larger, and a package missing
+ * from the baseline fails. `node tools/size-report.ts --update "<reason>"` records each changed
+ * count with the reason and the date.
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import ts from "typescript";
+
+interface Baseline {
+  date: string;
+  growthPercent: number;
+  growthFloor: number;
+  packages: Record<string, { lines: number; reason: string }>;
+}
+const BASELINE = "tools/size-baseline.json";
+const updateAt = process.argv.indexOf("--update");
+const reason = updateAt === -1 ? undefined : process.argv[updateAt + 1];
+if (updateAt !== -1 && !reason) {
+  console.error('--update needs the reason: node tools/size-report.ts --update "<reason>"');
+  process.exit(1);
+}
+
+const excluded =
+  /\.test\.tsx?$|\.stories\.tsx$|\/(testing|fixtures|e2e|migrations|__notices__|__snapshots__|\.storybook)\/|\.gen\.|(vitest|playwright)\.config\.ts$/;
+
+/** Each line a token of a TypeScript file stands on, JSDoc aside. */
+function tsLines(file: string, text: string): number {
+  const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
+  const lines = new Set<number>();
+  const visit = (node: ts.Node): void => {
+    if (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode)
+      return;
+    const children = node.getChildren(source);
+    if (children.length) {
+      children.forEach(visit);
+      return;
+    }
+    if (node.kind === ts.SyntaxKind.EndOfFileToken || !node.getText(source).trim()) return;
+    const first = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
+    const last = source.getLineAndCharacterOfPosition(node.getEnd()).line;
+    for (let line = first; line <= last; line++) lines.add(line);
+  };
+  visit(source);
+  return lines.size;
+}
+
+/** Each non-blank CSS line outside a comment. */
+const cssLines = (text: string): number =>
+  text
+    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ""))
+    .split("\n")
+    .filter((line) => line.trim()).length;
+
+const owners: [string, string][] = [["tools/", "tools"]];
+for (const parent of ["apps", "packages", "packages/adapters"]) {
+  for (const dir of readdirSync(parent)) {
+    const manifest = `${parent}/${dir}/package.json`;
+    if (existsSync(manifest))
+      owners.push([
+        `${parent}/${dir}/`,
+        (JSON.parse(readFileSync(manifest, "utf8")) as { name: string }).name,
+      ]);
+  }
+}
+owners.sort((a, b) => b[0].length - a[0].length);
+
+const counts: Record<string, number> = {};
+const tracked = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], {
+  encoding: "utf8",
+});
+for (const file of tracked.split("\n")) {
+  if (!/\.(tsx?|css)$/.test(file) || excluded.test(file) || !existsSync(file)) continue;
+  const owner = owners.find(([dir]) => file.startsWith(dir))?.[1];
+  if (!owner) continue;
+  const text = readFileSync(file, "utf8");
+  counts[owner] =
+    (counts[owner] ?? 0) + (file.endsWith(".css") ? cssLines(text) : tsLines(file, text));
+}
+
+const baseline = JSON.parse(readFileSync(BASELINE, "utf8")) as Baseline;
+const failures: string[] = [];
+for (const [name, lines] of Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))) {
+  const before = baseline.packages[name]?.lines;
+  if (before === undefined) {
+    console.log(`${name}: ${lines} code lines (no baseline)`);
+    failures.push(`${name} has no baseline`);
+    continue;
+  }
+  const allowance = Math.max(
+    Math.round((before * baseline.growthPercent) / 100),
+    baseline.growthFloor,
+  );
+  const delta = lines - before;
+  console.log(
+    `${name}: ${lines} code lines (baseline ${before}, ${delta >= 0 ? "+" : ""}${delta})`,
+  );
+  if (delta > allowance)
+    failures.push(`${name} grew ${delta} lines, past its allowance of ${allowance}`);
+}
+
+if (reason) {
+  const date = new Date().toISOString().slice(0, 10);
+  const packages = Object.fromEntries(
+    Object.entries(counts)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, lines]) => {
+        const kept = baseline.packages[name];
+        return [name, kept?.lines === lines ? kept : { lines, reason }];
+      }),
+  );
+  writeFileSync(BASELINE, `${JSON.stringify({ ...baseline, date, packages }, null, 2)}\n`);
+  console.log(`baseline updated: ${BASELINE}`);
+} else if (failures.length) {
+  console.error(
+    `${failures.join("\n")}\nShrink the code, or record why it grew: node tools/size-report.ts --update "<reason>".`,
+  );
+  process.exit(1);
+}

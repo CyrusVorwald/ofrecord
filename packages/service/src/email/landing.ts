@@ -122,6 +122,7 @@ export async function emailLanding(
   secret: string,
   signedInAs: string | undefined,
 ): Promise<LandingView> {
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   return readAs(deps, link, "email-landing", async (ctx) => {
     const { tx, now } = ctx;
     const actor = actorFor(ctx, link.projectId);
@@ -203,6 +204,7 @@ export async function emailLanding(
           .map((id) => names[id] ?? id),
         missing: requirement.evidence.missing,
       },
+      // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
       evidence: evidence.map((e) => {
         const towardName = e.requirement_id ? requirementNames.get(e.requirement_id) : undefined;
         return {

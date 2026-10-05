@@ -183,6 +183,7 @@ const panel = "rounded-md focus-visible:ring-3 focus-visible:ring-ring/50";
  * reason being typed, an open document, and its engine survive a resize and each other; the
  * stylesheet decides what shows.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function CaseView({ detail }: { detail: CaseDetail }) {
   const search: CaseSearch = useSearch({ strict: false });
   const navigate = useNavigate();

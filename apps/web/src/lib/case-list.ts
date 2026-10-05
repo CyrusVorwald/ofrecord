@@ -114,7 +114,7 @@ export const sameList = (a: CasesSearch, b: CasesSearch) =>
   viewKeys.every((key) => a[key] === b[key]);
 
 /** A search as `list-cases` reads it, where "Case 4", "case 4", and "#4" are the number 4. */
-export const caseQuery = (q: string) => q.trim().replace(/^(?:case\s*|#\s*)(\d+)$/i, "$1");
+const caseQuery = (q: string) => q.trim().replace(/^(?:case\s*|#\s*)(\d+)$/i, "$1");
 
 /** `list-cases`'s input: the search as it is, with the defaults it leaves out. */
 export function listInput(

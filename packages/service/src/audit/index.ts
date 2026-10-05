@@ -6,7 +6,7 @@ import { pagedRows } from "../pagination.ts";
 import { implement } from "../registry/definition.ts";
 
 /** The application audit log, readable with `org.audit.read` (docs/security.md). */
-export const listAuditEvents = implement(contracts.listAuditEvents, {
+const listAuditEvents = implement(contracts.listAuditEvents, {
   scope: "organization",
   async handler(ctx, input) {
     ctx.require("org.audit.read", null);

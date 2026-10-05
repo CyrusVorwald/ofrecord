@@ -19,6 +19,7 @@ import {
 const empty = (s: string | undefined) => !s || s.trim() === "";
 
 export const addRequirement: Handler<Input<"add-requirement">> = {
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   check(ctx) {
     const denied = route(ctx, "add a requirement");
     if (denied) return denied;

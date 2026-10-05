@@ -486,6 +486,7 @@ describe("how the engine writes", () => {
     );
   });
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   it("writes every explanation and difference by the rules", () => {
     const state = (patch: Partial<CaseState> = {}) => renamed(caseWith(patch));
     const quote = document(2, "documents", "doc-quote", "v1");
@@ -748,6 +749,7 @@ describe("how the engine writes", () => {
     expectWritten(sentences, [...sampleNames, ...Object.values(names.actors)]);
   });
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   it("writes every history sentence by the rules", () => {
     const names: HistoryNames = {
       actors: { ana: name.actor, kim: "Kim Chen", system: "System" },

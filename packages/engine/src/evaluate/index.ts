@@ -28,7 +28,7 @@ import {
 } from "./explain.ts";
 import { analyze, type CaseAnalysis, type RequirementAnalysis } from "./requirements.ts";
 
-export type { CaseAnalysis, RequirementAnalysis };
+export type { CaseAnalysis };
 export { analyze };
 
 /**
@@ -73,6 +73,7 @@ export function render(
   reader?: string,
 ): Evaluation {
   const actions = actor ? actionsFor(analysis, state, actor, now) : [];
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   const requirements: RequirementEvaluation[] = analysis.order.map((id) => {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
     const satisfying = satisfyingDecisions(a.decisions);

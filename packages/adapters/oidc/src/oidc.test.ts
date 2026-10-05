@@ -1,7 +1,7 @@
 import { isPortError } from "@ofrecord/ports";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type FakeProvider, startFakeProvider } from "./fake-provider.ts";
 import { oidcIdentity } from "./oidc.ts";
+import { type FakeProvider, startFakeProvider } from "./testing/fake-provider.ts";
 
 const clock = { now: () => new Date() };
 const redirectUri = "http://localhost:3000/auth/callback";

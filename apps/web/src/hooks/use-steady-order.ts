@@ -9,6 +9,7 @@ import { useLayoutEffect, useRef } from "react";
  * server's order afresh, once its rows arrive: while `pending`, the rows are still the list shown
  * before, and keep its order.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function useSteadyOrder<T extends { id: string }>(
   rows: T[],
   list: string,

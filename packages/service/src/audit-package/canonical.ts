@@ -15,6 +15,7 @@ function isPlainObject(value: object): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function write(value: unknown, path: string, indent: string): string {
   if (value === null) return "null";
   switch (typeof value) {

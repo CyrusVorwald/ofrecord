@@ -10,14 +10,17 @@
   },
   "scripts": {
     "typecheck": "tsc",
-    "lint": "biome check .",
-    "test": "vitest run"
+    "lint": "biome check --error-on-warnings .",
+    "test": "vitest run",
+    "mutation": "stryker run"
   },
   "dependencies": {
     "@ofrecord/schemas": "workspace:*"
   },
   "devDependencies": {
     "@ofrecord/typescript-config": "workspace:*",
+    "@stryker-mutator/core": "catalog:",
+    "@stryker-mutator/vitest-runner": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

@@ -198,6 +198,7 @@ function useCoversPage(region: RefObject<HTMLElement | null>, phone: boolean) {
  * The item's header and its file, from a fresh start for each item, and what the command palette
  * offers while it is open.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function ItemFile({
   item,
   previous,

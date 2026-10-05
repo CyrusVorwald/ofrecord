@@ -60,6 +60,7 @@ export function EvidenceList({
   );
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function EvidenceRow({
   item,
   added,

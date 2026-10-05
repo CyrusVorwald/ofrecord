@@ -377,6 +377,7 @@ export const uuidsIn = (text: string): string[] =>
 export function unresolvedIds(bundle: AuditBundle): string[] {
   const defined = new Set<string>();
   const used = new Set<string>();
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   const visit = (value: unknown): void => {
     if (typeof value === "string") {
       if (isUuid(value)) used.add(value);
@@ -401,6 +402,7 @@ export function unresolvedIds(bundle: AuditBundle): string[] {
 }
 
 /** RFC 4180: fields separated by commas, records by CRLF, quoted fields double their quotes. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function parseCsv(text: string): string[][] {
   const records: string[][] = [];
   let fields: string[] = [];

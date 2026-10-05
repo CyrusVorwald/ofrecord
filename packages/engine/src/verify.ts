@@ -63,6 +63,7 @@ function satisfiable(tests: Test[]): boolean {
   return true;
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function referenceFindings(n: Normalized, references: References): Finding[] {
   const out: Finding[] = [];
   const attributeSlugs = references.attributes.map((a) => a.slug);
@@ -107,6 +108,7 @@ function referenceFindings(n: Normalized, references: References): Finding[] {
   return out;
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function requirementFindings(
   r: NormalizedRequirement,
   n: Normalized,
@@ -202,6 +204,7 @@ function sodOrderFindings(
     .map((other) => findings.sodUnordered({ requirement: r, other }));
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function structureFindings(n: Normalized, references: References): Finding[] {
   const out: Finding[] = [];
   const edges = graph(n);

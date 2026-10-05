@@ -15,7 +15,7 @@
   },
   "scripts": {
     "typecheck": "tsc",
-    "lint": "biome check .",
+    "lint": "biome check --error-on-warnings .",
     "test": "vitest run",
     "migrate": "node src/migrate.ts",
     "render": "node src/render.ts",

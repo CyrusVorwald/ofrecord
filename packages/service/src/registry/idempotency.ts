@@ -12,8 +12,8 @@ import { jsonb } from "../sql.ts";
  * the status and body in the effect's transaction, so a retry replays the first answer whatever it
  * was, and a row still in flight means no effect committed.
  */
-export const KEY_TTL_MS = 24 * 60 * 60 * 1000;
-export const IN_FLIGHT_TAKEOVER_MS = 5 * 60 * 1000;
+const KEY_TTL_MS = 24 * 60 * 60 * 1000;
+const IN_FLIGHT_TAKEOVER_MS = 5 * 60 * 1000;
 
 export type Stored = { status: number; body: unknown };
 

@@ -29,6 +29,7 @@ const shown = (error: unknown) => (error && !isSignedOut(error) ? error : null);
  * Adding a file to a requirement (docs/client-architecture.md, Adding a file). The server says
  * whether it may be added and, for a type the requirement already has, which document it replaces.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function AddFile({
   detail,
   requirement,

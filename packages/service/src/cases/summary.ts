@@ -36,6 +36,7 @@ export async function caseSummary(
 }
 
 /** The Case's facts as a person reads them, in the order the Audit package prints them. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export async function caseFacts(
   tx: Tx,
   loaded: Pick<LoadedCase, "row" | "attributes" | "values" | "state">,

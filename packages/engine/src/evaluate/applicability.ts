@@ -16,7 +16,7 @@ function compare(fact: Scalar, op: "<" | "<=" | ">" | ">=", value: number): bool
   }
 }
 
-export function matchesUnary(fact: Fact, test: UnaryTest): boolean {
+function matchesUnary(fact: Fact, test: UnaryTest): boolean {
   if (test !== null && typeof test === "object") {
     if (typeof test.value !== "number" || fact === null) return false;
     const value = test.value;

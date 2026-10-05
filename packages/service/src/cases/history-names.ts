@@ -2,7 +2,7 @@ import {
   type HistoryNameFields,
   type HistoryNames,
   type HistorySentenceEntry,
-  historyNameFields,
+  type historyNameFields,
   historySentence,
 } from "@ofrecord/engine";
 import { CONFLICT_CHANGES_LIMIT, HistoryDetail, ProcessDefinition } from "@ofrecord/schemas";
@@ -19,10 +19,10 @@ import { historyColumns } from "./rows.ts";
  * The names a history entry carries beside its ids (docs/audit-package.md, JSON): the Requirement's
  * name, the Requirements open after it, and the Milestones reached after it, all as the version in
  * force at the entry named them, with Requirements added to the Case by their own spec. The engine
- * computes them; the command that writes an entry and every read of it call it through here, so the
- * event payload and the read agree.
+ * computes them, and the command that writes an entry and every read of it use the same fields, so
+ * the event payload and the read agree.
  */
-export { type HistoryNameFields, historyNameFields };
+export type { HistoryNameFields };
 
 type NamedEntry = Parameters<typeof historyNameFields>[2] & {
   process_version_id: string;

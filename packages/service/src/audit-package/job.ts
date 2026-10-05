@@ -40,7 +40,7 @@ import { writeZip } from "./zip.ts";
  * and every footer print it; the ZIP's own hash is its File's `sha256`.
  */
 export const AUDIT_PACKAGE_JOB = "generate-audit-package";
-export const auditPackageJobKey = (id: string) => `audit-package:${id}`;
+const auditPackageJobKey = (id: string) => `audit-package:${id}`;
 
 /** What a failed package says to the requester; the error stays in the audit log. */
 export const AUDIT_PACKAGE_FAILED_REASON = `The package could not be generated. ${ERROR_IN_AUDIT_LOG}`;
@@ -48,7 +48,7 @@ export const AUDIT_PACKAGE_REVOKED_REASON =
   "The person who asked for this package may no longer generate one.";
 
 /** The page size every Audit package PDF uses. */
-export const PDF_FORMAT = "Letter" as const;
+const PDF_FORMAT = "Letter" as const;
 
 export interface AssembledPackage {
   packageJson: string;
@@ -156,7 +156,7 @@ async function markFailed(ctx: OperationContext, id: string, reason: string): Pr
  * checks it is still queued, stores the ZIP (removed again if the transaction rolls back), records
  * the File, marks the request ready, and writes the audit event and the event.
  */
-export async function generateAuditPackageJob(
+async function generateAuditPackageJob(
   worker: Pick<WorkerView, "transaction">,
   id: string,
 ): Promise<void> {

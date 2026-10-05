@@ -72,7 +72,7 @@ export interface OperationContext extends CallerContext {
  * leaves it to the handler, which learns the Project from the row it loads or filters rows to the
  * Projects the caller may read. Commands are checked by the engine.
  */
-export type PermissionScope = "project" | "organization" | "handler";
+type PermissionScope = "project" | "organization" | "handler";
 
 /**
  * Work an operation does before its transaction opens, such as reading an uploaded file back, so no

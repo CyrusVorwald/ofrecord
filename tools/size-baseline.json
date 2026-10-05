@@ -1,0 +1,55 @@
+{
+  "date": "2026-10-05",
+  "growthPercent": 5,
+  "growthFloor": 100,
+  "packages": {
+    "@ofrecord/adapter-chromium": {
+      "lines": 180,
+      "reason": "first baseline"
+    },
+    "@ofrecord/adapter-local": {
+      "lines": 809,
+      "reason": "first baseline"
+    },
+    "@ofrecord/adapter-oidc": {
+      "lines": 158,
+      "reason": "first baseline"
+    },
+    "@ofrecord/api": {
+      "lines": 2100,
+      "reason": "first baseline"
+    },
+    "@ofrecord/db": {
+      "lines": 2158,
+      "reason": "first baseline"
+    },
+    "@ofrecord/engine": {
+      "lines": 4535,
+      "reason": "first baseline"
+    },
+    "@ofrecord/ports": {
+      "lines": 266,
+      "reason": "first baseline"
+    },
+    "@ofrecord/schemas": {
+      "lines": 4292,
+      "reason": "first baseline"
+    },
+    "@ofrecord/service": {
+      "lines": 13308,
+      "reason": "first baseline"
+    },
+    "@ofrecord/ui": {
+      "lines": 3138,
+      "reason": "first baseline"
+    },
+    "@ofrecord/web": {
+      "lines": 12142,
+      "reason": "first baseline"
+    },
+    "tools": {
+      "lines": 896,
+      "reason": "first baseline"
+    }
+  }
+}

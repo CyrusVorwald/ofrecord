@@ -109,6 +109,7 @@ const matching = (entry: DocumentEntry, items: EvidenceItem[]) =>
 const lackingFor = (entry: DocumentEntry, items: EvidenceItem[]) =>
   (entry.min ?? 1) - matching(entry, items).length;
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function requirementEvidence(
   requirement: NormalizedRequirement,
   analysis: EvidenceAnalysis,

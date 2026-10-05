@@ -46,6 +46,7 @@ export function RequirementCard({ id, editing }: { id: string; editing: Editing 
   );
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function OpenRequirement({
   id,
   editing,

@@ -26,6 +26,7 @@ export interface Executor extends ServiceDeps {
  * idempotency key, does the operation's work that must not wait in a transaction, opens the
  * transaction, and maps every failure to a ServiceError.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export async function execute(
   executor: Executor,
   name: string,
@@ -69,6 +70,7 @@ export async function execute(
       executor,
       caller,
       op.name,
+      // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
       async (ctx) => {
         const { tx } = ctx;
         if (op.kind !== "command") {

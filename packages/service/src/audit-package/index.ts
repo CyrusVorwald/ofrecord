@@ -21,7 +21,7 @@ import { packageFileName } from "./manifest.ts";
 const columns = sql`id, project_id, case_id, as_of, formats, status, failure_reason, file_id, package_hash, manifest_hash, generator_version, generated_at, generated_by_actor_id, created_at, updated_at`;
 
 /** `json` always, since the other formats are rendered from it, in the order json, pdf, csv. */
-export function normalizeFormats(
+function normalizeFormats(
   formats: readonly (typeof auditPackageFormats)[number][] | undefined,
 ): (typeof auditPackageFormats)[number][] {
   const asked = new Set(formats ?? auditPackageFormats);
@@ -35,7 +35,7 @@ const loadPackage = (ctx: OperationContext, id: string, projectId: string) =>
     sql`SELECT ${columns} FROM audit_packages WHERE id = ${id} AND project_id = ${projectId}`,
   );
 
-export const generateAuditPackageOperation = implement(contracts.generateAuditPackage, {
+const generateAuditPackageOperation = implement(contracts.generateAuditPackage, {
   scope: "project",
   async handler(ctx, input) {
     const c = await one<{ id: string; started_at: Date }>(
@@ -65,7 +65,7 @@ export const generateAuditPackageOperation = implement(contracts.generateAuditPa
   },
 });
 
-export const getAuditPackage = implement(contracts.getAuditPackage, {
+const getAuditPackage = implement(contracts.getAuditPackage, {
   scope: "project",
   async handler(ctx, input) {
     const row = await loadPackage(ctx, input.audit_package_id, input.project_id);
@@ -92,7 +92,7 @@ export const getAuditPackage = implement(contracts.getAuditPackage, {
   },
 });
 
-export const listAuditPackages = implement(contracts.listAuditPackages, {
+const listAuditPackages = implement(contracts.listAuditPackages, {
   scope: "project",
   async handler(ctx, input) {
     const { direction } = input;

@@ -38,6 +38,7 @@ export class Registry {
     for (const op of operations) this.add(op);
   }
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   add(operation: Operation): void {
     if (this.byName.has(operation.name)) {
       throw new Error(`Operation ${operation.name} is registered twice.`);

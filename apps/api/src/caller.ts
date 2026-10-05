@@ -24,7 +24,7 @@ import { HTTPException } from "hono/http-exception";
  */
 export const SESSION_COOKIE = "ofrecord_session";
 export const WEB_CHANNEL = "web";
-export const EMAIL_CHANNEL = "email";
+const EMAIL_CHANNEL = "email";
 
 export interface CallerDeps {
   service: Pick<Service, "sessions">;
@@ -120,7 +120,7 @@ export class ApiFailure extends Error {
  * defines the error body: the keys the registry reserves beside an output, less the envelope's own.
  * Anything else stays inside the process.
  */
-export const errorDetailKeys = Object.keys(errorDetails) as ErrorDetailKey[];
+const errorDetailKeys = Object.keys(errorDetails) as ErrorDetailKey[];
 
 /** The response body and headers for an error. */
 export function errorResponse(c: Context, error: ApiError): Response {

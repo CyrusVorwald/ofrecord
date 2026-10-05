@@ -33,12 +33,12 @@ export interface ValueHistoryInput {
   asOf: Date | null;
 }
 
-export const valueHistoryColumns = (asOf: Date | null) =>
+const valueHistoryColumns = (asOf: Date | null) =>
   sql`v.id, v.attribute_id, a.slug AS attribute, v.value, v.ordinal, v.active_from,
       CASE WHEN ${asOf}::timestamptz IS NOT NULL AND v.active_until > ${asOf}::timestamptz THEN NULL ELSE v.active_until END AS active_until,
       v.channel, v.history_id, v.created_by_actor_id, v.case_id`;
 
-export const valueHistoryWhere = (input: ValueHistoryInput) => {
+const valueHistoryWhere = (input: ValueHistoryInput) => {
   const cases = input.caseId
     ? sql`v.case_id = ${input.caseId}`
     : sql`v.case_id IN (SELECT id FROM cases WHERE record_id = ${input.recordId})`;
@@ -98,7 +98,7 @@ const withValues = async (
   return out;
 };
 
-export const listObjects = implement(contracts.listObjects, {
+const listObjects = implement(contracts.listObjects, {
   scope: "handler",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof ObjectRow>>(
@@ -114,7 +114,7 @@ export const listObjects = implement(contracts.listObjects, {
   },
 });
 
-export const listAttributeDefinitions = implement(contracts.listAttributeDefinitions, {
+const listAttributeDefinitions = implement(contracts.listAttributeDefinitions, {
   scope: "handler",
   async handler(ctx, input) {
     if (!input.object_id && !input.process_id) throw invalid("Name an object or a process.");
@@ -131,7 +131,7 @@ export const listAttributeDefinitions = implement(contracts.listAttributeDefinit
   },
 });
 
-export const createObject = implement(contracts.createObject, {
+const createObject = implement(contracts.createObject, {
   scope: "handler",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
@@ -146,7 +146,7 @@ export const createObject = implement(contracts.createObject, {
   },
 });
 
-export const updateObject = implement(contracts.updateObject, {
+const updateObject = implement(contracts.updateObject, {
   scope: "handler",
   async handler(ctx, input) {
     const object = await loadObject(ctx, input.object_id);
@@ -158,7 +158,7 @@ export const updateObject = implement(contracts.updateObject, {
   },
 });
 
-export const createAttribute = implement(contracts.createAttribute, {
+const createAttribute = implement(contracts.createAttribute, {
   scope: "handler",
   async handler(ctx, input) {
     if ((input.object_id === undefined) === (input.process_id === undefined)) {
@@ -230,6 +230,20 @@ async function insertAttribute(
   return id;
 }
 
+/** An Object and its Attributes as a Template names them. */
+export interface ObjectSeed {
+  name: string;
+  pluralName: string;
+  slug: string;
+  attributes: {
+    slug: string;
+    name: string;
+    type: string;
+    required?: boolean;
+    config?: Record<string, unknown>;
+  }[];
+}
+
 /**
  * The Project's Object with a slug, created with its Attributes when the Project has none; an
  * existing Object keeps the Attributes it has. Answers its id.
@@ -237,18 +251,7 @@ async function insertAttribute(
 export async function ensureObject(
   ctx: OperationContext,
   projectId: string,
-  object: {
-    name: string;
-    pluralName: string;
-    slug: string;
-    attributes: {
-      slug: string;
-      name: string;
-      type: string;
-      required?: boolean;
-      config?: Record<string, unknown>;
-    }[];
-  },
+  object: ObjectSeed,
 ): Promise<string> {
   const existing = await one<{ id: string }>(
     ctx.tx,
@@ -278,7 +281,7 @@ async function loadAttributeRow(ctx: OperationContext, id: string) {
   return row;
 }
 
-export const updateAttribute = implement(contracts.updateAttribute, {
+const updateAttribute = implement(contracts.updateAttribute, {
   scope: "handler",
   async handler(ctx, input) {
     const row = await loadAttributeRow(ctx, input.attribute_id);
@@ -296,7 +299,7 @@ export const updateAttribute = implement(contracts.updateAttribute, {
   },
 });
 
-export const archiveAttribute = implement(contracts.archiveAttribute, {
+const archiveAttribute = implement(contracts.archiveAttribute, {
   scope: "handler",
   async handler(ctx, input) {
     const row = await loadAttributeRow(ctx, input.attribute_id);
@@ -309,7 +312,7 @@ export const archiveAttribute = implement(contracts.archiveAttribute, {
   },
 });
 
-export const listRecords = implement(contracts.listRecords, {
+const listRecords = implement(contracts.listRecords, {
   scope: "handler",
   async handler(ctx, input) {
     const found = await pagedRows<Omit<z.input<typeof RecordRow>, "values">>(
@@ -327,7 +330,7 @@ export const listRecords = implement(contracts.listRecords, {
   },
 });
 
-export const getRecordsByIds = implement(contracts.getRecordsByIds, {
+const getRecordsByIds = implement(contracts.getRecordsByIds, {
   scope: "handler",
   async handler(ctx, input) {
     const items = await rows<Omit<z.input<typeof RecordRow>, "values">>(
@@ -341,7 +344,7 @@ export const getRecordsByIds = implement(contracts.getRecordsByIds, {
   },
 });
 
-export const getRecordHistory = implement(contracts.getRecordHistory, {
+const getRecordHistory = implement(contracts.getRecordHistory, {
   scope: "handler",
   async handler(ctx, input) {
     const record = await loadRecord(ctx, input.record_id);
@@ -360,7 +363,7 @@ export const getRecordHistory = implement(contracts.getRecordHistory, {
   },
 });
 
-export const createRecord = implement(contracts.createRecord, {
+const createRecord = implement(contracts.createRecord, {
   scope: "handler",
   async handler(ctx, input) {
     const object = await loadObject(ctx, input.object_id);
@@ -390,7 +393,7 @@ export const createRecord = implement(contracts.createRecord, {
   },
 });
 
-export const updateRecord = implement(contracts.updateRecord, {
+const updateRecord = implement(contracts.updateRecord, {
   scope: "handler",
   async handler(ctx, input) {
     const record = await loadRecord(ctx, input.record_id);

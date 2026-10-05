@@ -19,7 +19,7 @@ const inputShape = (op: OperationDefinition): Record<string, z.ZodType> =>
   op.input instanceof z.ZodObject ? (op.input.shape as Record<string, z.ZodType>) : {};
 
 /** Whether a field takes a list, once optional, default, and nullable wrappers are removed. */
-export const takesList = (schema: z.ZodType): boolean => unwrapped(schema) instanceof z.ZodArray;
+const takesList = (schema: z.ZodType): boolean => unwrapped(schema) instanceof z.ZodArray;
 
 function queryInput(c: Context, op: OperationDefinition): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -64,6 +64,7 @@ async function bodyInput(c: Context): Promise<Record<string, unknown>> {
 /** Failures thrown here reach `app.onError`, which answers every route in one shape. */
 export function bindRegistry(app: Hono<Env>, service: Service): void {
   for (const op of service.registry.definitions()) {
+    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
     app.on(op.method, honoPath(op.path), async (c) => {
       const caller = await callerFrom(c, { service });
       if (!caller) return errorResponse(c, notSignedIn());

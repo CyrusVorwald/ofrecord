@@ -5,7 +5,7 @@ import { isGone, isSettled, isWorkable } from "./status.ts";
 import { capitalize, joinNames } from "./text.ts";
 
 /** What a command changes, structured and in sentences (docs/case-model.md, Commands). */
-export const NOTHING_CHANGES = "Nothing about this case changes.";
+const NOTHING_CHANGES = "Nothing about this case changes.";
 
 /** The difference of a command that changes nothing, such as a migration to identical content. */
 export const noDifference = (): Difference => ({
@@ -21,6 +21,7 @@ export const noDifference = (): Difference => ({
 });
 
 /** What changed between two evaluations, by id, with the names the sentences use. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function changesOf(before: Evaluation, after: Evaluation) {
   const prior = new Map(before.requirements.map((r) => [r.id, r]));
   const names = new Map(after.requirements.map((r) => [r.id, r.name]));

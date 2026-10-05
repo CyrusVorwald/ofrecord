@@ -43,6 +43,7 @@ function* userFacingText(
   source: ts.SourceFile,
   propertyNames: boolean,
 ): Generator<{ text: string; pos: number }> {
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   const visit = function* (node: ts.Node): Generator<{ text: string; pos: number }> {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
       yield { text: node.text, pos: node.getStart(source) };

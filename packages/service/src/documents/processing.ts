@@ -21,7 +21,7 @@ export const PROCESSING_FAILED_REASON =
   "The file could not be processed. Add it again as a new version.";
 
 /** Marks a Version that could not be processed as failed, once; answers whether it did. */
-export async function failDocumentVersion(
+async function failDocumentVersion(
   ctx: OperationContext,
   versionId: string,
   reason = PROCESSING_FAILED_REASON,

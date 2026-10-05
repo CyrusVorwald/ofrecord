@@ -21,6 +21,7 @@ export interface Assignment {
   dueAt?: Date;
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function assignments(analysis: CaseAnalysis, state: CaseState): Assignment[] {
   if (analysis.ended) return [];
   const out: Assignment[] = [];

@@ -98,7 +98,7 @@ export const grantsInForce = (at?: Date) =>
 /** The unrevoked Role grants (see `grantsInForce`). */
 export const activeGrants = grantsInForce();
 
-export type RowAccess = "read" | "write" | "definitions";
+type RowAccess = "read" | "write" | "definitions";
 
 const permissionFor = (projectId: string | null, access: RowAccess): string | null => {
   if (access === "read") return projectId === null ? null : "project.read";
@@ -201,7 +201,7 @@ export const builtinRoles = {
 } as const;
 
 /** Every named permission: the Admin Role holds them all. */
-export const allPermissions: readonly string[] = builtinRoles.Admin;
+const allPermissions: readonly string[] = builtinRoles.Admin;
 
 /**
  * The system Actor holds every named permission in its Organization, so a check that looks for one

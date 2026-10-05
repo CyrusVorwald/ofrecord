@@ -44,6 +44,7 @@ export async function openRequirement(
  * From 1280 px, beside the list, it has a close control; Escape closes it and returns to its row.
  * The case's intake form response is not listed, since its answers are the case's facts.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function RequirementDetail({
   detail,
   requirement,

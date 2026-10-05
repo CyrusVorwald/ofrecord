@@ -123,7 +123,7 @@ const reference = (
  * stored, how it reduces to a literal for the engine, and how a person reads it. Adding a type is
  * one entry here.
  */
-export const attributeTypes = {
+const attributeTypes = {
   text,
   email: text,
   phone: {
@@ -162,6 +162,7 @@ export const attributeTypes = {
   },
   currency: {
     // Stored as typed, less grouping commas and leading zeros: "01,250.5" is "1250.5".
+    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
     check(value, field) {
       const { amount, currency } = (value ?? {}) as { amount?: unknown; currency?: unknown };
       if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency))
@@ -262,7 +263,7 @@ const typeOf = (field: TypedField): AttributeType => {
   return t;
 };
 
-export const attributeColumns = sql`id, object_id, process_id, slug, name, type, is_required, is_unique, is_multi_value, is_builtin, config, archived_at`;
+const attributeColumns = sql`id, object_id, process_id, slug, name, type, is_required, is_unique, is_multi_value, is_builtin, config, archived_at`;
 
 export async function attributesOfObject(tx: Tx, objectId: string): Promise<AttributeDef[]> {
   return rows<AttributeDef>(

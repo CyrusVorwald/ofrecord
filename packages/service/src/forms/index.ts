@@ -23,7 +23,7 @@ const formColumns = sql`id, project_id, name, slug, current_version_id, archived
 const versionColumns = sql`id, form_id, version_number, schema, schema_version, saved_by_actor_id, created_at`;
 const responseColumns = sql`id, project_id, form_version_id, values, submitted_by_actor_id, channel, submitted_at, created_at`;
 
-export async function loadForm(tx: Tx, formId: string) {
+async function loadForm(tx: Tx, formId: string) {
   const form = await one<z.input<typeof FormRow>>(
     tx,
     sql`SELECT ${formColumns} FROM forms WHERE id = ${formId}`,
@@ -58,6 +58,7 @@ export function findIntakeForm(tx: Tx, projectId: string, slug: string) {
  * field's type. Answers the values as stored and each field's problem at `[prefix, slug]`, in the
  * form's order, then any value for a field the form lacks.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function checkFormValues(
   schema: FormSchema,
   values: Record<string, unknown>,
@@ -156,7 +157,7 @@ export async function ensureForm(
   return id;
 }
 
-export const listForms = implement(contracts.listForms, {
+const listForms = implement(contracts.listForms, {
   scope: "handler",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof FormRow>>(
@@ -172,7 +173,7 @@ export const listForms = implement(contracts.listForms, {
   },
 });
 
-export const getForm = implement(contracts.getForm, {
+const getForm = implement(contracts.getForm, {
   scope: "handler",
   async handler(ctx, input) {
     const form = await loadForm(ctx.tx, input.form_id);
@@ -184,7 +185,7 @@ export const getForm = implement(contracts.getForm, {
   },
 });
 
-export const createForm = implement(contracts.createForm, {
+const createForm = implement(contracts.createForm, {
   scope: "handler",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
@@ -197,7 +198,7 @@ export const createForm = implement(contracts.createForm, {
   },
 });
 
-export const saveFormVersion = implement(contracts.saveFormVersion, {
+const saveFormVersion = implement(contracts.saveFormVersion, {
   scope: "handler",
   async handler(ctx, input) {
     const form = await loadForm(ctx.tx, input.form_id);
@@ -206,7 +207,7 @@ export const saveFormVersion = implement(contracts.saveFormVersion, {
   },
 });
 
-export const submitForm = implement(contracts.submitForm, {
+const submitForm = implement(contracts.submitForm, {
   scope: "project",
   async handler(ctx, input) {
     const form = await loadForm(ctx.tx, input.form_id);
@@ -225,7 +226,7 @@ export const submitForm = implement(contracts.submitForm, {
   },
 });
 
-export async function loadFormResponse(tx: Tx, id: string) {
+async function loadFormResponse(tx: Tx, id: string) {
   const response = await one<z.input<typeof FormResponseRow>>(
     tx,
     sql`SELECT ${responseColumns} FROM form_responses WHERE id = ${id}`,
@@ -234,7 +235,7 @@ export async function loadFormResponse(tx: Tx, id: string) {
   return response;
 }
 
-export const getFormResponse = implement(contracts.getFormResponse, {
+const getFormResponse = implement(contracts.getFormResponse, {
   scope: "handler",
   async handler(ctx, input) {
     const response = await loadFormResponse(ctx.tx, input.form_response_id);

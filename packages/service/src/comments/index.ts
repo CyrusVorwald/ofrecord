@@ -72,7 +72,7 @@ async function subjectProject(
   return r.project_id;
 }
 
-export const createComment = implement(contracts.createComment, {
+const createComment = implement(contracts.createComment, {
   scope: "handler",
   async handler(ctx, input) {
     const projectId = await subjectProject(ctx, input);
@@ -126,7 +126,7 @@ const threadOrder = (list: string): KeysetSort => ({
   keys: [instantKey(sql`created_at`), idKey(sql`id`)],
 });
 
-export const listComments = implement(contracts.listComments, {
+const listComments = implement(contracts.listComments, {
   scope: "handler",
   async handler(ctx, input) {
     const projectId = await subjectProject(ctx, input);
@@ -142,7 +142,7 @@ export const listComments = implement(contracts.listComments, {
   },
 });
 
-export const listCommentReplies = implement(contracts.listCommentReplies, {
+const listCommentReplies = implement(contracts.listCommentReplies, {
   scope: "handler",
   async handler(ctx, input) {
     const parent = await one<{ id: string; project_id: string | null }>(
@@ -161,7 +161,7 @@ export const listCommentReplies = implement(contracts.listCommentReplies, {
   },
 });
 
-export const deleteComment = implement(contracts.deleteComment, {
+const deleteComment = implement(contracts.deleteComment, {
   scope: "handler",
   async handler(ctx, input) {
     // Only the author may delete, and anyone else learns nothing (not found, never forbidden).

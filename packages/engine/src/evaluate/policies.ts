@@ -31,5 +31,5 @@ export function policiesInForce(
   return { inForce, missing };
 }
 
-export const policyName = (state: CaseState, slug: string): string =>
+const policyName = (state: CaseState, slug: string): string =>
   state.names.policies?.[slug] ?? state.policies.find((p) => p.slug === slug)?.name ?? slug;

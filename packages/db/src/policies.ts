@@ -294,7 +294,7 @@ export function renderPolicy(table: string, name: string, command: Command, spec
   return `CREATE POLICY "${name}" ON "${table}" FOR ${command.toUpperCase()}${using}${check};`;
 }
 
-export function renderPolicies(table: TableName): string[] {
+function renderPolicies(table: TableName): string[] {
   return Object.entries(tablePolicies(table)).map(([command, spec]) =>
     renderPolicy(table, `${table}_${command}`, command as Command, spec),
   );
@@ -330,7 +330,7 @@ export const appendOnlyTables = tableNames.filter(
  * the columns granted are exactly the list. Append-only tables also carry the explicit REVOKE an
  * auditor looks for.
  */
-export function renderGrants(table: TableName): string[] {
+function renderGrants(table: TableName): string[] {
   const shape = grantShape(table);
   const grant = `GRANT ${shape.table.join(", ")} ON "${table}" TO ofrecord_app;`;
   const out = shape.appendOnly
@@ -389,7 +389,7 @@ export const ownerScopes: Partial<
 };
 
 /** Standard triggers: the owner scope when the table has an owner, `updated_at` when it has the column. */
-export function renderTriggers(table: TableName): string[] {
+function renderTriggers(table: TableName): string[] {
   const out: string[] = [];
   const scopes = ownerScopes[table];
   if (scopes) {

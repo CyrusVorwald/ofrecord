@@ -27,8 +27,8 @@ import { type CallerDeps, callerFrom, errorResponse, notSignedIn } from "./calle
  * and the cursor moves to it. A poll with no notification reads the Organization's newest sequence
  * instead, which is a number and not a row.
  */
-export const HEARTBEAT_MS = 15_000;
-export const POLL_EVERY_TICKS = 4;
+const HEARTBEAT_MS = 15_000;
+const POLL_EVERY_TICKS = 4;
 const PAGE = 500;
 
 /** The stream's timing, injectable so a test can watch a heartbeat and the poll fallback. */
@@ -135,6 +135,7 @@ function streamEvents(
     signedIn: () => Promise<boolean>;
   },
 ) {
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   return streamSSE(c, async (stream) => {
     let alive = true;
     let woken = false;

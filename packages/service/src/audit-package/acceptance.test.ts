@@ -119,6 +119,7 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
     expectCriterionTwo(bundle, htmlText(h.ports.staticPdf.lastHtml ?? "").join("\n"));
   });
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   it("criterion 2: every entry, Evidence item, and Policy version is in the PDF", () => {
     const c = bundle.cases[0];
     if (!c) throw new Error("no case");
@@ -172,6 +173,7 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
     }
   });
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   it("puts a name beside every id in the CSVs, or names a row the package lists", () => {
     /** The columns that may name each id column, in the same file. */
     const named: Record<string, string[]> = {

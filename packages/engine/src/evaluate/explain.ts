@@ -261,7 +261,7 @@ export function headline(
 }
 
 /** "It is due on 3 May 2026."; once passed, "It was due today." or "It was due 2 days ago." */
-export function dueSentence(dueAt: Date, now: Date): string {
+function dueSentence(dueAt: Date, now: Date): string {
   if (dueAt.getTime() < now.getTime()) {
     const days = daysBetween(dueAt, now);
     return days === 0 ? "It was due today." : `It was due ${count(days, "day")} ago.`;
@@ -304,6 +304,7 @@ function reconfirmationSentences(
 }
 
 /** The explanation of one Requirement's status, calling `reader`, when given, "you". */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function statusExplanation(
   a: RequirementAnalysis,
   analysis: CaseAnalysis,
@@ -449,6 +450,7 @@ export function stageExplanation(stage: StageStanding, analysis: CaseAnalysis): 
  * that waits for one Requirement says its state in the same sentence: "The Approved milestone
  * waits for Approval, which is waiting on you."
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function blockers(
   analysis: CaseAnalysis,
   state: CaseState,

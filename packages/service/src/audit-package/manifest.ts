@@ -20,9 +20,9 @@ export const AUDIT_PACKAGE_GENERATOR_VERSION = "ofrecord-audit-package/3";
 export const packageFileName = (caseNumber: number, asOf: Date): string =>
   `case-${caseNumber}-audit-${asOf.toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")}.zip`;
 
-export const MANIFEST_PATH = "manifest.json";
-export const PACKAGE_JSON_PATH = "package.json";
-export const PACKAGE_PDF_PATH = "package.pdf";
+const MANIFEST_PATH = "manifest.json";
+const PACKAGE_JSON_PATH = "package.json";
+const PACKAGE_PDF_PATH = "package.pdf";
 
 /** The package's files other than the manifest: `package.json`, the PDF when asked, then `csv/*` sorted. */
 export function packageFiles(input: {

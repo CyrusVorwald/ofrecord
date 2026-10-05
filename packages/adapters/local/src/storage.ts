@@ -223,6 +223,7 @@ export function localStorage(options: LocalStorageOptions): StoragePort {
     url: URL;
   }
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   async function handleUpload(request: Request, { key, expRaw, sig, url }: SignedRequest) {
     const ct = url.searchParams.get("ct") ?? "";
     const max = url.searchParams.get("max") ?? "";

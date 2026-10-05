@@ -117,6 +117,7 @@ async function resolveIntake(
  * Every problem, the intake's and the new Record's, is answered at once; a Record's value that an
  * intake field gave, missing or of the wrong type, is named at that field.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 async function resolveRecord(
   ctx: OperationContext,
   input: StartInput,

@@ -30,4 +30,4 @@ alert, badge, button, card, input, label, native select, and textarea keep their
 - `hooks/use-mobile.ts`: reads `(width < 48rem)`, Tailwind's own `max-md`, through `useSyncExternalStore`, so it agrees with the stylesheet at a fractional width and is right on the first render.
 - `combobox.tsx`: `ComboboxChip` takes `removeLabel`, the name of its remove button, which upstream leaves unnamed, and the button is 44 px below `md`, a target a phone can tap.
 - `sidebar.tsx`: no `sidebar_state` cookie, which nothing reads, and no Ctrl or Cmd with B shortcut, which fired while a person typed; folded off the canvas, it is `inert`, so its links leave the tab order and the accessibility tree.
-- Biome rules the shipped code breaks are off per file in `biome.json`: `breadcrumb.tsx`, `button-group.tsx`, `field.tsx`, `input-group.tsx`, `item.tsx`, and `label.tsx`.
+- Biome rules the shipped code breaks are off per file in `biome.json`: `breadcrumb.tsx`, `button-group.tsx`, `field.tsx`, `input-group.tsx`, `item.tsx`, and `label.tsx`; the cognitive complexity limit is off for `lib/command-score.ts`, cmdk's scoring as ported.

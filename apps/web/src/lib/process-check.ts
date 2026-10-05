@@ -5,7 +5,7 @@ import { ApiError, apiFetch, type Output } from "./api";
 import { keys } from "./keys";
 
 /** How long after the last change the draft is checked, as a Check runs (docs/client-architecture.md). */
-export const CHECK_MS = 400;
+const CHECK_MS = 400;
 
 type Sections = "requirements" | "stages" | "milestones";
 /** A 400's problems: each part's by its index and field, the process's by field, and the rest. */

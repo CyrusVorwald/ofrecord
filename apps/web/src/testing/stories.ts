@@ -941,7 +941,7 @@ const attribute = (n: number, slug: string, type: string, config: Attribute["con
 });
 
 /** What a requirement's applicability may name: an amount, a yes or no, and a choice of three. */
-export const attributes: Attribute[] = [
+const attributes: Attribute[] = [
   attribute(1, "amount", "currency"),
   attribute(2, "urgent", "checkbox"),
   attribute(3, "category", "select", {

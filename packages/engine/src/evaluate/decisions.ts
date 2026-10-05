@@ -28,7 +28,7 @@ export interface DecisionAnalysis {
  * The last change that supersedes earlier Decisions on the Requirement: a reopen, a Return it
  * received, a Return it made (the returning Requirement stays open), or a removal.
  */
-export function lastReset(state: CaseState, requirementId: string): number {
+function lastReset(state: CaseState, requirementId: string): number {
   let last = 0;
   for (const c of state.changes) {
     if (
@@ -70,7 +70,8 @@ export function currentOf(id: string, evidence: EvidenceAnalysis): string {
   return current;
 }
 
-export function triggersFor(
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
+function triggersFor(
   decision: Decision,
   requirement: NormalizedRequirement,
   state: CaseState,

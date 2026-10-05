@@ -8,7 +8,7 @@ import * as queue from "./queue.ts";
 import type { JobKind, WorkerView } from "./worker.ts";
 
 /** A claimed job whose payload its kind's schema has read. */
-export type TypedJob<P> = Omit<ClaimedJob, "payload"> & { payload: P };
+type TypedJob<P> = Omit<ClaimedJob, "payload"> & { payload: P };
 
 type Body<P> =
   | {

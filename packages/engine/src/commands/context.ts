@@ -104,7 +104,7 @@ export type Applied =
   | (AppliedBase & { command: "close-case" })
   | (AppliedBase & { command: "migrate-case"; migration: Migration });
 
-export type AppliedFor<C extends Command> = Extract<Applied, { command: C }>;
+type AppliedFor<C extends Command> = Extract<Applied, { command: C }>;
 
 export interface Handler<I extends CommandInput = CommandInput> {
   check(ctx: Context<I>): Refusal | null;

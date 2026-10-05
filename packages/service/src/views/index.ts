@@ -128,7 +128,7 @@ async function requireProcess(ctx: OperationContext, projectId: string, processI
   if (!process) throw notFound("That process was not found.");
 }
 
-export const listViews = implement(contracts.listViews, {
+const listViews = implement(contracts.listViews, {
   scope: "project",
   async handler(ctx, input) {
     // By name, by code unit, then the id, as a list of saved views reads.
@@ -148,14 +148,14 @@ export const listViews = implement(contracts.listViews, {
   },
 });
 
-export const getView = implement(contracts.getView, {
+const getView = implement(contracts.getView, {
   scope: "project",
   async handler(ctx, input) {
     return loadView(ctx, input.project_id, input.view_id);
   },
 });
 
-export const createView = implement(contracts.createView, {
+const createView = implement(contracts.createView, {
   scope: "project",
   async handler(ctx, input) {
     if (input.is_shared && !mayShare(ctx, input.project_id)) throw shareRefused();
@@ -174,7 +174,7 @@ export const createView = implement(contracts.createView, {
   },
 });
 
-export const updateView = implement(contracts.updateView, {
+const updateView = implement(contracts.updateView, {
   scope: "project",
   async handler(ctx, input) {
     const view = await changeableView(
@@ -205,7 +205,7 @@ export const updateView = implement(contracts.updateView, {
   },
 });
 
-export const deleteView = implement(contracts.deleteView, {
+const deleteView = implement(contracts.deleteView, {
   scope: "project",
   async handler(ctx, input) {
     const view = await changeableView(ctx, input.project_id, input.view_id, (v) => v.is_shared);

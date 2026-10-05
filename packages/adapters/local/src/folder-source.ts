@@ -56,6 +56,7 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
   };
 
   /** The real path of an item, refusing anything that leaves the root. */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   async function locate(id: string | undefined, forFile: boolean) {
     if (id !== undefined && !validId(id)) {
       throw new PortError("invalid_item", "That item id is not valid.");

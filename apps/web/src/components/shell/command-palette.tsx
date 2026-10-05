@@ -205,6 +205,7 @@ export function CommandPalette({
 }
 
 /** The field and what it finds, from a fresh start each time the palette opens. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function PaletteList({
   registered,
   saved,

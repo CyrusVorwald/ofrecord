@@ -10,13 +10,13 @@ import type {
 } from "@ofrecord/schemas";
 
 /** Defaults from docs/process-definition.md applied at verification and evaluation; the saved definition is as authored. */
-export interface ImpactTriggers {
+interface ImpactTriggers {
   onEvidenceSuperseded: ImpactEffect;
   onFactChange: ImpactEffect;
   onDependencyReopen: ImpactEffect;
 }
 
-export interface NormalizedOutcome extends Outcome {
+interface NormalizedOutcome extends Outcome {
   returns: string[];
 }
 

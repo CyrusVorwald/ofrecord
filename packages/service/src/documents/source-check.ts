@@ -23,7 +23,7 @@ import { uuidArray } from "../sql.ts";
  */
 export const SOURCE_CHECK_JOB = "check-source-versions";
 export const SOURCE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-export const SOURCE_CHECK_BATCH = 500;
+const SOURCE_CHECK_BATCH = 500;
 
 /** The start of the next six-hour slot after `now`, in UTC. */
 export const nextSourceCheckAt = (now: Date): Date =>

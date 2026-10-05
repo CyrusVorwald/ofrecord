@@ -10,7 +10,7 @@ import { uuidArray } from "../sql.ts";
 import { adminOperations, projectColumns } from "./admin.ts";
 
 /** Organization group (docs/api-surface.md, Organization). */
-export const whoami = implement(contracts.whoami, {
+const whoami = implement(contracts.whoami, {
   scope: "organization",
   async handler(ctx) {
     const organization = await one<{ id: string; name: string; slug: string }>(
@@ -35,7 +35,7 @@ export const whoami = implement(contracts.whoami, {
   },
 });
 
-export const listMembers = implement(contracts.listMembers, {
+const listMembers = implement(contracts.listMembers, {
   scope: "organization",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof MemberRow>>(
@@ -53,7 +53,7 @@ export const listMembers = implement(contracts.listMembers, {
  * The Actor directory: every Actor of the Organization, the System Actor included, so a client
  * names the bare Actor ids other reads carry. `ids` narrows it to those Actors.
  */
-export const listActors = implement(contracts.listActors, {
+const listActors = implement(contracts.listActors, {
   scope: "organization",
   async handler(ctx, input) {
     const ids = input.ids;
@@ -70,7 +70,7 @@ export const listActors = implement(contracts.listActors, {
   },
 });
 
-export const listRoles = implement(contracts.listRoles, {
+const listRoles = implement(contracts.listRoles, {
   scope: "organization",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof RoleRow>>(
@@ -84,7 +84,7 @@ export const listRoles = implement(contracts.listRoles, {
   },
 });
 
-export const listProjects = implement(contracts.listProjects, {
+const listProjects = implement(contracts.listProjects, {
   scope: "organization",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof ProjectRow>>(
@@ -99,7 +99,7 @@ export const listProjects = implement(contracts.listProjects, {
   },
 });
 
-export const getProject = implement(contracts.getProject, {
+const getProject = implement(contracts.getProject, {
   scope: "project",
   async handler(ctx, input) {
     const project = await one<z.input<typeof ProjectRow>>(

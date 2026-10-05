@@ -26,7 +26,15 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "preset": "recommended"
+      "preset": "recommended",
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": { "maxAllowedComplexity": 15 }
+        }
+      },
+      "suspicious": { "noImportCycles": "error" },
+      "nursery": { "noFloatingPromises": "error", "noMisusedPromises": "error" }
     }
   },
   "javascript": {
@@ -242,6 +250,10 @@
     {
       "includes": ["packages/ui/src/components/label.tsx"],
       "linter": { "rules": { "a11y": { "noLabelWithoutControl": "off" } } }
+    },
+    {
+      "includes": ["packages/ui/src/lib/command-score.ts"],
+      "linter": { "rules": { "complexity": { "noExcessiveCognitiveComplexity": "off" } } }
     }
   ]
 }

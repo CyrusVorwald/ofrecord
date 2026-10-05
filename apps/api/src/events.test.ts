@@ -14,6 +14,7 @@ type Streamed = {
 };
 
 /** Reads server-sent events until `until` matches one, or the deadline passes. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 async function collect(
   response: Response,
   until: (event: Streamed) => boolean,
@@ -61,6 +62,7 @@ function frames(response: Response) {
   const received: Streamed[] = [];
   let taken = 0;
   let ended = false;
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   void (async () => {
     let buffer = "";
     try {

@@ -45,13 +45,13 @@ export function writeCsv(
 }
 
 /** One column of a CSV file: its header and how a row's cell is read. */
-export interface CsvColumn<T> {
+interface CsvColumn<T> {
   name: string;
   value: (row: T) => CsvValue;
 }
 
 /** A whole file from one column spec, so each column's name and value are written once. */
-export function csvFile<T>(columns: readonly CsvColumn<T>[], rows: readonly T[]): string {
+function csvFile<T>(columns: readonly CsvColumn<T>[], rows: readonly T[]): string {
   return writeCsv(
     columns.map((c) => c.name),
     rows.map((row) => Object.fromEntries(columns.map((c) => [c.name, c.value(row)]))),

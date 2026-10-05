@@ -30,6 +30,7 @@ type ErrorResponse = { description: string; body: z.ZodType };
  * operation that declares refusals, read or write, answers 422 with `refusal`; and one that reaches
  * a port that can be away answers 503.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function errorResponsesFor(op: OperationDefinition): Record<number, ErrorResponse> {
   const hasBody = op.method !== "GET";
   const writes = op.kind !== "read";
@@ -100,6 +101,7 @@ const responseHeaders = z.object({
 const forQuery = (schema: z.ZodType): z.ZodType =>
   unwrapped(schema) instanceof z.ZodUnion ? z.boolean().optional() : schema;
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function registerOperations(app: OpenAPIHono, operations: readonly OperationDefinition[]) {
   app.openAPIRegistry.registerComponent("securitySchemes", "session", {
     type: "apiKey",

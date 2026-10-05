@@ -1,5 +1,6 @@
 import type { FormSchema, ProcessDefinition } from "@ofrecord/schemas";
 import { builtinRoles } from "../permissions.ts";
+import type { ObjectSeed } from "../records/index.ts";
 
 /**
  * A Template: a Process with the Forms, Policies, Roles, Object, and document types it names,
@@ -12,18 +13,7 @@ export interface Template {
   title: string;
   /** One line saying what the template is for, as `list-templates` shows it. */
   description: string;
-  object: {
-    name: string;
-    pluralName: string;
-    slug: string;
-    attributes: {
-      slug: string;
-      name: string;
-      type: string;
-      required?: boolean;
-      config?: Record<string, unknown>;
-    }[];
-  };
+  object: ObjectSeed;
   /** Each Role by name, with the permissions it is created with where the Organization has none. */
   roles: Record<string, readonly string[]>;
   documentTypes: { slug: string; name: string }[];

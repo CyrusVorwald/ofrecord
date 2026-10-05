@@ -45,7 +45,7 @@ export async function enqueue(tx: Tx, scope: Scope, job: JobSpec): Promise<strin
   return inserted[0]?.id ?? null;
 }
 
-export const JOBS_CHANNEL = "ofrecord_jobs";
+const JOBS_CHANNEL = "ofrecord_jobs";
 
 /** Claims up to `limit` due jobs for `workerId` under a worker session. `now` comes from the clock port. */
 export async function claim(

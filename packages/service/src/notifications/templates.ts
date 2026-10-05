@@ -94,7 +94,7 @@ function leadOf(c: AssignmentNotice | FailureNotice): string[] {
 }
 
 /** A notice's parts in reading order, each plain text. */
-export interface NoticeParts {
+interface NoticeParts {
   subject: string;
   lead: string[];
   due?: { sentence: string; overdue: boolean } | undefined;
@@ -110,7 +110,7 @@ const caseSubject = (k: NoticeCase) => `${k.processName} (Case ${k.number})`;
  * Every sentence of a notice. A notice about a Case has the one subject, its Process and number,
  * so a mail client threads them and no text a person typed reaches a header.
  */
-export function noticeParts(c: NoticeContent): NoticeParts {
+function noticeParts(c: NoticeContent): NoticeParts {
   const footer = [
     `Not ${c.recipientName}? Please ignore this email.`,
     `Sent by OfRecord for ${c.organizationName}.`,
@@ -161,7 +161,7 @@ export function noticeParts(c: NoticeContent): NoticeParts {
 }
 
 /** The plain text body: the parts in order, a blank line between groups. */
-export function noticeText(p: NoticeParts): string {
+function noticeText(p: NoticeParts): string {
   return [
     [...p.lead, p.due?.sentence],
     [p.heading?.title, p.heading?.started],
@@ -232,7 +232,7 @@ const fact = (role: Role, style: string, text: string) =>
  * The HTML body: Postmark's skeleton (a centred presentation table, the light colours inline)
  * holding the emailed page's order at its width, 576 px, with its 20 px gutter.
  */
-export function noticeHtml(p: NoticeParts): string {
+function noticeHtml(p: NoticeParts): string {
   const facts = p.facts.length
     ? table(
         'width="100%"',

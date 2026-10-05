@@ -3,7 +3,7 @@
  * may not import adapters, so the few calls the tests need are repeated here. Nothing here deletes
  * mail: each run finds its own message by a marker instead.
  */
-export interface MailpitAddress {
+interface MailpitAddress {
   Name: string;
   Address: string;
 }

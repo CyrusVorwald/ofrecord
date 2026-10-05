@@ -11,7 +11,7 @@ export function RequirementList({ evaluation }: { evaluation: Evaluation }) {
   const { requirements, waitingOnYou } = evaluation;
   const { itemProps } = useListNavigation(
     requirements.map((r) => r.id),
-    (id) => openRequirement(navigate, id),
+    (id) => void openRequirement(navigate, id),
   );
   return (
     <ul className="-mx-3 flex flex-col divide-y">

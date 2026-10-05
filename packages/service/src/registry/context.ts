@@ -12,7 +12,7 @@ import type { CallerContext, OperationContext, ServiceDeps } from "./definition.
  * A failure's message as it is stored: without the NUL character, which `text` and `jsonb`
  * refuse, and cut to a length the audit log and the job row can hold.
  */
-export const ERROR_TEXT_LIMIT = 2000;
+const ERROR_TEXT_LIMIT = 2000;
 export function cleanError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   return message.replaceAll("\u0000", "").slice(0, ERROR_TEXT_LIMIT);

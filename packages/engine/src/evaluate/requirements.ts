@@ -87,6 +87,7 @@ type Base = Pick<
  * removals. A Requirement added by command, even one the definition knows, has origin `added` and
  * blocks closure until it is done (docs/case-model.md, Commands).
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function requirementSet(state: CaseState, n: Normalized): Map<string, Base> {
   const set = new Map<string, Base>();
   for (const r of n.requirements.values()) {
@@ -269,7 +270,7 @@ function analyzeBlocking(
   };
 }
 
-export function analyzeCase(input: CaseState, now: Date, n: Normalized): CaseAnalysis {
+function analyzeCase(input: CaseState, now: Date, n: Normalized): CaseAnalysis {
   const state = ordered(input);
   const evidence = analyzeEvidence(state);
   const unblocked = new Map<string, Unblocked>();

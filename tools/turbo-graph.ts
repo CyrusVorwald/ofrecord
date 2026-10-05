@@ -1,10 +1,10 @@
 /**
- * A cached test or typecheck result is valid only while its inputs are unchanged, and a package's
- * tests read its workspace dependencies' sources. Each `test` and `typecheck` task depends on its
- * package's `transit` task, and each `transit` on its dependencies' (turbo.json), so an edit in
- * `packages/schemas` changes the hash of every task downstream. This reads Turborepo's dry run and
- * fails when a task hashes only its own package's files, or leaves out a file outside its package
- * that its turbo.json names.
+ * A cached test, typecheck, or mutation result is valid only while its inputs are unchanged, and a
+ * package's tests read its workspace dependencies' sources. Each `test`, `typecheck`, and
+ * `mutation` task depends on its package's `transit` task, and each `transit` on its dependencies'
+ * (turbo.json), so an edit in `packages/schemas` changes the hash of every task downstream. This
+ * reads Turborepo's dry run and fails when a task hashes only its own package's files, or leaves out
+ * a file outside its package that its turbo.json names.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -20,8 +20,9 @@ interface DryTask {
   inputs: Record<string, string>;
 }
 
+const checkedTasks = ["test", "typecheck", "mutation"];
 const dry = JSON.parse(
-  execFileSync("pnpm", ["exec", "turbo", "run", "test", "typecheck", "--dry=json"], {
+  execFileSync("pnpm", ["exec", "turbo", "run", ...checkedTasks, "--dry=json"], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: 64 * 1024 * 1024,
@@ -42,7 +43,7 @@ const workspaceDeps = (directory: string): string[] => {
 const failures: string[] = [];
 let checked = 0;
 for (const t of dry.tasks) {
-  if (t.task !== "test" && t.task !== "typecheck") continue;
+  if (!checkedTasks.includes(t.task)) continue;
   checked += 1;
   const transit = `${t.package}#transit`;
   if (!t.dependencies.includes(transit)) {
@@ -70,11 +71,18 @@ for (const t of dry.tasks) {
     if (!hashed.some((h) => h.startsWith(path))) failures.push(`${t.taskId} does not hash ${path}`);
   }
 }
-for (const required of ["@ofrecord/api#test", "@ofrecord/service#test"]) {
+for (const required of [
+  "@ofrecord/api#test",
+  "@ofrecord/service#test",
+  "@ofrecord/engine#mutation",
+  "@ofrecord/schemas#mutation",
+]) {
   if (!byId.get(required)?.dependencies.length) failures.push(`${required} lists no dependency`);
 }
 if (failures.length) {
   console.error(`A cached result could outlive a change upstream:\n  ${failures.join("\n  ")}`);
   process.exit(1);
 }
-console.log(`turbo-graph: ${checked} test and typecheck tasks hash their workspace dependencies`);
+console.log(
+  `turbo-graph: ${checked} test, typecheck, and mutation tasks hash their workspace dependencies`,
+);

@@ -22,6 +22,7 @@ const citedVersionIds = (ctx: Context, a: RequirementAnalysis): string[] =>
   policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).inForce.map((p) => p.versionId);
 
 export const decide: Handler<Input<"decide">> = {
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   check(ctx) {
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;

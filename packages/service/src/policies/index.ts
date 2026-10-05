@@ -12,9 +12,9 @@ import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
 /** Policies (docs/api-surface.md): versioned governing texts with the dates each was in force. */
 const policyColumns = sql`id, project_id, name, slug, citation, current_version_id, archived_at, created_at, updated_at`;
 /** Dates come back as text so no time zone touches them. */
-export const policyVersionColumns = sql`id, policy_id, version_number, text, effective_from::text AS effective_from, effective_until::text AS effective_until, source_url, saved_by_actor_id, created_at`;
+const policyVersionColumns = sql`id, policy_id, version_number, text, effective_from::text AS effective_from, effective_until::text AS effective_until, source_url, saved_by_actor_id, created_at`;
 
-export async function loadPolicy(tx: Tx, id: string) {
+async function loadPolicy(tx: Tx, id: string) {
   const policy = await one<z.input<typeof PolicyRow>>(
     tx,
     sql`SELECT ${policyColumns} FROM policies WHERE id = ${id}`,
@@ -23,7 +23,7 @@ export async function loadPolicy(tx: Tx, id: string) {
   return policy;
 }
 
-export const listPolicies = implement(contracts.listPolicies, {
+const listPolicies = implement(contracts.listPolicies, {
   scope: "handler",
   async handler(ctx, input) {
     return pagedRows<z.input<typeof PolicyRow>>(
@@ -39,7 +39,7 @@ export const listPolicies = implement(contracts.listPolicies, {
   },
 });
 
-export const getPolicy = implement(contracts.getPolicy, {
+const getPolicy = implement(contracts.getPolicy, {
   scope: "handler",
   async handler(ctx, input) {
     const policy = await loadPolicy(ctx.tx, input.policy_id);
@@ -61,7 +61,7 @@ export const getPolicy = implement(contracts.getPolicy, {
   },
 });
 
-export const createPolicy = implement(contracts.createPolicy, {
+const createPolicy = implement(contracts.createPolicy, {
   scope: "handler",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
@@ -71,7 +71,7 @@ export const createPolicy = implement(contracts.createPolicy, {
   },
 });
 
-export const savePolicyVersion = implement(contracts.savePolicyVersion, {
+const savePolicyVersion = implement(contracts.savePolicyVersion, {
   scope: "handler",
   async handler(ctx, input) {
     const policy = await loadPolicy(ctx.tx, input.policy_id);

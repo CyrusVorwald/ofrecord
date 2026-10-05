@@ -23,19 +23,24 @@
     "licenses:check": "node tools/licenses.ts",
     "tree:report": "node tools/tree-report.ts",
     "format": "biome format --write .",
-    "check": "biome check .",
+    "check": "biome check --error-on-warnings .",
     "typecheck:tools": "tsc -p tools/tsconfig.json",
     "adapter-imports": "node tools/adapter-imports.ts",
     "adapter-contracts": "node tools/adapter-contracts.ts",
     "lint-selftest": "node tools/lint-selftest.ts",
     "turbo-graph": "node tools/turbo-graph.ts",
+    "knip": "knip",
+    "quality": "node tools/quality.ts",
+    "size:report": "node tools/size-report.ts",
     "dev:seed": "pnpm --filter @ofrecord/api seed"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:",
-    "@types/node": "catalog:"
+    "@types/node": "catalog:",
+    "knip": "catalog:",
+    "jscpd": "catalog:"
   },
   "type": "module"
 }

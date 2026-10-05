@@ -117,6 +117,7 @@ const recipientsOf = (
  * opened it, to those its Requirement did not already wait on, `returned` when a Return reopened
  * its Requirement, else `assigned`. The Actor whose own command opened it is not told about it.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export async function noticeOpenedAssignments(
   tx: Tx,
   scope: Scope,
@@ -355,6 +356,7 @@ export const sendNotification = defineJobKind({
   key: (p) => `notification:${p.notification_id}`,
   maxAttempts: 5,
   leaseSeconds: 60,
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   async handler(ctx, job) {
     const notice = await one<NoticeRow>(
       ctx.tx,

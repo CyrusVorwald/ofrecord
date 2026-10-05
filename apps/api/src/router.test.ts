@@ -73,6 +73,7 @@ describe("registry binding", async () => {
     }
   });
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   it("places every field where the router reads it, and documents the status, headers, and tier", () => {
     expect(Object.keys(document.components.securitySchemes ?? {})).toEqual(["session"]);
     for (const op of operations) {

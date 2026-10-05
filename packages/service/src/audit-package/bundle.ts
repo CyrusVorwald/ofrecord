@@ -43,6 +43,7 @@ export interface BuildInput {
 
 /** Orders by each key in turn: numbers numerically, strings by code unit, null first. */
 function compareBy<T>(...keys: ((item: T) => string | number | null | undefined)[]) {
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   return (a: T, b: T): number => {
     for (const key of keys) {
       const x = key(a) ?? null;
@@ -353,7 +354,8 @@ async function attributesAt(tx: Tx, loaded: LoadedCase, lastSequence: number, as
 type ValueRows = Awaited<ReturnType<typeof attributesAt>>["valueRows"];
 
 /** Every Actor the package names, from each part that names one. */
-export function actorIdsNamed(parts: {
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
+function actorIdsNamed(parts: {
   startedBy: string;
   history: readonly { actor_id: string; on_behalf_of_actor_id: string | null }[];
   details: readonly { detail: HistoryDetail }[];
@@ -482,7 +484,7 @@ async function bundlePolicyVersions(
 }
 
 /** Each migration by the instant: the versions it moved between and what it changed. */
-export function bundleMigrations(details: Details, history: History) {
+function bundleMigrations(details: Details, history: History) {
   return details
     .filter((d) => d.entry.command === historyCommand("migrate-case") && d.detail.migration)
     .map((d) => {

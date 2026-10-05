@@ -121,7 +121,7 @@ export const withArticle = (noun: string): string =>
   `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
 
 /** "at least 25,000"; "person"; "not set". */
-export function describeUnary(test: UnaryTest): string {
+function describeUnary(test: UnaryTest): string {
   if (test !== null && typeof test === "object") {
     const value = renderLiteral(test.value);
     switch (test.op) {

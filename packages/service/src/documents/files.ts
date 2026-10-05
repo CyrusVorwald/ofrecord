@@ -15,12 +15,12 @@ import { one, rows, type Tx } from "../session/index.ts";
  * confirmed, so the worker can remove one that never was. A File never sits in memory twice: bytes
  * that arrive as a stream are stored as they stream and hashed from the stored object.
  */
-export const UPLOAD_TTL_SECONDS = 15 * 60;
+const UPLOAD_TTL_SECONDS = 15 * 60;
 /** A reserved upload outlives its signed URL by this much, so a slow confirm still finds it. */
-export const UPLOAD_ROW_GRACE_SECONDS = 60 * 60;
-export const DOWNLOAD_TTL_SECONDS = 5 * 60;
+const UPLOAD_ROW_GRACE_SECONDS = 60 * 60;
+const DOWNLOAD_TTL_SECONDS = 5 * 60;
 /** How many abandoned uploads one maintenance pass removes. */
-export const UPLOAD_PURGE_LIMIT = 500;
+const UPLOAD_PURGE_LIMIT = 500;
 
 /** "240 KB", "2.4 MB": a size as a page says it, in units of 1024 bytes. */
 export function fileSizeText(bytes: number): string {
@@ -95,7 +95,7 @@ const fileByHash = (tx: Tx, sha256: string) =>
   );
 
 /** The hash and size of stored bytes, read back once; null when nothing is stored under the key. */
-export async function hashStored(
+async function hashStored(
   storage: StoragePort,
   key: string,
 ): Promise<{ sha256: string; size: number } | null> {

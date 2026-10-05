@@ -54,6 +54,7 @@ describe.skipIf(!databaseUrl())("policies and grants as rendered", () => {
    * everyone per rendered command, named `{table}_{command}`. An extra permissive policy widens
    * access, so any policy the rendering does not name is a difference.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   async function policyMismatches(table: TableName): Promise<string[]> {
     const found = await policies(table);
     const expected = policyCommands(table).map((c) => `${table}_${c}`);
