@@ -1,3 +1,4 @@
+import { Button } from "@ofrecord/ui/components/button";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -10,7 +11,7 @@ import { CaseList, CaseListError, CaseListSkeleton } from "@/components/cases/ca
 import { FilterBar } from "@/components/cases/filter-bar";
 import { NewCaseLink } from "@/components/cases/new-case-link";
 import { ViewsBar } from "@/components/cases/views-bar";
-import { EnableTemplateLink, NoCases, NoMatches } from "@/components/empty-states";
+import { EnableTemplateLink, NoCases, NotHere } from "@/components/empty-states";
 import { PageHeader } from "@/components/shell/page-header";
 import {
   type CasesSearch,
@@ -80,21 +81,31 @@ function CasesPage() {
     if (search.q) {
       const { q: _q, ...rest } = search;
       return (
-        <NoMatches
+        <NotHere
           title="No cases match this search"
-          clear={{ label: "Clear search", onClick: () => go(rest) }}
+          back={
+            <Button variant="outline" onClick={() => go(rest)} touch>
+              Clear search
+            </Button>
+          }
         />
       );
     }
     if (!sameList(search, view.search)) {
       return (
-        <NoMatches
+        <NotHere
           title="No cases match these filters"
-          clear={{
-            label: "Clear filters",
-            onClick: () =>
-              go(view.id === "all" ? withoutFilters(search) : openView(view.id, view.search)),
-          }}
+          back={
+            <Button
+              variant="outline"
+              onClick={() =>
+                go(view.id === "all" ? withoutFilters(search) : openView(view.id, view.search))
+              }
+              touch
+            >
+              Clear filters
+            </Button>
+          }
         />
       );
     }
@@ -105,7 +116,7 @@ function CasesPage() {
     };
     const title = view.row ? "No cases match this view" : inProject[view.id];
     return title ? (
-      <NoMatches title={title} />
+      <NotHere title={title} />
     ) : (
       <NoCases
         start={
@@ -135,7 +146,7 @@ function CasesPage() {
             groupTotals={first?.group_totals ?? null}
             more={
               hasNextPage && !isPlaceholderData
-                ? { loading: isFetchingNextPage, load: () => void fetchNextPage() }
+                ? { loading: isFetchingNextPage, load: () => void fetchNextPage(), error }
                 : undefined
             }
           />

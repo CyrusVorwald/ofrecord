@@ -100,3 +100,15 @@ export const ParallelAndLoose: Story = {
     await expect(budget).toBe(legal);
   },
 };
+
+/** A version with no stages lists its requirements under "Requirements", in tiers as staged ones are. */
+export const Unstaged: Story = {
+  args: { definition: { ...purchaseDefinition, stages: undefined } },
+  play: async ({ canvas }) => {
+    await expect(tiersOf("Requirements")).toEqual([
+      [purchaseSentences.requirements.documents],
+      [purchaseSentences.requirements.budget],
+    ]);
+    await expect(canvas.queryByRole("region", { name: "No stage" })).toBeNull();
+  },
+};

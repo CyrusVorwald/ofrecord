@@ -5,7 +5,7 @@ import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Facts } from "@/components/facts";
 import { FieldProblem } from "@/components/field-problem";
-import { TextField } from "@/components/settings/fields";
+import { Select, TextField } from "@/components/settings/fields";
 import { kindLabels } from "@/lib/format";
 import {
   decisionsOf,
@@ -28,7 +28,6 @@ import {
   focusAfterRemoving,
   movesOf,
   OpenCard,
-  Select,
   unnamed,
 } from "./part-card";
 import { type Option, ReferencePicker } from "./reference-picker";

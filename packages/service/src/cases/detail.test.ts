@@ -58,7 +58,8 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     expect(withoutCommand(started)).toEqual(read);
     expect(read.title).toBe("Contoso");
     expect(read.process_name).toBe("Purchase request");
-    expect(read.facts).toContainEqual({ slug: "vendor", label: "Vendor", text: "Contoso" });
+    // The vendor is the title, so its fact is not repeated.
+    expect(read.facts.map((f) => f.slug)).not.toContain("vendor");
     expect(read.facts).toContainEqual({
       slug: "reason",
       label: "Reason for the purchase",
@@ -565,13 +566,8 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       const evaluated = requirements.find((r) => r.id === a.requirement_id);
       expect(a.ask).toBe(`Decide on ${evaluated?.name}.`);
       expect(a.due_sentence).toBe(evaluated?.dueSentence);
-      // The facts as the case page names them, less the title, the first two.
-      expect(a.facts).toEqual(
-        detail.facts
-          .filter((f) => f.text !== detail.title)
-          .slice(0, 2)
-          .map(({ label, text }) => ({ label, text })),
-      );
+      // The facts as the case page names them, the first two.
+      expect(a.facts).toEqual(detail.facts.slice(0, 2).map(({ label, text }) => ({ label, text })));
       expect(a.facts).toHaveLength(2);
       // Opened at the instant of the entry that created it, as a read as of an instant counts it.
       expect(entries.items.map((e) => e.occurred_at)).toContain(a.since);

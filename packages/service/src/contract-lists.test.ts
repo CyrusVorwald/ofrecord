@@ -70,6 +70,8 @@ const schemasOwned: Record<string, string> = {
   formFieldTypes: "Part of the Form schema, stored as JSON under its own schema.",
   impactEffects: "Part of the Process definition, stored as JSON under its own schema.",
   milestoneFinals: "Part of the Process definition; finalStates, which is bound, holds each.",
+  numericAttributeTypes:
+    "The attribute types a comparison may test; the engine and the process editor read this one list.",
   processFilters: "The View filters that name part of a Process; a View stores them as JSON.",
   sortDirections: "The directions a sorted list offers; nothing stores them.",
   stageStatuses: "What the evaluation reports; nothing stores them.",

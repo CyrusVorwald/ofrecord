@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
 import { commandResult, failure, json } from "@/testing/fixtures";
-import { caseQueries, mockApi, never, requirementOf, storyCase } from "@/testing/stories";
-import { type FakeUpload, fakeUploads } from "@/testing/uploads";
+import { caseQueries, mockApi, never, offline, requirementOf, storyCase } from "@/testing/stories";
+import { FakeUpload, fakeUploads } from "@/testing/uploads";
 import { AddFile } from "./add-file";
 
 const justification = {
@@ -86,7 +86,7 @@ async function choose(
 
 /** The bodies `add-evidence` was sent in one story. */
 const sentBodies: Record<string, unknown>[] = [];
-const recording = answering([
+const recorded = answering([
   [/POST .*\/uploads$/, reserved],
   [
     /POST .*\/add-evidence$/,
@@ -96,6 +96,10 @@ const recording = answering([
     },
   ],
 ]);
+const recording = () => {
+  sentBodies.length = 0;
+  return recorded();
+};
 
 /**
  * The types the requirement accepts, the missing first and chosen. One button chooses the file,
@@ -160,10 +164,7 @@ export const TypeKept: Story = {
  */
 export const TypeGone: Story = {
   name: "Type gone",
-  beforeEach: () => {
-    sentBodies.length = 0;
-    return recording();
-  },
+  beforeEach: recording,
   render: function Render(args) {
     const [requirement, setRequirement] = useState(args.requirement);
     const narrowed = { ...requirement.evidence, accepts: [{ ...quoteType, missing: true }] };
@@ -215,10 +216,7 @@ export const NameKept: Story = {
  */
 export const OddName: Story = {
   name: "Odd name",
-  beforeEach: () => {
-    sentBodies.length = 0;
-    return recording();
-  },
+  beforeEach: recording,
   play: async ({ canvas, canvasElement, userEvent }) => {
     const own = `quote\t${"q".repeat(300)}.pdf`;
     await choose(
@@ -372,6 +370,7 @@ export const UploadFailed: Story = {
     );
     await expect(canvas.queryByRole("button", { name: "Add file" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(FakeUpload.sent).toHaveLength(2));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("The upload stopped.");
   },
 };
@@ -424,19 +423,33 @@ export const Refused: Story = {
       "Sentinel it does not ask for that.",
     );
     await expect(canvas.getByText("northwind-quote.pdf")).toBeVisible();
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "What is it?" }), "quote");
+    await expect(canvas.getByRole("button", { name: "Add file" })).toBeEnabled();
   },
 };
 
+/** Whether the server has answered Session ended's command. */
+let answered = false;
 /** A session that ended is the shell's to say, so the section adds no second alert. */
 export const SessionEnded: Story = {
   name: "Session ended",
-  beforeEach: answering([
-    [/POST .*\/uploads$/, reserved],
-    [/POST .*\/add-evidence$/, () => json(401, failure("not_signed_in", "Sentinel sign in.", {}))],
-  ]),
+  beforeEach: () => {
+    answered = false;
+    return answering([
+      [/POST .*\/uploads$/, reserved],
+      [
+        /POST .*\/add-evidence$/,
+        () => {
+          answered = true;
+          return json(401, failure("not_signed_in", "Sentinel sign in.", {}));
+        },
+      ],
+    ])();
+  },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await choose(canvasElement, userEvent);
     await userEvent.click(canvas.getByRole("button", { name: "Add file" }));
+    await waitFor(() => expect(answered).toBe(true));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Add file" })).toBeEnabled());
     await expect(canvas.queryByRole("alert")).toBeNull();
   },
@@ -444,12 +457,7 @@ export const SessionEnded: Story = {
 
 /** Offline, the button is disabled and says why. */
 export const Offline: Story = {
-  beforeEach: () => {
-    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
-    return () => {
-      Reflect.deleteProperty(navigator, "onLine");
-    };
-  },
+  beforeEach: offline,
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "Choose file" });
     await expect(button).toHaveAttribute("aria-disabled", "true");
@@ -472,5 +480,21 @@ export const Done: Story = {
     await waitFor(() => expect(args.onAdded).toHaveBeenCalledOnce());
     await expect(await canvas.findByRole("button", { name: "Choose file" })).toBeVisible();
     await expect(canvas.queryByRole("textbox", { name: "Name" })).toBeNull();
+  },
+};
+
+/** A file dropped on the form is chosen as one picked, the form outlined while it is over it. */
+export const Dropped: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    const form = canvasElement.querySelector("form") as HTMLFormElement;
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["x"], "quote.pdf", { type: "application/pdf" }));
+    form.dispatchEvent(
+      new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer }),
+    );
+    await waitFor(() => expect(form).toHaveAttribute("data-over"));
+    form.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+    await expect(await canvas.findByRole("textbox", { name: "Name" })).toHaveValue("quote.pdf");
+    await expect(form).not.toHaveAttribute("data-over");
   },
 };

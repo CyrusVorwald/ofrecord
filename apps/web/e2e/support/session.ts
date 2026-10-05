@@ -63,15 +63,6 @@ export async function signIn(
   }
 }
 
-/** Signs realm users in to `organization` at `baseURL`, one request context each. */
-export function signer(
-  playwright: { request: APIRequest },
-  baseURL: string,
-  organization: string,
-): (username: string) => Promise<SignedIn> {
-  return (username) => signIn(playwright, baseURL, organization, username);
-}
-
 /**
  * Signs a realm user in to `organization`, the seeded one unless named, and gives `page` their
  * session cookie, so the page opens the app as them. Dispose of the returned context when done.

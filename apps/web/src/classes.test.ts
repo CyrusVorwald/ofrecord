@@ -30,5 +30,8 @@ describe("the web app's classes", () => {
     const probe = '<p className="bg-red-500 h-[42px] [color:red] text-muted-foreground" />';
     expect(coloursOutsideTheme(probe)).toEqual(["red-500"]);
     expect(arbitraryValues(probe)).toEqual(["h-[42px]", "[color:red]"]);
+    const template = "<p className={`bg-red-500 h-[42px] $" + "{x}`} />";
+    expect(coloursOutsideTheme(template)).toEqual(["red-500"]);
+    expect(arbitraryValues(template)).toEqual(["h-[42px]"]);
   });
 });

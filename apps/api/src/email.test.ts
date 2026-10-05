@@ -140,6 +140,8 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(page).toContain(escapeHtml(view.recipient.whyMayAct ?? ""));
     expect(page).toContain("For Ada Approver");
     expect(page).toContain(`>${escapeHtml(view.case.title)}</h1>`);
+    // The vendor is the title, so its fact is not repeated, as on the decided page.
+    expect(view.case.facts.map((f) => f.value)).not.toContain(view.case.title);
     expect(page).toContain(`Purchase request, Case ${caseNumber}. Started by Riley Requester on`);
     expect(page).toContain("Waiting on you.");
     expect(page).toContain(">30,000.00 USD<");

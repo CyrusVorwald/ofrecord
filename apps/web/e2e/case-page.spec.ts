@@ -1,9 +1,9 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, test } from "./support/fixtures.ts";
+import { axe } from "./support/page.ts";
 
 // The case page against the running app: the reader's own `get-case` sentences, deciding, and a case that moves.
 
@@ -45,7 +45,7 @@ test("shows the evaluation's sentences", async ({ page, atApproval }) => {
     await expect(page.getByText(sentence, { exact: true }).first()).toBeVisible();
   }
   for (const milestone of evaluation.milestones) {
-    await expect(page.getByTitle(milestone.explanation, { exact: true })).toBeAttached();
+    await expect(page.getByText(milestone.explanation, { exact: true }).first()).toBeAttached();
   }
 });
 
@@ -179,9 +179,5 @@ test("an assignment can be completed with the keyboard alone", async ({
 test("passes an accessibility scan with a requirement open", async ({ page, atApproval }) => {
   await page.goto(casePage(atApproval.caseId, "approval"));
   await confirmed(page, "Approve");
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-  const scan = await new AxeBuilder({ page }).analyze();
-  expect(scan.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual(
-    [],
-  );
+  expect(await axe(page)).toEqual([]);
 });

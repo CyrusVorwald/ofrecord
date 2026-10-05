@@ -139,7 +139,6 @@ export function IntakeForm({
             id={`${id}-send`}
             type="submit"
             pending={command.isPending || started}
-            disabled={started}
             aria-describedby={online ? undefined : `${id}-offline`}
             aria-keyshortcuts={apple ? "Meta+Enter" : "Control+Enter"}
             touch

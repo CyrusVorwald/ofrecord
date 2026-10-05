@@ -195,7 +195,7 @@ export function DecisionPanel({
                 id={ids.confirmOther}
                 className="min-h-5 text-sm text-pretty text-muted-foreground"
               >
-                {intent ? confirmation(otherPreview) : ""}
+                {intent?.rationale === reason ? confirmation(otherPreview) : ""}
               </p>
             )}
           </div>

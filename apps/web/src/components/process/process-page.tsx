@@ -5,7 +5,7 @@ import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo } from "react";
 import { ActorName } from "@/components/actor-name";
-import { NoMatches } from "@/components/empty-states";
+import { NotHere } from "@/components/empty-states";
 import { type Fact, Facts } from "@/components/facts";
 import { Section } from "@/components/section";
 import { usePaletteGroups } from "@/components/shell/command-palette";
@@ -142,7 +142,7 @@ export const ProcessPlaceholder = ({
   missing?: string;
 }) => (
   <Page project={project}>
-    {missing ? <NoMatches title={missing} /> : <Skeleton aria-busy className="h-24 w-full" />}
+    {missing ? <NotHere title={missing} /> : <Skeleton aria-busy className="h-24 w-full" />}
   </Page>
 );
 

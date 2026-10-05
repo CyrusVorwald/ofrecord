@@ -1,11 +1,10 @@
 import type { EvidenceItem } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ReactNode } from "react";
-import { expect, screen, userEvent as user, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { history, packageList } from "@/lib/tables";
-import { failure, json } from "@/testing/fixtures";
+import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
   caseQueries,
@@ -14,7 +13,9 @@ import {
   documentVersion,
   evidence,
   historyEntry,
+  inPalette,
   mockApi,
+  openPalette,
   PROJECT_ID,
   people,
   previews,
@@ -26,7 +27,6 @@ import {
   textRendition,
   watchEngines,
 } from "@/testing/stories";
-import { CommandPalette } from "../shell/command-palette";
 import { CaseActions } from "./case-actions";
 import { CaseError, CaseNotFound, CasePageSkeleton } from "./case-page-states";
 import { CaseView } from "./case-view";
@@ -121,12 +121,12 @@ export const WaitingOnYou: Story = {
       "Sentinel Decision stage explanation.",
       "Sentinel Budget review explanation.",
       "Sentinel Approval explanation.",
+      "Sentinel Approved milestone explanation.",
     ]) {
       await expect(canvas.getByText(sentence, { exact: true })).toBeVisible();
     }
     await expect(canvas.getByRole("heading", { name: "Where it stands" })).toBeVisible();
     await expect(canvas.getAllByText("Waiting on you", { exact: true })).toHaveLength(1);
-    await expect(canvas.getByTitle("Sentinel Approved milestone explanation.")).toBeVisible();
   },
 };
 
@@ -210,15 +210,6 @@ export const RequirementOpenOnAPhone: Story = {
   },
 };
 
-const modK = /Mac|iPhone|iPad/.test(navigator.platform)
-  ? "{Meta>}k{/Meta}"
-  : "{Control>}k{/Control}";
-/** Opens the palette and waits for its field to take focus, so typing is never lost to the opening. */
-const openPalette = async (userEvent: { keyboard: (text: string) => Promise<void> }) => {
-  await userEvent.keyboard(modK);
-  await waitFor(() => expect(screen.getByRole("combobox", { name: "Go to" })).toHaveFocus());
-};
-
 /**
  * The command palette offers the case: the decision waiting on the reader, found by its Outcomes'
  * names, and the tabs; then the requirements and the documents, each group under its own name and
@@ -226,14 +217,6 @@ const openPalette = async (userEvent: { keyboard: (text: string) => Promise<void
  * reached with focus on its first control. A document opened from the palette is not offered
  * again, and closed from it, focus lands on the page's content, never its body.
  */
-const inPalette = (Story: () => ReactNode) => (
-  <CommandPalette projects={[]} project={undefined}>
-    <div id="main" tabIndex={-1}>
-      <Story />
-    </div>
-  </CommandPalette>
-);
-
 export const FromThePalette: Story = {
   name: "From the command palette",
   globals: wide,
@@ -478,9 +461,27 @@ export const CaseActionsMenu: Story = {
   },
 };
 
+/** Another tab, chosen while the form is open, shows and closes the form. */
+export const TabWhileAdding: Story = {
+  name: "Tab while adding",
+  globals: wide,
+  args: { detail: routable },
+  parameters: { url: "/?act=add", queries: [...meta.parameters.queries, definitionQueries[0]] },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByRole("group", { name: "Add requirement" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("tab", { name: /Evidence/ }));
+    await expect(canvas.getByRole("tab", { name: /Evidence/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await userEvent.click(canvas.getByRole("tab", { name: "Requirements" }));
+    await expect(canvas.queryByRole("group", { name: "Add requirement" })).toBeNull();
+  },
+};
+
 /**
  * Each route command the engine offers is in the palette under the words a reader may type for
- * it; choosing one opens its form with focus in it and sends nothing.
+ * it; choosing one opens its form with focus in it.
  */
 export const RouteCommandsFromThePalette: Story = {
   name: "Route commands from the palette",
@@ -627,10 +628,15 @@ export const ReturnedToTheRequester: Story = {
   },
 };
 
-/** A decision to reconfirm against what changed: amber, with its one press. */
+/**
+ * A decision to reconfirm against what changed: amber, with its one press, which announces the
+ * requirement's explanation and moves focus to its name, as a decision does.
+ */
 export const NeedsReconfirmation: Story = {
   name: "Needs reconfirmation",
   parameters: { url: "/?requirement=budget" },
+  beforeEach: () =>
+    mockApi([previews, [/POST .*\/reconfirm$/, () => json(200, commandResult(storyCase()))]]),
   args: {
     detail: (() => {
       const base = storyCase();
@@ -671,45 +677,19 @@ export const NeedsReconfirmation: Story = {
     })(),
   },
   globals: wide,
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText("Sentinel the quote changed after this decision.")).toBeVisible();
     await expect(await canvas.findByText("Sentinel confirm reconfirm.")).toBeVisible();
     await expect(
       canvas.getByText("Sentinel procurement policy, section 4.2, version 3."),
     ).toBeVisible();
     await expect(canvas.getAllByText("Needs reconfirmation")[0]).toBeVisible();
-  },
-};
-
-/** A decision refused because the case moved: what changed, and a way to decide again. */
-export const Conflict: Story = {
-  parameters: { url: "/?requirement=budget" },
-  globals: wide,
-  beforeEach: () =>
-    mockApi([
-      previews,
-      [
-        /POST .*\/decide$/,
-        () =>
-          json(
-            409,
-            failure("conflict", "Sentinel the case changed since you last saw it.", {
-              current: storyCase(),
-              changes: ["Sentinel Sam Lee chose Approve on Legal review."],
-            }),
-          ),
-      ],
-    ]),
-  play: async ({ canvas, userEvent }) => {
-    const reason = canvas.getByRole("textbox", { name: "Reason" });
-    await userEvent.type(reason, "Within budget.");
-    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
-    const notice = await canvas.findByText("Sentinel the case changed since you last saw it.");
-    await expect(canvas.getByText("Sentinel Sam Lee chose Approve on Legal review.")).toBeVisible();
-    await expect(canvas.getByText("Check the case and decide again.")).toBeVisible();
-    await expect(notice.closest("[role=status]")).not.toBeNull();
-    await expect(canvas.queryByText(/Reference/)).toBeNull();
-    await expect(reason).toHaveValue("Within budget.");
+    await userEvent.click(canvas.getByRole("button", { name: "Reconfirm" }));
+    const said = requirementOf(storyCase(), "budget").explanation;
+    await waitFor(() =>
+      expect(canvas.getAllByRole("status").map((s) => s.textContent)).toContain(said),
+    );
+    await waitFor(() => expect(document.getElementById("requirement-heading")).toHaveFocus());
   },
 };
 
@@ -763,7 +743,7 @@ export const TenFactsWithLongValues: Story = {
   },
 };
 
-/** A title as long as a record's name gets, and a fact equal to it left out. */
+/** A title as long as a record's name gets fits a phone. */
 export const LongTitle: Story = {
   name: "Long title",
   globals: phone,
@@ -771,18 +751,9 @@ export const LongTitle: Story = {
     detail: storyCase({
       title:
         "Replacement laptops, docking stations, and monitors for the design and research teams",
-      facts: [
-        {
-          slug: "name",
-          label: "Name",
-          text: "Replacement laptops, docking stations, and monitors for the design and research teams",
-        },
-        { slug: "amount", label: "Amount", text: "30,000.00 USD" },
-      ],
     }),
   },
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByText("Name")).toBeNull();
+  play: async () => {
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };
@@ -900,7 +871,7 @@ function files() {
   ]);
   return { restore, reads: () => reads };
 }
-let reading = files();
+let reading: ReturnType<typeof files>;
 /** The writes a story sent, which the palette must not. */
 const written: string[] = [];
 
@@ -1104,7 +1075,6 @@ export const HistoryTab: Story = {
     await expect(section.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    await user.click(panel.getByRole("button", { name: "Identifiers" }));
   },
 };
 

@@ -5,6 +5,7 @@ import type {
   Test,
   VerificationReport,
 } from "@ofrecord/schemas";
+import { numericAttributeTypes } from "@ofrecord/schemas/lists";
 import {
   ancestors,
   findCycle,
@@ -31,8 +32,7 @@ import { byCodeUnit, count, describeApplicability, literalType } from "./text.ts
  */
 export const memberKey = (email: string): string => email.toLowerCase();
 
-/** Attribute types that hold numbers; ordered comparisons apply to these only (DECISIONS.md). */
-const numericTypes = new Set(["number", "currency", "rating"]);
+const numericTypes = new Set<string>(numericAttributeTypes);
 const booleanTypes = new Set(["checkbox"]);
 
 function literalMatchesType(literal: Scalar | null, type: string): boolean {

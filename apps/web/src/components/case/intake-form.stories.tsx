@@ -3,7 +3,15 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useEffect, useState } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { commandResult, failure, json } from "@/testing/fixtures";
-import { caseQueries, mockApi, never, PROCESS_ID, PROJECT_ID, storyCase } from "@/testing/stories";
+import {
+  caseQueries,
+  mockApi,
+  never,
+  offline,
+  PROCESS_ID,
+  PROJECT_ID,
+  storyCase,
+} from "@/testing/stories";
 import { IntakeForm } from "./intake-form";
 
 const options = [
@@ -180,7 +188,7 @@ export const Invalid: Story = {
   ),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("checkbox", { name: "Urgent" }));
-    await userEvent.click(canvas.getByRole("button", start));
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
     const amount = canvas.getByRole("textbox", { name: "Amount" });
     await waitFor(() => expect(amount).toHaveFocus());
     await expect(amount).toHaveAttribute("aria-invalid", "true");
@@ -270,7 +278,7 @@ export const RequiredChoiceEmpty: Story = {
   },
 };
 
-/** The form with its schema read again, equal but a new object, when the page sends `read-again`. */
+/** The form with its schema read again, equal but a new object, when the story sends `read-again`, as a refetch of the process would. */
 function ReadAgainForm(props: ComponentProps<typeof IntakeForm>) {
   const [schema, setSchema] = useState(props.schema);
   useEffect(() => {
@@ -335,10 +343,7 @@ export const SignedOut: Story = {
 
 /** Offline, the button is disabled and says why, and the keys send nothing. */
 export const Offline: Story = {
-  beforeEach: () => {
-    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
-    return () => Reflect.deleteProperty(navigator, "onLine");
-  },
+  beforeEach: offline,
   play: async ({ canvas, userEvent }) => {
     const button = canvas.getByRole("button", start);
     await expect(button).toHaveAttribute("aria-disabled", "true");

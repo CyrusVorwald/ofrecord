@@ -1,13 +1,16 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import type { StoryObj } from "@storybook/react-vite";
 import { onlineManager } from "@tanstack/react-query";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
 import {
   editorApi as api,
   editorMeta,
+  inPalette,
   never,
+  offline,
+  openPalette,
   PROCESS_ID,
   PROJECT_ID,
   processListItem,
@@ -45,7 +48,7 @@ const report = (canvas: ReturnType<typeof within>) =>
 
 /**
  * The current version as it was saved: its stack in the server's sentences, and Save disabled with
- * why, and with the registry's confirmation tied to it.
+ * why, described by the registry's confirmation.
  */
 export const Unchanged: Story = {
   play: async ({ canvas }) => {
@@ -103,6 +106,7 @@ export const ChangedAndClean: Story = {
       "Save a new version of the process. Cases in progress stay on their version until migrated.",
     );
     await expect(report(canvas).getByText("No findings.")).toBeVisible();
+    await expect(report(canvas).getByRole("status")).toHaveTextContent("You can save now.");
     await expect(canvas.getByRole("textbox", { name: "Description" })).toHaveValue("Sentinel why.");
     await expect(canvas.getByRole("button", { name: "Discard changes" })).toBeVisible();
   },
@@ -117,9 +121,10 @@ const bypass = {
 };
 
 /**
- * A blocking report: what blocks saving under its own heading, a finding tied to a requirement a
- * button that opens its card with focus on its name, and shown in the card too; an ok finding is
- * left out; Save disabled with why, and the status region names the first finding that blocks.
+ * A blocking report: what blocks saving under its own heading, then the warnings; a finding tied to
+ * a requirement is a button that opens its card with focus on its name, and the card shows it too;
+ * an ok finding is left out; Save disabled with why, and the status region names the first finding
+ * that blocks.
  */
 export const Blocking: Story = {
   beforeEach: api(
@@ -133,6 +138,7 @@ export const Blocking: Story = {
               blocking: true,
               findings: [
                 bypass,
+                { code: "x-warning", level: "warning", message: "Sentinel a warning." },
                 { code: "sod-unverified", level: "ok", message: "Sentinel untied." },
               ],
             }),
@@ -145,6 +151,9 @@ export const Blocking: Story = {
     const finding = await report(canvas).findByRole("button", { name: bypass.message });
     await expect(report(canvas).getByRole("heading", { name: "Blocks saving" })).toBeVisible();
     await expect(report(canvas).queryByText("Sentinel untied.")).toBeNull();
+    const warning = report(canvas).getByText("Sentinel a warning.");
+    await expect(warning).toBeVisible();
+    await expect(finding.compareDocumentPosition(warning)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     await expect(report(canvas).getByRole("status")).toHaveTextContent(bypass.message);
     await expect(save(canvas)).toHaveAccessibleDescription(/Fix the blocking findings to save\.$/);
     await userEvent.click(finding);
@@ -401,12 +410,11 @@ export const Offline: Story = {
   },
   beforeEach: () => {
     const restore = api([], { draft: changed })();
-    const onLine = Object.getOwnPropertyDescriptor(Navigator.prototype, "onLine");
-    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+    const online = offline();
     onlineManager.setOnline(false);
     return () => {
       restore();
-      if (onLine) Object.defineProperty(navigator, "onLine", onLine);
+      online();
       onlineManager.setOnline(true);
     };
   },
@@ -448,6 +456,22 @@ export const Versionless: Story = {
     );
     await expect(save(canvas, 1)).toHaveAttribute("aria-disabled", "true");
     await expect(canvas.getByText("No milestones")).toBeVisible();
+  },
+};
+
+/** The palette offers Add stage only once there is a milestone for a stage to complete at. */
+export const FromThePalette: Story = {
+  name: "From the command palette",
+  parameters: { queries: queries({ versions: [] }) },
+  decorators: [inPalette],
+  play: async ({ userEvent }) => {
+    const offered = () => screen.queryByRole("option", { name: "Add stage" });
+    await openPalette(userEvent);
+    await expect(offered()).toBeNull();
+    await userEvent.click(screen.getByRole("option", { name: "Add milestone" }));
+    await waitFor(() => expect(screen.queryByText("No milestones")).toBeNull());
+    await openPalette(userEvent);
+    await waitFor(() => expect(offered()).toBeVisible());
   },
 };
 

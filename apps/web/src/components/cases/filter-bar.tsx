@@ -45,6 +45,7 @@ import {
   hasFilters,
   orderOf,
   orders,
+  SEARCH_MAX,
   SEARCH_MS,
   savedOnlyKeys,
   withoutFilters,
@@ -56,6 +57,7 @@ import { actorDirectory, processList } from "@/lib/tables";
 type FilterKey = (typeof filterKeys)[number];
 /** One value a filter can take, as the Filter menu offers it, and the change choosing it makes. */
 type Option = { key: FilterKey; label: string; patch: Partial<CasesSearch> };
+type Group = { key: FilterKey; items: Option[] };
 
 const filterNames: Record<FilterKey, string> = {
   process_id: "Process",
@@ -67,6 +69,10 @@ const groupNames: Record<(typeof caseGroups)[number], string> = {
   none: "No grouping",
   process: "By process",
   final_state: "By state",
+};
+const setOrder = (set: (patch: Partial<CasesSearch>) => void, words: string) => {
+  const chosen = orders.find((o) => o.words === words);
+  if (chosen) set({ sort: chosen.sort, direction: chosen.direction });
 };
 /**
  * The list's search and filters on Linear's pattern: a search field, one Filter control, and each
@@ -87,15 +93,15 @@ export function FilterBar({
   const { items: processRows } = useSuspenseQuery(processList(projectId)).data;
   const { items: actors } = useSuspenseQuery(actorDirectory).data;
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
-  const unset = (key: keyof CasesSearch, options?: { replace?: boolean }) => {
+  const unset = (key: keyof CasesSearch) => {
     const { [key]: _gone, ...rest } = search;
-    go(rest, options);
+    go(rest);
   };
   const filterTrigger = useRef<HTMLButtonElement>(null);
-  const options: { value: string; items: Option[] }[] = useMemo(
+  const options: Group[] = useMemo(
     () => [
       {
-        value: filterNames.process_id,
+        key: "process_id",
         items: processRows.map((p) => ({
           key: "process_id",
           label: p.name,
@@ -103,7 +109,7 @@ export function FilterBar({
         })),
       },
       {
-        value: filterNames.final_state,
+        key: "final_state",
         items: caseStates.map((s) => ({
           key: "final_state",
           label: caseStateLabels[s],
@@ -111,11 +117,15 @@ export function FilterBar({
         })),
       },
       {
-        value: filterNames.assignee_actor_id,
+        key: "assignee_actor_id",
         items: [
           { key: "assignee_actor_id", label: "Me", patch: { assignee_actor_id: "me" } },
           ...actors
-            .filter((a) => a.kind === "member" && !a.disabled_at && a.id !== reader)
+            .filter(
+              (a) =>
+                a.kind === "member" &&
+                (a.id === search.assignee_actor_id || (!a.disabled_at && a.id !== reader)),
+            )
             .map((a) => ({
               key: "assignee_actor_id" as const,
               label: a.display_name,
@@ -124,11 +134,11 @@ export function FilterBar({
         ],
       },
       {
-        value: filterNames.overdue,
+        key: "overdue",
         items: [{ key: "overdue", label: "Overdue", patch: { overdue: true } }],
       },
     ],
-    [processRows, actors, reader],
+    [processRows, actors, reader, search.assignee_actor_id],
   );
   const labelOf = (key: FilterKey) =>
     options.flatMap((group) => group.items).find((o) => o.patch[key] === search[key])?.label;
@@ -226,9 +236,9 @@ export function FilterBar({
             <ComboboxInput showTrigger={false} placeholder="Filter by" aria-label="Filter by" />
             <ComboboxEmpty>No filter matches</ComboboxEmpty>
             <ComboboxList>
-              {(group: (typeof options)[number]) => (
-                <ComboboxGroup key={group.value} items={group.items}>
-                  <ComboboxLabel>{group.value}</ComboboxLabel>
+              {(group: Group) => (
+                <ComboboxGroup key={group.key} items={group.items}>
+                  <ComboboxLabel>{filterNames[group.key]}</ComboboxLabel>
                   <ComboboxCollection>
                     {(o: Option) => (
                       <ComboboxItem key={o.label + JSON.stringify(o.patch)} value={o}>
@@ -329,16 +339,19 @@ function SearchField({
     }, SEARCH_MS);
     return () => clearTimeout(timer);
   }, [text]);
+  const reach = () => {
+    setOpen(true);
+    requestAnimationFrame(() => input.current?.focus());
+  };
   useEffect(() => {
     const focusOnSlash = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       // Not while a field has the key, nor from inside a dialog, which keeps focus to itself.
       const elsewhere =
         target?.isContentEditable || target?.closest('input, textarea, select, [role="dialog"]');
-      if (event.key !== "/" || elsewhere) return;
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || elsewhere) return;
       event.preventDefault();
-      setOpen(true);
-      requestAnimationFrame(() => input.current?.focus());
+      reach();
     };
     document.addEventListener("keydown", focusOnSlash);
     return () => document.removeEventListener("keydown", focusOnSlash);
@@ -351,10 +364,7 @@ function SearchField({
           variant="ghost"
           size="icon"
           aria-label="Search"
-          onClick={() => {
-            setOpen(true);
-            requestAnimationFrame(() => input.current?.focus());
-          }}
+          onClick={reach}
           className="size-11 md:hidden"
         >
           <SearchIcon aria-hidden />
@@ -371,6 +381,7 @@ function SearchField({
           role="searchbox"
           aria-label="Search cases"
           placeholder="Search cases"
+          maxLength={SEARCH_MAX}
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
@@ -419,10 +430,7 @@ function DisplayMenu({
       <DropdownMenuContent align="end" className="min-w-56">
         <DropdownMenuRadioGroup
           value={order.words}
-          onValueChange={(words: string) => {
-            const chosen = orders.find((o) => o.words === words);
-            if (chosen) set({ sort: chosen.sort, direction: chosen.direction });
-          }}
+          onValueChange={(words: string) => setOrder(set, words)}
         >
           <DropdownMenuLabel>Order</DropdownMenuLabel>
           {orders.map((o) => (
@@ -458,7 +466,7 @@ function FilterSheet({
   clearAll,
 }: {
   search: CasesSearch;
-  options: { value: string; items: Option[] }[];
+  options: Group[];
   count: number;
   set: (patch: Partial<CasesSearch>) => void;
   unset: (key: keyof CasesSearch) => void;
@@ -501,10 +509,9 @@ function FilterSheet({
         </SheetHeader>
         <div className="flex flex-col gap-4 px-4">
           {options.map((group) => {
-            const key = group.items[0]?.key ?? "process_id";
-            const chosen = group.items.findIndex((o) => o.patch[key] === search[key]);
+            const chosen = group.items.findIndex((o) => o.patch[group.key] === search[group.key]);
             return select(
-              group.value,
+              filterNames[group.key],
               String(chosen),
               [
                 { value: "-1", label: "Any" },
@@ -513,7 +520,7 @@ function FilterSheet({
               (value) => {
                 const option = group.items[Number(value)];
                 if (option) set(option.patch);
-                else unset(key);
+                else unset(group.key);
               },
             );
           })}
@@ -521,10 +528,7 @@ function FilterSheet({
             "Order",
             order.words,
             orders.map((o) => ({ value: o.words, label: o.words })),
-            (words) => {
-              const chosen = orders.find((o) => o.words === words);
-              if (chosen) set({ sort: chosen.sort, direction: chosen.direction });
-            },
+            (words) => setOrder(set, words),
           )}
           {select(
             "Grouping",

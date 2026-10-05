@@ -3,12 +3,12 @@ import type { ReactNode } from "react";
 export type Fact = [label: string, value: ReactNode];
 
 /**
- * Labelled values, label over value in a grid that widens with its container, so the same fields
- * align from row to row; `inline`, each on one line beside the next. An undefined value is left out.
+ * Labelled values, label over value in a grid of two columns, four under an `@container` ancestor
+ * of 3xl width or more, so the same fields align from row to row; `inline`, each on one line
+ * beside the next.
  */
 export function Facts({ facts, inline = false }: { facts: Fact[]; inline?: boolean }) {
-  const shown = facts.filter(([, value]) => value !== undefined);
-  if (!shown.length) return null;
+  if (!facts.length) return null;
   return (
     <dl
       className={
@@ -17,9 +17,9 @@ export function Facts({ facts, inline = false }: { facts: Fact[]; inline?: boole
           : "grid grid-cols-2 gap-x-6 gap-y-3 text-sm @3xl:grid-cols-4"
       }
     >
-      {shown.map(([label, value]) => (
+      {facts.map(([label, value], i) => (
         <div
-          key={label}
+          key={i}
           className={
             inline ? "flex min-w-0 items-baseline gap-1.5" : "flex min-w-0 flex-col gap-0.5"
           }

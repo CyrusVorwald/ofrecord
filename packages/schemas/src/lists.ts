@@ -17,3 +17,6 @@ export const sortDirections = ["asc", "desc"] as const;
  * code unit, then its id), or by final state, active first, then `finalStates` in order.
  */
 export const caseGroups = ["none", "process", "final_state"] as const;
+
+/** Attribute types that hold numbers; ordered comparisons apply to these only (DECISIONS.md). */
+export const numericAttributeTypes = ["number", "currency", "rating"] as const;

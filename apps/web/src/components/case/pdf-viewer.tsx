@@ -454,7 +454,6 @@ function PagePosition({ documentId }: { documentId: string }) {
           if (event.key === "Enter") go();
           if (event.key === "Escape") {
             event.preventDefault();
-            setDraft(null);
             event.currentTarget.blur();
           }
         }}
@@ -643,7 +642,7 @@ function SearchField({
 
   const move = (direction: 1 | -1) => {
     const scroll = scrolling?.forDocument(documentId);
-    if (!search || !scroll || state.total === 0) return;
+    if (finding || !search || !scroll || state.total === 0) return;
     const index = direction === 1 ? search.nextResult() : search.previousResult();
     const match = state.results[index];
     if (match) revealPage(scroll, match.pageIndex, match.rects[0]);

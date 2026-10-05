@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { type APIRequestContext, test as base, type Page } from "@playwright/test";
 import { organizationSlug } from "./env.ts";
 import { type DrivenCase, driveToApproval, driveToReviews } from "./purchase.ts";
-import { type SignedIn, signedInPage, signIn } from "./session.ts";
+import { type SignedIn, signIn } from "./session.ts";
 
 /** A marker for this test's case, in its title, so it can be told apart from every other run's. */
 export const marker = () => `e2e${randomBytes(4).toString("hex")}`;
@@ -25,8 +25,13 @@ export async function onlyWorkOn(page: Page, caseId: string) {
 export const test = base.extend<{
   person: (username: string) => Promise<SignedIn>;
   atApproval: DrivenCase & { approver: SignedIn; run: string };
-  atReviews: DrivenCase & { casePath: string; reviewer: SignedIn; run: string };
+  atReviews: DrivenCase & { reviewer: SignedIn; run: string };
 }>({
+  // A list read that other workers' events start can still be in flight as a test ends.
+  page: async ({ page }, use) => {
+    await use(page);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  },
   person: async ({ playwright, baseURL }, use) => {
     const opened: APIRequestContext[] = [];
     await use(async (username) => {
@@ -36,12 +41,10 @@ export const test = base.extend<{
     });
     for (const ctx of opened) await ctx.dispose();
   },
-  atApproval: async ({ person, playwright, page, baseURL }, use) => {
+  atApproval: async ({ person, page, baseURL }, use) => {
     const [requester, reviewer] = [await person("requester"), await person("reviewer")];
-    const approver = await signedInPage(
-      { playwright, page, baseURL: baseURL as string },
-      "approver",
-    );
+    const approver = await person("approver");
+    await page.context().addCookies((await approver.ctx.storageState()).cookies);
     const run = marker();
     const driven = await driveToApproval({
       requester: requester.ctx,
@@ -50,14 +53,11 @@ export const test = base.extend<{
       baseURL: baseURL as string,
     });
     await use({ ...driven, approver, run });
-    await approver.ctx.dispose();
   },
-  atReviews: async ({ person, playwright, page, baseURL }, use) => {
+  atReviews: async ({ person, page, baseURL }, use) => {
     const requester = await person("requester");
-    const reviewer = await signedInPage(
-      { playwright, page, baseURL: baseURL as string },
-      "reviewer",
-    );
+    const reviewer = await person("reviewer");
+    await page.context().addCookies((await reviewer.ctx.storageState()).cookies);
     const run = marker();
     const driven = await driveToReviews({
       requester: requester.ctx,
@@ -65,7 +65,6 @@ export const test = base.extend<{
       baseURL: baseURL as string,
     });
     await use({ ...driven, reviewer, run });
-    await reviewer.ctx.dispose();
   },
 });
 

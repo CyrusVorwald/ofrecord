@@ -44,11 +44,12 @@ const viewKeys = [...filterKeys, ...savedOnlyKeys, "sort", "direction", "group"]
 
 /** How long a search waits after the last key before it is read. */
 export const SEARCH_MS = 250;
+export const SEARCH_MAX = 100;
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PAGE = 50;
 
-const text = (value: unknown, max = 100) =>
+const text = (value: unknown, max = SEARCH_MAX) =>
   typeof value === "string" && value.length > 0 && value.length <= max ? value : undefined;
 const oneOf = <T>(value: unknown, allowed: readonly T[]) =>
   allowed.includes(value as T) ? (value as T) : undefined;

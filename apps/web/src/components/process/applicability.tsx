@@ -1,11 +1,12 @@
 import type { Literal, Requirement } from "@ofrecord/schemas";
+import { numericAttributeTypes } from "@ofrecord/schemas/lists";
 import { Button } from "@ofrecord/ui/components/button";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { FieldProblem } from "@/components/field-problem";
-import { TextField } from "@/components/settings/fields";
+import { Select, TextField } from "@/components/settings/fields";
 import {
   applicabilityOf,
   type Comparison,
@@ -13,10 +14,9 @@ import {
   conditionsOf,
 } from "@/lib/process-draft";
 import { attributeList } from "@/lib/tables";
-import { AddButton, type Editing, Select } from "./part-card";
+import { AddButton, type Editing } from "./part-card";
 
-/** Types whose values are numbers, which alone compare by more or less, as the engine compares. */
-const numeric = new Set(["number", "currency", "rating"]);
+const numeric = new Set<string>(numericAttributeTypes);
 const comparisons: [Comparison, string][] = [
   ["is", "is"],
   [">=", "is at least"],

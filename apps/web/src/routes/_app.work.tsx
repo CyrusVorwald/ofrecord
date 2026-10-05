@@ -28,7 +28,8 @@ export const Route = createFileRoute("/_app/work")({
 
 function WorkPage() {
   const { projects } = Route.useRouteContext();
-  const { data, hasNextPage, fetchNextPage, isFetchingNextPage } = useSuspenseInfiniteQuery(inbox);
+  const { data, error, hasNextPage, fetchNextPage, isFetchingNextPage } =
+    useSuspenseInfiniteQuery(inbox);
   const rows = data.pages.flatMap((page) => page.items);
   const total = data.pages[0]?.total ?? rows.length;
   return (
@@ -37,11 +38,10 @@ function WorkPage() {
         {rows.length > 0 ? (
           <AssignmentList
             rows={rows}
-            total={total}
             projects={projects}
             more={
               hasNextPage
-                ? { loading: isFetchingNextPage, load: () => void fetchNextPage() }
+                ? { loading: isFetchingNextPage, load: () => void fetchNextPage(), error }
                 : undefined
             }
           />

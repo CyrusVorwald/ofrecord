@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import type { HistoryEntryPublic } from "@ofrecord/schemas";
+import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import type { Page } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
@@ -14,8 +14,8 @@ import {
   search,
 } from "./support/mailpit.ts";
 import { pollOptions } from "./support/poll.ts";
-import { type CaseRead, driveToApproval } from "./support/purchase.ts";
-import { signer } from "./support/session.ts";
+import { driveToApproval } from "./support/purchase.ts";
+import { signIn } from "./support/session.ts";
 
 /**
  * Acceptance criterion 3 (docs/phase-1-plan.md, package 7): an approver decides from the emailed
@@ -77,7 +77,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
   try {
     const { requester, reviewer, approverId } =
       await test.step("sign in the three people", async () => {
-        const signInAs = signer(playwright, origin, organization);
+        const signInAs = (username: string) => signIn(playwright, origin, organization, username);
         const requester = await signInAs("requester");
         contexts.push(requester.ctx);
         const reviewer = await signInAs("reviewer");
@@ -97,7 +97,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
         marker,
         baseURL: origin,
       }));
-    const casePath = `/api/v1/projects/${driven.projectId}/cases/${driven.caseId}`;
+    const { casePath } = driven;
     const requesterApi = api(requester.ctx);
     const approvalDecides = async () =>
       (await requesterApi.get<Page<HistoryEntry>>(`${casePath}/history?limit=200`)).items.filter(
@@ -237,7 +237,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       expect(entry.actor_id).toBe(approverId);
       expect(entry.milestones_after).toContain("approved");
 
-      const now = await requesterApi.get<CaseRead>(casePath);
+      const now = await requesterApi.get<CaseDetail>(casePath);
       expect(now.case.final_state).toBe("approved");
       const decision = now.decisions.find((d) => d.requirement_id === "approval");
       expect(decision).toMatchObject({

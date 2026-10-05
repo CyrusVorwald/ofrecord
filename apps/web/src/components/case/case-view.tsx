@@ -32,11 +32,11 @@ const DocumentViewer = lazy(() =>
   import("./document-viewer").then((m) => ({ default: m.DocumentViewer })),
 );
 
-/** Shows a tab of the case, the requirements' by leaving `tab` out. */
+/** Shows a tab of the case, the requirements' by leaving `tab` out, and closes any open form. */
 const showTab = (navigate: UseNavigateResult<string>, value: string) =>
   navigate({
     to: ".",
-    search: ({ tab: _tab, ...prev }: CaseSearch): CaseSearch =>
+    search: ({ tab: _tab, act: _act, ...prev }: CaseSearch): CaseSearch =>
       value === "evidence" || value === "history" ? { ...prev, tab: value } : prev,
   });
 
@@ -186,15 +186,12 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
     ),
   );
   const { evaluation } = detail;
-  const adding = search.act === "add";
-  const tab = adding ? "requirements" : (search.tab ?? "requirements");
+  const tab = search.tab ?? "requirements";
   const selected =
     tab === "requirements"
       ? evaluation.requirements.find((r) => r.id === search.requirement)
       : undefined;
-  const facts = detail.facts
-    .filter((fact) => fact.text !== detail.title)
-    .map((fact): Fact => [fact.label, fact.text]);
+  const facts = detail.facts.map((fact): Fact => [fact.label, fact.text]);
   const found = detail.evidence.find((item) => item.id === search.file);
   const file = found && canOpen(found) ? found : undefined;
 
@@ -248,7 +245,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
               <h2 className="sr-only">Requirements</h2>
               <div className="flex flex-col gap-4">
                 <RequirementList evaluation={evaluation} />
-                {adding && <AddRequirement key={detail.case.id} detail={detail} />}
+                {search.act === "add" && <AddRequirement key={detail.case.id} detail={detail} />}
               </div>
             </TabsContent>
             <TabsContent value="evidence" className={panel}>
@@ -445,12 +442,19 @@ function CaseRecord({ detail, facts }: { detail: CaseDetail; facts: Fact[] }) {
         <Section title="Milestones">
           <ol className="flex flex-col gap-2">
             {evaluation.milestones.map((milestone) => (
-              <li key={milestone.id} title={milestone.explanation} className="flex gap-2">
+              <li key={milestone.id} className="flex gap-2">
                 {milestone.reached ? stageMarks.complete : stageMarks.not_entered}
-                <p>
-                  {milestone.name}
-                  <span className="sr-only">. {milestone.explanation}</span>
-                </p>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <p>{milestone.name}</p>
+                  <p
+                    className={cn(
+                      "text-pretty text-muted-foreground",
+                      milestone.reached && "sr-only",
+                    )}
+                  >
+                    {milestone.explanation}
+                  </p>
+                </div>
               </li>
             ))}
           </ol>

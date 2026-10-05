@@ -1,4 +1,5 @@
 import { formatDate } from "@ofrecord/engine";
+import { MAX_NAME_LENGTH } from "@ofrecord/schemas/limits";
 import {
   type CaseHeading,
   fileSizeText,
@@ -153,7 +154,7 @@ ${
   upload.accepts.some((t) => !t.replaces)
     ? html`<div class="flex flex-col gap-2"><label for="upload-name" class="${ui.label}">Name</label>
 <p id="upload-name-help" class="text-sm text-muted-foreground">Leave it empty to use the file's name.</p>
-<input id="upload-name" type="text" name="name" maxlength="255" aria-describedby="upload-name-help" data-size="touch" class="${ui.input}"></div>`
+<input id="upload-name" type="text" name="name" maxlength="${MAX_NAME_LENGTH}" aria-describedby="upload-name-help" data-size="touch" class="${ui.input}"></div>`
     : ""
 }
 <button type="submit" class="${ui.buttonOutline}">Add file</button>

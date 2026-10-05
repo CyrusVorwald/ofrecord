@@ -6,13 +6,14 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactElement, useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { Section } from "@/components/section";
+import { Select } from "@/components/settings/fields";
 import { usePaletteGroups } from "@/components/shell/command-palette";
 import { PageHeader } from "@/components/shell/page-header";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -27,6 +28,7 @@ import {
   addRequirement,
   mintId,
   type Part,
+  type PartKind,
   sameDefinition,
   setDescription,
   setIntake,
@@ -44,16 +46,12 @@ import {
   milestoneFields,
   nameFieldId,
   PartCard,
-  type Section as Sections,
-  Select,
   stageFields,
   unnamed,
 } from "./part-card";
 import { useProcess, useProcessCrumbs } from "./process-page";
 import { Changes, Findings, ProcessReport } from "./report";
 import { AddRequirement, RequirementCard } from "./requirement-card";
-
-type Crumbs = { label: string; link?: ReactElement }[];
 
 export function EditProcess({ project, slug }: { project: Project; slug: string }) {
   const session = useSession();
@@ -87,7 +85,6 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
   );
 }
 
-type Definition = ProcessDefinition;
 const item = (value: string, label: string, run: () => void) => ({ value, label, run });
 
 function ProcessEditor({
@@ -99,7 +96,7 @@ function ProcessEditor({
   project: Project;
   process: ProcessListItem;
   versions: ProcessVersion[];
-  crumbs: Crumbs;
+  crumbs: ReturnType<typeof useProcessCrumbs>;
 }) {
   const session = useSession();
   const navigate = useNavigate();
@@ -107,7 +104,7 @@ function ProcessEditor({
   const focusOn = useFocusOn();
   const params = { projectSlug: project.slug, processSlug: process.slug };
   const forms = useSuspenseQuery(formList(project.id)).data.items.filter((f) => !f.archived_at);
-  const starter: Definition = {
+  const starter: ProcessDefinition = {
     schemaVersion: 2,
     name: process.name,
     intake: "",
@@ -126,9 +123,9 @@ function ProcessEditor({
   const save = useWrite("save-process-version", {
     invalidates: [keys.lists("processes", { project_id: project.id })],
   });
-  const keepOn = (next: Definition, on: string | null) =>
+  const keepOn = (next: ProcessDefinition, on: string | null) =>
     storeDraft(session, process.id, { base_version_id: on, definition: next }, definitionOf(on));
-  const change = (edit: (def: Definition) => Definition) => {
+  const change = (edit: (def: ProcessDefinition) => ProcessDefinition) => {
     const next = edit(definition);
     keepOn(next, base);
     if (save.isError) save.reset();
@@ -156,7 +153,7 @@ function ProcessEditor({
   const refusal = save.error instanceof ApiError ? save.error.refusal?.code : undefined;
   const problems = check.problems;
   const report = check.answer;
-  const sentenceOf = (section: Sections, id: string) =>
+  const sentenceOf = (section: PartKind, id: string) =>
     report?.sentences[section][id] ??
     baseVersion?.sentences[section][id] ??
     ((definition[section] ?? []).find((p) => p.id === id)?.name || unnamed[section]);

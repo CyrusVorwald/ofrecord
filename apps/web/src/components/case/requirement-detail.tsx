@@ -21,20 +21,18 @@ export const REQUIREMENT_HEADING = "requirement-heading";
 export const requirementRowId = (id: string) => `requirement-${id}`;
 const heading = () => document.getElementById(REQUIREMENT_HEADING);
 
+/** The address of requirement `id`, over the case's tabs and any open document or form. */
+export const requirementSearch =
+  (id: string) =>
+  ({ tab: _tab, file: _file, act: _act, ...prev }: CaseSearch) => ({ ...prev, requirement: id });
+
 /** Opens a requirement over the case's tabs and any open document, with focus on its name. */
 export async function openRequirement(
   navigate: UseNavigateResult<string>,
   id: string,
   { replace = false } = {},
 ) {
-  await navigate({
-    to: ".",
-    replace,
-    search: ({ tab: _tab, file: _file, act: _act, ...prev }: CaseSearch) => ({
-      ...prev,
-      requirement: id,
-    }),
-  });
+  await navigate({ to: ".", replace, search: requirementSearch(id) });
   focusShown(heading());
 }
 
@@ -96,7 +94,7 @@ export function RequirementDetail({
     );
   }, [settled, detail.case.version]);
   /** Announces `lines` and the requirement's explanation in `result`, then focuses `target`. */
-  const announce = (result: CaseDetail, lines: string[], target?: string) => {
+  const announce = (result: CaseDetail, lines: string[] = [], target?: string) => {
     const now = result.evaluation.requirements.find((r) => r.id === requirement.id);
     setAnnouncement([...lines, now?.explanation ?? ""]);
     setSettled(
@@ -197,7 +195,7 @@ export function RequirementDetail({
         detail={detail}
         requirement={requirement}
         act={act}
-        onDone={(result) => announce(result, [])}
+        onDone={announce}
       />
 
       {cited.length > 0 && (
@@ -226,7 +224,7 @@ export function RequirementDetail({
             const item = result.evidence.find((e) => e.history_id === result.history_id);
             setAdded(item ? { id: item.id, version: result.case.version } : null);
             const lines = item?.document_name ? [item.document_name, "Just added"] : [];
-            announce(result, lines, `[data-file-link="${item?.id}"]`);
+            announce(result, lines, item && `[data-file-link="${item.id}"]`);
           }}
         />
       )}
@@ -241,7 +239,7 @@ export function RequirementDetail({
             detail={detail}
             requirement={requirement}
             fileLeads={fileLeads}
-            onDecided={(result) => announce(result, [])}
+            onDecided={announce}
           />
         )
       )}
@@ -263,7 +261,7 @@ export function RequirementDetail({
                   .map((n) => n.trigger)}
               >
                 {reconfirmable.has(decision.id) && (
-                  <ReconfirmButton detail={detail} decisionId={decision.id} />
+                  <ReconfirmButton detail={detail} decisionId={decision.id} onDone={announce} />
                 )}
               </DecisionRecord>
             ))}

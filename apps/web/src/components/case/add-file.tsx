@@ -1,5 +1,5 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
-import { fileName, MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
+import { fileName, MAX_NAME_LENGTH, MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { Button } from "@ofrecord/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
@@ -185,7 +185,7 @@ export function AddFile({
             <Input
               id={ids("name")}
               value={name}
-              maxLength={255}
+              maxLength={MAX_NAME_LENGTH}
               disabled={busy}
               aria-invalid={nameIssue ? true : undefined}
               aria-describedby={nameIssue ? ids("nameError") : undefined}

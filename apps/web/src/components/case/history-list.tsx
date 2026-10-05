@@ -11,7 +11,7 @@ import { history } from "@/lib/tables";
 
 /**
  * Every command applied to the case, in order, each in the engine's sentence; ids fold away. A read
- * that fails says so here and leaves the rest of the case.
+ * that fails, the first or a later page, says so here and leaves the rest of the case.
  */
 export function HistoryList({ detail }: { detail: CaseDetail }) {
   const { data, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery(
@@ -62,6 +62,7 @@ export function HistoryList({ detail }: { detail: CaseDetail }) {
           {isFetchingNextPage ? "Loading" : "Show more"}
         </Button>
       )}
+      {error && <ErrorMessage error={error} />}
     </div>
   );
 }

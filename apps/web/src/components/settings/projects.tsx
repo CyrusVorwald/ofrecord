@@ -5,7 +5,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
-import { NoMatches } from "@/components/empty-states";
+import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { focusShown } from "@/lib/focus";
@@ -78,7 +78,7 @@ export function ProjectsPage() {
       }
     >
       {mayCreate && creating && <CreateProject onClose={closeCreate} />}
-      {listed.length === 0 && !mayCreate && <NoMatches title="No projects" />}
+      {listed.length === 0 && !mayCreate && <NotHere title="No projects" />}
       {open.length > 0 && list(open, "Projects")}
       {archived.length > 0 && (
         <section className="flex flex-col gap-2">

@@ -15,7 +15,7 @@ import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, EllipsisIcon, UsersIcon } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { usePaletteGroups } from "@/components/shell/command-palette";
@@ -33,7 +33,7 @@ import {
 import { uuidv7 } from "@/lib/ids";
 import { useOnline } from "@/lib/online";
 import { useSession } from "@/lib/session";
-import { useViewWrites, viewList } from "@/lib/views";
+import { pendingRow, useViewWrites, viewList } from "@/lib/views";
 
 /** How many saved Views show as tabs; the rest, and the current one's neighbours, are under More views. */
 const SAVED_TABS = 3;
@@ -59,7 +59,8 @@ export function ViewsBar({
   const session = useSession();
   const online = useOnline();
   const queryClient = useQueryClient();
-  const saved = useSuspenseQuery(viewList(projectId)).data.items;
+  const rows = useSuspenseQuery(viewList(projectId)).data.items;
+  const offlineId = useId();
   const writes = useViewWrites(projectId, session);
   const [mode, setMode] = useState<"idle" | "naming" | "deleting">("idle");
   const tabs = useRef(new Map<string, HTMLElement>());
@@ -75,24 +76,34 @@ export function ViewsBar({
     tab.focus();
   });
 
+  // A View being created is the list's at once, before the cache patch lands.
+  const creating = writes.create.isPending ? writes.create.variables?.input : undefined;
+  const saved = [
+    ...rows,
+    ...(creating && !rows.some((r) => r.id === creating.id)
+      ? [pendingRow(creating, projectId, session)]
+      : []),
+  ];
   const views: View[] = [
     ...builtInViews,
     ...saved.map((row) => ({ id: row.id, name: row.name, search: searchOf(row), row })),
   ];
-  const current = views.find((v) => v.id === viewFrom(search, saved).id) as View;
+  const current = viewFrom(search, saved);
   const { row } = current;
   const changed = !sameList(search, current.search);
   const failed = writes.create.error ?? writes.update.error ?? writes.remove.error;
-  const inline: View[] = [
-    ...builtInViews,
-    ...saved
-      .slice(0, SAVED_TABS)
-      .concat(saved.slice(SAVED_TABS).filter((v) => v.id === current.id))
-      .map((r) => views.find((v) => v.id === r.id) as View),
-  ];
-  const overflow = saved.slice(SAVED_TABS).filter((v) => v.id !== current.id);
-  const open = (view: View, options?: { replace?: boolean }) =>
+  const tabbed = builtInViews.length + SAVED_TABS;
+  const inline = views.filter((v, i) => i < tabbed || v.id === current.id);
+  const overflow = views.slice(tabbed).filter((v) => v.id !== current.id);
+  const clear = () => {
+    writes.create.reset();
+    writes.update.reset();
+    writes.remove.reset();
+  };
+  const open = (view: View, options?: { replace?: boolean }) => {
+    clear();
     go(openView(view.id, view.search), options);
+  };
   const settle = (id: string) => {
     focusTab.current = id;
     setMode("idle");
@@ -105,6 +116,7 @@ export function ViewsBar({
     const id = uuidv7();
     const before = search;
     const { process_id, definition } = viewOf(search);
+    clear();
     writes.create.mutate(
       { project_id: projectId, id, name, definition, ...(process_id ? { process_id } : {}) },
       { onError: () => go(before, { replace: true }) },
@@ -116,65 +128,71 @@ export function ViewsBar({
   const update = (
     view: ViewRow,
     change: { definition?: ViewRow["definition"]; process_id?: string | null; is_shared?: boolean },
-  ) =>
+  ) => {
+    clear();
     writes.update.mutate({
       project_id: projectId,
       view_id: view.id,
       expected_updated_at: view.updated_at,
       ...change,
     });
+  };
   const remove = (view: ViewRow) => {
     const before = search;
+    const first = builtInViews[0] as View;
+    clear();
     writes.remove.mutate(
       { project_id: projectId, view_id: view.id },
       { onError: () => go(before, { replace: true }) },
     );
-    open(views[0] as View, { replace: true });
-    settle(builtInViews[0]?.id ?? "active");
+    go(openView(first.id, first.search), { replace: true });
+    settle(first.id);
   };
-  // Registered again on each render, since what it runs changes with it.
-  usePaletteGroups(
-    changed
-      ? [
-          {
-            value: "This view",
-            items: [
+  const actions = changed
+    ? [
+        {
+          value: "reset",
+          label: "Reset",
+          keywords: ["view", "filter"],
+          run: () => {
+            open(current, { replace: true });
+            settle(current.id);
+          },
+        },
+        ...(row?.may_change
+          ? [
               {
-                value: "reset",
-                label: "Reset",
-                keywords: ["view", "filter"],
+                value: "save",
+                label: "Save changes",
+                keywords: ["view"],
                 run: () => {
-                  open(current, { replace: true });
-                  settle(current.id);
+                  update(row, viewOf(search));
+                  settle(row.id);
                 },
               },
-              ...(row?.may_change
-                ? [
-                    {
-                      value: "save",
-                      label: "Save changes",
-                      keywords: ["view"],
-                      run: () => {
-                        update(row, viewOf(search));
-                        settle(row.id);
-                      },
-                    },
-                  ]
-                : []),
-              {
-                value: "save-new",
-                label: "Save as new view",
-                run: () => setMode("naming"),
-              },
-            ],
+            ]
+          : []),
+        {
+          value: "save-new",
+          label: "Save as new view",
+          run: () => {
+            clear();
+            setMode("naming");
           },
-        ]
-      : [],
-  );
+        },
+      ]
+    : [];
+  const sendable = (action: { value: string }) => online || action.value === "reset";
+  // Registered again on each render, since what it runs changes with it.
+  usePaletteGroups(actions.length ? [{ value: "This view", items: actions.filter(sendable) }] : []);
   const reload = async () => {
     await queryClient.invalidateQueries({ queryKey: viewList(projectId).queryKey });
-    writes.update.reset();
+    clear();
   };
+  const offline = !online && (changed || row?.may_change);
+  const unsent = offline
+    ? { disabled: true, focusableWhenDisabled: true, "aria-describedby": offlineId }
+    : {};
 
   return (
     <div className="contents md:flex md:flex-col md:border-b md:px-4">
@@ -189,14 +207,15 @@ export function ViewsBar({
               }}
               to="."
               search={() => openView(view.id, view.search)}
+              onClick={clear}
               // The router would mark All's tab under every View; the tab is the View the list came from.
               activeOptions={{ exact: true }}
-              aria-current={view === current ? "page" : undefined}
+              aria-current={view.id === current.id ? "page" : undefined}
               className={`${tabLink} max-w-48 shrink-0`}
             >
               <span className="truncate">{view.name}</span>
               {view.row?.is_shared && <SharedMark />}
-              {view === current && changed && (
+              {view.id === current.id && changed && (
                 <span
                   role="img"
                   aria-label="Changed"
@@ -206,11 +225,7 @@ export function ViewsBar({
             </Link>
           ))}
           {overflow.length > 0 && (
-            <MoreViews
-              views={overflow}
-              reader={session.actor.id}
-              open={(r) => open(views.find((v) => v.id === r.id) as View)}
-            />
+            <MoreViews views={overflow} reader={session.actor.id} open={open} />
           )}
         </nav>
         <NativeSelect
@@ -229,17 +244,18 @@ export function ViewsBar({
           {views.map((view) => (
             <NativeSelectOption key={view.id} value={view.id}>
               {view.name}
-              {changed && view === current ? " (changed)" : ""}
+              {changed && view.id === current.id ? " (changed)" : ""}
             </NativeSelectOption>
           ))}
         </NativeSelect>
         {(changed || mode !== "idle" || row?.may_change) && (
           <div className="flex flex-wrap items-center gap-1 max-md:order-last max-md:w-full md:ml-auto">
-            {!online && (changed || row?.may_change) ? (
-              <p className="text-xs text-muted-foreground">
+            {offline && (
+              <p id={offlineId} className="text-xs text-muted-foreground">
                 You are offline. Saving a view needs a connection.
               </p>
-            ) : mode === "naming" ? (
+            )}
+            {mode === "naming" ? (
               <form onSubmit={saveAsNew} className="flex items-center gap-2">
                 <Input
                   name="name"
@@ -249,14 +265,14 @@ export function ViewsBar({
                   autoFocus
                   className="h-11 w-48 md:h-7 md:w-44"
                 />
-                <Button type="submit" size="sm" touch>
+                <Button type="submit" size="sm" touch {...unsent}>
                   Save view
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => setMode("idle")} touch>
                   Cancel
                 </Button>
               </form>
-            ) : mode === "deleting" && row ? (
+            ) : mode === "deleting" && row && online ? (
               <InlineConfirm
                 text={operations["delete-view"].confirmation}
                 action="Delete view"
@@ -265,43 +281,25 @@ export function ViewsBar({
               />
             ) : (
               <>
-                {changed && (
+                {actions.map((action) => (
                   <Button
+                    key={action.value}
                     variant="ghost"
                     size="sm"
-                    onClick={() => {
-                      open(current, { replace: true });
-                      settle(current.id);
-                    }}
+                    onClick={action.run}
                     touch
-                    className="text-muted-foreground"
+                    className={action.value === "reset" ? "text-muted-foreground" : undefined}
+                    {...(sendable(action) ? {} : unsent)}
                   >
-                    Reset
+                    {action.label}
                   </Button>
-                )}
-                {changed && row?.may_change && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      update(row, viewOf(search));
-                      settle(row.id);
-                    }}
-                    touch
-                  >
-                    Save changes
-                  </Button>
-                )}
-                {changed && (
-                  <Button variant="ghost" size="sm" onClick={() => setMode("naming")} touch>
-                    Save as new view
-                  </Button>
-                )}
+                ))}
                 {row?.may_change && (
                   <ViewMenu
                     view={row}
                     onShare={(is_shared) => update(row, { is_shared })}
                     onDelete={() => setMode("deleting")}
+                    unsent={unsent}
                   />
                 )}
               </>
@@ -338,13 +336,13 @@ function MoreViews({
   reader,
   open,
 }: {
-  views: ViewRow[];
+  views: View[];
   reader: string;
-  open: (view: ViewRow) => void;
+  open: (view: View) => void;
 }) {
   const groups = [
-    { label: "Your views", views: views.filter((v) => v.owner_actor_id === reader) },
-    { label: "Shared", views: views.filter((v) => v.owner_actor_id !== reader) },
+    { label: "Your views", views: views.filter((v) => v.row?.owner_actor_id === reader) },
+    { label: "Shared", views: views.filter((v) => v.row?.owner_actor_id !== reader) },
   ].filter((group) => group.views.length > 0);
   return (
     <DropdownMenu>
@@ -361,7 +359,7 @@ function MoreViews({
             {group.views.map((view) => (
               <DropdownMenuItem key={view.id} onClick={() => open(view)}>
                 <span className="truncate">{view.name}</span>
-                {view.is_shared && <SharedMark />}
+                {view.row?.is_shared && <SharedMark />}
               </DropdownMenuItem>
             ))}
           </DropdownMenuGroup>
@@ -375,16 +373,24 @@ function ViewMenu({
   view,
   onShare,
   onDelete,
+  unsent,
 }: {
   view: ViewRow;
   onShare: (shared: boolean) => void;
   onDelete: () => void;
+  unsent: object;
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" size="icon-sm" aria-label={`Options for ${view.name}`} touch />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Options for ${view.name}`}
+            touch
+            {...unsent}
+          />
         }
       >
         <EllipsisIcon aria-hidden />

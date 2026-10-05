@@ -1,14 +1,26 @@
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Link } from "@tanstack/react-router";
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import { NewCaseLink } from "./cases/new-case-link";
-import { NoCases, NoProcessToStart, NoProjects, NotAnAdministrator } from "./empty-states";
+import {
+  EnableTemplateLink,
+  MayNotStartCases,
+  NoCases,
+  NoProcessToStart,
+  NoProjects,
+  NotHere,
+} from "./empty-states";
 
 const meta = { title: "Empty states" } satisfies Meta;
 export default meta;
 
-export const NoProjectsYet: StoryObj = { render: () => <NoProjects organization="Example" /> };
+export const NoProjectsYet: StoryObj = {
+  render: () => <NoProjects organization="Example" />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/An administrator of Example can add you/)).toBeVisible();
+  },
+};
 export const NoCasesYet: StoryObj = { render: () => <NoCases /> };
 export const NoCasesWithStart: StoryObj = {
   name: "No cases, for a reader who may start one",
@@ -38,21 +50,16 @@ export const NoProjectsToCreate: StoryObj = {
 export const NoProcess: StoryObj = {
   name: "No process to start a case under",
   render: () => <NoProcessToStart project="Purchasing" />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/Ask an administrator of Purchasing/)).toBeVisible();
+  },
 };
 export const NoProcessToEnable: StoryObj = {
   name: "No process, for a reader who may enable a template",
   render: () => (
     <NoProcessToStart
       project="Purchasing"
-      setUp={
-        <Link
-          to="/settings/projects/$slug"
-          params={{ slug: "purchasing" }}
-          className={buttonVariants()}
-        >
-          Enable a template
-        </Link>
-      }
+      setUp={<EnableTemplateLink projectSlug="purchasing" />}
     />
   ),
   play: async ({ canvas }) => {
@@ -65,5 +72,48 @@ export const NoProcessToEnable: StoryObj = {
 };
 export const ForAdministrators: StoryObj = {
   name: "Settings, for a reader who administers nothing",
-  render: () => <NotAnAdministrator back={<Button variant="outline">Back to my work</Button>} />,
+  render: () => (
+    <NotHere
+      title="Settings are for administrators"
+      back={<Button variant="outline">Back to my work</Button>}
+    />
+  ),
+};
+export const MayNotStart: StoryObj = {
+  name: "New case, for a reader who may not start one",
+  render: () => (
+    <MayNotStartCases
+      project="Purchasing"
+      back={<Button variant="outline">Back to cases</Button>}
+    />
+  ),
+};
+
+/** A built-in View with nothing in it says what is so, with nothing to clear. */
+export const EmptyView: StoryObj = {
+  name: "An empty view",
+  render: () => <NotHere title="Nothing in Purchasing is waiting on you" />,
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("button")).toBeNull();
+  },
+};
+
+const clearSearch = fn();
+/** A search that finds nothing offers to clear it. */
+export const NoSearchMatches: StoryObj = {
+  name: "A search with no matches",
+  render: () => (
+    <NotHere
+      title="No cases match this search"
+      back={
+        <Button variant="outline" onClick={clearSearch} touch>
+          Clear search
+        </Button>
+      }
+    />
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Clear search" }));
+    await expect(clearSearch).toHaveBeenCalled();
+  },
 };

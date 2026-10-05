@@ -1,12 +1,15 @@
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { useRouterState } from "@tanstack/react-router";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { processList, versionList } from "@/lib/tables";
 import {
-  caseQueries,
   definitionManager,
+  directoryQuery,
   draftKey,
+  inPalette,
+  openPalette,
   PROCESS_ID,
   PROJECT_ID,
   processListItem,
@@ -40,7 +43,7 @@ const current = versions[0] as (typeof versions)[number];
 const queries = (options: { saved?: boolean; reader?: ReturnType<typeof session> } = {}) => {
   const saved = options.saved ?? true;
   return [
-    ...caseQueries(),
+    directoryQuery,
     [keys.session(), options.reader ?? definitionManager()],
     [
       processList(PROJECT_ID).queryKey,
@@ -117,11 +120,51 @@ export const Current: Story = {
   },
 };
 
+/** The router's path, where the palette's command sends the reader. */
+const Address = () => (
+  <output aria-label="Address">
+    {useRouterState({ select: (state) => state.location.pathname })}
+  </output>
+);
+
+/** The palette offers whoever may edit the process "Edit process", which opens its editor. */
+export const FromThePalette: Story = {
+  name: "From the command palette",
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <Address />
+      </>
+    ),
+    inPalette,
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await openPalette(userEvent);
+    await userEvent.click(await screen.findByRole("option", { name: "Edit process" }));
+    await waitFor(() =>
+      expect(canvas.getByLabelText("Address")).toHaveTextContent(
+        "/projects/purchasing/processes/purchase-request/edit",
+      ),
+    );
+  },
+};
+
+/** Neither an Edit link nor the palette's command for a reader who may not edit. */
+const notEditable = async ({ canvas, userEvent }: Parameters<NonNullable<Story["play"]>>[0]) => {
+  await expect(canvas.queryByRole("link", { name: "Edit" })).toBeNull();
+  await openPalette(userEvent);
+  await expect(screen.queryByRole("option", { name: "Edit process" })).toBeNull();
+  await userEvent.keyboard("{Escape}");
+};
+
 /** A reader of the project who does not configure it: the crumbs start at its cases, and no Edit. */
 export const Reader: Story = {
   parameters: { queries: queries({ reader: session() }) },
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole("link", { name: "Edit" })).toBeNull();
+  decorators: [inPalette],
+  play: async (context) => {
+    await notEditable(context);
+    const { canvas } = context;
     const crumbs = within(canvas.getByRole("navigation", { name: "breadcrumb" }));
     await expect(crumbs.queryByText("Settings")).toBeNull();
     await expect(crumbs.getByRole("link", { name: "Purchasing" })).toHaveAttribute(
@@ -135,9 +178,10 @@ export const Reader: Story = {
 /** In an archived project the process is read, and not edited. */
 export const Archived: Story = {
   args: { project: purchasing(true) },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByRole("list", { name: "Versions" })).toBeVisible();
-    await expect(canvas.queryByRole("link", { name: "Edit" })).toBeNull();
+  decorators: [inPalette],
+  play: async (context) => {
+    await expect(context.canvas.getByRole("list", { name: "Versions" })).toBeVisible();
+    await notEditable(context);
   },
 };
 

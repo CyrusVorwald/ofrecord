@@ -1,19 +1,12 @@
-import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import type { CaseRead } from "./support/purchase.ts";
+import { axe } from "./support/page.ts";
 import { signedInPage } from "./support/session.ts";
 
 // Starting a case from the purchase request's intake form, against the running app.
 
 const list = "/projects/purchasing/cases";
-
-/** Each accessibility violation on the page as shown, by rule and element. */
-async function axe(page: Page) {
-  const scan = await new AxeBuilder({ page }).analyze();
-  return scan.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`);
-}
 
 test("a requester starts a case from the list's header and lands on it", async ({
   page,
@@ -58,10 +51,13 @@ test("a requester starts a case from the list's header and lands on it", async (
     "/api/v1/projects?limit=200",
   );
   const purchasing = projects.items.find((p) => p.slug === "purchasing");
-  const started = await api(requester.ctx).get<CaseRead & { evaluation: { headline: string } }>(
+  const started = await api(requester.ctx).get<CaseDetail>(
     `/api/v1/projects/${purchasing?.id}/cases/${caseId}`,
   );
-  await expect(page.getByText(started.evaluation.headline, { exact: true })).toBeVisible();
+  expect(started.evaluation.headline).not.toBeNull();
+  await expect(
+    page.getByText(started.evaluation.headline as string, { exact: true }),
+  ).toBeVisible();
 
   // The form is spent: Back returns to the list.
   await page.goBack();

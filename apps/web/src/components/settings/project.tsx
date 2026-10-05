@@ -7,7 +7,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
-import { NoMatches } from "@/components/empty-states";
+import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { ProcessReport } from "@/components/process/report";
@@ -42,7 +42,7 @@ export function ProjectPage({ slug }: { slug: string }) {
     <ProjectSettings project={project} />
   ) : (
     <SettingsLayout section="Projects">
-      <NoMatches title="This project does not exist, or you cannot configure it" />
+      <NotHere title="This project does not exist, or you cannot configure it" />
     </SettingsLayout>
   );
 }

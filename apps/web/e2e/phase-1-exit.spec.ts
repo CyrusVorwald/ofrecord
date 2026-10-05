@@ -3,14 +3,14 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { inflateRawSync } from "node:zlib";
-import type { AuditBundle } from "@ofrecord/schemas";
+import type { AuditBundle, CaseDetail } from "@ofrecord/schemas";
 import { type APIRequestContext, devices, type Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { message, search } from "./support/mailpit.ts";
+import { type MailpitSummary, message, search } from "./support/mailpit.ts";
 import { pollOptions } from "./support/poll.ts";
-import { type CaseRead, submitDocuments } from "./support/purchase.ts";
+import { submitDocuments } from "./support/purchase.ts";
 import { signedInPage, signIn } from "./support/session.ts";
 
 /**
@@ -65,7 +65,7 @@ test("a new organization runs a purchase request through to an audit package", a
     opened.push(person.ctx);
     return person;
   };
-  /** The one message to `address` this run sent, by its subject. */
+  /** Waits until a message to `address` with this subject arrives from this run. */
   const mailTo = async (address: string, subject: string) => {
     await expect
       .poll(async () => (await search(inbox, `to:${address} ${runMarker}`)).map((m) => m.Subject), {
@@ -183,7 +183,7 @@ test("a new organization runs a purchase request through to an audit package", a
           projectId,
           casePath,
         });
-        const read = await api(requester.ctx).get<CaseRead>(casePath);
+        const read = await api(requester.ctx).get<CaseDetail>(casePath);
         return { requester, caseId, casePath, caseNumber: read.case.number };
       });
 
@@ -208,22 +208,23 @@ test("a new organization runs a purchase request through to an audit package", a
           requirement_id: "legal",
           outcome: "Approve",
         });
-        const now = await api(reviewer.ctx).get<CaseRead>(started.casePath);
+        const now = await api(reviewer.ctx).get<CaseDetail>(started.casePath);
         const approval = now.evaluation.requirements.find((r) => r.id === "approval");
         expect(approval?.status, "Approval is open after both reviews").toBe("open");
         return { reviewerId: reviewer.actorId, approverId: approver.actorId };
       });
 
     await test.step("the approver approves from the emailed link on a phone with no JavaScript", async () => {
-      let found: Awaited<ReturnType<typeof search>> = [];
+      let sent: MailpitSummary[] = [];
       await expect
         .poll(async () => {
-          found = await search(inbox, `to:approver@example.com ${runMarker} Case`);
-          return found.filter((m) => m.Subject.includes(`Case ${started.caseNumber}`)).length;
+          sent = (await search(inbox, `to:approver@example.com ${runMarker} Case`)).filter((m) =>
+            m.Subject.includes(`Case ${started.caseNumber}`),
+          );
+          return sent.length;
         }, pollOptions)
         .toBe(1);
-      const sent = found.find((m) => m.Subject.includes(`Case ${started.caseNumber}`));
-      const mail = await message(inbox, (sent as { ID: string }).ID);
+      const mail = await message(inbox, (sent[0] as MailpitSummary).ID);
       const link = /(https?:\/\/[^\s<>"]+?\/email\/[A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/.exec(
         mail.Text,
       )?.[1];
@@ -245,7 +246,7 @@ test("a new organization runs a purchase request through to an audit package", a
       } finally {
         await phone.close();
       }
-      const now = await api(started.requester.ctx).get<CaseRead>(started.casePath);
+      const now = await api(started.requester.ctx).get<CaseDetail>(started.casePath);
       expect(now.case.final_state).toBe("approved");
     });
 

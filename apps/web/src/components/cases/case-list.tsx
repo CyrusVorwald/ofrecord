@@ -39,7 +39,7 @@ export function CaseList({
   projectSlug: string;
   group: (typeof caseGroups)[number];
   groupTotals: GroupTotals | null;
-  more?: { loading: boolean; load: () => void } | undefined;
+  more?: More | undefined;
 }) {
   const navigate = useNavigate();
   const groupOf = groupKeys[group];
@@ -94,31 +94,32 @@ export function CaseList({
           </Fragment>
         );
       })}
-      {more && (
-        <ShowMore
-          loading={more.loading}
-          load={() => {
-            focusFirstLoaded();
-            more.load();
-          }}
-        />
-      )}
+      {more && <ShowMore more={more} first={focusFirstLoaded} />}
     </>
   );
 }
 
-export function ShowMore({ loading, load }: { loading: boolean; load: () => void }) {
+/** A list's next page: whether it is loading, how to read it, and why the last read failed. */
+export type More = { loading: boolean; load: () => void; error: unknown };
+
+/** Reads the next page after `first`; a read that fails says so under the button, which asks again. */
+export function ShowMore({ more, first }: { more: More; first: () => void }) {
+  const { loading, error } = more;
   return (
-    <div className="p-3">
+    <div className="flex flex-col gap-2 p-3">
       <Button
         variant="ghost"
-        onClick={load}
+        onClick={() => {
+          first();
+          more.load();
+        }}
         disabled={loading}
         aria-busy={loading || undefined}
         touch
       >
         {loading ? "Loading" : "Show more"}
       </Button>
+      {error ? <ErrorMessage error={error} /> : null}
     </div>
   );
 }

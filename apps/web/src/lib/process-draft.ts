@@ -1,13 +1,12 @@
 import type {
   comparisons,
+  ProcessDefinition as Definition,
   Literal,
   Milestone,
-  ProcessDefinition,
   Requirement,
   Stage,
 } from "@ofrecord/schemas";
 
-type Definition = ProcessDefinition;
 /** Each part's fields an edit sets as given, deleted only when undefined; the rest are pruned. */
 const requirementKeys = new Set(["id", "name", "kind", "satisfiedBy", "assignment", "appliesWhen"]);
 const partKeys = {
@@ -16,6 +15,8 @@ const partKeys = {
 };
 /** The parts that are lists of their own beside the requirements. */
 export type Part = keyof typeof partKeys;
+/** Every list of parts a definition holds, the requirements with the rest. */
+export type PartKind = "requirements" | Part;
 
 /** An optional value emptied by an edit is no value: "", false, [], or an object of empties. */
 function pruned(value: unknown): unknown {

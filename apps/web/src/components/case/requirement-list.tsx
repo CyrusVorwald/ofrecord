@@ -3,7 +3,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Overdue, RequirementStatusBadge, WaitingOnYou } from "@/components/status";
 import { useListNavigation } from "@/hooks/use-list-navigation";
-import { openRequirement, requirementRowId } from "./requirement-detail";
+import { openRequirement, requirementRowId, requirementSearch } from "./requirement-detail";
 
 /** The case's requirements; arrow keys move through them, and Enter opens one into the panel. */
 export function RequirementList({ evaluation }: { evaluation: Evaluation }) {
@@ -40,7 +40,7 @@ function RequirementRow({
   return (
     <Link
       to="."
-      search={({ act: _act, ...prev }) => ({ ...prev, requirement: requirement.id })}
+      search={requirementSearch(requirement.id)}
       id={requirementRowId(requirement.id)}
       {...props}
       className={cn(

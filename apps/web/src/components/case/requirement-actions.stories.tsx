@@ -10,6 +10,7 @@ import {
   caseQueries,
   mockApi,
   never,
+  offline,
   people,
   preview,
   requirementOf,
@@ -145,10 +146,7 @@ export const AllFour: Story = {
 /** One who may only reassign, as the person asked, sees only Reassign. */
 export const OnlyReassign: Story = {
   name: "Only reassign",
-  args: {
-    detail: offering([route("reassign")]),
-    requirement: requirementOf(detail, "budget"),
-  },
+  args: { detail: offering([route("reassign")]) },
   play: async ({ userEvent }) => {
     await userEvent.click(menu());
     const items = await screen.findAllByRole("menuitem");
@@ -271,7 +269,7 @@ export const WaiveAsksFirst: Story = {
   },
 };
 
-/** Sends `label`'s command on its press once confirmed, and checks the body it sent. */
+/** Sends `label`'s command on its press, and checks the body it sent. */
 const sent = (act: "reopen" | "remove", label: string, versioned: boolean): Story => ({
   parameters: { url: `/?requirement=budget&act=${act}` },
   play: async ({ canvas, userEvent }) => {
@@ -430,10 +428,10 @@ export const ReasonProblem: Story = {
 export const Offline: Story = {
   ...waiving,
   beforeEach: () => {
-    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+    const online = offline();
     const restore = api()();
     return () => {
-      Reflect.deleteProperty(navigator, "onLine");
+      online();
       restore();
     };
   },

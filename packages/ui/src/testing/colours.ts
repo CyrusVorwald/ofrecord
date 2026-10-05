@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 
 /**
  * The colours a source file's class strings name that are not design tokens (theme.css): a
- * palette colour such as `bg-red-500`, or a colour the class spells out. Every double-quoted
- * string, a recipe's or a template's `class="..."`, is read as class names, so every variant
- * counts, not only the ones a component renders by default.
+ * palette colour such as `bg-red-500`, or a colour the class spells out. Every double-quoted or
+ * template string, a recipe's or a template's `class="..."`, is read as class names with its
+ * substitutions left out, so every variant counts, not only the ones a component renders by default.
  */
 const theme = readFileSync(new URL("../styles/theme.css", import.meta.url), "utf8");
 const tokens = new Set([...theme.matchAll(/--color-([\w-]+):/g)].map((m) => m[1]));
@@ -15,8 +15,8 @@ const notColour =
   /^(?:\d.*|\[.*|xs|sm|base|lg|\d?xl|left|right|center|start|end|justify|balance|pretty|wrap|nowrap|clip-.*|none|hidden|solid|dashed|dotted|double|transparent|current|inherit|[tblrxy]|[se]|offset-.*|inset)$/;
 
 const classNames = (source: string) =>
-  [...source.matchAll(/"([^"]*)"/g)]
-    .flatMap((m) => (m[1] as string).split(/\s+/))
+  [...source.matchAll(/"([^"]*)"/g), ...source.matchAll(/`([^`]*)`/g)]
+    .flatMap((m) => (m[1] as string).replace(/\$\{[^}]*\}/g, " ").split(/[\s"<>]+/))
     .map((c) => c.split(/:(?![^[]*\])/).at(-1) as string);
 
 export function coloursOutsideTheme(source: string): string[] {

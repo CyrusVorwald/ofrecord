@@ -12,6 +12,7 @@ import {
   listQueries,
   mockApi,
   never,
+  openRequirement,
   PROJECT_ID,
   session,
   viewRow,
@@ -93,7 +94,14 @@ const meta = {
     offer(["Case 12", ["Open Budget review", "Open Legal review", "Open Laptop quote"]]);
     return mockApi([
       found(/12/, [
-        caseRow(12, { title: "Laptops for the design team" }),
+        caseRow(12, {
+          title: "Laptops for the design team",
+          summary: {
+            active_stages: [],
+            open_requirements: [openRequirement({ id: "budget", name: "Budget", overdue: true })],
+            overdue: true,
+          },
+        }),
         caseRow(4, { title: "Laptops for sales", final_state: "approved" }),
       ]),
       [
@@ -313,6 +321,8 @@ export const FindsCases: Story = {
     const group = await palette().findByRole("group", { name: "Matching cases" });
     const first = await within(group).findByRole("option", { name: /^Case 12/ });
     await expect(first).toHaveTextContent("Case 12Laptops for the design team");
+    // The palette lists no requirements, so the case carries the overdue mark itself.
+    await expect(first).toHaveTextContent("Overdue");
     await expect(within(group).getByRole("option", { name: /^Case 4/ })).toHaveTextContent(
       "Approved",
     );

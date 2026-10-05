@@ -48,8 +48,7 @@ export default defineConfig({
       testIgnore: /(email-approve|phase-1-exit)\.spec\.ts$/,
     },
     {
-      // The emailed approval page and the portal must work here: a phone with no JavaScript.
-      // 390 px is the acceptance width. Chromium only in CI.
+      // The emailed approval page must work on a phone with no JavaScript, at the 390 px acceptance width.
       name: "phone-no-js",
       use: {
         ...devices["Pixel 7"],

@@ -10,16 +10,12 @@ export interface MailpitAddress {
 
 export interface MailpitSummary {
   ID: string;
-  MessageID: string;
   From: MailpitAddress;
   To: MailpitAddress[];
   Subject: string;
-  Created: string;
-  Snippet: string;
 }
 
 export interface MailpitMessage extends MailpitSummary {
-  ReplyTo: MailpitAddress[];
   Text: string;
   HTML: string;
 }

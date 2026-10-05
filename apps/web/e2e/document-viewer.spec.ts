@@ -1,16 +1,11 @@
 import { readFileSync } from "node:fs";
 import type { Page, Request } from "@playwright/test";
 import { expect, test } from "./support/fixtures.ts";
+import { openPalette, policyViolations, watchPolicy } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
 import type { SignedIn } from "./support/session.ts";
 
 // Evidence read in the page: a PDF drawn by PDFium from the app's own files, beside the decision.
-
-declare global {
-  interface Window {
-    __policyViolations?: string[];
-  }
-}
 
 /** A real quote of three pages, printed by Chromium, whose text selects and searches. */
 const quotePdf = readFileSync(new URL("../src/testing/quote.pdf", import.meta.url));
@@ -27,14 +22,14 @@ const isViewer = (url: string) => /pdf-viewer/.test(url) || isWasm(url);
 async function addQuote(
   requester: SignedIn,
   baseURL: string,
-  driven: { projectId: string; caseId: string },
+  driven: { projectId: string; casePath: string },
   name: string,
 ) {
   await addFile({
     requester: requester.ctx,
     baseURL,
     projectId: driven.projectId,
-    casePath: `/api/v1/projects/${driven.projectId}/cases/${driven.caseId}`,
+    casePath: driven.casePath,
     type: "quote",
     name,
     fileName: "northwind-quote.pdf",
@@ -52,14 +47,15 @@ async function watch(page: Page) {
     if (message.type() === "error") consoleErrors.push(message.text());
   });
   page.on("pageerror", (error) => consoleErrors.push(error.message));
-  await page.addInitScript(() => {
-    window.__policyViolations = [];
-    document.addEventListener("securitypolicyviolation", (event) => {
-      window.__policyViolations?.push(`${event.violatedDirective} ${event.blockedURI}`);
-    });
-  });
+  await watchPolicy(page);
   return { requests, consoleErrors };
 }
+
+/** The first page drawn in the document open under `name`. */
+const drawn = (page: Page, name: string) =>
+  expect(
+    page.getByRole("region", { name }).getByRole("img", { name: "Page 1" }).locator("img").first(),
+  ).toBeVisible();
 
 test("a PDF opens beside the decision", async ({ page, atApproval, person, baseURL, isMobile }) => {
   const name = `Northwind quote ${atApproval.run}`;
@@ -79,7 +75,7 @@ test("a PDF opens beside the decision", async ({ page, atApproval, person, baseU
   const viewer = page.getByRole("region", { name });
   await expect(viewer.getByRole("heading", { name })).toBeFocused();
   const firstPage = viewer.getByRole("img", { name: "Page 1" });
-  await expect(firstPage.locator("img").first()).toBeVisible();
+  await drawn(page, name);
   const box = await firstPage.locator("img").first().boundingBox();
   expect(box?.width).toBeGreaterThan(100);
   const sidebar = page.locator('[data-slot="sidebar"][data-state]');
@@ -131,7 +127,7 @@ test("a PDF opens beside the decision", async ({ page, atApproval, person, baseU
   // Back opens it again, and Escape just after a zoom is chosen closes it.
   await page.goBack();
   await expect(page).toHaveURL(/file=/);
-  await expect(viewer.getByRole("img", { name: "Page 1" }).locator("img").first()).toBeVisible();
+  await drawn(page, name);
   await viewer.getByRole("button", { name: /^Zoom, / }).click();
   await page.getByRole("menuitem", { name: "Fit page" }).click();
   await page.keyboard.press("Escape");
@@ -159,7 +155,7 @@ test("a PDF opens beside the decision", async ({ page, atApproval, person, baseU
     const encoding = (await wasm[0]?.response())?.headers()["content-encoding"];
     expect(["br", "gzip"]).toContain(encoding);
   }
-  expect(await page.evaluate(() => window.__policyViolations ?? [])).toEqual([]);
+  expect(await policyViolations(page)).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
 
@@ -199,11 +195,7 @@ test("with a document open, the session's end is said in view until a read succe
   await page.getByRole("link", { name, exact: true }).click();
   const viewer = page.getByRole("region", { name });
   await expect(viewer.getByRole("heading", { name })).toBeFocused();
-  const search = async (text: string) => {
-    if (isMobile) await viewer.getByRole("button", { name: "Go to" }).click();
-    else await page.keyboard.press("ControlOrMeta+k");
-    await page.getByRole("combobox", { name: "Go to" }).fill(text);
-  };
+  const search = async (text: string) => (await openPalette(page, viewer)).fill(text);
   const notice = (isMobile ? viewer : page.locator("#main"))
     .getByText("Your session ended.")
     .filter({ visible: true });
@@ -264,12 +256,6 @@ test("the sidebar opened beside a document stays as J moves on, and folded it ta
   await expect(viewer).toBeVisible();
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
 });
-
-/** The first page drawn in the document open under `name`. */
-const drawn = (page: Page, name: string) =>
-  expect(
-    page.getByRole("region", { name }).getByRole("img", { name: "Page 1" }).locator("img").first(),
-  ).toBeVisible();
 
 test("a reason typed is kept while a document opens, closes, and the window crosses 1280 px", async ({
   page,

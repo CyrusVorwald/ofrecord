@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { rowId } from "./inputs.ts";
+import { MAX_NAME_LENGTH } from "./limits.ts";
 import { Requirement } from "./process-definition.ts";
 
 /** Request bodies for the Phase 1 commands (docs/api-surface.md). Field names are the wire names. */
@@ -44,7 +45,7 @@ export const AddEvidence = z
       .string()
       .trim()
       .min(1, "Give the document a name.")
-      .max(255, "A name can be up to 255 characters.")
+      .max(MAX_NAME_LENGTH, `A name can be up to ${MAX_NAME_LENGTH} characters.`)
       .refine((name) => !/\p{Cc}/u.test(name), "A name cannot hold tabs or line breaks.")
       .optional(),
     requirement_id: z.string().optional(),

@@ -2,22 +2,26 @@ import type { Finding, Milestone, ProcessDefinition, Stage } from "@ofrecord/sch
 import { Button } from "@ofrecord/ui/components/button";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
-import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { FlagIcon, PlusIcon } from "lucide-react";
 import type { ComponentProps, KeyboardEvent, ReactNode } from "react";
-import { FieldProblem } from "@/components/field-problem";
-import { TextField } from "@/components/settings/fields";
+import { Select, TextField } from "@/components/settings/fields";
 import type { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Problems } from "@/lib/process-check";
-import { movePart, type Part, removeMilestone, removeStage, updatePart } from "@/lib/process-draft";
+import {
+  movePart,
+  type Part,
+  type PartKind,
+  removeMilestone,
+  removeStage,
+  updatePart,
+} from "@/lib/process-draft";
 import { cardClass } from "./definition-view";
 import { ReferencePicker } from "./reference-picker";
 
-type Definition = ProcessDefinition;
-export type Section = "requirements" | Part;
 /** What a part with no name is called where its name would show. */
-export const unnamed: Record<Section, string> = {
+export const unnamed: Record<PartKind, string> = {
   requirements: "Unnamed requirement",
   stages: "Unnamed stage",
   milestones: "Unnamed milestone",
@@ -28,12 +32,12 @@ export interface Editing {
   projectId: string;
   objectId: string;
   processId: string;
-  definition: Definition;
-  change: (edit: (def: Definition) => Definition) => void;
+  definition: ProcessDefinition;
+  change: (edit: (def: ProcessDefinition) => ProcessDefinition) => void;
   /** Adds an empty requirement to a stage, or to none, and opens its card. */
   add: (stageId: string | null) => void;
   /** The part's sentence as the server last rendered it, or as its version saved it, else its name. */
-  sentenceOf: (section: Section, id: string) => string;
+  sentenceOf: (section: PartKind, id: string) => string;
   openId: string | null;
   open: (id: string) => void;
   close: (id: string) => void;
@@ -46,7 +50,7 @@ export interface Editing {
 }
 
 /** A part's fields after its name, set through `update`, marked with a 400's `problems`. */
-export type Fields<P> = (
+type Fields<P> = (
   part: P,
   update: (patch: Partial<P>) => void,
   problems: Record<string, string>,
@@ -57,7 +61,7 @@ export const cardId = (id: string) => `card-${id}`;
 export const fieldId = (id: string, field: string) => `part-${id}-${field}`;
 export const nameFieldId = (id: string) => fieldId(id, "name");
 
-type Mover = (def: Definition, id: string, delta: -1 | 1) => Definition;
+type Mover = (def: ProcessDefinition, id: string, delta: -1 | 1) => ProcessDefinition;
 
 /**
  * The moves that change the draft, and the move, which keeps focus on what moved: on its card, or
@@ -119,7 +123,7 @@ export function ClosedCard({
 /**
  * An open part: its sentence over its name and its other fields, then `notes` and the findings
  * about it, then Move up, Move down, and, when `remove` is given, Remove; a card unless `bare`, its
- * fields then in one row. Escape anywhere in it closes it.
+ * fields then in one row. Escape anywhere in it closes it, unless an open list inside takes it first.
  */
 export function OpenCard({
   id,
@@ -161,7 +165,7 @@ export function OpenCard({
     editing.close(id);
   };
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the card closes it.
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the card closes it, unless an open list inside takes it first.
     <div
       onKeyDown={onKeyDown}
       className={cn("flex flex-col gap-4", !bare && cn(cardClass, "p-3"), className)}
@@ -315,46 +319,6 @@ export function focusAfterRemoving(
   editing.focusOn(next ? cardId(next) : fallback);
 }
 
-export function Select({
-  id,
-  label,
-  hideLabel,
-  problem,
-  value,
-  onChange,
-  children,
-  className,
-}: {
-  id: string;
-  label: string;
-  hideLabel?: boolean;
-  problem?: string | undefined;
-  value: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <Field data-invalid={problem ? true : undefined} className={className}>
-      <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
-        {label}
-      </FieldLabel>
-      <NativeSelect
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        aria-invalid={problem ? true : undefined}
-        aria-describedby={problem ? `${id}-error` : undefined}
-        data-touch
-        className="w-full text-foreground"
-      >
-        {children}
-      </NativeSelect>
-      <FieldProblem id={id} problem={problem} />
-    </Field>
-  );
-}
-
 export function Check({
   id,
   label,
@@ -446,9 +410,7 @@ export const milestoneFields =
         label="Ends the case"
         problem={problems.final}
         value={m.final ?? ""}
-        onChange={(final) =>
-          update({ final: final === "" ? undefined : (final as Milestone["final"]) })
-        }
+        onChange={(final) => update({ final: final as Milestone["final"] })}
       >
         <NativeSelectOption value="">No</NativeSelectOption>
         <NativeSelectOption value="approved">As approved</NativeSelectOption>

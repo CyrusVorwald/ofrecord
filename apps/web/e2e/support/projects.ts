@@ -25,8 +25,8 @@ export async function projectWithTemplate(
  */
 export async function cleanUp(
   ctx: APIRequestContext,
-  slug: string,
   casePath?: string,
+  slug?: string,
 ): Promise<void> {
   const calls = api(ctx);
   if (casePath) {
@@ -38,10 +38,12 @@ export async function cleanUp(
     }
     await calls.post(`${casePath}/close-case`, { reason: "E2E cleanup" }).catch(() => {});
   }
-  const read = await calls.get<{ items: { id: string; slug: string }[] }>(
-    "/api/v1/projects?limit=200",
-  );
-  const left = read.items.find((p) => p.slug === slug);
-  if (left) await calls.post(`/api/v1/projects/${left.id}/archive`).catch(() => {});
+  if (slug) {
+    const read = await calls
+      .get<{ items: { id: string; slug: string }[] }>("/api/v1/projects?limit=200")
+      .catch(() => null);
+    const left = read?.items.find((p) => p.slug === slug);
+    if (left) await calls.post(`/api/v1/projects/${left.id}/archive`).catch(() => {});
+  }
   await ctx.dispose();
 }

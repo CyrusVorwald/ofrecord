@@ -4,7 +4,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Fragment, useMemo } from "react";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
-import { ShowMore } from "@/components/cases/case-list";
+import { type More, ShowMore } from "@/components/cases/case-list";
 import { usePaletteGroups } from "@/components/shell/command-palette";
 import { Overdue } from "@/components/status";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -24,14 +24,12 @@ const overdueFirst = (row: AssignmentListItem) => (row.overdue ? "overdue" : "wa
  */
 export function AssignmentList({
   rows,
-  total,
   projects,
   more,
 }: {
   rows: AssignmentListItem[];
-  total: number;
   projects: Project[];
-  more?: { loading: boolean; load: () => void } | undefined;
+  more?: More | undefined;
 }) {
   const navigate = useNavigate();
   const shown = useSteadyOrder(rows, "inbox", { groupOf: overdueFirst });
@@ -77,22 +75,18 @@ export function AssignmentList({
   const overdue = shown.filter((row) => row.overdue);
   const sections = overdue.length
     ? [
-        { name: "Overdue", rows: overdue, count: overdue.length },
-        {
-          name: "Waiting on you",
-          rows: shown.filter((row) => !row.overdue),
-          count: total - overdue.length,
-        },
+        { name: "Overdue", rows: overdue },
+        { name: "Waiting on you", rows: shown.filter((row) => !row.overdue) },
       ]
-    : [{ name: "Waiting on you", rows: shown, count: undefined }];
+    : [{ name: "Waiting on you", rows: shown }];
 
   return (
     <>
       {sections.map((section) => (
         <Fragment key={section.name}>
-          {section.count !== undefined && section.count > 0 && (
+          {overdue.length > 0 && section.rows.length > 0 && (
             <h2 className="border-b px-4 pt-4 pb-1.5 text-xs font-medium text-muted-foreground">
-              {section.name} <span className="tabular-nums">{section.count}</span>
+              {section.name}
             </h2>
           )}
           <ul aria-label={section.name} className="flex flex-col divide-y border-b empty:hidden">
@@ -136,15 +130,7 @@ export function AssignmentList({
           </ul>
         </Fragment>
       ))}
-      {more && (
-        <ShowMore
-          loading={more.loading}
-          load={() => {
-            focusFirstLoaded();
-            more.load();
-          }}
-        />
-      )}
+      {more && <ShowMore more={more} first={focusFirstLoaded} />}
     </>
   );
 }

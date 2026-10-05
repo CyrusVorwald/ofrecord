@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
-import { NoCases, NoMatches } from "@/components/empty-states";
 import { ApiError } from "@/lib/api";
 import { caseQueries, caseRow, GRANT_ID, openRequirement } from "@/testing/stories";
 import { CaseList, CaseListError, CaseListSkeleton } from "./case-list";
@@ -119,6 +118,16 @@ export const Overdue: Story = {
   },
 };
 
+/** A case overdue where no requirement shown says so carries the mark itself. */
+export const OverdueCaseOnly: Story = {
+  name: "Overdue where no requirement says so",
+  args: oneRow({ summary: summary([budget], true) }),
+  play: async ({ canvas }) => {
+    await expect(shown(canvas.getAllByText("Overdue"))).toHaveLength(1);
+    await expect(canvas.getByText("Due 3 Oct")).toBeVisible();
+  },
+};
+
 /** An ended case is quieter than work in progress: its title muted, its state plain text. */
 export const Ended: Story = {
   name: "An ended case",
@@ -190,12 +199,49 @@ export const Grouped: Story = {
   },
 };
 
+/** Grouped by process: the process is the heading, so the rows leave it out. */
+export const GroupedByProcess: Story = {
+  name: "Grouped by process",
+  globals: wide,
+  args: {
+    group: "process",
+    groupTotals: [
+      { key: caseRow(14).process_id, name: "Sentinel purchase", total: 3 },
+      { key: GRANT_ID, name: "Sentinel grant", total: 1 },
+    ],
+    rows: [caseRow(14), caseRow(13, { process_id: GRANT_ID, process_name: "Sentinel grant" })],
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "Sentinel grant 1" })).toBeVisible();
+    const grant = canvas.getByRole("list", { name: "Sentinel grant" });
+    await expect(within(grant).getByRole("link")).not.toHaveTextContent("Sentinel grant");
+  },
+};
+
 export const MoreToShow: Story = {
   name: "More to show",
-  args: { more: { loading: false, load: fn() } },
+  args: { more: { loading: false, load: fn(), error: null } },
   play: async ({ canvas, args, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Show more" }));
     await expect(args.more?.load).toHaveBeenCalled();
+  },
+};
+
+/** A next page that could not be read says why under the button, which asks again. */
+export const MoreFailed: Story = {
+  name: "Show more fails",
+  args: {
+    more: {
+      loading: false,
+      load: fn(),
+      error: new ApiError(500, {
+        error: { code: "internal", message: "Sentinel the page failed.", request_id: "req-8" },
+      }),
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("alert")).toHaveTextContent("Sentinel the page failed.");
+    await expect(canvas.getByRole("button", { name: "Show more" })).toBeEnabled();
   },
 };
 
@@ -213,46 +259,6 @@ export const Keyboard: Story = {
     await expect(rows[2]).toHaveFocus();
     await userEvent.keyboard("k");
     await expect(rows[1]).toHaveFocus();
-  },
-};
-
-export const NoCasesYet: StoryObj = {
-  name: "No cases yet",
-  render: () => (
-    <div className="flex p-6">
-      <NoCases />
-    </div>
-  ),
-};
-
-/** A built-in View with nothing in it says what is so, with nothing to clear. */
-export const EmptyView: StoryObj = {
-  name: "An empty view",
-  render: () => (
-    <div className="flex p-6">
-      <NoMatches title="Nothing in Purchasing is waiting on you" />
-    </div>
-  ),
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole("button")).toBeNull();
-  },
-};
-
-const clearSearch = fn();
-/** A search that finds nothing offers to clear it. */
-export const NoSearchMatches: StoryObj = {
-  name: "A search with no matches",
-  render: () => (
-    <div className="flex p-6">
-      <NoMatches
-        title="No cases match this search"
-        clear={{ label: "Clear search", onClick: clearSearch }}
-      />
-    </div>
-  ),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Clear search" }));
-    await expect(clearSearch).toHaveBeenCalled();
   },
 };
 

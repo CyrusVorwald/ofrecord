@@ -1,16 +1,10 @@
-import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
 import { expect, marker, test } from "./support/fixtures.ts";
+import { axe, openPalette } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
 
 // Generating a case's audit package from its History tab, against the running app, whose worker
 // renders the PDF with Chromium.
-
-async function axe(page: Page) {
-  const scan = await new AxeBuilder({ page }).analyze();
-  return scan.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`);
-}
 
 /** Long enough for a render that waits its turn behind the other tests' packages. */
 const READY_MS = 120_000;
@@ -82,12 +76,7 @@ test("the palette's Audit package leaves focus on Generate, in view, once the hi
   const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
   await page.goto(`/projects/purchasing/cases/${atApproval.caseId}`);
   await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
-  if ((page.viewportSize()?.width ?? 0) < 768) {
-    await page.getByRole("button", { name: "Go to" }).click();
-  } else {
-    await page.keyboard.press("ControlOrMeta+k");
-  }
-  await page.getByRole("combobox", { name: "Go to" }).fill("audit");
+  await (await openPalette(page)).fill("audit");
   await page.getByRole("option", { name: "Audit package" }).click();
   const generate = page.getByRole("button", { name: "Generate audit package" });
   await expect(generate).toBeFocused();

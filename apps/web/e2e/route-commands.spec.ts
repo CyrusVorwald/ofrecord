@@ -47,7 +47,6 @@ test("the admin reassigns, waives, reopens, adds, and removes on a case", async 
   });
   const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
   const casePage = `/projects/purchasing/cases/${driven.caseId}`;
-  const seen: string[] = [];
   try {
     // 1. Reassign the pool to Rowan Reviewer, whom the budget review asks now.
     await page.goto(`${casePage}?requirement=budget`);
@@ -62,7 +61,6 @@ test("the admin reassigns, waives, reopens, adds, and removes on a case", async 
     await expect(reassignButton).toHaveAccessibleDescription(
       "Reassigning Budget review changes only who is asked.",
     );
-    seen.push("Reassigning Budget review changes only who is asked.");
     await reassignButton.click();
     await expect(reassign).toHaveCount(0);
     await expect(heading("Budget review")).toBeFocused();
@@ -70,7 +68,9 @@ test("the admin reassigns, waives, reopens, adds, and removes on a case", async 
       `${driven.casePath}/history?limit=200`,
     );
     const reassigned = entries.items.find((e) => e.command === "reassign");
-    expect(reassigned, "the reassignment is recorded").toBeTruthy();
+    expect(reassigned?.sentence, "the reassignment is recorded").toContain(
+      "reassigned Budget review to Rowan Reviewer",
+    );
 
     // 2. Waive, its confirmation naming the reason.
     const reason = `Covered by annual budget ${run}`;
@@ -82,7 +82,6 @@ test("the admin reassigns, waives, reopens, adds, and removes on a case", async 
       reason,
       new RegExp(`^Waiving Budget review .* Reason: ${reason}\\.$`),
     );
-    seen.push(await describe(waiveButton));
     await waiveButton.click();
     await expect(budget.getByText("Waived", { exact: true })).toBeVisible();
     await expect(heading("Budget review")).toBeFocused();
@@ -95,7 +94,6 @@ test("the admin reassigns, waives, reopens, adds, and removes on a case", async 
       `Waived in error ${run}`,
       /^Reopening Budget review/,
     );
-    seen.push(await describe(reopenButton));
     await reopenButton.click();
     await expect(budget.getByText("Open", { exact: true })).toBeVisible();
     await expect(heading("Budget review")).toBeFocused();
@@ -122,7 +120,6 @@ test("the admin reassigns, waives, reopens, adds, and removes on a case", async 
       `The insurer asks for it ${run}`,
       new RegExp(`^Adding ${name}`),
     );
-    seen.push(await describe(addButton));
     await addButton.click();
     await expect(heading(name)).toBeFocused();
 
@@ -134,7 +131,6 @@ test("the admin reassigns, waives, reopens, adds, and removes on a case", async 
       `Not needed after all ${run}`,
       new RegExp(`^Removing ${name}`),
     );
-    seen.push(await describe(removeButton));
     await removeButton.click();
     await expect(opened(page, name).getByText("Withdrawn", { exact: true })).toBeVisible();
     await expect(heading(name)).toBeFocused();
@@ -142,18 +138,7 @@ test("the admin reassigns, waives, reopens, adds, and removes on a case", async 
     // The reassignment reads in History as the engine wrote it.
     await page.goto(`${casePage}?tab=history`);
     await expect(page.getByText(reassigned?.sentence as string, { exact: true })).toBeVisible();
-    test.info().annotations.push({ type: "confirmations", description: seen.join("\n") });
   } finally {
-    await cleanUp(admin.ctx, "", driven.casePath);
+    await cleanUp(admin.ctx, driven.casePath);
   }
 });
-
-/** The text that describes `element`, as a reader hears it. */
-const describe = (element: Locator) =>
-  element.evaluate((el) =>
-    (el.getAttribute("aria-describedby") ?? "")
-      .split(" ")
-      .map((id) => document.getElementById(id)?.textContent ?? "")
-      .join(" ")
-      .trim(),
-  );

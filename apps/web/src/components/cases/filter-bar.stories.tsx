@@ -1,8 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import type { CasesSearch } from "@/lib/case-list";
-import { listQueries, PROCESS_ID, PROJECT_ID, people } from "@/testing/stories";
+import {
+  inPalette,
+  listQueries,
+  openPalette,
+  PROCESS_ID,
+  PROJECT_ID,
+  people,
+} from "@/testing/stories";
 import { FilterBar } from "./filter-bar";
 
 const meta = {
@@ -127,6 +134,25 @@ export const Search: Story = {
   },
 };
 
+/** A search typed over another replaces it in the history. */
+export const SearchOverSearch: Story = {
+  name: "A search typed over another",
+  globals: wide,
+  args: { search: { q: "Northwind", final_state: "active" } },
+  play: async ({ canvas, args, userEvent }) => {
+    const field = canvas.getByRole("searchbox", { name: "Search cases" });
+    await expect(field).toHaveValue("Northwind");
+    await userEvent.click(field);
+    await userEvent.keyboard(" Ltd");
+    await waitFor(() =>
+      expect(args.go).toHaveBeenLastCalledWith(
+        { q: "Northwind Ltd", final_state: "active" },
+        { replace: true },
+      ),
+    );
+  },
+};
+
 /** The order and the grouping share one menu, whose button says the order. */
 export const Display: Story = {
   globals: wide,
@@ -140,9 +166,39 @@ export const Display: Story = {
       { sort: "created", direction: "asc" },
       undefined,
     );
+    // A radio item leaves the menu open.
+    await userEvent.click(menu.getByRole("menuitemradio", { name: "By process" }));
+    await expect(args.go).toHaveBeenLastCalledWith(
+      { sort: "created", direction: "asc", group: "process" },
+      undefined,
+    );
     await expect(
       canvas.getByRole("button", { name: "Display · Started, oldest first" }),
     ).toBeVisible();
+  },
+};
+
+/**
+ * The command palette offers each state and process as a filter, the one set marked current, and
+ * Clear filters once one is set.
+ */
+export const FromThePalette: Story = {
+  name: "From the command palette",
+  globals: wide,
+  decorators: [inPalette],
+  play: async ({ args, userEvent }) => {
+    await openPalette(userEvent);
+    await userEvent.keyboard("state: active");
+    await userEvent.click(await screen.findByRole("option", { name: "State: Active" }));
+    await waitFor(() =>
+      expect(args.go).toHaveBeenLastCalledWith({ final_state: "active" }, undefined),
+    );
+    await openPalette(userEvent);
+    await expect(await screen.findByRole("option", { name: "State: Active" })).toHaveAttribute(
+      "aria-current",
+    );
+    await userEvent.click(screen.getByRole("option", { name: "Clear filters" }));
+    await waitFor(() => expect(args.go).toHaveBeenLastCalledWith({}, undefined));
   },
 };
 
@@ -163,7 +219,7 @@ export const FilterSheet: Story = {
     const sheet = within(
       await waitFor(() => document.querySelector<HTMLElement>("[role=dialog]") ?? Promise.reject()),
     );
-    await expect(sheet.getByRole("combobox", { name: "State" })).toHaveValue("0");
+    await expect(sheet.getByRole("combobox", { name: "State" })).toHaveDisplayValue("Active");
     await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Waiting on" }), "Me");
     await expect(args.go).toHaveBeenLastCalledWith(
       { final_state: "active", overdue: true, assignee_actor_id: "me" },
@@ -171,6 +227,18 @@ export const FilterSheet: Story = {
     );
     await expect(document.querySelector("[role=dialog]")).toHaveAttribute("data-open");
     await expect(sheet.getByRole("combobox", { name: "Order" })).toHaveValue("Last changed first");
+    await userEvent.selectOptions(sheet.getByRole("combobox", { name: "State" }), "Any");
+    await expect(args.go).toHaveBeenLastCalledWith(
+      { overdue: true, assignee_actor_id: "me" },
+      undefined,
+    );
+    await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Grouping" }), "By state");
+    await expect(args.go).toHaveBeenLastCalledWith(
+      { overdue: true, assignee_actor_id: "me", group: "final_state" },
+      undefined,
+    );
+    await userEvent.click(sheet.getByRole("button", { name: "Clear filters" }));
+    await expect(args.go).toHaveBeenLastCalledWith({ group: "final_state" }, undefined);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
 
     // "/" pressed on a control in the sheet is not the list's: focus stays in the sheet, and the

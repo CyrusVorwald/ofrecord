@@ -136,7 +136,7 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
     await expect(version).toContainText(holds);
     await expect(version).toContainText(unverified);
   } finally {
-    await cleanUp(admin.ctx, slug);
+    await cleanUp(admin.ctx, undefined, slug);
   }
 });
 
@@ -215,6 +215,6 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
     await versions.nth(1).getByRole("link", { name: "Version 1" }).click();
     await expect(page.getByRole("region", { name: "Version 1" })).toContainText(budgetBefore);
   } finally {
-    await cleanUp(admin.ctx, slug, started?.casePath);
+    await cleanUp(admin.ctx, started?.casePath, slug);
   }
 });

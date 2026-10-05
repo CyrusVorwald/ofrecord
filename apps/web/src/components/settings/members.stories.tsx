@@ -5,7 +5,7 @@ import { ApiError, type Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { grantList, memberList, projectList, roleList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
-import { administrator, mockApi, never, PROJECT_ID, people } from "@/testing/stories";
+import { administrator, mockApi, never, offline, PROJECT_ID, people } from "@/testing/stories";
 import { MembersError, MembersPage, MembersSkeleton } from "./members";
 
 type Member = Output<"list-members">["items"][number];
@@ -423,10 +423,7 @@ export const LastAdministrator: Story = {
 
 /** Offline, the page says so and each write's button is disabled and names why. */
 export const Offline: Story = {
-  beforeEach: () => {
-    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
-    return () => Reflect.deleteProperty(navigator, "onLine");
-  },
+  beforeEach: offline,
   play: async ({ canvas, userEvent }) => {
     const why = "You are offline. Changes to members need a connection.";
     await expect(canvas.getByText(why)).toBeVisible();

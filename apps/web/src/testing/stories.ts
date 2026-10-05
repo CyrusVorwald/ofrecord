@@ -13,8 +13,9 @@ import { slugOf } from "@ofrecord/schemas/slug";
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Decorator } from "@storybook/react-vite";
 import { createElement } from "react";
-import { within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { EditProcess } from "@/components/process/editor";
+import { CommandPalette } from "@/components/shell/command-palette";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import type { Session } from "@/lib/session";
@@ -45,15 +46,19 @@ export const people = {
   sam: { id: "0190a000-0000-7000-8000-0000000000e3", name: "Sam Lee" },
 };
 
-const directory: Output<"list-actors"> = {
-  items: Object.values(people).map((p) => ({
-    id: p.id,
-    kind: "member" as const,
-    display_name: p.name,
-    disabled_at: null,
-  })),
-  next_cursor: null,
-};
+/** The Actor directory's read, seeded so names resolve: every one of `people`. */
+export const directoryQuery = [
+  actorDirectory.queryKey,
+  {
+    items: Object.values(people).map((p) => ({
+      id: p.id,
+      kind: "member" as const,
+      display_name: p.name,
+      disabled_at: null,
+    })),
+    next_cursor: null,
+  } satisfies Output<"list-actors">,
+] as const;
 
 export const CASE_ID = "0190a000-0000-7000-8000-000000000001";
 export const PROJECT_ID = "0190a000-0000-7000-8000-0000000000aa";
@@ -120,10 +125,7 @@ export const template = (fields: Partial<TemplateSummary> = {}): TemplateSummary
 
 /** The reads every case story seeds: the Actor directory, so names resolve, and the reader. */
 export const caseQueries = (reader?: { id: string; name: string }) =>
-  [
-    [actorDirectory.queryKey, directory],
-    [keys.session(), session(reader)],
-  ] as const;
+  [directoryQuery, [keys.session(), session(reader)]] as const;
 
 /** A requirement as the evaluation reports it; every sentence is a sentinel naming it. */
 export function requirement(
@@ -763,7 +765,7 @@ export const definitionManager = (reader = people.ada) =>
  */
 export const listQueries = (saved: ViewRow[] = []) =>
   [
-    [actorDirectory.queryKey, directory],
+    directoryQuery,
     [keys.session(), session()],
     [
       processList(PROJECT_ID).queryKey,
@@ -879,7 +881,7 @@ export const editorQueries = (options: { versions?: ProcessVersion[]; reader?: S
   const versions = options.versions ?? [purchaseV2];
   const latest = versions[0];
   return [
-    [actorDirectory.queryKey, directory],
+    directoryQuery,
     [keys.session(), options.reader ?? definitionManager()],
     ...definitionQueries,
     [
@@ -1006,3 +1008,28 @@ export const editorMeta = (beforeEach = editorApi()) => ({
 /** A part's open card, by its name. */
 export const opened = (canvas: ReturnType<typeof within>, name: string) =>
   within(canvas.getByRole("group", { name }));
+
+const modK = /Mac|iPhone|iPad/.test(navigator.platform)
+  ? "{Meta>}k{/Meta}"
+  : "{Control>}k{/Control}";
+/** Opens the palette and waits for its field to take focus, so typing is never lost to the opening. */
+export const openPalette = async (userEvent: { keyboard: (text: string) => Promise<void> }) => {
+  await userEvent.keyboard(modK);
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Go to" })).toHaveFocus());
+};
+
+/** The story inside the command palette, in the page's main region, where the palette returns focus. */
+export const inPalette: Decorator = (Story) =>
+  createElement(CommandPalette, {
+    projects: [],
+    project: undefined,
+    children: createElement("div", { id: "main", tabIndex: -1 }, createElement(Story)),
+  });
+
+/** Takes the browser offline for a story; the cleanup it returns brings it back. */
+export function offline() {
+  Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+  return () => {
+    Reflect.deleteProperty(navigator, "onLine");
+  };
+}

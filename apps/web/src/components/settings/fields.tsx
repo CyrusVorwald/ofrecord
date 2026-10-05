@@ -2,7 +2,7 @@ import { slugOf } from "@ofrecord/schemas/slug";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { type ComponentProps, useEffect, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { ApiError, type Output } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
@@ -37,6 +37,46 @@ export function TextField({
         aria-describedby={problem ? `${id}-error` : undefined}
         data-touch
       />
+      <FieldProblem id={id} problem={problem} />
+    </Field>
+  );
+}
+
+export function Select({
+  id,
+  label,
+  hideLabel,
+  problem,
+  value,
+  onChange,
+  children,
+  className,
+}: {
+  id: string;
+  label: string;
+  hideLabel?: boolean;
+  problem?: string | undefined;
+  value: string;
+  onChange: (value: string) => void;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Field data-invalid={problem ? true : undefined} className={className}>
+      <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
+        {label}
+      </FieldLabel>
+      <NativeSelect
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={problem ? `${id}-error` : undefined}
+        data-touch
+        className="w-full text-foreground"
+      >
+        {children}
+      </NativeSelect>
       <FieldProblem id={id} problem={problem} />
     </Field>
   );

@@ -8,6 +8,7 @@ import {
   CASE_ID,
   caseQueries,
   mockApi,
+  offline,
   PROJECT_ID,
   people,
   session,
@@ -131,6 +132,32 @@ export const Generating: Story = {
     await expect(await canvas.findByText("Generating")).toBeVisible();
     await expect(canvas.getByRole("status")).toHaveTextContent("Generating the audit package.");
     await expect(canvas.getByRole("button", { name: "Generate audit package" })).toBeEnabled();
+  },
+};
+
+/** A package asked for here that fails is announced with the server's reason. */
+export const GenerationFailed: Story = {
+  name: "Generation failed",
+  beforeEach: () => {
+    let asked = false;
+    return mockApi([
+      [
+        /POST .*\/cases\/.*\/audit-packages$/,
+        () => {
+          asked = true;
+          return json(202, queued(9));
+        },
+      ],
+      [/GET .*\/audit-packages\?/, () => json(200, page(asked ? [failed(9)] : []))],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Generate audit package" }));
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent(
+        "Sentinel the package could not be generated.",
+      ),
+    );
   },
 };
 
@@ -266,12 +293,13 @@ export const LoadingWithoutThePermission: Story = {
   },
 };
 
-/** A case with more than 200 packages says the list shows the latest 200. */
+/** A case with more than 200 packages says the list shows the latest 200; one earlier is one. */
 export const MoreThanTheList: Story = {
   name: "More than the list shows",
   parameters: { queries: seeded([pack(8), pack(7)], true, "cursor") },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Showing the latest 200 packages.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "1 earlier package" })).toBeVisible();
   },
 };
 
@@ -318,12 +346,7 @@ export const GenerateFails: Story = {
 /** Offline, Generate is disabled and says why; the list stays. */
 export const Offline: Story = {
   parameters: { queries: seeded([pack(8)]) },
-  beforeEach: () => {
-    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
-    return () => {
-      Reflect.deleteProperty(navigator, "onLine");
-    };
-  },
+  beforeEach: offline,
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "Generate audit package" });
     await expect(button).toHaveAttribute("aria-disabled", "true");
