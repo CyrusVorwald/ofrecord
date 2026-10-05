@@ -122,6 +122,8 @@ attribute_values
 
 `policy_versions.effective_until` is the first day the version is no longer in force. Both dates are UTC days from 00:00 UTC: a version is in force at an instant when its `effective_from` is at or before it and its `effective_until` is after it.
 
+A Requirement's cited slug resolves to the Case's Project's Policy when one exists, and to the Organization's otherwise.
+
 ### Form schema
 
 A Form version's `schema` is `{ schemaVersion: 1, fields[] }`. A field has a `slug`, a `label`, a `type` (`text`, `number`, `currency`, `date`, `timestamp`, `checkbox`, `select`, `multi_select`, `email`, `phone`), `required`, `options` for the select types, optionally a `description` that says what it asks for, optionally the `attribute` of the Process's Object it seeds when a response starts a Case, and, on a currency field and no other, its `currency`, the ISO 4217 code of the one currency a value may be in. A response's `values` are keyed by field slug, checked against the field types, and refused when they name a field the schema lacks. Files are deduplicated by `sha256` within an Organization only, by lookup: the service reuses a File it can see with the same hash and otherwise inserts a new row. The hash is indexed, not unique, so a hash never reveals content the caller cannot see. Policy versions carry effective dates for `as_of` reads.
@@ -248,4 +250,4 @@ The schema test suite connects as `ofrecord_app` and asserts each forbidden stat
 
 ## Projections
 
-`case_requirements.status` and `awaiting_reconfirmation`, `assignments`, and the `cases` columns `version`, `final_state`, and `ended_at` are derived from history and Decisions. A rebuild job, `rebuild-projections`, repairs one Case under its row lock and runs in tests to prove the projection matches its source; `reproject-open-cases` fans a Role grant or Member change out to it per open Case. `cases.title` is derived from the Record's current values by the display-name rule; the start and the record change path write it, and migration 0021 wrote it for every earlier Case.
+`case_requirements.status` and `awaiting_reconfirmation`, `assignments`, and the `cases` columns `final_state` and `ended_at` are derived from history and Decisions; `cases.version` is set by the history trigger (rule 1), so the rebuild does not touch it. A rebuild job, `rebuild-projections`, repairs one Case under its row lock and runs in tests to prove the projection matches its source; `reproject-open-cases` fans a Role grant or Member change out to it per open Case. `cases.title` is derived from the Record's current values by the display-name rule; the start and the record change path write it, and migration 0021 wrote it for every earlier Case.

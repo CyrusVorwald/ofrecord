@@ -47,7 +47,6 @@ export interface ProjectionReport {
   /** What reconciling the open Assignment rows would do. */
   assignments: Reconciled;
   case: {
-    version: { stored: number; expected: number } | null;
     final_state: { stored: string | null; expected: string | null; endedAt: Date | null } | null;
   };
 }
@@ -156,7 +155,6 @@ async function planAssignments(tx: Tx, input: ReconcileInput, now: Date): Promis
     }
     kept.add(key);
     const barred = want.barredActorIds ?? [];
-    // A row written before Assignments named their Role takes it; that repairs a missing value.
     if (row.assignee_role !== role || !sameIds(row.barred_actor_ids, barred)) {
       plan.updated.push({ id: row.id, role, barred });
     }
@@ -210,7 +208,7 @@ async function applyAssignments(
   }
   for (const u of plan.updated) {
     await tx.execute(
-      sql`UPDATE assignments SET assignee_role = COALESCE(assignee_role, ${u.role}), barred_actor_ids = ${uuidArray(u.barred)} WHERE id = ${u.id}`,
+      sql`UPDATE assignments SET assignee_role = ${u.role}, barred_actor_ids = ${uuidArray(u.barred)} WHERE id = ${u.id}`,
     );
   }
   for (const c of plan.closed) {
@@ -347,10 +345,6 @@ async function reportFor(
     requirement_statuses: requirementStatuses,
     assignments: await planAssignments(tx, reconcile, now),
     case: {
-      version:
-        loaded.row.version === loaded.state.lastSequence
-          ? null
-          : { stored: loaded.row.version, expected: loaded.state.lastSequence },
       final_state:
         loaded.row.final_state === expectedFinal
           ? null
@@ -508,11 +502,3 @@ async function earlierNotices(
     found.map((n) => [`${n.assignment_id}:${n.actor_id}`, { count: n.count, told: n.told }]),
   );
 }
-
-export const isClean = (r: ProjectionReport) =>
-  r.requirement_statuses.length === 0 &&
-  r.assignments.opened.length === 0 &&
-  r.assignments.updated.length === 0 &&
-  r.assignments.closed.length === 0 &&
-  r.case.version === null &&
-  r.case.final_state === null;

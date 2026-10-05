@@ -20,20 +20,16 @@ export const PROCESS_VERSION_JOB = "process-document-version";
 export const PROCESSING_FAILED_REASON =
   "The file could not be processed. Add it again as a new version.";
 
-/** Marks a Version that could not be processed as failed, once; answers whether it did. */
-export async function failDocumentVersion(
-  ctx: OperationContext,
-  versionId: string,
-  reason = PROCESSING_FAILED_REASON,
-): Promise<boolean> {
+/** Marks a Version that could not be processed as failed, once. */
+async function failDocumentVersion(ctx: OperationContext, versionId: string): Promise<void> {
   const failed = await rows<{ id: string; document_id: string; project_id: string | null }>(
     ctx.tx,
-    sql`UPDATE document_versions SET status = 'failed', failure_reason = ${reason}
+    sql`UPDATE document_versions SET status = 'failed', failure_reason = ${PROCESSING_FAILED_REASON}
          WHERE id = ${versionId} AND status IN ('received', 'processed')
         RETURNING id, document_id, project_id`,
   );
   const version = failed[0];
-  if (!version) return false;
+  if (!version) return;
   await emitEvents(ctx.tx, scopeOf(ctx), [
     {
       type: "document_version.failed",
@@ -42,11 +38,10 @@ export async function failDocumentVersion(
       payload: {
         document_version_id: version.id,
         document_id: version.document_id,
-        reason,
+        reason: PROCESSING_FAILED_REASON,
       },
     },
   ]);
-  return true;
 }
 
 /**
@@ -63,7 +58,7 @@ export async function processDocumentVersion(
   ctx: OperationContext,
   versionId: string,
   extracted?: ExtractedText,
-): Promise<"ready" | "skipped"> {
+): Promise<void> {
   // Read without a lock: extraction can be slow, and a command binding this Version holds its Case
   // lock while it reads the Version, so it must find it `processed` at once and refuse, not wait.
   const version = await one<{
@@ -80,7 +75,7 @@ export async function processDocumentVersion(
           FROM document_versions v JOIN files f ON f.id = v.file_id
          WHERE v.id = ${versionId}`,
   );
-  if (version?.status !== "processed") return "skipped";
+  if (version?.status !== "processed") return;
   const text = extracted ?? (await extractVersionText(ctx, version));
   // Then the Version, then its Document, the order every writer of both takes. Another run may
   // have finished or failed the Version meanwhile.
@@ -88,7 +83,7 @@ export async function processDocumentVersion(
     ctx.tx,
     sql`SELECT status FROM document_versions WHERE id = ${version.id} FOR UPDATE`,
   );
-  if (locked?.status !== "processed") return "skipped";
+  if (locked?.status !== "processed") return;
   if ("text" in text) {
     await ctx.tx.execute(
       sql`INSERT INTO renditions (id, organization_id, project_id, document_version_id, kind, content, created_by_actor_id)
@@ -96,9 +91,11 @@ export async function processDocumentVersion(
           ON CONFLICT (document_version_id, kind) DO NOTHING`,
     );
   }
-  const current = await one<{ current_version_id: string | null }>(
+  const current = await one<{ version_number: number | null }>(
     ctx.tx,
-    sql`SELECT current_version_id FROM documents WHERE id = ${version.document_id} FOR UPDATE`,
+    sql`SELECT cv.version_number FROM documents d
+          LEFT JOIN document_versions cv ON cv.id = d.current_version_id
+         WHERE d.id = ${version.document_id} FOR UPDATE OF d`,
   );
   // `ready_at` is read once the Document is locked, since a package holds a share lock on the
   // Documents its Evidence names: a Version made ready after a package was read is never ready by
@@ -107,15 +104,8 @@ export async function processDocumentVersion(
   await ctx.tx.execute(
     sql`UPDATE document_versions SET status = 'ready', ready_at = ${readyAt} WHERE id = ${version.id}`,
   );
-  const currentNumber = current?.current_version_id
-    ? (
-        await one<{ version_number: number }>(
-          ctx.tx,
-          sql`SELECT version_number FROM document_versions WHERE id = ${current.current_version_id}`,
-        )
-      )?.version_number
-    : undefined;
-  const advanced = currentNumber === undefined || version.version_number > currentNumber;
+  const advanced =
+    current?.version_number == null || version.version_number > current.version_number;
   if (advanced) {
     await ctx.tx.execute(
       sql`UPDATE documents SET current_version_id = ${version.id} WHERE id = ${version.document_id}`,
@@ -144,7 +134,6 @@ export async function processDocumentVersion(
     },
     ...stale.map((e) => staleEvent(e, version.document_id, version.id, "newer_version")),
   ]);
-  return "ready";
 }
 
 /** Reads a Version's stored bytes and extracts their text. */
@@ -163,7 +152,7 @@ async function extractVersionText(
  */
 export const processVersion = defineJobKind({
   name: PROCESS_VERSION_JOB,
-  payload: z.object({ document_version_id: z.string(), document_id: z.string().optional() }),
+  payload: z.object({ document_version_id: z.string() }),
   key: (p) => `${PROCESS_VERSION_JOB}:${p.document_version_id}`,
   maxAttempts: 5,
   leaseSeconds: 600,

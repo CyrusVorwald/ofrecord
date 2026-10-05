@@ -15,24 +15,8 @@ export const requiresSignIn = (
 ): boolean => defaults.require_sign_in_for_decisions || spec?.requireSignIn === true;
 
 /**
- * The Requirement as the Case knows it: from the Process version's definition, else the inline
- * spec an `add-requirement` stored on `case_requirements.spec`.
- */
-export function requirementSpec(
-  definition: ProcessDefinition,
-  addedSpec: unknown,
-  id: string,
-): Requirement | undefined {
-  const parsed = Requirement.safeParse(addedSpec);
-  const added = parsed.success
-    ? [{ kind: "added", requirementId: parsed.data.id, spec: parsed.data }]
-    : [];
-  return RequirementCatalog.of(definition, added).spec(id);
-}
-
-/**
- * One Case Requirement's spec, read from its row and the Case's Process version. The emailed page
- * and the decision through a link both read it here, so they apply the same sign-in rule.
+ * One Case Requirement's spec, read from its row and the Case's Process version: from the version's
+ * definition, else the inline spec an `add-requirement` stored on `case_requirements.spec`.
  */
 export async function loadRequirementSpec(
   tx: Tx,
@@ -47,9 +31,9 @@ export async function loadRequirementSpec(
          WHERE cr.id = ${caseRequirementRowId}`,
   );
   if (!found) return undefined;
-  return requirementSpec(
-    ProcessDefinition.parse(found.definition),
-    found.spec,
+  const spec = found.spec == null ? undefined : Requirement.parse(found.spec);
+  const added = spec ? [{ kind: "added" as const, requirementId: spec.id, spec }] : [];
+  return RequirementCatalog.of(ProcessDefinition.parse(found.definition), added).spec(
     found.requirement_id,
   );
 }

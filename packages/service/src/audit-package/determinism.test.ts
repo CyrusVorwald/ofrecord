@@ -24,6 +24,8 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
 
   const bundleAt = (caseId: string, asOf: Date, projectId = s.projectId) =>
     h.sql("admin", (tx) => buildBundle(tx, { caseId, projectId, asOf }));
+  const stale = (b: AuditBundle) =>
+    b.cases[0]?.requirements_as_of.find((r) => r.id === "documents")?.evidence.stale;
   const assemble = (bundle: AuditBundle, generatedAt: Date) =>
     assemblePackage({
       bundle,
@@ -236,28 +238,6 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(read.case.process_version_id).toBe(started.case.process_version_id);
     expect(read.case.version).toBe(1);
   });
-  /** A new Version of an existing Document, uploaded and processed, as `seedDocument` makes one. */
-  const addVersion = async (documentId: string, text: string) => {
-    const bytes = new TextEncoder().encode(text);
-    const started = await h.run<{ file_id: string }>("create-document-version", "admin", {
-      document_id: documentId,
-      content_type: "text/plain",
-      size_bytes: bytes.byteLength,
-    });
-    await h.ports.storage.put(
-      `${h.organization.organizationId}/${started.file_id}`,
-      bytes,
-      "text/plain",
-    );
-    const confirmed = await h.run<{ id: string }>("confirm-document-version", "admin", {
-      document_id: documentId,
-      file_id: started.file_id,
-      original_name: "Quote-revised.txt",
-    });
-    await h.drain();
-    return confirmed.id;
-  };
-
   it("reads each document's current version as of the instant, so a later version changes nothing before it", async () => {
     const started = await h.startPurchase({ amount: "30000", vendor: "Tailspin" });
     const caseId = started.case.id;
@@ -273,12 +253,16 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     const at = h.clock.now();
     const before = canonicalJson(await bundleAt(caseId, at));
     h.clock.advance(MINUTE);
-    await addVersion(quote.documentId, "Quote version 2, revised");
+    await h.seedDocument({
+      name: "Quote revised",
+      typeSlug: "quote",
+      projectId: s.projectId,
+      documentId: quote.documentId,
+      by: "admin",
+    });
     h.clock.advance(MINUTE);
     expect(canonicalJson(await bundleAt(caseId, at))).toBe(before);
     // Read now, the newer version marks the bound quote stale; as of before it, nothing is.
-    const stale = (b: AuditBundle) =>
-      b.cases[0]?.requirements_as_of.find((r) => r.id === "documents")?.evidence.stale;
     expect(stale(await bundleAt(caseId, at))).toEqual([]);
     expect(stale(await bundleAt(caseId, h.clock.now()))).toHaveLength(1);
   });
@@ -436,8 +420,6 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     await h.drain();
     expect(await hashOf(again.id)).toBe(before);
     // The new Version did become current, after the instant.
-    const stale = (b: AuditBundle) =>
-      b.cases[0]?.requirements_as_of.find((r) => r.id === "documents")?.evidence.stale;
     expect(stale(await bundleAt(caseId, asOf))).toEqual([]);
     expect(stale(await bundleAt(caseId, h.clock.now()))).toHaveLength(1);
   });

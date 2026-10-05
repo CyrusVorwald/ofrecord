@@ -4,10 +4,16 @@ import { databaseUrl } from "@ofrecord/db/testing";
 import type { OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import type { ResolvedLink } from "../auth/magic-links.ts";
-import { builtinRoles, type CreatedOrganization } from "../bootstrap.ts";
+import type { CreatedOrganization } from "../bootstrap.ts";
+import type { ProjectionReport } from "../cases/projections.ts";
 import { createService, type Service, type Worker } from "../index.ts";
 import { ensureRole } from "../permissions.ts";
-import type { ActingActor, CallerContext, ServiceDefaults } from "../registry/definition.ts";
+import type {
+  ActingActor,
+  CallerContext,
+  ServiceDefaults,
+  ServiceDeps,
+} from "../registry/definition.ts";
 import { type Tx, withSession } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { recordCovered } from "./coverage.ts";
@@ -22,6 +28,8 @@ export type Person = "admin" | "requester" | "reviewer" | "approver";
 
 export interface Harness {
   db: Db;
+  /** What the service was built with, for a test that runs an operation or a worker directly. */
+  deps: ServiceDeps;
   service: Service;
   clock: ReturnType<typeof fakeClock>;
   ports: ReturnType<typeof fakePorts>;
@@ -145,7 +153,13 @@ export interface StartedCase {
   history_id: string | null;
   xid: string | null;
   evaluation: {
-    requirements: { id: string; status: string; dueAt?: string; eligible: string[] }[];
+    requirements: {
+      id: string;
+      status: string;
+      dueAt?: string;
+      eligible: string[];
+      explanation: string;
+    }[];
     stages: { id: string; status: string }[];
     milestones: { id: string; reached: boolean }[];
     ended?: { state: string };
@@ -155,6 +169,14 @@ export interface StartedCase {
 }
 
 export const hasDatabase = () => databaseUrl() !== undefined;
+
+/** A projection report that names no difference. */
+export const isClean = (r: ProjectionReport) =>
+  r.requirement_statuses.length === 0 &&
+  r.assignments.opened.length === 0 &&
+  r.assignments.updated.length === 0 &&
+  r.assignments.closed.length === 0 &&
+  r.case.final_state === null;
 
 export interface HarnessOptions {
   defaults?: Partial<ServiceDefaults>;
@@ -176,7 +198,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const clock = fakeClock();
   const ports = fakePorts(clock, options.pdfRenderer ? { pdfRenderer: options.pdfRenderer } : {});
   const publicUrl = options.publicUrl ?? "http://localhost:3000";
-  const service = createService({
+  const deps: ServiceDeps = {
     db,
     ports: ports.ports,
     clock,
@@ -186,7 +208,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       ...options.defaults,
     },
     publicUrl,
-  });
+  };
+  const service = createService(deps);
   const slug = `org-${randomBytes(3).toString("hex")}`;
   const created = await service.createOrganization({
     name: `Org ${slug}`,
@@ -485,6 +508,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   };
   return {
     db,
+    deps,
     service,
     clock,
     ports,
@@ -515,5 +539,3 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     close: () => pool.end(),
   };
 }
-
-export { builtinRoles };

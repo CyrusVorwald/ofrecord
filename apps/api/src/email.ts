@@ -2,6 +2,7 @@ import { explanationWithDue, isPending } from "@ofrecord/engine";
 import { CaseDetail, DecisionRow, Evaluation } from "@ofrecord/schemas";
 import {
   EMAIL_UPLOAD_MAX_BYTES,
+  fileTooLarge,
   isServiceError,
   type LinkRejection,
   linkRejectionMessages,
@@ -15,13 +16,7 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { type Caller, callerFrom, emailCaller } from "./caller.ts";
-import {
-  decidedPage,
-  fileTooLarge,
-  landingPage,
-  rejectionPage,
-  signInPage,
-} from "./email-pages.ts";
+import { decidedPage, landingPage, rejectionPage, signInPage } from "./email-pages.ts";
 import { notice, type PageStatus, pageHeaders, pagePolicy } from "./pages.ts";
 
 /**
@@ -103,7 +98,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   // A file too large for the request is refused on the page itself, which the link still opens.
   const uploadLimit = bodyLimit({
     maxSize: EMAIL_UPLOAD_LIMIT,
-    onError: (c) => uploadRefused(c, 413, fileTooLarge),
+    onError: (c) => uploadRefused(c, 413, fileTooLarge(EMAIL_UPLOAD_MAX_BYTES).message),
   });
 
   /** The link, or the page saying why it does not open, with the rejection audited. */
@@ -323,9 +318,6 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         link,
         signedIn,
       });
-    }
-    if (file.size > EMAIL_UPLOAD_MAX_BYTES) {
-      return uploadRefused(c, 413, fileTooLarge, { link, signedIn });
     }
     const slug = typeof body.document_type_slug === "string" ? body.document_type_slug : "";
     const name = typeof body.name === "string" ? body.name.trim() : "";

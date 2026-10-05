@@ -25,7 +25,7 @@ export const auditPackages = pgTable(
     failureReason: text("failure_reason"),
     /** The ZIP, once ready. */
     fileId: uuid("file_id"),
-    /** SHA-256 of the ZIP. */
+    /** SHA-256 of `package.json`; the ZIP's hash is the File's `sha256`. */
     packageHash: text("package_hash"),
     /** SHA-256 of `manifest.json`. */
     manifestHash: text("manifest_hash"),

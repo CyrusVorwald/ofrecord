@@ -1,11 +1,12 @@
-import type {
-  Enforcement,
-  ImpactPolicy,
-  Milestone,
-  Outcome,
-  ProcessDefinition,
-  Requirement,
-  Stage,
+import {
+  defaultEnforcement,
+  type Enforcement,
+  type ImpactPolicy,
+  type Milestone,
+  type Outcome,
+  type ProcessDefinition,
+  type Requirement,
+  type Stage,
 } from "@ofrecord/schemas";
 
 /** Defaults from docs/process-definition.md applied at verification and evaluation; the saved definition is as authored. */
@@ -90,7 +91,7 @@ export function normalizeRequirement(
   }));
   return {
     ...requirement,
-    enforcement: requirement.enforcement ?? "standard",
+    enforcement: requirement.enforcement ?? defaultEnforcement,
     outcomes,
     reassignableByAssignee:
       requirement.reassignableByAssignee ??

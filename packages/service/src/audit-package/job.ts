@@ -12,7 +12,7 @@ import { ERROR_IN_AUDIT_LOG } from "../notifications/templates.ts";
 import { holds } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { one, rows } from "../session/index.ts";
+import { exactlyOne, one, rows } from "../session/index.ts";
 import { buildBundle } from "./bundle.ts";
 import { canonicalJson } from "./canonical.ts";
 import { bundleCsvFiles } from "./csv.ts";
@@ -25,6 +25,7 @@ import {
 import {
   AUDIT_PACKAGE_GENERATOR_VERSION,
   buildManifest,
+  listedFiles,
   packageFileName,
   packageFiles,
   zipEntries,
@@ -40,7 +41,6 @@ import { writeZip } from "./zip.ts";
  * and every footer print it; the ZIP's own hash is its File's `sha256`.
  */
 export const AUDIT_PACKAGE_JOB = "generate-audit-package";
-export const auditPackageJobKey = (id: string) => `audit-package:${id}`;
 
 /** What a failed package says to the requester; the error stays in the audit log. */
 export const AUDIT_PACKAGE_FAILED_REASON = `The package could not be generated. ${ERROR_IN_AUDIT_LOG}`;
@@ -48,9 +48,9 @@ export const AUDIT_PACKAGE_REVOKED_REASON =
   "The person who asked for this package may no longer generate one.";
 
 /** The page size every Audit package PDF uses. */
-export const PDF_FORMAT = "Letter" as const;
+const PDF_FORMAT = "Letter" as const;
 
-export interface AssembledPackage {
+interface AssembledPackage {
   packageJson: string;
   csv: Record<string, string>;
   html: string | null;
@@ -85,11 +85,7 @@ export async function assemblePackage(input: {
       generatedAt: input.generatedAt.toISOString(),
       generatedBy: input.generatedBy.display_name,
       packageHash,
-      files: before.map((f) => ({
-        path: f.path,
-        sha256: sha256Hex(f.data),
-        size_bytes: f.data.byteLength,
-      })),
+      files: listedFiles(before),
     });
     pdf = await input.pdfRenderer.render(html, {
       format: PDF_FORMAT,
@@ -107,9 +103,8 @@ export async function assemblePackage(input: {
     packageHash,
     files,
   });
-  const entries = zipEntries(manifest, files);
-  const manifestJson = new TextDecoder().decode(entries[0]?.data);
-  const zip = writeZip(entries, { modifiedAt: input.generatedAt });
+  const manifestJson = canonicalJson(manifest);
+  const zip = writeZip(zipEntries(manifestJson, files), { modifiedAt: input.generatedAt });
   return { packageJson, csv, html, pdf, manifest, manifestJson, zip };
 }
 
@@ -174,9 +169,10 @@ export async function generateAuditPackageJob(
       await markFailed(ctx, row.id, AUDIT_PACKAGE_REVOKED_REASON);
       return null;
     }
-    const actor = await one<{ display_name: string }>(
+    const actor = await exactlyOne<{ display_name: string }>(
       ctx.tx,
       sql`SELECT display_name FROM actors WHERE id = ${row.generated_by_actor_id}`,
+      "requesting actor",
     );
     const bundle = await buildBundle(ctx.tx, {
       caseId: row.case_id,
@@ -186,7 +182,7 @@ export async function generateAuditPackageJob(
     return {
       row,
       bundle,
-      requesterName: actor?.display_name ?? "Someone",
+      requesterName: actor.display_name,
       now: ctx.now,
       pdfRenderer: ctx.ports.pdfRenderer,
     };
@@ -209,7 +205,6 @@ export async function generateAuditPackageJob(
     const again = await loadForUpdate(ctx, id);
     // Another run finished it while this one rendered.
     if (again?.status !== "queued") return;
-    // The same package generated again is the same bytes: its File is reused, nothing stored twice.
     const stored = await storeFile(ctx, assembled.zip, {
       contentType: "application/zip",
       originalName: packageFileName(caseNumber, row.as_of),
@@ -252,7 +247,7 @@ export async function generateAuditPackageJob(
 export const generateAuditPackage = defineJobKind({
   name: AUDIT_PACKAGE_JOB,
   payload: z.object({ audit_package_id: z.string() }),
-  key: (p) => auditPackageJobKey(p.audit_package_id),
+  key: (p) => `audit-package:${p.audit_package_id}`,
   maxAttempts: 3,
   /**
    * Long enough for the slowest render the renderer allows: renders in one process take turns, and

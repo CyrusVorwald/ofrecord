@@ -1,8 +1,29 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { rows } from "../session/index.ts";
+import { one, rows } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { nextSourceCheckAt, SOURCE_CHECK_INTERVAL_MS, SOURCE_CHECK_JOB } from "./source-check.ts";
+import {
+  nextSourceCheckAt,
+  SOURCE_CHECK_BATCH,
+  SOURCE_CHECK_INTERVAL_MS,
+  SOURCE_CHECK_JOB,
+} from "./source-check.ts";
+
+/** The source checks not yet run, the earliest first. */
+const pendingChecks = (h: Harness) =>
+  h.sql("admin", (tx) =>
+    rows<{ run_at: Date; key: string }>(
+      tx,
+      sql`SELECT run_at, key FROM jobs WHERE kind = ${SOURCE_CHECK_JOB} AND completed_at IS NULL ORDER BY run_at`,
+    ),
+  );
+/** Moves to the next slot and runs what is due. */
+const nextSlot = async (h: Harness) => {
+  h.clock.set(nextSourceCheckAt(h.clock.now()));
+  await h.drain();
+};
 
 /**
  * Polling a source for changes (docs/documents.md, Sources): an imported Version bound to an open
@@ -22,13 +43,6 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
   });
 
   const utf8 = (text: string) => new TextEncoder().encode(text);
-  const pendingChecks = () =>
-    h.sql("admin", (tx) =>
-      rows<{ run_at: Date; key: string }>(
-        tx,
-        sql`SELECT run_at, key FROM jobs WHERE kind = ${SOURCE_CHECK_JOB} AND completed_at IS NULL ORDER BY run_at`,
-      ),
-    );
   const changedAt = async () =>
     (
       await h.sql("admin", (tx) =>
@@ -54,11 +68,6 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
       ...(asOf ? { as_of: asOf.toISOString() } : {}),
     });
     return read.evaluation.requirements.find((r) => r.id === "documents")?.evidence.stale;
-  };
-  /** Moves to the next slot and runs what is due. */
-  const nextSlot = async () => {
-    h.clock.set(nextSourceCheckAt(h.clock.now()));
-    await h.drain();
   };
 
   it("schedules a check at the next six-hour slot when an item is imported, once per slot", async () => {
@@ -96,7 +105,7 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
       version,
     });
     await h.drain();
-    const checks = await pendingChecks();
+    const checks = await pendingChecks(h);
     expect(checks.map((c) => c.run_at)).toEqual([nextSourceCheckAt(h.clock.now())]);
     expect(checks[0]?.run_at.getTime() ?? 0).toBeLessThanOrEqual(
       h.clock.now().getTime() + SOURCE_CHECK_INTERVAL_MS,
@@ -118,10 +127,10 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
   });
 
   it("changes nothing while the item is unchanged and checks again six hours later", async () => {
-    await nextSlot();
+    await nextSlot(h);
     expect(await changedAt()).toBeNull();
     expect(await staleEvents()).toEqual([]);
-    expect((await pendingChecks()).map((c) => c.run_at)).toEqual([
+    expect((await pendingChecks(h)).map((c) => c.run_at)).toEqual([
       nextSourceCheckAt(h.clock.now()),
     ]);
   });
@@ -133,7 +142,7 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
       bytes: utf8("Signed quote, 950 after all."),
       contentType: "text/plain",
     };
-    await nextSlot();
+    await nextSlot(h);
     const at = h.clock.now();
     expect(await changedAt()).toEqual(at);
     const evidence = await h.sql("admin", (tx) =>
@@ -161,8 +170,8 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
     // A read as of before the check saw the change shows nothing stale.
     expect(await staleSentences(before)).toEqual([]);
     // Nothing else of this Organization is left to check, so the chain stops.
-    expect(await pendingChecks()).toEqual([]);
-    await nextSlot();
+    expect(await pendingChecks(h)).toEqual([]);
+    await nextSlot(h);
     expect(await changedAt()).toEqual(at);
     expect(await staleEvents()).toHaveLength(1);
   });
@@ -229,7 +238,7 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
         ),
       );
     try {
-      await nextSlot();
+      await nextSlot(h);
       for (let i = 0; i < 12 && (await failed()).length === 0; i++) {
         h.clock.advance(15 * 60 * 1000);
         await h.drain();
@@ -238,7 +247,7 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
       h.ports.source.head = head;
     }
     expect(await failed()).toHaveLength(1);
-    expect((await pendingChecks()).map((c) => c.run_at)).toEqual([
+    expect((await pendingChecks(h)).map((c) => c.run_at)).toEqual([
       nextSourceCheckAt(h.clock.now()),
     ]);
   });
@@ -352,6 +361,55 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
     );
     expect(events.map((e) => e.subject_id)).toEqual([imported.alpha]);
   });
+
+  it("records a change when the item is gone from its source", async () => {
+    const started = await h.startPurchase({ amount: "900", vendor: "Vanished vendor" });
+    h.ports.source.files.gone = {
+      name: "gone.txt",
+      bytes: utf8("A quote about to vanish."),
+      contentType: "text/plain",
+    };
+    const document = await h.run<{ id: string }>("create-document", "requester", {
+      project_id: h.organization.projectId,
+      document_type_slug: "quote",
+      name: "Gone quote",
+    });
+    const listed = await h.run<{ items: { id: string; version?: string }[] }>(
+      "list-source-items",
+      "requester",
+      { provider: "memory" },
+    );
+    const imported = await h.run<{ id: string }>("import-source-item", "requester", {
+      document_id: document.id,
+      provider: "memory",
+      item_id: "gone",
+      version: listed.items.find((i) => i.id === "gone")?.version,
+    });
+    await h.drain();
+    await h.run("add-evidence", "requester", {
+      project_id: h.organization.projectId,
+      case_id: started.case.id,
+      kind: "document",
+      document_version_id: imported.id,
+      requirement_id: "documents",
+    });
+    delete h.ports.source.files.gone;
+    await nextSlot(h);
+    const marked = await h.sql("admin", (tx) =>
+      rows<{ source_changed_at: Date | null }>(
+        tx,
+        sql`SELECT source_changed_at FROM document_versions WHERE id = ${imported.id}`,
+      ),
+    );
+    expect(marked).toEqual([{ source_changed_at: h.clock.now() }]);
+    const events = await h.sql("admin", (tx) =>
+      rows<{ reason: string }>(
+        tx,
+        sql`SELECT payload->>'reason' AS reason FROM events WHERE type = 'document_version.stale' AND subject_id = ${imported.id}`,
+      ),
+    );
+    expect(events).toEqual([{ reason: "source_changed" }]);
+  });
 });
 
 describe.skipIf(!hasDatabase())("source change polling with nothing bound", () => {
@@ -364,14 +422,6 @@ describe.skipIf(!hasDatabase())("source change polling with nothing bound", () =
   afterAll(async () => {
     await h.close();
   });
-
-  const pendingChecks = () =>
-    h.sql("admin", (tx) =>
-      rows<{ run_at: Date }>(
-        tx,
-        sql`SELECT run_at FROM jobs WHERE kind = ${SOURCE_CHECK_JOB} AND completed_at IS NULL`,
-      ),
-    );
 
   it("stops the chain when the only source-backed Document is bound to no open Case", async () => {
     h.ports.source.files.loose = {
@@ -397,10 +447,9 @@ describe.skipIf(!hasDatabase())("source change polling with nothing bound", () =
     });
     looseVersionId = imported.id;
     await h.drain();
-    expect(await pendingChecks()).toHaveLength(1);
-    h.clock.set(nextSourceCheckAt(h.clock.now()));
-    await h.drain();
-    expect(await pendingChecks()).toEqual([]);
+    expect(await pendingChecks(h)).toHaveLength(1);
+    await nextSlot(h);
+    expect(await pendingChecks(h)).toEqual([]);
   });
 
   it("starts the chain again when a source-backed Version is bound to an open Case", async () => {
@@ -412,14 +461,79 @@ describe.skipIf(!hasDatabase())("source change polling with nothing bound", () =
       document_version_id: looseVersionId,
       requirement_id: "documents",
     });
-    expect((await pendingChecks()).map((c) => c.run_at)).toEqual([
+    expect((await pendingChecks(h)).map((c) => c.run_at)).toEqual([
       nextSourceCheckAt(h.clock.now()),
     ]);
     // The next run finds it bound and keeps the chain going.
-    h.clock.set(nextSourceCheckAt(h.clock.now()));
-    await h.drain();
-    expect((await pendingChecks()).map((c) => c.run_at)).toEqual([
+    await nextSlot(h);
+    expect((await pendingChecks(h)).map((c) => c.run_at)).toEqual([
       nextSourceCheckAt(h.clock.now()),
     ]);
+  });
+
+  it("continues a run that stops at the batch size from where it stopped", async () => {
+    // One more bound Version than a run takes, each the current Version of its own Document and
+    // from an item gone from the source, added as rows rather than one import at a time.
+    const versions = Array.from({ length: SOURCE_CHECK_BATCH + 1 }, () => uuidv7());
+    const documents = versions.map(() => uuidv7());
+    await h.sql("admin", async (tx) => {
+      const bound = await one<{
+        case_id: string;
+        case_requirement_id: string;
+        history_id: string;
+        file_id: string;
+      }>(
+        tx,
+        sql`SELECT e.case_id, e.case_requirement_id, e.history_id, v.file_id
+              FROM evidence e JOIN document_versions v ON v.id = e.document_version_id
+             WHERE e.document_version_id = ${looseVersionId}`,
+      );
+      if (!bound) throw new Error("The loose Version is not bound.");
+      const org = h.organization.organizationId;
+      const project = h.organization.projectId;
+      const actor = h.people.admin.id;
+      const ids = sql`unnest(${uuidArray(documents)}, ${uuidArray(versions)}) AS t(document_id, version_id)`;
+      await tx.execute(
+        sql`INSERT INTO documents (id, organization_id, project_id, document_type_slug, name, created_by_actor_id)
+            SELECT document_id, ${org}, ${project}, 'quote', 'Batch quote', ${actor} FROM ${ids}`,
+      );
+      await tx.execute(
+        sql`INSERT INTO document_versions (id, organization_id, project_id, document_id, version_number, file_id, status, ready_at, source, source_item_id, source_version, source_account, channel, created_by_actor_id)
+            SELECT version_id, ${org}, ${project}, document_id, 1, ${bound.file_id}, 'ready', ${h.clock.now()}, 'memory', 'batch', 'v1', ${actor}, 'api', ${actor} FROM ${ids}`,
+      );
+      await tx.execute(
+        sql`UPDATE documents SET current_version_id = t.version_id FROM ${ids} WHERE documents.id = t.document_id`,
+      );
+      await tx.execute(
+        sql`INSERT INTO evidence (id, organization_id, project_id, case_id, case_requirement_id, kind, document_version_id, document_id, channel, history_id, created_by_actor_id)
+            SELECT gen_random_uuid(), ${org}, ${project}, ${bound.case_id}, ${bound.case_requirement_id}, 'document', version_id, document_id, 'api', ${bound.history_id}, ${actor} FROM ${ids}`,
+      );
+    });
+    const changedAt = async (id: string) =>
+      (
+        await h.sql("admin", (tx) =>
+          rows<{ source_changed_at: Date | null }>(
+            tx,
+            sql`SELECT source_changed_at FROM document_versions WHERE id = ${id}`,
+          ),
+        )
+      )[0]?.source_changed_at;
+    const last = versions.at(-1) as string;
+    const slot = nextSourceCheckAt(h.clock.now());
+    h.clock.set(slot);
+    await h.worker.runOnce();
+    // The run took the first `SOURCE_CHECK_BATCH` by id and goes on at once after the last of them.
+    const stoppedAt = [looseVersionId, ...versions].sort()[SOURCE_CHECK_BATCH - 1];
+    expect(await pendingChecks(h)).toEqual([
+      {
+        run_at: slot,
+        key: `${SOURCE_CHECK_JOB}:${nextSourceCheckAt(slot).toISOString()}:${stoppedAt}`,
+      },
+    ]);
+    expect(await changedAt(last)).toBeNull();
+    await h.worker.runOnce();
+    expect(await changedAt(last)).toEqual(slot);
+    // Only the loose Version is left to check, unchanged, so the chain goes on at the next slot.
+    expect((await pendingChecks(h)).map((c) => c.run_at)).toEqual([nextSourceCheckAt(slot)]);
   });
 });

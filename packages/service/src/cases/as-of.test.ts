@@ -270,4 +270,33 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
     expect(sentences).toContain("Riley Requester set Priority to High through test.");
     expect(sentences).toContain("Riley Requester set Priority to Low through test.");
   });
+
+  it("names a requirement added again under the same id by the spec in force at each entry", async () => {
+    const c = await h.startPurchase({ amount: "10", vendor: "Contoso" });
+    const target = { project_id: s.projectId, case_id: c.case.id };
+    const add = (name: string) =>
+      h.run("add-requirement", "admin", {
+        ...target,
+        reason: "A second look.",
+        requirement: {
+          id: "second-look",
+          name,
+          kind: "review",
+          satisfiedBy: { any: true },
+          assignment: { role: "Finance" },
+        },
+      });
+    await add("First look");
+    await h.run("remove-requirement", "admin", {
+      ...target,
+      requirement_id: "second-look",
+      reason: "Not needed.",
+    });
+    await add("Final look");
+    const { items } = await h.run<{ items: Entry[] }>("get-case-history", "admin", target);
+    const added = items.filter((e) => e.command === "add_requirement");
+    expect(added.map((e) => e.requirement_name)).toEqual(["First look", "Final look"]);
+    expect(added[0]?.sentence).toContain("First look");
+    expect(added[1]?.sentence).toContain("Final look");
+  });
 });

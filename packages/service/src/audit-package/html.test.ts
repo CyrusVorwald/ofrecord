@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { htmlText } from "@ofrecord/ports/testing";
 import { AuditBundle } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
+import { palette } from "../palette.ts";
 import { unresolvedIds } from "../testing/audit-scenario.ts";
 import { escapeHtml } from "../text.ts";
 import { sequenceIntegrity } from "./bundle.ts";
@@ -249,6 +250,8 @@ const syntheticBundle = (): AuditBundle =>
     ],
   });
 
+const FONT = "'Liberation Sans', 'DejaVu Sans', Arial, Helvetica, sans-serif";
+
 const meta = {
   generatedAt: "2026-05-09T12:30:00.000Z",
   generatedBy: "Ana Ruiz",
@@ -322,6 +325,44 @@ describe("the package HTML", () => {
     expect(shown).not.toContain("The case");
   });
 
+  it("names a decider's kind in words", () => {
+    const base = syntheticBundle();
+    const [c] = base.cases;
+    if (!c) throw new Error("no case");
+    const decision = {
+      id: id(40),
+      case_id: CASE,
+      case_requirement_id: id(41),
+      requirement_id: "budget",
+      history_id: H2,
+      requirement_name_snapshot: "Budget",
+      outcome: "Approve",
+      effect: "satisfies",
+      actor_id: SAM,
+      actor_display_name_snapshot: "Sam Lee",
+      authority: "eligibility",
+      on_behalf_of_actor_id: null,
+      channel: "email",
+      rationale: null,
+      evidence_ids: [],
+      policy_version_ids: [],
+      due_at_snapshot: null,
+      superseded_by_history_id: null,
+      reconfirms_decision_id: null,
+      occurred_at: "2026-05-02T14:05:00.000Z",
+      sequence: 2,
+      superseded_by_sequence: null,
+      deadline_met: null,
+    };
+    const actors = base.actors.map((a) =>
+      a.id === SAM ? { ...a, kind: "external_participant" as const } : a,
+    );
+    const shown = htmlText(
+      renderPackageHtml({ ...base, actors, cases: [{ ...c, decisions: [decision] }] }, meta),
+    ).join("\n");
+    expect(shown).toContain("Decided by\nSam Lee (external participant)");
+  });
+
   it("names the package hash one way, says what it hashes once, and speaks of no later phase", () => {
     expect(text.match(/Package hash\n/g)).toHaveLength(2);
     expect(text).toContain("The package hash is the SHA-256 of package.json.");
@@ -351,7 +392,7 @@ describe("the package HTML", () => {
     expect(style).toContain("break-before: page");
     expect(style).toContain("thead { display: table-header-group; }");
     expect(style).toContain("tr { break-inside: avoid; }");
-    expect(style).toContain('"Liberation Sans", "DejaVu Sans", Arial, Helvetica');
+    expect(style).toContain(`--font-sans: ${FONT};`);
     for (const token of [
       "--background",
       "--foreground",
@@ -409,11 +450,14 @@ describe("the package HTML", () => {
     // Chromium darkens light text in the header and footer bands unless told not to.
     for (const band of [packageHeaderHtml(bundle), packageFooterHtml(meta.packageHash)]) {
       expect(band).toContain("-webkit-print-color-adjust:exact;print-color-adjust:exact;");
+      expect(band).toContain(`color:${palette.light["muted-foreground"]};`);
+      expect(band).toContain(`font-family:${FONT}`);
     }
   });
 
   it("leaves no id unnamed", () => {
     expect(unresolvedIds(bundle)).toEqual([]);
+    expect(unresolvedIds({ ...bundle, actors: [] })).toContain(SAM);
     expect(timelineSentences(bundle).get(H1)?.sentence).toBe("Ana Ruiz started the case.");
   });
 

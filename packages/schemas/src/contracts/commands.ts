@@ -41,7 +41,17 @@ export const startCase = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/cases",
-  input: z.object({ project_id: rowId }).extend(StartCase.shape),
+  input: z
+    .object({ project_id: rowId })
+    .extend(StartCase.shape)
+    .refine((b) => !(b.record_id && b.values), {
+      path: ["values"],
+      message: "Give a record or new values, not both.",
+    })
+    .refine((b) => !b.intake_form_response_id !== !b.intake_values, {
+      path: ["intake_values"],
+      message: "Give an intake form response or intake values.",
+    }),
   output: CommandOutput,
   status: 201,
   permissions: ["project.write"],

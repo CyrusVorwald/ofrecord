@@ -33,14 +33,11 @@ export async function createSession(
     idToken?: string | undefined;
     channel: string;
     now: Date;
-    ttlSeconds?: number;
   },
 ): Promise<CreatedSession> {
   const id = uuidv7();
   const token = newSecret();
-  const expiresAt = new Date(
-    input.now.getTime() + (input.ttlSeconds ?? SESSION_TTL_SECONDS) * 1000,
-  );
+  const expiresAt = new Date(input.now.getTime() + SESSION_TTL_SECONDS * 1000);
   const encrypted = input.idToken
     ? Buffer.from(
         await kms.encrypt({
@@ -132,20 +129,24 @@ export async function resolveSession(
   };
 }
 
-/** Ends the session and returns the ID token the provider issued, for the sign-out hint. */
+/**
+ * Ends the session and returns the ID token the provider issued, for the sign-out hint. The token is
+ * decrypted after the revocation commits: the hint is a courtesy, and a KMS that fails must not keep
+ * the session alive.
+ */
 export async function revokeSession(
   db: Db,
   kms: KmsPort,
   input: { resolved: ResolvedSession; channel: string; now: Date },
 ): Promise<{ idToken: string | null }> {
   const { resolved } = input;
-  return withSession(db, resolved.session, async (tx) => {
+  const encrypted = await withSession(db, resolved.session, async (tx) => {
     const row = await one<{ id_token_encrypted: string | null }>(
       tx,
       sql`UPDATE sessions SET revoked_at = ${input.now} WHERE id = ${resolved.id} AND revoked_at IS NULL RETURNING id_token_encrypted`,
     );
     // A second sign-out of the same session finds nothing to revoke and records nothing.
-    if (!row) return { idToken: null };
+    if (!row) return null;
     await audit(
       tx,
       {
@@ -161,13 +162,19 @@ export async function revokeSession(
         subjectId: resolved.id,
       },
     );
-    if (!row.id_token_encrypted) return { idToken: null };
+    return row.id_token_encrypted;
+  });
+  if (!encrypted) return { idToken: null };
+  try {
     const plaintext = await kms.decrypt({
-      ciphertext: new Uint8Array(Buffer.from(row.id_token_encrypted, "base64url")),
+      ciphertext: new Uint8Array(Buffer.from(encrypted, "base64url")),
       context: { session_id: resolved.id },
     });
     return { idToken: new TextDecoder().decode(plaintext) };
-  });
+  } catch {
+    // The session is already revoked; without the token the provider's session ends on its own.
+    return { idToken: null };
+  }
 }
 
 /**

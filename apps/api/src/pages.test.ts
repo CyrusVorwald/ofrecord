@@ -34,7 +34,6 @@ const view: LandingView = {
   case: {
     id: "c1",
     ...heading,
-    objectName: "Laptops for the design team",
     facts: [
       { label: "Amount", value: "30,000.00 USD" },
       { label: "Vendor", value: "Northwind" },

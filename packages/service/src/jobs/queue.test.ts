@@ -205,11 +205,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
       },
     };
     const worker = createWorker({
-      db: h.db,
-      ports: h.ports.ports,
-      clock: h.clock,
-      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-      publicUrl: h.publicUrl,
+      ...h.deps,
       kinds,
       id: "effects",
     });
@@ -235,11 +231,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
   /** A worker over test kinds, and the `job_failed` audits of one job. */
   const workerFor = (id: string, kinds: Record<string, JobKind>) =>
     createWorker({
-      db: h.db,
-      ports: h.ports.ports,
-      clock: h.clock,
-      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-      publicUrl: h.publicUrl,
+      ...h.deps,
       kinds,
       id,
     });
@@ -375,11 +367,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
       },
     };
     const worker = createWorker({
-      db: h.db,
-      ports: h.ports.ports,
-      clock: h.clock,
-      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-      publicUrl: h.publicUrl,
+      ...h.deps,
       kinds,
       id: "slow",
       pollMs: 50,
@@ -446,11 +434,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
 
   it("really deletes an expired idempotency key in maintenance by the database clock and keeps a live one", async () => {
     const worker = createWorker({
-      db: h.db,
-      ports: h.ports.ports,
-      clock: h.clock,
-      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-      publicUrl: h.publicUrl,
+      ...h.deps,
       kinds: {},
       id: "keys",
     });

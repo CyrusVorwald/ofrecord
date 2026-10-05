@@ -3,6 +3,7 @@ import {
   byCodeUnit,
   evaluate,
   explanationWithDue,
+  type HistoryNameFields,
   refusals,
   waitingOnPhrase,
 } from "@ofrecord/engine";
@@ -31,7 +32,6 @@ import {
   type SortKey,
   textKey,
 } from "../pagination.ts";
-import { recordDisplayNames } from "../records/display-name.ts";
 import { implement } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
@@ -46,7 +46,7 @@ import {
   itemWithStanding,
   withStanding,
 } from "./evidence-items.ts";
-import { type HistoryNameFields, withHistorySentences } from "./history-names.ts";
+import { withHistorySentences } from "./history-names.ts";
 import { loadCase, organizationNames } from "./load-state.ts";
 import { assignmentColumns, assignmentOpenedAt, caseColumnsOf, historyColumns } from "./rows.ts";
 import { caseFacts } from "./summary.ts";
@@ -111,7 +111,7 @@ function caseSort(input: {
 }
 
 /**
- * Whether open Assignment `a` waits on the Actor: it names them, or its pool asks them by the rule
+ * Whether open Assignment `a` of Case `c` waits on the Actor: it names them, or its pool asks them by the rule
  * eligibility uses and does not bar them (separation of duties, or already decided). One predicate
  * for `list-assignments` with `mine` and `list-cases` by assignee, so the inbox and the Case list
  * agree.
@@ -119,7 +119,7 @@ function caseSort(input: {
 const waitingOn = (actorId: string): SQL =>
   sql`(a.assignee_actor_id = ${actorId}::uuid OR (a.assignee_actor_id IS NULL AND a.status = 'open'
         AND NOT (${actorId}::uuid = ANY(a.barred_actor_ids))
-        AND ${poolAsks(sql`${actorId}::uuid`, sql`a.assignee_role`, sql`a.project_id`, sql`(SELECT s.created_by_actor_id FROM cases s WHERE s.id = a.case_id)`)}))`;
+        AND ${poolAsks(sql`${actorId}::uuid`, sql`a.assignee_role`, sql`a.project_id`, sql`c.created_by_actor_id`)}))`;
 
 /**
  * Whether open Assignment `a` of Case `c` asks anyone: it names an Actor, or its pool asks an
@@ -156,7 +156,7 @@ const groupCount = (group: (typeof caseGroups)[number]): SQL =>
   group === "process"
     ? sql`pr.id::text AS key, pr.name AS name`
     : group === "final_state"
-      ? sql`COALESCE(c.final_state, 'active') AS key, ${stateNames} AS name`
+      ? sql`COALESCE(c.final_state, 'active') AS key, '' AS name`
       : sql`'' AS key, '' AS name`;
 const groupOrder = (group: (typeof caseGroups)[number]): SQL =>
   group === "process"
@@ -166,7 +166,12 @@ const groupOrder = (group: (typeof caseGroups)[number]): SQL =>
       : sql`1`;
 
 /** A state's name as a group heading reads it. */
-const stateNames = sql`CASE COALESCE(c.final_state, 'active') WHEN 'active' THEN 'Active' WHEN 'approved' THEN 'Approved' WHEN 'closed' THEN 'Closed' ELSE 'Rejected' END`;
+const stateNames: Record<(typeof caseStates)[number], string> = {
+  active: "Active",
+  approved: "Approved",
+  closed: "Closed",
+  rejected: "Rejected",
+};
 
 /** The definitions of a page's Process versions, read once per page. */
 async function definitionsOf(tx: Tx, versionIds: readonly string[]) {
@@ -291,7 +296,14 @@ export const listCases = implement(contracts.listCases, {
     return {
       ...found,
       total: counts ? counts.reduce((sum, g) => sum + g.total, 0) : null,
-      group_totals: counts && input.group !== "none" ? counts : null,
+      group_totals:
+        counts && input.group !== "none"
+          ? counts.map((g) =>
+              input.group === "final_state"
+                ? { ...g, name: stateNames[g.key as (typeof caseStates)[number]] }
+                : g,
+            )
+          : null,
       items: found.items.map(
         ({ process_name, active_stages, open_requirements, overdue, ...row }) => {
           const definition = definitions.get(row.process_version_id);
@@ -390,7 +402,7 @@ export const getCaseHistory = implement(contracts.getCaseHistory, {
       ) => sql`SELECT ${historyColumns} FROM case_history h LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id
            WHERE h.case_id = ${c.id}
              AND (${input.as_of ?? null}::timestamptz IS NULL OR h.sequence <= (
-                   SELECT max(l.sequence) FROM case_history l WHERE l.case_id = h.case_id AND l.occurred_at <= ${input.as_of ?? null}::timestamptz))
+                   SELECT max(l.sequence) FROM case_history l WHERE l.case_id = ${c.id} AND l.occurred_at <= ${input.as_of ?? null}::timestamptz))
              AND ${p.after} ${p.tail}`,
     );
     // Addressed to the caller now; a read as of an instant, like an Audit package, names everyone.
@@ -418,18 +430,13 @@ export const listEvidence = implement(contracts.listEvidence, {
 export const getEvidence = implement(contracts.getEvidence, {
   scope: "handler",
   async handler(ctx, input) {
-    const found = await one<{ case_id: string; project_id: string }>(
-      ctx.tx,
-      sql`SELECT case_id, project_id FROM evidence WHERE id = ${input.evidence_id}`,
-    );
-    if (!found) throw notFound("That evidence was not found.");
-    ctx.require("project.read", found.project_id);
-    const loaded = await loadCase(ctx.tx, { caseId: found.case_id });
     const item = await one<EvidenceItemRow>(
       ctx.tx,
       sql`${evidenceItemSelect(ctx, null)} WHERE e.id = ${input.evidence_id}`,
     );
     if (!item) throw notFound("That evidence was not found.");
+    const loaded = await loadCase(ctx.tx, { caseId: item.case_id });
+    ctx.require("project.read", loaded.row.project_id);
     return itemWithStanding(item, loaded.state);
   },
 });
@@ -491,7 +498,7 @@ export const listAssignments = implement(contracts.listAssignments, {
       input.cursor === undefined
         ? await one<{ total: number }>(
             ctx.tx,
-            sql`SELECT count(*)::int AS total FROM assignments a WHERE ${where}`,
+            sql`SELECT count(*)::int AS total FROM assignments a JOIN cases c ON c.id = a.case_id WHERE ${where}`,
           )
         : null;
     const definitions = await definitionsOf(
@@ -563,9 +570,11 @@ export const listAssignments = implement(contracts.listAssignments, {
 export const getAssignment = implement(contracts.getAssignment, {
   scope: "handler",
   async handler(ctx, input) {
-    const a = await one<AssignmentBase & { project_id: string }>(
+    const a = await one<AssignmentBase & { project_id: string; case_title: string }>(
       ctx.tx,
-      sql`SELECT ${assignmentColumns}, a.project_id FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id WHERE a.id = ${input.assignment_id}`,
+      sql`SELECT ${assignmentColumns}, a.project_id, c.title AS case_title FROM assignments a
+            JOIN case_requirements cr ON cr.id = a.case_requirement_id JOIN cases c ON c.id = a.case_id
+           WHERE a.id = ${input.assignment_id}`,
     );
     if (!a) throw notFound("That assignment was not found.");
     ctx.require("project.read", a.project_id);
@@ -573,15 +582,14 @@ export const getAssignment = implement(contracts.getAssignment, {
     const evaluation = evaluate(loaded.state, ctx.now, actorFor(ctx, a.project_id), ctx.actor.id);
     const requirement = evaluation.requirements.find((r) => r.id === a.requirement_id);
     if (!requirement) throw notFound("That assignment was not found.");
-    const titleOf = await recordDisplayNames(ctx.tx, [loaded.row], null);
-    const { project_id, ...row } = a;
+    const { project_id, case_title, ...row } = a;
     return {
       assignment: namedAssignment(
         row,
         {
           project_id,
           case_number: loaded.row.number,
-          case_title: titleOf(loaded.row),
+          case_title,
           requirement_name: requirement.name,
           requirement_kind: requirement.kind,
         },

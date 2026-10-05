@@ -81,11 +81,7 @@ describe.skipIf(!hasDatabase())("a job that runs out of attempts", () => {
   it("records the failure on its own subject before it is raised, once", async () => {
     const order: string[] = [];
     const worker = createWorker({
-      db: h.db,
-      ports: h.ports.ports,
-      clock: h.clock,
-      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-      publicUrl: h.publicUrl,
+      ...h.deps,
       id: `on-failed-${h.slug}`,
       kinds: {
         "test-on-failed": {

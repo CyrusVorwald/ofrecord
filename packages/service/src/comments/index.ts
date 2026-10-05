@@ -8,17 +8,12 @@ import { emitEvents } from "../events.ts";
 import { idKey, instantKey, type KeysetSort, pagedRowsBy } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
+import { one, rows, type Tx } from "../session/index.ts";
 
 /**
- * Comments (docs/api-surface.md, Collaboration). A deleted Comment keeps its row and loses its body
- * in every read, so the API and the Audit package show it the same way.
- */
-const columns = sql`id, project_id, case_id, record_id, parent_comment_id, CASE WHEN deleted_at IS NULL THEN body END AS body, author_actor_id, channel, deleted_at, created_at`;
-
-/**
- * The columns as of an instant (docs/api-surface.md, `as_of`): a Comment deleted later reads as not
- * deleted, with its body, since at that instant it was not; one deleted by then has no body. Rows
+ * The columns as of an instant, null meaning now (docs/api-surface.md, `as_of`). A deleted Comment
+ * keeps its row and loses its body in every read, so the API and the Audit package show it the same
+ * way; one deleted later reads as not deleted, with its body, since at that instant it was not. Rows
  * created later are filtered out by `createdBy`.
  */
 const columnsAsOf = (at: Date | null) => {
@@ -41,14 +36,6 @@ export async function commentsAsOf(tx: Tx, caseId: string, at: Date) {
     sql`SELECT ${columnsAsOf(at)} FROM comments WHERE case_id = ${caseId} AND ${createdBy(at)} ORDER BY created_at, id`,
   );
 }
-
-/** A Comment the caller just wrote or touched, so it must exist. */
-const loadComment = (ctx: OperationContext, id: string) =>
-  exactlyOne<z.input<typeof CommentRow>>(
-    ctx.tx,
-    sql`SELECT ${columns} FROM comments WHERE id = ${id}`,
-    "comment",
-  );
 
 async function subjectProject(
   ctx: OperationContext,
@@ -92,13 +79,13 @@ export const createComment = implement(contracts.createComment, {
     }
     // A client may mint the id (docs/client-architecture.md); one already taken is a conflict.
     const id = input.id ?? uuidv7();
-    const inserted = await rows<{ id: string }>(
+    const [comment] = await rows<z.input<typeof CommentRow>>(
       ctx.tx,
       sql`INSERT INTO comments (id, organization_id, project_id, case_id, record_id, parent_comment_id, body, author_actor_id, channel, created_at, created_by_actor_id)
           VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.case_id ?? null}, ${input.record_id ?? null}, ${input.parent_comment_id ?? null}, ${input.body}, ${ctx.actor.id}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})
-          ON CONFLICT DO NOTHING RETURNING id`,
+          ON CONFLICT DO NOTHING RETURNING ${columnsAsOf(null)}`,
     );
-    if (inserted.length === 0) throw idTaken();
+    if (!comment) throw idTaken();
     await emitEvents(ctx.tx, scopeOf(ctx), [
       {
         type: "comment.created",
@@ -112,7 +99,7 @@ export const createComment = implement(contracts.createComment, {
         },
       },
     ]);
-    return loadComment(ctx, id);
+    return comment;
   },
 });
 
@@ -165,13 +152,13 @@ export const deleteComment = implement(contracts.deleteComment, {
   scope: "handler",
   async handler(ctx, input) {
     // Only the author may delete, and anyone else learns nothing (not found, never forbidden).
-    const [updated] = await rows<{ project_id: string | null }>(
+    const [updated] = await rows<z.input<typeof CommentRow>>(
       ctx.tx,
-      sql`UPDATE comments SET deleted_at = ${ctx.now} WHERE id = ${input.comment_id} AND author_actor_id = ${ctx.actor.id} AND deleted_at IS NULL RETURNING project_id`,
+      sql`UPDATE comments SET deleted_at = ${ctx.now} WHERE id = ${input.comment_id} AND author_actor_id = ${ctx.actor.id} AND deleted_at IS NULL RETURNING ${columnsAsOf(null)}`,
     );
     if (!updated) throw notFound("That comment was not found.");
     ctx.require("project.write", updated.project_id);
-    return loadComment(ctx, input.comment_id);
+    return updated;
   },
 });
 

@@ -9,6 +9,8 @@ import { z } from "zod";
 export const requirementKinds = ["review", "approval", "submission", "acknowledgement"] as const;
 export const enforcements = ["mandatory", "standard"] as const;
 export type Enforcement = (typeof enforcements)[number];
+/** A Requirement that names no enforcement is standard. */
+export const defaultEnforcement: Enforcement = "standard";
 export const outcomeEffects = ["satisfies", "returns", "rejects"] as const;
 export type OutcomeEffect = (typeof outcomeEffects)[number];
 export const impactEffects = ["reconfirm", "keep"] as const;

@@ -1,11 +1,18 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import type {
+  CaseDetail,
+  CaseListItem,
+  CommandResult,
+  EvidenceItem as EvidenceRow,
+} from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { z } from "zod";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { isClean, projectionReport, repairProjections } from "./projections.ts";
+import { createHarness, type Harness, hasDatabase, isClean } from "../testing/harness.ts";
+import { projectionReport, repairProjections } from "./projections.ts";
 import { caseSearch } from "./reads.ts";
 
 /**
@@ -13,79 +20,10 @@ import { caseSearch } from "./reads.ts";
  * command, and a 409 answer; Evidence items with their Documents and standing; Assignments with
  * their names and Role; and the Case list's summary, sorts, and keyset pages.
  */
-type Detail = {
-  case: { id: string; number: number; version: number; updated_at: string };
-  title: string;
-  process_name: string;
-  facts: { slug: string; label: string; text: string }[];
-  evaluation: {
-    requirements: {
-      id: string;
-      name: string;
-      status: string;
-      explanation: string;
-      dueSentence: string | null;
-    }[];
-  };
-  assignments: {
-    id: string;
-    requirement_id: string;
-    requirement_name: string;
-    requirement_kind: string;
-    assignee_actor_id: string | null;
-    assignee_role: string | null;
-    case_number: number;
-    case_title: string;
-    project_id: string;
-    overdue: boolean;
-  }[];
-  evidence: EvidenceItem[];
-  decisions: { id: string; requirement_id: string; sentence: string }[];
-};
-type Answer = Detail & { history_id: string | null; xid: string | null; difference: unknown };
-type EvidenceItem = {
-  id: string;
-  kind: string;
-  document_id: string | null;
-  document_name: string | null;
-  document_type_name: string | null;
-  version_number: number | null;
-  current_version_id: string | null;
-  version_status: string | null;
-  content_type: string | null;
-  size_bytes: number | null;
-  original_name: string | null;
-  has_text: boolean | null;
-  form_id: string | null;
-  form_name: string | null;
-  file_text: string | null;
-  version_text: string | null;
-  stale: string | null;
-  superseded_by_evidence_id: string | null;
-  superseded_sentence: string | null;
-};
-type ListedCase = {
-  id: string;
-  number: number;
-  title: string;
-  process_id: string;
-  process_name: string;
-  final_state: string | null;
-  summary: {
-    active_stages: { id: string; name: string }[];
-    open_requirements: {
-      id: string;
-      name: string;
-      due_at: string | null;
-      overdue: boolean;
-      waiting_on_actor_ids: string[];
-      waiting_on_role: string | null;
-      waiting_on_you: boolean;
-      waiting_on: string;
-    }[];
-    overdue: boolean;
-  };
-};
+type Detail = z.infer<typeof CaseDetail>;
+type Answer = z.infer<typeof CommandResult>;
+type ListedCase = z.infer<typeof CaseListItem>;
+type EvidenceItem = z.infer<typeof EvidenceRow>;
 type Page<T> = { items: T[]; next_cursor: string | null };
 type Counted<T> = Page<T> & { total: number | null };
 type Grouped = Counted<ListedCase> & {

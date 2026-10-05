@@ -2,7 +2,7 @@ import { crc32, inflateRawSync } from "node:zlib";
 import { byCodeUnit } from "@ofrecord/engine";
 import type { AuditBundle } from "@ofrecord/schemas";
 import { expect } from "vitest";
-import { evidenceLabel, words } from "../audit-package/html.ts";
+import { evidenceLabel } from "../audit-package/html.ts";
 import { isUuid } from "../text.ts";
 import type { Harness, Person, StartedCase } from "./harness.ts";
 
@@ -327,7 +327,7 @@ export function expectCriterionTwo(bundle: AuditBundle, text: string): void {
   c.decisions.forEach((d, i) => {
     const block = decisionBlocks[i] ?? "";
     expect(block).toContain(d.actor_display_name_snapshot);
-    expect(block).toContain(`Authority ${words(d.authority)}`);
+    expect(block).toContain(`Authority ${d.authority[0]?.toUpperCase()}${d.authority.slice(1)}`);
     for (const id of d.policy_version_ids) {
       const p = bundle.policy_versions.find((v) => v.id === id);
       expect(p, `policy version ${id}`).toBeDefined();

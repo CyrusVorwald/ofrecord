@@ -24,11 +24,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     h.sql("admin", (tx) => enqueue(tx, scope(), { kind, payload: {} })) as Promise<string>;
   const workerFor = (id: string, kinds: Record<string, JobKind>) =>
     createWorker({
-      db: h.db,
-      ports: h.ports.ports,
-      clock: h.clock,
-      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-      publicUrl: h.publicUrl,
+      ...h.deps,
       kinds,
       id,
     });
@@ -226,11 +222,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
       release = resolve;
     });
     const { auditInline, systemActorOf } = buildWorker({
-      db: h.db,
-      ports: h.ports.ports,
-      clock: h.clock,
-      defaults: { require_sign_in_for_decisions: false, mcp_tier4_enabled: true },
-      publicUrl: h.publicUrl,
+      ...h.deps,
       kinds: {
         "test-inline-race": {
           maxAttempts: 1,

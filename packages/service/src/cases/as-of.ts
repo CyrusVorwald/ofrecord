@@ -89,15 +89,12 @@ type StoredDecision = Omit<z.input<typeof DecisionRow>, "policy_versions" | "sen
  * The Decisions recorded by the entry `lastSequence` or earlier, each with its sequence and, when a
  * command by then superseded it, the superseding entry's sequence; a later supersession is cleared.
  */
-export function decisionsAsOf(tx: Tx, caseId: string, lastSequence: number) {
-  return rows<StoredDecision & { sequence: number; superseded_by_sequence: number | null }>(
+export async function decisionsAsOf(tx: Tx, caseId: string, lastSequence: number) {
+  const found = await rows<
+    StoredDecision & { sequence: number; superseded_by_sequence: number | null }
+  >(
     tx,
-    sql`SELECT d.id, d.case_id, d.case_requirement_id, cr.requirement_id, d.history_id, d.requirement_name_snapshot, d.outcome, d.effect,
-               d.actor_id, d.actor_display_name_snapshot, d.authority, d.on_behalf_of_actor_id, d.channel, d.rationale, d.evidence_ids,
-               d.policy_version_ids, d.due_at_snapshot,
-               CASE WHEN s.sequence <= ${lastSequence} THEN d.superseded_by_history_id END AS superseded_by_history_id,
-               d.reconfirms_decision_id, d.occurred_at,
-               h.sequence::int AS sequence,
+    sql`SELECT ${decisionColumns}, h.sequence::int AS sequence,
                CASE WHEN s.sequence <= ${lastSequence} THEN s.sequence::int END AS superseded_by_sequence
           FROM decisions d
           JOIN case_requirements cr ON cr.id = d.case_requirement_id
@@ -105,6 +102,10 @@ export function decisionsAsOf(tx: Tx, caseId: string, lastSequence: number) {
           LEFT JOIN case_history s ON s.id = d.superseded_by_history_id
          WHERE d.case_id = ${caseId} AND h.sequence <= ${lastSequence}
          ORDER BY h.sequence, d.id`,
+  );
+  // A supersession made after `lastSequence` is cleared.
+  return found.map((d) =>
+    d.superseded_by_sequence === null ? { ...d, superseded_by_history_id: null } : d,
   );
 }
 

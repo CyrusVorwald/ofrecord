@@ -219,7 +219,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     const jobId = await h.sql("admin", (tx) =>
       enqueue(tx, scope(), {
         kind: PROCESS_VERSION_JOB,
-        payload: { document_version_id: versionId, document_id: document.documentId },
+        payload: { document_version_id: versionId },
         key: `test-process:${versionId}`,
       }),
     );

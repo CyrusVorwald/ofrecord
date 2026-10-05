@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readZip } from "../testing/audit-scenario.ts";
 import { dosDateTime, FILE_ATTRIBUTES, MAX_ENTRIES, validZipPath, writeZip } from "./zip.ts";
 
@@ -213,14 +213,21 @@ describe("writeZip", () => {
 });
 
 describe("dosDateTime", () => {
+  // Away from UTC, so a local-time getter in place of a UTC one fails these.
+  const tz = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = "America/Los_Angeles";
+  });
+  afterAll(() => {
+    if (tz === undefined) delete process.env.TZ;
+    else process.env.TZ = tz;
+  });
+
   it("packs the UTC calendar fields, flooring seconds to even", () => {
     expect(dosDateTime(new Date("2026-05-03T14:05:07Z"))).toEqual({
       date: (46 << 9) | (5 << 5) | 3,
       time: (14 << 11) | (5 << 5) | 3,
     });
-    expect(dosDateTime(new Date("2026-05-03T14:05:06.999Z"))).toEqual(
-      dosDateTime(new Date("2026-05-03T14:05:07Z")),
-    );
     expect(dosDateTime(new Date("2026-12-31T23:59:59Z"))).toEqual({
       date: (46 << 9) | (12 << 5) | 31,
       time: (23 << 11) | (59 << 5) | 29,

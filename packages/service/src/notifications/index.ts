@@ -5,8 +5,7 @@ import { evaluate } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { issueMagicLink, linkByHash } from "../auth/magic-links.ts";
-import { hashSecret } from "../auth/secrets.ts";
+import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { caseHeading, caseSummary } from "../cases/summary.ts";
 import { defineJobKind } from "../jobs/define.ts";
@@ -205,8 +204,7 @@ export async function noticeOverdue(
  * so the form tells a visitor nothing; the send job drops the notice if the Assignment has closed.
  */
 export async function resendMagicLink(db: Db, secret: string, now: Date): Promise<void> {
-  const magicLinkHash = hashSecret(secret);
-  const link = await withSession(db, { magicLinkHash }, (tx) => linkByHash(tx, magicLinkHash));
+  const link = await linkBySecret(db, secret);
   if (!link) return;
   const system = await withSession(db, { organizationId: link.organization_id }, (tx) =>
     systemActorOf(tx, link.organization_id),

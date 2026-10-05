@@ -1,7 +1,6 @@
 import { formatDate } from "@ofrecord/engine";
 import {
   type CaseHeading,
-  EMAIL_UPLOAD_MAX_BYTES,
   fileSizeText,
   type LandingView,
   type LinkRejection,
@@ -126,8 +125,6 @@ export interface Typed {
   /** What was just done: "Added Laptop quote". */
   done?: string;
 }
-
-export const fileTooLarge = `Choose a file up to ${fileSizeText(EMAIL_UPLOAD_MAX_BYTES)}.`;
 
 /**
  * The form to add a file the Requirement asks for, shown above the decision form. The types

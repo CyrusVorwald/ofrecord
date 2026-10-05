@@ -25,25 +25,28 @@ export async function afterRecordChange(
   await asSystem(ctx.tx, ctx.session, async (tx, system) => {
     const systemCtx: OperationContext = { ...ctx, tx, actor: { ...system, kind: "system" } };
     const changedSlugs = Object.keys(previous);
-    const cases = await rows<{ id: string; final_state: string | null }>(
+    const cases = await rows<{
+      id: string;
+      record_id: string;
+      number: number;
+      title: string;
+      final_state: string | null;
+    }>(
       tx,
-      sql`SELECT id, final_state FROM cases WHERE record_id = ${recordId} ORDER BY id FOR UPDATE`,
+      sql`SELECT id, record_id, number, title, final_state FROM cases WHERE record_id = ${recordId} ORDER BY id FOR UPDATE`,
     );
-    // The rows are locked in id order above; one statement retitles those whose title moved.
-    const text = (await recordDisplayNames(tx, [{ record_id: recordId, number: 0 }], null)).text(
-      recordId,
-    );
-    const title = sql`COALESCE(${text}, 'Case ' || number)`;
-    await tx.execute(
-      sql`UPDATE cases SET title = ${title} WHERE record_id = ${recordId} AND title IS DISTINCT FROM ${title}`,
-    );
+    // The rows are locked in id order above; those whose title moved are retitled.
+    const titleOf = await recordDisplayNames(tx, cases, null);
+    for (const c of cases.filter((c) => titleOf(c) !== c.title)) {
+      await tx.execute(sql`UPDATE cases SET title = ${titleOf(c)} WHERE id = ${c.id}`);
+    }
     const emits: (() => Promise<string[]>)[] = [];
     for (const c of cases.filter((c) => c.final_state === null)) {
       const loaded = await loadCase(tx, { caseId: c.id });
-      // Each Case's entry has its own instant, read with its row locked (instant.ts, `entryInstant`).
-      const now = await entryInstant(tx, c.id, ctx.clock.now());
       const relevant = changedSlugs.filter((s) => s in loaded.state.facts);
       if (relevant.length === 0) continue;
+      // Each Case's entry has its own instant, read with its row locked (instant.ts, `entryInstant`).
+      const now = await entryInstant(tx, c.id, ctx.clock.now());
       // The state carries the facts before the change; the command brings the facts after it.
       const before = {
         ...loaded.state,

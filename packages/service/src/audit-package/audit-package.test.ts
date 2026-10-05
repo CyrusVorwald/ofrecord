@@ -9,6 +9,7 @@ import {
   EvidenceStatus,
   FileInfo,
   FormResponseRow,
+  type getAuditPackage,
   HistoryEntryPublic,
   PolicyVersionRow,
   ProcessVersionRow,
@@ -37,23 +38,7 @@ import {
 } from "./job.ts";
 import { AUDIT_PACKAGE_GENERATOR_VERSION } from "./manifest.ts";
 
-type PackageRow = {
-  id: string;
-  case_id: string;
-  as_of: string;
-  formats: string[];
-  status: "queued" | "ready" | "failed";
-  failure_reason: string | null;
-  file_id: string | null;
-  package_hash: string | null;
-  manifest_hash: string | null;
-  generator_version: string | null;
-  generated_at: string | null;
-  generated_by_actor_id: string;
-  file?: { id: string; sha256: string; content_type: string; original_name: string } | null;
-  download_url?: string | null;
-  download_url_expires_at?: string | null;
-};
+type PackageRow = z.infer<typeof getAuditPackage.output>;
 
 const HOUR = 3_600_000;
 
@@ -289,12 +274,13 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
   });
 
   it("lists the packages of a project and of one case", async () => {
+    const made: string[] = [];
+    for (let i = 0; i < 4; i++) made.push(((await generate()).body as PackageRow).id);
     const all = await h.run<{ items: PackageRow[] }>("list-audit-packages", "reviewer", {
       project_id: s.projectId,
     });
-    expect(all.items.length).toBeGreaterThan(3);
+    expect(all.items.map((p) => p.id)).toEqual(expect.arrayContaining(made));
     expect(all.items.every((p) => p.case_id === s.caseId)).toBe(true);
-    const ids = all.items.map((p) => p.id);
     const list = (input: Record<string, unknown>) =>
       h.run<{ items: PackageRow[]; next_cursor: string | null }>(
         "list-audit-packages",
@@ -307,9 +293,9 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       );
     // Newest first, a page at a time; a cursor from one order is refused by the other.
     const newest = await list({ direction: "desc", limit: 2 });
-    expect(newest.items.map((p) => p.id)).toEqual(ids.slice(-2).reverse());
+    expect(newest.items.map((p) => p.id)).toEqual(made.slice(-2).reverse());
     const next = await list({ direction: "desc", limit: 2, cursor: newest.next_cursor });
-    expect(next.items.map((p) => p.id)).toEqual(ids.slice(-4, -2).reverse());
+    expect(next.items.map((p) => p.id)).toEqual(made.slice(-4, -2).reverse());
     await expect(list({ cursor: newest.next_cursor })).rejects.toSatisfy((e) =>
       isServiceError(e, "invalid"),
     );
@@ -319,6 +305,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       case_id: other.case.id,
     });
     expect(none.items).toEqual([]);
+    await settle();
   });
 
   it("answers not found from another project and another organization", async () => {
@@ -511,14 +498,14 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(unresolvedIds(bundle)).toEqual([]);
     const c = bundle.cases[0];
     if (!c) throw new Error("no case");
-    /** The public row schema, strict, parses the item's fields of that schema. */
+    /** The public row schema parses the item's fields of that schema. */
     const drift = (schema: z.ZodObject, items: readonly object[]) => {
       expect(items.length, "the scenario has items of this kind").toBeGreaterThan(0);
       for (const item of items) {
         const picked = Object.fromEntries(
           Object.keys(schema.shape).map((k) => [k, (item as Record<string, unknown>)[k]]),
         );
-        schema.strict().parse(picked);
+        schema.parse(picked);
       }
     };
     // The package prints each entry's sentence in its timeline, not beside the entry.
@@ -782,11 +769,44 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       ),
     );
     expect(job[0]?.attempts).toBe(1);
-    expect(job[0]?.last_error).toBeTruthy();
+    expect(job[0]?.last_error).toContain("UPDATE audit_packages SET status = 'ready'");
     // The next attempt stores it once and marks it ready.
     await settle();
     const ready = await get(asked.id);
     expect(ready.status).toBe("ready");
     expect(keys()).toHaveLength(before.length + 1);
+  });
+
+  it("meets a deadline decided at its instant, misses one after, and names the roles of this project alone", async () => {
+    // Grants carry the database's time, so the clock moves past it for them to be in force.
+    h.clock.set(new Date(Math.max(Date.now(), h.clock.now().getTime())));
+    const otherProject = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id)
+            VALUES (${otherProject}, ${h.organization.organizationId}, 'Fleet', ${`fleet-${otherProject.slice(-6)}`}, ${h.people.admin.id})`,
+      ),
+    );
+    await h.grantRole("reviewer", "Approver", otherProject);
+    const budgetDecision = async (late: number) => {
+      const started = await h.startPurchase({ amount: "100" });
+      const caseId = started.case.id;
+      await h.bindQuoteAndJustification(caseId);
+      await h.decide("requester", caseId, "documents", "Submit");
+      h.clock.set(new Date(h.clock.now().getTime() + 72 * HOUR + late));
+      await h.decide("reviewer", caseId, "budget", "Approve");
+      const bundle = await h.sql("admin", (tx) =>
+        buildBundle(tx, { caseId, projectId: s.projectId, asOf: h.clock.now() }),
+      );
+      const decision = bundle.cases[0]?.decisions.find((d) => d.requirement_id === "budget");
+      return { bundle, decision };
+    };
+    const onTime = await budgetDecision(0);
+    expect(onTime.decision?.occurred_at).toBe(onTime.decision?.due_at_snapshot);
+    expect(onTime.decision?.deadline_met).toBe(true);
+    expect((await budgetDecision(1000)).decision?.deadline_met).toBe(false);
+    const reviewer = onTime.bundle.actors.find((a) => a.id === h.people.reviewer.id);
+    expect(reviewer?.roles_as_of).toContain("Finance");
+    expect(reviewer?.roles_as_of).not.toContain("Approver");
   });
 });

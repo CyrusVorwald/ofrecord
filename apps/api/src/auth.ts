@@ -1,5 +1,10 @@
 import { type Clock, isPortError, type Ports } from "@ofrecord/ports";
-import { isServiceError, SESSION_TTL_SECONDS, type Service } from "@ofrecord/service";
+import {
+  isServiceError,
+  organizationSlug,
+  SESSION_TTL_SECONDS,
+  type Service,
+} from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
@@ -33,8 +38,6 @@ const Pending = z.object({
   startedAt: z.number(),
 });
 export type Pending = z.infer<typeof Pending>;
-
-const slug = /^[a-z][a-z0-9-]*$/;
 
 /** Same-origin paths only, so a sign-in never lands on another site; the browser's own parsing decides. */
 export function safeReturnTo(value: string | undefined, publicUrl: string): string {
@@ -104,7 +107,7 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
 
   app.get("/auth/sign-in", async (c) => {
     const organization = c.req.query("organization") ?? deps.defaultOrganizationSlug;
-    if (!organization || !slug.test(organization)) {
+    if (!organization || !organizationSlug.test(organization)) {
       return failurePage(c, 400, "Which organization?", "Name the organization to sign in to.");
     }
     const start = await deps.ports.identity.beginSignIn({

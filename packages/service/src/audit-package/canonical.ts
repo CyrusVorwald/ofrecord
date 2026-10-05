@@ -53,5 +53,3 @@ function write(value: unknown, path: string, indent: string): string {
   );
   return `{\n${fields.join(",\n")}\n${indent}}`;
 }
-
-export const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);

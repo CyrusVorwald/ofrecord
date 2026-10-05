@@ -14,9 +14,7 @@ import { jsonb, textArray } from "./sql.ts";
 /**
  * Creating an Organization and provisioning Members are not registry operations: the first happens
  * before any session exists and the second from sign-in claims (docs/tenancy-and-authorization.md).
- * The built-in Roles live in permissions.ts, where the System's permissions read them.
  */
-export { builtinRoles };
 
 /** The built-in Party Object (docs/data-model.md). */
 const partyAttributes: {
@@ -62,12 +60,14 @@ export interface CreatedOrganization {
   roles: Record<keyof typeof builtinRoles, string>;
 }
 
+/** An Organization's slug, which addresses its sign-in. */
+export const organizationSlug = /^[a-z][a-z0-9-]*$/;
+
 export async function createOrganization(
   db: Db,
   input: CreateOrganizationInput,
 ): Promise<CreatedOrganization> {
-  // The slug addresses the Organization's sign-in (apps/api/src/auth.ts reads the same form).
-  if (!/^[a-z][a-z0-9-]*$/.test(input.slug))
+  if (!organizationSlug.test(input.slug))
     throw invalid(
       "An organization slug is lower-case letters, digits, and dashes, opening with a letter.",
     );
@@ -194,7 +194,13 @@ export async function reprojectForGrants(
   });
 }
 
-type ClaimedMember = { id: string; actor_id: string; email: string; status: string };
+type ClaimedMember = {
+  id: string;
+  actor_id: string;
+  email: string;
+  status: string;
+  display_name: string;
+};
 
 /** The Member holding these claims, read under a session bound to them before any Actor is. */
 const memberByClaims = (
@@ -205,7 +211,8 @@ const memberByClaims = (
   withSession(db, { organizationId, idpIssuer: claims.issuer, idpSubject: claims.subject }, (tx) =>
     one<ClaimedMember>(
       tx,
-      sql`SELECT id, actor_id, email, status FROM members WHERE idp_issuer = ${claims.issuer} AND idp_subject = ${claims.subject}`,
+      sql`SELECT m.id, m.actor_id, m.email, m.status, a.display_name FROM members m JOIN actors a ON a.id = m.actor_id
+           WHERE m.idp_issuer = ${claims.issuer} AND m.idp_subject = ${claims.subject}`,
     ),
   );
 
@@ -273,7 +280,8 @@ export async function addGrants(
     const id =
       inserted?.id ??
       (await one<{ id: string }>(tx, sql`SELECT id FROM role_grants WHERE ${same}`))?.id;
-    if (id) out.push({ id, added: inserted !== undefined });
+    if (!id) throw new ServiceError("conflict", "That role grant changed. Try again.");
+    out.push({ id, added: inserted !== undefined });
   }
   const member = await one<{ status: string }>(
     tx,
@@ -375,21 +383,12 @@ export async function signIn(
         ? { ...invited, status: "active" }
         : await memberByClaims(db, organization.id, { issuer, subject });
   }
-  if (!member) throw notFound("No member of that organization matches this sign-in.");
-  if (member.status === "removed")
+  if (!member || member.status === "removed")
     throw notFound("No member of that organization matches this sign-in.");
   if (member.status === "invited") throw invalid("This invitation has not been accepted yet.");
-  const session: BoundSession = { organizationId: organization.id, actorId: member.actor_id };
-  const actor = await withSession(db, session, (tx) =>
-    one<{ display_name: string }>(
-      tx,
-      sql`SELECT display_name FROM actors WHERE id = ${member.actor_id}`,
-    ),
-  );
-  if (!actor) throw notFound("No member of that organization matches this sign-in.");
   return {
-    session,
-    actor: { id: member.actor_id, kind: "member", displayName: actor.display_name },
+    session: { organizationId: organization.id, actorId: member.actor_id },
+    actor: { id: member.actor_id, kind: "member", displayName: member.display_name },
     member: { id: member.id, email: member.email },
   };
 }
@@ -399,11 +398,11 @@ export async function findMemberByEmail(
   db: Db,
   session: BoundSession,
   email: string,
-): Promise<{ id: string; status: string } | null> {
+): Promise<{ id: string } | null> {
   const found = await withSession(db, session, (tx) =>
-    one<{ id: string; status: string }>(
+    one<{ id: string }>(
       tx,
-      sql`SELECT id, status FROM members WHERE lower(email) = ${email.toLowerCase()}`,
+      sql`SELECT id FROM members WHERE lower(email) = ${email.toLowerCase()}`,
     ),
   );
   return found ?? null;

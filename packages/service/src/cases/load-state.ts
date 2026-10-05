@@ -86,33 +86,29 @@ export async function loadCase(
     names?: OrganizationNames;
   },
 ): Promise<LoadedCase> {
-  const row = await one<CaseRow & { started_at: Date; ended_at: Date | null }>(
+  // The processes row is read, not locked.
+  const found = await one<
+    CaseRow & { started_at: Date; ended_at: Date | null; process_object_id: string }
+  >(
     tx,
-    input.forUpdate
-      ? sql`SELECT ${caseColumns} FROM cases WHERE id = ${input.caseId} FOR UPDATE`
-      : sql`SELECT ${caseColumns} FROM cases WHERE id = ${input.caseId}`,
+    sql`SELECT ${caseColumns}, p.object_id AS process_object_id FROM cases JOIN processes p ON p.id = cases.process_id
+         WHERE cases.id = ${input.caseId} ${input.forUpdate ? sql`FOR UPDATE OF cases` : sql``}`,
   );
-  if (!row || (input.projectId && row.project_id !== input.projectId)) {
+  if (!found || (input.projectId && found.project_id !== input.projectId)) {
     throw notFound("That case was not found.");
   }
+  const { process_object_id: processObjectId, ...row } = found;
   const asOf = input.asOf ?? null;
   // As of an instant, the history is the prefix up to the last entry recorded by then: a cut by
   // sequence, so the entries, Decisions, and Evidence read below always agree with one another.
-  const cut = asOf
-    ? ((
-        await one<{ last: number }>(
-          tx,
-          sql`SELECT COALESCE(max(sequence), 0)::int AS last FROM case_history WHERE case_id = ${row.id} AND occurred_at <= ${asOf}`,
-        )
-      )?.last ?? 0)
-    : null;
   const history = await rows<HistoryRow>(
     tx,
     sql`SELECT h.id, h.sequence::int AS sequence, h.command, h.process_version_id, h.case_requirement_id, h.occurred_at, h.detail, a.slug AS attribute_slug
           FROM case_history h
           LEFT JOIN attribute_values v ON v.id = h.attribute_value_id
           LEFT JOIN attributes a ON a.id = v.attribute_id
-         WHERE h.case_id = ${row.id} AND (${cut}::int IS NULL OR h.sequence <= ${cut}::int)
+         WHERE h.case_id = ${row.id} AND (${asOf}::timestamptz IS NULL OR h.sequence <= (
+           SELECT COALESCE(max(sequence), 0) FROM case_history WHERE case_id = ${row.id} AND occurred_at <= ${asOf}))
          ORDER BY h.sequence`,
   );
   const lastEntry = history[history.length - 1];
@@ -124,14 +120,10 @@ export async function loadCase(
     tx,
     sql`SELECT definition, version_number FROM process_versions WHERE id = ${processVersionId}`,
   );
-  const process = await one<{ object_id: string }>(
-    tx,
-    sql`SELECT object_id FROM processes WHERE id = ${row.process_id}`,
-  );
-  if (!version || !process) throw notFound("That case was not found.");
+  if (!version) throw notFound("That case was not found.");
   const definition = ProcessDefinition.parse(version.definition);
   const attributes = [
-    ...(await attributesOfObject(tx, process.object_id)),
+    ...(await attributesOfObject(tx, processObjectId)),
     ...(await attributesOfProcess(tx, row.process_id)),
   ];
 
@@ -190,7 +182,7 @@ export async function loadCase(
     projectId: row.project_id,
     definition,
     versionNumber: version.version_number,
-    processObjectId: process.object_id,
+    processObjectId,
     attributes,
     values,
     state,
@@ -202,7 +194,7 @@ export async function loadCase(
  * What the history says beyond its rows, folded in order: every change and opening from the detail,
  * each reassignment, and each fact change with the entry that made it.
  */
-export function readHistory(
+function readHistory(
   history: readonly HistoryRow[],
   definitionIdOf: ReadonlyMap<string, string>,
 ): Pick<CaseState, "changes" | "openedAt" | "reassignments" | "factChanges"> {
@@ -386,7 +378,7 @@ export const currentVersionAt = (document: SQL, asOf: Date | null): SQL =>
             ORDER BY cv.version_number DESC LIMIT 1)`
     : sql`${document}.current_version_id`;
 
-export async function loadPolicies(
+async function loadPolicies(
   tx: Tx,
   projectId: string,
   requirements: Requirement[],
@@ -422,7 +414,7 @@ export async function loadPolicies(
 }
 
 /** The names every Case of an Organization shares: its Projects, Actors, and document types. */
-export interface OrganizationNames {
+interface OrganizationNames {
   projects: Record<string, string>;
   actors: Record<string, string>;
   documentTypes: Record<string, string>;

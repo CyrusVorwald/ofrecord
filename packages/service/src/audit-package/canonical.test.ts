@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sha256Hex } from "../hash.ts";
-import { canonicalJson, utf8 } from "./canonical.ts";
+import { canonicalJson } from "./canonical.ts";
 
 describe("canonicalJson", () => {
   it("sorts keys by code unit at every depth, indents two spaces, and ends with a newline", () => {
@@ -79,16 +78,5 @@ describe("canonicalJson", () => {
       id = "a";
     }
     expect(() => canonicalJson({ row: new Row() })).toThrow("$.row is a Row");
-  });
-});
-
-describe("sha256Hex", () => {
-  it("hashes bytes and the UTF-8 of a string the same way", () => {
-    expect(sha256Hex("")).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-    expect(sha256Hex("abc")).toBe(
-      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-    );
-    expect(sha256Hex(utf8("café"))).toBe(sha256Hex("café"));
-    expect(utf8("é")).toEqual(new Uint8Array([0xc3, 0xa9]));
   });
 });

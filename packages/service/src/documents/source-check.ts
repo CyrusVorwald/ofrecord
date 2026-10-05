@@ -30,12 +30,8 @@ export const nextSourceCheckAt = (now: Date): Date =>
   new Date((Math.floor(now.getTime() / SOURCE_CHECK_INTERVAL_MS) + 1) * SOURCE_CHECK_INTERVAL_MS);
 
 /** Enqueues the next check for the scope's Organization; one per slot, however often it is asked. */
-export async function scheduleSourceCheck(
-  tx: Tx,
-  scope: Scope,
-  after?: string,
-): Promise<string | null> {
-  return checkSourceVersions.enqueue(tx, scope, after ? { after } : {}, {
+export async function scheduleSourceCheck(tx: Tx, scope: Scope, after?: string): Promise<void> {
+  await checkSourceVersions.enqueue(tx, scope, after ? { after } : {}, {
     runAt: after ? scope.now : nextSourceCheckAt(scope.now),
   });
 }
@@ -139,7 +135,8 @@ export const checkSourceVersions = defineJobKind({
 
 /**
  * Records each change once and tells every open Case that binds a changed Version, in one set of
- * events. A Version another run marked meanwhile is left alone.
+ * events. A Version another run marked meanwhile is left alone, and so is one that stopped being
+ * its Document's current Version, whose Evidence was already told of the newer one.
  */
 async function markSourceChanged(ctx: OperationContext, versions: Candidate[]): Promise<void> {
   if (versions.length === 0) return;
@@ -150,12 +147,16 @@ async function markSourceChanged(ctx: OperationContext, versions: Candidate[]): 
          ORDER BY id FOR UPDATE`,
   );
   if (locked.length === 0) return;
-  await ctx.tx.execute(
-    sql`SELECT id FROM documents WHERE id = ANY(${uuidArray([...new Set(locked.map((v) => v.document_id))])})
+  const documents = await rows<{ current_version_id: string | null }>(
+    ctx.tx,
+    sql`SELECT current_version_id FROM documents WHERE id = ANY(${uuidArray([...new Set(locked.map((v) => v.document_id))])})
          ORDER BY id FOR UPDATE`,
   );
+  const current = new Set(documents.map((d) => d.current_version_id));
+  const still = locked.filter((v) => current.has(v.id));
+  if (still.length === 0) return;
   const changedAt = ctx.clock.now();
-  const ids = uuidArray(locked.map((v) => v.id));
+  const ids = uuidArray(still.map((v) => v.id));
   await ctx.tx.execute(
     sql`UPDATE document_versions SET source_changed_at = ${changedAt} WHERE id = ANY(${ids})`,
   );
@@ -164,26 +165,20 @@ async function markSourceChanged(ctx: OperationContext, versions: Candidate[]): 
     case_id: string;
     project_id: string;
     document_version_id: string;
+    document_id: string;
   }>(
     ctx.tx,
-    sql`SELECT e.id, e.case_id, c.project_id, e.document_version_id
+    sql`SELECT e.id, e.case_id, c.project_id, e.document_version_id, v.document_id
           FROM evidence e JOIN cases c ON c.id = e.case_id
+          JOIN document_versions v ON v.id = e.document_version_id
          WHERE e.document_version_id = ANY(${ids}) AND c.final_state IS NULL
            AND ${currentEvidence}
          ORDER BY e.document_version_id, e.id`,
   );
-  const documentOf = new Map(locked.map((v) => [v.id, v.document_id]));
   await emitEvents(
     ctx.tx,
     { ...scopeOf(ctx), now: changedAt },
-    bound.map((e) =>
-      staleEvent(
-        e,
-        documentOf.get(e.document_version_id) as string,
-        e.document_version_id,
-        "source_changed",
-      ),
-    ),
+    bound.map((e) => staleEvent(e, e.document_id, e.document_version_id, "source_changed")),
   );
 }
 

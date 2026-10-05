@@ -68,9 +68,9 @@ export type {
   MemberInput,
   SignedIn,
 } from "./bootstrap.ts";
-export { builtinRoles } from "./bootstrap.ts";
+export { organizationSlug } from "./bootstrap.ts";
 export { type CaseHeading, startedSentence } from "./cases/summary.ts";
-export { fileSizeText } from "./documents/files.ts";
+export { fileSizeText, fileTooLarge } from "./documents/files.ts";
 export {
   EMAIL_UPLOAD_MAX_BYTES,
   type EmailAttached,
@@ -149,12 +149,8 @@ export function createService(options: ServiceDeps) {
       signIn(db, { ...input, now: clock.now() }),
     /** Browser sessions (auth/sessions.ts), each at the clock's time. */
     sessions: {
-      create: (input: {
-        signedIn: SignedIn;
-        idToken?: string | undefined;
-        channel: string;
-        ttlSeconds?: number;
-      }) => createSession(db, options.ports.kms, { ...input, now: clock.now() }),
+      create: (input: { signedIn: SignedIn; idToken?: string | undefined; channel: string }) =>
+        createSession(db, options.ports.kms, { ...input, now: clock.now() }),
       resolve: (token: string) => resolveSession(db, token, clock.now()),
       revoke: (input: { resolved: ResolvedSession; channel: string }) =>
         revokeSession(db, options.ports.kms, { ...input, now: clock.now() }),
@@ -176,7 +172,6 @@ export function createService(options: ServiceDeps) {
       reason: LinkRejection;
       linkId?: string;
       actorId?: string;
-      channel?: string;
     }) => recordLinkRejection(db, { ...input, now: clock.now() }),
     /** The emailed page for a link that opened; `signedInAs` is the Actor of a session cookie, if any. */
     emailLanding: (link: ResolvedLink, secret: string, signedInAs?: string) =>

@@ -87,10 +87,10 @@ export async function caseDetail(
       },
     ]),
   );
-  const specOf = (requirementId: string) => {
+  const requirementOf = (requirementId: string) => {
     const spec = catalog.spec(requirementId);
     if (!spec) throw new Error("An assignment names a requirement its case does not know.");
-    return spec;
+    return { requirement_name: spec.name, requirement_kind: spec.kind };
   };
   // Addressed to the caller now; a read as of an instant, like an Audit package, names everyone.
   const reader = asOf ? undefined : ctx.actor.id;
@@ -107,8 +107,7 @@ export async function caseDetail(
           project_id: loaded.projectId,
           case_number: loaded.row.number,
           case_title: caseTitle,
-          requirement_name: specOf(a.requirement_id).name,
-          requirement_kind: specOf(a.requirement_id).kind,
+          ...requirementOf(a.requirement_id),
         },
         at,
       ),

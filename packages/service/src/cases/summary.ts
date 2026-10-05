@@ -3,18 +3,17 @@ import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { recordDisplayNames } from "../records/display-name.ts";
 import { optionsOf, valueText } from "../records/values.ts";
-import { one, type Tx } from "../session/index.ts";
+import { exactlyOne, one, type Tx } from "../session/index.ts";
 import type { LoadedCase } from "./load-state.ts";
 
 /**
  * What a person needs to recognise a Case away from the app, as an emailed notice and the emailed
- * page show it, and as `get-case` names its facts: the Process and Object names and the key facts,
+ * page show it, and as `get-case` names its facts: the Process name and the key facts,
  * meaning every Attribute value the Case holds and the intake answers that name no Attribute, each
  * with its slug, in the order the Audit package prints them.
  */
 export interface CaseSummary {
   processName: string;
-  objectName: string;
   facts: { slug: string; label: string; value: string }[];
 }
 
@@ -23,14 +22,13 @@ export async function caseSummary(
   tx: Tx,
   loaded: Pick<LoadedCase, "row" | "attributes" | "values" | "state">,
 ): Promise<CaseSummary> {
-  const names = await one<{ process_name: string; object_name: string }>(
+  const process = await exactlyOne<{ name: string }>(
     tx,
-    sql`SELECT p.name AS process_name, o.name AS object_name
-          FROM processes p JOIN objects o ON o.id = p.object_id WHERE p.id = ${loaded.row.process_id}`,
+    sql`SELECT name FROM processes WHERE id = ${loaded.row.process_id}`,
+    "process",
   );
   return {
-    processName: names?.process_name ?? "",
-    objectName: names?.object_name ?? "",
+    processName: process.name,
     facts: await caseFacts(tx, loaded),
   };
 }

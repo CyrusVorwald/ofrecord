@@ -23,4 +23,13 @@ describe("confirmation text", () => {
       "Closing Case 4 ends it as closed. Reason: Done.",
     );
   });
+
+  it("leaves what a person typed and names as authored", () => {
+    expect(
+      confirmationText("Closing {case} ends it as closed. Reason: {reason}.", {
+        case: "Notes...",
+        reason: "Wait... then go",
+      }),
+    ).toBe("Closing Notes... ends it as closed. Reason: Wait... then go.");
+  });
 });
