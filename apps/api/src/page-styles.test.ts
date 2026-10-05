@@ -14,4 +14,10 @@ describe("the server pages' generated styles", () => {
   it("keeps the stylesheet equal to a fresh build", async () => {
     await expect(await stylesheet()).toMatchFileSnapshot("./styles/pages.gen.css");
   });
+
+  it("takes the dark tokens from the device's setting, since a page runs no script", async () => {
+    const css = await stylesheet();
+    expect(css).toContain("@media (prefers-color-scheme:dark){:root{--background:");
+    expect(css).not.toMatch(/\.dark[{ ]/);
+  });
 });

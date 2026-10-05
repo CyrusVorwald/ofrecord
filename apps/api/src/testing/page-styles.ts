@@ -93,7 +93,8 @@ const entry = new URL("../styles/pages.css", import.meta.url);
 
 /**
  * src/styles/pages.gen.css: Tailwind over the templates pages.css names and the recipe classes,
- * minified. The recipes are read here rather than from classes.gen.ts, so one render writes both.
+ * minified, with the dark tokens moved from the `.dark` class to the device's setting. The recipes are
+ * read here rather than from classes.gen.ts, so one render writes both.
  */
 export async function stylesheet(): Promise<string> {
   const compiler = await compile(readFileSync(entry, "utf8"), {
@@ -106,5 +107,8 @@ export async function stylesheet(): Promise<string> {
       (typeof classes === "string" ? classes : Object.values(classes).join(" ")).split(" "),
     ),
   ];
-  return optimize(compiler.build(candidates), { minify: true }).code;
+  return optimize(compiler.build(candidates), { minify: true }).code.replace(
+    /\.dark\{([^}]*)\}/,
+    "@media (prefers-color-scheme:dark){:root{$1}}",
+  );
 }

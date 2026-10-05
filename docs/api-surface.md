@@ -40,7 +40,7 @@ A notice carries no Reply-To: its sender is the product, and it names the person
 
 The HTML is one centred table, 576 px wide and fluid below, with a 20 px gutter. The light colours are inline and the dark ones are in one `<style>` block under `prefers-color-scheme: dark`, on class names prefixed `n-` so a webmail client's own classes are untouched; both come from `palette.ts` (DECISIONS.md, notices). Each kind's text, and the HTML of five distinct shapes, are committed snapshots under `notifications/__notices__`. The phone end-to-end test reads a delivered notice from Mailpit, holds Mailpit's caniemail report to a committed allow-list, and lays the HTML out in Chromium at 390 px in light and dark with axe.
 
-Known limits: Outlook on Windows draws mail with Word, which squares the button's corners. Dark mode is honoured by some clients, Apple Mail among them. Gmail's apps ignore the block and invert the light colours themselves, so the button carries a 1 px border in the primary colour that keeps its shape inverted; Gmail on the web does not invert. The emailed page is light only, so a notice read in dark mode opens a light page. The client check is caniemail's data and Chromium, not Outlook or Gmail.
+Known limits: Outlook on Windows draws mail with Word, which squares the button's corners. Dark mode is honoured by some clients, Apple Mail among them. Gmail's apps ignore the block and invert the light colours themselves, so the button carries a 1 px border in the primary colour that keeps its shape inverted; Gmail on the web does not invert. The emailed page follows the device's dark setting too. The client check is caniemail's data and Chromium, not Outlook or Gmail.
 
 ### Emailed pages
 

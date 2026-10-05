@@ -1,10 +1,12 @@
 /*
  * The server pages' stylesheet: Tailwind over the design tokens, with only the classes the page
  * templates use; src/testing/page-styles.ts adds the recipe classes. Built into pages.gen.css by
- * src/testing/page-styles.ts; `pnpm --filter @ofrecord/api render` writes it again.
+ * src/testing/page-styles.ts; `pnpm --filter @ofrecord/api render` writes it again. A page runs no
+ * script to set the web app's `dark` class, so dark follows the device's setting here.
  */
 @import "tailwindcss" source(none);
 @import "@ofrecord/ui/theme.css";
+@custom-variant dark (@media (prefers-color-scheme: dark));
 
 @source "../pages.ts";
 @source "../email-pages.ts";

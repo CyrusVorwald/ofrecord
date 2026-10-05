@@ -23,7 +23,6 @@ import { SettingsLayout } from "./settings-layout";
  */
 export function ProjectsPage() {
   const session = useSession();
-  const navigate = useNavigate();
   const listed = useSuspenseQuery(projectList)
     .data.items.filter((p) => managesProject(session, p.id))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -38,7 +37,7 @@ export function ProjectsPage() {
   };
   const { itemProps } = useListNavigation(
     [...open, ...archived].map((p) => p.slug),
-    (slug) => void navigate({ to: "/settings/projects/$slug", params: { slug } }),
+    undefined,
   );
   const list = (projects: Project[], label: string) => (
     <ul aria-label={label} className="-mx-3 flex flex-col">

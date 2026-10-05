@@ -74,7 +74,7 @@ describe("moving through a list by keyboard", () => {
     expect(stop()).toBe("d");
   });
 
-  it("moves focus to the first row a page brings, and not later when the page brought none", () => {
+  it("moves focus to the first row a page brings, wherever it lands, and not after none came", () => {
     const { result, rerender } = list(["a", "b"]);
     const element = (id: string) => {
       const node = document.createElement("li");
@@ -85,14 +85,14 @@ describe("moving through a list by keyboard", () => {
     const c = element("c");
     result.current.focusFirstLoaded();
     rerender({ ids: ["a", "b"], loading: true });
-    rerender({ ids: ["a", "b", "c"], loading: false });
+    rerender({ ids: ["a", "c", "b"], loading: false });
     expect(c.focus).toHaveBeenCalledOnce();
 
     const d = element("d");
     result.current.focusFirstLoaded();
-    rerender({ ids: ["a", "b", "c"], loading: true });
-    rerender({ ids: ["a", "b", "c"], loading: false });
-    rerender({ ids: ["a", "b", "c", "d"], loading: false });
+    rerender({ ids: ["a", "c", "b"], loading: true });
+    rerender({ ids: ["a", "c", "b"], loading: false });
+    rerender({ ids: ["a", "c", "b", "d"], loading: false });
     expect(d.focus).not.toHaveBeenCalled();
   });
 });

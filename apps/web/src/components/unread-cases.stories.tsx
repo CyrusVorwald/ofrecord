@@ -11,7 +11,6 @@ import {
 } from "@/testing/stories";
 import { AssignmentList } from "./assignment-list";
 import { NothingWaiting } from "./empty-states";
-import { UnreadCases } from "./unread-cases";
 
 const purchasing: Project = purchasingProject();
 const grants: Project = {
@@ -40,9 +39,9 @@ const rows = [
 
 const meta = {
   title: "My work/Comments",
-  component: UnreadCases,
+  component: AssignmentList,
   parameters: { layout: "fullscreen", queries: caseQueries() },
-  args: { rows, total: rows.length, projects: [purchasing] },
+  args: { rows: [], projects: [purchasing], comments: { rows, total: rows.length } },
   decorators: [
     (Story) => (
       <main className="flex min-h-svh flex-col">
@@ -50,24 +49,19 @@ const meta = {
       </main>
     ),
   ],
-} satisfies Meta<typeof UnreadCases>;
+} satisfies Meta<typeof AssignmentList>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
  * After the assignments, its own heading with how many cases, then each case in the assignments'
  * row: its title, then its number, how many comments are unread, and who wrote the last and how
- * long ago; a row opens its History.
+ * long ago; a row opens its History. The keys move through both sections as one list.
  */
 export const WithAssignments: Story = {
   name: "With assignments",
-  render: (args) => (
-    <>
-      <AssignmentList rows={[assignmentRow(32)]} projects={[purchasing]} />
-      <UnreadCases {...args} />
-    </>
-  ),
-  play: async ({ canvas }) => {
+  args: { rows: [assignmentRow(32)] },
+  play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByRole("heading", { name: "Comments 2" })).toBeVisible();
     const list = within(canvas.getByRole("list", { name: "Comments" }));
     const [first] = list.getAllByRole("link");
@@ -88,6 +82,14 @@ export const WithAssignments: Story = {
     ).toBeInTheDocument();
     await expect(list.getByText("last by Sam Lee")).toBeVisible();
     await expect(canvas.queryByText("Purchasing")).toBeNull();
+    const [assignment] = canvas.getAllByRole("link");
+    await userEvent.tab();
+    await expect(assignment).toHaveFocus();
+    await expect(first).toHaveAttribute("tabindex", "-1");
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(first).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}");
+    await expect(assignment).toHaveFocus();
   },
 };
 
@@ -96,15 +98,14 @@ export const CommentsOnly: Story = {
   name: "Comments only",
   args: {
     projects: [purchasing, grants],
-    rows: [unreadRow(23, { project_id: grants.id })],
-    total: 1,
+    comments: { rows: [unreadRow(23, { project_id: grants.id })], total: 1 },
   },
   render: (args) => (
     <>
       <div className="flex p-6">
         <NothingWaiting />
       </div>
-      <UnreadCases {...args} />
+      <AssignmentList {...args} />
     </>
   ),
   play: async ({ canvas }) => {
@@ -119,15 +120,17 @@ export const CommentsOnly: Story = {
 export const Many: Story = {
   name: "Many, with Show more",
   args: {
-    rows: Array.from({ length: 25 }, (_, i) => unreadRow(30 + i)),
-    total: 31,
-    more: { hasNextPage: true, isFetchingNextPage: false, fetchNextPage: fn() },
+    comments: {
+      rows: Array.from({ length: 25 }, (_, i) => unreadRow(30 + i)),
+      total: 31,
+      more: { hasNextPage: true, isFetchingNextPage: false, fetchNextPage: fn() },
+    },
   },
   play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByRole("heading", { name: "Comments 31" })).toBeVisible();
     await expect(canvas.getAllByRole("link")).toHaveLength(25);
     await userEvent.click(canvas.getByRole("button", { name: "Show more" }));
-    await expect(args.more?.fetchNextPage).toHaveBeenCalled();
+    await expect(args.comments?.more?.fetchNextPage).toHaveBeenCalled();
   },
 };
 
@@ -136,10 +139,12 @@ export const OnAPhone: Story = {
   name: "Phone",
   globals: { viewport: { value: "phone" } },
   args: {
-    rows: [
-      unreadRow(24, { title: "Sentinel offsite venue for the planning week in the mountains" }),
-    ],
-    total: 1,
+    comments: {
+      rows: [
+        unreadRow(24, { title: "Sentinel offsite venue for the planning week in the mountains" }),
+      ],
+      total: 1,
+    },
   },
   play: async () => {
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);

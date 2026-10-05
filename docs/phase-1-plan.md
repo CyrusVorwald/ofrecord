@@ -32,8 +32,6 @@ One follow-up to package 14 waits on a word. A case that has ended still reads a
 
 One follow-up to package 11 waits on a reader of the engine across cases: a change to a record re-evaluates every open case about it with no preview of what each would show, as a command's dry run shows one case's difference. The record's page lists those cases beside Save instead; a preview would dry-run `afterRecordChange` over each.
 
-Two more follow-ups to package 14 are small: the server pages switch to `prefers-color-scheme`, since a page with no script never sets the `.dark` class its stylesheet uses; and My work moves through its assignments and its comments as one list, where each section now takes its own arrow keys.
-
 Package 11 leaves these for later: an attribute's default is set through the API, not the web; objects, records, forms, and policies are neither archived nor renamed in the web; an archived attribute is not restored; attributes keep the order they were made in, with no reorder; a policy's or a form's versions are not compared, since the policy's source and the form's cards say what changed; and the audit package's policy lines read From and Until as the policy's page does.
 
 Mutation floors (Stryker, 2026-10-05): engine 93 percent and schemas 71 percent, up from 78 and 27 once every refusal code, finding level, comparison boundary, supersession rule, and routing refusal was pinned. The engine's survivors left are defaults no reader sees (an empty evaluation's arrays, the history entry's empty lists) and equivalent mutants in graph walks and sorts; the schemas' are zod descriptions, `.meta` ids, and the output shapes in `audit-package.ts`, `evaluation.ts`, and `history-detail.ts`, whose objects no test in the package parses.

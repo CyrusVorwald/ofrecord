@@ -6,7 +6,6 @@ import { AssignmentList, AssignmentListSkeleton } from "@/components/assignment-
 import { NothingWaiting } from "@/components/empty-states";
 import { LoadError } from "@/components/error-message";
 import { PageHeader } from "@/components/shell/page-header";
-import { UnreadCases } from "@/components/unread-cases";
 import { inbox, unreadCases } from "@/lib/tables";
 
 /**
@@ -42,19 +41,21 @@ function WorkPage() {
   return (
     <Page total={total}>
       <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
-        {rows.length > 0 ? (
-          <AssignmentList rows={rows} projects={projects} more={work} />
-        ) : (
+        {rows.length === 0 && (
           // With comments below it, it takes only its own room.
           <div className={cn("flex p-6", unreadRows.length === 0 && "flex-1")}>
             <NothingWaiting />
           </div>
         )}
-        <UnreadCases
-          rows={unreadRows}
-          total={unread.data.pages[0]?.total ?? unreadRows.length}
+        <AssignmentList
+          rows={rows}
           projects={projects}
-          more={unread}
+          more={work}
+          comments={{
+            rows: unreadRows,
+            total: unread.data.pages[0]?.total ?? unreadRows.length,
+            more: unread,
+          }}
         />
       </div>
     </Page>

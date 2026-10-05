@@ -3,12 +3,13 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 /**
  * Keyboard movement through a list (product principle 6), as a roving tabindex: the list is one
  * tab stop, arrow keys or j and k move between its items, Home and End go to either end, and Enter
- * opens the item in focus. Only the item's own keys count, not those of a control inside it. Items
- * are known by id, so the one in focus stays so when rows above it come or go. Each item spreads
- * `itemProps(id)`. `focusFirstLoaded()`, called as more items are asked for, moves focus to the
- * first of them if the page brings any; once `loading` ends without them, the request lapses.
+ * opens the item in focus, by `onOpen` or, without it, as the item opens itself (a link). Only the
+ * item's own keys count, not those of a control inside it. Items are known by id, so the one in
+ * focus stays so when rows above it come or go. Each item spreads `itemProps(id)`.
+ * `focusFirstLoaded()`, called as more items are asked for, moves focus to the first item the page
+ * brings, wherever in the list it lands; once `loading` ends without one, the request lapses.
  */
-export function useListNavigation(ids: string[], onOpen: (id: string) => void, loading = false) {
+export function useListNavigation(ids: string[], onOpen?: (id: string) => void, loading = false) {
   const [active, setActive] = useState<string | undefined>(undefined);
   const items = useRef(new Map<string, HTMLElement>());
   const current = active !== undefined && ids.includes(active) ? active : ids[0];
@@ -17,11 +18,12 @@ export function useListNavigation(ids: string[], onOpen: (id: string) => void, l
     setActive(id);
     items.current.get(id)?.focus();
   };
-  const firstLoaded = useRef<number | null>(null);
+  const asked = useRef<Set<string> | null>(null);
   useEffect(() => {
-    const next = firstLoaded.current === null ? undefined : ids[firstLoaded.current];
+    const before = asked.current;
+    const next = before ? ids.find((id) => !before.has(id)) : undefined;
     if (next !== undefined) focus(next);
-    if (next !== undefined || !loading) firstLoaded.current = null;
+    if (next !== undefined || !loading) asked.current = null;
   });
 
   const itemProps = (id: string) => ({
@@ -40,7 +42,7 @@ export function useListNavigation(ids: string[], onOpen: (id: string) => void, l
         event.preventDefault();
         const next = ids[target];
         if (next !== undefined) focus(next);
-      } else if (event.key === "Enter") {
+      } else if (event.key === "Enter" && onOpen) {
         event.preventDefault();
         onOpen(id);
       }
@@ -50,7 +52,7 @@ export function useListNavigation(ids: string[], onOpen: (id: string) => void, l
   return {
     itemProps,
     focusFirstLoaded: () => {
-      firstLoaded.current = ids.length;
+      asked.current = new Set(ids);
     },
   };
 }
