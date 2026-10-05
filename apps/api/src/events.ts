@@ -27,14 +27,15 @@ import { type CallerDeps, callerFrom, errorResponse, notSignedIn } from "./calle
  * and the cursor moves to it. A poll with no notification reads the Organization's newest sequence
  * instead, which is a number and not a row.
  */
-export const HEARTBEAT_MS = 15_000;
-export const POLL_EVERY_TICKS = 4;
+const HEARTBEAT_MS = 15_000;
+const POLL_EVERY_TICKS = 4;
 const PAGE = 500;
 
-/** The stream's timing, injectable so a test can watch a heartbeat and the poll fallback. */
+/** The stream's timing and page size, injectable so a test can watch each without waiting. */
 export interface StreamTiming {
   heartbeatMs: number;
   pollEveryTicks: number;
+  page: number;
 }
 
 export interface EventHub {
@@ -114,6 +115,7 @@ export function bindEventStream(
   const timing: StreamTiming = {
     heartbeatMs: deps.timing?.heartbeatMs ?? HEARTBEAT_MS,
     pollEveryTicks: deps.timing?.pollEveryTicks ?? POLL_EVERY_TICKS,
+    page: deps.timing?.page ?? PAGE,
   };
   app.get("/api/v1/events/stream", async (c) => {
     const caller = await callerFrom(c, deps);
@@ -168,7 +170,7 @@ function streamEvents(
           }
           let rows: StoredEvent[];
           do {
-            rows = await deps.service.events.after(session, last, PAGE);
+            rows = await deps.service.events.after(session, last, deps.timing.page);
             for (const row of rows) {
               last = row.sequence;
               sent += 1;
@@ -180,17 +182,14 @@ function streamEvents(
                   subject_id: row.subject_id,
                   project_id: row.project_id,
                   case_id: row.case_id,
-                  occurred_at:
-                    row.occurred_at instanceof Date
-                      ? row.occurred_at.toISOString()
-                      : row.occurred_at,
+                  occurred_at: row.occurred_at.toISOString(),
                   payload: row.payload,
                 } satisfies EventMessage),
               });
             }
-          } while (rows.length === PAGE && alive);
+          } while (rows.length === deps.timing.page && alive);
           // Everything visible up to the ceiling was sent; the rest up to it is another Project's.
-          if (rows.length < PAGE) last = later(last, ceiling);
+          last = later(last, ceiling);
         }
         if (sent === 0) {
           await stream.writeSSE({

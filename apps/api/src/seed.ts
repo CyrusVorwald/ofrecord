@@ -1,18 +1,17 @@
 import { pathToFileURL } from "node:url";
 import { createDb } from "@ofrecord/db";
-import { createService, type Service } from "@ofrecord/service";
-import { loadProfile } from "./profile.ts";
+import type { Service } from "@ofrecord/service";
+import { loadProfile, serviceFor } from "./profile.ts";
 
 /**
- * The development Organization, matching the compose Keycloak realm (dev/keycloak): `example`,
- * with the realm users invited under the names the realm gives them, so each becomes a Member on
- * first sign-in, the purchase request template installed, and its Roles, and no others, granted on
- * the Purchasing Project, so the requester reads their own cases, an approver is eligible, and the
- * emailed request goes out. Every part is safe to run
- * again: what exists is left alone and what is missing is added, so a run that stopped half way,
- * or an older database, is completed by the next.
+ * The development Organization `example`, matching the compose Keycloak realm (dev/keycloak). Each
+ * realm user is invited under its realm name and becomes a Member on first sign-in. The purchase
+ * request template is installed, and only its Roles are granted on the Purchasing Project, so the
+ * requester reads their own cases, an approver is eligible, and the emailed request goes out. Every
+ * part is safe to run again: what exists is left alone and what is missing is added, so a run that
+ * stopped half way, or an older database, is completed by the next.
  */
-export const realmUsers = [
+const realmUsers = [
   ["requester@example.com", "Riley Requester", ["Requester"]],
   ["reviewer@example.com", "Rowan Reviewer", ["Finance", "Legal"]],
   ["approver@example.com", "Ada Approver", ["Approver"]],
@@ -20,17 +19,14 @@ export const realmUsers = [
 
 export async function seedDevelopment(service: Service, slug = "example") {
   const existing = await service.findOrganization(slug);
-  const created = existing
-    ? null
+  const { organizationId, systemActorId } = existing
+    ? { organizationId: existing.id, systemActorId: existing.systemActorId }
     : await service.createOrganization({
         name: "Example",
         slug,
         project: { name: "Purchasing", slug: "purchasing" },
         admin: { email: "admin@example.com", displayName: "Avery Admin" },
       });
-  const organizationId = created?.organizationId ?? (existing as { id: string }).id;
-  const systemActorId =
-    created?.systemActorId ?? (existing as { systemActorId: string }).systemActorId;
   const session = { organizationId, actorId: systemActorId };
   const caller = {
     session,
@@ -70,21 +66,14 @@ export async function seedDevelopment(service: Service, slug = "example") {
     invited += 1;
     granted += grants.length;
   }
-  return { created: created !== null, organizationId, slug, invited, granted };
+  return { created: existing === null, organizationId, slug, invited, granted };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const profile = await loadProfile();
   const { db, pool } = createDb(profile.databaseUrl);
   try {
-    const service = createService({
-      db,
-      ports: profile.ports,
-      clock: profile.ports.clock,
-      defaults: profile.defaults,
-      publicUrl: profile.publicUrl,
-    });
-    const result = await seedDevelopment(service, profile.defaultOrganizationSlug);
+    const result = await seedDevelopment(serviceFor(profile, db), profile.defaultOrganizationSlug);
     console.log(
       result.created
         ? `seeded organization ${result.slug} (${result.organizationId}); sign in as admin@example.com with password "password"`

@@ -1,4 +1,4 @@
-import { type Clock, isPortError, type Ports } from "@ofrecord/ports";
+import { type Clock, isPortError, type Ports, type SignInStart } from "@ofrecord/ports";
 import {
   isServiceError,
   organizationSlug,
@@ -50,7 +50,9 @@ export function safeReturnTo(value: string | undefined, publicUrl: string): stri
     return "/";
   }
   if (parsed.origin !== origin || !value.startsWith("/")) return "/";
-  return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  // Normalising can turn "/.//host" into "//host", which a browser reads as another site.
+  const path = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  return path.startsWith("//") ? "/" : path;
 }
 
 const secure = (publicUrl: string) => new URL(publicUrl).protocol === "https:";
@@ -82,7 +84,7 @@ async function unseal(ports: Ports, sealed: string): Promise<Pending | null> {
  */
 function failurePage(
   c: Context,
-  status: 400 | 403 | 404,
+  status: 400 | 403 | 404 | 503,
   title: string,
   body: string,
   options: { tryAgain?: string | undefined; organization?: string | undefined } = {},
@@ -110,11 +112,19 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
     if (!organization || !organizationSlug.test(organization)) {
       return failurePage(c, 400, "Which organization?", "Name the organization to sign in to.");
     }
-    const start = await deps.ports.identity.beginSignIn({
-      redirectUri,
-      ...(c.req.query("login_hint") ? { loginHint: c.req.query("login_hint") as string } : {}),
-      ...(c.req.query("prompt") === "login" ? { prompt: "login" as const } : {}),
-    });
+    let start: SignInStart;
+    try {
+      start = await deps.ports.identity.beginSignIn({
+        redirectUri,
+        ...(c.req.query("login_hint") ? { loginHint: c.req.query("login_hint") as string } : {}),
+        ...(c.req.query("prompt") === "login" ? { prompt: "login" as const } : {}),
+      });
+    } catch (error) {
+      if (!isPortError(error)) throw error;
+      return failurePage(c, 503, "Sign-in is unavailable", error.message, {
+        tryAgain: signInPath(organization),
+      });
+    }
     const pending: Pending = {
       state: start.state,
       nonce: start.nonce,
@@ -155,7 +165,7 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
     const incoming = new URL(c.req.url);
     const callbackUrl = new URL(redirectUri);
     callbackUrl.search = incoming.search;
-    const fail = async (status: 400 | 403 | 404, reason: string, body: string) => {
+    const fail = async (status: 403 | 404, reason: string, body: string) => {
       await deps.service.sessions.recordFailure({
         organizationSlug: pending.organization,
         reason,
@@ -191,8 +201,14 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
         path: "/",
         maxAge: SESSION_TTL_SECONDS,
       });
-      return c.redirect(safeReturnTo(pending.returnTo, deps.publicUrl), 302);
+      return c.redirect(pending.returnTo, 302);
     } catch (error) {
+      // A provider that cannot be reached has not refused the person.
+      if (isPortError(error, "discovery_failed")) {
+        return failurePage(c, 503, "Sign-in is unavailable", error.message, {
+          tryAgain: signInPath(pending.organization),
+        });
+      }
       if (isPortError(error)) return fail(403, error.code, error.message);
       if (isServiceError(error)) {
         return fail(error.status === 404 ? 404 : 403, error.code, error.message);
@@ -205,14 +221,10 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
     const caller = await callerFrom(c, deps);
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
     if (!caller) return c.redirect("/", 303);
-    const resolved = {
-      id: caller.sessionId,
-      session: caller.session,
-      actor: caller.actor,
-      member: caller.member,
-      expiresAt: deps.clock.now(),
-    };
-    const { idToken } = await deps.service.sessions.revoke({ resolved, channel: WEB_CHANNEL });
+    const { idToken } = await deps.service.sessions.revoke({
+      resolved: { id: caller.sessionId, session: caller.session, actor: caller.actor },
+      channel: WEB_CHANNEL,
+    });
     // The session is over whatever the provider says; a provider that cannot be reached is not an error here.
     let provider: string | null = null;
     try {

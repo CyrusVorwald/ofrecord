@@ -8,18 +8,14 @@ import {
   pathFields,
   RefusedError,
 } from "@ofrecord/schemas";
-import { unwrapped } from "@ofrecord/service";
+import { fileSizeText, unwrapped } from "@ofrecord/service";
 import { z } from "zod";
 import { SESSION_COOKIE } from "./caller.ts";
-import { API_BASE } from "./router.ts";
+import { API_BASE, inputShape } from "./router.ts";
 
-/**
- * The OpenAPI 3.1 document, emitted from the same registry the router binds (docs/api-surface.md):
- * one operation per entry, `operationId` its name, tags by group, the safety tier, kind, and
- * confirmation text as extensions, the response envelope every success carries, and the errors that
- * operation can answer. The envelope's shapes come from `@ofrecord/schemas` (envelope.ts), each under
- * its zod `id`, so they appear once under `components.schemas` and by `$ref` everywhere else.
- */
+/** Files go to storage by signed URL, never through `/api`, so a larger body is refused. */
+export const API_BODY_LIMIT = 4 * 1024 * 1024;
+
 type ErrorResponse = { description: string; body: z.ZodType };
 
 /**
@@ -48,10 +44,7 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
   if (forbidden.length) out[403] = { description: forbidden.join(" "), body: ErrorBody };
   out[404] = { description: "Nothing the caller can see matches.", body: ErrorBody };
   if (writes) {
-    const versioned =
-      op.kind === "command" &&
-      op.input instanceof z.ZodObject &&
-      "expected_version" in op.input.shape;
+    const versioned = op.kind === "command" && "expected_version" in inputShape(op);
     out[409] = versioned
       ? {
           description:
@@ -65,7 +58,10 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
         };
   }
   if (hasBody) {
-    out[413] = { description: "The body is larger than 4 MB.", body: ErrorBody };
+    out[413] = {
+      description: `The request is larger than ${fileSizeText(API_BODY_LIMIT)}.`,
+      body: ErrorBody,
+    };
     out[415] = { description: "The body is not JSON.", body: ErrorBody };
   }
   const refusals = op.errors ?? [];
@@ -100,6 +96,13 @@ const responseHeaders = z.object({
 const forQuery = (schema: z.ZodType): z.ZodType =>
   unwrapped(schema) instanceof z.ZodUnion ? z.boolean().optional() : schema;
 
+/**
+ * The OpenAPI 3.1 document, emitted from the same registry the router binds (docs/api-surface.md):
+ * one operation per entry, `operationId` its name, tags by group, the safety tier, kind, and
+ * confirmation text as extensions, the response envelope every success carries, and the errors that
+ * operation can answer. The envelope's shapes come from `@ofrecord/schemas` (envelope.ts), each under
+ * its zod `id`, so they appear once under `components.schemas` and by `$ref` everywhere else.
+ */
 export function registerOperations(app: OpenAPIHono, operations: readonly OperationDefinition[]) {
   app.openAPIRegistry.registerComponent("securitySchemes", "session", {
     type: "apiKey",
@@ -114,13 +117,13 @@ export function registerOperations(app: OpenAPIHono, operations: readonly Operat
         { description, content: { "application/json": { schema: body } } },
       ]),
     );
-    const shape = op.input instanceof z.ZodObject ? op.input.shape : {};
+    const shape = inputShape(op);
     const inPath = new Set(pathFields(op.path));
     const params = Object.fromEntries(Object.entries(shape).filter(([k]) => inPath.has(k)));
     const rest = Object.fromEntries(Object.entries(shape).filter(([k]) => !inPath.has(k)));
     const isRead = op.method === "GET";
     const query = isRead
-      ? Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, forQuery(v as z.ZodType)]))
+      ? Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, forQuery(v)]))
       : op.kind === "command"
         ? { dry_run: z.boolean().optional() }
         : {};
@@ -143,7 +146,7 @@ export function registerOperations(app: OpenAPIHono, operations: readonly Operat
         ...(!isRead && Object.keys(rest).length
           ? {
               body: {
-                required: true,
+                required: Object.values(rest).some((v) => !v.safeParse(undefined).success),
                 content: { "application/json": { schema: z.object(rest) } },
               },
             }

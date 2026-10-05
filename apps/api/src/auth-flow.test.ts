@@ -1,5 +1,6 @@
 import { createDb } from "@ofrecord/db";
-import { describe, expect, it } from "vitest";
+import { PortError } from "@ofrecord/ports";
+import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { type Pending, SIGN_IN_COOKIE, safeReturnTo, seal } from "./auth.ts";
 import { pagePolicy } from "./pages.ts";
@@ -26,6 +27,9 @@ describe("sign-in flow", async () => {
     expect(at("//evil.example/x")).toBe("/");
     expect(at("/\\evil.example")).toBe("/");
     expect(at("/\\/evil.example")).toBe("/");
+    expect(at("/.//evil.example")).toBe("/");
+    expect(at("/a/..//evil.example")).toBe("/");
+    expect(at("/%2e//evil.example")).toBe("/");
     expect(at("https://evil.example/x")).toBe("/");
     expect(at("cases")).toBe("/");
     expect(at("javascript:alert(1)")).toBe("/");
@@ -36,6 +40,9 @@ describe("sign-in flow", async () => {
       headers: { cookie: `${SIGN_IN_COOKIE}=not-sealed` },
     });
     expect(tampered.status).toBe(400);
+    expect(tampered.headers.get("set-cookie")).toMatch(
+      new RegExp(`^${SIGN_IN_COOKIE}=;.*Max-Age=0`, "i"),
+    );
     expect(await tampered.text()).toContain("Sign-in did not complete");
     // A sign-in failure page is sent with every header the emailed pages carry.
     expect(Object.fromEntries(pageHeaderNames.map((n) => [n, tampered.headers.get(n)]))).toEqual({
@@ -66,5 +73,34 @@ describe("sign-in flow", async () => {
     expect(new URL(none.headers.get("location") as string).searchParams.get("prompt")).toBeNull();
     const bare = await app.request("/auth/sign-in?organization=Not%20A%20Slug");
     expect(bare.status).toBe(400);
+  });
+
+  it("answers 503 when the identity provider cannot be reached, at the start and at the callback", async () => {
+    const away = () =>
+      new PortError("discovery_failed", "The identity provider could not be reached.");
+    const { identity } = profile.ports;
+    const begin = vi.spyOn(identity, "beginSignIn").mockRejectedValueOnce(away());
+    const complete = vi.spyOn(identity, "completeSignIn").mockRejectedValueOnce(away());
+    try {
+      const start = await app.request("/auth/sign-in?organization=example");
+      expect(start.status).toBe(503);
+      expect(await start.text()).toContain("The identity provider could not be reached.");
+      const pending: Pending = {
+        state: "s",
+        nonce: "n",
+        codeVerifier: "v",
+        organization: "example",
+        returnTo: "/",
+        startedAt: Date.now(),
+      };
+      const callback = await app.request("/auth/callback?code=x&state=s", {
+        headers: { cookie: `${SIGN_IN_COOKIE}=${await seal(profile.ports, pending)}` },
+      });
+      expect(callback.status).toBe(503);
+      expect(await callback.text()).toContain("Sign-in is unavailable");
+    } finally {
+      begin.mockRestore();
+      complete.mockRestore();
+    }
   });
 });

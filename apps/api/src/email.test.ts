@@ -2,7 +2,7 @@ import type { OutboundEmail } from "@ofrecord/ports";
 import type { ResolvedLink, Service } from "@ofrecord/service";
 import { escapeHtml, type Person, sql } from "@ofrecord/service/testing";
 import { Hono } from "hono";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bindEmail } from "./email.ts";
 import { pagePolicy } from "./pages.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
@@ -236,11 +236,11 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       sql`SELECT command, channel FROM case_history WHERE case_id = ${caseId} ORDER BY sequence DESC LIMIT 1`,
     );
     expect(history).toEqual([{ command: "decide", channel: "email" }]);
-    const link = await query<{ used_at: Date | null }>(
+    const usedAt = await query<{ used_at: Date | null }>(
       t,
       sql`SELECT used_at FROM magic_links WHERE id = ${linkId}`,
     );
-    expect(link[0]?.used_at).toBeTruthy();
+    expect(usedAt[0]?.used_at).toBeTruthy();
     const used = await query<{ channel: string }>(
       t,
       sql`SELECT channel FROM audit_events WHERE kind = 'magic_link.used' AND subject_id = ${linkId}`,
@@ -317,6 +317,28 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     );
   });
 
+  it("says the decision was recorded when the page after it cannot be shown", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Unshown Vendor" });
+    await t.harness.drain();
+    const unshown = await lastTo((m) => m.text.includes("Unshown Vendor"));
+    const page = await (await t.app.request(`/email/${unshown}`)).text();
+    const used = vi.spyOn(t.service, "emailUsedLink").mockResolvedValueOnce(undefined);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await press(page, "Approve", "Fine.");
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain(
+        '<p class="text-pretty">Your decision was recorded. This page could not be shown.</p>',
+      );
+    } finally {
+      used.mockRestore();
+      error.mockRestore();
+    }
+    expect(await decisions(other.case.id)).toMatchObject([
+      { channel: "email", outcome: "Approve" },
+    ]);
+  });
+
   it("shows what the decision still needs before anything is posted", async () => {
     const other = await t.harness.purchaseToApproval({ vendor: "Missing Vendor" });
     await t.harness.run("add-requirement", "admin", {
@@ -340,10 +362,11 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(view.requirement.missing.length).toBeGreaterThan(0);
     const page = await (await t.app.request(`/email/${check}`)).text();
     const firstForm = page.indexOf('action="/email/');
+    expect(firstForm).toBeGreaterThan(-1);
     for (const sentence of view.requirement.missing) {
       const at = page.indexOf(`<li>${escapeHtml(sentence)}</li>`);
       expect(at).toBeGreaterThan(-1);
-      if (firstForm > -1) expect(at).toBeLessThan(firstForm);
+      expect(at).toBeLessThan(firstForm);
     }
     expect(page).toContain(escapeHtml(view.recipient.whyMayAct ?? ""));
   });
@@ -497,6 +520,11 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
     bindEmail(app, { service, publicUrl: origin });
     return app.request(`/email/${secret}`);
   };
+  const upload = (link: string) => {
+    const body = new FormData();
+    body.set("file", new File(["A quote."], "quote.txt", { type: "text/plain" }));
+    return t.app.request(`/email/${link}/evidence`, { method: "POST", headers: { origin }, body });
+  };
 
   // In order: the link stays open until the Approve, and expires only at the end.
   const pages: [string, number, () => Response | Promise<Response>][] = [
@@ -515,6 +543,7 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
       403,
       () => t.postForm(`/email/${signOff}/decide`, [["outcome", "Acknowledge"]]),
     ],
+    ["an upload that needs sign-in", 403, () => upload(signOff)],
     ["an unknown link", 404, () => t.app.request(`/email/${"x".repeat(43)}`)],
     [
       "an unknown Evidence item",
@@ -536,6 +565,7 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
       409,
       () => t.postForm(`/email/${secret}/decide`, [["outcome", "Approve"], ...evidence]),
     ],
+    ["an upload on a used link", 409, () => upload(secret)],
     ["a used link", 410, () => t.app.request(`/email/${secret}`)],
     ["a resend", 202, () => t.postForm(`/email/${secret}/resend`)],
     [
@@ -549,17 +579,21 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
     ["a failure", 500, failing],
   ];
 
-  it.each(pages)("answers %s with %i as a page with the same headers", async (_, status, send) => {
-    const response = await send();
-    expect(response.status).toBe(status);
-    expect(response.headers.get("content-type")).toMatch(/^text\/html/);
-    expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
-    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(response.headers.get("referrer-policy")).toBe("same-origin");
-    const body = await response.text();
-    expect(body).toMatch(/^<!doctype html>/);
-    expect(body).not.toContain("<script");
+  it("answers every emailed page, in order, as a page with the same headers", async () => {
+    for (const [name, status, send] of pages) {
+      const response = await send();
+      expect(response.status, name).toBe(status);
+      expect(response.headers.get("content-type"), name).toMatch(/^text\/html/);
+      expect(response.headers.get("cache-control"), name).toBe("no-store");
+      expect(response.headers.get("content-security-policy"), name).toContain(
+        "frame-ancestors 'none'",
+      );
+      expect(response.headers.get("x-content-type-options"), name).toBe("nosniff");
+      expect(response.headers.get("referrer-policy"), name).toBe("same-origin");
+      const body = await response.text();
+      expect(body, name).toMatch(/^<!doctype html>/);
+      expect(body, name).not.toContain("<script");
+    }
   });
 });
 

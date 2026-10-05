@@ -24,7 +24,7 @@ import { HTTPException } from "hono/http-exception";
  */
 export const SESSION_COOKIE = "ofrecord_session";
 export const WEB_CHANNEL = "web";
-export const EMAIL_CHANNEL = "email";
+const EMAIL_CHANNEL = "email";
 
 export interface CallerDeps {
   service: Pick<Service, "sessions">;
@@ -65,7 +65,7 @@ export function emailCaller(link: ResolvedLink, signedIn: Caller | null): Caller
 }
 
 /** The API error shape: `{ error: { code, message, request_id } }` plus whatever the service adds beside it. */
-export interface ApiError {
+interface ApiError {
   status: number;
   code: ErrorCode;
   message: string;
@@ -91,13 +91,13 @@ export function apiErrorOf(error: unknown): ApiError {
     };
   }
   if (error instanceof HTTPException) {
+    const forbidden = error.status === 403;
     return {
       status: error.status,
-      code: error.status === 403 ? "forbidden" : "request_failed",
-      message:
-        error.status === 403
-          ? "The request came from another site, or sent no content type."
-          : error.message || "The request could not be completed.",
+      code: forbidden ? "forbidden" : "request_failed",
+      message: forbidden
+        ? "The request came from another site, or sent no content type."
+        : "The request could not be completed.",
     };
   }
   if (error instanceof ApiFailure) return error.failure;
@@ -120,7 +120,7 @@ export class ApiFailure extends Error {
  * defines the error body: the keys the registry reserves beside an output, less the envelope's own.
  * Anything else stays inside the process.
  */
-export const errorDetailKeys = Object.keys(errorDetails) as ErrorDetailKey[];
+const errorDetailKeys = Object.keys(errorDetails) as ErrorDetailKey[];
 
 /** The response body and headers for an error. */
 export function errorResponse(c: Context, error: ApiError): Response {

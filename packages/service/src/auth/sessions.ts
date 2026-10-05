@@ -137,7 +137,11 @@ export async function resolveSession(
 export async function revokeSession(
   db: Db,
   kms: KmsPort,
-  input: { resolved: ResolvedSession; channel: string; now: Date },
+  input: {
+    resolved: Pick<ResolvedSession, "id" | "session" | "actor">;
+    channel: string;
+    now: Date;
+  },
 ): Promise<{ idToken: string | null }> {
   const { resolved } = input;
   const encrypted = await withSession(db, resolved.session, async (tx) => {

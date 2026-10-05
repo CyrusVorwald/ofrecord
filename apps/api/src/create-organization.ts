@@ -1,8 +1,8 @@
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { createDb } from "@ofrecord/db";
-import { createService, type Service } from "@ofrecord/service";
-import { loadProfile } from "./profile.ts";
+import type { Service } from "@ofrecord/service";
+import { loadProfile, serviceFor } from "./profile.ts";
 
 /**
  * The first Organization of an install is created by its operator, not through the API: no session
@@ -62,13 +62,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const profile = await loadProfile();
   const { db, pool } = createDb(profile.databaseUrl);
-  const service = createService({
-    db,
-    ports: profile.ports,
-    clock: profile.ports.clock,
-    defaults: profile.defaults,
-    publicUrl: profile.publicUrl,
-  });
+  const service = serviceFor(profile, db);
   const result = await createOrganizationCommand(service, {
     name: values.name,
     slug: values.slug,

@@ -28,7 +28,7 @@ import { Scanner } from "@tailwindcss/oxide";
  * without importing @ofrecord/ui; page-styles.test.ts holds the committed files equal to a fresh
  * build. Each recipe is merged as the components merge it, with `cn`.
  */
-export const recipes: Record<string, string> = {
+const recipes: Record<string, string> = {
   button: cn(buttonVariants({ size: "touch" })),
   buttonOutline: cn(buttonVariants({ variant: "outline", size: "touch" })),
   buttonDestructive: cn(buttonVariants({ variant: "destructive", size: "touch" })),

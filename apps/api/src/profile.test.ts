@@ -27,7 +27,6 @@ describe("profile loader", () => {
       env: { ...env, OFRECORD_DATA_DIR: dataDir, OFRECORD_DOCUMENTS_DIR: documentsDir },
     });
     expect(profile.name).toBe("dev");
-    expect(profile.organizationMode).toBe("multi-tree");
     expect(profile.defaults).toEqual({
       require_sign_in_for_decisions: false,
       mcp_tier4_enabled: true,
@@ -190,6 +189,28 @@ describe("profile loader", () => {
     await expect(
       loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir }, profilesDir: dir }),
     ).rejects.toThrow(/adapters\.document_processing/);
+  });
+
+  it("withholds the dev secrets from every other profile", async () => {
+    const dir = await tempDir("ofrecord-profiles-");
+    const dev = JSON.parse(
+      await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
+    );
+    await writeFile(join(dir, "staging.json"), JSON.stringify({ ...dev, profile: "staging" }));
+    const dataDir = await tempDir("ofrecord-profile-");
+    const staging = {
+      DATABASE_URL: "postgres://ofrecord@db.example/ofrecord",
+      OFRECORD_PUBLIC_URL: "https://reviews.example",
+      OFRECORD_DATA_DIR: dataDir,
+      OFRECORD_DOCUMENTS_DIR: dataDir,
+      OIDC_ISSUER: "https://idp.example/realms/reviews",
+      OIDC_CLIENT_ID: "ofrecord",
+      MAILPIT_URL: "https://mail.example",
+      EMAIL_FROM: "no-reply@reviews.example",
+    };
+    await expect(loadProfile({ name: "staging", env: staging, profilesDir: dir })).rejects.toThrow(
+      /oidc-client-secret/,
+    );
   });
 
   it("builds the Chromium PDF renderer without starting it, at the path the environment names", async () => {

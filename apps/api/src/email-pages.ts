@@ -23,7 +23,7 @@ import * as ui from "./styles/classes.gen.ts";
 /** A page with the sign-out form: sign-out ends at the identity provider, so form posts may leave. */
 const policyWithSignOut = pagePolicy.replace(" form-action 'self';", "");
 
-export const base = (secret: string) => `/email/${secret}`;
+const base = (secret: string) => `/email/${secret}`;
 
 /** Whose page this is: the Organization, and the person the link was sent to when that is shown. */
 const header = (organization: string, recipient?: string) =>
@@ -117,7 +117,7 @@ export function signInPage(
   );
 }
 
-export interface Typed {
+interface Typed {
   rationale?: string;
   refusal?: { code: string; message: string };
   /** Why the file was not added. */
@@ -190,12 +190,10 @@ ${
 }
 
 /** What the person can do here: the decision form, or why not. */
-function actions(secret: string, view: LandingView, typed: Typed, signedInName?: string) {
+function actions(secret: string, view: LandingView, typed: Typed, signedInAs?: string) {
+  if (signedInAs) return signedInAsSomeoneElse(signedInAs, view.recipient.name);
   if (view.signIn.required && !view.signIn.satisfied) {
-    const other = view.signIn.wrongActorName ?? signedInName;
-    return other
-      ? signedInAsSomeoneElse(other, view.recipient.name)
-      : html`<div class="flex flex-col gap-4"><p class="text-pretty">This decision needs you to sign in first.</p>
+    return html`<div class="flex flex-col gap-4"><p class="text-pretty">This decision needs you to sign in first.</p>
 ${signInButton(view.signIn.href)}</div>`;
   }
   const done = typed.done ? alert("success", typed.done) : "";
@@ -279,8 +277,10 @@ export function landingPage(
   typed: Typed = {},
   signedInName?: string,
 ) {
-  const blocked = view.signIn.required && !view.signIn.satisfied;
-  const signOut = blocked && Boolean(view.signIn.wrongActorName ?? signedInName);
+  const other =
+    view.signIn.required && !view.signIn.satisfied
+      ? (view.signIn.wrongActorName ?? signedInName)
+      : undefined;
   return page(
     c,
     status,
@@ -291,12 +291,12 @@ ${view.case.ended ? alert("default", "This case has ended", view.case.ended) : "
 ${lead(view)}
 ${facts(view.case.facts)}
 ${evidence(secret, view)}
-${actions(secret, view, typed, signedInName)}
+${actions(secret, view, typed, other)}
 ${footer([
   `This link works once, until ${formatDate(view.link.expiresAt)}.`,
   `Not ${view.recipient.name}? Please close this page.`,
 ])}`,
-    signOut ? { csp: policyWithSignOut } : {},
+    other ? { csp: policyWithSignOut } : {},
   );
 }
 

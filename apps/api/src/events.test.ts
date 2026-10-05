@@ -13,44 +13,6 @@ type Streamed = {
   case_id?: string | null;
 };
 
-/** Reads server-sent events until `until` matches one, or the deadline passes. */
-async function collect(
-  response: Response,
-  until: (event: Streamed) => boolean,
-  deadlineMs = 15_000,
-): Promise<Streamed[]> {
-  const reader = (response.body as ReadableStream<Uint8Array>).getReader();
-  const decoder = new TextDecoder();
-  const seen: Streamed[] = [];
-  let buffer = "";
-  const deadline = Date.now() + deadlineMs;
-  try {
-    while (Date.now() < deadline) {
-      const next = await Promise.race([
-        reader.read(),
-        new Promise<{ done: true; value: undefined }>((r) =>
-          setTimeout(() => r({ done: true, value: undefined }), deadline - Date.now()),
-        ),
-      ]);
-      if (next.done) break;
-      buffer += decoder.decode(next.value, { stream: true });
-      const frames = buffer.split("\n\n");
-      buffer = frames.pop() ?? "";
-      for (const frame of frames) {
-        const id = /^id: (.*)$/m.exec(frame)?.[1];
-        const data = /^data: (.*)$/m.exec(frame)?.[1];
-        if (!data) continue;
-        const event = JSON.parse(data) as Streamed;
-        seen.push({ ...event, ...(id ? { id } : {}) });
-        if (until(event)) return seen;
-      }
-    }
-    return seen;
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
-}
-
 /**
  * A stream read continuously in the background, as a browser reads it, so the server never waits
  * on a full buffer; each `until` takes the events from where the last one stopped.
@@ -107,7 +69,10 @@ function frames(response: Response) {
 describe.skipIf(!hasDatabase())("the event stream", () => {
   let t: TestApp;
   beforeAll(async () => {
-    t = await testApp({ streamTiming: { heartbeatMs: HEARTBEAT_MS, pollEveryTicks: 1000 } });
+    // Pages of two, so a wake with more to send reads page after page.
+    t = await testApp({
+      streamTiming: { heartbeatMs: HEARTBEAT_MS, pollEveryTicks: 1000, page: 2 },
+    });
     await t.harness.installPurchaseRequest();
   });
   afterAll(async () => {
@@ -124,7 +89,8 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     // The first heartbeat says the stream has taken its starting point; only then does the command run.
     let heartbeats = 0;
     let issued: Promise<unknown> | undefined;
-    const events = await collect(response, (e) => {
+    const stream = frames(response);
+    const events = await stream.until((e) => {
       if (e.type === "heartbeat") {
         heartbeats += 1;
         if (heartbeats === 2) {
@@ -138,6 +104,7 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     expect(applied?.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(heartbeats).toBeGreaterThanOrEqual(2);
     await issued;
+    await stream.close();
   });
 
   /**
@@ -202,12 +169,14 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     // The other Project's Case starts first and the home Project's after it, so once the home
     // Project's event arrives, any event of the other Project would already have been sent.
     let started: Promise<string[]> | undefined;
-    const events = await collect(response, (e) => {
+    const stream = frames(response);
+    const events = await stream.until((e) => {
       if (e.type === "heartbeat" && !started) {
         started = (async () => [await start(elsewhere, "Elsewhere"), await start(home, "Home")])();
       }
       return e.type === "case.command_applied" && e.project_id === home;
     });
+    await stream.close();
     const [elsewhereCase] = (await started) ?? [];
     const delivered = events.filter((e) => e.type !== "heartbeat");
     expect(delivered.some((e) => e.type === "case.command_applied" && e.project_id === home)).toBe(
@@ -287,6 +256,29 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     const applied = seen.find((e) => e.type === "case.command_applied");
     expect(applied?.case_id).toBe(started.case.id);
     expect((applied?.id as string) < ahead).toBe(true);
+    await stream.close();
+  });
+
+  it("sends a backlog of several pages on one wake, each event once and in order", async () => {
+    const { harness } = t;
+    const stream = frames(
+      await t.app.request("/api/v1/events/stream", {
+        headers: { cookie: await t.cookieFor("admin") },
+      }),
+    );
+    await stream.until((e) => e.type === "heartbeat");
+    const ids = Array.from({ length: 5 }, () => uuidv7());
+    await harness.sql("admin", async (tx) => {
+      for (const id of ids) {
+        await tx.execute(
+          sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, created_by_actor_id)
+              VALUES (${id}, ${harness.organization.organizationId}, NULL, 'record.updated', ${randomUUID()}, '{}', ${harness.people.admin.id})`,
+        );
+      }
+    });
+    t.hub.wake(harness.organization.organizationId);
+    const seen = await stream.until((e) => e.id === ids.at(-1));
+    expect(seen.filter((e) => e.type !== "heartbeat").map((e) => e.id)).toEqual(ids);
     await stream.close();
   });
 });

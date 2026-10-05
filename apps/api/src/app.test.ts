@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "@ofrecord/db";
 import { describe, expect, it } from "vitest";
-import { API_BODY_LIMIT, createApp, FORM_BODY_LIMIT } from "./app.ts";
+import { createApp, FORM_BODY_LIMIT } from "./app.ts";
+import { API_BODY_LIMIT } from "./openapi.ts";
 import { loadProfile } from "./profile.ts";
 import { mountWebApp } from "./web-app.ts";
 
@@ -49,7 +50,9 @@ describe("api", async () => {
       body: form,
     });
     expect(signIn.status).toBe(413);
-    expect(await signIn.json()).toMatchObject({ error: { code: "too_large" } });
+    expect(await signIn.json()).toMatchObject({
+      error: { code: "too_large", message: "The request is larger than 64 KB." },
+    });
     // A cross-site form post is refused as that, whatever its size.
     const crossSite = await app.request("/api/v1/documents", {
       method: "POST",

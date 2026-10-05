@@ -62,6 +62,5 @@ describe("signed storage URLs through the app", () => {
 
     const tampered = await app.request(download.replace(/sig=[0-9a-f]{6}/, "sig=000000"));
     expect(tampered.status).toBe(403);
-    expect((await app.request("/healthz")).status).toBe(200);
   });
 });

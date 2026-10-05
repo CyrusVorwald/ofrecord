@@ -33,12 +33,15 @@ export interface EmailDeps {
 }
 
 /** A decision or resend form is small; an upload is its file plus the form around it. */
-export const EMAIL_FORM_LIMIT = 64 * 1024;
-export const EMAIL_UPLOAD_LIMIT = EMAIL_UPLOAD_MAX_BYTES + EMAIL_FORM_LIMIT;
+const EMAIL_FORM_LIMIT = 64 * 1024;
+const EMAIL_UPLOAD_LIMIT = EMAIL_UPLOAD_MAX_BYTES + EMAIL_FORM_LIMIT;
 
-/** The fields a decision form sends; a repeated `evidence_id` arrives as a list. */
+/**
+ * The fields a decision form sends; a repeated `evidence_id` arrives as a list. A body that cannot
+ * be read is an empty form.
+ */
 async function formFields(c: Context) {
-  const body = await c.req.parseBody({ all: true });
+  const body = await c.req.parseBody({ all: true }).catch(() => ({}) as Record<string, undefined>);
   const text = (v: unknown) => (typeof v === "string" ? v : undefined);
   const list = (v: unknown) =>
     (Array.isArray(v) ? v : v === undefined ? [] : [v]).filter(
@@ -82,9 +85,6 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         "Nothing was recorded",
         "This form was sent from another site, so nothing was recorded.",
       );
-    }
-    if (isServiceError(error, "conflict")) {
-      return notice(c, 409, linkRejectionMessages.used, "Nothing else was recorded.");
     }
     console.error(c.get("requestId"), error);
     return notice(c, 500, "Something went wrong", "Something went wrong. Nothing was recorded.");
@@ -224,39 +224,15 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     }
     const signedIn = await callerFrom(c, deps);
     const rationale = fields.rationale.trim();
+    let result: Awaited<ReturnType<Service["execute"]>>;
     try {
-      const result = await service.execute("decide", emailCaller(link, signedIn), {
+      result = await service.execute("decide", emailCaller(link, signedIn), {
         project_id: link.projectId,
         case_id: link.caseId,
         requirement_id: link.requirementId,
         outcome: fields.outcome,
         ...(rationale ? { rationale } : {}),
         evidence_ids: fields.evidenceIds,
-      });
-      const body = Decided.parse(result.body);
-      const at = body.decisions.find((d) => d.history_id === body.history_id)?.occurred_at;
-      const shown = await service.emailUsedLink({
-        organizationId: link.organization.id,
-        actorId: link.actor.id,
-        assignmentId: link.assignmentId,
-        at: new Date(at ?? 0),
-      });
-      if (!shown?.decided) throw new Error("The recorded decision is not readable.");
-      const { evaluation } = body;
-      return decidedPage(c, {
-        organization: link.organization.name,
-        recipient: link.actor.displayName,
-        case: shown.case,
-        decided: shown.decided,
-        next: evaluation.ended
-          ? { ended: evaluation.blockers[0] ?? "", open: [] }
-          : {
-              open: evaluation.requirements
-                .filter((r) => isPending(r.status))
-                .map((r) => ({ name: r.name, explanation: explanationWithDue(r) })),
-            },
-        ...(rationale ? { rationale } : {}),
-        facts: body.facts.map((f) => ({ label: f.label, value: f.text })),
       });
     } catch (error) {
       if (!isServiceError(error)) throw error;
@@ -289,6 +265,43 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       if (status === 500) throw error;
       return notice(c, status, "Nothing was recorded", error.message);
     }
+    // The decision is recorded: a page that cannot be shown must not say it was not.
+    try {
+      const body = Decided.parse(result.body);
+      const at = body.decisions.find((d) => d.history_id === body.history_id)?.occurred_at;
+      if (!at) throw new Error("The recorded decision has no time.");
+      const shown = await service.emailUsedLink({
+        organizationId: link.organization.id,
+        actorId: link.actor.id,
+        assignmentId: link.assignmentId,
+        at: new Date(at),
+      });
+      if (!shown?.decided) throw new Error("The recorded decision is not readable.");
+      const { evaluation } = body;
+      return decidedPage(c, {
+        organization: link.organization.name,
+        recipient: link.actor.displayName,
+        case: shown.case,
+        decided: shown.decided,
+        next: evaluation.ended
+          ? { ended: evaluation.blockers[0] ?? "", open: [] }
+          : {
+              open: evaluation.requirements
+                .filter((r) => isPending(r.status))
+                .map((r) => ({ name: r.name, explanation: explanationWithDue(r) })),
+            },
+        ...(rationale ? { rationale } : {}),
+        facts: body.facts.map((f) => ({ label: f.label, value: f.text })),
+      });
+    } catch (error) {
+      console.error(c.get("requestId"), error);
+      return notice(
+        c,
+        200,
+        "Your decision was recorded",
+        "Your decision was recorded. This page could not be shown.",
+      );
+    }
   });
 
   email.post("/:link/resend", formLimit, async (c) => {
@@ -310,7 +323,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const opened = await open(c, secret, 409);
     if ("page" in opened) return opened.page;
     const { link } = opened;
-    const body = await c.req.parseBody();
+    const body = await c.req.parseBody().catch(() => ({}) as Record<string, undefined>);
     const file = body.file;
     const signedIn = await callerFrom(c, deps);
     if (!(file instanceof File) || file.size === 0) {

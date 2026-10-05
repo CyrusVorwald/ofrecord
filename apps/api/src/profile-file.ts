@@ -4,7 +4,7 @@ import { z } from "zod";
  * The shape of a profile file (docs/deployment-profiles.md). Adapter names are the selections the
  * specification lists; which of them this build includes is the loader's check, not the schema's.
  */
-export const adapterNames = {
+const adapterNames = {
   identity: ["oidc", "workos"],
   identity_external: ["magic-link", "none"],
   email_out: ["mailpit", "postmark", "ses", "graph", "smtp"],
@@ -18,23 +18,21 @@ export const adapterNames = {
   logs: ["stdout", "otel"],
 } as const;
 
-const named = <const T extends readonly [string, ...string[]]>(values: T) => z.enum(values);
-
-export const profileFileSchema = z.strictObject({
+const profileFileSchema = z.strictObject({
   profile: z.string().regex(/^[a-z][a-z0-9-]*$/),
   organization_mode: z.enum(["multi-tree", "single-tree"]),
   adapters: z.strictObject({
-    identity: named(adapterNames.identity),
-    identity_external: named(adapterNames.identity_external),
-    email_out: named(adapterNames.email_out),
-    email_in: named(adapterNames.email_in),
-    storage: named(adapterNames.storage),
-    kms: named(adapterNames.kms),
-    document_sources: z.array(named(adapterNames.document_sources)).min(0),
-    document_processing: named(adapterNames.document_processing),
-    pdf_renderer: named(adapterNames.pdf_renderer),
-    model_gateway: named(adapterNames.model_gateway),
-    logs: named(adapterNames.logs),
+    identity: z.enum(adapterNames.identity),
+    identity_external: z.enum(adapterNames.identity_external),
+    email_out: z.enum(adapterNames.email_out),
+    email_in: z.enum(adapterNames.email_in),
+    storage: z.enum(adapterNames.storage),
+    kms: z.enum(adapterNames.kms),
+    document_sources: z.array(z.enum(adapterNames.document_sources)),
+    document_processing: z.enum(adapterNames.document_processing),
+    pdf_renderer: z.enum(adapterNames.pdf_renderer),
+    model_gateway: z.enum(adapterNames.model_gateway),
+    logs: z.enum(adapterNames.logs),
   }),
   defaults: z.strictObject({
     require_sign_in_for_decisions: z.boolean(),

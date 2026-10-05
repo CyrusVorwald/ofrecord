@@ -9,9 +9,11 @@ import {
   mailpitEmail,
 } from "@ofrecord/adapter-local";
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
+import type { Db } from "@ofrecord/db";
 import type { Clock, HttpSurface, KmsPort, Ports } from "@ofrecord/ports";
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
-import { type Env, parseEmailAddress, parseEnv } from "./env.ts";
+import { createService } from "@ofrecord/service";
+import { type Env, parseEnv } from "./env.ts";
 import { type ProfileFile, parseProfileFile } from "./profile-file.ts";
 
 /**
@@ -21,7 +23,6 @@ import { type ProfileFile, parseProfileFile } from "./profile-file.ts";
  */
 export interface Profile {
   name: string;
-  organizationMode: ProfileFile["organization_mode"];
   defaults: ProfileFile["defaults"];
   /** Where the browser reaches the app; signed URLs, the sign-in callback, and emailed links are built on it. */
   publicUrl: string;
@@ -33,10 +34,7 @@ export interface Profile {
   http: HttpSurface[];
 }
 
-/** The clock is a port for testability, not an environment-varying dependency, so it lives here. */
-export const systemClock: Clock = { now: () => new Date() };
-
-export interface LoadProfileOptions {
+interface LoadProfileOptions {
   /** A profile name resolved under `profilesDir`, or a path ending in `.json`. */
   name?: string;
   env?: Record<string, string | undefined>;
@@ -59,18 +57,14 @@ interface Loading {
 }
 
 /** Builds the adapter the profile names for `port`, or refuses to start when this build lacks it. */
-function build<T>(
+async function build<T>(
   port: string,
   adapter: string,
   factories: Record<string, () => T | Promise<T>>,
 ): Promise<T> {
   const factory = factories[adapter];
-  if (!factory) {
-    return Promise.reject(
-      new Error(`Adapter ${adapter} for ${port} is not included in this build.`),
-    );
-  }
-  return Promise.resolve(factory());
+  if (!factory) throw new Error(`Adapter ${adapter} for ${port} is not included in this build.`);
+  return factory();
 }
 
 const buildKms = (l: Loading) =>
@@ -97,8 +91,7 @@ const buildIdentity = (l: Loading, kms: KmsPort) =>
 
 const buildEmail = (l: Loading) =>
   build("email_out", l.spec.adapters.email_out, {
-    mailpit: () =>
-      mailpitEmail({ url: l.settings.MAILPIT_URL, from: parseEmailAddress(l.settings.EMAIL_FROM) }),
+    mailpit: () => mailpitEmail({ url: l.settings.MAILPIT_URL, from: l.settings.EMAIL_FROM }),
   });
 
 const buildStorage = (l: Loading, kms: KmsPort) =>
@@ -163,7 +156,9 @@ export async function loadProfile({
 }: LoadProfileOptions = {}): Promise<Profile> {
   const { spec } = readProfileFile(name, profilesDir);
   const dev = spec.profile === "dev";
-  const l: Loading = { spec, settings: parseEnv(env, { dev }), env, dev, clock: systemClock };
+  // The clock is a port for testability, not chosen per environment.
+  const clock: Clock = { now: () => new Date() };
+  const l: Loading = { spec, settings: parseEnv(env, { dev }), env, dev, clock };
   if (spec.organization_mode === "single-tree" && !l.settings.OFRECORD_ORGANIZATION) {
     throw new Error(
       "A single-tree profile needs OFRECORD_ORGANIZATION, the slug of its one organization.",
@@ -197,7 +192,6 @@ export async function loadProfile({
   };
   return {
     name: spec.profile,
-    organizationMode: spec.organization_mode,
     defaults: spec.defaults,
     publicUrl: l.settings.OFRECORD_PUBLIC_URL,
     databaseUrl: l.settings.DATABASE_URL,
@@ -207,4 +201,12 @@ export async function loadProfile({
   };
 }
 
-export type { Env };
+/** The service a profile's process runs: the API, the worker, and the scripts. */
+export const serviceFor = (profile: Profile, db: Db) =>
+  createService({
+    db,
+    ports: profile.ports,
+    clock: profile.ports.clock,
+    defaults: profile.defaults,
+    publicUrl: profile.publicUrl,
+  });

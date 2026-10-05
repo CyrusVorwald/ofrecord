@@ -122,8 +122,10 @@ export function createService(options: ServiceDeps) {
       create: (input: { signedIn: SignedIn; idToken?: string | undefined; channel: string }) =>
         createSession(db, options.ports.kms, { ...input, now: clock.now() }),
       resolve: (token: string) => resolveSession(db, token, clock.now()),
-      revoke: (input: { resolved: ResolvedSession; channel: string }) =>
-        revokeSession(db, options.ports.kms, { ...input, now: clock.now() }),
+      revoke: (input: {
+        resolved: Pick<ResolvedSession, "id" | "session" | "actor">;
+        channel: string;
+      }) => revokeSession(db, options.ports.kms, { ...input, now: clock.now() }),
       recordFailure: (input: { organizationSlug: string; reason: string; channel: string }) =>
         recordSignInFailure(db, { ...input, now: clock.now() }),
     },
