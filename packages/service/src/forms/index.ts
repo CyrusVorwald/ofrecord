@@ -20,8 +20,8 @@ import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
 
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
 const formColumns = sql`id, project_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
-const versionColumns = sql`id, form_id, version_number, schema, schema_version, saved_by_actor_id, created_at`;
-const responseColumns = sql`id, project_id, form_version_id, values, submitted_by_actor_id, channel, submitted_at, created_at`;
+const versionColumns = sql`id, form_id, version_number, schema, schema_version, created_by_actor_id AS saved_by_actor_id, created_at`;
+const responseColumns = sql`id, project_id, form_version_id, values, created_by_actor_id AS submitted_by_actor_id, channel, submitted_at, created_at`;
 
 export async function loadForm(tx: Tx, formId: string) {
   const form = await one<z.input<typeof FormRow>>(
@@ -118,8 +118,8 @@ async function insertVersion(
   });
   const id = uuidv7();
   await ctx.tx.execute(
-    sql`INSERT INTO form_versions (id, organization_id, project_id, form_id, version_number, schema, schema_version, saved_by_actor_id, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${versionNumber}, ${jsonb(schema)}, 1, ${ctx.actor.id}, ${ctx.actor.id})`,
+    sql`INSERT INTO form_versions (id, organization_id, project_id, form_id, version_number, schema, schema_version, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${versionNumber}, ${jsonb(schema)}, 1, ${ctx.actor.id})`,
   );
   await setCurrentVersion(ctx.tx, parent, id);
   return loadFormVersion(ctx.tx, id);
@@ -218,8 +218,8 @@ export const submitForm = implement(contracts.submitForm, {
     if (issues.length) throw invalidFields(issues);
     const id = uuidv7();
     await ctx.tx.execute(
-      sql`INSERT INTO form_responses (id, organization_id, project_id, form_version_id, values, submitted_by_actor_id, channel, submitted_at, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${version.id}, ${jsonb(values)}, ${ctx.actor.id}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
+      sql`INSERT INTO form_responses (id, organization_id, project_id, form_version_id, values, channel, submitted_at, created_by_actor_id)
+          VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${version.id}, ${jsonb(values)}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
     );
     return loadFormResponse(ctx.tx, id);
   },

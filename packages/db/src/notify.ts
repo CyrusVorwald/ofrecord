@@ -42,7 +42,7 @@ export function listen({
     // A late signal from a connection already replaced must not tear down its successor.
     next.on("notification", (n) => {
       if (client !== next) return;
-      if (n.channel === channel && n.payload !== undefined) onMessage(n.payload);
+      if (n.payload !== undefined) onMessage(n.payload);
     });
     next.on("error", (error) => {
       if (client !== next) return;

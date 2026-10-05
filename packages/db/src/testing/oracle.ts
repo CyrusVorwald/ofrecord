@@ -58,7 +58,6 @@ export function expectedVisible(
   function visible(r: SeededRow): boolean {
     const cached = memo.get(r);
     if (cached !== undefined) return cached;
-    memo.set(r, false);
     const seen = rule(r);
     memo.set(r, seen);
     return seen;

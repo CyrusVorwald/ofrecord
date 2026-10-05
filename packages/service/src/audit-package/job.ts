@@ -126,7 +126,7 @@ interface PackageRow {
 const loadForUpdate = (ctx: OperationContext, id: string) =>
   one<PackageRow>(
     ctx.tx,
-    sql`SELECT id, project_id, case_id, as_of, formats, status, generated_by_actor_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
+    sql`SELECT id, project_id, case_id, as_of, formats, status, created_by_actor_id AS generated_by_actor_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
   );
 
 /** Fails a package still queued and announces it, as the ready package is announced. */
@@ -272,7 +272,7 @@ export const generateAuditPackage = defineJobKind({
   async failure(ctx, job) {
     const row = await one<{ generated_by_actor_id: string; project_id: string; number: number }>(
       ctx.tx,
-      sql`SELECT p.generated_by_actor_id, p.project_id, c.number FROM audit_packages p JOIN cases c ON c.id = p.case_id
+      sql`SELECT p.created_by_actor_id AS generated_by_actor_id, p.project_id, c.number FROM audit_packages p JOIN cases c ON c.id = p.case_id
            WHERE p.id = ${job.payload.audit_package_id}`,
     );
     if (!row) return null;

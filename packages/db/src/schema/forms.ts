@@ -38,7 +38,6 @@ export const formVersions = pgTable(
     versionNumber: integer("version_number").notNull(),
     schema: jsonb("schema").$type<Record<string, unknown>>().notNull(),
     schemaVersion: integer("schema_version").notNull(),
-    savedByActorId: uuid("saved_by_actor_id").notNull(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -47,7 +46,6 @@ export const formVersions = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.formId, (): Scoped => forms),
-      c.actor(t.savedByActorId),
       c.unique(t.formId, t.versionNumber),
     ];
   },
@@ -61,7 +59,6 @@ export const formResponses = pgTable(
     projectId: uuid("project_id").notNull(),
     formVersionId: uuid("form_version_id").notNull(),
     values: jsonb("values").$type<Record<string, unknown>>().notNull(),
-    submittedByActorId: uuid("submitted_by_actor_id").notNull(),
     channel: text("channel").notNull(),
     submittedAt: timestamptz("submitted_at").notNull().defaultNow(),
     createdAt: createdAt(),
@@ -72,7 +69,6 @@ export const formResponses = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.formVersionId, (): Scoped => formVersions),
-      c.actor(t.submittedByActorId),
       c.index(t.formVersionId),
     ];
   },

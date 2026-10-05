@@ -2,7 +2,7 @@ import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { TableName } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
-import { appendOnlyTables } from "./policies.ts";
+import { appendOnlyTables, grantShape } from "./policies.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { inHours, rowOf } from "./testing/rows.ts";
@@ -10,6 +10,27 @@ import { type ActingAs, actingAs, type Row } from "./testing/session.ts";
 
 const DENIED = "42501";
 const REFUSED = "23514";
+
+/** Written out, so granting an update or delete on one of these edits a reviewed line. */
+it("holds the append-only tables to the reviewed list", () => {
+  expect(appendOnlyTables).toEqual([
+    "organizations",
+    "actors",
+    "roles",
+    "process_versions",
+    "case_participants",
+    "document_types",
+    "renditions",
+    "files",
+    "form_versions",
+    "form_responses",
+    "evidence",
+    "policy_versions",
+    "case_history",
+    "audit_events",
+    "events",
+  ]);
+});
 
 /** The immutability test in docs/security.md, first in the suite. */
 describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
@@ -182,6 +203,50 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await admin().state("DELETE FROM case_history WHERE id = $1", [id])).toBe(DENIED);
   });
 
+  it("freezes every column but the granted ones, whatever the role", async () => {
+    const r = await client.query<{ table: string; tgargs: Buffer }>(
+      "SELECT c.relname AS table, t.tgargs FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE t.tgfoid = 'public.guard_frozen_columns'::regproc",
+    );
+    const frozen = Object.fromEntries(
+      r.rows.map((row) => [row.table, row.tgargs.toString("utf8").split("\0").slice(0, -1)]),
+    );
+    // enforced_unique has no grant: the uniqueness trigger on attributes writes it as the owner.
+    const granted = (t: TableName) => [
+      ...grantShape(t).updateColumns,
+      ...(t === "attribute_values" ? ["enforced_unique"] : []),
+    ];
+    expect(Object.keys(frozen).sort()).toEqual(
+      [
+        "attribute_values",
+        "audit_packages",
+        "comments",
+        "decisions",
+        "document_versions",
+        "idempotency_keys",
+        "jobs",
+        "pending_uploads",
+      ].sort(),
+    );
+    for (const [table, columns] of Object.entries(frozen)) {
+      expect(columns, table).toEqual(granted(table as TableName));
+    }
+    const { owner } = await admin().one<{ owner: string }>("SELECT session_user AS owner");
+    // Each change also makes a permitted transition, so only the frozen column refuses it.
+    const asOwner = actingAs(client, fx.A.admin, owner);
+    expect(
+      await asOwner.updater("decisions", project().decisionId)(
+        "outcome = 'x', superseded_by_history_id = $2",
+        [project().decideHistoryId],
+      ),
+    ).toBe(REFUSED);
+    expect(
+      await asOwner.updater(
+        "attribute_values",
+        fx.A.partyNameValueId,
+      )(`value = '"x"', active_until = now()`),
+    ).toBe(REFUSED);
+  });
+
   it("cannot change an attribute value's contents", async () => {
     expect(await admin().updater("attribute_values", fx.A.partyNameValueId)(`value = '"x"'`)).toBe(
       DENIED,
@@ -335,8 +400,6 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
       expect(await set("as_of = now()")).toBe(DENIED);
       expect(await set("case_id = case_id")).toBe(DENIED);
       expect(await set("formats = '{pdf}'")).toBe(DENIED);
-      expect(await set("generated_by_actor_id = created_by_actor_id")).toBe(DENIED);
-      expect(await set("job_id = $2", [uuidv7()])).toBe(DENIED);
       expect(await admin().state("DELETE FROM audit_packages WHERE id = $1", [id])).toBe(DENIED);
     });
 

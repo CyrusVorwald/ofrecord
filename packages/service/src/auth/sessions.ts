@@ -49,11 +49,11 @@ export async function createSession(
         }),
       ).toString("base64url")
     : null;
-  const { session, actor, member } = input.signedIn;
+  const { session, actor } = input.signedIn;
   await withSession(db, session, async (tx) => {
     await tx.execute(
-      sql`INSERT INTO sessions (id, organization_id, actor_id, member_id, token_hash, id_token_encrypted, channel, last_seen_at, expires_at, created_by_actor_id)
-          VALUES (${id}, ${session.organizationId}, ${actor.id}, ${member.id}, ${hashSecret(token)}, ${encrypted}, ${input.channel}, ${input.now}, ${expiresAt}, ${actor.id})`,
+      sql`INSERT INTO sessions (id, organization_id, actor_id, token_hash, id_token_encrypted, last_seen_at, expires_at, created_by_actor_id)
+          VALUES (${id}, ${session.organizationId}, ${actor.id}, ${hashSecret(token)}, ${encrypted}, ${input.now}, ${expiresAt}, ${actor.id})`,
     );
     await audit(
       tx,
@@ -94,13 +94,12 @@ export async function resolveSession(
       id: string;
       organization_id: string;
       actor_id: string;
-      member_id: string;
       expires_at: Date;
       revoked_at: Date | null;
       last_seen_at: Date;
     }>(
       tx,
-      sql`SELECT id, organization_id, actor_id, member_id, expires_at, revoked_at, last_seen_at FROM sessions WHERE token_hash = ${tokenHash}`,
+      sql`SELECT id, organization_id, actor_id, expires_at, revoked_at, last_seen_at FROM sessions WHERE token_hash = ${tokenHash}`,
     ),
   );
   if (!row || row.revoked_at || row.expires_at.getTime() <= now.getTime()) return null;
@@ -109,7 +108,7 @@ export async function resolveSession(
     const found = await one<{ id: string; email: string; status: string; display_name: string }>(
       tx,
       sql`SELECT m.id, m.email, m.status, a.display_name FROM members m JOIN actors a ON a.id = m.actor_id
-           WHERE m.id = ${row.member_id} AND a.disabled_at IS NULL`,
+           WHERE m.actor_id = ${row.actor_id} AND a.disabled_at IS NULL`,
     );
     if (
       found?.status === "active" &&

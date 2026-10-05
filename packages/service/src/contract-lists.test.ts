@@ -23,7 +23,11 @@ const bindings: Record<string, () => void> = {
   actorKinds: same(schemas.actorKinds, stored.actorKinds),
   assignmentStatuses: same(schemas.assignmentStatuses, stored.assignmentStatuses),
   attributeOwnerKinds: same(schemas.attributeOwnerKinds, stored.attributeOwnerKinds),
-  attributeTypeNames: same(schemas.attributeTypeNames, ruledAttributeTypes),
+  // The column's order fixes its check constraint; the contract's is the picker's.
+  attributeTypeNames: () => {
+    same(schemas.attributeTypeNames, ruledAttributeTypes)();
+    expect([...schemas.attributeTypeNames].sort()).toEqual([...stored.attributeTypes].sort());
+  },
   auditPackageFormats: same(schemas.auditPackageFormats, stored.auditPackageFormats),
   auditPackageStatuses: same(schemas.auditPackageStatuses, stored.auditPackageStatuses),
   // `strict` enforcement is Phase 2: the column allows it, no Phase 1 definition may name it.

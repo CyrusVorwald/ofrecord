@@ -266,7 +266,8 @@ export const removeMember = implement(contracts.removeMember, {
            WHERE member_id = ${input.member_id} AND revoked_at IS NULL RETURNING id`,
     );
     await ctx.tx.execute(
-      sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE member_id = ${input.member_id} AND revoked_at IS NULL`,
+      sql`UPDATE sessions SET revoked_at = ${ctx.now}
+           WHERE actor_id = (SELECT actor_id FROM members WHERE id = ${input.member_id}) AND revoked_at IS NULL`,
     );
     if (before.status === "active") await requireAnAdministrator(ctx.tx);
     // A Member change reaches every Project: a `members` policy may name them anywhere.

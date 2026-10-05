@@ -10,16 +10,16 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 - **Archive, not delete.** User-visible entities carry `archived_at`. The only soft delete is a Comment by its author (`deleted_at`, row preserved). Attribute values and case-history rows are never deleted by any role. Views are preferences, deleted by their owner.
 - **Version tables.** Processes, Forms, Policies, and Documents are a header row plus an immutable version table.
 - **JSON columns** hold only user-defined shapes (definitions, Form schemas, View layouts, Share scopes) and immutable snapshots. Each has a zod schema and a stored schema version.
-- **Phase.** Tables marked 2 or 3 are named so Phase 1 migrations do not block them; no code is written for them in Phase 1. Tables, columns, and values marked A belong to the assisted submission slice, which follows Phase 1 ([Assisted submission](assisted-submission.md)); its migration adds them, and widens the value lists of `actors.kind`, `authority`, and `channel` by `check`.
+- **Phase.** Tables marked 2 or 3 are named so Phase 1 migrations do not block them; no code is written for them in Phase 1. Tables, columns, and values marked A belong to the assisted submission slice, which follows Phase 1 ([Assisted submission](assisted-submission.md)); its migration adds them, and widens the value list of `actors.kind` by `check`.
 - **Denormalized scope.** Version tables, Renditions, Attributes, and every row that belongs to a Case, Record, or Process carries the `organization_id` and `project_id` of its owner, so every row-level policy is a local predicate. A pending upload carries its Document's scope, and an Audit package its Case's. A trigger refuses a row whose scope differs from its owner's, and an owner the session cannot see counts as not found. `sessions` is an Organization-scoped credential and carries no Project.
 - **References.** Every reference between rows is a composite key on `(organization_id, id)`, so a row can never name another Organization's Actor, Record, File, or history entry; foreign-key checks bypass row-level security, and a single-column key would accept an invisible parent. `updated_at` is maintained by trigger.
-- **Constraints.** Value lists are `CHECK` constraints on `text` columns, not Postgres enums, so a new value is a constraint change rather than an `ALTER TYPE`, and are complete from the start, Phase 2 values included; a list is data, not behavior. `case_history.idempotency_key` is unique per Actor and Organization. A Case is ended exactly when it has a final state; a Version has a failure reason exactly when it failed.
+- **Constraints.** Value lists are `CHECK` constraints on `text` columns, not Postgres enums, so a new value is a constraint change rather than an `ALTER TYPE`, and are complete from the start, Phase 2 values included; a list is data, not behavior. `authority` and `channel` are free text: the engine alone writes authority from the list in packages/schemas, and a channel can name an MCP client. `case_history.idempotency_key` is unique per Actor and Organization. A Case is ended exactly when it has a final state; a Version has a failure reason exactly when it failed.
 
 ## Tenancy and actors
 
 | Table | Key fields | Scope | Phase |
 |---|---|---|---|
-| `organizations` | `name`, `slug`, `settings` (jsonb), `system_actor_id`, `archived_at` | self | 1 |
+| `organizations` | `name`, `slug`, `system_actor_id` | self | 1 |
 | `organization_edges` | `parent_organization_id`, `child_organization_id`, `kind` (`ownership` \| `monitoring`), `accepted_at`, `revoked_at` | parent | 2 |
 | `projects` | `organization_id`, `name`, `slug`, `next_case_number`, `archived_at` | org | 1 |
 | `actors` | `organization_id`, `kind` (`member` \| `external_participant` \| `agent` \| `automation` \| `api_token` \| `system`; `check` is A), `display_name`, `disabled_at` | org | 1 |
@@ -40,6 +40,8 @@ One `system` Actor exists per Organization, and one `check` Actor (A), created w
 | `attributes` | `owner_kind` (`object` \| `process`), `object_id` or `process_id`, `name`, `slug`, `type`, `is_required`, `is_unique`, `is_multi_value`, `is_builtin`, `default_value`, `config` (jsonb), `archived_at` | follows owner | 1 |
 | `records` | `object_id`, `project_id` (null for Records of Organization-level Objects), `archived_at` | org (+project) | 1 |
 | `attribute_values` | below | follows record or case | 1 |
+
+`archived_at` on objects, records, processes, forms, policies, and document types is reserved: Phase 1 has no operation that archives them, so it is always null, and the grant to set it arrives with that operation.
 
 **Party** is a built-in Organization-level Object (`slug = 'party'`) with Attributes `name`, `kind` (person \| organization), `email` (multi-value), `phone` (multi-value), `address`, `external_id`. Users may add Attributes to it and may not archive the built-in ones.
 
@@ -91,7 +93,7 @@ attribute_values
 | Table | Key fields | Phase |
 |---|---|---|
 | `processes` | `project_id`, `object_id` (the Object whose Records its Cases are about; its Attributes plus the Process's own are a Case's facts, by slug), `name`, `slug`, `current_version_id`, `archived_at` | 1 |
-| `process_versions` | `process_id`, `version_number`, `definition` (jsonb), `definition_schema_version`, `verification_report` (jsonb), `source` (jsonb: kind, text, file_id; null when authored in the editor), `saved_by_actor_id` | 1 |
+| `process_versions` | `process_id`, `version_number`, `definition` (jsonb), `definition_schema_version`, `verification_report` (jsonb), `source` (jsonb: kind, text, file_id; null when authored in the editor); the saver is `created_by_actor_id` | 1 |
 | `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `intake_form_response_id`, `number`, `title` (a projection of the Record's display name, below), `version` (the sequence of the last history entry), `final_state`, `started_at`, `ended_at` | 1 |
 | `case_requirements` | `case_id`, `requirement_id`, `kind`, `enforcement`, `status` (`not_applicable` \| `open` \| `satisfied` \| `waived` \| `vetoed` \| `withdrawn`), `awaiting_reconfirmation` (the evaluation reads the Requirement as awaiting reconfirmation, which `status` stores as `satisfied`), `origin` (`definition` \| `added` \| `condition`), `spec` (jsonb, for added Requirements and Conditions), `opened_at`, `due_at`, `created_by_history_id`, `closed_by_history_id` | 1 |
 | `assignments` | `case_requirement_id`, `assignee_actor_id` (null = any eligible Actor), `assignee_role` (the Role a pool Assignment waits on; null when an Actor is named; a pool moved to another Role is a new row), `barred_actor_ids` (on a pool, the Actors it does not ask although they hold its Role: those separation of duties bars and those who already decided; empty when an Actor is named), `office_party_id` (2), `due_at`, `status` (`open` \| `completed` \| `no_longer_needed` \| `cancelled`), `completed_by_history_id`, `closed_at` (the clock's instant of the close: a command's entry, or a projection repair's own) | 1 |
@@ -112,11 +114,11 @@ attribute_values
 | `files` | `storage_key`, `sha256`, `size_bytes`, `content_type`, `original_name`, `channel` | 1 |
 | `pending_uploads` | `id` (the File id in the storage key), `project_id` (nullable), `document_id` (null for an emailed upload, whose Document is created when it is attached), `storage_key` (unique), `content_type`, `size_bytes`, `expires_at`, `confirmed_at`; an upload reserved before its bytes arrive, confirmed once, read by its creator; the worker deletes expired rows, and the objects of those never confirmed | 1 |
 | `forms` | `project_id` (nullable), `name`, `slug`, `current_version_id`, `archived_at` | 1 |
-| `form_versions` | `form_id`, `version_number`, `schema` (jsonb: typed fields by slug, each optionally naming the Attribute an intake response seeds), `saved_by_actor_id` | 1 |
-| `form_responses` | `project_id`, `form_version_id`, `values` (jsonb), `submitted_by_actor_id`, `channel`, `submitted_at` | 1 |
+| `form_versions` | `form_id`, `version_number`, `schema` (jsonb: typed fields by slug, each optionally naming the Attribute an intake response seeds); the saver is `created_by_actor_id` | 1 |
+| `form_responses` | `project_id`, `form_version_id`, `values` (jsonb), `channel`, `submitted_at` (the clock port's instant); the submitter is `created_by_actor_id` | 1 |
 | `evidence` | `case_id`, `case_requirement_id` (nullable), `kind` (`document` \| `form_response`; `reference` is 2), `document_version_id` with its `document_id` (one key to the Version's Document and id, which a Document's read policy reads), or `form_response_id`, `role`, `supersedes_evidence_id`, `channel`, `history_id` | 1 |
 | `policies` | `project_id` (nullable), `name`, `slug`, `citation`, `current_version_id`, `archived_at` | 1 |
-| `policy_versions` | `policy_id`, `version_number`, `text`, `effective_from`, `effective_until`, `source_url`, `saved_by_actor_id` | 1 |
+| `policy_versions` | `policy_id`, `version_number`, `text`, `effective_from`, `effective_until` (after `effective_from` when set), `source_url`; the saver is `created_by_actor_id` | 1 |
 
 `policy_versions.effective_until` is the first day the version is no longer in force. Both dates are UTC days from 00:00 UTC: a version is in force at an instant when its `effective_from` is at or before it and its `effective_until` is after it.
 
@@ -133,7 +135,7 @@ case_history                  -- append-only; one row per command applied
   command           text      -- registry name with underscores: start_case | decide | reconfirm | add_evidence
                               -- | set_fact | reevaluate | add_requirement | remove_requirement | waive_requirement
                               -- | override_veto | reassign | reopen_requirement | close_case | reopen_case | migrate_case
-  case_requirement_id, decision_id, attribute_value_id
+  case_requirement_id, attribute_value_id     -- a Decision names its entry by decisions.history_id
   actor_id, authority, on_behalf_of_actor_id, channel
   reason            text      -- required where the Process definition says so
   enforcement       text      -- of the Requirement, on waive_requirement, override_veto, remove_requirement
@@ -178,7 +180,7 @@ decisions                     -- immutable except the supersession pointer
 | `comments` | `case_id` or `record_id`, `parent_comment_id`, `body`, `author_actor_id`, `channel`, `deleted_at` | 1 |
 | `views` | `project_id`, `name`, `target` (`cases` \| `records`), `process_id` or `object_id`, `definition` (jsonb, a saved `list-cases` query), `definition_schema_version`, `owner_actor_id`, `is_shared` | 1 |
 | `magic_links` | `project_id`, `token_hash`, `actor_id`, `assignment_id`, `expires_at`, `used_at`, `revoked_at`; bound to one Actor and one Assignment; purged by the worker a day past `expires_at` | 1 |
-| `sessions` | `token_hash`, `actor_id`, `member_id`, `id_token_encrypted` (the provider's ID token through the KMS port, for the sign-out hint), `channel`, `last_seen_at`, `expires_at`, `revoked_at`; a signed-in browser | 1 |
+| `sessions` | `token_hash`, `actor_id` (its Member is the one with that Actor), `id_token_encrypted` (the provider's ID token through the KMS port, for the sign-out hint), `last_seen_at`, `expires_at`, `revoked_at`; a signed-in browser | 1 |
 | `notifications` | `project_id` (null for an invitation and for a job-failure notice about an Organization-level Document), `case_id`, `assignment_id` (null only for `job_failed` and `invited`), `actor_id` (the recipient), `kind` (`assigned`, `reassigned`, `returned`, `overdue`, `resent`, `job_failed`, `invited`), `key` (unique per Organization: `<kind>:<assignment>:<actor>`, `resent:<link>`, `job_failed:<job>:<actor>`, `invited:<audit entry>`, or `invited:<member>` for an operator's new organization), `send_after`, `sent_at`, `dropped_at`, `drop_reason`, `provider_message_id`, `detail` (jsonb); a record per notice, delivered by a job through the email port (package 7) | 1 |
 | `audit_events` | `kind`, `actor_id`, `channel`, `subject_kind`, `subject_id`, `detail` (jsonb), `occurred_at` | 1 |
 | `events` | `sequence` (the stream's order: an identity assigned while the writer holds its Organization's events lock until commit, so it rises in commit order within an Organization), `project_id` (null for Organization-level subjects), `type`, `subject_id`, `case_id` (required, by CHECK, for an event about a Case, an Assignment, or Evidence), `payload` (jsonb), `occurred_at` | 1 |
@@ -203,7 +205,7 @@ One row per answer a model gave to one Check over one set of inputs ([Assisted s
 
 | Table | Key fields | Phase |
 |---|---|---|
-| `audit_packages` | `project_id`, `case_id`, `as_of`, `formats` (a non-empty subset of `pdf` \| `json` \| `csv`), `status` (`queued` \| `ready` \| `failed`), `failure_reason` (exactly when failed), `file_id` (the ZIP, exactly when ready), `package_hash` (the SHA-256 of `package.json`, which the manifest and the PDF cover print; the ZIP's own hash is the File's `sha256`) and `manifest_hash` (SHA-256), `generator_version`, `generated_at` (all four exactly when ready), `generated_by_actor_id` (the requester), `job_id` | 1 |
+| `audit_packages` | `project_id`, `case_id`, `as_of`, `formats` (a non-empty subset of `pdf` \| `json` \| `csv`), `status` (`queued` \| `ready` \| `failed`), `failure_reason` (exactly when failed), `file_id` (the ZIP, exactly when ready), `package_hash` (the SHA-256 of `package.json`, which the manifest and the PDF cover print; the ZIP's own hash is the File's `sha256`) and `manifest_hash` (SHA-256), `generator_version`, `generated_at` (all four exactly when ready); the requester is `created_by_actor_id`, which the API answers as `generated_by_actor_id` | 1 |
 
 A row is a request for one Case's package as of an instant. It is queued, then finished once as ready or failed; the request never changes and the row is never deleted. Its File is visible to everyone who can see the package ([Audit package](audit-package.md)).
 

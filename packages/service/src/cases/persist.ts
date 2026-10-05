@@ -188,11 +188,11 @@ async function insertHistory(
   sequence: number,
 ): Promise<void> {
   await w.tx.execute(
-    sql`INSERT INTO case_history (id, organization_id, project_id, case_id, process_version_id, sequence, command, case_requirement_id, decision_id, attribute_value_id,
+    sql`INSERT INTO case_history (id, organization_id, project_id, case_id, process_version_id, sequence, command, case_requirement_id, attribute_value_id,
           actor_id, authority, on_behalf_of_actor_id, channel, reason, enforcement, requirement_statuses_before, requirement_statuses_after,
           milestones_before, milestones_after, evidence_ids, policy_version_ids, occurred_at, idempotency_key, detail, created_by_actor_id)
         VALUES (${w.historyId}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${input.processVersionId}, ${sequence}, ${input.command},
-          ${w.rowIdOf(entry.requirementId)}, ${entry.decisionId ?? null}, ${input.attributeValueId ?? null},
+          ${w.rowIdOf(entry.requirementId)}, ${input.attributeValueId ?? null},
           ${w.scope.actorId}, ${entry.authority}, NULL, ${w.channel}, ${entry.reason ?? null}, ${entry.enforcement ?? null},
           ${jsonb(entry.requirementStatusesBefore)}, ${jsonb(entry.requirementStatusesAfter)},
           ${textArray(entry.milestonesBefore)}, ${textArray(entry.milestonesAfter)}, ${uuidArray(entry.evidenceIds)}, ${uuidArray(entry.policyVersionIds)},

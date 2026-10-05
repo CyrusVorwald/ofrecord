@@ -177,7 +177,7 @@ export const decisions = pgTable(
       c.index(t.caseRequirementId),
       c.index(t.reconfirmsDecisionId),
       c.index(t.caseId),
-      c.index(t.historyId),
+      c.unique(t.historyId),
       c.index(t.actorId),
       c.index(t.supersededByHistoryId),
     ];

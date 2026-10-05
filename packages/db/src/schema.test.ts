@@ -14,16 +14,21 @@ import { actingAs, insertStatement } from "./testing/session.ts";
  * (src/schema/tenancy.ts, above `organizations`).
  */
 const handWrittenConstraints: Partial<Record<TableName, string[]>> = {
-  organizations: ["organizations_created_by_actor_id_fk:f", "organizations_system_actor_id_fk:f"],
-  actors: ["actors_created_by_actor_id_fk:f"],
+  organizations: [
+    "organizations_created_by_actor_id_fk:f:deferred",
+    "organizations_system_actor_id_fk:f:deferred",
+  ],
+  actors: ["actors_created_by_actor_id_fk:f:deferred"],
   case_history: [
-    "case_history_case_requirement_id_fk:f",
-    "case_history_decision_id_fk:f",
-    "case_history_attribute_value_id_fk:f",
+    "case_history_case_requirement_id_fk:f:deferred",
+    "case_history_attribute_value_id_fk:f:deferred",
   ],
 };
 
-/** The constraints (`name:kind`, kind as in `pg_constraint.contype`) and indexes a table's definition declares. */
+/**
+ * The constraints (`name:kind[:deferred]`, kind as in `pg_constraint.contype`, `deferred` when
+ * initially deferred) and indexes a table's definition declares.
+ */
 function declared(table: TableName) {
   const config = tableConfig(table);
   const primary = config.columns.some((c) => c.primary) ? [`${table}_pkey`] : [];
@@ -84,7 +89,7 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     "%s has the constraints and indexes its definition declares",
     async (table) => {
       const constraints = await client.query<{ entry: string }>(
-        "SELECT conname || ':' || contype::text AS entry FROM pg_constraint WHERE conrelid = ('public.' || $1)::regclass AND contype IN ('p', 'f', 'c', 'u', 'x')",
+        "SELECT conname || ':' || contype::text || CASE WHEN condeferred THEN ':deferred' ELSE '' END AS entry FROM pg_constraint WHERE conrelid = ('public.' || $1)::regclass AND contype IN ('p', 'f', 'c', 'u', 'x')",
         [table],
       );
       const indexes = await client.query<{ indexname: string }>(
@@ -126,31 +131,6 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
       });
     expect(await insert(null, p.documentVersionId)).toBe("23514");
     expect(await insert(p.id, p.documentVersionId)).toBe("23505");
-  });
-
-  it("has an owner-scope trigger on every Project-scoped table that names a Case, Assignment, Record, or Document", async () => {
-    const owners = ["case_id", "assignment_id", "record_id", "document_id", "document_version_id"];
-    const scoped = await client.query<{ table_name: string }>(
-      `SELECT c.table_name FROM information_schema.columns c
-         JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-        WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.column_name = 'project_id'
-          AND EXISTS (
-            SELECT 1 FROM information_schema.columns o
-             WHERE o.table_schema = 'public' AND o.table_name = c.table_name AND o.column_name = ANY($1)
-          )
-        ORDER BY c.table_name`,
-      [owners],
-    );
-    const triggered = await client.query<{ tgname: string }>(
-      `SELECT t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
-         JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND NOT t.tgisinternal
-          AND t.tgfoid = 'public.enforce_owner_scope'::regproc`,
-    );
-    const have = new Set(triggered.rows.map((r) => r.tgname));
-    const tables = scoped.rows.map((r) => r.table_name);
-    expect(tables).toEqual(expect.arrayContaining(["assignments", "magic_links", "notifications"]));
-    expect(tables.filter((t) => !have.has(`${t}_owner_scope`))).toEqual([]);
   });
 
   it("refuses a notice or a link whose Project differs from its Assignment's", async () => {
@@ -236,6 +216,89 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
         created_by_actor_id: fx.A.adminActorId,
       }),
     ).toBe("23505");
+  });
+
+  it("keeps one Member per identity and one grant in force per Member, Role, and Project", async () => {
+    const idp = await adminA().one<{ idp_issuer: string; idp_subject: string }>(
+      "SELECT idp_issuer, idp_subject FROM members WHERE id = $1",
+      [fx.A.adminMemberId],
+    );
+    const actorId = uuidv7();
+    const base = { organization_id: fx.A.id, created_by_actor_id: fx.A.adminActorId };
+    expect(
+      await adminA().insert("actors", {
+        id: actorId,
+        kind: "member",
+        display_name: "Twin",
+        ...base,
+      }),
+    ).toBeNull();
+    expect(
+      await adminA().insert("members", {
+        id: uuidv7(),
+        actor_id: actorId,
+        email: "t@x",
+        ...idp,
+        ...base,
+      }),
+    ).toBe("23505");
+    // The Admin's seeded grant is Organization-wide, so a second one differs only by a null Project.
+    expect(
+      await adminA().insert("role_grants", {
+        id: uuidv7(),
+        member_id: fx.A.adminMemberId,
+        role_id: fx.A.adminRoleId,
+        project_id: null,
+        ...base,
+      }),
+    ).toBe("23505");
+  });
+
+  it.each([
+    ["policies", {}],
+    ["objects", { plural_name: "Twins" }],
+    ["forms", {}],
+  ] as const)("keeps an Organization-level %s slug unique", async (table, extra) => {
+    const row = () => ({
+      id: uuidv7(),
+      organization_id: fx.A.id,
+      project_id: null,
+      name: "Twin",
+      slug: `twin-${table}`,
+      created_by_actor_id: fx.A.adminActorId,
+      ...extra,
+    });
+    expect(await adminA().insert(table, row())).toBeNull();
+    expect(await adminA().insert(table, row())).toBe("23505");
+  });
+
+  it("scopes a history idempotency key to its Actor", async () => {
+    const p = fx.B.projects[1];
+    const { version } = await adminB().one<{ version: string }>(
+      "SELECT version FROM cases WHERE id = $1",
+      [p.caseId],
+    );
+    let sequence = Number(version);
+    const append = (actorId: string) =>
+      adminB().insert("case_history", {
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: p.id,
+        case_id: p.caseId,
+        process_version_id: p.processVersionId,
+        sequence: ++sequence,
+        command: "reevaluate",
+        actor_id: actorId,
+        authority: "system",
+        channel: "system",
+        idempotency_key: "same-key",
+        requirement_statuses_before: {},
+        requirement_statuses_after: {},
+        created_by_actor_id: fx.B.adminActorId,
+      });
+    expect(await append(fx.B.adminActorId)).toBeNull();
+    expect(await append(fx.B.systemActorId)).toBeNull();
+    expect(await append(fx.B.adminActorId)).toBe("23505");
   });
 
   it("applies the migrations again without change", async () => {

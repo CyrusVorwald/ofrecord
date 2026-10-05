@@ -106,9 +106,10 @@ export const caseParticipants = pgTable(
 );
 
 /**
- * Append-only; one row per command applied. `case_requirement_id`, `decision_id`, and
- * `attribute_value_id` reference rows the same command creates, so their keys are added deferrable
- * in the custom migration and the ids are minted before the transaction writes.
+ * Append-only; one row per command applied. `case_requirement_id` and `attribute_value_id`
+ * reference rows the same command creates, so their keys are added deferrable in the custom
+ * migration and the ids are minted before the transaction writes. A Decision names its entry by
+ * `decisions.history_id`.
  */
 export const caseHistory = pgTable(
   "case_history",
@@ -121,7 +122,6 @@ export const caseHistory = pgTable(
     sequence: bigint("sequence", { mode: "number" }).notNull(),
     command: text("command", { enum: commands }).notNull(),
     caseRequirementId: uuid("case_requirement_id"),
-    decisionId: uuid("decision_id"),
     attributeValueId: uuid("attribute_value_id"),
     actorId: uuid("actor_id").notNull(),
     authority: text("authority").notNull(),
@@ -164,7 +164,6 @@ export const caseHistory = pgTable(
       uniqueIndex("case_history_idempotency_key_unique")
         .on(t.organizationId, t.actorId, t.idempotencyKey)
         .where(sql`${t.idempotencyKey} is not null`),
-      c.index(t.actorId),
     ];
   },
 );

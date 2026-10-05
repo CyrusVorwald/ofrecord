@@ -31,10 +31,6 @@ export const auditPackages = pgTable(
     manifestHash: text("manifest_hash"),
     generatorVersion: text("generator_version"),
     generatedAt: timestamptz("generated_at"),
-    /** The requester; the job generates under its grants. */
-    generatedByActorId: uuid("generated_by_actor_id").notNull(),
-    /** The job that generates it; not a key, since a completed job may be deleted. */
-    jobId: uuid("job_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -45,7 +41,6 @@ export const auditPackages = pgTable(
       ...c.scoped(),
       c.ref(t.caseId, () => cases),
       c.ref(t.fileId, () => files),
-      c.actor(t.generatedByActorId),
       c.oneOf(t.status, auditPackageStatuses),
       c.check("formats", nonEmptySubsetOf(t.formats, auditPackageFormats)),
       c.check("failure_reason", sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`),

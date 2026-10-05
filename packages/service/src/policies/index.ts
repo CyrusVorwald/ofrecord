@@ -12,7 +12,7 @@ import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
 /** Policies (docs/api-surface.md): versioned governing texts with the dates each was in force. */
 const policyColumns = sql`id, project_id, name, slug, citation, current_version_id, archived_at, created_at, updated_at`;
 /** Dates come back as text so no time zone touches them. */
-export const policyVersionColumns = sql`id, policy_id, version_number, text, effective_from::text AS effective_from, effective_until::text AS effective_until, source_url, saved_by_actor_id, created_at`;
+export const policyVersionColumns = sql`id, policy_id, version_number, text, effective_from::text AS effective_from, effective_until::text AS effective_until, source_url, created_by_actor_id AS saved_by_actor_id, created_at`;
 
 export async function loadPolicy(tx: Tx, id: string) {
   const policy = await one<z.input<typeof PolicyRow>>(
@@ -118,8 +118,8 @@ async function insertPolicyVersion(
   });
   const id = uuidv7();
   await ctx.tx.execute(
-    sql`INSERT INTO policy_versions (id, organization_id, project_id, policy_id, version_number, text, effective_from, effective_until, source_url, saved_by_actor_id, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${policy.project_id}, ${policy.id}, ${versionNumber}, ${input.text}, ${input.effective_from}::date, ${input.effective_until ?? null}::date, ${input.source_url ?? null}, ${ctx.actor.id}, ${ctx.actor.id})`,
+    sql`INSERT INTO policy_versions (id, organization_id, project_id, policy_id, version_number, text, effective_from, effective_until, source_url, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${policy.project_id}, ${policy.id}, ${versionNumber}, ${input.text}, ${input.effective_from}::date, ${input.effective_until ?? null}::date, ${input.source_url ?? null}, ${ctx.actor.id})`,
   );
   await setCurrentVersion(ctx.tx, parent, id);
   return id;

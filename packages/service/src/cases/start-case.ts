@@ -105,8 +105,8 @@ async function resolveIntake(
   );
   const responseId = uuidv7();
   await ctx.tx.execute(
-    sql`INSERT INTO form_responses (id, organization_id, project_id, form_version_id, values, submitted_by_actor_id, channel, submitted_at, created_by_actor_id)
-        VALUES (${responseId}, ${ctx.session.organizationId}, ${input.project_id}, ${formVersion.id}, ${jsonb(values)}, ${ctx.actor.id}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
+    sql`INSERT INTO form_responses (id, organization_id, project_id, form_version_id, values, channel, submitted_at, created_by_actor_id)
+        VALUES (${responseId}, ${ctx.session.organizationId}, ${input.project_id}, ${formVersion.id}, ${jsonb(values)}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
   );
   return { formId: form.id, formVersion, responseId, values, issues };
 }

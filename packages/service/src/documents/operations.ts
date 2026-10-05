@@ -36,7 +36,7 @@ import { sourceNamed, translateSource } from "./sources.ts";
  * external version), is `received` once its bytes and hash are recorded, and moves on to
  * processing.
  */
-const typeColumns = sql`id, slug, name, archived_at, created_at, updated_at`;
+const typeColumns = sql`id, slug, name, archived_at, created_at, created_at AS updated_at`;
 const documentColumns = sql`id, project_id, document_type_slug, name, current_version_id, archived_at, created_at, updated_at, created_by_actor_id`;
 const versionColumns = sql`id, document_id, version_number, file_id, status, failure_reason, source, source_item_id, source_version, source_account, source_changed_at, ready_at, channel, note, created_at, created_by_actor_id`;
 

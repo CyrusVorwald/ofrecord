@@ -6,22 +6,13 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import {
-  archivedAt,
-  createdAt,
-  emptyObject,
-  emptyTextArray,
-  id,
-  timestamptz,
-  updatedAt,
-} from "./columns.ts";
+import { archivedAt, createdAt, emptyTextArray, id, timestamptz, updatedAt } from "./columns.ts";
 
 export const actorKinds = [
   "member",
@@ -46,12 +37,9 @@ export const organizations = pgTable(
     id: id(),
     name: text("name").notNull(),
     slug: text("slug").notNull(),
-    settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default(emptyObject),
     /** The one `system` Actor; binds a session whose Actor is the System to this Organization. */
     systemActorId: uuid("system_actor_id").notNull(),
-    archivedAt: archivedAt(),
     createdAt: createdAt(),
-    updatedAt: updatedAt(),
     createdByActorId: uuid("created_by_actor_id").notNull(),
   },
   (t) => [unique("organizations_slug_unique").on(t.slug)],
@@ -68,7 +56,6 @@ export const actors = pgTable(
     displayName: text("display_name").notNull(),
     disabledAt: timestamptz("disabled_at"),
     createdAt: createdAt(),
-    updatedAt: updatedAt(),
     createdByActorId: uuid("created_by_actor_id").notNull(),
   },
   (t) => {
@@ -135,8 +122,6 @@ export function constraints<T extends Constrained>(table: string, t: T) {
   };
   return {
     key,
-    createdBy,
-    project,
     ref,
     actor: (column: AnyPgColumn, name?: string) =>
       ref(column, actorsTable, name === undefined ? {} : { name }),
@@ -207,7 +192,6 @@ export const roles = pgTable(
     permissions: text("permissions").array().notNull().default(emptyTextArray),
     isBuiltin: boolean("is_builtin").notNull().default(false),
     createdAt: createdAt(),
-    updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
   (t) => {

@@ -163,7 +163,7 @@ async function bundleHistory(tx: Tx, row: CaseRowAt, lastSequence: number) {
     created_at: Date;
   }>(
     tx,
-    sql`SELECT id, process_id, version_number, definition, definition_schema_version, verification_report, source, saved_by_actor_id, created_at
+    sql`SELECT id, process_id, version_number, definition, definition_schema_version, verification_report, source, created_by_actor_id AS saved_by_actor_id, created_at
           FROM process_versions WHERE id = ANY(${uuidArray(versionIds)})`,
   );
   processVersionRows.sort(
@@ -314,7 +314,7 @@ async function bundleFormResponses(
     schema: FormSchema;
   }>(
     tx,
-    sql`SELECT r.id, r.project_id, r.form_version_id, r.values, r.submitted_by_actor_id, r.channel, r.submitted_at, r.created_at,
+    sql`SELECT r.id, r.project_id, r.form_version_id, r.values, r.created_by_actor_id AS submitted_by_actor_id, r.channel, r.submitted_at, r.created_at,
                f.id AS form_id, f.name AS form_name, v.version_number, v.schema
           FROM form_responses r JOIN form_versions v ON v.id = r.form_version_id JOIN forms f ON f.id = v.form_id
          WHERE r.id = ANY(${uuidArray(responseIds)})`,
