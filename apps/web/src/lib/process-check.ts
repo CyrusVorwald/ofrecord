@@ -58,12 +58,13 @@ export function findingTarget(
 /**
  * The draft checked by `check-process` a moment after its last change: the latest answer, its
  * report, sentences, and changes from `base`; whether that answer is for the draft as it stands; and a 400's problems.
- * Offline the read pauses, and the latest answer stays.
+ * Offline the read pauses, and the latest answer stays; a reader who may not edit sends none.
  */
 export function useProcessCheck(
   process: { project_id: string; id: string; object_id: string },
   definition: ProcessDefinition,
   base: string | null,
+  enabled = true,
 ) {
   const [debounced, setDebounced] = useState(definition);
   useEffect(() => {
@@ -85,6 +86,7 @@ export function useProcessCheck(
         { signal },
       ),
     placeholderData: keepPreviousData,
+    enabled,
   });
   const latest = useRef<Output<"check-process"> | undefined>(undefined);
   if (query.data) latest.current = query.data;

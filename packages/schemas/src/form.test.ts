@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FormField } from "./form.ts";
+import { FormField, FormSchema } from "./form.ts";
 
 describe("a form field's currency", () => {
   it("is three capital letters on a currency field", () => {
@@ -29,5 +29,59 @@ describe("a form field's currency", () => {
       path: ["currency"],
       message: "A currency field names its currency, and no other field takes one.",
     });
+  });
+});
+
+describe("a form's schema", () => {
+  const problems = (fields: unknown[]) =>
+    FormSchema.safeParse({ schemaVersion: 1, fields }).error?.issues.map((i) => [
+      i.path.join("."),
+      i.message,
+    ]) ?? [];
+  const text = (slug: string, label = slug) => ({ slug, label, type: "text" });
+  const choice = (type: string, options?: unknown[]) => ({
+    slug: "kind",
+    label: "Kind",
+    type,
+    ...(options ? { options } : {}),
+  });
+
+  it("takes fields with distinct slugs, labelled, a choice with options and no other", () => {
+    expect(problems([text("why"), choice("select", [{ id: "a", label: "A" }])])).toEqual([]);
+    expect(problems([])).toEqual([["fields", "Add a field."]]);
+    expect(problems([text("why", "")])).toEqual([["fields.0.label", "Enter a label."]]);
+    expect(problems([text("why", "  ")])).toEqual([["fields.0.label", "Enter a label."]]);
+    expect(problems([{ ...text("why"), slug: "Why" }])).toEqual([
+      ["fields.0.slug", "A slug is lowercase letters, digits, and underscores."],
+    ]);
+    expect(problems([text("why"), text("when"), text("why")])).toEqual([
+      ["fields.2.slug", "Two fields have the slug why."],
+    ]);
+  });
+
+  it("names a choice's options' problems at the options", () => {
+    for (const type of ["select", "multi_select"]) {
+      expect(problems([choice(type)])).toEqual([["fields.0.options", "Add an option."]]);
+      expect(problems([choice(type, [])])).toEqual([["fields.0.options", "Add an option."]]);
+    }
+    expect(problems([choice("select", [{ id: "a", label: " " }])])).toEqual([
+      ["fields.0.options.0.label", "Each option needs a label."],
+    ]);
+    expect(problems([choice("select", [{ id: "", label: "A" }, { label: "B" }])])).toEqual([
+      ["fields.0.options.0.id", "Each option needs an id."],
+      ["fields.0.options.1.id", "Each option needs an id."],
+    ]);
+    expect(
+      problems([
+        choice("select", [
+          { id: "a", label: "A" },
+          { id: "b", label: "B" },
+          { id: "a", label: "C" },
+        ]),
+      ]),
+    ).toEqual([["fields.0.options", "Two options have the id a."]]);
+    expect(problems([choice("text", [{ id: "a", label: "A" }])])).toEqual([
+      ["fields.0.options", "Only a choice field takes options."],
+    ]);
   });
 });

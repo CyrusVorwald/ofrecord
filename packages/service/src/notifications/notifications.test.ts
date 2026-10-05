@@ -274,6 +274,50 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     h.linkIn(message as OutboundEmail);
   });
 
+  it("names in a notice only the records its recipient may read", async () => {
+    const supplier = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: projectId(),
+      name: "Supplier",
+      plural_name: "Suppliers",
+      slug: "notice-supplier",
+    });
+    await h.run("create-attribute", "admin", {
+      object_id: supplier.id,
+      name: "Name",
+      slug: "name",
+      type: "text",
+    });
+    const fabrikam = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: supplier.id,
+      values: { name: "Fabrikam" },
+    });
+    const { objectId } = await h.installPurchaseRequest();
+    await h.run("create-attribute", "admin", {
+      object_id: objectId,
+      name: "Supplier",
+      slug: "supplier",
+      type: "record_reference",
+      config: { object_id: supplier.id },
+    });
+    const at = await h.purchaseToApproval();
+    await h.run("update-record", "admin", {
+      record_id: at.case.record_id,
+      values: { supplier: { record_id: fabrikam.id } },
+    });
+    await h.drain();
+    await h.decide("approver", at.case.id, "approval", "Return", { rationale: "A quote." });
+    await h.drain();
+    const returned = (await notices(at.case.id)).filter((n) => n.kind === "returned");
+    const [message] = messageOf(returned[0] as NoticeRow);
+    expect(message?.text).toContain("Supplier: Another record");
+    expect(message?.text).not.toContain("Fabrikam");
+    const read = await h.run<{ facts: { slug: string; text: string }[] }>("get-case", "admin", {
+      project_id: projectId(),
+      case_id: at.case.id,
+    });
+    expect(read.facts.find((f) => f.slug === "supplier")?.text).toBe("Fabrikam");
+  });
+
   it("a requester is not told of another requester's quote and justification; the starter still is", async () => {
     const sasha = await h.service.createMember(h.caller("admin").session, {
       email: "sasha@example.com",

@@ -1,0 +1,68 @@
+import { expect, marker, test } from "./support/fixtures.ts";
+import { cleanUp, projectWithTemplate } from "./support/projects.ts";
+import { signedInPage } from "./support/session.ts";
+
+// A form's editor against the running app, in a project of the test's own, so the shared
+// Purchasing form never gains a field under parallel workers.
+
+test("an administrator adds a required field, moves it above the last, keeps the draft across a reload, and saves version 2, which the new case page asks and version 1 does not", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const { slug } = await projectWithTemplate(admin.ctx, `Forms ${marker()}`);
+  try {
+    await page.goto(`/settings/projects/${slug}`);
+    await page
+      .getByRole("list", { name: "Forms" })
+      .getByRole("link", { name: /^Purchase request/ })
+      .click();
+    await expect(page).toHaveURL(`/projects/${slug}/forms/purchase-request`);
+    await expect(page.getByRole("heading", { level: 1, name: "Purchase request" })).toBeVisible();
+    await page.getByRole("link", { name: "Edit" }).click();
+    await expect(page).toHaveURL(`/projects/${slug}/forms/purchase-request/edit`);
+
+    const cards = page.getByRole("list", { name: "Fields" });
+    const card = (name: string) => cards.getByRole("button", { name: new RegExp(`^${name}`) });
+    await page.getByRole("button", { name: "Add field" }).click();
+    await expect(page.getByRole("textbox", { name: "Label" })).toBeFocused();
+    await page.keyboard.type("Cost centre");
+    await page.getByRole("checkbox", { name: "Required" }).check();
+    const preview = page.getByRole("region", { name: "Preview" });
+    await expect(preview.getByRole("textbox", { name: "Cost centre", exact: true })).toBeVisible();
+    await page.getByRole("textbox", { name: "Label" }).press("Escape");
+    await expect(card("Cost centre")).toBeFocused();
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect(cards.getByRole("button")).toHaveText([
+      /^Amount/,
+      /^Vendor/,
+      /^Urgent/,
+      /^Category/,
+      /^Cost centre/,
+      /^Reason for the purchase/,
+    ]);
+    await expect(card("Cost centre")).toBeFocused();
+
+    // The draft is kept in this browser, so a reload loses nothing.
+    await page.reload();
+    await expect(card("Cost centre")).toHaveText("Cost centre · Text · Required");
+    await expect(cards.getByRole("button").nth(4)).toHaveText(/^Cost centre/);
+
+    await page.getByRole("button", { name: "Save as version 2" }).click();
+    await expect(page).toHaveURL(`/projects/${slug}/forms/purchase-request`);
+    await expect(page.getByRole("heading", { level: 1, name: "Purchase request" })).toBeFocused();
+    await expect(page.getByRole("heading", { level: 2, name: "Version 2" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
+
+    await page.goto(`/projects/${slug}/cases/new`);
+    await expect(page.getByRole("textbox", { name: "Cost centre", exact: true })).toBeVisible();
+
+    await page.goto(`/projects/${slug}/forms/purchase-request/versions/1`);
+    await expect(page.getByRole("heading", { level: 2, name: "Version 1" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Preview" })).toBeVisible();
+    await expect(page.getByText("Cost centre")).toHaveCount(0);
+  } finally {
+    await cleanUp(admin.ctx, slug);
+  }
+});

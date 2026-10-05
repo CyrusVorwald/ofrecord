@@ -1,0 +1,81 @@
+import { Item } from "@ofrecord/ui/components/item";
+import { cloneElement, type ReactElement, type ReactNode } from "react";
+import { ActorName } from "@/components/actor-name";
+import { type Fact, Facts } from "@/components/facts";
+import { Section } from "@/components/section";
+import { formatDateTime } from "@/lib/format";
+
+/** When a version was saved, and by whom. */
+export const savedFacts = (version: { created_at: string; saved_by_actor_id: string }): Fact[] => [
+  ["Saved", formatDateTime(version.created_at)],
+  ["Saved by", <ActorName key="by" id={version.saved_by_actor_id} />],
+];
+
+type LinkElement = ReactElement<{ className?: string; children?: string }>;
+
+/**
+ * Every version of a definition, in the order given, each "Version N" over its `facts`: the current
+ * one marked and not a link to the page it is on, each other a link to its page (`link`, a link with
+ * no text). A process's and a form's pages list them (docs/client-architecture.md).
+ */
+export function VersionsList<V extends { id: string; version_number: number }>({
+  versions,
+  currentId,
+  link,
+  facts,
+}: {
+  versions: V[];
+  currentId: string | null;
+  link: (version: V) => LinkElement;
+  facts: (version: V) => Fact[];
+}) {
+  return (
+    <Section title="Versions" level={3}>
+      <ul aria-label="Versions" className="-mx-3 flex flex-col">
+        {versions.map((v) => (
+          <Item key={v.id} render={<li />} className="items-start max-md:flex-col max-md:gap-1">
+            <div className="flex min-w-32 gap-2">
+              {v.id === currentId ? (
+                <>
+                  <span className="font-medium">Version {v.version_number}</span>
+                  <span className="text-muted-foreground">Current</span>
+                </>
+              ) : (
+                cloneElement(link(v), {
+                  className: "font-medium underline-offset-4 hover:underline max-md:py-3",
+                  children: `Version ${v.version_number}`,
+                })
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <Facts facts={facts(v)} />
+            </div>
+          </Item>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+/** One version: its number over any `facts`, then `children`, as a process's and a form's pages show it. */
+export function VersionSection({
+  number,
+  facts,
+  children,
+}: {
+  number: number;
+  facts?: Fact[] | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby="version-heading" className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <h2 id="version-heading" className="text-lg font-semibold">
+          Version {number}
+        </h2>
+        {facts && <Facts facts={facts} />}
+      </div>
+      {children}
+    </section>
+  );
+}

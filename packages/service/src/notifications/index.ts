@@ -14,7 +14,7 @@ import { caseHeading, caseSummary } from "../cases/summary.ts";
 import { commentNow } from "../comments/reads.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { type ActiveMember, membersIn } from "../members.ts";
-import { holds, systemActorOf } from "../permissions.ts";
+import { asActor, holds, systemActorOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
@@ -257,8 +257,9 @@ const hostOf = (publicUrl: string) => new URL(publicUrl).host;
 /** Text bound for a mail header, without the control characters that could end the header. */
 const headerText = (text: string) => text.replace(/\p{Cc}/gu, "");
 
-async function noticeCase(tx: Tx, loaded: LoadedCase): Promise<NoticeCase> {
-  const summary = await caseSummary(tx, loaded);
+/** The case as the notice names it, its facts read as `recipient`, so it names only what they may read. */
+async function noticeCase(tx: Tx, loaded: LoadedCase, recipient: string): Promise<NoticeCase> {
+  const summary = await asActor(tx, recipient, (inner) => caseSummary(inner, loaded));
   return { ...(await caseHeading(tx, loaded, summary.processName)), facts: summary.facts };
 }
 
@@ -303,7 +304,7 @@ async function assignmentDrop(
   return {
     projectId: assignment.project_id,
     content: {
-      case: await noticeCase(ctx.tx, loaded),
+      case: await noticeCase(ctx.tx, loaded, notice.actor_id),
       requirement: {
         name: requirement.name,
         raised: requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX),
@@ -397,7 +398,7 @@ async function commentContent(
   return {
     content: {
       kind,
-      case: await noticeCase(ctx.tx, loaded),
+      case: await noticeCase(ctx.tx, loaded, notice.actor_id),
       byName: await nameOf(ctx.tx, notice.detail.by_actor_id),
       quote: commentPlainText(comment.body, (id) => names.get(id) ?? "Someone"),
     },
@@ -451,7 +452,11 @@ export const sendNotification = defineJobKind({
     if (commented && "drop" in commented) return drop(commented.drop);
     const failedOn =
       notice.kind === "job_failed" && notice.case_id
-        ? await noticeCase(ctx.tx, await loadCase(ctx.tx, { caseId: notice.case_id }))
+        ? await noticeCase(
+            ctx.tx,
+            await loadCase(ctx.tx, { caseId: notice.case_id }),
+            notice.actor_id,
+          )
         : undefined;
     // An invited Member who signed in before the job ran is active and is still invited.
     const [recipient] = await membersIn(

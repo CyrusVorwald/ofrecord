@@ -71,6 +71,20 @@ export const getForm = contract({
   description: "One form with its current version.",
 });
 
+export const listFormVersions = contract({
+  name: "list-form-versions",
+  group: "forms",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/forms/{form_id}/versions",
+  input: z.object({ form_id: rowId, ...pageInput }),
+  output: page(FormVersionRow),
+  permissions: ["project.read"],
+  phase: 1,
+  description: "Every version a form has had, oldest first.",
+});
+
 export const createForm = contract({
   name: "create-form",
   group: "forms",
@@ -100,12 +114,17 @@ export const saveFormVersion = contract({
   tier: 2,
   method: "POST",
   path: "/forms/{form_id}/versions",
-  input: z.object({ form_id: rowId, schema: FormSchema }),
+  input: z.object({
+    form_id: rowId,
+    schema: FormSchema,
+    /** The version the schema was edited from; null for a form with no version. A save after another version is refused. */
+    base_version_id: rowId.nullable().optional(),
+  }),
   output: FormVersionRow,
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Save a new version of the form.",
-  errors: ["project-archived"],
+  errors: ["form-changed", "project-archived"],
   phase: 1,
   description: "Saves a new form version and makes it current; earlier versions stay.",
 });
@@ -147,6 +166,7 @@ export const getFormResponse = contract({
 export const formContracts = [
   listForms,
   getForm,
+  listFormVersions,
   createForm,
   saveFormVersion,
   submitForm,

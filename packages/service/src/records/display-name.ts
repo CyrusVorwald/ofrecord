@@ -1,5 +1,5 @@
 import { byCodeUnit } from "@ofrecord/engine";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 
@@ -47,9 +47,10 @@ export async function recordDisplayNames(
     attribute: (recordId: string) => string | undefined;
   }
 > {
-  const interval = asOf
-    ? sql`v.active_from <= ${asOf} AND (v.active_until IS NULL OR v.active_until > ${asOf})`
-    : sql`v.active_until IS NULL`;
+  // As of an instant, an Attribute archived since still names the Record.
+  const held = asOf
+    ? sql`v.active_from <= ${asOf} AND (v.active_until IS NULL OR v.active_until > ${asOf}) AND (a.archived_at IS NULL OR a.archived_at > ${asOf})`
+    : sql`v.active_until IS NULL AND a.archived_at IS NULL`;
   const found =
     cases.length === 0
       ? []
@@ -59,7 +60,7 @@ export async function recordDisplayNames(
                 FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
                WHERE v.record_id = ANY(${uuidArray([...new Set(cases.map((c) => c.record_id))])})
                  AND v.case_id IS NULL AND a.type = 'text' AND a.object_id IS NOT NULL
-                 AND a.archived_at IS NULL AND ${interval}
+                 AND ${held}
                ORDER BY v.record_id, v.attribute_id, v.ordinal`,
         );
   const byRecord = new Map<string, TextValue[]>();
@@ -70,4 +71,19 @@ export async function recordDisplayNames(
     text: (recordId: string) => recordText(byRecord.get(recordId) ?? []),
     attribute: (recordId: string) => titleValue(byRecord.get(recordId) ?? [])?.attribute_id,
   });
+}
+
+/**
+ * Titles the cases `where` names, each of one Record, by its display name now, writing only those
+ * whose title moved: after its values change, and when a repair finds an archived Attribute no
+ * longer titles it.
+ */
+export async function retitleCases(tx: Tx, recordId: string, where: SQL): Promise<void> {
+  const text = (await recordDisplayNames(tx, [{ record_id: recordId, number: 0 }], null)).text(
+    recordId,
+  );
+  const title = sql`COALESCE(${text}, 'Case ' || number)`;
+  await tx.execute(
+    sql`UPDATE cases SET title = ${title} WHERE ${where} AND title IS DISTINCT FROM ${title}`,
+  );
 }

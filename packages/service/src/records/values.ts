@@ -7,7 +7,7 @@ import {
   groupDigits,
   type Scalar,
 } from "@ofrecord/engine";
-import { type Issue, SelectOptions } from "@ofrecord/schemas";
+import { type Issue, optionsIssue, SelectOptions } from "@ofrecord/schemas";
 import { minorUnits } from "@ofrecord/schemas/currency";
 import { addressParts } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
@@ -110,20 +110,11 @@ const text: AttributeType = {
 
 /** Options added and renamed, each labelled and each id once (docs/data-model.md, Attribute types). */
 function optionsProblem(options: unknown): Issue | null {
-  const list: unknown[] = Array.isArray(options) ? options : [];
-  if (!list.length) return { path: ["options"], message: "Add an option." };
-  const blank = list.findIndex(
-    (o) => !String((o as { label?: unknown } | null)?.label ?? "").trim(),
-  );
-  if (blank >= 0)
-    return { path: ["options", blank, "label"], message: "Each option needs a label." };
-  const parsed = SelectOptions.safeParse(list);
-  if (!parsed.success) return { path: ["options"], message: "Each option needs an id." };
-  const ids = parsed.data.map((o) => o.id);
-  const twice = ids.find((id, i) => ids.indexOf(id) !== i);
-  return twice === undefined
-    ? null
-    : { path: ["options"], message: `Two options have the id ${twice}.` };
+  const parsed = SelectOptions.safeParse(Array.isArray(options) ? options : []);
+  const first = parsed.error?.issues[0];
+  if (first)
+    return { path: ["options", ...(first.path as (string | number)[])], message: first.message };
+  return optionsIssue(parsed.data);
 }
 
 const select: AttributeType = {
@@ -612,7 +603,9 @@ export function toLiteral(a: AttributeDef, value: unknown): Fact {
 
 /**
  * How one read turns values into text, its context read once: the name of each Actor and the
- * display name of each Record `values` refers to, as of the read's instant.
+ * display name of each Record `values` refers to, as of the read's instant. Every read, notice,
+ * emailed page, and Audit package texts its values through it, so a value prints the same in each;
+ * a Form field is texted as an Attribute of its type with its options as its configuration.
  */
 export async function valueTexter(
   tx: Tx,
@@ -624,10 +617,13 @@ export async function valueTexter(
       .filter((v) => v.type === type)
       .flatMap((v) => (Array.isArray(v.value) ? v.value : [v.value]))
       .flatMap((v) => (typeof v?.[key] === "string" ? [v[key] as string] : []));
-  const actors = await rows<{ id: string; display_name: string }>(
-    tx,
-    sql`SELECT id, display_name FROM actors WHERE id = ANY(${uuidArray(named("actor_reference", "actor_id"))})`,
-  );
+  const actorIds = named("actor_reference", "actor_id");
+  const actors = actorIds.length
+    ? await rows<{ id: string; display_name: string }>(
+        tx,
+        sql`SELECT id, display_name FROM actors WHERE id = ANY(${uuidArray(actorIds)})`,
+      )
+    : [];
   const names = new Map(actors.map((a) => [a.id, a.display_name]));
   const records = await recordDisplayNames(
     tx,

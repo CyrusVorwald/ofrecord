@@ -30,7 +30,7 @@ import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { SignInAgain } from "@/components/error-message";
 import { firstView } from "@/lib/case-list";
-import { clearAllDrafts } from "@/lib/process-drafts";
+import { clearAllDrafts } from "@/lib/drafts";
 import { administers, type Session, useSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
 import { CommandPalette } from "./command-palette";
@@ -174,7 +174,11 @@ function NavItem({
             isActive={
               !!matchRoute({ to, fuzzy: true }) ||
               (to === "/settings" &&
-                !!matchRoute({ to: "/projects/$projectSlug/processes/$processSlug", fuzzy: true }))
+                (!!matchRoute({
+                  to: "/projects/$projectSlug/processes/$processSlug",
+                  fuzzy: true,
+                }) ||
+                  !!matchRoute({ to: "/projects/$projectSlug/forms/$formSlug", fuzzy: true })))
             }
             onClick={() => setOpenMobile(false)}
             className="max-md:h-11"

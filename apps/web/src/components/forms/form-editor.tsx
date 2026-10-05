@@ -1,0 +1,144 @@
+import type { FormSchema } from "@ofrecord/schemas";
+import { operations } from "@ofrecord/schemas/operations";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { AddButton, useCardStack } from "@/components/card-stack";
+import { useVersionDraft, VersionEditor } from "@/components/version-editor";
+import { focusShown, useFocusOn } from "@/lib/focus";
+import { addField, problemsOfForm, savedSchema, standIn } from "@/lib/form-draft";
+import { keys } from "@/lib/keys";
+import type { Project } from "@/lib/tables";
+import { useWrite } from "@/lib/writes";
+import { FieldCard, type FormEditing } from "./field-card";
+import { useEditable, useForm, useFormCrumbs } from "./form-page";
+import { FormPreview, UNNAMED } from "./form-preview";
+
+const starter: FormSchema = { schemaVersion: 1, fields: [] };
+
+/**
+ * The draft of a form's next version as field cards beside its preview (docs/client-architecture.md,
+ * Forms), kept and based as the process editor's draft is; a 400 opens the first card it marks.
+ */
+export function EditForm({ project, slug }: { project: Project; slug: string }) {
+  const navigate = useNavigate();
+  const focusOn = useFocusOn();
+  const { form, versions, targets, params } = useForm(project, slug);
+  const save = useWrite("save-form-version", {
+    // The forms and their versions, and the processes, whose intake the new case page reads.
+    invalidates: [keys.lists("forms"), keys.lists("processes")],
+  });
+  const draft = useVersionDraft(
+    "form",
+    form.id,
+    form.current_version_id,
+    versions,
+    (id) => versions.find((v) => v.id === id)?.schema ?? starter,
+    save,
+  );
+  const { value: schema, change } = draft;
+  // Every slug a version has held: a saved field keeps its own, and a new one takes none of them.
+  const saved = new Set(versions.flatMap((v) => v.schema.fields.map((f) => f.slug)));
+  const problems = problemsOfForm(save.error);
+  // The draft the last save sent, whose 400 stands until it is edited.
+  const [sent, setSent] = useState<FormSchema>();
+  const stack = useCardStack(
+    schema.fields.map((f) => f.slug),
+    focusOn,
+  );
+  const { open } = stack;
+  const leave = async () => {
+    draft.clear();
+    await navigate({ to: "/projects/$projectSlug/forms/$formSlug", params });
+    focusShown(document.getElementById("form-heading"));
+  };
+  const add = () => {
+    const id = standIn(schema, saved);
+    change((s) => addField(s, id));
+    open(id);
+  };
+  const send = () => {
+    setSent(schema);
+    save.mutate(
+      { form_id: form.id, schema: savedSchema(schema, saved), base_version_id: draft.base },
+      {
+        onSuccess: leave,
+        onError: (error) => {
+          const marked = Object.keys(problemsOfForm(error)?.fields ?? {}).map(Number);
+          const first = schema.fields[Math.min(...marked)];
+          if (first) open(first.slug);
+        },
+      },
+    );
+  };
+  const editing: FormEditing = {
+    ...stack,
+    definition: schema,
+    change,
+    saved,
+    targets,
+    problems: problems ?? { fields: {}, options: {}, other: [] },
+  };
+  return (
+    <VersionEditor
+      crumbs={useFormCrumbs(project, form, "Edit")}
+      name={form.name}
+      refusal={
+        useEditable(project, form)
+          ? null
+          : project.archived_at && form.project_id
+            ? "This project is archived"
+            : "You cannot edit this form"
+      }
+      back={<Link to="/projects/$projectSlug/forms/$formSlug" params={params} />}
+      confirmation={operations["save-form-version"].confirmation}
+      draft={draft}
+      save={save}
+      reason={
+        !draft.changed
+          ? "No changes to save."
+          : problems && sent === schema
+            ? "Fix the marked fields to save."
+            : null
+      }
+      onSave={send}
+      onLeave={() => void leave()}
+      see={(number) => (
+        <Link
+          to="/projects/$projectSlug/forms/$formSlug/versions/$number"
+          params={{ ...params, number: String(number) }}
+        />
+      )}
+      failure={problems?.other.map((message) => (
+        <p key={message} role="alert" className="text-destructive">
+          {message}
+        </p>
+      ))}
+      adds={[{ value: "add-field", label: "Add field", run: add }]}
+      cards={schema.fields.map((f) => ({
+        id: f.slug,
+        label: f.label || UNNAMED,
+        open: () => open(f.slug),
+      }))}
+      stack={
+        <div className="flex flex-col gap-2">
+          {schema.fields.length > 0 && (
+            <ul aria-label="Fields" className="flex flex-col gap-2">
+              {schema.fields.map((f) => (
+                <li key={f.slug} className="flex flex-col">
+                  <FieldCard slug={f.slug} editing={editing} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <AddButton id="add-field" onClick={add}>
+              Add field
+            </AddButton>
+            {schema.fields.length === 0 && <p className="text-muted-foreground">No fields yet.</p>}
+          </div>
+        </div>
+      }
+      rail={schema.fields.length > 0 && <FormPreview schema={schema} level={2} />}
+    />
+  );
+}

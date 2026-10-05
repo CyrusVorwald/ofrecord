@@ -2239,7 +2239,7 @@
             "type": "string"
           },
           "label": {
-            "minLength": 1,
+            "pattern": "\\S",
             "type": "string"
           },
           "options": {
@@ -2250,7 +2250,7 @@
                   "type": "string"
                 },
                 "label": {
-                  "minLength": 1,
+                  "pattern": "\\S",
                   "type": "string"
                 }
               },
@@ -4744,6 +4744,12 @@
           "id": {
             "type": "string"
           },
+          "intake": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -4774,6 +4780,7 @@
           "created_at",
           "updated_at",
           "current_version_number",
+          "intake",
           "open_cases"
         ],
         "type": "object"
@@ -11549,6 +11556,152 @@
       }
     },
     "/api/v1/forms/{form_id}/versions": {
+      "get": {
+        "description": "Every version a form has had, oldest first.",
+        "operationId": "list-form-versions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/FormVersionRow"
+                          },
+                          "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "forms"
+        ],
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-tier": 1
+      },
       "post": {
         "description": "Saves a new form version and makes it current; earlier versions stay.",
         "operationId": "save-form-version",
@@ -11576,6 +11729,13 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "base_version_id": {
+                    "format": "uuid",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "schema": {
                     "$ref": "#/components/schemas/FormSchema"
                   }
@@ -11724,6 +11884,7 @@
         "x-ofrecord-confirmation": "Save a new version of the form.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
+          "form-changed",
           "project-archived"
         ],
         "x-ofrecord-tier": 2

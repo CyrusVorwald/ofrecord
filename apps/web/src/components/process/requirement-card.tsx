@@ -3,7 +3,15 @@ import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ClosedCard, fieldId, OpenCard } from "@/components/card-stack";
+import {
+  AddButton,
+  ClosedCard,
+  fieldId,
+  focusAfterRemoving,
+  movesOf,
+  OpenCard,
+  partActions,
+} from "@/components/card-stack";
 import { Facts } from "@/components/facts";
 import { FieldProblem } from "@/components/field-problem";
 import { Check, Select, TextField } from "@/components/settings/fields";
@@ -20,15 +28,7 @@ import {
 } from "@/lib/process-draft";
 import { documentTypeList, policyList, roleList } from "@/lib/tables";
 import { Applicability } from "./applicability";
-import {
-  AddButton,
-  type Editing,
-  focusAfterRemoving,
-  movesOf,
-  partActions,
-  partNotes,
-  unnamed,
-} from "./part-card";
+import { type Editing, partNotes, unnamed } from "./part-card";
 import { type Option, ReferencePicker } from "./reference-picker";
 
 const kinds = Object.keys(kindLabels) as Requirement["kind"][];

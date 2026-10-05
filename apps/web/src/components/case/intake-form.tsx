@@ -81,16 +81,11 @@ export function IntakeForm({
       onChange={clear}
       className="flex max-w-2xl flex-col gap-6"
     >
-      <FieldGroup>
-        {schema.fields.map((field) => (
-          <ValueControl
-            key={field.slug}
-            field={fieldOfForm(field)}
-            id={`${id}-${field.slug}`}
-            problem={cleared.has(field.slug) ? undefined : problems[`intake_values.${field.slug}`]}
-          />
-        ))}
-      </FieldGroup>
+      <IntakeFields
+        schema={schema}
+        idOf={(slug) => `${id}-${slug}`}
+        problemOf={(slug) => (cleared.has(slug) ? undefined : problems[`intake_values.${slug}`])}
+      />
       <div className="flex flex-col gap-2">
         {error && issues.length === 0 && <ErrorMessage error={error} />}
         {unshown.length > 0 && (
@@ -128,6 +123,29 @@ export function IntakeForm({
     </form>
   );
 }
+
+/** A form's fields as the new case page draws them, each by its control. */
+export const IntakeFields = ({
+  schema,
+  idOf,
+  problemOf = () => undefined,
+}: {
+  schema: FormSchema;
+  idOf: (slug: string) => string;
+  problemOf?: (slug: string) => string | undefined;
+}) => (
+  <FieldGroup>
+    {schema.fields.map((field) => (
+      <ValueControl
+        // A control's held value follows its type, so a new type draws a new control.
+        key={`${field.slug}:${field.type}`}
+        field={fieldOfForm(field)}
+        id={idOf(field.slug)}
+        problem={problemOf(field.slug)}
+      />
+    ))}
+  </FieldGroup>
+);
 
 const at = (issue: Issue, slug: string) =>
   issue.path[0] === "intake_values" && issue.path[1] === slug;

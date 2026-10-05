@@ -219,7 +219,7 @@ export const Phone: Story = {
 /** Signing out through the shell's form clears every process draft this browser keeps. */
 export const SignOutClearsDrafts: Story = {
   play: async () => {
-    const key = "ofrecord:process-draft:org:actor:process";
+    const key = "ofrecord:draft:process:org:actor:process";
     localStorage.setItem(key, "{}");
     // The form would leave the page; the story stops it once the shell has heard the submit.
     const stay = (event: Event) => event.preventDefault();

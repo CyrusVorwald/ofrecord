@@ -15,9 +15,9 @@ import { invalid, invalidFields, isServiceError, notFound, slugTaken } from "../
 import { pagedRows } from "../pagination.ts";
 import { checkElement, type TypedField } from "../records/values.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
-import { one, type Tx } from "../session/index.ts";
+import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
-import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
+import { nextVersionNumber, refuseStaleBase, setCurrentVersion } from "../versions.ts";
 
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
 const formColumns = sql`id, project_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
@@ -108,16 +108,21 @@ function checkMulti(f: FormField, v: unknown) {
   return v.map((e) => checkElement(typed(f), e));
 }
 
+const formVersions = { table: sql`form_versions`, parentColumn: sql`form_id` };
+
+/** Saves version n+1 and moves the pointer; with `base` (null for none), refuses a save after another. */
 async function insertVersion(
   ctx: OperationContext,
   form: z.input<typeof FormRow>,
   schema: FormSchema,
+  base?: string | null,
 ) {
-  const parent = { table: sql`forms`, id: form.id };
-  const versionNumber = await nextVersionNumber(ctx.tx, parent, {
-    table: sql`form_versions`,
-    parentColumn: sql`form_id`,
+  const parent = { table: sql`forms`, id: form.id, name: form.name };
+  await refuseStaleBase(ctx.tx, parent, formVersions, base, {
+    code: "form-changed",
+    missing: "That form version was not found.",
   });
+  const versionNumber = await nextVersionNumber(ctx.tx, parent, formVersions);
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO form_versions (id, organization_id, project_id, form_id, version_number, schema, schema_version, saved_by_actor_id, created_by_actor_id)
@@ -188,6 +193,22 @@ const getForm = implement(contracts.getForm, {
   },
 });
 
+const listFormVersions = implement(contracts.listFormVersions, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const form = await loadForm(ctx.tx, input.form_id);
+    ctx.permissions.requireOn(form.project_id, "read");
+    return pagedRows<z.input<typeof FormVersionRow>>(
+      ctx.tx,
+      input,
+      contracts.listFormVersions.name,
+      sql`id`,
+      (p) =>
+        sql`SELECT ${versionColumns} FROM form_versions WHERE form_id = ${form.id} AND ${p.after} ${p.tail}`,
+    );
+  },
+});
+
 const createForm = implement(contracts.createForm, {
   scope: "handler",
   async handler(ctx, input) {
@@ -201,12 +222,43 @@ const createForm = implement(contracts.createForm, {
   },
 });
 
+/**
+ * Refuses a field that saves to a slug no attribute of the object of a process taking the form in
+ * has, as `start-case` would refuse every case: each open process whose current version names the
+ * form's slug as its intake where the form is the one that slug finds. An archived attribute is
+ * one `start-case` names as archived.
+ */
+async function refuseMissingAttributes(tx: Tx, form: z.input<typeof FormRow>, schema: FormSchema) {
+  const objects = await rows<{ name: string; slugs: string[] }>(
+    tx,
+    sql`SELECT o.name, array(SELECT a.slug FROM attributes a WHERE a.object_id = o.id) AS slugs
+          FROM objects o
+         WHERE o.id IN (SELECT p.object_id FROM processes p JOIN process_versions v ON v.id = p.current_version_id
+                         WHERE v.definition->>'intake' = ${form.slug} AND p.archived_at IS NULL
+                           AND ${form.project_id ? sql`p.project_id = ${form.project_id}` : sql`NOT EXISTS (SELECT 1 FROM forms f WHERE f.slug = ${form.slug} AND f.project_id = p.project_id AND f.archived_at IS NULL)`})
+         ORDER BY o.name`,
+  );
+  const issues = schema.fields.flatMap((f, i) => {
+    const lacking = objects.find((o) => f.attribute && !o.slugs.includes(f.attribute));
+    return lacking
+      ? [
+          {
+            path: ["schema", "fields", i, "attribute"],
+            message: `${lacking.name} has no attribute ${f.attribute}.`,
+          },
+        ]
+      : [];
+  });
+  if (issues.length) throw invalidFields(issues);
+}
+
 const saveFormVersion = implement(contracts.saveFormVersion, {
   scope: "handler",
   async handler(ctx, input) {
     const form = await loadForm(ctx.tx, input.form_id);
     await mayDefine(ctx, form.project_id);
-    return insertVersion(ctx, form, input.schema);
+    await refuseMissingAttributes(ctx.tx, form, input.schema);
+    return insertVersion(ctx, form, input.schema, input.base_version_id);
   },
 });
 
@@ -250,6 +302,7 @@ const getFormResponse = implement(contracts.getFormResponse, {
 export const formOperations = [
   listForms,
   getForm,
+  listFormVersions,
   createForm,
   saveFormVersion,
   submitForm,

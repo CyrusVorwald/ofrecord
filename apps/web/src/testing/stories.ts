@@ -4,6 +4,7 @@ import type {
   CaseListItem,
   Evaluation,
   EvidenceItem,
+  FormSchema,
   HistoryEntryPublic,
   ProcessDefinition,
   RequirementEvaluation,
@@ -25,7 +26,10 @@ import {
   type Comment,
   type DataObject,
   documentTypeList,
+  type FormRow,
+  type FormVersion,
   formList,
+  formVersionList,
   type ProcessListItem,
   type ProcessVersion,
   policyList,
@@ -646,6 +650,7 @@ export const processListItem = (fields: Partial<ProcessListItem> = {}): ProcessL
     slug: slugOf(name),
     current_version_id: versionId(2),
     current_version_number: 2,
+    intake: "purchase-request",
     open_cases: 0,
     archived_at: null,
     created_at: "2026-09-01T09:00:00.000Z",
@@ -1017,7 +1022,7 @@ const attributes: Attribute[] = [
 /** The process editor's draft as this browser keeps it for the story's reader. */
 export const draftKey = () => {
   const { organization, actor } = definitionManager();
-  return `ofrecord:process-draft:${organization.id}:${actor.id}:${PROCESS_ID}`;
+  return `ofrecord:draft:process:${organization.id}:${actor.id}:${PROCESS_ID}`;
 };
 
 /**
@@ -1038,7 +1043,7 @@ export const editorApi =
         draftKey(),
         JSON.stringify({
           base_version_id: options.base === undefined ? purchaseV2.id : options.base,
-          definition: options.draft,
+          value: options.draft,
         }),
       );
     const restore = mockApi([
@@ -1137,3 +1142,81 @@ export const valueRow = (n: number, fields: Partial<ValueRow> = {}): ValueRow =>
   project_id: null,
   ...fields,
 });
+
+export const FORM_ID = "0190a000-0000-7000-8000-0000000000c3";
+const formVersionId = (n: number) =>
+  `0190a000-0000-7000-8000-0000000005${String(n).padStart(2, "0")}`;
+
+/** The purchase request's intake form: a reason, an amount saved to Amount, and a choice of two. */
+export const purchaseForm: FormSchema = {
+  schemaVersion: 1,
+  fields: [
+    { slug: "reason", label: "Sentinel reason", type: "text", required: true },
+    {
+      slug: "amount",
+      label: "Sentinel amount",
+      type: "currency",
+      currency: "USD",
+      attribute: "amount",
+    },
+    {
+      slug: "category",
+      label: "Sentinel category",
+      type: "select",
+      options: [
+        { id: "equipment", label: "Sentinel equipment" },
+        { id: "services", label: "Sentinel services" },
+      ],
+    },
+  ],
+};
+
+/** The purchase request's form as `list-forms` lists it, on version 2 unless `fields` say otherwise. */
+export const formRow = (fields: Partial<FormRow> = {}): FormRow => ({
+  id: FORM_ID,
+  project_id: PROJECT_ID,
+  name: "Sentinel purchase form",
+  slug: "purchase-request",
+  current_version_id: formVersionId(2),
+  archived_at: null,
+  created_at: "2026-09-01T09:00:00.000Z",
+  updated_at: "2026-09-01T09:00:00.000Z",
+  ...fields,
+});
+
+/** Version `n` of the purchase request's form, saved by Ada Approver. */
+export const formVersion = (n: number, schema: FormSchema = purchaseForm): FormVersion => ({
+  id: formVersionId(n),
+  form_id: FORM_ID,
+  version_number: n,
+  schema,
+  schema_version: 1,
+  saved_by_actor_id: people.ada.id,
+  created_at: `2026-09-${String(n).padStart(2, "0")}T09:00:00.000Z`,
+});
+
+/**
+ * The reads a form's pages make: the reader, by default one who manages definitions; the form, on
+ * the last of `versions`, oldest first; and the purchase request, which takes it in, and its
+ * object's attributes.
+ */
+export const formQueries = (options: { versions?: FormVersion[]; reader?: Session } = {}) => {
+  const versions = options.versions ?? [formVersion(1), formVersion(2)];
+  return [
+    [actorDirectory.queryKey, directory],
+    [keys.session(), options.reader ?? definitionManager()],
+    [
+      formList(PROJECT_ID).queryKey,
+      { items: [formRow({ current_version_id: versions.at(-1)?.id ?? null })], next_cursor: null },
+    ],
+    [formVersionList(FORM_ID).queryKey, { items: versions, next_cursor: null }],
+    [processList(PROJECT_ID).queryKey, { items: [processListItem()], next_cursor: null }],
+    [attributeList({ object_id: OBJECT_ID }).queryKey, { items: attributes, next_cursor: null }],
+  ];
+};
+
+/** The form editor's draft as this browser keeps it for the story's reader. */
+export const formDraftKey = () => {
+  const { organization, actor } = definitionManager();
+  return `ofrecord:draft:form:${organization.id}:${actor.id}:${FORM_ID}`;
+};

@@ -21,11 +21,10 @@ import { grantsInForce } from "../permissions.ts";
 import { citedVersions } from "../policies/cited.ts";
 import { recordDisplayName } from "../records/display-name.ts";
 import { recordValueHistory } from "../records/index.ts";
-import { type AttributeDef, optionsOf, valueText } from "../records/values.ts";
+import { type AttributeDef, valueTexter } from "../records/values.ts";
 import { serialize } from "../serialize.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { bundleIndex } from "./lookup.ts";
 
 /**
  * The Audit package's bundle for one Case as of an instant (docs/audit-package.md): everything the
@@ -353,6 +352,7 @@ async function attributesAt(tx: Tx, loaded: LoadedCase, lastSequence: number, as
   return { valueRows, attributesAsOf, attributeById };
 }
 type ValueRows = Awaited<ReturnType<typeof attributesAt>>["valueRows"];
+type Texter = Awaited<ReturnType<typeof valueTexter>>;
 
 /**
  * The Comments as the package prints them (docs/audit-package.md, section 10): an edited one with
@@ -542,16 +542,15 @@ function bundleMigrations(details: Details, history: History) {
 function namedValues(
   valueRows: ValueRows,
   attributeById: ReadonlyMap<string, AttributeDef>,
-  actorName: (id: string) => string,
+  textOf: Texter,
 ) {
   return valueRows
     .map((v) => {
       const a = attributeById.get(v.attribute_id);
-      const options = a ? optionsOf(a.config) : [];
       return {
         ...v,
         attribute_name: a?.name ?? v.attribute,
-        value_text: valueText(a?.type ?? "text", v.value, { options, actorName }),
+        value_text: textOf(a ?? { type: "text", config: {} }, v.value),
       };
     })
     .map((v) => serialize(v))
@@ -565,7 +564,7 @@ function namedValues(
 }
 
 /** Each response with its Form, version, and every field's value as the package prints it. */
-function namedResponses(responseRows: ResponseRows, actorName: (id: string) => string) {
+function namedResponses(responseRows: ResponseRows, textOf: Texter) {
   return responseRows
     .map((r) => ({
       id: r.id,
@@ -581,7 +580,10 @@ function namedResponses(responseRows: ResponseRows, actorName: (id: string) => s
       fields: r.schema.fields.map((f) => ({
         slug: f.slug,
         label: f.label,
-        value_text: valueText(f.type, r.values[f.slug], { options: f.options ?? [], actorName }),
+        value_text: textOf(
+          { type: f.type, config: { options: f.options ?? [] } },
+          r.values[f.slug],
+        ),
       })),
     }))
     .sort(
@@ -673,9 +675,17 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     }),
     { decisions, organization, projectId: input.projectId, asOf },
   );
-  const index = bundleIndex({ actors });
-  const actorName = (id: string) => index.actorName(id) ?? "Someone";
-  const attributeHistory = namedValues(valueRows, attributeById, actorName);
+  const textOf = await valueTexter(
+    tx,
+    [
+      ...valueRows.map((v) => ({ type: attributeById.get(v.attribute_id)?.type ?? "text", ...v })),
+      ...responseRows.flatMap((r) =>
+        r.schema.fields.map((f) => ({ ...f, value: r.values[f.slug] })),
+      ),
+    ],
+    asOf,
+  );
+  const attributeHistory = namedValues(valueRows, attributeById, textOf);
 
   // The Record's name: its values at the instant of its Object's text Attributes.
   const textAttributes = new Set(
@@ -705,7 +715,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     history,
     decisions,
     evidence,
-    form_responses: namedResponses(responseRows, actorName),
+    form_responses: namedResponses(responseRows, textOf),
     attributes: attributesAsOf
       .map((a) => ({
         id: a.id,

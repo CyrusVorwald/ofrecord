@@ -188,4 +188,169 @@ describe.skipIf(!hasDatabase())("form operations", () => {
       }),
     ).rejects.toSatisfy(archived);
   });
+
+  it("lists a form's versions oldest first, and refuses a save edited from a version no longer current", async () => {
+    const field = (slug: string) => ({ slug, label: slug, type: "text" });
+    const schema = (...slugs: string[]) => ({ schemaVersion: 1, fields: slugs.map(field) });
+    const { form, current_version: v1 } = await h.run<{
+      form: { id: string };
+      current_version: { id: string };
+    }>("create-form", "admin", {
+      project_id: h.organization.projectId,
+      name: "Bases",
+      slug: "bases",
+      schema: schema("why"),
+    });
+    const save = (base: string | null | undefined, ...slugs: string[]) =>
+      h.run<{ id: string; version_number: number }>("save-form-version", "admin", {
+        form_id: form.id,
+        schema: schema(...slugs),
+        ...(base === undefined ? {} : { base_version_id: base }),
+      });
+    const v2 = await save(v1.id, "why", "when");
+    expect(v2.version_number).toBe(2);
+    const changed = (e: unknown) =>
+      isServiceError(e, "refused") &&
+      JSON.stringify(e.details.refusal) ===
+        JSON.stringify({
+          code: "form-changed",
+          message:
+            "Version 2 of Bases was saved after the version you edited. Your changes were not saved.",
+        });
+    await expect(save(v1.id, "late")).rejects.toSatisfy(changed);
+    await expect(save(null, "late")).rejects.toSatisfy(changed);
+    const other = await h.run<{ current_version: { id: string } }>("create-form", "admin", {
+      project_id: h.organization.projectId,
+      name: "Other",
+      slug: "other-bases",
+      schema: schema("x"),
+    });
+    await expect(save(other.current_version.id, "late")).rejects.toSatisfy(
+      (e) => isServiceError(e, "not_found") && e.message === "That form version was not found.",
+    );
+    expect((await save(undefined, "why", "where")).version_number).toBe(3);
+    const listed = await h.run<{ items: { version_number: number }[] }>(
+      "list-form-versions",
+      "requester",
+      { form_id: form.id },
+    );
+    expect(listed.items.map((v) => v.version_number)).toEqual([1, 2, 3]);
+    const unsaved = await h.run<{ form: { id: string } }>("create-form", "admin", {
+      project_id: h.organization.projectId,
+      name: "Unsaved",
+      slug: "unsaved",
+    });
+    const first = await h.run<{ version_number: number }>("save-form-version", "admin", {
+      form_id: unsaved.form.id,
+      schema: schema("why"),
+      base_version_id: null,
+    });
+    expect(first.version_number).toBe(1);
+  });
+
+  it("names every problem with a schema at its field, all at once", async () => {
+    const { form } = await h.run<{ form: { id: string } }>("create-form", "admin", {
+      project_id: h.organization.projectId,
+      name: "Problems",
+      slug: "problems",
+    });
+    const error = await h
+      .run("save-form-version", "admin", {
+        form_id: form.id,
+        schema: {
+          schemaVersion: 1,
+          fields: [
+            { slug: "kind", label: "", type: "select" },
+            { slug: "kind", label: "Kind", type: "text", options: [{ id: "a", label: "A" }] },
+            {
+              slug: "areas",
+              label: "Areas",
+              type: "multi_select",
+              options: [
+                { id: "a", label: "A" },
+                { id: "a", label: " " },
+              ],
+            },
+          ],
+        },
+      })
+      .catch((e: unknown) => e);
+    const issues = isServiceError(error, "invalid")
+      ? (error.details.issues as { path: unknown; message: string }[])
+      : [];
+    expect(issues.map(({ path, message }) => ({ path, message }))).toEqual([
+      { path: ["schema", "fields", 0, "label"], message: "Enter a label." },
+      { path: ["schema", "fields", 0, "options"], message: "Add an option." },
+      { path: ["schema", "fields", 1, "options"], message: "Only a choice field takes options." },
+      {
+        path: ["schema", "fields", 2, "options", 1, "label"],
+        message: "Each option needs a label.",
+      },
+      { path: ["schema", "fields", 2, "options"], message: "Two options have the id a." },
+      { path: ["schema", "fields", 1, "slug"], message: "Two fields have the slug kind." },
+    ]);
+  });
+
+  it("saves one of two versions from one base and refuses the other, naming the version saved", async () => {
+    const schema = (slug: string) => ({
+      schemaVersion: 1,
+      fields: [{ slug, label: slug, type: "text" }],
+    });
+    const { form, current_version: v1 } = await h.run<{
+      form: { id: string };
+      current_version: { id: string };
+    }>("create-form", "admin", {
+      project_id: h.organization.projectId,
+      name: "Raced",
+      slug: "raced",
+      schema: schema("why"),
+    });
+    const raced = await Promise.allSettled(
+      ["a", "b"].map((slug) =>
+        h.run("save-form-version", "admin", {
+          form_id: form.id,
+          schema: schema(slug),
+          base_version_id: v1.id,
+        }),
+      ),
+    );
+    expect(raced.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    const lost = raced.find((r) => r.status === "rejected")?.reason;
+    expect(isServiceError(lost, "refused") && lost.details.refusal).toEqual({
+      code: "form-changed",
+      message:
+        "Version 2 of Raced was saved after the version you edited. Your changes were not saved.",
+    });
+  });
+
+  it("refuses a field saving to an attribute the object of a process taking the form in lacks", async () => {
+    const { formId } = await h.installPurchaseRequest();
+    const { current_version: current } = await h.run<{
+      current_version: { id: string; schema: { schemaVersion: 1; fields: object[] } };
+    }>("get-form", "admin", { form_id: formId });
+    const colour = { slug: "colour", label: "Colour", type: "text", attribute: "colour" };
+    const error = await h
+      .run("save-form-version", "admin", {
+        form_id: formId,
+        schema: { ...current.schema, fields: [...current.schema.fields, colour] },
+      })
+      .catch((e: unknown) => e);
+    expect(isServiceError(error, "invalid") && error.details.issues).toEqual([
+      {
+        path: ["schema", "fields", current.schema.fields.length, "attribute"],
+        message: "Purchase request has no attribute colour.",
+      },
+    ]);
+    // A form no process takes in is not checked: its fields save nowhere yet.
+    const loose = await h.run<{ form: { id: string } }>("create-form", "admin", {
+      project_id: h.organization.projectId,
+      name: "Loose",
+      slug: "loose",
+    });
+    const saved = await h.run<{ version_number: number }>("save-form-version", "admin", {
+      form_id: loose.form.id,
+      schema: { schemaVersion: 1, fields: [colour] },
+    });
+    expect(saved.version_number).toBe(1);
+  });
 });

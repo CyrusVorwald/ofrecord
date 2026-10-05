@@ -405,7 +405,10 @@ const getCaseHistory = implement(contracts.getCaseHistory, {
     );
     // Addressed to the caller now; a read as of an instant, like an Audit package, names everyone.
     const reader = input.as_of ? undefined : ctx.actor.id;
-    return { ...found, items: await withHistorySentences(ctx, c.id, found.items, reader) };
+    return {
+      ...found,
+      items: await withHistorySentences(ctx, c.id, found.items, reader, input.as_of ?? null),
+    };
   },
 });
 

@@ -17,7 +17,9 @@ import { afterRecordChange } from "../cases/reevaluate.ts";
 import { invalid, invalidFields, notFound, refused, slugTaken } from "../errors.ts";
 import { emitEvents } from "../events.ts";
 import { findIntakeForm, loadFormVersion } from "../forms/index.ts";
+import { reprojectOpenCases } from "../jobs/kinds/rebuild-projections.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
+import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -443,6 +445,21 @@ const archiveAttribute = implement(contracts.archiveAttribute, {
     await ctx.tx.execute(
       sql`UPDATE attributes SET archived_at = ${ctx.now} WHERE id = ${input.attribute_id} AND archived_at IS NULL`,
     );
+    // A text attribute may title its object's open cases; the projections' repair titles them
+    // again, in every project with a process on it, those the caller cannot see among them.
+    const objectId = row.type === "text" ? row.object_id : null;
+    const projects = objectId
+      ? await asSystem(ctx.tx, ctx.session, (tx) =>
+          rows<{ id: string }>(
+            tx,
+            sql`SELECT DISTINCT project_id AS id FROM processes WHERE object_id = ${objectId}`,
+          ),
+        )
+      : [];
+    if (projects.length)
+      await reprojectOpenCases.enqueue(ctx.tx, scopeOf(ctx), {
+        project_ids: projects.map((p) => p.id),
+      });
     return loadAttributeRow(ctx, input.attribute_id);
   },
 });

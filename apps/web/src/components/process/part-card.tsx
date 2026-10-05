@@ -1,10 +1,17 @@
 import type { Finding, Milestone, ProcessDefinition, Stage } from "@ofrecord/schemas";
-import { Button } from "@ofrecord/ui/components/button";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { FlagIcon, PlusIcon } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
-import { type CardStack, ClosedCard, cardId, fieldId, OpenCard } from "@/components/card-stack";
+import { FlagIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import {
+  type CardStack,
+  ClosedCard,
+  fieldId,
+  focusAfterRemoving,
+  movesOf,
+  OpenCard,
+  partActions,
+} from "@/components/card-stack";
 import { Select } from "@/components/settings/fields";
 import type { Problems } from "@/lib/process-check";
 import { movePart, type Part, removeMilestone, removeStage, updatePart } from "@/lib/process-draft";
@@ -42,25 +49,6 @@ export type Fields<P> = (
   problems: Record<string, string>,
 ) => ReactNode;
 
-type Mover = (def: Definition, id: string, delta: -1 | 1) => Definition;
-
-/**
- * The moves that change the draft, and the move, which keeps focus on what moved: on its card, or
- * on the same button while it can move further, else on the other.
- */
-export function movesOf(editing: Editing, id: string, mover: Mover) {
-  const { definition, change, focusOn } = editing;
-  const moves = ([-1, 1] as const).filter((delta) => mover(definition, id, delta) !== definition);
-  const move = (delta: -1 | 1) => {
-    if (!moves.includes(delta)) return;
-    const moved = mover(definition, id, delta);
-    change(() => moved);
-    const again = mover(moved, id, delta) !== moved;
-    focusOn(editing.openId === id ? fieldId(id, delta < 0 === again ? "up" : "down") : cardId(id));
-  };
-  return { moves, move };
-}
-
 /** The findings about a part after its `notes`, each `message` as the check answered it. */
 export const partNotes = (findings: Finding[], notes?: ReactNode) =>
   (notes || findings.length > 0) && (
@@ -71,35 +59,6 @@ export const partNotes = (findings: Finding[], notes?: ReactNode) =>
           {f.message}
         </p>
       ))}
-    </>
-  );
-
-/** Move up and Move down, shown only where there is one, then Remove when `remove` is given. */
-export const partActions = (
-  id: string,
-  moves: (-1 | 1)[],
-  move: (delta: -1 | 1) => void,
-  remove: (() => void) | undefined,
-) =>
-  (moves.length > 0 || remove) && (
-    <>
-      {moves.map((delta) => (
-        <Button
-          key={delta}
-          id={fieldId(id, delta < 0 ? "up" : "down")}
-          variant="outline"
-          size="sm"
-          touch
-          onClick={() => move(delta)}
-        >
-          {delta < 0 ? "Move up" : "Move down"}
-        </Button>
-      ))}
-      {remove && (
-        <Button variant="ghost" size="sm" touch onClick={remove} className="text-destructive">
-          Remove
-        </Button>
-      )}
     </>
   );
 
@@ -191,29 +150,6 @@ export function PartCard<S extends Part>({
   );
 }
 type PartOf = { stages: Stage; milestones: Milestone };
-
-/** Focuses the card after `id` in `order` once it is gone, else the one before, else `fallback`. */
-export function focusAfterRemoving(
-  editing: Editing,
-  order: string[],
-  id: string,
-  fallback: string,
-) {
-  const at = order.indexOf(id);
-  const next = order[at + 1] ?? order[at - 1];
-  editing.focusOn(next ? cardId(next) : fallback);
-}
-
-/** An outline button that adds a part to the draft. */
-export const AddButton = ({
-  children,
-  ...props
-}: { children: ReactNode } & ComponentProps<typeof Button>) => (
-  <Button variant="outline" size="sm" touch className="self-start" {...props}>
-    <PlusIcon aria-hidden />
-    {children}
-  </Button>
-);
 
 /** A stage's fields after its name, for its heading to open into: where it begins and completes. */
 export const stageFields =

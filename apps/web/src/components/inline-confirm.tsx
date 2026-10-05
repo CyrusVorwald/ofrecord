@@ -16,6 +16,7 @@ export function InlineConfirm({
   onCancel,
   describedBy,
   errorAction,
+  cancelId,
 }: {
   text: string;
   action: string;
@@ -26,6 +27,8 @@ export function InlineConfirm({
   /** What the act's button is described by, such as why it is disabled. */
   describedBy?: string | undefined;
   errorAction?: ReactNode;
+  /** Cancel's id, for a confirmation opened from elsewhere to move focus to. */
+  cancelId?: string;
 }) {
   return (
     <fieldset
@@ -50,7 +53,7 @@ export function InlineConfirm({
         >
           {action}
         </CommandButton>
-        <Button variant="ghost" size="sm" autoFocus onClick={onCancel} touch>
+        <Button id={cancelId} variant="ghost" size="sm" autoFocus onClick={onCancel} touch>
           Cancel
         </Button>
       </div>

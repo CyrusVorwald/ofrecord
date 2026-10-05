@@ -7,7 +7,7 @@ import {
 } from "@ofrecord/engine";
 import { CONFLICT_CHANGES_LIMIT, HistoryDetail, ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
-import { optionsOf, valueText } from "../records/values.ts";
+import { valueTexter } from "../records/values.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
@@ -78,18 +78,19 @@ type SentenceRow = NamedEntry &
 /**
  * History rows of one Case with their name fields and their sentence (docs/api-surface.md,
  * `get-case-history`), which calls `reader`, when given, "you". Actors, Attributes, Evidence, and
- * Process versions are named as they are today, as the Audit package names them, so a read as of
- * an instant prints the package's timeline.
+ * Process versions are named as they are today, as the Audit package names them, and a record a
+ * value refers to as it read at `asOf`, so a read as of an instant prints the package's timeline.
  */
 export async function withHistorySentences<T extends SentenceRow>(
   ctx: Pick<OperationContext, "tx" | "permissions">,
   caseId: string,
   entries: T[],
   reader: string | undefined,
+  asOf: Date | null = null,
 ): Promise<(T & HistoryNameFields & { sentence: string })[]> {
   if (entries.length === 0) return [];
   const at = await catalogs(ctx.tx, caseId, entries);
-  const names = await sentenceNames(ctx, caseId, entries);
+  const names = await sentenceNames(ctx, caseId, entries, asOf);
   return entries.map((entry) => {
     const { definition, catalog } = at(entry);
     const fields = catalog.historyNames(entry);
@@ -132,6 +133,7 @@ async function sentenceNames(
   ctx: Pick<OperationContext, "tx" | "permissions">,
   caseId: string,
   entries: readonly SentenceRow[],
+  asOf: Date | null,
 ): Promise<Omit<HistoryNames, "requirements" | "milestones">> {
   const { tx } = ctx;
   const details = entries.map((e) => HistoryDetail.parse(e.detail));
@@ -173,6 +175,7 @@ async function sentenceNames(
              WHERE v.id = ANY(${uuidArray(valueIds)})`,
       )
     : [];
+  const textOf = await valueTexter(tx, values, asOf);
   const slugs = present([
     ...details.flatMap((d) => d.changed_attributes ?? []),
     ...values.map((v) => v.slug),
@@ -200,18 +203,7 @@ async function sentenceNames(
       }),
     ),
     values: Object.fromEntries(
-      values.map((v) => [
-        v.id,
-        {
-          attribute: v.slug,
-          value: historyValueText(
-            valueText(v.type, v.value, {
-              options: optionsOf(v.config),
-              actorName: (id) => actorNames[id] ?? "Someone",
-            }),
-          ),
-        },
-      ]),
+      values.map((v) => [v.id, { attribute: v.slug, value: historyValueText(textOf(v, v.value)) }]),
     ),
     processVersions: Object.fromEntries(
       versions.map((v) => [v.id, `${v.name} version ${v.version_number}`]),

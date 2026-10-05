@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError, type ServiceError } from "../errors.ts";
+import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
 describe.skipIf(!hasDatabase())("data operations", () => {
@@ -941,5 +943,88 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       name: "Remark",
     });
     expect(renamed.name).toBe("Remark");
+  });
+
+  it("titles open cases again once the attribute that titled them is archived", async () => {
+    const project = await h.run<{ id: string }>("create-project", "admin", { name: "Retitled" });
+    const enabled = await h.run<{ object_id: string; form_id: string; process: { id: string } }>(
+      "enable-template",
+      "admin",
+      { project_id: project.id, template: "purchase-request" },
+    );
+    const started = await h.run<{ case: { id: string; number: number } }>("start-case", "admin", {
+      project_id: project.id,
+      process_id: enabled.process.id,
+      intake_values: { amount: { amount: "5", currency: "USD" }, vendor: "Contoso", reason: "R" },
+    });
+    const listed = async () =>
+      (
+        await h.run<{ items: { id: string; title: string }[] }>("list-cases", "admin", {
+          project_id: project.id,
+        })
+      ).items.find((c) => c.id === started.case.id)?.title;
+    expect(await listed()).toBe("Contoso");
+    // The intake form stops setting Vendor, so nothing uses it and it can be archived.
+    type Field = { slug: string; attribute?: string };
+    const { current_version: form } = await h.run<{
+      current_version: { id: string; schema: { schemaVersion: 1; fields: Field[] } };
+    }>("get-form", "admin", { form_id: enabled.form_id });
+    await h.run("save-form-version", "admin", {
+      form_id: enabled.form_id,
+      base_version_id: form.id,
+      schema: {
+        ...form.schema,
+        fields: form.schema.fields.map(({ attribute, ...f }) =>
+          attribute === "vendor" || attribute === undefined ? f : { ...f, attribute },
+        ),
+      },
+    });
+    const vendor = (
+      await h.run<{ items: { id: string; slug: string }[] }>(
+        "list-attribute-definitions",
+        "admin",
+        {
+          object_id: enabled.object_id,
+        },
+      )
+    ).items.find((a) => a.slug === "vendor");
+    await h.run("archive-attribute", "admin", { attribute_id: vendor?.id });
+    await h.drain();
+    expect(await listed()).toBe(`Case ${started.case.number}`);
+  });
+
+  it("titles again the open cases of every project with a process on an organization's object whose title attribute is archived", async () => {
+    const object = await h.run<{ id: string }>("create-object", "admin", {
+      name: "Shared site",
+      plural_name: "Shared sites",
+      slug: "shared-site",
+    });
+    const name = await h.run<{ id: string }>("create-attribute", "admin", {
+      object_id: object.id,
+      name: "Site name",
+      slug: "site_name",
+      type: "text",
+    });
+    const projects: string[] = [];
+    for (const n of ["North", "South"]) {
+      const project = await h.run<{ id: string }>("create-project", "admin", {
+        name: `${n} sites`,
+      });
+      await h.run("create-process", "admin", {
+        project_id: project.id,
+        object_id: object.id,
+        name: "Site visit",
+        slug: "site-visit",
+      });
+      projects.push(project.id);
+    }
+    await h.run("archive-attribute", "admin", { attribute_id: name.id });
+    const queued = await h.sql("admin", (tx) =>
+      rows<{ ids: string[] }>(
+        tx,
+        sql`SELECT payload->'project_ids' AS ids FROM jobs WHERE kind = 'reproject-open-cases' ORDER BY created_at DESC LIMIT 1`,
+      ),
+    );
+    expect([...(queued[0]?.ids ?? [])].sort()).toEqual([...projects].sort());
   });
 });

@@ -20,6 +20,7 @@ import {
   replaceableDrops,
 } from "../notifications/index.ts";
 import { activeGrants } from "../permissions.ts";
+import { retitleCases } from "../records/display-name.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
@@ -391,6 +392,8 @@ export async function repairProjections(
   options: { skipActorId?: string } = {},
 ): Promise<{ report: ProjectionReport; emit(): Promise<string[]> }> {
   const loaded = await loadCase(tx, { caseId, forUpdate: true });
+  // The stored title is a projection too: an Attribute archived since no longer titles the case.
+  await retitleCases(tx, loaded.row.record_id, sql`id = ${caseId}`);
   const rowsAt = { ...scope, now: await repairInstant(tx, caseId, scope.now) };
   const { report, reconcile, evaluation } = await reportFor(tx, loaded, rowsAt.now);
   for (const r of report.requirement_statuses) {

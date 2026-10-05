@@ -1,0 +1,455 @@
+import type { FormSchema } from "@ofrecord/schemas";
+import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { onlineManager } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
+import { CommandPalette } from "@/components/shell/command-palette";
+import { attributeList, processList } from "@/lib/tables";
+import { failure, json } from "@/testing/fixtures";
+import {
+  attributeRow,
+  FORM_ID,
+  formDraftKey,
+  formQueries,
+  formRow,
+  formVersion,
+  mockApi,
+  never,
+  OBJECT_ID,
+  partyObject,
+  processListItem,
+  purchaseForm,
+  purchasing,
+  session,
+} from "@/testing/stories";
+import { EditForm } from "./form-editor";
+
+const page = <T,>(items: T[]) => ({ items, next_cursor: null });
+const v1 = formVersion(1, { schemaVersion: 1, fields: [purchaseForm.fields[0] as never] });
+const v2 = formVersion(2);
+const changed: FormSchema = {
+  ...purchaseForm,
+  fields: purchaseForm.fields.map((f, i) => (i === 0 ? { ...f, label: "Sentinel why" } : f)),
+};
+const saving = new RegExp(`POST /api/v1/forms/${FORM_ID}/versions$`);
+type Handler = Parameters<typeof mockApi>[0][number];
+let sent: Record<string, unknown> | undefined;
+
+/** Answers the editor's calls for one story with `handlers`; with `draft`, keeps it stored, edited from `base`. */
+const api =
+  (handlers: Handler[] = [], options: { draft?: FormSchema; base?: string | null } = {}) =>
+  () => {
+    sent = undefined;
+    localStorage.removeItem(formDraftKey());
+    if (options.draft)
+      localStorage.setItem(
+        formDraftKey(),
+        JSON.stringify({
+          base_version_id: options.base === undefined ? v2.id : options.base,
+          value: options.draft,
+        }),
+      );
+    const restore = mockApi(handlers);
+    return () => {
+      restore();
+      localStorage.removeItem(formDraftKey());
+    };
+  };
+
+const meta = {
+  title: "Forms/Form editor",
+  component: EditForm,
+  args: { project: purchasing(), slug: "purchase-request" },
+  parameters: { layout: "fullscreen", queries: formQueries() },
+  beforeEach: api(),
+  decorators: [
+    (Story) => (
+      <SidebarProvider>
+        <div className="flex w-full flex-col">
+          <Story />
+        </div>
+      </SidebarProvider>
+    ),
+  ],
+} satisfies Meta<typeof EditForm>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const save = (canvas: ReturnType<typeof within>, n = 3) =>
+  canvas.getByRole("button", { name: `Save as version ${n}` });
+const preview = (canvas: ReturnType<typeof within>) =>
+  within(canvas.getByRole("region", { name: "Preview" }));
+const fields = (canvas: ReturnType<typeof within>) =>
+  within(canvas.getByRole("list", { name: "Fields" }));
+
+/**
+ * The current version as it was saved: a card per field with its type, Required, and where it
+ * saves; the preview draws the form as a requester sees it; Save disabled with why.
+ */
+export const PurchaseRequest: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("heading", { name: "Sentinel purchase form", level: 1 }),
+    ).toBeVisible();
+    await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
+    await expect(save(canvas)).toHaveAccessibleDescription(
+      "Save a new version of the form. No changes to save.",
+    );
+    const [reason, amount, category] = fields(canvas).getAllByRole("button");
+    await expect(reason).toHaveTextContent("Sentinel reason · Text · Required");
+    await expect(amount).toHaveTextContent("Sentinel amount · Currency · Saves to Sentinel amount");
+    await expect(category).toHaveTextContent("Sentinel category · Choice");
+    await expect(preview(canvas).getByRole("textbox", { name: "Sentinel reason" })).toBeVisible();
+    await expect(
+      preview(canvas).getByRole("combobox", { name: "Sentinel category (optional)" }),
+    ).toBeVisible();
+    await expect(preview(canvas).queryByRole("button", { name: /Start case/ })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Discard changes" })).toBeNull();
+  },
+};
+
+/**
+ * A form with no version starts with no field and no preview: Add field opens a new card with focus
+ * on its label, the preview follows what is typed, and Save makes version 1.
+ */
+export const Fresh: Story = {
+  parameters: { queries: formQueries({ versions: [] }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("list", { name: "Fields" })).toBeNull();
+    await expect(canvas.getByText("No fields yet.")).toBeVisible();
+    await expect(canvas.queryByRole("region", { name: "Preview" })).toBeNull();
+    await expect(save(canvas, 1)).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(canvas.getByRole("button", { name: "Add field" }));
+    const card = within(canvas.getByRole("group", { name: "Unnamed field" }));
+    const label = card.getByRole("textbox", { name: "Label" });
+    await expect(label).toHaveFocus();
+    await userEvent.keyboard("Cost centre");
+    await expect(
+      preview(canvas).getByRole("textbox", { name: "Cost centre (optional)" }),
+    ).toBeVisible();
+    await expect(save(canvas, 1)).not.toHaveAttribute("aria-disabled", "true");
+    await expect(canvas.getByRole("button", { name: "Discard changes" })).toBeVisible();
+  },
+};
+
+/**
+ * A saved field's card opens in place with focus on its label: its type fixed and read-only,
+ * Required, Description, its currency, and Saves to; Escape closes it, focus back on its card.
+ */
+export const OpenCard: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(fields(canvas).getByRole("button", { name: /Sentinel amount/ }));
+    const card = within(canvas.getByRole("group", { name: "Sentinel amount" }));
+    await expect(card.getByRole("textbox", { name: "Label" })).toHaveFocus();
+    await expect(card.getByRole("textbox", { name: "Type" })).toHaveAttribute("readonly");
+    await expect(card.getByRole("textbox", { name: "Type" })).toHaveValue("Currency");
+    await expect(card.getByRole("textbox", { name: "Currency" })).toHaveValue("USD");
+    await expect(card.getByRole("combobox", { name: "Saves to" })).toHaveValue("amount");
+    await expect(card.getByRole("checkbox", { name: "Required" })).not.toBeChecked();
+    await userEvent.keyboard("{Escape}");
+    await expect(fields(canvas).getByRole("button", { name: /Sentinel amount/ })).toHaveFocus();
+  },
+};
+
+/**
+ * A new field's type is chosen in its card; a choice's options are typed there and drawn in the
+ * preview, and it saves to no choice whose options do not hold its own.
+ */
+export const ChoiceWithOptions: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add field" }));
+    await userEvent.keyboard("Urgency");
+    const card = within(canvas.getByRole("group", { name: "Urgency" }));
+    await userEvent.selectOptions(card.getByRole("combobox", { name: "Type" }), "select");
+    await userEvent.click(card.getByRole("button", { name: "Add option" }));
+    await expect(card.getByRole("textbox", { name: "Option 1" })).toHaveFocus();
+    await userEvent.keyboard("Today{Enter}This week");
+    const chosen = preview(canvas).getByRole("combobox", { name: "Urgency (optional)" });
+    await expect(within(chosen).getByRole("option", { name: "This week" })).toBeInTheDocument();
+    await expect(card.getByRole("button", { name: "Remove option 1" })).toBeVisible();
+    await expect(
+      within(card.getByRole("combobox", { name: "Saves to" })).getAllByRole("option"),
+    ).toHaveLength(1);
+  },
+};
+
+const PARTY_PROCESS = "0190a000-0000-7000-8000-0000000000e1";
+const many = { is_multi_value: true };
+
+/**
+ * Saves to offers what every process taking the form in can hold, of the field's type: an attribute
+ * of one process's object alone is not offered, nor is a multi-value one.
+ */
+export const SavesTo: Story = {
+  parameters: {
+    queries: [
+      ...formQueries(),
+      [
+        processList(purchasing().id).queryKey,
+        page([
+          processListItem(),
+          processListItem({ id: PARTY_PROCESS, object_id: partyObject.id }),
+        ]),
+      ],
+      [
+        attributeList({ object_id: OBJECT_ID }).queryKey,
+        page([attributeRow(1, "amount", "currency"), attributeRow(2, "tags", "text", {}, many)]),
+      ],
+      [
+        attributeList({ object_id: partyObject.id }).queryKey,
+        page([
+          attributeRow(11, "amount", "currency", {}, { object_id: partyObject.id }),
+          attributeRow(12, "tax_id", "text", {}, { object_id: partyObject.id }),
+          attributeRow(13, "tags", "text", {}, { ...many, object_id: partyObject.id }),
+        ]),
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(fields(canvas).getByRole("button", { name: /Sentinel amount/ }));
+    const amount = within(canvas.getByRole("group", { name: "Sentinel amount" }));
+    await expect(amount.getByRole("combobox", { name: "Saves to" })).toHaveValue("amount");
+    await userEvent.click(canvas.getByRole("button", { name: "Add field" }));
+    const added = within(canvas.getByRole("group", { name: "Unnamed field" }));
+    await expect(
+      within(added.getByRole("combobox", { name: "Saves to" }))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Nowhere"]);
+  },
+};
+
+/** Alt with an arrow moves a field past the one beside it, in the stack and the preview alike. */
+export const Reorder: Story = {
+  play: async ({ canvas }) => {
+    const amount = fields(canvas).getByRole("button", { name: /Sentinel amount/ });
+    amount.focus();
+    await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    await waitFor(() =>
+      expect(fields(canvas).getAllByRole("button")[0]).toHaveTextContent(/^Sentinel amount/),
+    );
+    await expect(fields(canvas).getAllByRole("button")[0]).toHaveFocus();
+    const labels = preview(canvas)
+      .getAllByRole("textbox")
+      .map((input) => input.getAttribute("id"));
+    await expect(labels[0]).toBe("preview-amount");
+    await expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true");
+  },
+};
+
+/**
+ * A 400 marks each field it names: a closed card says its problem, the first marked card opens
+ * with its problem at its field, and Save waits for an edit.
+ */
+export const Problems: Story = {
+  beforeEach: api(
+    [
+      [
+        saving,
+        () =>
+          json(
+            400,
+            failure("invalid", "2 fields need changes.", {
+              issues: [
+                { path: ["schema", "fields", 0, "label"], message: "Sentinel enter a label." },
+                { path: ["schema", "fields", 2, "options"], message: "Sentinel add an option." },
+              ],
+            }),
+          ),
+      ],
+    ],
+    { draft: changed },
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(save(canvas));
+    const first = within(await canvas.findByRole("group", { name: "Sentinel why" }));
+    await waitFor(() =>
+      expect(first.getByRole("textbox", { name: "Label" })).toHaveAccessibleDescription(
+        "Sentinel enter a label.",
+      ),
+    );
+    await expect(first.getByRole("textbox", { name: "Label" })).toHaveFocus();
+    await expect(
+      fields(canvas).getByRole("button", { name: /Sentinel category/ }),
+    ).toHaveTextContent("Sentinel add an option.");
+    await expect(save(canvas)).toHaveAccessibleDescription(
+      "Save a new version of the form. Fix the marked fields to save.",
+    );
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    // An edit lets Save send again; every mark stands until the next answer.
+    await userEvent.keyboard("!");
+    await expect(
+      fields(canvas).getByRole("button", { name: /Sentinel category/ }),
+    ).toHaveTextContent("Sentinel add an option.");
+    await expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true");
+  },
+};
+
+/**
+ * Another version was saved first: the save sends the version the draft was edited from, and the
+ * refusal ends in the process editor's notice, focus on Keep my changes, which bases the draft on it.
+ */
+export const FormChanged: Story = {
+  parameters: { queries: formQueries({ versions: [v1] }) },
+  beforeEach: api(
+    [
+      [
+        saving,
+        (_request, body) => {
+          sent = body;
+          return json(
+            422,
+            failure("refused", "Sentinel version 2 was saved.", {
+              refusal: { code: "form-changed", message: "Sentinel version 2 was saved." },
+            }),
+          );
+        },
+      ],
+      [/GET .*\/forms\/[^/]+\/versions/, () => json(200, page([v1, v2]))],
+      [/GET .*\/forms\?/, () => json(200, page([formRow()]))],
+    ],
+    { draft: changed, base: v1.id },
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(save(canvas, 2));
+    await expect(
+      await canvas.findByText("Your changes are based on version 1; version 2 is now current."),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText("Keep my changes saves your draft over version 2."),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Keep my changes" })).toHaveFocus(),
+    );
+    await expect(sent?.base_version_id).toBe(v1.id);
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(canvas.getByRole("link", { name: "See version 2" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/forms/purchase-request/versions/2",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Keep my changes" }));
+    await waitFor(() => expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true"));
+    await expect(canvas.queryByText(/is now current/)).toBeNull();
+    await expect(
+      canvas.getByRole("heading", { name: "Sentinel purchase form", level: 1 }),
+    ).toHaveFocus();
+  },
+};
+
+/**
+ * Saving: the button says so and cannot be pressed again, nor Discard pressed; new fields are named
+ * from their labels.
+ */
+export const Saving: Story = {
+  beforeEach: api(
+    [
+      [
+        saving,
+        (_request, body) => {
+          sent = body;
+          return never();
+        },
+      ],
+    ],
+    {
+      draft: {
+        ...purchaseForm,
+        fields: [...purchaseForm.fields, { slug: "new_1", label: "Cost centre", type: "text" }],
+      },
+    },
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(save(canvas));
+    await expect(canvas.getByRole("button", { name: "Sending" })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    await expect(canvas.getByRole("button", { name: "Discard changes" })).toBeDisabled();
+    await waitFor(() => expect(sent).toBeDefined());
+    const schema = sent?.schema as FormSchema | undefined;
+    await expect(schema?.fields.map((f) => f.slug)).toEqual([
+      "reason",
+      "amount",
+      "category",
+      "cost_centre",
+    ]);
+  },
+};
+
+/** Offline, Save is disabled and says why; the draft stays. */
+export const Offline: Story = {
+  beforeEach: () => {
+    const restore = api([], { draft: changed })();
+    const onLine = Object.getOwnPropertyDescriptor(Navigator.prototype, "onLine");
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+    onlineManager.setOnline(false);
+    return () => {
+      restore();
+      if (onLine) Object.defineProperty(navigator, "onLine", onLine);
+      onlineManager.setOnline(true);
+    };
+  },
+  play: async ({ canvas }) => {
+    await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
+    await expect(save(canvas)).toHaveAccessibleDescription(
+      "Save a new version of the form. You are offline. Saving needs a connection.",
+    );
+    await expect(fields(canvas).getByRole("button", { name: /Sentinel why/ })).toBeVisible();
+  },
+};
+
+/** A reader who may not save the form's versions is told so, with the way back. */
+export const NotPermitted: Story = {
+  parameters: { queries: formQueries({ reader: session() }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("You cannot edit this form")).toBeVisible();
+    await expect(
+      canvas.getByRole("link", { name: "Back to Sentinel purchase form" }),
+    ).toHaveAttribute("href", "/projects/purchasing/forms/purchase-request");
+  },
+};
+
+/** In a card, any option is removable, Move up keeps focus, and Remove sends it to the next card. */
+export const CardActions: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(fields(canvas).getByRole("button", { name: /Sentinel category/ }));
+    const open = within(canvas.getByRole("group", { name: "Sentinel category" }));
+    await userEvent.click(open.getByRole("button", { name: "Remove option 1" }));
+    await expect(open.getByRole("textbox", { name: "Option 1" })).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: "Move up" }));
+    await expect(canvas.getByRole("button", { name: "Move up" })).toHaveFocus();
+    await expect(fields(canvas).getAllByRole("listitem")[1]).toContainElement(
+      open.getByRole("textbox", { name: "Label" }),
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
+    await expect(fields(canvas).getByRole("button", { name: /Sentinel amount/ })).toHaveFocus();
+  },
+};
+
+const modK = /Mac|iPhone|iPad/.test(navigator.platform)
+  ? "{Meta>}k{/Meta}"
+  : "{Control>}k{/Control}";
+
+/** Discard changes from the palette opens the confirmation with focus in it. */
+export const DiscardFromThePalette: Story = {
+  beforeEach: api([], { draft: changed }),
+  decorators: [
+    (Story: () => ReactNode) => (
+      <CommandPalette projects={[]} project={undefined}>
+        <Story />
+      </CommandPalette>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    await userEvent.keyboard(modK);
+    await userEvent.click(await screen.findByRole("option", { name: "Discard changes" }));
+    await waitFor(() =>
+      expect(
+        within(canvas.getByRole("group", { name: "Discard changes" })).getByRole("button", {
+          name: "Cancel",
+        }),
+      ).toHaveFocus(),
+    );
+  },
+};

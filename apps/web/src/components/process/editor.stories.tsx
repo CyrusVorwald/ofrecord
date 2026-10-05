@@ -193,7 +193,7 @@ export const FieldProblem: Story = {
     await expect(
       await report(canvas).findByText("Fix the fields marked to see the report."),
     ).toBeVisible();
-    await expect(save(canvas)).toHaveAccessibleDescription(/Fix the fields marked to save\.$/);
+    await expect(save(canvas)).toHaveAccessibleDescription(/Fix the marked fields to save\.$/);
     // With the draft's fields in question the server sends no sentences, so a card reads the
     // sentence its version saved.
     await userEvent.click(

@@ -14,22 +14,22 @@ export interface Option {
 /**
  * A choice's options, each a label to type, in their order (docs/data-model.md, Attribute types):
  * Add option, or Enter in a label, adds one with focus in its label, its id minted from "option"
- * and never shown, so a rename keeps it; Remove shows on an option `removable` allows, and puts
- * focus on the next label, else the one before, else Add option. The server's problem with them
- * shows under the group, marking the label at `invalid` when it names one.
+ * and never shown, so a rename keeps it; Remove shows on an option `removable` allows, any by
+ * default, and puts focus on the next label, else the one before, else Add option. The server's
+ * problem with them shows under the group, marking the label at `invalid` when it names one.
  */
 export function OptionsEditor({
   id,
   options,
   onChange,
-  removable,
+  removable = () => true,
   problem,
   invalid,
 }: {
   id: string;
   options: Option[];
   onChange: (options: Option[]) => void;
-  removable: (optionId: string) => boolean;
+  removable?: (optionId: string) => boolean;
   problem?: string | undefined;
   invalid?: number;
 }) {

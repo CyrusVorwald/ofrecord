@@ -439,6 +439,13 @@ export const operations = {
     kind: "read",
     permissions: ["project.read"],
   },
+  "list-form-versions": {
+    method: "GET",
+    path: "/forms/{form_id}/versions",
+    pathFields: ["form_id"],
+    kind: "read",
+    permissions: ["project.read"],
+  },
   "create-form": {
     method: "POST",
     path: "/forms",

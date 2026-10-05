@@ -14,7 +14,7 @@ import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { refuseArchived } from "../cases/load-state.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
-import { invalid, notFound, refused, ServiceError, slugTaken } from "../errors.ts";
+import { invalid, notFound, ServiceError, slugTaken } from "../errors.ts";
 import { emitEvents } from "../events.ts";
 import { ensureForm, findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
@@ -26,7 +26,7 @@ import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 import { type Template, templates } from "../templates/purchase-request.ts";
-import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
+import { nextVersionNumber, refuseStaleBase, setCurrentVersion } from "../versions.ts";
 import { resolveReferences } from "./references.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
@@ -38,6 +38,8 @@ const versionColumns = sql`id, process_id, version_number, definition, definitio
  * Process by it and `list-processes` filters by it, so the list never offers what start refuses.
  */
 export const startable = sql`archived_at IS NULL AND current_version_id IS NOT NULL`;
+
+const processVersions = { table: sql`process_versions`, parentColumn: sql`process_id` };
 
 async function loadProcess(tx: Tx, projectId: string, processId: string) {
   const process = await one<z.input<typeof ProcessRow>>(
@@ -98,21 +100,11 @@ async function saveVersion(
   source: Record<string, unknown> | null,
   base?: string | null,
 ) {
-  if (base !== undefined) {
-    if (base !== null && (await loadProcessVersion(ctx.tx, base)).process_id !== process.id)
-      throw notFound("That process version was not found.");
-    const locked = await one<{ id: string | null }>(
-      ctx.tx,
-      sql`SELECT current_version_id AS id FROM processes WHERE id = ${process.id} FOR UPDATE`,
-    );
-    if (locked?.id && locked.id !== base) {
-      const current = await loadProcessVersion(ctx.tx, locked.id);
-      throw refused({
-        code: "process-changed",
-        message: `Version ${current.version_number} of ${process.name} was saved after the version you edited. Your changes were not saved.`,
-      });
-    }
-  }
+  const parent = { table: sql`processes`, id: process.id, name: process.name };
+  await refuseStaleBase(ctx.tx, parent, processVersions, base, {
+    code: "process-changed",
+    missing: "That process version was not found.",
+  });
   // What it changes from the version it replaces: the base, which a save after another refuses.
   const { sentences, report, changes } = await check(
     ctx,
@@ -133,11 +125,7 @@ async function saveVersion(
       },
     );
   }
-  const parent = { table: sql`processes`, id: process.id };
-  const versionNumber = await nextVersionNumber(ctx.tx, parent, {
-    table: sql`process_versions`,
-    parentColumn: sql`process_id`,
-  });
+  const versionNumber = await nextVersionNumber(ctx.tx, parent, processVersions);
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, saved_by_actor_id, created_by_actor_id)
@@ -182,6 +170,7 @@ const listProcesses = implement(contracts.listProcesses, {
         (p) =>
           sql`SELECT ${processColumns},
                    (SELECT version_number FROM process_versions v WHERE v.id = processes.current_version_id) AS current_version_number,
+                   (SELECT definition->>'intake' FROM process_versions v WHERE v.id = processes.current_version_id) AS intake,
                    (SELECT count(*)::int FROM cases c WHERE c.process_id = processes.id AND c.final_state IS NULL) AS open_cases
               FROM processes
              WHERE project_id = ${input.project_id} AND ${input.startable ? startable : sql`true`} AND ${p.after} ${p.tail}`,

@@ -211,7 +211,7 @@ describe("an attribute's definition", () => {
       "config.options.0.label: Each option needs a label.",
     ]);
     expect(issues("select", { options: [{ label: "A" }] })).toEqual([
-      "config.options: Each option needs an id.",
+      "config.options.0.id: Each option needs an id.",
     ]);
     expect(
       issues("select", {

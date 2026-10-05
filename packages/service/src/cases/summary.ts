@@ -2,7 +2,7 @@ import { formatDate } from "@ofrecord/engine";
 import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { recordDisplayNames } from "../records/display-name.ts";
-import { optionsOf, valueText } from "../records/values.ts";
+import { valueTexter } from "../records/values.ts";
 import { one, type Tx } from "../session/index.ts";
 import type { LoadedCase } from "./load-state.ts";
 
@@ -36,37 +36,30 @@ export async function caseSummary(
 }
 
 /** The Case's facts as a person reads them, in the order the Audit package prints them. */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export async function caseFacts(
   tx: Tx,
-  loaded: Pick<LoadedCase, "row" | "attributes" | "values" | "state">,
+  loaded: Pick<LoadedCase, "row" | "attributes" | "values">,
 ): Promise<CaseSummary["facts"]> {
-  const actorName = (id: string) => loaded.state.names.actors[id] ?? "Someone";
-  const facts: CaseSummary["facts"] = [];
-  for (const a of loaded.attributes) {
-    if (a.archived_at) continue;
-    const text = valueText(a.type, loaded.values[a.slug], {
-      options: optionsOf(a.config),
-      actorName,
-    });
-    if (text) facts.push({ slug: a.slug, label: a.name, value: text });
-  }
-  if (loaded.row.intake_form_response_id) {
-    const intake = await one<{ values: Record<string, unknown>; schema: FormSchema }>(
-      tx,
-      sql`SELECT fr.values, fv.schema FROM form_responses fr JOIN form_versions fv ON fv.id = fr.form_version_id
-           WHERE fr.id = ${loaded.row.intake_form_response_id}`,
-    );
-    for (const field of intake?.schema.fields ?? []) {
-      if (field.attribute) continue;
-      const text = valueText(field.type, intake?.values[field.slug], {
-        options: field.options ?? [],
-        actorName,
-      });
-      if (text) facts.push({ slug: field.slug, label: field.label, value: text });
-    }
-  }
-  return facts;
+  const intake = loaded.row.intake_form_response_id
+    ? await one<{ values: Record<string, unknown>; schema: FormSchema }>(
+        tx,
+        sql`SELECT fr.values, fv.schema FROM form_responses fr JOIN form_versions fv ON fv.id = fr.form_version_id
+             WHERE fr.id = ${loaded.row.intake_form_response_id}`,
+      )
+    : undefined;
+  const held = [
+    ...loaded.attributes
+      .filter((a) => !a.archived_at)
+      .map((a) => ({ ...a, label: a.name, value: loaded.values[a.slug] })),
+    ...(intake?.schema.fields ?? [])
+      .filter((f) => !f.attribute)
+      .map((f) => ({ ...f, config: { options: f.options ?? [] }, value: intake?.values[f.slug] })),
+  ];
+  const textOf = await valueTexter(tx, held, null);
+  return held.flatMap((f) => {
+    const value = textOf(f, f.value);
+    return value ? [{ slug: f.slug, label: f.label, value }] : [];
+  });
 }
 
 /** How the emailed pages and notices name a Case: its title, then its Process, number, and start. */

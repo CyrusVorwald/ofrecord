@@ -410,8 +410,9 @@ export const CreatingProcess: Story = {
 };
 
 /**
- * The objects, each a link to its attributes, the organization's marked, then the forms and the
- * policies, listed with no page yet; New object in the objects' heading row.
+ * The objects, each a link to its attributes, the organization's marked, then the forms, each a
+ * link to its page, and the policies, listed with no page yet; New object and New form in their
+ * heading rows.
  */
 export const Definitions: Story = {
   play: async ({ canvas }) => {
@@ -424,8 +425,11 @@ export const Definitions: Story = {
     await expect(party).toHaveTextContent("PartypartyAcross the organization");
     await expect(canvas.getByRole("button", { name: "New object" })).toBeVisible();
     const forms = within(canvas.getByRole("list", { name: "Forms" }));
-    await expect(forms.getByText("Sentinel purchase form")).toBeVisible();
-    await expect(forms.queryByRole("link")).toBeNull();
+    await expect(forms.getByRole("link", { name: /Sentinel purchase form/ })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/forms/sentinel-purchase-form",
+    );
+    await expect(canvas.getByRole("button", { name: "New form" })).toBeVisible();
     const policies = within(canvas.getByRole("list", { name: "Policies" }));
     await expect(policies.getByRole("listitem")).toHaveTextContent(
       "Sentinel procurement policysentinel-procurement-policyAcross the organization",
@@ -444,6 +448,33 @@ export const NewObject: Story = {
     await userEvent.type(form.getByRole("textbox", { name: "Plural name" }), "Vendor sites");
     await userEvent.keyboard("{Escape}");
     await expect(canvas.getByRole("button", { name: "New object" })).toHaveFocus();
+  },
+};
+
+/** New form: a name and the slug that follows it; a taken slug's sentence at Slug, which takes focus. */
+export const NewForm: Story = {
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/forms$/,
+      () =>
+        json(
+          409,
+          failure("conflict", "Sentinel form slug taken.", {
+            issues: [{ path: ["slug"], message: "Sentinel form slug taken." }],
+          }),
+        ),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New form" }));
+    const form = within(canvas.getByRole("form", { name: "New form" }));
+    await expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await userEvent.keyboard("Travel request");
+    const slug = form.getByRole("textbox", { name: "Slug" });
+    await expect(slug).toHaveValue("travel-request");
+    await userEvent.click(form.getByRole("button", { name: "Create form" }));
+    await waitFor(() => expect(slug).toHaveAccessibleDescription("Sentinel form slug taken."));
+    await expect(slug).toHaveFocus();
   },
 };
 

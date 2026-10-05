@@ -548,4 +548,95 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(times.every((t, i) => i === 0 || t >= (times[i - 1] as number))).toBe(true);
     expect(times[1]).toBe(first.getTime());
   });
+
+  it("names a record a value refers to as the record read at the instant, as the case's facts do", async () => {
+    const supplier = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: s.projectId,
+      name: "Supplier",
+      plural_name: "Suppliers",
+      slug: "supplier",
+    });
+    await h.run("create-attribute", "admin", {
+      object_id: supplier.id,
+      name: "Name",
+      slug: "name",
+      type: "text",
+    });
+    const fabrikam = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: supplier.id,
+      values: { name: "Fabrikam" },
+    });
+    const started = await h.startPurchase({ amount: "40", vendor: "Fabrikam" });
+    const objectId = (await bundleAt(started.case.id, h.clock.now())).cases[0]?.record.object.id;
+    await h.run("create-attribute", "admin", {
+      object_id: objectId,
+      name: "Supplier",
+      slug: "supplier",
+      type: "record_reference",
+      config: { object_id: supplier.id },
+    });
+    await h.run("update-record", "admin", {
+      record_id: started.case.record_id,
+      values: { supplier: { record_id: fabrikam.id } },
+    });
+    // And a fact of the case's own, whose change the case's history tells.
+    const { case: row } = await h.run<{ case: { process_id: string } }>("get-case", "admin", {
+      project_id: s.projectId,
+      case_id: started.case.id,
+    });
+    await h.run("create-attribute", "admin", {
+      process_id: row.process_id,
+      name: "Contractor",
+      slug: "contractor",
+      type: "record_reference",
+      config: { object_id: supplier.id },
+    });
+    await h.run("set-fact", "admin", {
+      project_id: s.projectId,
+      case_id: started.case.id,
+      attribute: "contractor",
+      value: { record_id: fabrikam.id },
+    });
+    h.clock.advance(MINUTE);
+    const at = h.clock.now();
+    h.clock.advance(MINUTE);
+    await h.run("update-record", "admin", {
+      record_id: fabrikam.id,
+      values: { name: "Fabrikam Ltd" },
+    });
+    const supplierText = async (asOf: Date) =>
+      (await bundleAt(started.case.id, asOf)).cases[0]?.attribute_history.find(
+        (v) => v.attribute === "supplier",
+      )?.value_text;
+    expect(await supplierText(at)).toBe("Fabrikam");
+    expect(await supplierText(h.clock.now())).toBe("Fabrikam Ltd");
+    const read = await h.run<{ facts: { slug: string; text: string }[] }>("get-case", "admin", {
+      project_id: s.projectId,
+      case_id: started.case.id,
+    });
+    expect(read.facts.find((f) => f.slug === "supplier")?.text).toBe("Fabrikam Ltd");
+    // The name as of the instant stays when the attribute that gave it is archived later, in the
+    // package and in the case's history read as of the instant.
+    const names = await h.run<{ items: { id: string; slug: string }[] }>(
+      "list-attribute-definitions",
+      "admin",
+      { object_id: supplier.id },
+    );
+    await h.run("archive-attribute", "admin", {
+      attribute_id: names.items.find((a) => a.slug === "name")?.id,
+    });
+    expect(await supplierText(at)).toBe("Fabrikam");
+    const told = async (asOf?: Date) =>
+      (
+        await h.run<{ items: { sentence: string }[] }>("get-case-history", "admin", {
+          project_id: s.projectId,
+          case_id: started.case.id,
+          ...(asOf ? { as_of: asOf.toISOString() } : {}),
+        })
+      ).items
+        .map((e) => e.sentence)
+        .join("\n");
+    expect(await told(at)).toContain("Fabrikam");
+    expect(await told()).not.toContain("Fabrikam");
+  });
 });

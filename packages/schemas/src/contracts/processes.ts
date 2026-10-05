@@ -44,6 +44,8 @@ export const ProcessVersionRow = z
 export const ProcessListItem = ProcessRow.extend({
   /** The current version's number; null before the first save. */
   current_version_number: z.number().int().nullable(),
+  /** The slug of the current version's intake form; null before the first save. */
+  intake: z.string().nullable(),
   /** The open cases on any of its versions: every one for a caller who may save it, else those the caller reads. */
   open_cases: z.number().int(),
 }).meta({ id: "ProcessListItem" });

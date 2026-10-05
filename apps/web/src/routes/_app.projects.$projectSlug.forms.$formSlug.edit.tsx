@@ -1,0 +1,14 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { EditForm } from "@/components/forms/form-editor";
+import { loadFormPage, useFormCrumbs } from "@/components/forms/form-page";
+import { projectPageStates } from "@/components/shell/page-header";
+
+/** A form's editor: its draft as field cards beside its preview, saved as its next version. */
+export const Route = createFileRoute("/_app/projects/$projectSlug/forms/$formSlug/edit")({
+  loader: ({ context: { queryClient, project }, params }) =>
+    loadFormPage(queryClient, project.id, params.formSlug),
+  ...projectPageStates(useFormCrumbs, "This form does not exist"),
+  component: function Page() {
+    return <EditForm project={Route.useRouteContext().project} slug={Route.useParams().formSlug} />;
+  },
+});

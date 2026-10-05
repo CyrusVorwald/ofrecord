@@ -1,0 +1,13 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { FormPage, loadFormPage, useFormCrumbs } from "@/components/forms/form-page";
+import { projectPageStates } from "@/components/shell/page-header";
+
+/** A form by its slug: its current version read-only, with its preview and its versions. */
+export const Route = createFileRoute("/_app/projects/$projectSlug/forms/$formSlug/")({
+  loader: ({ context: { queryClient, project }, params }) =>
+    loadFormPage(queryClient, project.id, params.formSlug),
+  ...projectPageStates(useFormCrumbs, "This form does not exist"),
+  component: function Page() {
+    return <FormPage project={Route.useRouteContext().project} slug={Route.useParams().formSlug} />;
+  },
+});

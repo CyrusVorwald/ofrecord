@@ -319,7 +319,12 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         (e.code === code || (e.details.refusal as { code?: string } | undefined)?.code === code) &&
         (message === undefined || e.message === message),
     );
-  type Listed = { id: string; current_version_number: number | null; open_cases: number };
+  type Listed = {
+    id: string;
+    current_version_number: number | null;
+    intake: string | null;
+    open_cases: number;
+  };
   const processes = async () =>
     (
       await h.run<{ items: Listed[] }>("list-processes", "admin", {
@@ -335,9 +340,13 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       )
     ).items;
 
-  it("lists each process with its current version's number and open cases, and each version with its own", async () => {
+  it("lists each process with its current version's number, intake form, and open cases, and each version with its own", async () => {
     const purchase = async () => (await processes()).find((p) => p.id === installed.process.id);
-    expect(await purchase()).toMatchObject({ current_version_number: 2, open_cases: 0 });
+    expect(await purchase()).toMatchObject({
+      current_version_number: 2,
+      intake: "purchase-request",
+      open_cases: 0,
+    });
     expect((await processes()).find((p) => p.id !== installed.process.id)).toMatchObject({
       current_version_number: null,
       open_cases: 0,
@@ -394,7 +403,11 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     const raced = await Promise.allSettled([save(v3.id), save(v3.id)]);
     expect(raced.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
     const lost = raced.find((r) => r.status === "rejected");
-    await fails(Promise.reject(lost?.reason), "process-changed");
+    await fails(
+      Promise.reject(lost?.reason),
+      "process-changed",
+      "Version 4 of Purchase request was saved after the version you edited. Your changes were not saved.",
+    );
     // Without a base, a save is taken as the API always took it.
     expect((await save(undefined)).version_number).toBe(5);
     // A version of another process is none of this one's.

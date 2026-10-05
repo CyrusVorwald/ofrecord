@@ -1,20 +1,42 @@
 import { z } from "zod";
+import type { Issue } from "./envelope.ts";
 import { formFieldTypes } from "./lists.ts";
 
 export { formFieldTypes };
 
 /** A select's options, by id and label, as a Form field and an Attribute's `config` hold them. */
-export const SelectOptions = z.array(z.object({ id: z.string().min(1), label: z.string().min(1) }));
+export const SelectOptions = z.array(
+  z.object({
+    id: z.string({ error: "Each option needs an id." }).min(1, "Each option needs an id."),
+    label: z
+      .string({ error: "Each option needs a label." })
+      .regex(/\S/, "Each option needs a label."),
+  }),
+);
+
+/** A choice's options missing or an id held twice, at its path; null when neither. */
+export function optionsIssue(options: readonly { id: string }[] | undefined): Issue | null {
+  if (!options?.length) return { path: ["options"], message: "Add an option." };
+  const ids = options.map((o) => o.id);
+  const twice = ids.find((id, i) => ids.indexOf(id) !== i);
+  return twice === undefined
+    ? null
+    : { path: ["options"], message: `Two options have the id ${twice}.` };
+}
+
+const choiceTypes: readonly string[] = ["select", "multi_select"];
 
 /**
  * A Form version's `schema` (docs/data-model.md, forms). Fields are typed like Attributes so an
  * intake response can seed a Record: a field with `attribute` writes its value to that Attribute
- * of the Process's Object. Values are keyed by field slug.
+ * of the Process's Object. Values are keyed by field slug. Every problem is named at its path.
  */
 export const FormField = z
   .strictObject({
-    slug: z.string().regex(/^[a-z][a-z0-9_]*$/),
-    label: z.string().min(1),
+    slug: z
+      .string()
+      .regex(/^[a-z][a-z0-9_]*$/, "A slug is lowercase letters, digits, and underscores."),
+    label: z.string().regex(/\S/, "Enter a label."),
     type: z.enum(formFieldTypes),
     required: z.boolean().optional(),
     description: z.string().optional(),
@@ -27,9 +49,17 @@ export const FormField = z
       .regex(/^[A-Z]{3}$/, "must be three capital letters")
       .optional(),
   })
-  .refine((f) => (f.currency !== undefined) === (f.type === "currency"), {
-    message: "A currency field names its currency, and no other field takes one.",
-    path: ["currency"],
+  .superRefine((f, ctx) => {
+    if ((f.currency !== undefined) !== (f.type === "currency"))
+      ctx.addIssue({
+        code: "custom",
+        message: "A currency field names its currency, and no other field takes one.",
+        path: ["currency"],
+      });
+    const options = choiceTypes.includes(f.type)
+      ? optionsIssue(f.options)
+      : f.options && { path: ["options"], message: "Only a choice field takes options." };
+    if (options) ctx.addIssue({ code: "custom", ...options });
   })
   .meta({ id: "FormField" });
 export type FormField = z.infer<typeof FormField>;
@@ -37,7 +67,17 @@ export type FormField = z.infer<typeof FormField>;
 export const FormSchema = z
   .strictObject({
     schemaVersion: z.literal(1),
-    fields: z.array(FormField).min(1),
+    fields: z.array(FormField).min(1, "Add a field."),
+  })
+  .superRefine((s, ctx) => {
+    s.fields.forEach((f, i) => {
+      if (s.fields.findIndex((g) => g.slug === f.slug) < i)
+        ctx.addIssue({
+          code: "custom",
+          message: `Two fields have the slug ${f.slug}.`,
+          path: ["fields", i, "slug"],
+        });
+    });
   })
   .meta({ id: "FormSchema" });
 export type FormSchema = z.infer<typeof FormSchema>;

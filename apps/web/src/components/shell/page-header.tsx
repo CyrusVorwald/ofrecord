@@ -16,7 +16,7 @@ import { managesProject, useSession } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { PaletteButton } from "./command-palette";
 
-type Crumb = { label: string; link?: ReactElement };
+export type Crumb = { label: string; link?: ReactElement };
 
 /**
  * A page under a project: its header, then `heading`, which takes focus by `headingId`, over
@@ -88,10 +88,10 @@ export const projectCrumb = ({ name, slug }: Project): Crumb => ({
 });
 
 /**
- * Where a page of a project's definitions sits, then `trail`: from the settings to the project's,
- * or, for a reader who does not configure the project, from the project's cases.
+ * Where a page of a project's definitions sits, then `trail`, less what it leaves out: from the
+ * settings to the project's, or, for a reader who does not configure the project, from its cases.
  */
-export function useProjectCrumbs(project: Project, trail: Crumb[]): Crumb[] {
+export function useProjectCrumbs(project: Project, trail: (Crumb | "" | undefined)[]): Crumb[] {
   return [
     ...(managesProject(useSession(), project.id)
       ? [
@@ -103,7 +103,7 @@ export function useProjectCrumbs(project: Project, trail: Crumb[]): Crumb[] {
           },
         ]
       : [projectCrumb(project)]),
-    ...trail,
+    ...trail.filter((crumb): crumb is Crumb => !!crumb),
   ];
 }
 

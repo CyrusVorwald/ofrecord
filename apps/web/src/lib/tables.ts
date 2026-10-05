@@ -33,6 +33,11 @@ export const policyList = (projectId: string) =>
   defineCollection("policies", "list-policies").listOptions({ project_id: projectId, limit: 200 });
 export const formList = (projectId: string) =>
   defineCollection("forms", "list-forms").listOptions({ project_id: projectId, limit: 200 });
+export type FormRow = Output<"list-forms">["items"][number];
+/** A form's versions, oldest first, read whole under the forms so a save reaches them. */
+export const formVersionList = (formId: string) =>
+  defineCollection("forms", "list-form-versions").listOptions({ form_id: formId, limit: 200 });
+export type FormVersion = Output<"list-form-versions">["items"][number];
 export const documentTypeList = defineCollection(
   "document-types",
   "list-document-types",

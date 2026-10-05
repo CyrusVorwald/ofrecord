@@ -1,5 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useId } from "react";
+import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import { formList, objectList, type Project, policyList } from "@/lib/tables";
@@ -102,28 +104,79 @@ function CreateObject({
   );
 }
 
-/** Definitions listed with no page of their own yet, by name, their rows plain. */
-const unlinked = (
-  title: string,
-  rows: {
-    id: string;
-    name: string;
-    slug: string;
-    project_id: string | null;
-    archived_at: string | null;
-  }[],
-) => (
-  <DefinitionSection
-    title={title}
-    empty={`No ${title.toLowerCase()}`}
-    rows={byName(rows).map((r) => ({ key: r.id, children: scoped(r) }))}
-  />
-);
+/**
+ * The forms the project's processes may take in, its own and the organization's, by name, each a
+ * link to its page; New form in the heading row for a reader who may create one in the project,
+ * which opens the new form's editor, where its first version is made.
+ */
+export function Forms({ project }: { project: Project }) {
+  const session = useSession();
+  return (
+    <DefinitionSection
+      title="Forms"
+      create={
+        mayRun(session, "create-form", project.id) && {
+          label: "New form",
+          form: (close) => <CreateForm project={project} onClose={close} />,
+        }
+      }
+      empty="No forms"
+      page={{
+        link: (formSlug) => ({
+          to: "/projects/$projectSlug/forms/$formSlug",
+          params: { projectSlug: project.slug, formSlug },
+        }),
+        heading: "form-heading",
+      }}
+      rows={byName(useSuspenseQuery(formList(project.id)).data.items).map((f) => ({
+        key: f.slug,
+        children: scoped(f),
+      }))}
+    />
+  );
+}
 
-/** The forms the project's processes may take in, its own and the organization's. */
-export const Forms = ({ project }: { project: Project }) =>
-  unlinked("Forms", useSuspenseQuery(formList(project.id)).data.items);
+/** New form: its name and its slug; created with no version, its editor opens. */
+function CreateForm({ project, onClose }: { project: Project; onClose: () => void }) {
+  const navigate = useNavigate();
+  const create = useWrite("create-form", { invalidates: [keys.lists("forms")] });
+  return (
+    <NewDefinition
+      label="New form"
+      act="Create form"
+      write={create}
+      prefix="form"
+      onClose={onClose}
+      onSubmit={(data) =>
+        create.mutate(
+          {
+            project_id: project.id,
+            name: String(data.get("name")),
+            slug: String(data.get("slug")),
+          },
+          {
+            onSuccess: async ({ form }) => {
+              await navigate({
+                to: "/projects/$projectSlug/forms/$formSlug/edit",
+                params: { projectSlug: project.slug, formSlug: form.slug },
+              });
+              focusShown(document.getElementById("editor-heading"));
+            },
+          },
+        )
+      }
+    />
+  );
+}
 
 /** The policies the project's requirements may cite, its own and the organization's. */
-export const Policies = ({ project }: { project: Project }) =>
-  unlinked("Policies", useSuspenseQuery(policyList(project.id)).data.items);
+export const Policies = ({ project }: { project: Project }) => (
+  <DefinitionSection
+    title="Policies"
+    empty="No policies"
+    rows={byName(useSuspenseQuery(policyList(project.id)).data.items).map((r) => ({
+      key: r.id,
+      children: scoped(r),
+    }))}
+  />
+);

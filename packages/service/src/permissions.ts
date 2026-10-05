@@ -71,12 +71,17 @@ export async function asSystem<T>(
 ): Promise<T> {
   const system = await systemActorOf(tx, session.organizationId);
   if (!system) throw new Error("The organization has no system actor.");
+  return asActor(tx, system.id, (inner) => fn(inner, system));
+}
+
+/** Runs `fn` in a savepoint bound to `actorId`, reading only what they may, then binds the Actor bound before. */
+export function asActor<T>(tx: Tx, actorId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   const name = settingNames.actorId;
-  const bind = (actorId: string) => sql`SELECT set_config(${name}, ${actorId}, true)`;
+  const bind = (id: string) => sql`SELECT set_config(${name}, ${id}, true)`;
   return tx.transaction(async (inner) => {
     const saved = await one<{ id: string }>(inner, sql`SELECT current_setting(${name}) AS id`);
-    await inner.execute(bind(system.id));
-    const out = await fn(inner, system);
+    await inner.execute(bind(actorId));
+    const out = await fn(inner);
     await inner.execute(bind(saved?.id ?? ""));
     return out;
   });

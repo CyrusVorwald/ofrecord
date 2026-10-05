@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { type Fact, historyCommand, run } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { asSystem } from "../permissions.ts";
-import { recordDisplayNames } from "../records/display-name.ts";
+import { retitleCases } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { entryInstant } from "./instant.ts";
@@ -30,13 +30,7 @@ export async function afterRecordChange(
       sql`SELECT id, final_state FROM cases WHERE record_id = ${recordId} ORDER BY id FOR UPDATE`,
     );
     // The rows are locked in id order above; one statement retitles those whose title moved.
-    const text = (await recordDisplayNames(tx, [{ record_id: recordId, number: 0 }], null)).text(
-      recordId,
-    );
-    const title = sql`COALESCE(${text}, 'Case ' || number)`;
-    await tx.execute(
-      sql`UPDATE cases SET title = ${title} WHERE record_id = ${recordId} AND title IS DISTINCT FROM ${title}`,
-    );
+    await retitleCases(tx, recordId, sql`record_id = ${recordId}`);
     const emits: (() => Promise<string[]>)[] = [];
     for (const c of cases.filter((c) => c.final_state === null)) {
       const loaded = await loadCase(tx, { caseId: c.id });

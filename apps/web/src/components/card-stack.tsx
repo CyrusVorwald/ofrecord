@@ -1,4 +1,6 @@
+import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
+import { PlusIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent,
@@ -92,6 +94,7 @@ export function OpenCard({
   stack,
   label,
   name,
+  nameLabel = "Name",
   onName,
   nameProblem,
   nameDescription,
@@ -106,6 +109,7 @@ export function OpenCard({
   stack: CardStack;
   label: string;
   name: string;
+  nameLabel?: string;
   onName?: ((name: string) => void) | undefined;
   nameProblem?: string | undefined;
   nameDescription?: ReactNode;
@@ -136,7 +140,7 @@ export function OpenCard({
         {onName ? (
           <TextField
             id={nameFieldId(id)}
-            label="Name"
+            label={nameLabel}
             value={name}
             onChange={(event) => onName(event.target.value)}
             problem={nameProblem}
@@ -154,3 +158,79 @@ export function OpenCard({
     </div>
   );
 }
+
+/**
+ * The moves `mover` allows a card of the draft, and the move, which keeps focus on what moved: on
+ * its card, or on the same button while it can move further, else on the other.
+ */
+export function movesOf<D>(
+  editing: Pick<CardStack, "openId" | "focusOn"> & {
+    definition: D;
+    change: (edit: (draft: D) => D) => void;
+  },
+  id: string,
+  mover: (draft: D, id: string, delta: -1 | 1) => D,
+) {
+  const { definition, change, focusOn } = editing;
+  const moves = ([-1, 1] as const).filter((delta) => mover(definition, id, delta) !== definition);
+  const move = (delta: -1 | 1) => {
+    if (!moves.includes(delta)) return;
+    const moved = mover(definition, id, delta);
+    change(() => moved);
+    const again = mover(moved, id, delta) !== moved;
+    focusOn(editing.openId === id ? fieldId(id, delta < 0 === again ? "up" : "down") : cardId(id));
+  };
+  return { moves, move };
+}
+
+/** Move up and Move down, shown only where there is one, then Remove when `remove` is given. */
+export const partActions = (
+  id: string,
+  moves: (-1 | 1)[],
+  move: (delta: -1 | 1) => void,
+  remove: (() => void) | undefined,
+) =>
+  (moves.length > 0 || remove) && (
+    <>
+      {moves.map((delta) => (
+        <Button
+          key={delta}
+          id={fieldId(id, delta < 0 ? "up" : "down")}
+          variant="outline"
+          size="sm"
+          touch
+          onClick={() => move(delta)}
+        >
+          {delta < 0 ? "Move up" : "Move down"}
+        </Button>
+      ))}
+      {remove && (
+        <Button variant="ghost" size="sm" touch onClick={remove} className="text-destructive">
+          Remove
+        </Button>
+      )}
+    </>
+  );
+
+/** Focuses the card after `id` in `order` once it is gone, else the one before, else `fallback`. */
+export function focusAfterRemoving(
+  stack: Pick<CardStack, "focusOn">,
+  order: string[],
+  id: string,
+  fallback: string,
+) {
+  const at = order.indexOf(id);
+  const next = order[at + 1] ?? order[at - 1];
+  stack.focusOn(next ? cardId(next) : fallback);
+}
+
+/** An outline button that adds a card to the draft. */
+export const AddButton = ({
+  children,
+  ...props
+}: { children: ReactNode } & ComponentProps<typeof Button>) => (
+  <Button variant="outline" size="sm" touch className="self-start" {...props}>
+    <PlusIcon aria-hidden />
+    {children}
+  </Button>
+);
