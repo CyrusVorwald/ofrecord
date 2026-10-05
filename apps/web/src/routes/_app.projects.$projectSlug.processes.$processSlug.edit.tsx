@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { EditProcess } from "@/components/process/editor";
-import { loadProcessPage, useProcessCrumbs } from "@/components/process/process-page";
-import { projectPageStates } from "@/components/shell/page-header";
+import { loadProcessPage } from "@/components/process/process-page";
+import { projectPageStates, useDefinitionCrumbs } from "@/components/shell/page-header";
 import {
   attributeList,
   documentTypeList,
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$pro
       attributeList({ object_id: process.object_id, process_id: process.id }),
     );
   },
-  ...projectPageStates(useProcessCrumbs, "This process does not exist"),
+  ...projectPageStates(useDefinitionCrumbs, "This process does not exist"),
   component: function Page() {
     return <EditProcess project={useProject()} slug={Route.useParams().processSlug} />;
   },

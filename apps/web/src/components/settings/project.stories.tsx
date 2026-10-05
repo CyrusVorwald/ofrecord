@@ -68,7 +68,15 @@ const queries = (
   [formList(PROJECT_ID).queryKey, page([definition(1, "Sentinel purchase form", PROJECT_ID)])],
   [
     policyList(PROJECT_ID).queryKey,
-    page([{ ...definition(2, "Sentinel procurement policy", null), citation: null }]),
+    page([
+      { ...definition(2, "Sentinel procurement policy", null), citation: null },
+      // The project's own, under the organization's slug, which it hides in the project.
+      {
+        ...definition(3, "Sentinel own policy", PROJECT_ID),
+        slug: "sentinel-procurement-policy",
+        citation: null,
+      },
+    ]),
   ],
 ];
 
@@ -138,6 +146,8 @@ const archiving: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/ar
 const restoring: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/restore$`);
 const creating: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/processes$`);
 const creatingObject: Handler[0] = /POST \/api\/v1\/objects$/;
+/** What the last New policy sent. */
+let created: Record<string, unknown> | undefined;
 
 const meta = {
   title: "Settings/Project",
@@ -451,9 +461,9 @@ export const CreatingProcess: Story = {
 };
 
 /**
- * The objects, each a link to its attributes, the organization's marked, then the forms, each a
- * link to its page, and the policies, listed with no page yet; New object and New form in their
- * heading rows.
+ * The objects, each a link to its attributes, the organization's marked, then the forms and the
+ * policies, each a link to its page, the project's policy hiding the organization's of its slug;
+ * New object, New form, and New policy in their heading rows.
  */
 export const Definitions: Story = {
   play: async ({ canvas }) => {
@@ -472,8 +482,42 @@ export const Definitions: Story = {
     );
     await expect(canvas.getByRole("button", { name: "New form" })).toBeVisible();
     const policies = within(canvas.getByRole("list", { name: "Policies" }));
-    await expect(policies.getByRole("listitem")).toHaveTextContent(
-      "Sentinel procurement policysentinel-procurement-policyAcross the organization",
+    const policy = policies.getByRole("link");
+    await expect(policy).toHaveTextContent(/^Sentinel own policysentinel-procurement-policy$/);
+    await expect(policy).toHaveAttribute(
+      "href",
+      "/projects/purchasing/policies/sentinel-procurement-policy",
+    );
+    await expect(canvas.getByRole("button", { name: "New policy" })).toBeVisible();
+  },
+};
+
+/** New policy: a name, the slug that follows it, and a citation, sent with the project. */
+export const NewPolicy: Story = {
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/policies$/,
+      (_request, body) => {
+        created = body;
+        return never();
+      },
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New policy" }));
+    const form = within(canvas.getByRole("form", { name: "New policy" }));
+    await expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await userEvent.keyboard("Travel policy");
+    await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("travel-policy");
+    await userEvent.type(form.getByRole("textbox", { name: "Citation" }), "Policy 7");
+    await userEvent.click(form.getByRole("button", { name: "Create policy" }));
+    await waitFor(() =>
+      expect(created).toEqual({
+        project_id: PROJECT_ID,
+        name: "Travel policy",
+        slug: "travel-policy",
+        citation: "Policy 7",
+      }),
     );
   },
 };

@@ -2,13 +2,13 @@ import type { FormSchema } from "@ofrecord/schemas";
 import { type QueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
 import { Section } from "@/components/section";
-import { ProjectPage, useProjectCrumbs } from "@/components/shell/page-header";
-import { columns, useEditEntry } from "@/components/version-editor";
+import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
+import { columns, useEditEntry, useSaveRefusal } from "@/components/version-editor";
 import { savedFacts, VersionSection, VersionsList } from "@/components/versions-list";
-import { mayRun, useSession } from "@/lib/session";
 import {
   type Attribute,
   attributeList,
+  bySlugProjectFirst,
   type FormRow,
   type FormVersion,
   formList,
@@ -34,7 +34,7 @@ export async function loadFormPage(queryClient: QueryClient, projectId: string, 
     queryClient.ensureQueryData(formList(projectId)),
     queryClient.ensureQueryData(processList(projectId)),
   ]);
-  const form = items.find((f) => f.slug === slug);
+  const form = bySlugProjectFirst(items, slug);
   if (!form) throw notFound();
   const [versions] = await Promise.all([
     queryClient.ensureQueryData(formVersionList(form.id)),
@@ -47,8 +47,9 @@ export async function loadFormPage(queryClient: QueryClient, projectId: string, 
 
 /** Found by the loader: the form, its versions newest first, and where its fields may save. */
 export function useForm(project: Project, slug: string) {
-  const form = useSuspenseQuery(formList(project.id)).data.items.find(
-    (f) => f.slug === slug,
+  const form = bySlugProjectFirst(
+    useSuspenseQuery(formList(project.id)).data.items,
+    slug,
   ) as FormRow;
   const versions = [...useSuspenseQuery(formVersionList(form.id)).data.items].reverse();
   const objects = intakeObjects(useSuspenseQuery(processList(project.id)).data.items, slug);
@@ -59,23 +60,10 @@ export function useForm(project: Project, slug: string) {
   const targets = (lists[0] ?? []).filter((a) =>
     lists.every((l) => l.some((b) => b.slug === a.slug)),
   );
-  return { form, versions, targets, params: { projectSlug: project.slug, formSlug: form.slug } };
+  const params = { projectSlug: project.slug, formSlug: form.slug };
+  const link = <Link to="/projects/$projectSlug/forms/$formSlug" params={params} />;
+  return { form, versions, targets, params, crumb: { name: form.name, link } };
 }
-
-/** Where a form's pages sit: under its project's settings, then the form, then `last` when given. */
-export const useFormCrumbs = (project: Project, form?: FormRow, last?: string) =>
-  useProjectCrumbs(project, [
-    form && {
-      label: form.name,
-      link: (
-        <Link
-          to="/projects/$projectSlug/forms/$formSlug"
-          params={{ projectSlug: project.slug, formSlug: form.slug }}
-        />
-      ),
-    },
-    last && { label: last },
-  ]);
 
 /** A version's fields as cards that do not open, beside the form as a requester sees it. */
 const FormFields = ({ schema, targets }: { schema: FormSchema; targets: Attribute[] }) => (
@@ -93,20 +81,15 @@ const FormFields = ({ schema, targets }: { schema: FormSchema; targets: Attribut
   </div>
 );
 
-/** Whether the reader may save the form's versions: where it lives, open, with the permission. */
-export const useEditable = (project: Project, form: FormRow) =>
-  (form.project_id === null || !project.archived_at) &&
-  mayRun(useSession(), "save-form-version", form.project_id ?? undefined);
-
 /**
  * A form (docs/client-architecture.md, Forms): its current version read-only, its fields beside
  * the form as a requester sees it, then every version newest first; Edit for whoever may save one.
  */
 export function FormPage({ project, slug }: { project: Project; slug: string }) {
   const navigate = useNavigate();
-  const { form, versions, targets, params } = useForm(project, slug);
+  const { form, versions, targets, params, crumb } = useForm(project, slug);
   const current = versions.find((v) => v.id === form.current_version_id);
-  const editable = useEditable(project, form);
+  const editable = useSaveRefusal(project, form, "form") === null;
   const edit = useEditEntry({
     editable,
     kind: "form",
@@ -118,7 +101,7 @@ export function FormPage({ project, slug }: { project: Project; slug: string }) 
   });
   return (
     <ProjectPage
-      crumbs={useFormCrumbs(project, form)}
+      crumbs={useDefinitionCrumbs(project, crumb)}
       heading={form.name}
       headingId="form-heading"
       actions={edit}
@@ -157,12 +140,12 @@ export function FormVersionPage({
   slug: string;
   number: number;
 }) {
-  const { form, versions, targets, params } = useForm(project, slug);
+  const { form, versions, targets, params, crumb } = useForm(project, slug);
   const version = versions.find((v) => v.version_number === number) as FormVersion;
   const current = versions.find((v) => v.id === form.current_version_id);
   return (
     <ProjectPage
-      crumbs={useFormCrumbs(project, form, `Version ${number}`)}
+      crumbs={useDefinitionCrumbs(project, crumb, `Version ${number}`)}
       heading={form.name}
       headingId="form-heading"
     >

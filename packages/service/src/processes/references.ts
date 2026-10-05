@@ -16,9 +16,11 @@ export async function resolveReferences(
     tx,
     sql`SELECT slug FROM forms WHERE archived_at IS NULL AND (project_id IS NULL OR project_id = ${scope.projectId})`,
   );
+  // The project's policy last, so it names a slug the organization's shares, as load-state resolves it.
   const policies = await rows<{ slug: string; name: string }>(
     tx,
-    sql`SELECT slug, name FROM policies WHERE archived_at IS NULL AND (project_id IS NULL OR project_id = ${scope.projectId})`,
+    sql`SELECT slug, name FROM policies WHERE archived_at IS NULL AND (project_id IS NULL OR project_id = ${scope.projectId})
+         ORDER BY project_id NULLS FIRST`,
   );
   const attributes = await rows<{ slug: string; name: string; type: string }>(
     tx,

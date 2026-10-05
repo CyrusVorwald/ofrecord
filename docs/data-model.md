@@ -122,7 +122,7 @@ An Attribute's `type` and `is_multi_value` are fixed when it is made, and it kee
 | `policies` | `project_id` (nullable), `name`, `slug`, `citation`, `current_version_id`, `archived_at` | 1 |
 | `policy_versions` | `policy_id`, `version_number`, `text`, `effective_from`, `effective_until` (after `effective_from` when set), `source_url`; the saver is `created_by_actor_id` | 1 |
 
-`policy_versions.effective_until` is the first day the version is no longer in force. Both dates are UTC days from 00:00 UTC: a version is in force at an instant when its `effective_from` is at or before it and its `effective_until` is after it.
+`policy_versions.effective_until` is the first day the version is no longer in force. Both dates are UTC days from 00:00 UTC: a version is in force at an instant when its `effective_from` is at or before it and its `effective_until` is after it. Versions may overlap: when two cover a day, the one with the later `effective_from` is in force, whatever order they were saved in; on the same start day, the higher version number. A version saved to start on a later day takes over without ending the one before.
 
 A Requirement's cited slug resolves to the Case's Project's Policy when one exists, and to the Organization's otherwise.
 

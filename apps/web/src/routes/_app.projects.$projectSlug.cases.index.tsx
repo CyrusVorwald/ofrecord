@@ -107,6 +107,7 @@ function CasesPage() {
     return (
       <NotHere
         title={why.title}
+        level={2}
         back={
           clear && (
             <Button variant="outline" onClick={() => go(clear.to)} touch>

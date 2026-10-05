@@ -18,6 +18,8 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { EditProcess } from "@/components/process/editor";
 import { apple, CommandPalette } from "@/components/shell/command-palette";
 import type { Output } from "@/lib/api";
+import { utcDay } from "@/lib/format";
+import { processOptions } from "@/lib/intake";
 import { keys } from "@/lib/keys";
 import type { Session } from "@/lib/session";
 import {
@@ -31,9 +33,12 @@ import {
   type FormVersion,
   formList,
   formVersionList,
+  type PolicyRow,
+  type PolicyVersion,
   type ProcessListItem,
   type ProcessVersion,
   policyList,
+  policyOptions,
   processList,
   type RecordRow,
   roleList,
@@ -1213,6 +1218,70 @@ export const formQueries = (options: { versions?: FormVersion[]; reader?: Sessio
 export const formDraftKey = () => {
   const { organization, actor } = definitionManager();
   return `ofrecord:draft:form:${organization.id}:${actor.id}:${FORM_ID}`;
+};
+
+export const POLICY_ID = "0190a000-0000-7000-8000-0000000000c5";
+
+export const policyVersion = (n: number, fields: Partial<PolicyVersion> = {}): PolicyVersion => ({
+  id: `0190a000-0000-7000-8000-0000000006${String(n).padStart(2, "0")}`,
+  policy_id: POLICY_ID,
+  version_number: n,
+  text: `Sentinel text of version ${n}.\nIts second line.`,
+  effective_from: "2026-01-01",
+  effective_until: null,
+  source_url: null,
+  saved_by_actor_id: people.ada.id,
+  created_at: `2026-09-${String(n).padStart(2, "0")}T09:00:00.000Z`,
+  ...fields,
+});
+
+/**
+ * The reads a policy's pages make: the reader, by default one who manages the project's
+ * definitions; the project's procurement policy with `versions`, `inForce` the one in force today
+ * (the last unless given); and the purchase request, whose budget review cites the policy.
+ */
+export const policyQueries = (
+  options: {
+    versions?: PolicyVersion[];
+    inForce?: PolicyVersion | null;
+    policy?: Partial<PolicyRow>;
+    reader?: Session;
+  } = {},
+) => {
+  const versions = options.versions ?? [policyVersion(1), policyVersion(2)];
+  const policy: PolicyRow = {
+    ...row(5, "Sentinel procurement policy", "procurement-policy"),
+    project_id: PROJECT_ID,
+    citation: "Sentinel policy 3.1",
+    current_version_id: versions.at(-1)?.id ?? null,
+    ...options.policy,
+  };
+  return [
+    directoryQuery,
+    [keys.session(), options.reader ?? definitionManager()],
+    [policyList(PROJECT_ID).queryKey, page([policy])],
+    [
+      policyOptions(POLICY_ID, utcDay()).queryKey,
+      {
+        policy,
+        version: options.inForce === undefined ? (versions.at(-1) ?? null) : options.inForce,
+        versions,
+      },
+    ],
+    [processList(PROJECT_ID).queryKey, page([processListItem()])],
+    [
+      processOptions(PROJECT_ID, PROCESS_ID).queryKey,
+      {
+        process: processListItem(),
+        current_version: processVersion(2, {
+          definition: purchaseDefinition,
+          sentences: purchaseSentences,
+        }),
+        intake_form: null,
+        object_attributes: [],
+      },
+    ],
+  ];
 };
 
 /** Ctrl or Cmd with K, as the platform presses it. */

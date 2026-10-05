@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatAge, formatDate, formatDateTime, formatInstant, formatShortDate } from "./format";
+import {
+  formatAge,
+  formatDate,
+  formatDateTime,
+  formatInstant,
+  formatShortDate,
+  utcDay,
+} from "./format";
 
 describe("what the client words itself", () => {
   it("writes a day and an instant in UTC, as the engine does", () => {
@@ -7,6 +14,9 @@ describe("what the client words itself", () => {
     expect(formatDateTime("2026-05-03T14:05:59.000Z")).toBe("3 May 2026, 14:05 UTC");
     expect(formatDateTime("2026-05-03T04:07:00.000+02:00")).toBe("3 May 2026, 02:07 UTC");
     expect(formatInstant("2026-05-03T14:05:07.900Z")).toBe("3 May 2026, 14:05:07 UTC");
+    // A policy's day is UTC's, whatever the reader's zone, and prints as itself.
+    expect(utcDay(new Date("2026-05-03T23:30:00.000-02:00"))).toBe("2026-05-04");
+    expect(formatDate("2026-05-04")).toBe("4 May 2026");
   });
 
   it("writes a list's day without the year of the day it is read on", () => {

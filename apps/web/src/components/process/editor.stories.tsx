@@ -479,7 +479,7 @@ export const FromThePalette: Story = {
 export const NotPermitted: Story = {
   parameters: { queries: queries({ reader: session() }) },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("You cannot edit this process")).toBeVisible();
+    await expect(canvas.getByText("You cannot save a version of this process")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Back to Purchase request" })).toHaveAttribute(
       "href",
       "/projects/purchasing/processes/purchase-request",

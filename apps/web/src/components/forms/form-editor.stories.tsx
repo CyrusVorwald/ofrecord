@@ -403,7 +403,7 @@ export const Offline: Story = {
 export const NotPermitted: Story = {
   parameters: { queries: formQueries({ reader: session() }) },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("You cannot edit this form")).toBeVisible();
+    await expect(canvas.getByText("You cannot save a version of this form")).toBeVisible();
     await expect(
       canvas.getByRole("link", { name: "Back to Sentinel purchase form" }),
     ).toHaveAttribute("href", "/projects/purchasing/forms/purchase-request");

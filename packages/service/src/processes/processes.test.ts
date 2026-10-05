@@ -318,6 +318,35 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     }
   });
 
+  it("names the project's policy in a sentence where it takes the organization's slug", async () => {
+    const project = await h.run<{ id: string }>("create-project", "admin", { name: "Own rules" });
+    const enabled = await h.run<{ object_id: string }>("enable-template", "admin", {
+      project_id: project.id,
+      template: "purchase-request",
+    });
+    await h.run("create-policy", "admin", {
+      project_id: project.id,
+      name: "Own procurement",
+      slug: "procurement-policy",
+    });
+    // A save to the organization's policy rewrites its row, after the project's.
+    const { items } = await h.run<{
+      items: { id: string; slug: string; project_id: string | null }[];
+    }>("list-policies", "admin", { project_id: null });
+    const organization = items.find((p) => p.slug === "procurement-policy" && !p.project_id);
+    await h.run("save-policy-version", "admin", {
+      policy_id: organization?.id,
+      text: "Again.",
+      effective_from: "2020-01-01",
+    });
+    const { sentences } = await h.run<{ sentences: { requirements: Record<string, string> } }>(
+      "check-process",
+      "admin",
+      { project_id: project.id, object_id: enabled.object_id, definition: purchaseRequest },
+    );
+    expect(sentences.requirements.legal).toContain("under Own procurement,");
+  });
+
   const fails = (promise: Promise<unknown>, code: string, message?: string) =>
     expect(promise).rejects.toSatisfy(
       (e) =>

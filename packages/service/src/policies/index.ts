@@ -4,7 +4,7 @@ import * as contracts from "@ofrecord/schemas/contracts/policies";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { mayDefine } from "../cases/load-state.ts";
-import { invalidFields, notFound, slugTaken } from "../errors.ts";
+import { notFound, slugTaken } from "../errors.ts";
 import { pagedRows } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
@@ -57,7 +57,11 @@ const getPolicy = implement(contracts.getPolicy, {
               v.effective_from <= (input.as_of as string) &&
               (v.effective_until === null || v.effective_until > (input.as_of as string)),
           )
-          .sort((a, b) => (a.effective_from < b.effective_from ? 1 : -1))[0] ?? null)
+          .sort(
+            (a, b) =>
+              b.effective_from.localeCompare(a.effective_from) ||
+              b.version_number - a.version_number,
+          )[0] ?? null)
       : (versions.find((v) => v.id === policy.current_version_id) ?? null);
     return { policy, version, versions };
   },
@@ -78,10 +82,6 @@ const savePolicyVersion = implement(contracts.savePolicyVersion, {
   async handler(ctx, input) {
     const policy = await loadPolicy(ctx.tx, input.policy_id);
     await mayDefine(ctx, policy.project_id);
-    if (input.effective_until && input.effective_until <= input.effective_from) {
-      const message = "The version must end after it starts.";
-      throw invalidFields([{ path: ["effective_until"], message }]);
-    }
     const id = await insertPolicyVersion(ctx, policy, input);
     return exactlyOne<z.input<typeof PolicyVersionRow>>(
       ctx.tx,

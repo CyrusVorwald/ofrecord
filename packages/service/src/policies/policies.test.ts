@@ -58,19 +58,55 @@ describe.skipIf(!hasDatabase())("policy operations", () => {
       effective_from: "2025-06-01",
     });
     expect((await asOf("2025-07-01")).version?.version_number).toBe(3);
+    // The later-starting answers, not the later-saved: version 4 covers the day too, from earlier.
+    await h.run("save-policy-version", "admin", {
+      policy_id: policy.id,
+      text: "Version four.",
+      effective_from: "2025-03-01",
+    });
+    expect((await asOf("2025-07-01")).version?.version_number).toBe(3);
+    expect((await asOf("2025-04-01")).version?.version_number).toBe(4);
+    // On the same start day, the higher version number.
+    await h.run("save-policy-version", "admin", {
+      policy_id: policy.id,
+      text: "Version five.",
+      effective_from: "2025-06-01",
+    });
+    expect((await asOf("2025-07-01")).version?.version_number).toBe(5);
+    // An end on its start comes back with the other fields' problems in one answer.
     await expect(
       h.run("save-policy-version", "admin", {
         policy_id: policy.id,
         text: "x",
         effective_from: "2025-01-01",
         effective_until: "2025-01-01",
+        source_url: "example",
       }),
     ).rejects.toSatisfy(
       (e) =>
         isServiceError(e, "invalid") &&
         JSON.stringify(e.details.issues) ===
           JSON.stringify([
+            {
+              path: ["source_url"],
+              message: "Enter a web address, such as https://example.gov/policy.",
+            },
             { path: ["effective_until"], message: "The version must end after it starts." },
+          ]),
+    );
+    await expect(
+      h.run("save-policy-version", "admin", {
+        policy_id: policy.id,
+        text: "",
+        effective_from: "2025-02-30",
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "invalid") &&
+        JSON.stringify(e.details.issues) ===
+          JSON.stringify([
+            { path: ["text"], message: "Enter the text." },
+            { path: ["effective_from"], message: "Enter a date." },
           ]),
     );
     await expect(h.run("create-policy", "reviewer", { name: "x", slug: "x" })).rejects.toSatisfy(

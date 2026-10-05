@@ -91,13 +91,21 @@ export const savePolicyVersion = contract({
   tier: 2,
   method: "POST",
   path: "/policies/{policy_id}/versions",
-  input: z.object({
-    policy_id: rowId,
-    text: z.string().min(1),
-    effective_from: isoDate,
-    effective_until: isoDate.nullable().optional(),
-    source_url: z.url("Enter a web address, such as https://example.gov/policy.").optional(),
-  }),
+  input: z
+    .object({
+      policy_id: rowId,
+      text: z.string().min(1, "Enter the text."),
+      effective_from: isoDate,
+      effective_until: isoDate.nullable().optional(),
+      source_url: z.url("Enter a web address, such as https://example.gov/policy.").optional(),
+    })
+    .refine((v) => !v.effective_until || v.effective_until > v.effective_from, {
+      path: ["effective_until"],
+      message: "The version must end after it starts.",
+      // Judged beside the other fields' problems once both days are days, so all come back at once.
+      when: ({ issues }) =>
+        !issues.some((i) => ["effective_from", "effective_until"].includes(String(i.path?.[0]))),
+    }),
   output: PolicyVersionRow,
   status: 201,
   permissions: ["project.definitions.manage"],

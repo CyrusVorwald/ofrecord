@@ -11,6 +11,8 @@ const day = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 export const formatDate = (instant: string): string => day.format(new Date(instant));
+/** Today as a UTC day, `YYYY-MM-DD`, the day a policy's versions are in force by. */
+export const utcDay = (now: Date = new Date()): string => now.toISOString().slice(0, 10);
 
 /** Written out, since ICU words some months differently: "Sept" or "Sep". */
 const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");

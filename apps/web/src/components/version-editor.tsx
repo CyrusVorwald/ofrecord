@@ -1,5 +1,13 @@
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
-import { cloneElement, type ReactElement, type ReactNode, useMemo, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  cloneElement,
+  type ReactElement,
+  type ReactNode,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
@@ -11,7 +19,8 @@ import { clearDraft, hasDraft, type Kind, type Kinds, loadDraft, storeDraft } fr
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { sameDefinition } from "@/lib/process-draft";
-import { useSession } from "@/lib/session";
+import { mayRun, useSession } from "@/lib/session";
+import type { Project } from "@/lib/tables";
 
 type LinkElement = ReactElement<{ className?: string; children?: string }>;
 
@@ -102,20 +111,83 @@ interface EditorProps<K extends Kind> {
  * Discard changes, and Go to each of `cards`. A reader with a `refusal` is told it, with `back`.
  */
 export function VersionEditor<K extends Kind>(props: EditorProps<K>) {
-  if (!props.refusal) return <Editor {...props} />;
-  return (
-    <>
-      <PageHeader crumbs={props.crumbs} />
-      <NotHere
-        title={props.refusal}
-        back={cloneElement(props.back, {
-          className: buttonVariants({ variant: "outline", touch: true }),
-          children: `Back to ${props.name}`,
-        })}
-      />
-    </>
-  );
+  return props.refusal ? <EditRefusal {...props} refusal={props.refusal} /> : <Editor {...props} />;
 }
+
+/** An editor's page to a reader who may not save: the `refusal`, with the way `back` to `name`. */
+export const EditRefusal = (props: {
+  crumbs: Crumb[];
+  name: string;
+  refusal: string;
+  back: LinkElement;
+}) => (
+  <>
+    <PageHeader crumbs={props.crumbs} />
+    <NotHere
+      title={props.refusal}
+      back={cloneElement(props.back, {
+        className: buttonVariants({ variant: "outline", touch: true }),
+        children: `Back to ${props.name}`,
+      })}
+    />
+  </>
+);
+
+/**
+ * Why the reader may not save the versions of `row`, a `what`, or null when they may: where it
+ * lives, open, with the permission there or, for one of no project, across the organization.
+ */
+export function useSaveRefusal(
+  project: Project,
+  row: { project_id: string | null },
+  what: "form" | "policy" | "process",
+): string | null {
+  const session = useSession();
+  if (row.project_id && project.archived_at) return "This project is archived";
+  return mayRun(session, `save-${what}-version`, row.project_id ?? undefined)
+    ? null
+    : `You cannot save a version of this ${what}`;
+}
+
+/** Why Save is disabled: `reason`, else offline. */
+export const useSaveReason = (reason: string | null) => {
+  const online = useOnline();
+  return reason ?? (online ? null : "You are offline. Saving needs a connection.");
+};
+
+/** "Save as version N", on a phone "Save", described by the confirmation and, while it may not save, `why`. */
+export const SaveButton = ({
+  next,
+  why,
+  disabled,
+  ...button
+}: { next: number; why: string | null } & ComponentProps<typeof CommandButton>) => (
+  <CommandButton
+    {...button}
+    disabled={why !== null || disabled}
+    aria-label={button.pending ? undefined : `Save as version ${next}`}
+    aria-describedby={why ? "save-confirmation save-reason" : "save-confirmation"}
+    touch
+  >
+    <span>
+      Save<span className="max-md:hidden"> as version {next}</span>
+    </span>
+  </CommandButton>
+);
+
+/** Under an editor's heading, the registry's `confirmation` and, while Save is disabled, `why`. */
+export const SaveNotes = ({ confirmation, why }: { confirmation: string; why: string | null }) => (
+  <>
+    <p id="save-confirmation" className="text-xs text-muted-foreground">
+      {confirmation}
+    </p>
+    {why && (
+      <p id="save-reason" className="text-xs text-muted-foreground">
+        {why}
+      </p>
+    )}
+  </>
+);
 
 function Editor<K extends Kind>({
   crumbs,
@@ -135,10 +207,9 @@ function Editor<K extends Kind>({
   stack,
   rail,
 }: EditorProps<K>) {
-  const online = useOnline();
   const focusOn = useFocusOn();
   const [discarding, setDiscarding] = useState(false);
-  const why = reason ?? (online ? null : "You are offline. Saving needs a connection.");
+  const why = useSaveReason(reason);
   const next = (draft.baseNumber ?? 0) + 1;
   const stale =
     save.error instanceof ApiError && save.error.refusal?.code === `${draft.kind}-changed`;
@@ -178,18 +249,13 @@ function Editor<K extends Kind>({
                 </span>
               </Button>
             )}
-            <CommandButton
+            <SaveButton
+              next={next}
+              why={why}
               pending={save.isPending}
-              disabled={why !== null || disabled || draft.newer !== undefined}
-              aria-label={save.isPending ? undefined : `Save as version ${next}`}
-              aria-describedby={why ? "save-confirmation save-reason" : "save-confirmation"}
+              disabled={disabled || draft.newer !== undefined}
               onClick={onSave}
-              touch
-            >
-              <span>
-                Save<span className="max-md:hidden"> as version {next}</span>
-              </span>
-            </CommandButton>
+            />
           </>
         }
       />
@@ -206,14 +272,7 @@ function Editor<K extends Kind>({
               >
                 {name}
               </h1>
-              <p id="save-confirmation" className="text-xs text-muted-foreground">
-                {confirmation}
-              </p>
-              {why && (
-                <p id="save-reason" className="text-xs text-muted-foreground">
-                  {why}
-                </p>
-              )}
+              <SaveNotes confirmation={confirmation} why={why} />
             </div>
             {discarding && !save.isPending && (
               <InlineConfirm
@@ -283,6 +342,11 @@ const NewerNotice = ({
   </div>
 );
 
+/**
+ * The page's way into its editor, for a reader who may edit: the palette's `label` in `group`, and
+ * a link in the header, which reads Edit, or Continue editing while a draft of `kind` is kept, or
+ * for a definition with no draft, `label`.
+ */
 export function useEditEntry({
   editable,
   kind,
@@ -293,7 +357,7 @@ export function useEditEntry({
   open,
 }: {
   editable: boolean;
-  kind: Kind;
+  kind?: Kind;
   id: string;
   group: string;
   label: string;
@@ -331,7 +395,7 @@ export function useEditEntry({
     editable &&
     cloneElement(link, {
       className: buttonVariants({ variant: "outline", touch: true }),
-      children: hasDraft(session, kind, id) ? "Continue editing" : "Edit",
+      children: !kind ? label : hasDraft(session, kind, id) ? "Continue editing" : "Edit",
     })
   );
 }

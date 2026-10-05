@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 import type { Fact } from "@/components/facts";
 import { AttributeList } from "@/components/objects/attribute-list";
 import { Section } from "@/components/section";
-import { ProjectPage, useProjectCrumbs } from "@/components/shell/page-header";
-import { useEditEntry } from "@/components/version-editor";
+import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
+import { useEditEntry, useSaveRefusal } from "@/components/version-editor";
 import { savedFacts, VersionSection, VersionsList } from "@/components/versions-list";
 import { mayRun, useSession } from "@/lib/session";
 import {
@@ -51,23 +51,10 @@ export function useProcess(project: Project, slug: string) {
     (p) => p.slug === slug,
   ) as ProcessListItem;
   const versions = useSuspenseQuery(versionList(project.id, process.id)).data.items;
-  return { process, versions, params: { projectSlug: project.slug, processSlug: process.slug } };
+  const params = { projectSlug: project.slug, processSlug: process.slug };
+  const link = <Link to="/projects/$projectSlug/processes/$processSlug" params={params} />;
+  return { process, versions, params, crumb: { name: process.name, link } };
 }
-
-/** Where a process's page sits: under its project, then the process, then `last` when given. */
-export const useProcessCrumbs = (project: Project, process?: ProcessListItem, last?: string) =>
-  useProjectCrumbs(project, [
-    process && {
-      label: process.name,
-      link: (
-        <Link
-          to="/projects/$projectSlug/processes/$processSlug"
-          params={{ projectSlug: project.slug, processSlug: process.slug }}
-        />
-      ),
-    },
-    last && { label: last },
-  ]);
 
 /** When a version was saved, by whom, and how many open cases run on it, `cases` linking to them. */
 const versionFacts = (version: ProcessVersion, cases?: ReactNode): Fact[] => [
@@ -101,9 +88,9 @@ function Version({ version, children }: { version: ProcessVersion; children: Rea
  */
 export function ProcessPage({ project, slug }: { project: Project; slug: string }) {
   const session = useSession();
-  const { process, versions, params } = useProcess(project, slug);
+  const { process, versions, params, crumb } = useProcess(project, slug);
   const current = versions.find((v) => v.id === process.current_version_id);
-  const editable = !project.archived_at && mayRun(session, "save-process-version", project.id);
+  const editable = useSaveRefusal(project, process, "process") === null;
   const navigate = useNavigate();
   const migrates = useMigrates(project);
   const edit = useEditEntry({
@@ -117,7 +104,7 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
   });
   return (
     <ProjectPage
-      crumbs={useProcessCrumbs(project, process)}
+      crumbs={useDefinitionCrumbs(project, crumb)}
       heading={process.name}
       headingId="process-heading"
       actions={edit}
@@ -181,14 +168,14 @@ export function VersionPage({
   slug: string;
   number: number;
 }) {
-  const { process, versions, params } = useProcess(project, slug);
+  const { process, versions, params, crumb } = useProcess(project, slug);
   const version = versions.find((v) => v.version_number === number) as ProcessVersion;
   const { current_version_id: currentId, current_version_number: currentNumber } = process;
   const earlier = version.id !== currentId;
   const migrates = useMigrates(project);
   return (
     <ProjectPage
-      crumbs={useProcessCrumbs(project, process, `Version ${number}`)}
+      crumbs={useDefinitionCrumbs(project, crumb, `Version ${number}`)}
       heading={process.name}
       headingId="process-heading"
     >

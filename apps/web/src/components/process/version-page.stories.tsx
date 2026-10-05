@@ -1,7 +1,7 @@
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
-import { ProjectPage } from "@/components/shell/page-header";
+import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { keys } from "@/lib/keys";
 import { cases, processList, versionList } from "@/lib/tables";
 import { commandResult, failure, json } from "@/testing/fixtures";
@@ -24,7 +24,7 @@ import {
   storyCase,
   versionId,
 } from "@/testing/stories";
-import { useProcessCrumbs, VersionPage } from "./process-page";
+import { VersionPage } from "./process-page";
 
 const older = processVersion(1, {
   definition: purchaseDefinition,
@@ -88,7 +88,7 @@ export const NotFound: Story = {
   render: function NotFoundPage() {
     return (
       <ProjectPage
-        crumbs={useProcessCrumbs(purchasing())}
+        crumbs={useDefinitionCrumbs(purchasing())}
         missing="This process or version does not exist"
       />
     );

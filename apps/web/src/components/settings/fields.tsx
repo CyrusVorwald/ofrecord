@@ -10,7 +10,7 @@ import type { Project } from "@/lib/tables";
 
 export type Role = Output<"list-roles">["items"][number];
 
-/** A labelled input whose problem, as the server named it, shows under it and describes it. */
+/** A labelled input whose `description` and problem, as the server named it, show under it and describe it. */
 export function TextField({
   id,
   label,
@@ -37,10 +37,14 @@ export function TextField({
         className="text-foreground"
         {...input}
         aria-invalid={problem ? true : undefined}
-        aria-describedby={problem ? `${id}-error` : undefined}
+        aria-describedby={
+          [description && `${id}-description`, problem && `${id}-error`]
+            .filter(Boolean)
+            .join(" ") || undefined
+        }
         data-touch
       />
-      {description && <FieldDescription>{description}</FieldDescription>}
+      {description && <FieldDescription id={`${id}-description`}>{description}</FieldDescription>}
       <FieldProblem id={id} problem={problem} />
     </Field>
   );

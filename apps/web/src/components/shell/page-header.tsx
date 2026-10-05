@@ -19,14 +19,15 @@ import { PaletteButton } from "./command-palette";
 export type Crumb = { label: string; link?: ReactElement };
 
 /**
- * A page under a project: its header, then `heading`, which takes focus by `headingId`, over
- * `children`; with no `heading`, the page while it is read, or `missing` when its address names
- * nothing.
+ * A page under a project: its header, then `heading`, which takes focus by `headingId`, with
+ * `subtitle` tight under it, over `children`; with no `heading`, the page while it is read, or
+ * `missing` when its address names nothing.
  */
 export function ProjectPage({
   crumbs,
   heading,
   headingId,
+  subtitle,
   actions,
   missing,
   children,
@@ -34,6 +35,7 @@ export function ProjectPage({
   crumbs: Crumb[];
   heading?: string;
   headingId?: string;
+  subtitle?: ReactNode;
   actions?: ReactNode;
   missing?: string | undefined;
   children?: ReactNode;
@@ -45,13 +47,16 @@ export function ProjectPage({
         <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 text-sm md:px-8">
           {heading ? (
             <>
-              <h1
-                id={headingId}
-                tabIndex={-1}
-                className="min-w-0 text-xl font-semibold tracking-tight break-words outline-none"
-              >
-                {heading}
-              </h1>
+              <div className="flex flex-col gap-1">
+                <h1
+                  id={headingId}
+                  tabIndex={-1}
+                  className="min-w-0 text-xl font-semibold tracking-tight break-words outline-none"
+                >
+                  {heading}
+                </h1>
+                {subtitle}
+              </div>
               {children}
             </>
           ) : missing ? (
@@ -96,7 +101,7 @@ export const casesCrumbs = ({ name, slug }: Project): Crumb[] => [
  * Where a page of a project's definitions sits, then `trail`, less what it leaves out: from the
  * settings to the project's, or, for a reader who does not configure the project, from its cases.
  */
-export function useProjectCrumbs(project: Project, trail: (Crumb | "" | undefined)[]): Crumb[] {
+function useProjectCrumbs(project: Project, trail: (Crumb | "" | undefined)[]): Crumb[] {
   return [
     ...(managesProject(useSession(), project.id)
       ? [
@@ -111,6 +116,17 @@ export function useProjectCrumbs(project: Project, trail: (Crumb | "" | undefine
     ...trail.filter((crumb): crumb is Crumb => !!crumb),
   ];
 }
+
+/** Where a definition's pages sit: under its project's, then the definition, by its page's `link`, then `last`. */
+export const useDefinitionCrumbs = (
+  project: Project,
+  definition?: { name: string; link: ReactElement },
+  last?: string,
+) =>
+  useProjectCrumbs(project, [
+    definition && { label: definition.name, link: definition.link },
+    last && { label: last },
+  ]);
 
 /**
  * The sidebar's trigger and where the page sits, from its Project down; each crumb above the page

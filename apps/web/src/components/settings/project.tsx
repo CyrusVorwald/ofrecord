@@ -43,7 +43,7 @@ export function ProjectPage({ slug }: { slug: string }) {
     <ProjectSettings project={project} />
   ) : (
     <SettingsLayout section="Projects">
-      <NotHere title="This project does not exist, or you cannot configure it" />
+      <NotHere title="This project does not exist, or you cannot configure it" level={2} />
     </SettingsLayout>
   );
 }

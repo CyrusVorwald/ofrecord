@@ -1,6 +1,7 @@
+import type { OperationName } from "@ofrecord/schemas/operations";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
-import { apiFetch, type Output } from "./api";
+import { apiFetch, type Input, type Output } from "./api";
 import { defineCollection } from "./collections";
 import { keys } from "./keys";
 
@@ -45,9 +46,22 @@ export const objectList = (projectId: string) =>
   defineCollection("objects", "list-objects").listOptions({ project_id: projectId, limit: 200 });
 export const policyList = (projectId: string) =>
   defineCollection("policies", "list-policies").listOptions({ project_id: projectId, limit: 200 });
+export type PolicyRow = Output<"list-policies">["items"][number];
+export const policyOptions = (id: string, day: string) =>
+  readUnder("policies", "get-policy", { policy_id: id, as_of: day });
+export type PolicyVersion = Output<"get-policy">["versions"][number];
 export const formList = (projectId: string) =>
   defineCollection("forms", "list-forms").listOptions({ project_id: projectId, limit: 200 });
 export type FormRow = Output<"list-forms">["items"][number];
+/**
+ * The policy or form a slug names in a project: the project's own when it has one, as a citation
+ * resolves the slug (docs/data-model.md), else the organization's.
+ */
+export const bySlugProjectFirst = <R extends { slug: string; project_id: string | null }>(
+  rows: R[],
+  slug: string,
+): R | undefined =>
+  rows.find((r) => r.slug === slug && r.project_id) ?? rows.find((r) => r.slug === slug);
 /** A form's versions, oldest first, read whole under the forms so a save reaches them. */
 export const formVersionList = (formId: string) =>
   defineCollection("forms", "list-form-versions").listOptions({ form_id: formId, limit: 200 });
@@ -74,14 +88,20 @@ export const recordName = (record: RecordRow, unnamed: string) => ({
   name: record.title ?? unnamed,
   rest: record.facts.filter((f) => f.slug !== record.title_slug),
 });
-/** One record, now or as of an instant, under the records so a change reaches it. */
-export const recordOptions = (id: string, asOf?: string) => {
-  const params = { ids: [id], ...(asOf ? { as_of: asOf } : {}) };
-  return queryOptions({
-    queryKey: keys.list("records", params, "all"),
-    queryFn: ({ signal }) => apiFetch("get-records-by-ids", params, { signal }),
+/** One read of `operation`, keyed under `table` by its input, so what invalidates the table reaches it. */
+const readUnder = <N extends OperationName>(
+  table: string,
+  operation: N,
+  params: Input<N>,
+  paging: "all" | "pages" = "all",
+) =>
+  queryOptions({
+    queryKey: keys.list(table, params, paging),
+    queryFn: ({ signal }) => apiFetch(operation, params, { signal }),
   });
-};
+/** One record, now or as of an instant, under the records so a change reaches it. */
+export const recordOptions = (id: string, asOf?: string) =>
+  readUnder("records", "get-records-by-ids", { ids: [id], ...(asOf ? { as_of: asOf } : {}) });
 /** Every value a record and its cases held, with when each held, page by page. */
 export const recordHistory = defineCollection("record-history", "get-record-history");
 const assignments = defineCollection("assignments", "list-assignments");
@@ -118,22 +138,17 @@ export const readerList = (projectId: string, caseId: string) =>
 /** A case's history, which nests under the case since its input names it. */
 export const history = defineCollection("history", "get-case-history");
 /** A case's latest 200 audit packages, newest first, in one read, under the case like its history. */
-export const packageList = (projectId: string, caseId: string) => {
-  const params = { project_id: projectId, case_id: caseId, limit: 200, direction: "desc" } as const;
-  return queryOptions({
-    queryKey: keys.list("audit-packages", params, "pages"),
-    queryFn: ({ signal }) => apiFetch("list-audit-packages", params, { signal }),
-  });
-};
+export const packageList = (projectId: string, caseId: string) =>
+  readUnder(
+    "audit-packages",
+    "list-audit-packages",
+    { project_id: projectId, case_id: caseId, limit: 200, direction: "desc" },
+    "pages",
+  );
 
 /** The templates a Project can enable, each with the process it installed there, in one read. */
-export const templateList = (projectId: string) => {
-  const params = { project_id: projectId };
-  return queryOptions({
-    queryKey: keys.list("templates", params, "all"),
-    queryFn: ({ signal }) => apiFetch("list-templates", params, { signal }),
-  });
-};
+export const templateList = (projectId: string) =>
+  readUnder("templates", "list-templates", { project_id: projectId });
 
 /** What waits on the reader across every Project: overdue first, then by deadline, then oldest. */
 export const inbox = assignments.infiniteListOptions({ mine: true, sort: "due" });

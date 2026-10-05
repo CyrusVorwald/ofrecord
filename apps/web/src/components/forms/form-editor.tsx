@@ -3,14 +3,15 @@ import { operations } from "@ofrecord/schemas/operations";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { AddButton, useCardStack } from "@/components/card-stack";
-import { useVersionDraft, VersionEditor } from "@/components/version-editor";
+import { useDefinitionCrumbs } from "@/components/shell/page-header";
+import { useSaveRefusal, useVersionDraft, VersionEditor } from "@/components/version-editor";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { addField, problemsOfForm, savedSchema, standIn } from "@/lib/form-draft";
 import { keys } from "@/lib/keys";
 import type { Project } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { FieldCard, type FormEditing } from "./field-card";
-import { useEditable, useForm, useFormCrumbs } from "./form-page";
+import { useForm } from "./form-page";
 import { FormPreview, UNNAMED } from "./form-preview";
 
 const starter: FormSchema = { schemaVersion: 1, fields: [] };
@@ -22,7 +23,7 @@ const starter: FormSchema = { schemaVersion: 1, fields: [] };
 export function EditForm({ project, slug }: { project: Project; slug: string }) {
   const navigate = useNavigate();
   const focusOn = useFocusOn();
-  const { form, versions, targets, params } = useForm(project, slug);
+  const { form, versions, targets, params, crumb } = useForm(project, slug);
   const save = useWrite("save-form-version", {
     // The forms and their versions, and the processes, whose intake the new case page reads.
     invalidates: [keys.lists("forms"), keys.lists("processes")],
@@ -80,15 +81,9 @@ export function EditForm({ project, slug }: { project: Project; slug: string }) 
   };
   return (
     <VersionEditor
-      crumbs={useFormCrumbs(project, form, "Edit")}
+      crumbs={useDefinitionCrumbs(project, crumb, "Edit")}
       name={form.name}
-      refusal={
-        useEditable(project, form)
-          ? null
-          : project.archived_at && form.project_id
-            ? "This project is archived"
-            : "You cannot edit this form"
-      }
+      refusal={useSaveRefusal(project, form, "form")}
       back={<Link to="/projects/$projectSlug/forms/$formSlug" params={params} />}
       confirmation={operations["save-form-version"].confirmation}
       draft={draft}

@@ -34,7 +34,7 @@ One follow-up to package 11 waits on a reader of the engine across cases: a chan
 
 Two more follow-ups to package 14 are small: the server pages switch to `prefers-color-scheme`, since a page with no script never sets the `.dark` class its stylesheet uses; and My work moves through its assignments and its comments as one list, where each section now takes its own arrow keys.
 
-Package 11 leaves four limits for later: an attribute's default is set through the API, not the web; an object is neither renamed nor archived in the web; an archived attribute is not restored; and attributes keep the order they were made in, with no reorder.
+Package 11 leaves these for later: an attribute's default is set through the API, not the web; objects, records, forms, and policies are neither archived nor renamed in the web; an archived attribute is not restored; attributes keep the order they were made in, with no reorder; a policy's or a form's versions are not compared, since the policy's source and the form's cards say what changed; and the audit package's policy lines read From and Until as the policy's page does.
 
 The first mutation run (Stryker: engine 78 percent, schemas 27 percent) names the engine tests still owed: the refusal codes in `refusals.ts` are never asserted; `evaluate/applicability.ts`'s `<=` and `>` comparisons and `commands/run.ts`'s `targetsJudgement` have no test; a later form response replacing an earlier one in `evaluate/evidence.ts` is unpinned; and `verify.ts`'s unknown document type, `distinctFrom`, `entersWhen`, and `impact` references never reach a finding. The schemas floor is low because its survivors are description strings. The consolidation's test pass takes these first.
 

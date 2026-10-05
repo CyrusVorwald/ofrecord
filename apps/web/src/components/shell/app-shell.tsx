@@ -174,11 +174,13 @@ function NavItem({
             isActive={
               !!matchRoute({ to, fuzzy: true }) ||
               (to === "/settings" &&
-                (!!matchRoute({
-                  to: "/projects/$projectSlug/processes/$processSlug",
-                  fuzzy: true,
-                }) ||
-                  !!matchRoute({ to: "/projects/$projectSlug/forms/$formSlug", fuzzy: true })))
+                (
+                  [
+                    "/projects/$projectSlug/processes/$processSlug",
+                    "/projects/$projectSlug/forms/$formSlug",
+                    "/projects/$projectSlug/policies/$policySlug",
+                  ] as const
+                ).some((page) => !!matchRoute({ to: page, fuzzy: true })))
             }
             onClick={() => setOpenMobile(false)}
             className="max-md:h-11"

@@ -75,7 +75,7 @@ export function ProjectsPage() {
       }
     >
       {mayCreate && creating && <CreateProject onClose={closeCreate} />}
-      {listed.length === 0 && !mayCreate && <NotHere title="No projects" />}
+      {listed.length === 0 && !mayCreate && <NotHere title="No projects" level={2} />}
       {open.length > 0 && list(open, "Projects")}
       {archived.length > 0 && (
         <Section title="Archived">{list(archived, "Archived projects")}</Section>

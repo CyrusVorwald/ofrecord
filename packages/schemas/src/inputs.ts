@@ -31,7 +31,7 @@ export const instant = z.iso.datetime({ offset: true });
 export const asOf = instant.transform((d) => new Date(d)).optional();
 
 /** A day, `YYYY-MM-DD`. */
-export const isoDate = z.iso.date({ error: "must be a date" });
+export const isoDate = z.iso.date({ error: "Enter a date." });
 
 /** A Project id, or null for the Organization level; absent means both. */
 export const nullableProject = rowId.nullable().optional();

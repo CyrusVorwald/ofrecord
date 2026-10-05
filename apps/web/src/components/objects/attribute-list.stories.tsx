@@ -249,7 +249,10 @@ export const NameProblem: Story = {
     const name = canvas.getByRole("textbox", { name: "Name" });
     await userEvent.clear(name);
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(name).toHaveAccessibleDescription("Sentinel enter a name."));
+    // The field's description, its key and type, then the problem.
+    await waitFor(() =>
+      expect(name).toHaveAccessibleDescription("Key vendor Text Sentinel enter a name."),
+    );
     await expect(name).toHaveFocus();
     await expect(name).toHaveAttribute("aria-invalid", "true");
     await expect(canvas.queryByRole("alert")).toBeNull();

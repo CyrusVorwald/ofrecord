@@ -10,7 +10,8 @@ import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { Section } from "@/components/section";
 import { Select } from "@/components/settings/fields";
-import { useVersionDraft, VersionEditor } from "@/components/version-editor";
+import { useDefinitionCrumbs } from "@/components/shell/page-header";
+import { useSaveRefusal, useVersionDraft, VersionEditor } from "@/components/version-editor";
 import { ApiError } from "@/lib/api";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
@@ -27,27 +28,21 @@ import {
   setIntake,
   stackOf,
 } from "@/lib/process-draft";
-import { mayRun, useSession } from "@/lib/session";
 import { formList, type Project } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { DefinitionView } from "./definition-view";
 import { type Editing, milestoneFields, PartCard, stageFields, unnamed } from "./part-card";
-import { useProcess, useProcessCrumbs } from "./process-page";
+import { useProcess } from "./process-page";
 import { Changes, Findings, ProcessReport } from "./report";
 import { AddRequirement, RequirementCard } from "./requirement-card";
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function EditProcess({ project, slug }: { project: Project; slug: string }) {
-  const session = useSession();
   const navigate = useNavigate();
   const online = useOnline();
   const focusOn = useFocusOn();
-  const { process, versions, params } = useProcess(project, slug);
-  const refusal = project.archived_at
-    ? "This project is archived"
-    : !mayRun(session, "save-process-version", project.id)
-      ? "You cannot edit this process"
-      : null;
+  const { process, versions, params, crumb } = useProcess(project, slug);
+  const refusal = useSaveRefusal(project, process, "process");
   const forms = useSuspenseQuery(formList(project.id)).data.items.filter((f) => !f.archived_at);
   const starter: ProcessDefinition = {
     schemaVersion: 2,
@@ -135,7 +130,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
   const warnings = report?.findings.filter((f) => f.level === "warning") ?? [];
   return (
     <VersionEditor
-      crumbs={useProcessCrumbs(project, process, "Edit")}
+      crumbs={useDefinitionCrumbs(project, crumb, "Edit")}
       name={process.name}
       refusal={refusal}
       back={<Link to="/projects/$projectSlug/processes/$processSlug" params={params} />}

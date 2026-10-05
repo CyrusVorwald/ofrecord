@@ -15,34 +15,39 @@ type LinkElement = ReactElement<{ className?: string; children?: string }>;
 
 /**
  * Every version of a definition, in the order given, each "Version N" over its `facts`: the current
- * one marked and not a link to the page it is on, each other a link to its page (`link`, a link with
- * no text). A process's and a form's pages list them (docs/client-architecture.md).
+ * one marked, "Current" unless `mark` says otherwise, and not a link to the page it is on, each
+ * other a link to its page (`link`, a link with no text). A process's, a form's, and a policy's
+ * pages list them (docs/client-architecture.md).
  */
 export function VersionsList<V extends { id: string; version_number: number }>({
   versions,
   currentId,
+  mark = "Current",
+  level = 3,
   link,
   facts,
 }: {
   versions: V[];
   currentId: string | null;
+  mark?: string;
+  level?: 2 | 3;
   link: (version: V) => LinkElement;
   facts: (version: V) => Fact[];
 }) {
   return (
-    <Section title="Versions" level={3}>
+    <Section title="Versions" level={level}>
       <ul aria-label="Versions" className="-mx-3 flex flex-col">
         {versions.map((v) => (
           <Item key={v.id} render={<li />} className="items-start max-md:flex-col max-md:gap-1">
-            <div className="flex min-w-32 gap-2">
+            <div className="flex min-w-32 gap-2 max-md:py-3">
               {v.id === currentId ? (
                 <>
                   <span className="font-medium">Version {v.version_number}</span>
-                  <span className="text-muted-foreground">Current</span>
+                  <span className="text-muted-foreground">{mark}</span>
                 </>
               ) : (
                 cloneElement(link(v), {
-                  className: "font-medium underline-offset-4 hover:underline max-md:py-3",
+                  className: "font-medium underline-offset-4 hover:underline",
                   children: `Version ${v.version_number}`,
                 })
               )}

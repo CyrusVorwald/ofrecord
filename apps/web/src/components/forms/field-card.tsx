@@ -137,6 +137,10 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
           id={fieldId(slug, "description")}
           value={field.description ?? ""}
           onChange={(event) => update({ description: event.target.value })}
+          aria-invalid={marked.description ? true : undefined}
+          aria-describedby={
+            marked.description ? `${fieldId(slug, "description")}-error` : undefined
+          }
           className="text-foreground"
         />
         <FieldProblem id={fieldId(slug, "description")} problem={marked.description} />

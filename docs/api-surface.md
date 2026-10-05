@@ -157,7 +157,7 @@ No operation submits past a held Check by itself: the reason travels on the subm
 
 | Operation | Tier | Phase |
 |---|---|---|
-| `list-policies`, `get-policy` (with version; `as_of`), `create-policy`, `save-policy-version` (an end on or before the start is refused at `effective_until`: "The version must end after it starts."; a `source_url` that is not an address: "Enter a web address, such as https://example.gov/policy.") | 1 / 1 / 2 / 2 | 1 |
+| `list-policies`, `get-policy` (with version; `as_of`, a day: of the versions in force on it, the later-starting, and on the same start day the higher version number; without one, the newest saved), `create-policy`, `save-policy-version` (an empty text is refused at `text`: "Enter the text."; a day that is not one: "Enter a date."; an end on or before the start is refused at `effective_until`, with the other fields' problems in one answer: "The version must end after it starts."; a `source_url` that is not an address: "Enter a web address, such as https://example.gov/policy.") | 1 / 1 / 2 / 2 | 1 |
 | `search-policies`, `explain-requirement`, `ask-knowledge-base` | 1 | 3 |
 
 ### Process authoring

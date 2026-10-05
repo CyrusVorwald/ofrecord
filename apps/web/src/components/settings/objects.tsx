@@ -1,10 +1,10 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { useId } from "react";
+import { type LinkOptions, useNavigate } from "@tanstack/react-router";
+import { type ReactNode, useId } from "react";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
-import { formList, objectList, type Project, policyList } from "@/lib/tables";
+import { bySlugProjectFirst, formList, objectList, type Project, policyList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { DefinitionSection, NewDefinition } from "./definition-section";
 import { problemAt, TextField } from "./fields";
@@ -104,79 +104,124 @@ function CreateObject({
   );
 }
 
+interface Versioned {
+  project: Project;
+  noun: "form" | "policy";
+  /** The page of one by its slug; its editor is under it. */
+  page: (slug: string) => LinkOptions;
+  /** A field after the slug, at `path` in the create's input. */
+  after?: { path: string; field: (id: string, problem: string | undefined) => ReactNode };
+}
+
 /**
- * The forms the project's processes may take in, its own and the organization's, by name, each a
- * link to its page; New form in the heading row for a reader who may create one in the project,
- * which opens the new form's editor, where its first version is made.
+ * The forms or the policies the project's processes may use, its own and the organization's, by
+ * name, each a link to its `page`; an organization's whose slug the project's own takes is hidden.
+ * New form or New policy, for a reader who may create one in the project, takes a name, a slug, and
+ * the field `after` adds, creates it with no version, and opens its editor with focus on its name.
  */
-export function Forms({ project }: { project: Project }) {
-  const session = useSession();
+function VersionedSection({
+  items,
+  ...props
+}: Versioned & {
+  items: { name: string; slug: string; project_id: string | null; archived_at: string | null }[];
+}) {
+  const { project, noun, page } = props;
+  const title = noun === "form" ? "Forms" : "Policies";
   return (
     <DefinitionSection
-      title="Forms"
+      title={title}
       create={
-        mayRun(session, "create-form", project.id) && {
-          label: "New form",
-          form: (close) => <CreateForm project={project} onClose={close} />,
+        mayRun(useSession(), `create-${noun}`, project.id) && {
+          label: `New ${noun}`,
+          form: (close) => <CreateVersioned {...props} onClose={close} />,
         }
       }
-      empty="No forms"
-      page={{
-        link: (formSlug) => ({
-          to: "/projects/$projectSlug/forms/$formSlug",
-          params: { projectSlug: project.slug, formSlug },
-        }),
-        heading: "form-heading",
-      }}
-      rows={byName(useSuspenseQuery(formList(project.id)).data.items).map((f) => ({
-        key: f.slug,
-        children: scoped(f),
+      empty={`No ${title.toLowerCase()}`}
+      page={{ link: page, heading: `${noun}-heading` }}
+      rows={byName(items.filter((r) => bySlugProjectFirst(items, r.slug) === r)).map((r) => ({
+        key: r.slug,
+        children: scoped(r),
       }))}
     />
   );
 }
 
-/** New form: its name and its slug; created with no version, its editor opens. */
-function CreateForm({ project, onClose }: { project: Project; onClose: () => void }) {
+function CreateVersioned({
+  project,
+  noun,
+  page,
+  after,
+  onClose,
+}: Versioned & { onClose: () => void }) {
+  const id = useId();
   const navigate = useNavigate();
-  const create = useWrite("create-form", { invalidates: [keys.lists("forms")] });
+  const create = useWrite(`create-${noun}`, {
+    invalidates: [keys.lists(noun === "form" ? "forms" : "policies")],
+  });
   return (
     <NewDefinition
-      label="New form"
-      act="Create form"
+      id={id}
+      label={`New ${noun}`}
+      act={`Create ${noun}`}
       write={create}
-      prefix="form"
+      prefix={noun}
+      paths={after ? [after.path] : []}
+      after={after?.field(`${id}-${after.path}`, problemAt(create.error, after.path))}
       onClose={onClose}
-      onSubmit={(data) =>
+      onSubmit={(data) => {
+        const added = after && String(data.get(after.path) ?? "").trim();
         create.mutate(
           {
             project_id: project.id,
             name: String(data.get("name")),
             slug: String(data.get("slug")),
+            ...(after && added ? { [after.path]: added } : {}),
           },
           {
-            onSuccess: async ({ form }) => {
-              await navigate({
-                to: "/projects/$projectSlug/forms/$formSlug/edit",
-                params: { projectSlug: project.slug, formSlug: form.slug },
-              });
+            onSuccess: async (created) => {
+              const { to, params } = page("form" in created ? created.form.slug : created.slug);
+              await navigate({ to: `${to}/edit`, params } as LinkOptions);
               focusShown(document.getElementById("editor-heading"));
             },
           },
-        )
-      }
+        );
+      }}
     />
   );
 }
 
-/** The policies the project's requirements may cite, its own and the organization's. */
+export const Forms = ({ project }: { project: Project }) => (
+  <VersionedSection
+    project={project}
+    noun="form"
+    items={useSuspenseQuery(formList(project.id)).data.items}
+    page={(formSlug) => ({
+      to: "/projects/$projectSlug/forms/$formSlug",
+      params: { projectSlug: project.slug, formSlug },
+    })}
+  />
+);
+
 export const Policies = ({ project }: { project: Project }) => (
-  <DefinitionSection
-    title="Policies"
-    empty="No policies"
-    rows={byName(useSuspenseQuery(policyList(project.id)).data.items).map((r) => ({
-      key: r.id,
-      children: scoped(r),
-    }))}
+  <VersionedSection
+    project={project}
+    noun="policy"
+    items={useSuspenseQuery(policyList(project.id)).data.items}
+    page={(policySlug) => ({
+      to: "/projects/$projectSlug/policies/$policySlug",
+      params: { projectSlug: project.slug, policySlug },
+    })}
+    after={{
+      path: "citation",
+      field: (id, problem) => (
+        <TextField
+          id={id}
+          name="citation"
+          label="Citation"
+          placeholder="Policy 3.1"
+          problem={problem}
+        />
+      ),
+    }}
   />
 );

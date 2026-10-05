@@ -81,12 +81,26 @@ export function MayNotStartCases({ project, back }: { project: string; back: Rea
   );
 }
 
-/** What is not here, said in `title`, and a way on when there is one. */
-export function NotHere({ title, back }: { title: string; back?: ReactNode }) {
+/**
+ * What is not here, said in `title`, and a way on when there is one. The title is the page's
+ * heading unless the page already has one, when `level` is 2.
+ */
+export function NotHere({
+  title,
+  back,
+  level = 1,
+}: {
+  title: string;
+  back?: ReactNode;
+  level?: 1 | 2;
+}) {
+  const Heading = level === 1 ? "h1" : "h2";
   return (
     <Empty>
       <EmptyHeader>
-        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyTitle>
+          <Heading>{title}</Heading>
+        </EmptyTitle>
       </EmptyHeader>
       {back && <EmptyContent>{back}</EmptyContent>}
     </Empty>

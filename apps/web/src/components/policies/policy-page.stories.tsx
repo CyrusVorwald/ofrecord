@@ -1,0 +1,168 @@
+import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, within } from "storybook/test";
+import {
+  PROJECT_ID,
+  people,
+  policyQueries,
+  policyVersion,
+  purchaseSentences,
+  purchasing,
+  session,
+} from "@/testing/stories";
+import { PolicyPage, PolicyVersionPage } from "./policy-page";
+
+const meta = {
+  title: "Policies/Policy page",
+  component: PolicyPage,
+  args: { project: purchasing(), slug: "procurement-policy" },
+  parameters: { layout: "fullscreen", queries: policyQueries() },
+  decorators: [
+    (Story) => (
+      <SidebarProvider>
+        <div className="flex w-full flex-col">
+          <Story />
+        </div>
+      </SidebarProvider>
+    ),
+  ],
+} satisfies Meta<typeof PolicyPage>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const ended = policyVersion(1, { effective_from: "2025-01-01", effective_until: "2026-01-01" });
+const source = "https://example.gov/procurement";
+const current = policyVersion(2, { source_url: source });
+
+/**
+ * The version in force today: its citation, its number over when it is in force, who saved it,
+ * and its source, then its text with its lines kept; every version, the latest to start first, the
+ * one in force marked and each other a link; the requirement that cites it, in the engine's
+ * sentence, with its process; and New version for whoever may save one.
+ */
+export const InForce: Story = {
+  parameters: { queries: policyQueries({ versions: [ended, current] }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Sentinel policy 3.1")).toBeVisible();
+    const shown = within(canvas.getByRole("region", { name: "Version 2" }));
+    await expect(shown.getAllByRole("definition").map((d) => d.textContent)).toEqual([
+      "1 January 2026",
+      "Ada Approver",
+      source,
+    ]);
+    await expect(shown.getByRole("link", { name: source })).toHaveAttribute("href", source);
+    const text = canvas.getByText(/^Sentinel text of version 2\./);
+    // The line break is kept as the text has it.
+    await expect(text.innerText).toBe("Sentinel text of version 2.\nIts second line.");
+    const versions = within(canvas.getByRole("list", { name: "Versions" }));
+    const [inForce, earlier] = versions.getAllByRole("listitem");
+    await expect(inForce).toHaveTextContent(/^Version 2In forceFrom1 January 2026Saved by/);
+    await expect(earlier).toHaveTextContent(
+      "Version 1From1 January 2025Until1 January 2026Saved byAda Approver",
+    );
+    await expect(
+      within(earlier as HTMLElement).getByRole("link", { name: "Version 1" }),
+    ).toHaveAttribute("href", "/projects/purchasing/policies/procurement-policy/versions/1");
+    const cited = within(canvas.getByRole("list", { name: "Cited in this project" }));
+    await expect(cited.getAllByRole("listitem").map((r) => r.firstChild?.textContent)).toEqual([
+      purchaseSentences.requirements.budget,
+    ]);
+    await expect(cited.getByRole("link", { name: "Purchase request" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/processes/purchase-request",
+    );
+    await expect(canvas.getByRole("link", { name: "New version" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/policies/procurement-policy/edit",
+    );
+  },
+};
+
+/**
+ * A version saved to come into force later stays off the page until its day, listed first; one
+ * saved after it to start earlier is listed by its day, under it.
+ */
+export const Scheduled: Story = {
+  parameters: {
+    queries: policyQueries({
+      versions: [
+        policyVersion(1),
+        policyVersion(2, { effective_from: "2099-01-01" }),
+        policyVersion(3, { effective_from: "2026-06-01" }),
+      ],
+      inForce: policyVersion(3, { effective_from: "2026-06-01" }),
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "Version 3", level: 2 })).toBeVisible();
+    const versions = within(canvas.getByRole("list", { name: "Versions" }));
+    await expect(versions.getAllByRole("listitem").map((r) => r.textContent)).toEqual([
+      expect.stringMatching(/^Version 2From1 January 2099Saved by/),
+      expect.stringMatching(/^Version 3In forceFrom1 June 2026Saved by/),
+      expect.stringMatching(/^Version 1From1 January 2026Saved by/),
+    ]);
+  },
+};
+
+/**
+ * A policy created and not yet given a version says so; what nothing in the project cites says so
+ * too.
+ */
+export const NoVersion: Story = {
+  args: { slug: "travel" },
+  parameters: {
+    queries: policyQueries({ versions: [], policy: { slug: "travel", citation: null } }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("No version yet.")).toBeVisible();
+    await expect(canvas.queryByRole("list", { name: "Versions" })).toBeNull();
+    await expect(canvas.getByText("No requirement in this project cites it.")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "New version" })).toBeVisible();
+  },
+};
+
+/**
+ * An organization's policy, to one who manages the project's definitions but not the
+ * organization's: read, with no New version.
+ */
+export const OrganizationPolicy: Story = {
+  parameters: { queries: policyQueries({ policy: { project_id: null } }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "Version 2", level: 2 })).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: "New version" })).toBeNull();
+  },
+};
+
+/** An organization's policy, to one who manages definitions across the organization: New version. */
+export const OrganizationWideManager: Story = {
+  parameters: {
+    queries: policyQueries({
+      policy: { project_id: null },
+      reader: session(people.ada, {
+        organization: ["project.read", "project.definitions.manage"],
+        projects: { [PROJECT_ID]: ["project.read"] },
+      }),
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link", { name: "New version" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/policies/procurement-policy/edit",
+    );
+  },
+};
+
+/** An earlier version on its own page, its facts and text, with the way to the one in force. */
+export const EarlierVersion: Story = {
+  parameters: { queries: policyQueries({ versions: [ended, current] }) },
+  render: (args) => <PolicyVersionPage {...args} number={1} />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "Version 1", level: 2 })).toBeVisible();
+    await expect(canvas.getByText("Until")).toBeVisible();
+    await expect(canvas.getByText(/^Sentinel text of version 1\./)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "In force today: version 2" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/policies/procurement-policy",
+    );
+  },
+};
