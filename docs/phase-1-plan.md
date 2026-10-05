@@ -30,6 +30,23 @@ Two follow-ups to package 10 wait outside Phase 1. A read-only diagram of a vers
 
 3 and 4 may run alongside 2. 9–11 may run in parallel after 6, and 14 follows 9. 15 follows 12, and the Phase 1 exit waits on it.
 
+## After the consolidation
+
+The line-by-line consolidation (October 2026) left these for the architecture pass, each with the pattern that answers it.
+
+1. Stored history details carry no schema version, so no stored shape may ever change; version them and upcast old ones on read (event versioning, as Greg Young describes it).
+2. Each operation's declared errors are kept by hand and drifted from the engine's refusals in four packages; generate them from the engine's refusal union (an exhaustive error table).
+3. Canonical JSON is written three times (idempotency, the Audit package, value comparison); use one RFC 8785 implementation.
+4. The engine's sentences build plurals by hand; render them through ICU MessageFormat with CLDR plural rules.
+5. `packages/service` is one 32,000-line package; give each area a public interface and enforce it (a modular monolith's module boundaries, as packwerk does).
+6. Grants, the frozen-column trigger arguments, and the row-level security policies repeat each table's columns; generate all three from one table declaration.
+7. Service and API tests share one database and isolate by random organization slugs, which let order-coupled tests in; give each test file its own database cloned from a migrated template.
+8. Redirect targets are sanitised strings, which let an open redirect return once; map them to an allow-list of known routes (the OWASP redirect pattern).
+9. The browser tests trust a health check on a port, which an orphaned server answered; supervise test servers by process, on ephemeral ports.
+10. The Views cache is patched by hand after writes; rely on the server's invalidation events alone.
+
+Also waiting: the dynamic review (every registry operation as each role, every screen at 1440 and 390 px in both modes, keyboard only, with axe) did not run; five findings stayed plausible (a wall-clock bound in `text.test.ts`, process versions chosen by process in a multi-case Audit package, no direct test of `toLiteral`, `grantRole` on an empty grant list, and the Views cache patches); and emailed notices still list the fact that repeats a case's title, which the case page and both emailed pages now drop.
+
 ## Acceptance criteria
 
 | # | Criterion | Phase | Test |
