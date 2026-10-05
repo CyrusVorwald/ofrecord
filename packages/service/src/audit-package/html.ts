@@ -552,10 +552,16 @@ function collaborationSection({ c, actorName }: CaseView): string {
       x.deleted_by_actor_id && x.deleted_by_actor_id !== x.author_actor_id
         ? `by ${actorName(x.deleted_by_actor_id)} `
         : "";
+    const html = (body: string) => commentHtml(body, { names: actorName, printed: true });
+    // The oldest body is the row's own time, so only a later one says when it was written.
+    const earlier = (x.versions ?? []).map(
+      (v, i) =>
+        `<blockquote>${i ? `<p>${e(`Earlier, at ${when(v.created_at)}:`)}</p>` : ""}${html(v.body)}</blockquote>`,
+    );
     const text =
       x.body === null
         ? e(`${reply}[deleted ${by}at ${when(x.deleted_at)}]`)
-        : `${reply ? `<p class="muted">${reply.trim()}</p>` : ""}${commentHtml(x.body, { names: actorName, printed: true })}`;
+        : `${reply ? `<p class="muted">${reply.trim()}</p>` : ""}${html(x.body)}${x.edited_at ? `<p class="muted">${e(`Edited at ${when(x.edited_at)}.`)}</p>${earlier.join("")}` : ""}`;
     return row([e(when(x.created_at)), e(actorName(x.author_actor_id)), text]);
   };
   return `<section>

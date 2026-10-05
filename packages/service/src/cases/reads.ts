@@ -38,7 +38,7 @@ import { textArray, uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { type AssignmentBase, caseDetail, namedAssignment } from "./detail.ts";
-import { poolAsks } from "./eligibility.ts";
+import { caseReaders, poolAsks } from "./eligibility.ts";
 import {
   type EvidenceItemRow,
   evidenceItemSelect,
@@ -372,14 +372,20 @@ const explainCase = implement(contracts.explainCase, {
   },
 });
 
+/** The Case a read names in its Project, which the session sees, or not found. */
+async function caseIn(tx: Tx, input: { project_id: string; case_id: string }) {
+  const c = await one<{ id: string }>(
+    tx,
+    sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
+  );
+  if (!c) throw notFound("That case was not found.");
+  return c;
+}
+
 const getCaseHistory = implement(contracts.getCaseHistory, {
   scope: "project",
   async handler(ctx, input) {
-    const c = await one<{ id: string }>(
-      ctx.tx,
-      sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
-    );
-    if (!c) throw notFound("That case was not found.");
+    const c = await caseIn(ctx.tx, input);
     const found = await pagedRows<
       Omit<z.input<typeof HistoryEntryPublic>, keyof HistoryNameFields | "sentence">
     >(
@@ -398,6 +404,28 @@ const getCaseHistory = implement(contracts.getCaseHistory, {
     // Addressed to the caller now; a read as of an instant, like an Audit package, names everyone.
     const reader = input.as_of ? undefined : ctx.actor.id;
     return { ...found, items: await withHistorySentences(ctx, c.id, found.items, reader) };
+  },
+});
+
+/** Who can read a Case, by name: whom a comment on it may mention (docs/api-surface.md, Cases). */
+const listCaseReaders = implement(contracts.listCaseReaders, {
+  scope: "project",
+  async handler(ctx, input) {
+    const c = await caseIn(ctx.tx, input);
+    return pagedRowsBy<{ actor_id: string; display_name: string }>(
+      ctx.tx,
+      input,
+      {
+        name: contracts.listCaseReaders.name,
+        direction: "asc",
+        keys: [
+          textKey(sql`r.display_name`),
+          { ...idKey(sql`r.actor_id`), cursor: { field: "actor_id" } },
+        ],
+      },
+      (p) =>
+        sql`SELECT r.actor_id, r.display_name${p.keys} FROM ${caseReaders(c.id)} WHERE ${p.after} ${p.tail}`,
+    );
   },
 });
 
@@ -607,6 +635,7 @@ export const caseReadOperations = [
   getCase,
   explainCase,
   getCaseHistory,
+  listCaseReaders,
   listEvidence,
   getEvidence,
   listAssignments,

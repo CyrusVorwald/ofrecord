@@ -17,6 +17,26 @@ export const poolAsks = (actor: SQL, role: SQL, projectId: SQL, starterId: SQL):
     AND (${actor} = ${starterId} OR ${holds(sql`${readAllCases} = ANY(g.permissions)`)}))`;
 };
 
+/**
+ * The active Members with enabled Actors who can read a Case, as a table `r` of `actor_id` and
+ * `display_name` (docs/tenancy-and-authorization.md): holding `project.read` in its Project and
+ * either `read_all` there or a part in the Case, its starter, an assignee, or a decider. Those are
+ * the rows `case_participants` holds, which row-level security reads but shows each person only
+ * their own: its triggers copy them on insert, a reassignment inserts a new Assignment, and the
+ * grants refuse updating those columns. Who a comment may mention, and whom a notice about one
+ * may still reach.
+ */
+export const caseReaders = (caseId: string): SQL => {
+  const holds = (permission: string) =>
+    sql`EXISTS (SELECT 1 FROM ${activeGrants} WHERE g.actor_id = m.actor_id
+          AND (g.project_id IS NULL OR g.project_id = c.project_id) AND ${permission} = ANY(g.permissions))`;
+  return sql`(SELECT m.actor_id, a.display_name FROM cases c, members m JOIN actors a ON a.id = m.actor_id
+     WHERE c.id = ${caseId} AND m.status = 'active' AND a.disabled_at IS NULL AND ${holds("project.read")}
+       AND (${holds(readAllCases)} OR m.actor_id = c.created_by_actor_id
+         OR m.actor_id IN (SELECT assignee_actor_id FROM assignments WHERE case_id = c.id AND assignee_actor_id IS NOT NULL)
+         OR m.actor_id IN (SELECT actor_id FROM decisions WHERE case_id = c.id))) r`;
+};
+
 /** Who may work toward each Requirement (docs/tenancy-and-authorization.md, Eligibility). */
 export async function resolveEligibility(
   tx: Tx,

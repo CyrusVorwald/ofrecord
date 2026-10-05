@@ -282,7 +282,7 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
         await fresh("audit_packages", rowOf.auditPackage(fx.A, project())),
       );
     const results =
-      "package_hash = repeat('a', 64), manifest_hash = repeat('b', 64), generator_version = 'ofrecord-audit-package/4', generated_at = now()";
+      "package_hash = repeat('a', 64), manifest_hash = repeat('b', 64), generator_version = 'ofrecord-audit-package/5', generated_at = now()";
     const ready = (set: Set) =>
       set(`status = 'ready', file_id = $2, ${results}`, [project().auditPackageFileId]);
     const failed = (set: Set) =>
@@ -371,6 +371,12 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await set("deleted_at = now(), deleted_by_actor_id = $2", by)).toBeNull();
     expect(await set("deleted_at = now(), deleted_by_actor_id = $2", by)).toBe(REFUSED);
     expect(await admin().state("DELETE FROM comments WHERE id = $1", [id])).toBe(DENIED);
+  });
+
+  it("keeps every version of a comment's body as written", async () => {
+    const id = project().commentVersionId;
+    expect(await admin().updater("comment_versions", id)("body = 'x'")).toBe(DENIED);
+    expect(await admin().state("DELETE FROM comment_versions WHERE id = $1", [id])).toBe(DENIED);
   });
 
   it("revokes a role grant once and changes nothing else", async () => {

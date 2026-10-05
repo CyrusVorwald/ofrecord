@@ -138,7 +138,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(ready).toMatchObject({
       status: "ready",
       failure_reason: null,
-      generator_version: "ofrecord-audit-package/4",
+      generator_version: "ofrecord-audit-package/5",
       file: {
         content_type: "application/zip",
         original_name: `case-${s.caseNumber}-audit-${s.at.approved.toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")}.zip`,
@@ -541,8 +541,9 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       }),
       c.assignments,
     );
-    // A deleted Comment has no body here, as in the public read.
-    drift(CommentRow, c.comments);
+    // A deleted Comment has no body here, as in the public read; an unedited one leaves out
+    // `edited_at`, so a package with no edits keeps its bytes.
+    drift(CommentRow.omit({ edited_at: true }), c.comments);
     drift(FormResponseRow, c.form_responses);
     drift(PolicyVersionRow, bundle.policy_versions);
     drift(ProcessVersionRow.omit({ sentences: true, changes: true }), bundle.process_versions);

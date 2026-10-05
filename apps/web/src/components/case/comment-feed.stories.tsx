@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useQuery } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
-import { commentList } from "@/lib/tables";
+import { commentList, commentVersions } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
@@ -34,6 +34,7 @@ const history = (hasNextPage = false) => ({
   fetchNextPage: () => undefined,
 });
 const listKey = commentList(CASE_ID).queryKey;
+const gone = { ...mine, body: null, deleted_at: "2026-09-26T16:00:00.000Z" };
 
 const meta = {
   title: "Case/Comments",
@@ -180,7 +181,7 @@ export const ActionsOpen: Story = {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Reply", "Copy link", "Delete"]);
+    ).toEqual(["Reply", "Edit", "Copy link", "Delete"]);
   },
 };
 
@@ -250,7 +251,7 @@ export const DeleteRefused: Story = {
         /POST .*\/comments\/.*\/delete$/,
         () => json(404, failure("not_found", "That comment was not found.")),
       ],
-      [/GET .*\/comments\?/, () => json(200, { items: [mine], next_cursor: null })],
+      [/GET .*\/comments\?/, () => json(200, { items: [gone], next_cursor: null })],
     ]),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(
@@ -332,5 +333,149 @@ export const HeldBack: Story = {
   args: { history: history(true), comments: [comment(2)] },
   play: async ({ canvas }) => {
     await expect(canvas.queryByText("Sentinel comment 2.")).toBeNull();
+  },
+};
+
+const edited = comment(2, {
+  body: "Sentinel the body as changed.",
+  edited_at: "2026-09-26T16:30:00.000Z",
+});
+const versions = {
+  items: [
+    {
+      id: "0190a000-0000-7000-8000-0000000cv002",
+      comment_id: edited.id,
+      body: "Sentinel the body as changed.",
+      created_at: "2026-09-26T16:30:00.000Z",
+    },
+    {
+      id: edited.id,
+      comment_id: edited.id,
+      body: "Sentinel the body **as first written**.",
+      created_at: edited.created_at,
+    },
+  ],
+  next_cursor: null,
+};
+const withVersions = {
+  queries: [
+    ...caseQueries(),
+    [keys.session(), commenter()],
+    [commentVersions(CASE_ID, edited.id).queryKey, versions],
+  ],
+};
+
+/** Edited: a quiet "Edited" beside the time, titled when, its earlier bodies folded. */
+export const EditedClosed: Story = {
+  name: "Edited, history closed",
+  args: { comments: [edited] },
+  parameters: withVersions,
+  play: async ({ canvasElement }) => {
+    const article = row(canvasElement, "Rowan Reviewer");
+    const trigger = within(article).getByRole("button", { name: "Edited" });
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toHaveAttribute("title", "26 September 2026, 16:30 UTC");
+    await expect(within(article).queryByText(/as first written/)).toBeNull();
+  },
+};
+
+/** Opened, the earlier bodies show, rendered, each with its time; the current one is not repeated. */
+export const EditedOpen: Story = {
+  name: "Edited, history open",
+  args: { comments: [edited] },
+  parameters: withVersions,
+  play: async ({ canvasElement, userEvent }) => {
+    const article = row(canvasElement, "Rowan Reviewer");
+    await userEvent.click(within(article).getByRole("button", { name: "Edited" }));
+    const earlier = await within(article).findByRole("list", { name: "Earlier versions" });
+    await expect(within(earlier).getAllByRole("listitem")).toHaveLength(1);
+    await expect(earlier.querySelector("strong")).toHaveTextContent("as first written");
+    await expect(earlier).toHaveTextContent("26 September 2026, 15:02 UTC");
+  },
+};
+
+/** Edit opens the body as a field with Save, which waits for a change, and Cancel. */
+export const Editing: Story = {
+  args: { comments: [mine] },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole("button", {
+        name: "Actions for the comment by Ada Approver",
+      }),
+    );
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Edit" }));
+    const textbox = await canvas.findByRole("textbox", { name: "Edit comment" });
+    await waitFor(() => expect(textbox).toHaveFocus());
+    await expect(textbox).toHaveTextContent("Sentinel my own comment.");
+    await expect(canvas.getByRole("button", { name: "Save" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(row(canvasElement, "Ada Approver")).toHaveFocus());
+    await expect(canvas.queryByRole("textbox", { name: "Edit comment" })).toBeNull();
+  },
+};
+
+/**
+ * A refused save opens the field again with what was sent and the server's reason; deleted
+ * meanwhile, the comment keeps them above its note.
+ */
+export const EditFailed: Story = {
+  name: "Edit failed",
+  args: { comments: [mine] },
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.session(), commenter()],
+      [listKey, { items: [mine], next_cursor: null }],
+    ],
+  },
+  render: function Render(args) {
+    const comments = useQuery(commentList(CASE_ID)).data?.items ?? [];
+    return <CommentFeed {...args} comments={comments} />;
+  },
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH .*\/comments\/[^/]+$/,
+        () => json(404, failure("not_found", "Sentinel the comment was not saved.")),
+      ],
+      [/GET .*\/comments\?/, () => json(200, { items: [gone], next_cursor: null })],
+    ]),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", {
+        name: "Actions for the comment by Ada Approver",
+      }),
+    );
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Edit" }));
+    const textbox = await canvas.findByRole("textbox", { name: "Edit comment" });
+    await userEvent.type(textbox, " Changed");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(await canvas.findByText("Sentinel the comment was not saved.")).toBeVisible();
+    await waitFor(async () =>
+      expect(await canvas.findByRole("textbox", { name: "Edit comment" })).toHaveTextContent(
+        "Sentinel my own comment. Changed",
+      ),
+    );
+    await expect(await canvas.findByText("Deleted")).toBeVisible();
+  },
+};
+
+/** Saved and not yet read again: the new body, muted, and saying it is saving. */
+export const Saving: Story = {
+  args: { comments: [{ ...mine, body: "Sentinel the new body.", saving: true }] },
+  play: async ({ canvasElement }) => {
+    const article = row(canvasElement, "Ada Approver");
+    await expect(within(article).getByText("Saving")).toBeVisible();
+    // The feed's status says it too.
+    await expect(
+      within(canvasElement)
+        .getAllByRole("status")
+        .map((s) => s.textContent),
+    ).toContain("Saving");
+    await expect(article).toHaveTextContent("Sentinel the new body.");
+    await expect(within(article).queryByRole("button", { name: /^Actions for/ })).toBeNull();
   },
 };

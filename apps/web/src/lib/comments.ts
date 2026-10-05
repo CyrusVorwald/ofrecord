@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { focusShown } from "./focus";
 import { mayRun, useSession } from "./session";
-import { projectList } from "./tables";
+import { projectList, readerList } from "./tables";
 
 /** The new comment's field, at the end of the History feed. */
 export const COMPOSER = "comment-composer";
@@ -13,6 +14,22 @@ export function useMayComment(projectId: string): boolean {
     select: (page) => page.items.find((p) => p.id === projectId)?.archived_at,
   }).data;
   return mayRun(useSession(), "create-comment", projectId) && !archived;
+}
+
+/**
+ * Whom a comment on the case may mention, less the reader: read once a field of the case takes
+ * focus, and kept a minute, since it is needed only while someone types.
+ */
+export function useMentionable(projectId: string, caseId: string) {
+  const [wanted, setWanted] = useState(false);
+  const { actor } = useSession();
+  const people = useQuery({
+    ...readerList(projectId, caseId),
+    enabled: wanted,
+    staleTime: 60_000,
+    select: (page) => page.items.filter((p) => p.actor_id !== actor.id),
+  }).data;
+  return { people, want: () => setWanted(true) };
 }
 
 let wanted = false;

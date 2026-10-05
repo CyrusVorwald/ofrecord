@@ -55,6 +55,37 @@ export const comments = pgTable(
   },
 );
 
+/**
+ * Every body a Comment has had, its first included, append-only (docs/data-model.md, comments): its
+ * body as of an instant is the newest version by then. The Case or Record is copied from the
+ * Comment, so a version is read as its Comment is.
+ */
+export const commentVersions = pgTable(
+  "comment_versions",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id"),
+    caseId: uuid("case_id"),
+    recordId: uuid("record_id"),
+    commentId: uuid("comment_id").notNull(),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("comment_versions", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.commentId, (): Scoped => comments),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.recordId, (): Scoped => records),
+      c.check("subject", sql`(${t.caseId} is not null) <> (${t.recordId} is not null)`),
+      c.index(t.commentId, t.createdAt),
+    ];
+  },
+);
+
 export const views = pgTable(
   "views",
   {
@@ -132,18 +163,22 @@ export const notificationKinds = [
   "resent",
   "job_failed",
   "invited",
+  "mentioned",
+  "replied",
 ] as const;
 export const notificationDropReasons = [
   "closed",
   "not_eligible",
   "no_email",
   "case_ended",
+  "comment_deleted",
+  "not_mentioned",
 ] as const;
 
 /**
  * A record per notice, sent by a job through the email port (DECISIONS.md, notifications). The key
- * dedupes one notice per recipient per kind per Assignment, and one per invitation. A notice is
- * sent or dropped once.
+ * dedupes one notice per recipient per kind per Assignment, one per invitation, and one per
+ * recipient per kind per Comment. A notice is sent or dropped once.
  */
 export const notifications = pgTable(
   "notifications",
@@ -183,8 +218,9 @@ export const notifications = pgTable(
       c.check("provider", sql`${t.providerMessageId} is null or ${t.sentAt} is not null`),
       c.check(
         "subject",
-        sql`(${t.kind} in ('job_failed', 'invited')) = (${t.assignmentId} is null)`,
+        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied')) = (${t.assignmentId} is null)`,
       ),
+      c.check("comment", sql`${t.kind} not in ('mentioned', 'replied') or ${t.caseId} is not null`),
       c.check("case", sql`${t.assignmentId} is null or ${t.caseId} is not null`),
       c.unique(t.organizationId, t.key),
       c.index(t.assignmentId),

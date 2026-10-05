@@ -63,6 +63,15 @@ type OnCase<T> = { c: AuditCase; item: T };
 const col = <T>(name: string, value: (row: T) => CsvValue): CsvColumn<T> => ({ name, value });
 const caseNumber = <T>(): CsvColumn<OnCase<T>> => col("case_number", ({ c }) => c.number);
 
+/** Every body of an edited Comment, oldest first, its current one last; none of an unedited one. */
+const everyVersion = (x: AuditCase["comments"][number]) =>
+  x.versions && x.edited_at && x.body !== null
+    ? [...x.versions, { body: x.body, created_at: x.edited_at }].map((v) => ({
+        comment_id: x.id,
+        ...v,
+      }))
+    : [];
+
 /**
  * The Audit package's CSV files by path, one per array of the bundle (docs/audit-package.md, CSV).
  * Every id that names a person, a Requirement, a Process version, or anything else outside the
@@ -85,6 +94,7 @@ export function bundleCsvFiles(
   type Value = OnCase<AuditCase["attribute_history"][number]>;
   type Assignment = OnCase<AuditCase["assignments"][number]>;
   type Comment = OnCase<AuditCase["comments"][number]>;
+  type CommentVersion = OnCase<ReturnType<typeof everyVersion>[number]>;
   type Actor = AuditBundle["actors"][number];
   type Policy = AuditBundle["policy_versions"][number];
   const files: Record<string, string> = {
@@ -305,6 +315,20 @@ export function bundleCsvFiles(
       ],
       onCases((c) => c.comments),
     ),
+    // Written only when a comment was edited, so a package with no edits keeps its bytes.
+    ...(cases.some((c) => c.comments.some((x) => x.versions))
+      ? {
+          comment_versions: csvFile<CommentVersion>(
+            [
+              caseNumber(),
+              col("comment_id", ({ item: v }) => v.comment_id),
+              col("created_at", ({ item: v }) => v.created_at),
+              col("body", ({ item: v }) => v.body),
+            ],
+            onCases((c) => c.comments.flatMap(everyVersion)),
+          ),
+        }
+      : {}),
     shares: csvFile<never>(
       ["case_number", "id", "scope", "created_at", "revoked_at"].map((name) =>
         col(name, () => null),

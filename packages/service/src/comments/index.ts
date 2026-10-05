@@ -1,57 +1,38 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import type { CommentRow } from "@ofrecord/schemas";
-import { type CommentNode, commentTree } from "@ofrecord/schemas/comment-markdown";
+import type { CommentRow, CommentVersionRow } from "@ofrecord/schemas";
+import { type CommentNode, commentTree, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
+import { caseReaders } from "../cases/eligibility.ts";
 import { refuseArchived } from "../cases/load-state.ts";
 import { idTaken, invalid, invalidFields, notFound } from "../errors.ts";
-import { emitEvents } from "../events.ts";
+import { emitEvents, type OutboundEvent } from "../events.ts";
+import { createNotice, noticeKey } from "../notifications/index.ts";
 import { idKey, instantKey, type KeysetSort, pagedRowsBy } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
+import { one, rows } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
+import { columnsAsOf, commentNow, commentsAt, createdBy } from "./reads.ts";
 
 /**
- * Comments (docs/api-surface.md, Collaboration). A deleted Comment keeps its row and loses its body
- * in every read, so the API and the Audit package show it the same way.
+ * Comments (docs/api-surface.md, Collaboration). Every body a Comment has had is a row of
+ * `comment_versions`, its first included, and its body as of an instant is the newest by then. A
+ * deleted Comment keeps its row and loses its body in every read, so the API and the Audit package
+ * show it the same way.
  */
-const columns = sql`id, project_id, case_id, record_id, parent_comment_id, CASE WHEN deleted_at IS NULL THEN body END AS body, author_actor_id, channel, deleted_at, deleted_by_actor_id, created_at`;
 
-/**
- * The columns as of an instant (docs/api-surface.md, `as_of`): a Comment deleted later reads as not
- * deleted, with its body, since at that instant it was not; one deleted by then has no body. Rows
- * created later are filtered out by `createdBy`.
- */
-const columnsAsOf = (at: Date | null) => {
-  const deletedBy = sql`(deleted_at IS NOT NULL AND (${at}::timestamptz IS NULL OR deleted_at <= ${at}::timestamptz))`;
-  return sql`id, project_id, case_id, record_id, parent_comment_id,
-      CASE WHEN ${deletedBy} THEN NULL ELSE body END AS body, author_actor_id, channel,
-      CASE WHEN ${deletedBy} THEN deleted_at END AS deleted_at,
-      CASE WHEN ${deletedBy} THEN deleted_by_actor_id END AS deleted_by_actor_id, created_at`;
-};
-const createdBy = (at: Date | null) =>
-  sql`(${at}::timestamptz IS NULL OR created_at <= ${at}::timestamptz)`;
-
-/**
- * Every Comment on a Case as of an instant, in thread order (docs/audit-package.md, section 10):
- * by creation time, then id, top-level and replies alike. A Comment its author deleted at or before
- * the instant keeps its row and loses its body.
- */
-export async function commentsAsOf(tx: Tx, caseId: string, at: Date) {
-  return rows<z.input<typeof CommentRow>>(
-    tx,
-    sql`SELECT ${columnsAsOf(at)} FROM comments WHERE case_id = ${caseId} AND ${createdBy(at)} ORDER BY created_at, id`,
-  );
-}
-
-/** A Comment the caller just wrote or touched, so it must exist. */
 const loadComment = (ctx: OperationContext, id: string) =>
-  exactlyOne<z.input<typeof CommentRow>>(
-    ctx.tx,
-    sql`SELECT ${columns} FROM comments WHERE id = ${id}`,
-    "comment",
-  );
+  commentNow(ctx.tx, id).then((c) => c ?? Promise.reject(notFound("That comment was not found.")));
+
+/**
+ * The instant a write to a Comment records: now, or when the clock reads earlier, just after its
+ * newest body for a body and at it for a deletion, so ties and a slow clock cannot hide a body or
+ * put one after the deletion (DECISIONS.md). Taken under the Comment's row lock.
+ */
+const after = (ctx: OperationContext, commentId: string, gap = sql`interval '1 microsecond'`) =>
+  sql`GREATEST(${ctx.now}::timestamptz, (SELECT max(created_at) FROM comment_versions WHERE comment_id = ${commentId}) + ${gap})`;
 
 async function subjectProject(
   ctx: OperationContext,
@@ -81,15 +62,18 @@ const holdsText = (nodes: CommentNode[]): boolean =>
     typeof n === "string" ? n.trim() !== "" : "mention" in n || holdsText(n.children),
   );
 
-/** The comment a reply answers: on its subject, and no reply itself, since a thread is one level. */
+/**
+ * The comment a reply answers: on its subject, and no reply itself, since a thread is one level.
+ * Answers its author, whom the reply tells.
+ */
 async function checkParent(
   ctx: OperationContext,
   input: z.output<typeof contracts.createComment.input>,
-) {
-  if (!input.parent_comment_id) return;
-  const parent = await one<{ parent_comment_id: string | null }>(
+): Promise<string | undefined> {
+  if (!input.parent_comment_id) return undefined;
+  const parent = await one<{ parent_comment_id: string | null; author_actor_id: string }>(
     ctx.tx,
-    sql`SELECT parent_comment_id FROM comments WHERE id = ${input.parent_comment_id}
+    sql`SELECT parent_comment_id, author_actor_id FROM comments WHERE id = ${input.parent_comment_id}
           AND case_id IS NOT DISTINCT FROM ${input.case_id ?? null}::uuid AND record_id IS NOT DISTINCT FROM ${input.record_id ?? null}::uuid`,
   );
   if (!parent) throw notFound("That comment was not found.");
@@ -97,6 +81,94 @@ async function checkParent(
     throw invalidFields([
       { path: ["parent_comment_id"], message: "Reply to the first comment of the thread." },
     ]);
+  return parent.author_actor_id;
+}
+
+/** What a write checks of a body: that it renders some text. */
+function checkBody(body: string) {
+  if (!holdsText(commentTree(body)))
+    throw invalidFields([{ path: ["body"], message: "Write a comment first." }]);
+}
+
+/** The Comment a write touches and the subject it is on. */
+interface Commented {
+  id: string;
+  projectId: string | null;
+  caseId: string | null;
+  recordId: string | null;
+}
+
+const insertVersion = (ctx: OperationContext, c: Commented, id: string, body: string) =>
+  ctx.tx.execute(
+    sql`INSERT INTO comment_versions (id, organization_id, project_id, case_id, record_id, comment_id, body, created_at, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${c.projectId}, ${c.caseId}, ${c.recordId}, ${c.id}, ${body}, ${after(ctx, c.id)}, ${ctx.actor.id})`,
+  );
+
+const commentEvent = (
+  type: "comment.created" | "comment.updated" | "comment.deleted",
+  c: Commented,
+): OutboundEvent => ({
+  type,
+  subjectId: c.id,
+  projectId: c.projectId,
+  ...(c.caseId ? { caseId: c.caseId } : {}),
+  payload: { comment_id: c.id, case_id: c.caseId, record_id: c.recordId },
+});
+
+/**
+ * The mention step of a write (docs/api-surface.md, Collaboration), in its transaction: everyone a
+ * write adds a mention of must read its Case, and each but the writer is told once per Comment, by
+ * the key; a new reply tells its parent's author, unless they wrote it or it mentions them. Nobody
+ * gains access by a mention, so nobody is told about a Case they cannot read.
+ */
+async function noticeMentions(
+  ctx: OperationContext,
+  c: Commented,
+  ids: string[],
+  parentAuthorId?: string,
+) {
+  if (ids.length > 0 && !c.caseId)
+    throw invalidFields([{ path: ["body"], message: "Mentions are for comments on a case." }]);
+  if (!c.caseId) return;
+  const readers = new Set(
+    (
+      await rows<{ actor_id: string }>(
+        ctx.tx,
+        sql`SELECT r.actor_id FROM ${caseReaders(c.caseId)} WHERE r.actor_id = ANY(${uuidArray(ids)})`,
+      )
+    ).map((r) => r.actor_id),
+  );
+  const strangers = ids.filter((id) => !readers.has(id));
+  if (strangers.length > 0) {
+    const named = await rows<{ display_name: string }>(
+      ctx.tx,
+      sql`SELECT display_name FROM actors WHERE id = ANY(${uuidArray(strangers)}) ORDER BY display_name, id`,
+    );
+    throw invalidFields(
+      (named.length ? named.map((a) => a.display_name) : ["Someone"]).map((name) => ({
+        path: ["body"],
+        message: `${name} cannot see this case.`,
+      })),
+    );
+  }
+  const told = [
+    ...ids.map((id) => ["mentioned", id] as const),
+    ...(parentAuthorId && !ids.includes(parentAuthorId)
+      ? [["replied", parentAuthorId] as const]
+      : []),
+  ];
+  for (const [kind, actorId] of told) {
+    if (actorId === ctx.actor.id) continue;
+    await createNotice(ctx.tx, scopeOf(ctx), {
+      kind,
+      key: noticeKey.of(kind, c.id, actorId),
+      actorId,
+      projectId: c.projectId,
+      caseId: c.caseId,
+      assignmentId: null,
+      detail: { comment_id: c.id, by_actor_id: ctx.actor.id },
+    });
+  }
 }
 
 const createComment = implement(contracts.createComment, {
@@ -104,10 +176,9 @@ const createComment = implement(contracts.createComment, {
   async handler(ctx, input) {
     const projectId = await subjectProject(ctx, input);
     ctx.require("project.write", projectId);
-    if (!holdsText(commentTree(input.body)))
-      throw invalidFields([{ path: ["body"], message: "Write a comment first." }]);
+    checkBody(input.body);
     if (projectId) await refuseArchived(ctx.tx, projectId, "FOR KEY SHARE");
-    await checkParent(ctx, input);
+    const parentAuthorId = await checkParent(ctx, input);
     // A client may mint the id (docs/client-architecture.md); one already taken is a conflict.
     const id = input.id ?? uuidv7();
     const inserted = await rows<{ id: string }>(
@@ -117,20 +188,70 @@ const createComment = implement(contracts.createComment, {
           ON CONFLICT DO NOTHING RETURNING id`,
     );
     if (inserted.length === 0) throw idTaken();
-    await emitEvents(ctx.tx, scopeOf(ctx), [
-      {
-        type: "comment.created",
-        subjectId: id,
-        projectId,
-        ...(input.case_id ? { caseId: input.case_id } : {}),
-        payload: {
-          comment_id: id,
-          case_id: input.case_id ?? null,
-          record_id: input.record_id ?? null,
-        },
-      },
-    ]);
+    const c = { id, projectId, caseId: input.case_id ?? null, recordId: input.record_id ?? null };
+    // The first body is its first version, under the Comment's own id.
+    await insertVersion(ctx, c, id, input.body);
+    await noticeMentions(ctx, c, mentionIds(input.body), parentAuthorId);
+    await emitEvents(ctx.tx, scopeOf(ctx), [commentEvent("comment.created", c)]);
     return loadComment(ctx, id);
+  },
+});
+
+/**
+ * The author changes their own live Comment at any time, as Linear allows, and every earlier body
+ * is kept (DECISIONS.md); anyone else learns nothing. An unchanged body writes nothing. The row is
+ * locked first, so a delete or another edit waits, and the body read after it is the newest.
+ */
+const updateComment = implement(contracts.updateComment, {
+  scope: "handler",
+  async handler(ctx, input) {
+    await ctx.tx.execute(sql`SELECT 1 FROM comments WHERE id = ${input.comment_id} FOR UPDATE`);
+    const found = await commentNow(ctx.tx, input.comment_id);
+    if (!found?.body || found.author_actor_id !== ctx.actor.id)
+      throw notFound("That comment was not found.");
+    ctx.require("project.write", found.project_id);
+    checkBody(input.body);
+    if (found.project_id) await refuseArchived(ctx.tx, found.project_id, "FOR KEY SHARE");
+    if (found.body === input.body) return found;
+    const c = {
+      id: found.id,
+      projectId: found.project_id,
+      caseId: found.case_id,
+      recordId: found.record_id,
+    };
+    await insertVersion(ctx, c, uuidv7(), input.body);
+    const kept = new Set(mentionIds(found.body));
+    const added = mentionIds(input.body).filter((id) => !kept.has(id));
+    await noticeMentions(ctx, c, added);
+    await emitEvents(ctx.tx, scopeOf(ctx), [commentEvent("comment.updated", c)]);
+    return loadComment(ctx, c.id);
+  },
+});
+
+/** Every body a Comment has had by an instant, newest first; none once it was deleted by then. */
+const listCommentVersions = implement(contracts.listCommentVersions, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const at = input.as_of ?? null;
+    const comment = await one<{ id: string; project_id: string | null; gone: boolean }>(
+      ctx.tx,
+      sql`SELECT id, project_id, deleted_at <= COALESCE(${at}::timestamptz, 'infinity') AS gone FROM comments WHERE id = ${input.comment_id}`,
+    );
+    if (!comment) throw notFound("That comment was not found.");
+    ctx.permissions.requireOn(comment.project_id, "read");
+    if (comment.gone) return { items: [], next_cursor: null };
+    return pagedRowsBy<z.input<typeof CommentVersionRow>>(
+      ctx.tx,
+      input,
+      {
+        name: contracts.listCommentVersions.name,
+        direction: "desc",
+        keys: [instantKey(sql`v.created_at`), idKey(sql`v.id`)],
+      },
+      (p) => sql`SELECT v.id, v.comment_id, v.body, v.created_at${p.keys} FROM comment_versions v
+          WHERE v.comment_id = ${comment.id} AND (${at}::timestamptz IS NULL OR v.created_at <= ${at}::timestamptz)
+            AND ${p.after} ${p.tail}`,
+    );
   },
 });
 
@@ -153,7 +274,9 @@ const listComments = implement(contracts.listComments, {
       ctx.tx,
       input,
       threadOrder(contracts.listComments.name),
-      (p) => sql`SELECT ${columnsAsOf(input.as_of ?? null)}${p.keys} FROM comments
+      (
+        p,
+      ) => sql`SELECT ${columnsAsOf(input.as_of ?? null)}${p.keys} FROM ${commentsAt(input.as_of ?? null)}
            WHERE case_id IS NOT DISTINCT FROM ${input.case_id ?? null}::uuid AND record_id IS NOT DISTINCT FROM ${input.record_id ?? null}::uuid
              AND (${input.replies ?? false}::boolean OR parent_comment_id IS NULL) AND ${createdBy(input.as_of ?? null)} AND ${p.after} ${p.tail}`,
     );
@@ -174,7 +297,7 @@ const listCommentReplies = implement(contracts.listCommentReplies, {
       input,
       threadOrder(contracts.listCommentReplies.name),
       (p) =>
-        sql`SELECT ${columnsAsOf(input.as_of ?? null)}${p.keys} FROM comments WHERE parent_comment_id = ${parent.id} AND ${createdBy(input.as_of ?? null)} AND ${p.after} ${p.tail}`,
+        sql`SELECT ${columnsAsOf(input.as_of ?? null)}${p.keys} FROM ${commentsAt(input.as_of ?? null)} WHERE parent_comment_id = ${parent.id} AND ${createdBy(input.as_of ?? null)} AND ${p.after} ${p.tail}`,
     );
   },
 });
@@ -193,7 +316,7 @@ const deleteComment = implement(contracts.deleteComment, {
       author_actor_id: string;
     }>(
       ctx.tx,
-      sql`SELECT project_id, case_id, record_id, author_actor_id FROM comments WHERE id = ${input.comment_id} AND deleted_at IS NULL`,
+      sql`SELECT project_id, case_id, record_id, author_actor_id FROM comments WHERE id = ${input.comment_id} AND deleted_at IS NULL FOR UPDATE`,
     );
     const manages = found?.project_id
       ? ctx.permissions.project(found.project_id).has("project.manage")
@@ -204,24 +327,26 @@ const deleteComment = implement(contracts.deleteComment, {
     if (found.project_id) await refuseArchived(ctx.tx, found.project_id, "FOR KEY SHARE");
     const updated = await rows<{ id: string }>(
       ctx.tx,
-      sql`UPDATE comments SET deleted_at = ${ctx.now}, deleted_by_actor_id = ${ctx.actor.id} WHERE id = ${input.comment_id} AND deleted_at IS NULL RETURNING id`,
+      sql`UPDATE comments SET deleted_at = ${after(ctx, input.comment_id, sql`interval '0'`)}, deleted_by_actor_id = ${ctx.actor.id} WHERE id = ${input.comment_id} AND deleted_at IS NULL RETURNING id`,
     );
     if (updated.length === 0) throw notFound("That comment was not found.");
     await emitEvents(ctx.tx, scopeOf(ctx), [
-      {
-        type: "comment.deleted",
-        subjectId: input.comment_id,
+      commentEvent("comment.deleted", {
+        id: input.comment_id,
         projectId: found.project_id,
-        ...(found.case_id ? { caseId: found.case_id } : {}),
-        payload: {
-          comment_id: input.comment_id,
-          case_id: found.case_id,
-          record_id: found.record_id,
-        },
-      },
+        caseId: found.case_id,
+        recordId: found.record_id,
+      }),
     ]);
     return loadComment(ctx, input.comment_id);
   },
 });
 
-export const commentOperations = [createComment, listComments, listCommentReplies, deleteComment];
+export const commentOperations = [
+  createComment,
+  listComments,
+  listCommentReplies,
+  updateComment,
+  listCommentVersions,
+  deleteComment,
+];

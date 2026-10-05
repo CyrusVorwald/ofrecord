@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commentTree, mentionIds } from "./comment-markdown.ts";
+import { commentPlainText, commentTree, mentionIds } from "./comment-markdown.ts";
 import { mentionMarkdown } from "./comment-text.ts";
 
 const ADA = "0190a000-0000-7000-8000-0000000000a1";
@@ -92,6 +92,7 @@ describe("the comment markdown", () => {
     expect(mentionIds(`[not a uuid](actor:ada) ${mentionMarkdown("Rowan", ROWAN)}`)).toEqual([
       ROWAN,
     ]);
+    expect(mentionIds(mentionMarkdown("Ada", ADA.toUpperCase()))).toEqual([ADA]);
   });
 
   it("makes a mention only with the @ before it", () => {
@@ -109,5 +110,31 @@ describe("the comment markdown", () => {
       return performance.now() - started;
     });
     expect(Math.min(...times)).toBeLessThan(50);
+  });
+
+  it("reads as plain text, a line each, for a notice", () => {
+    const names = (id: string) => (id === ADA ? "Ada Approver" : "Someone");
+    const body = [
+      `Hi ${mentionMarkdown("Ada Approver", ADA)}, see **the** [quote](https://example.com/q) and https://example.com/r`,
+      "",
+      "- one\n  - nested\n- two",
+      "",
+      "2. second",
+      "",
+      "> quoted\nline",
+      "",
+      "```\nconst a = 1;\nconst b = 2;\n```",
+    ].join("\n");
+    expect(commentPlainText(body, names)).toEqual([
+      "Hi @Ada Approver, see the quote (https://example.com/q) and https://example.com/r",
+      "- one",
+      "  - nested",
+      "- two",
+      "2. second",
+      "> quoted",
+      "> line",
+      "const a = 1;",
+      "const b = 2;",
+    ]);
   });
 });

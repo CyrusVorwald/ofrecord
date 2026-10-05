@@ -3,21 +3,26 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/schema";
 import { evaluate } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
+import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { issueMagicLink, linkByHash } from "../auth/magic-links.ts";
 import { hashSecret } from "../auth/secrets.ts";
+import { caseReaders } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { caseHeading, caseSummary } from "../cases/summary.ts";
+import { commentNow } from "../comments/reads.ts";
 import { defineJobKind } from "../jobs/define.ts";
-import { membersIn } from "../members.ts";
+import { type ActiveMember, membersIn } from "../members.ts";
 import { holds, systemActorOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
+import { jsonb, uuidArray } from "../sql.ts";
 import {
+  type Addressed,
   type AssignmentNotice,
+  type CommentNotice,
   type NoticeCase,
   type NoticeContent,
   renderNotice,
@@ -44,8 +49,7 @@ export type DropReason = (typeof notificationDropReasons)[number];
 export const replaceableDrops: readonly DropReason[] = ["not_eligible", "no_email"];
 
 export const noticeKey = {
-  assignment: (kind: NoticeKind, assignmentId: string, actorId: string) =>
-    `${kind}:${assignmentId}:${actorId}`,
+  of: (kind: NoticeKind, rowId: string, actorId: string) => `${kind}:${rowId}:${actorId}`,
   /**
    * A repair's notice: `n` is how many notices of that Assignment the person already has, so a
    * notice that replaces one dropped for a lost grant or a missing Member can be written again.
@@ -132,7 +136,7 @@ export async function noticeOpenedAssignments(
     skipActorId?: string | undefined;
     /** Leaves out a recipient of one Assignment, for a repair that tells only people not yet told. */
     skipRecipient?: (assignmentId: string, actorId: string) => boolean;
-    /** The notice key; `noticeKey.assignment` when absent. */
+    /** The notice key; `noticeKey.of` when absent. */
     keyOf?: (kind: NoticeKind, assignmentId: string, actorId: string) => string;
   },
 ): Promise<number> {
@@ -148,7 +152,7 @@ export async function noticeOpenedAssignments(
       if (kind === "reassigned" && asked?.includes(actorId)) continue;
       const id = await createNotice(tx, scope, {
         kind,
-        key: (input.keyOf ?? noticeKey.assignment)(kind, o.id, actorId),
+        key: (input.keyOf ?? noticeKey.of)(kind, o.id, actorId),
         actorId,
         projectId: input.projectId,
         caseId: input.caseId,
@@ -188,7 +192,7 @@ export async function noticeOverdue(
     for (const actorId of recipientsOf(a.assignee_actor_id, requirement)) {
       const id = await createNotice(ctx.tx, scopeOf(ctx), {
         kind: "overdue",
-        key: noticeKey.assignment("overdue", a.id, actorId),
+        key: noticeKey.of("overdue", a.id, actorId),
         actorId,
         projectId: loaded.projectId,
         caseId: input.caseId,
@@ -339,6 +343,72 @@ async function returnedContent(
   };
 }
 
+const aboutComment = (kind: NoticeKind): kind is CommentNotice["kind"] =>
+  kind === "mentioned" || kind === "replied";
+
+/**
+ * Why a notice about a Comment no longer applies at send time, or what it says and the Case page it
+ * opens: dropped once the Comment is deleted, once a mention is no longer in its text, and once the
+ * recipient can no longer read the Case; an ended Case still tells. A reply's mention of its
+ * parent's author took the place of `replied`, so edited out it tells them of the reply instead.
+ */
+async function commentContent(
+  ctx: OperationContext,
+  notice: NoticeRow,
+): Promise<
+  { drop: DropReason } | { content: Omit<CommentNotice, keyof Addressed | "link">; page: string }
+> {
+  const comment = await commentNow(ctx.tx, String(notice.detail.comment_id));
+  if (!comment?.body || !comment.case_id) return { drop: "comment_deleted" };
+  const mentioned = mentionIds(comment.body);
+  let kind = notice.kind as CommentNotice["kind"];
+  if (kind === "mentioned" && !mentioned.includes(notice.actor_id)) {
+    const parent = await one<{ author_actor_id: string }>(
+      ctx.tx,
+      sql`SELECT author_actor_id FROM comments WHERE id = ${comment.parent_comment_id}`,
+    );
+    if (parent?.author_actor_id !== notice.actor_id) return { drop: "not_mentioned" };
+    kind = "replied";
+  }
+  const reads = await one(
+    ctx.tx,
+    sql`SELECT r.actor_id FROM ${caseReaders(comment.case_id)} WHERE r.actor_id = ${notice.actor_id}`,
+  );
+  if (!reads) return { drop: "not_eligible" };
+  const loaded = await loadCase(ctx.tx, { caseId: comment.case_id });
+  const names = new Map(
+    (
+      await rows<{ id: string; display_name: string }>(
+        ctx.tx,
+        sql`SELECT id, display_name FROM actors WHERE id = ANY(${uuidArray(mentioned)})`,
+      )
+    ).map((a) => [a.id, a.display_name]),
+  );
+  const project = await one<{ slug: string }>(
+    ctx.tx,
+    sql`SELECT slug FROM projects WHERE id = ${loaded.projectId}`,
+  );
+  return {
+    content: {
+      kind,
+      case: await noticeCase(ctx.tx, loaded),
+      byName: await nameOf(ctx.tx, notice.detail.by_actor_id),
+      quote: commentPlainText(comment.body, (id) => names.get(id) ?? "Someone"),
+    },
+    page: `/projects/${project?.slug}/cases/${comment.case_id}?tab=history#comment-${comment.id}`,
+  };
+}
+
+/** The Organization's sign-in for the recipient, their address filled in, then `returnTo` if any. */
+function signInLink(publicUrl: string, recipient: ActiveMember, returnTo?: string): string {
+  const query = new URLSearchParams({
+    organization: recipient.organization_slug,
+    login_hint: recipient.email,
+    ...(returnTo ? { return_to: returnTo } : {}),
+  });
+  return `${new URL(publicUrl).origin}/auth/sign-in?${query}`;
+}
+
 /**
  * Sends one notice. The row is locked and a notice already sent or dropped is left alone, so a
  * retried or repeated job sends once; an Assignment notice is re-checked and dropped when the
@@ -371,8 +441,10 @@ export const sendNotification = defineJobKind({
     };
     const checked = notice.assignment_id ? await assignmentDrop(ctx, notice) : undefined;
     if (checked && "drop" in checked) return drop(checked.drop);
+    const commented = aboutComment(notice.kind) ? await commentContent(ctx, notice) : undefined;
+    if (commented && "drop" in commented) return drop(commented.drop);
     const failedOn =
-      !checked && notice.case_id
+      notice.kind === "job_failed" && notice.case_id
         ? await noticeCase(ctx.tx, await loadCase(ctx.tx, { caseId: notice.case_id }))
         : undefined;
     // An invited Member who signed in before the job ran is active and is still invited.
@@ -388,18 +460,20 @@ export const sendNotification = defineJobKind({
     };
     let content: NoticeContent;
     if (notice.kind === "invited") {
-      // The sign-in link as the emailed page builds it, the address filled in.
-      const query = new URLSearchParams({
-        organization: recipient.organization_slug,
-        login_hint: recipient.email,
-      });
       content = {
         kind: "invited",
         ...addressed,
         inviterName: notice.detail.by_actor_id
           ? await nameOf(ctx.tx, notice.detail.by_actor_id)
           : null,
-        link: { url: `${new URL(ctx.publicUrl).origin}/auth/sign-in?${query}` },
+        link: { url: signInLink(ctx.publicUrl, recipient) },
+      };
+    } else if (commented) {
+      // Through sign-in, since a comment is not an Assignment and carries no emailed link.
+      content = {
+        ...addressed,
+        ...commented.content,
+        link: { url: signInLink(ctx.publicUrl, recipient, commented.page) },
       };
     } else if (checked && notice.assignment_id && notice.kind !== "job_failed") {
       const link = await issueMagicLink(ctx.tx, scopeOf(ctx), {
@@ -411,7 +485,8 @@ export const sendNotification = defineJobKind({
       });
       const returned = await returnedContent(ctx, notice);
       content = {
-        kind: notice.kind,
+        // An Assignment's notice, as the database's check holds: no comment kind names one.
+        kind: notice.kind as AssignmentNotice["kind"],
         ...addressed,
         ...checked.content,
         link: { url: link.url, expiresAt: link.expiresAt },

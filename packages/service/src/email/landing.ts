@@ -15,7 +15,7 @@ import { evidenceItems } from "../cases/evidence-items.ts";
 import { loadCase } from "../cases/load-state.ts";
 import { loadRequirementSpec, requiresSignIn } from "../cases/sign-in.ts";
 import { type CaseHeading, caseHeading, caseSummary } from "../cases/summary.ts";
-import { commentsAsOf } from "../comments/index.ts";
+import { commentsAsOf } from "../comments/reads.ts";
 import { signedFile } from "../documents/files.ts";
 import { activeMembers } from "../members.ts";
 import { runInContext } from "../registry/context.ts";

@@ -1,6 +1,7 @@
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
+import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,23 +10,25 @@ import {
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { Link, useLocation } from "@tanstack/react-router";
+import { type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "@tanstack/react-router";
 import { MoreHorizontalIcon } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
+import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
-import type { CaseSearch } from "@/lib/case";
+import type { Page } from "@/lib/collections";
 import { useMayComment } from "@/lib/comments";
 import { focusShown } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
 import { useOnline } from "@/lib/online";
 import { mayRun, moderates, useSession } from "@/lib/session";
-import { type Comment, commentList, useActorNames } from "@/lib/tables";
+import { type Comment, commentList, commentVersions, useActorNames } from "@/lib/tables";
 import { timeline } from "@/lib/timeline";
 import { useWrite } from "@/lib/writes";
 import { CommentBody } from "./comment-body";
-import { CommentComposer, prefetchEditor } from "./comment-composer";
+import { CommentComposer, CommentEditField, prefetchEditor } from "./comment-composer";
 import { HistoryRow } from "./history-row";
 
 /** The history as read so far, page by page. */
@@ -60,6 +63,18 @@ export function CommentFeed({
     if (mayComment) prefetchEditor();
   }, [mayComment]);
   const [replying, setReplying] = useState<string | null>(null);
+  // The comment being changed in place, one at a time.
+  const [editing, setEditing] = useState<string | null>(null);
+  const { actor } = useSession();
+  /** ArrowUp in an empty field edits the reader's newest live comment among `here` (Slack). */
+  const editLast = (here: Comment[]) => () => {
+    const last = here.findLast(
+      (c) => c.author_actor_id === actor.id && !c.pending && c.body !== null,
+    );
+    if (!last || !mayComment) return false;
+    setEditing(last.id);
+    return true;
+  };
   // Each copy is said, the same words again included.
   const [copies, setCopies] = useState(0);
   const anchor = useCommentAnchor(comments, history);
@@ -72,10 +87,14 @@ export function CommentFeed({
       comment={comment}
       mayComment={mayComment}
       highlighted={anchor.highlighted === comment.id}
+      editing={editing === comment.id}
+      onEdit={() => setEditing(comment.id)}
+      onEditEnd={() => setEditing(null)}
       onCopied={() => setCopies((n) => n + 1)}
       {...(onReply ? { onReply } : {})}
     />
   );
+  const topLevel = items.flatMap((item) => (item.kind === "entry" ? [] : [item.comment]));
   return (
     <div className="flex flex-col gap-3">
       <ol className="flex flex-col divide-y">
@@ -106,6 +125,7 @@ export function CommentFeed({
                       detail={detail}
                       parentId={item.comment.id}
                       standing={replying !== item.comment.id}
+                      onEditLast={editLast([item.comment, ...item.replies])}
                       {...(replying === item.comment.id
                         ? {
                             onClose: () => {
@@ -126,10 +146,11 @@ export function CommentFeed({
       {commentsError && <ErrorMessage error={commentsError} />}
       {mayComment && (
         <div className="border-t pt-4">
-          <CommentComposer detail={detail} />
+          <CommentComposer detail={detail} onEditLast={editLast(topLevel)} />
         </div>
       )}
       <div role="status" className="sr-only">
+        {comments.some((c) => c.saving) && <p>Saving</p>}
         {copies > 0 && <p key={copies}>Link copied</p>}
       </div>
     </div>
@@ -172,15 +193,19 @@ const onRow =
   "md:opacity-0 md:group-hover/comment:opacity-100 md:group-focus-within/comment:opacity-100 md:aria-expanded:opacity-100";
 
 /**
- * One comment: who and when, a link to it, then its body, or that it was deleted and by whom when
- * not its author. Its actions: Reply on a thread's first comment, Copy link, and Delete for its
- * author or whoever manages the project, confirmed in place.
+ * One comment: who and when, a link to it, whether it was edited, then its body, or that it was
+ * deleted and by whom when not its author. Its actions: Reply on a thread's first comment, Edit for
+ * its author, Copy link, and Delete for its author or whoever manages the project, confirmed in
+ * place. Edited, it opens its earlier bodies.
  */
 function CommentRow({
   detail,
   comment,
   mayComment,
   highlighted,
+  editing,
+  onEdit,
+  onEditEnd,
   onReply,
   onCopied,
 }: {
@@ -188,6 +213,9 @@ function CommentRow({
   comment: Comment;
   mayComment: boolean;
   highlighted: boolean;
+  editing: boolean;
+  onEdit: () => void;
+  onEditEnd: () => void;
   onReply?: () => void;
   onCopied: () => void;
 }) {
@@ -196,16 +224,20 @@ function CommentRow({
   const online = useOnline();
   const projectId = detail.case.project_id;
   const own = comment.author_actor_id === session.actor.id;
-  const live = !comment.pending && comment.deleted_at === null;
+  const live = !comment.pending && !comment.saving && comment.deleted_at === null;
   const deletable =
     live &&
     mayComment &&
     mayRun(session, "delete-comment", projectId) &&
     (own || moderates(session, projectId));
+  const editable = live && own && mayComment && mayRun(session, "update-comment", projectId);
+  const editedAt = comment.body === null ? null : comment.edited_at;
   const [confirming, setConfirming] = useState(false);
+  const [history, setHistory] = useState(false);
   const remove = useWrite("delete-comment", {
     invalidates: [commentList(detail.case.id).queryKey],
   });
+  const waiting = waitingLabel(comment, online);
   const name = nameOf(comment.author_actor_id) ?? "Unknown";
   const focusRow = () => focusShown(document.getElementById(rowId(comment.id)));
   const copy = async () => {
@@ -215,38 +247,49 @@ function CommentRow({
     await navigator.clipboard.writeText(url.toString());
     onCopied();
   };
+  const endEdit = () => {
+    onEditEnd();
+    focusRow();
+  };
   return (
-    <article
-      id={rowId(comment.id)}
-      tabIndex={-1}
-      aria-label={`Comment by ${name}`}
-      className={cn(
-        "group/comment -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 outline-none transition-colors duration-1000 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
-        highlighted && "bg-muted",
-      )}
+    <Collapsible
+      open={history}
+      onOpenChange={setHistory}
+      render={
+        <article
+          id={rowId(comment.id)}
+          tabIndex={-1}
+          aria-label={`Comment by ${name}`}
+          className={cn(
+            "group/comment -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 outline-none transition-colors duration-1000 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
+            { "bg-muted": highlighted },
+          )}
+        />
+      }
     >
       <div className="flex min-h-7 flex-wrap items-center gap-x-2 text-sm">
         <span className="font-medium whitespace-nowrap">
           <ActorName id={comment.author_actor_id} />
         </span>
-        {comment.pending && (
-          <span className="text-xs text-muted-foreground">
-            {online ? "Sending" : "Waiting for a connection"}
-          </span>
-        )}
-        <Link
-          to="."
-          search={(prev: CaseSearch) => ({ ...prev, tab: "history" as const })}
-          hash={rowId(comment.id)}
-          className="ml-auto rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:-my-2 max-md:inline-flex max-md:min-h-11 max-md:items-center"
-        >
-          <time dateTime={comment.created_at}>{formatDateTime(comment.created_at)}</time>
-        </Link>
+        {waiting && <span className="text-xs text-muted-foreground">{waiting}</span>}
+        <span className="ml-auto flex items-center gap-x-2 max-md:-my-2">
+          <a
+            href={`#${rowId(comment.id)}`}
+            className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+          >
+            <time dateTime={comment.created_at}>{formatDateTime(comment.created_at)}</time>
+          </a>
+          {editedAt && (
+            <DisclosureTrigger title={formatDateTime(editedAt)}>Edited</DisclosureTrigger>
+          )}
+        </span>
         {live && (
           <CommentActions
             name={name}
+            hidden={editing}
             actions={[
               ...(onReply ? [{ label: "Reply", run: onReply, opens: true }] : []),
+              ...(editable ? [{ label: "Edit", run: onEdit, opens: true }] : []),
               { label: "Copy link", run: () => void copy() },
               ...(deletable
                 ? [
@@ -262,12 +305,17 @@ function CommentRow({
           />
         )}
       </div>
-      {comment.body === null ? (
-        <DeletedNote comment={comment} />
-      ) : (
-        <div className={cn(comment.pending && "text-muted-foreground")}>
-          <CommentBody body={comment.body} readerId={session.actor.id} />
-        </div>
+      <CommentContent
+        detail={detail}
+        comment={comment}
+        editing={editing}
+        onEdit={onEdit}
+        onEditEnd={endEdit}
+      />
+      {editedAt && (
+        <CollapsibleContent>
+          {history && <EarlierBodies caseId={detail.case.id} comment={comment} />}
+        </CollapsibleContent>
       )}
       {confirming && (
         <InlineConfirm
@@ -293,19 +341,133 @@ function CommentRow({
           }}
         />
       )}
-    </article>
+    </Collapsible>
+  );
+}
+
+function waitingLabel(comment: Comment, online: boolean): string | null {
+  if (!comment.pending && !comment.saving) return null;
+  if (!online) return "Waiting for a connection";
+  return comment.saving ? "Saving" : "Sending";
+}
+
+/**
+ * A comment's body, that it was deleted, or the field that changes it in place. A save shows at
+ * once, marked "Saving"; a refused one opens the field again with what was sent and the reason.
+ */
+function CommentContent({
+  detail,
+  comment,
+  editing,
+  onEdit,
+  onEditEnd,
+}: {
+  detail: CaseDetail;
+  comment: Comment;
+  editing: boolean;
+  onEdit: () => void;
+  onEditEnd: () => void;
+}) {
+  const { actor } = useSession();
+  const save = useSave(commentList(detail.case.id).queryKey);
+  // What a refused save sent, which the field opens with again beside the reason.
+  const [refused, setRefused] = useState<string>();
+  if (comment.body !== null && !editing)
+    return (
+      <div className={cn((comment.pending || comment.saving) && "text-muted-foreground")}>
+        <CommentBody body={comment.body} readerId={actor.id} />
+      </div>
+    );
+  // Deleted elsewhere while it was saved, it keeps what was typed and why, above the note.
+  const deleted = comment.body === null && <DeletedNote comment={comment} />;
+  if (deleted && (refused === undefined || !editing)) return deleted;
+  return (
+    <>
+      <CommentEditField
+        detail={detail}
+        edit={{
+          comment,
+          text: refused,
+          error: refused === undefined ? null : save.error,
+          onSave: (body) => {
+            setRefused(undefined);
+            onEditEnd();
+            save.mutate(
+              { comment_id: comment.id, body },
+              {
+                onError: () => {
+                  setRefused(body);
+                  onEdit();
+                },
+              },
+            );
+          },
+        }}
+        onClose={() => {
+          setRefused(undefined);
+          save.reset();
+          onEditEnd();
+        }}
+      />
+      {deleted}
+    </>
+  );
+}
+
+/** Saving a comment's new body, shown at once in place and marked "Saving" until it is read again. */
+function useSave(queryKey: QueryKey) {
+  const queryClient = useQueryClient();
+  return useWrite("update-comment", {
+    invalidates: [queryKey],
+    onMutate: async ({ comment_id, body }) => {
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<Page<Comment>>(
+        queryKey,
+        (page) =>
+          page && {
+            ...page,
+            items: page.items.map((c) =>
+              c.id === comment_id ? { ...c, body, saving: true as const } : c,
+            ),
+          },
+      );
+    },
+  });
+}
+
+/** A comment's earlier bodies, newest first, each with when it was written, read when opened. */
+function EarlierBodies({ caseId, comment }: { caseId: string; comment: Comment }) {
+  const { actor } = useSession();
+  const versions = useQuery(commentVersions(caseId, comment.id));
+  // The newest is the body the row shows.
+  const earlier = versions.data?.items.slice(1) ?? [];
+  if (versions.error) return <ErrorMessage error={versions.error} />;
+  return (
+    <ol aria-label="Earlier versions" className="mt-1 flex flex-col gap-3 border-l pl-3">
+      {earlier.map((v) => (
+        <li key={v.id} className="flex flex-col gap-1 text-muted-foreground">
+          <time dateTime={v.created_at} className="text-xs">
+            {formatDateTime(v.created_at)}
+          </time>
+          <CommentBody body={v.body} readerId={actor.id} />
+        </li>
+      ))}
+    </ol>
   );
 }
 
 /**
- * A comment's actions behind one control. One that `opens` something in the row keeps focus there,
- * not on the control; a destructive one comes last, after a separator.
+ * A comment's actions behind one control, kept in its place but hidden while the comment is edited.
+ * One that `opens` something in the row keeps focus there, not on the control; a destructive one
+ * comes last, after a separator.
  */
 function CommentActions({
   name,
+  hidden,
   actions,
 }: {
   name: string;
+  hidden: boolean;
   actions: { label: string; run: () => void; opens?: boolean; destructive?: boolean }[];
 }) {
   const opening = useRef(false);
@@ -322,7 +484,7 @@ function CommentActions({
             size="icon-sm"
             touch
             aria-label={`Actions for the comment by ${name}`}
-            className={cn("max-md:-my-2", onRow)}
+            className={cn("max-md:-my-2", onRow, hidden && "invisible")}
           />
         }
       >

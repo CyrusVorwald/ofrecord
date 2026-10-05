@@ -117,6 +117,7 @@ export const tableGrants = {
     update: ["deleted_at", "deleted_by_actor_id"],
     delete: false,
   },
+  comment_versions: { policy: "nullable_project", update: false, delete: false },
   views: {
     policy: "views",
     update: ["name", "process_id", "definition", "definition_schema_version", "is_shared"],

@@ -53,8 +53,26 @@ export const commentList = (caseId: string) =>
     replies: true,
     limit: 200,
   });
-/** A comment as read, or as posted and not yet confirmed (`pending`). */
-export type Comment = Output<"list-comments">["items"][number] & { pending?: true };
+/**
+ * A comment as read, as posted and not yet confirmed (`pending`), or with a new body not yet saved
+ * (`saving`).
+ */
+export type Comment = Output<"list-comments">["items"][number] & { pending?: true; saving?: true };
+/** Every body a comment has had, newest first, in one read, under its case so an edit reaches it. */
+export const commentVersions = (caseId: string, commentId: string) => {
+  const params = { comment_id: commentId, limit: 200 } as const;
+  return queryOptions({
+    queryKey: keys.list("comment-versions", { case_id: caseId, ...params }, "all"),
+    queryFn: ({ signal }) => apiFetch("list-comment-versions", params, { signal }),
+  });
+};
+/** Who can read a case, by name, whom a comment on it may mention; under the case. */
+export const readerList = (projectId: string, caseId: string) =>
+  defineCollection("case-readers", "list-case-readers").listOptions({
+    project_id: projectId,
+    case_id: caseId,
+    limit: 200,
+  });
 /** A case's history, which nests under the case since its input names it. */
 export const history = defineCollection("history", "get-case-history");
 /** A case's latest 200 audit packages, newest first, in one read, under the case like its history. */

@@ -7,9 +7,9 @@ import { CaseViewDefinition, ViewRow, viewTargets } from "../views.ts";
 
 /**
  * Comments (docs/api-surface.md, Collaboration): threaded remarks on a Case or Record, written in
- * markdown; the author may delete their own, and whoever manages the Project may delete any. A
- * deleted Comment keeps its row and loses its body in every read, so the API and the Audit package
- * show it the same way.
+ * markdown; the author may change their own, keeping every earlier body, and may delete it, and
+ * whoever manages the Project may delete any. A deleted Comment keeps its row and loses its body in
+ * every read, so the API and the Audit package show it the same way.
  */
 export const CommentRow = z
   .object({
@@ -25,9 +25,28 @@ export const CommentRow = z
     deleted_at: z.string().nullable(),
     /** Who deleted it: its author, or someone who manages the Project. */
     deleted_by_actor_id: z.string().nullable(),
+    /** When its body last changed; null when it never changed, and once deleted. */
+    edited_at: z.string().nullable(),
     created_at: z.string(),
   })
   .meta({ id: "CommentRow" });
+
+/** One body a Comment has had: its first, or one its author changed it to. */
+export const CommentVersionRow = z
+  .object({
+    id: z.string(),
+    comment_id: z.string(),
+    /** Markdown. */
+    body: z.string(),
+    created_at: z.string(),
+  })
+  .meta({ id: "CommentVersionRow" });
+
+const commentBody = z
+  .string()
+  .trim()
+  .min(1, "Write a comment first.")
+  .max(COMMENT_MAX, "A comment can be up to 10,000 characters.");
 
 export const createComment = contract({
   name: "create-comment",
@@ -42,11 +61,7 @@ export const createComment = contract({
       case_id: rowId.optional(),
       record_id: rowId.optional(),
       parent_comment_id: rowId.optional(),
-      body: z
-        .string()
-        .trim()
-        .min(1, "Write a comment first.")
-        .max(COMMENT_MAX, "A comment can be up to 10,000 characters."),
+      body: commentBody,
     })
     .refine(
       (v) => (v.case_id === undefined) !== (v.record_id === undefined),
@@ -95,6 +110,38 @@ export const listCommentReplies = contract({
   permissions: ["project.read"],
   phase: 1,
   description: "The replies to a comment, or those posted by a time, as they stood then.",
+});
+
+export const updateComment = contract({
+  name: "update-comment",
+  group: "collaboration",
+  kind: "write",
+  tier: 2,
+  method: "PATCH",
+  path: "/comments/{comment_id}",
+  input: z.object({ comment_id: rowId, body: commentBody }),
+  output: CommentRow,
+  permissions: ["project.write"],
+  confirmation: "Change your comment.",
+  errors: ["project-archived"],
+  phase: 1,
+  description:
+    "Changes the caller's own comment to a new body in markdown; every earlier body is kept, and an unchanged body changes nothing.",
+});
+
+export const listCommentVersions = contract({
+  name: "list-comment-versions",
+  group: "collaboration",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/comments/{comment_id}/versions",
+  input: z.object({ comment_id: rowId, as_of: asOf, ...pageInput }),
+  output: page(CommentVersionRow),
+  permissions: ["project.read"],
+  phase: 1,
+  description:
+    "Every body a comment has had, newest first, or those by a time. A comment deleted by then has none.",
 });
 
 export const deleteComment = contract({
@@ -223,6 +270,8 @@ export const collaborationContracts = [
   createComment,
   listComments,
   listCommentReplies,
+  updateComment,
+  listCommentVersions,
   deleteComment,
   listViews,
   getView,

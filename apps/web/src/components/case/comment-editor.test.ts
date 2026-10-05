@@ -1,6 +1,6 @@
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { describe, expect, it } from "vitest";
-import { fromMarkdown, toMarkdown } from "./comment-editor";
+import { fromMarkdown, matching, toMarkdown } from "./comment-editor";
 
 const ADA = "0190a000-0000-7000-8000-0000000000a1";
 
@@ -51,5 +51,23 @@ describe("the editor's markdown", () => {
       doc.type.schema.node("paragraph", null, [doc.type.schema.text("2 * 3 = 6, not **bold**")]),
     ]);
     expect(toMarkdown(typed)).toBe("2 \\* 3 = 6, not \\*\\*bold\\*\\*");
+  });
+});
+
+describe("whom the mention menu offers", () => {
+  it("matches the start of any word of a name, ignoring case, at most eight", () => {
+    const person = (display_name: string, i = 0) => ({ actor_id: `id-${i}`, display_name });
+    const names = (query: string, people = [person("Rowan Reviewer"), person("Ada Approver")]) =>
+      matching(people, query).map((p) => p.display_name);
+    expect(names("rev")).toEqual(["Rowan Reviewer"]);
+    expect(names("A")).toEqual(["Ada Approver"]);
+    expect(names("view")).toEqual([]);
+    expect(names("")).toEqual(["Rowan Reviewer", "Ada Approver"]);
+    expect(
+      matching(
+        Array.from({ length: 9 }, (_, i) => person("Sam", i)),
+        "s",
+      ),
+    ).toHaveLength(8);
   });
 });

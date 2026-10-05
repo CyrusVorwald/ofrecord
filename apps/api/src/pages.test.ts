@@ -356,7 +356,7 @@ describe("the decision page", () => {
       ">Rowan Reviewer</span>",
       '<strong class="font-semibold">Please</strong> attach the <a href="https://example.com/q"',
       ">signed quote</a> &lt;b&gt;now&lt;/b&gt;, ",
-      '<span class="font-medium">@Ada Approver</span>',
+      '<span class="font-medium text-primary">@Ada Approver</span>',
       '<ul class="list-disc space-y-0.5 pl-5"><li>one</li><li>two</li></ul>',
       '<blockquote class="border-l-2 pl-3 text-muted-foreground"><p>quoted</p></blockquote>',
       ">Ada Approver</span>",

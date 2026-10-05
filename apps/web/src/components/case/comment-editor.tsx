@@ -2,6 +2,8 @@ import { commentMarkdown } from "@ofrecord/schemas/comment-markdown";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { commentClasses } from "@ofrecord/ui/classes/comment";
 import { textareaClasses } from "@ofrecord/ui/classes/textarea";
+import { Popover, PopoverContent } from "@ofrecord/ui/components/popover";
+import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Extension, getSchema } from "@tiptap/core";
 import Blockquote from "@tiptap/extension-blockquote";
@@ -20,13 +22,14 @@ import Text from "@tiptap/extension-text";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
 import { type Mark, type Node, type Schema, Slice } from "@tiptap/pm/model";
 import { EditorContent, useEditor } from "@tiptap/react";
+import type { SuggestionProps } from "@tiptap/suggestion";
 import {
   defaultMarkdownSerializer,
   MarkdownParser,
   MarkdownSerializer,
   type MarkdownSerializerState,
 } from "prosemirror-markdown";
-import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import "./comment-editor.css";
 
 const classes = (key: keyof typeof commentClasses) => ({
@@ -35,8 +38,7 @@ const classes = (key: keyof typeof commentClasses) => ({
 
 /**
  * What a comment can hold, as the markdown configuration reads it (decision 1 in DECISIONS.md): no
- * headings, rules, images, or tables. A mention is a node from the start, with no menu yet, so a
- * mention posted through the API survives being pasted or sent again.
+ * headings, rules, images, or tables. A mention is a node, which each editor gives its menu.
  */
 const content = [
   Document,
@@ -59,9 +61,8 @@ const content = [
     isAllowedUri: (url) => /^(https?|mailto):/i.test(url),
     shouldAutoLink: (url) => /^https?:\/\//i.test(url),
   }),
-  Mention.extend({ addProseMirrorPlugins: () => [] }).configure(classes("mention")),
 ];
-const schema = getSchema(content);
+const schema = getSchema([...content, Mention]);
 
 /** How each markdown token becomes a node or a mark. */
 const tokens: ConstructorParameters<typeof MarkdownParser>[2] = {
@@ -151,6 +152,32 @@ export interface CommentEditorHandle {
   setMarkdown(text: string): void;
 }
 
+/** Someone a comment may mention, as `list-case-readers` names them. */
+export interface Mentionable {
+  actor_id: string;
+  display_name: string;
+}
+
+/** The people with a word of their name starting with what follows the "@", at most eight. */
+export const matching = (people: readonly Mentionable[], query: string): Mentionable[] => {
+  const typed = query.toLowerCase();
+  return people
+    .filter((p) =>
+      p.display_name
+        .toLowerCase()
+        .split(/\s+/)
+        .some((word) => word.startsWith(typed)),
+    )
+    .slice(0, 8);
+};
+
+/** The mention menu while "@" is being typed: what follows it, where it is, and how to insert. */
+interface MentionMenu {
+  query: string;
+  rect: () => DOMRect | null;
+  insert: (person: Mentionable) => void;
+}
+
 /** The comment field (docs/client-architecture.md, Comments), stored as markdown. */
 export function CommentEditor({
   id,
@@ -161,6 +188,9 @@ export function CommentEditor({
   initial,
   compact = false,
   autoFocus,
+  people,
+  onFocus,
+  onEmptyArrowUp,
   onChange,
   onSubmit,
   onEscape,
@@ -175,20 +205,71 @@ export function CommentEditor({
   compact?: boolean;
   /** Asked once the editor exists: whether it takes focus then. */
   autoFocus?: () => boolean;
+  /** Whom "@" offers, undefined while they are read. */
+  people?: readonly Mentionable[] | undefined;
+  onFocus?: () => void;
+  /** ArrowUp in the empty field; answers whether it did something. */
+  onEmptyArrowUp?: () => boolean;
   onChange: (markdown: string) => void;
   onSubmit: () => void;
   onEscape: () => void;
   ref?: Ref<CommentEditorHandle>;
 }) {
-  // The keys read the latest callbacks without rebuilding the editor.
-  const latest = useRef({ onSubmit, onEscape });
-  latest.current = { onSubmit, onEscape };
+  const [menu, setMenu] = useState<MentionMenu | null>(null);
+  const [active, setActive] = useState(0);
+  // The menu keeps what it showed while it closes.
+  const last = useRef(menu);
+  if (menu) last.current = menu;
+  const shown = last.current && people ? matching(people, last.current.query) : [];
+  const phone = useIsMobile();
+  const listId = `${id}-people`;
+  // The keys read the latest callbacks and menu without rebuilding the editor.
+  const latest = useRef({ onSubmit, onEscape, onEmptyArrowUp, menu, shown, active });
+  latest.current = { onSubmit, onEscape, onEmptyArrowUp, menu, shown, active };
+  /** Up and Down move through the menu, and Enter or Tab chooses; Escape is the suggestion's own. */
+  const menuKey = (event: KeyboardEvent): boolean => {
+    const now = latest.current;
+    if (!now.menu) return false;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step) {
+      if (now.shown.length) setActive((now.active + step + now.shown.length) % now.shown.length);
+      return true;
+    }
+    const chosen = now.shown[now.active];
+    if ((event.key === "Enter" || event.key === "Tab") && chosen) {
+      now.menu.insert(chosen);
+      return true;
+    }
+    return false;
+  };
   const editor = useEditor({
     immediatelyRender: false,
     injectCSS: false,
     content: fromMarkdown(initial).toJSON(),
     extensions: [
       ...content,
+      Mention.configure({
+        ...classes("mention"),
+        suggestion: {
+          render: () => {
+            const open = (props: SuggestionProps) => {
+              setActive(0);
+              setMenu({
+                query: props.query,
+                rect: () => props.clientRect?.() ?? null,
+                insert: (person) =>
+                  props.command({ id: person.actor_id, label: person.display_name }),
+              });
+            };
+            return {
+              onStart: open,
+              onUpdate: open,
+              onExit: () => setMenu(null),
+              onKeyDown: ({ event }) => menuKey(event),
+            };
+          },
+        },
+      }),
       UndoRedo,
       ListKeymap,
       Placeholder.configure({ placeholder }),
@@ -202,10 +283,13 @@ export function CommentEditor({
               return true;
             },
             "Mod-Shift-x": () => this.editor.commands.toggleStrike(),
+            // While the menu is open, Escape closes it.
             Escape: () => {
+              if (latest.current.menu) return false;
               latest.current.onEscape();
               return true;
             },
+            ArrowUp: () => this.editor.isEmpty && (latest.current.onEmptyArrowUp?.() ?? false),
           };
         },
       }),
@@ -226,6 +310,7 @@ export function CommentEditor({
         Slice.maxOpen(fromMarkdown(text, view.state.schema).content),
     },
     onUpdate: ({ editor: e }) => onChange(e.isEmpty ? "" : toMarkdown(e.state.doc)),
+    onFocus: () => onFocus?.(),
   });
   // Asked once the field is on the page, which EditorContent's own effect has done by now.
   const asked = useRef(false);
@@ -234,18 +319,23 @@ export function CommentEditor({
     asked.current = true;
     if (autoFocus?.()) editor.commands.focus("end");
   }, [editor, autoFocus]);
-  // Set on the field itself, since the editor reads its attributes once.
+  // Set on the field itself, since the editor reads its attributes once. While the menu is open
+  // focus stays in the field and the chosen person is its active descendant.
+  const activeId = menu && shown[active] ? `${listId}-${active}` : undefined;
   useEffect(() => {
     const field = editor?.view.dom;
     if (!field) return;
     for (const [name, value] of [
       ["aria-describedby", describedBy],
       ["aria-invalid", invalid ? "true" : undefined],
+      ["aria-autocomplete", "list"],
+      ["aria-controls", menu ? listId : undefined],
+      ["aria-activedescendant", activeId],
     ] as const) {
       if (value) field.setAttribute(name, value);
       else field.removeAttribute(name);
     }
-  }, [editor, describedBy, invalid]);
+  }, [editor, describedBy, invalid, menu, listId, activeId]);
   useImperativeHandle(
     ref,
     () => ({
@@ -254,5 +344,52 @@ export function CommentEditor({
     }),
     [editor],
   );
-  return <EditorContent editor={editor} />;
+  return (
+    <>
+      <EditorContent editor={editor} />
+      <Popover open={menu !== null && people !== undefined} modal={false}>
+        <PopoverContent
+          anchor={{ getBoundingClientRect: () => last.current?.rect() ?? new DOMRect() }}
+          // Above the caret on a phone, clear of the keyboard, as Slack's menu sits.
+          side={phone ? "top" : "bottom"}
+          align="start"
+          initialFocus={false}
+          finalFocus={false}
+          aria-label="Mention"
+          className="w-64 gap-0 p-1"
+        >
+          {shown.length > 0 ? (
+            <div id={listId} role="listbox" aria-label="People who can see this case">
+              {shown.map((person, i) => (
+                <div
+                  key={person.actor_id}
+                  id={`${listId}-${i}`}
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={i === active}
+                  // Chosen on press, so the field keeps focus.
+                  onPointerDown={(event) => {
+                    event.preventDefault();
+                    menu?.insert(person);
+                  }}
+                  className="flex min-h-8 cursor-default items-center rounded-md px-2 text-sm aria-selected:bg-accent aria-selected:text-accent-foreground max-md:min-h-11"
+                >
+                  {person.display_name}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p id={listId} className="px-2 py-1.5 text-sm text-muted-foreground">
+              No one matches.
+            </p>
+          )}
+        </PopoverContent>
+      </Popover>
+      <div role="status" className="sr-only">
+        {menu &&
+          people &&
+          (shown.length === 1 ? "1 person matches." : `${shown.length} people match.`)}
+      </div>
+    </>
+  );
 }

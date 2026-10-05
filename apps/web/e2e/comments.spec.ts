@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test";
+import { requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
+import { type MailpitMessage, message, search } from "./support/mailpit.ts";
+import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
@@ -104,6 +107,131 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
     await expect(rowBy(theirs, "Riley Requester")).toContainText("Deleted by Avery Admin");
   } finally {
     await other.close();
+    await cleanUp(admin.ctx, "", driven.casePath);
+  }
+});
+
+/** The one message to `to` that holds the run's marker and `text`, once it has arrived. */
+async function mailTo(inbox: string, to: string, run: string, text: string) {
+  let found: MailpitMessage | undefined;
+  await expect
+    .poll(async () => {
+      for (const hit of await search(inbox, `to:${to} ${run}`)) {
+        const read = await message(inbox, hit.ID);
+        if (read.Text.includes(text)) found = read;
+      }
+      return found !== undefined;
+    }, pollOptions)
+    .toBe(true);
+  return found as MailpitMessage;
+}
+
+/** Sends with the keys on a desktop, and with the button a phone shows. */
+async function send(page: Page, button: string) {
+  if (test.info().project.name === "phone")
+    await page.getByRole("button", { name: button, exact: true }).click();
+  else await page.keyboard.press("ControlOrMeta+Enter");
+}
+
+test("a mention tells the person, an edit shows live with its history, and a reply tells the comment's author", async ({
+  page,
+  browser,
+  person,
+  playwright,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  const inbox = requireService("MAILPIT_URL");
+  test.skip(!inbox, "MAILPIT_URL is not set, so there is no inbox to read the notices from.");
+  const requester = await person("requester");
+  // Signed in once, so Rowan is an active member, whom a comment may mention.
+  await person("reviewer");
+  const run = marker();
+  const driven = await startPurchase({ requester: requester.ctx, marker: run });
+  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const history = `/projects/purchasing/cases/${driven.caseId}?tab=history`;
+  const context = () =>
+    browser.newContext({
+      baseURL: baseURL as string,
+      viewport: page.viewportSize(),
+      reducedMotion: "reduce",
+    });
+  const [other, third] = [await context(), await context()];
+  try {
+    await other.addCookies((await requester.ctx.storageState()).cookies);
+    const theirs = await other.newPage();
+    await Promise.all([page.goto(history), theirs.goto(history)]);
+
+    // 1. The admin mentions Rowan Reviewer, chosen from the menu, and sends.
+    const field = page.getByRole("textbox", { name: "Comment" });
+    await field.click();
+    await page.keyboard.type(`Please check the quote ${run}, @Rowan`);
+    const menu = page.getByRole("listbox", { name: "People who can see this case" });
+    await expect(menu.getByRole("option", { name: "Rowan Reviewer" })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(field).toContainText("@Rowan Reviewer");
+    await send(page, "Comment");
+    const posted = rowBy(page, "Avery Admin");
+    await expect(posted).toContainText(`Please check the quote ${run}, @Rowan Reviewer`);
+    await expect(posted.getByText("Sending")).toHaveCount(0);
+
+    // Mailpit has the notice; its link opens the comment through sign-in as Rowan.
+    const mention = await mailTo(inbox as string, "reviewer@example.com", run, "mentioned you");
+    expect(mention.Subject).toBe(`Purchase request (Case ${driven.caseNumber})`);
+    expect(mention.Text).toContain(`Avery Admin mentioned you on Case ${driven.caseNumber}.`);
+    expect(mention.Text).toContain(`> Please check the quote ${run}, @Rowan Reviewer`);
+    const link = /^https?:\/\/\S+\/auth\/sign-in\?\S+$/m.exec(mention.Text)?.[0] as string;
+    expect(new URL(link).searchParams.get("return_to")).toMatch(/\?tab=history#comment-/);
+    const rowan = await third.newPage();
+    await rowan.goto(link);
+    await rowan.locator("#password").fill("password");
+    await rowan.locator("#kc-login").click();
+    await expect(rowBy(rowan, "Avery Admin")).toBeFocused();
+
+    // 2. ArrowUp in the admin's empty field edits that comment in place; the requester sees
+    // "Edited" live and reads the first version.
+    await field.click();
+    await page.keyboard.press("ArrowUp");
+    const editing = page.getByRole("textbox", { name: "Edit comment" });
+    await expect(editing).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type(`Please check the second quote ${run}`);
+    await send(page, "Save");
+    await expect(posted).toContainText(`Please check the second quote ${run}`);
+    await expect(posted.getByText("Saving")).toHaveCount(0);
+    await expect(posted).toBeFocused();
+    const seen = rowBy(theirs, "Avery Admin");
+    await expect(seen).toContainText(`Please check the second quote ${run}`);
+    await seen.getByRole("button", { name: "Edited" }).click();
+    await expect(seen.getByRole("list", { name: "Earlier versions" })).toContainText(
+      `Please check the quote ${run}, @Rowan Reviewer`,
+    );
+
+    // 3. The requester comments; Rowan replies; Mailpit tells the requester.
+    const theirField = theirs.getByRole("textbox", { name: "Comment" });
+    await theirField.click();
+    await theirs.keyboard.type(`The second quote is attached ${run}`);
+    await send(theirs, "Comment");
+    const asked = rowBy(rowan, "Riley Requester");
+    await expect(asked).toContainText(`The second quote is attached ${run}`);
+    await asked.getByRole("button", { name: "Actions for the comment by Riley Requester" }).click();
+    await rowan.getByRole("menuitem", { name: "Reply" }).click();
+    await expect(rowan.getByRole("textbox", { name: "Reply" })).toBeFocused();
+    await rowan.keyboard.type(`Thanks, looks right ${run}`);
+    await rowan.getByRole("button", { name: "Reply" }).click();
+    const replied = await mailTo(
+      inbox as string,
+      "requester@example.com",
+      run,
+      "replied to your comment",
+    );
+    expect(replied.Text).toContain(
+      `Rowan Reviewer replied to your comment on Case ${driven.caseNumber}.`,
+    );
+    expect(replied.Text).toContain(`> Thanks, looks right ${run}`);
+  } finally {
+    await other.close();
+    await third.close();
     await cleanUp(admin.ctx, "", driven.casePath);
   }
 });

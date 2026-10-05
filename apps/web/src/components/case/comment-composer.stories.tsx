@@ -1,12 +1,49 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
-import { commentList } from "@/lib/tables";
+import { commentList, readerList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
-import { CASE_ID, caseQueries, commenter, mockApi, storyCase } from "@/testing/stories";
+import {
+  CASE_ID,
+  caseQueries,
+  commenter,
+  mockApi,
+  PROJECT_ID,
+  people,
+  storyCase,
+} from "@/testing/stories";
 import { CommentComposer } from "./comment-composer";
 
 const listKey = commentList(CASE_ID).queryKey;
+/** What a story posted, read by its play. */
+const posted: Record<string, unknown>[] = [];
+/** Who can read the case: everyone in the story's directory, the reader, Ada, included. */
+const readers = {
+  items: Object.values(people).map((p) => ({ actor_id: p.id, display_name: p.name })),
+  next_cursor: null,
+};
+/** A case of the story's own, since a field keeps its draft per case. */
+const ownCase = (n: number) => {
+  const id = `0190a000-0000-7000-8000-0000000000e${n}`;
+  return {
+    args: { detail: { ...storyCase(), case: { ...storyCase().case, id } } },
+    parameters: {
+      queries: [
+        ...caseQueries(),
+        [keys.session(), commenter()],
+        [commentList(id).queryKey, { items: [], next_cursor: null }],
+        [readerList(PROJECT_ID, id).queryKey, readers],
+      ],
+    },
+  };
+};
+/** The mention menu, which sits outside the story in a popover. */
+const menu = () =>
+  within(document.body).findByRole("listbox", { name: "People who can see this case" });
+const names = (listbox: HTMLElement) =>
+  within(listbox)
+    .getAllByRole("option")
+    .map((o) => o.textContent);
 
 /** Pastes plain text into the field, as a person pastes markdown copied from elsewhere. */
 async function paste(field: HTMLElement, text: string) {
@@ -29,6 +66,7 @@ const meta = {
       ...caseQueries(),
       [keys.session(), commenter()],
       [listKey, { items: [], next_cursor: null }],
+      [readerList(PROJECT_ID, CASE_ID).queryKey, readers],
     ],
   },
   args: { detail: storyCase() },
@@ -48,7 +86,7 @@ export const Empty: Story = {
   play: async ({ canvas, canvasElement }) => {
     const textbox = await field(canvasElement);
     await expect(textbox).toHaveAttribute("aria-multiline", "true");
-    await expect(textbox).toHaveAccessibleDescription("Markdown for formatting");
+    await expect(textbox).toHaveAccessibleDescription("Markdown for formatting, @ to mention");
     await expect(canvas.getByRole("button", { name: "Comment" })).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -126,7 +164,7 @@ export const ProblemAtBody: Story = {
     );
     await waitFor(() => expect(textbox).toHaveAttribute("aria-invalid", "true"));
     await expect(textbox).toHaveAccessibleDescription(
-      "Markdown for formatting Sentinel the body is too long.",
+      "Markdown for formatting, @ to mention Sentinel the body is too long.",
     );
     await expect(canvas.queryByRole("alert")).toBeNull();
   },
@@ -156,5 +194,86 @@ export const StandingReply: Story = {
     await expect(canvas.queryByRole("button", { name: "Reply" })).toBeNull();
     await userEvent.click(textbox);
     await expect(await canvas.findByRole("button", { name: "Reply" })).toBeVisible();
+  },
+};
+
+/** "@" offers who can see the case, less the reader; focus stays in the field on the first. */
+export const MentionMenuOpen: Story = {
+  name: "Mention menu open",
+  ...ownCase(1),
+  play: async ({ canvasElement, userEvent }) => {
+    const textbox = await field(canvasElement);
+    await userEvent.type(textbox, "Over to @");
+    const listbox = await menu();
+    await expect(names(listbox)).toEqual(["Rowan Reviewer", "Riley Requester", "Sam Lee"]);
+    await expect(textbox).toHaveFocus();
+    await expect(textbox).toHaveAttribute("aria-controls", listbox.id);
+    const [first] = within(listbox).getAllByRole("option");
+    await expect(textbox).toHaveAttribute("aria-activedescendant", first?.id);
+    await expect(canvasElement.ownerDocument.body).toHaveTextContent("3 people match");
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(within(listbox).getByRole("option", { name: "Riley Requester" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  },
+};
+
+/** What follows the "@" keeps those with a word of their name that starts with it. */
+export const MentionMenuFiltered: Story = {
+  name: "Mention menu filtered",
+  ...ownCase(2),
+  play: async ({ canvasElement, userEvent }) => {
+    const textbox = await field(canvasElement);
+    await userEvent.type(textbox, "@le");
+    await waitFor(async () => expect(names(await menu())).toEqual(["Sam Lee"]));
+    await expect(canvasElement.ownerDocument.body).toHaveTextContent("1 person matches");
+  },
+};
+
+/** No one matches: the menu says so, and Escape closes it, leaving focus in the field. */
+export const MentionNoMatch: Story = {
+  name: "Mention, no match",
+  ...ownCase(3),
+  play: async ({ canvasElement, userEvent }) => {
+    const textbox = await field(canvasElement);
+    await userEvent.type(textbox, "@zed");
+    await waitFor(() => expect(within(document.body).getByText("No one matches.")).toBeVisible());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByText("No one matches.")).toBeNull());
+    await expect(textbox).toHaveFocus();
+  },
+};
+
+/** Enter chooses: the field shows "@" and the name, and posts the stored form. */
+export const MentionChosen: Story = {
+  name: "Mention chosen",
+  ...ownCase(4),
+  beforeEach: () => {
+    posted.length = 0;
+    return mockApi([
+      [
+        /POST .*\/comments$/,
+        (_request, body) => {
+          posted.push(body);
+          return json(201, { ...body, edited_at: null });
+        },
+      ],
+      [/GET .*\/comments\?/, () => json(200, { items: [], next_cursor: null })],
+    ]);
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const textbox = await field(canvasElement);
+    await userEvent.type(textbox, "Thanks @row");
+    await menu();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(textbox).toHaveTextContent("Thanks @Rowan Reviewer"));
+    await waitFor(() =>
+      expect(within(document.body).queryByRole("dialog", { name: "Mention" })).toBeNull(),
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
+    await waitFor(() =>
+      expect(posted[0]?.body).toBe(`Thanks @[Rowan Reviewer](actor:${people.rowan.id})`),
+    );
   },
 };

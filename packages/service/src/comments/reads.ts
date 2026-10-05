@@ -1,0 +1,62 @@
+import type { CommentRow } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
+import type { z } from "zod";
+import { one, rows, type Tx } from "../session/index.ts";
+
+// Comment reads (docs/api-surface.md, Collaboration), which the writes, the notices, the emailed
+// page, and the Audit package share.
+
+/**
+ * The Comments with their body as of an instant (now when null): the newest version by then, as
+ * `body_at` and `current_body`, beside the Comment's own columns.
+ */
+export const commentsAt = (at: Date | null) =>
+  sql`comments LEFT JOIN LATERAL (
+        SELECT v.body AS current_body, v.created_at AS body_at FROM comment_versions v
+         WHERE v.comment_id = comments.id AND (${at}::timestamptz IS NULL OR v.created_at <= ${at}::timestamptz)
+         ORDER BY v.created_at DESC, v.id DESC LIMIT 1) v ON true`;
+
+/**
+ * The columns as of an instant (docs/api-surface.md, `as_of`), now when null: a Comment deleted
+ * later reads as not deleted, with its body then, since at that instant it was not; one deleted by
+ * then has no body. It was edited when its body then is not its first. Rows created later are
+ * filtered out by `createdBy`.
+ */
+export const columnsAsOf = (at: Date | null) => {
+  const deletedBy = sql`(deleted_at IS NOT NULL AND (${at}::timestamptz IS NULL OR deleted_at <= ${at}::timestamptz))`;
+  return sql`id, project_id, case_id, record_id, parent_comment_id,
+      CASE WHEN ${deletedBy} THEN NULL ELSE current_body END AS body, author_actor_id, channel,
+      CASE WHEN ${deletedBy} THEN deleted_at END AS deleted_at,
+      CASE WHEN ${deletedBy} THEN deleted_by_actor_id END AS deleted_by_actor_id,
+      CASE WHEN NOT ${deletedBy} AND body_at > created_at THEN body_at END AS edited_at, created_at`;
+};
+export const createdBy = (at: Date | null) =>
+  sql`(${at}::timestamptz IS NULL OR created_at <= ${at}::timestamptz)`;
+
+/**
+ * Every Comment on a Case as of an instant, in thread order (docs/audit-package.md, section 10):
+ * by creation time, then id, top-level and replies alike. A Comment its author deleted at or before
+ * the instant keeps its row and loses its body.
+ */
+export async function commentsAsOf(tx: Tx, caseId: string, at: Date) {
+  return rows<z.input<typeof CommentRow>>(
+    tx,
+    sql`SELECT ${columnsAsOf(at)} FROM ${commentsAt(at)} WHERE case_id = ${caseId} AND ${createdBy(at)} ORDER BY created_at, id`,
+  );
+}
+
+/** Every body of each of a Case's Comments by an instant, oldest first, for the Audit package. */
+export function commentVersionsAsOf(tx: Tx, caseId: string, at: Date) {
+  return rows<{ comment_id: string; body: string; created_at: Date | string }>(
+    tx,
+    sql`SELECT comment_id, body, created_at FROM comment_versions
+         WHERE comment_id IN (SELECT id FROM comments WHERE case_id = ${caseId}) AND created_at <= ${at} ORDER BY comment_id, created_at, id`,
+  );
+}
+
+/** A Comment as it is now, or undefined when the session cannot see it. */
+export const commentNow = (tx: Tx, id: string) =>
+  one<z.input<typeof CommentRow>>(
+    tx,
+    sql`SELECT ${columnsAsOf(null)} FROM ${commentsAt(null)} WHERE id = ${id}`,
+  );

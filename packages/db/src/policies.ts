@@ -215,6 +215,13 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
       `(${COMMENT_DELETER}) AND deleted_by_actor_id = app_actor_id() AND (${NULLABLE_WRITE})`,
     ),
   },
+  /** A Comment's versions are read as it is, and written by its author alone, on its subject, while it lives. */
+  comment_versions: {
+    select: read(ownedNullable(CASE_OR_RECORD)),
+    insert: write(
+      `${CREATED} AND comment_id IN (SELECT c.id FROM comments c WHERE c.author_actor_id = app_actor_id() AND c.deleted_at IS NULL AND c.case_id IS NOT DISTINCT FROM comment_versions.case_id AND c.record_id IS NOT DISTINCT FROM comment_versions.record_id) AND (${NULLABLE_WRITE})`,
+    ),
+  },
   /**
    * An emailed link is read with its Assignment, so a command that closes an Assignment revokes
    * its links; it is redeemed by its hash; only the worker deletes, and only expired rows.
@@ -383,6 +390,7 @@ export const ownerScopes: Partial<
     ["case_id", "cases", "case"],
     ["record_id", "records", "record"],
   ],
+  comment_versions: [["comment_id", "comments", "comment"]],
   notifications: [
     ["assignment_id", "assignments", "assignment"],
     ["case_id", "cases", "case"],

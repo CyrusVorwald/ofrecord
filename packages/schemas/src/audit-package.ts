@@ -185,6 +185,10 @@ export const AuditComment = z.strictObject({
   deleted_at: z.string().nullable(),
   deleted_by_actor_id: z.string().nullable(),
   created_at: z.string(),
+  /** When its body last changed by `as_of`; absent when it never had, so such a package keeps its bytes. */
+  edited_at: z.string().optional(),
+  /** Its earlier bodies, oldest first, beside `edited_at`. */
+  versions: z.array(z.strictObject({ body: z.string(), created_at: z.string() })).optional(),
 });
 
 export const AuditMigration = z.strictObject({

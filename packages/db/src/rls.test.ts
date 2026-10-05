@@ -800,6 +800,37 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toEqual({ deleted_by_actor_id: moderator.actorId });
   });
 
+  it("lets only a Comment's author add a version of it, on the Comment's own case", async () => {
+    const [mine] = fx.B.projects;
+    const version = (overrides: Record<string, string> = {}) => ({
+      id: uuidv7(),
+      organization_id: fx.B.id,
+      project_id: mine.id,
+      case_id: mine.caseId,
+      comment_id: mine.commentId,
+      body: "Edited.",
+      created_by_actor_id: fx.B.adminActorId,
+      ...overrides,
+    });
+    const writer = await memberWith(["project.read", "project.cases.read_all", "project.write"]);
+    expect(
+      await as(writer).insert("comment_versions", version({ created_by_actor_id: writer.actorId })),
+    ).toBe("42501");
+    const elsewhere = { case_id: fx.B.limited.shared.caseId };
+    expect(await as(fx.B.admin).insert("comment_versions", version(elsewhere))).toBe("42501");
+    expect(await as(fx.B.admin).insert("comment_versions", version())).toBeNull();
+    // Deleted, a Comment takes no more versions.
+    const row = rowOf.comment(fx.B, mine);
+    expect(await as(fx.B.admin).insert("comments", row)).toBeNull();
+    const set = as(fx.B.admin).updater("comments", row.id as string);
+    expect(
+      await set("deleted_at = now(), deleted_by_actor_id = $2", [fx.B.adminActorId]),
+    ).toBeNull();
+    expect(
+      await as(fx.B.admin).insert("comment_versions", version({ comment_id: row.id as string })),
+    ).toBe("42501");
+  });
+
   /** A new Member of B granted `permissions` in B's first Project only, written by B's System Actor. */
   /** A Member of `org` holding `permissions` in its first Project, signing in as `subject`. */
   async function memberWith(

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
+import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildBundle } from "../audit-package/bundle.ts";
 import { isServiceError } from "../errors.ts";
@@ -273,7 +275,7 @@ describe.skipIf(!hasDatabase())("comments and the audit log", () => {
     );
   });
 
-  it("posts and deletes no comment in an archived project", async () => {
+  it("posts, changes, and deletes no comment in an archived project", async () => {
     const project = await h.run<{ id: string }>("create-project", "admin", { name: "Quiet shop" });
     const object = await h.run<{ id: string }>("create-object", "admin", {
       project_id: project.id,
@@ -298,6 +300,9 @@ describe.skipIf(!hasDatabase())("comments and the audit log", () => {
     await expect(h.run("delete-comment", "admin", { comment_id: kept.id })).rejects.toSatisfy(
       archived,
     );
+    await expect(
+      h.run("update-comment", "admin", { comment_id: kept.id, body: "Changed." }),
+    ).rejects.toSatisfy(archived);
   });
 
   it("shows the emailed page the latest threads, rendered from the stored markdown", async () => {
@@ -331,6 +336,165 @@ describe.skipIf(!hasDatabase())("comments and the audit log", () => {
     });
     expect(page.comments.at(-1)).toMatchObject({ body: "Note 18.", author: "Riley Requester" });
     expect(page.names[h.people.reviewer.id]).toBe("Rowan Reviewer");
+  });
+
+  it("changes only its author's live comment, keeping every body, now and as of an instant", async () => {
+    const caseId = (await h.startPurchase({ amount: "10", vendor: "Edited" })).case.id;
+    const first = await h.run<{ id: string; edited_at: string | null }>(
+      "create-comment",
+      "requester",
+      { case_id: caseId, body: "First words." },
+    );
+    expect(first.edited_at).toBeNull();
+    const id = first.id;
+    const notFound = (e: unknown) => isServiceError(e, "not_found");
+    await expect(
+      h.run("update-comment", "admin", { comment_id: id, body: "Not mine." }),
+    ).rejects.toSatisfy(notFound);
+    const before = h.clock.now();
+    h.clock.advance(60_000);
+    const same = await h.run<{ edited_at: string | null }>("update-comment", "requester", {
+      comment_id: id,
+      body: " First words. ",
+    });
+    expect(same.edited_at).toBeNull();
+    const changed = await h.run<{ body: string; edited_at: string | null }>(
+      "update-comment",
+      "requester",
+      { comment_id: id, body: "Better words." },
+    );
+    expect(changed).toMatchObject({
+      body: "Better words.",
+      edited_at: h.clock.now().toISOString(),
+    });
+    type Versions = { items: { body: string; created_at: string }[] };
+    const versions = await h.run<Versions>("list-comment-versions", "reviewer", { comment_id: id });
+    expect(versions.items.map((v) => v.body)).toEqual(["Better words.", "First words."]);
+    const then = await h.run<Versions>("list-comment-versions", "reviewer", {
+      comment_id: id,
+      as_of: before.toISOString(),
+    });
+    expect(then.items.map((v) => v.body)).toEqual(["First words."]);
+    type Listed = { items: { body: string | null; edited_at: string | null }[] };
+    const listedThen = await h.run<Listed>("list-comments", "reviewer", {
+      case_id: caseId,
+      as_of: before.toISOString(),
+    });
+    expect(listedThen.items).toMatchObject([{ body: "First words.", edited_at: null }]);
+    const events = await h.sql("admin", (tx) =>
+      tx.execute(sql`SELECT type FROM events WHERE subject_id = ${id} ORDER BY sequence`),
+    );
+    expect(events.rows.map((r) => r.type)).toEqual(["comment.created", "comment.updated"]);
+    h.clock.advance(60_000);
+    const beforeDeletion = h.clock.now();
+    h.clock.advance(60_000);
+    await h.run("delete-comment", "requester", { comment_id: id });
+    await expect(
+      h.run("update-comment", "requester", { comment_id: id, body: "Too late." }),
+    ).rejects.toSatisfy(notFound);
+    // Deleted, it shows no body and no earlier one; as of before, it reads whole.
+    expect(
+      (await h.run<Listed>("list-comments", "reviewer", { case_id: caseId })).items,
+    ).toMatchObject([{ body: null, edited_at: null }]);
+    expect(
+      (await h.run<Versions>("list-comment-versions", "reviewer", { comment_id: id })).items,
+    ).toEqual([]);
+    expect(
+      (
+        await h.run<Versions>("list-comment-versions", "reviewer", {
+          comment_id: id,
+          as_of: beforeDeletion.toISOString(),
+        })
+      ).items,
+    ).toHaveLength(2);
+    // The package prints the edit and the earlier body, and every version in its CSV.
+    const bundle = await h.sql("admin", (tx) =>
+      buildBundle(tx, { caseId, projectId: h.organization.projectId, asOf: beforeDeletion }),
+    );
+    expect(bundle.cases[0]?.comments[0]).toMatchObject({
+      body: "Better words.",
+      edited_at: changed.edited_at,
+      versions: [{ body: "First words." }],
+    });
+  });
+
+  it("orders edits made at one instant, and records none after a deletion", async () => {
+    const caseId = (await h.startPurchase({ amount: "10", vendor: "Raced" })).case.id;
+    const post = () =>
+      h.run<{ id: string }>("create-comment", "requester", { case_id: caseId, body: "One." });
+    const edit = (id: string, body: string) =>
+      h.run("update-comment", "requester", { comment_id: id, body });
+    // Counted in the database, whose instants hold microseconds.
+    const counts = (id: string) =>
+      h.sql("admin", async (tx) => {
+        const [row] = (
+          await tx.execute(
+            sql`SELECT count(DISTINCT v.created_at)::int AS instants, count(*) FILTER (WHERE v.created_at > c.deleted_at)::int AS after,
+                  (array_agg(v.body ORDER BY v.created_at DESC))[1] AS newest
+                FROM comment_versions v JOIN comments c ON c.id = v.comment_id WHERE c.id = ${id}`,
+          )
+        ).rows;
+        return row as { instants: number; after: number; newest: string };
+      });
+    // The clock stands still, so both edits read one instant; each still follows the body before.
+    const edited = await post();
+    await Promise.all([edit(edited.id, "Two."), edit(edited.id, "Three.")]);
+    const { instants, newest } = await counts(edited.id);
+    expect(instants).toBe(3);
+    const listed = await h.run<{ items: { id: string; body: string }[] }>(
+      "list-comments",
+      "admin",
+      {
+        case_id: caseId,
+      },
+    );
+    expect(listed.items.find((c) => c.id === edited.id)?.body).toBe(newest);
+    const deleted = await post();
+    await Promise.allSettled([
+      h.run("delete-comment", "requester", { comment_id: deleted.id }),
+      edit(deleted.id, "During."),
+    ]);
+    expect((await counts(deleted.id)).after).toBe(0);
+  });
+
+  it("mentions on cases alone, and only people who can read the case", async () => {
+    const object = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: "Depot",
+      plural_name: "Depots",
+      slug: "depot",
+    });
+    const record = await h.run<{ id: string }>("create-record", "requester", {
+      object_id: object.id,
+      values: {},
+    });
+    const atBody = (message: string) => (e: unknown) =>
+      isServiceError(e, "invalid") &&
+      (e.details.issues as { path: string[]; message: string }[]).some(
+        (i) => i.path.join(".") === "body" && i.message === message,
+      );
+    const mention = mentionMarkdown("Rowan Reviewer", h.people.reviewer.id);
+    await expect(
+      h.run("create-comment", "requester", { record_id: record.id, body: `Hi ${mention}` }),
+    ).rejects.toSatisfy(atBody("Mentions are for comments on a case."));
+    const plain = await h.run<{ id: string }>("create-comment", "requester", {
+      record_id: record.id,
+      body: "No one named.",
+    });
+    await expect(
+      h.run("update-comment", "requester", { comment_id: plain.id, body: `Now ${mention}` }),
+    ).rejects.toSatisfy(atBody("Mentions are for comments on a case."));
+    // An Actor of another Organization reads nothing here.
+    const other = await createHarness();
+    try {
+      const caseId = (await h.startPurchase({ amount: "10", vendor: "Strangers" })).case.id;
+      const stranger = mentionMarkdown("Avery", other.people.admin.id);
+      await expect(
+        h.run("create-comment", "requester", { case_id: caseId, body: `Hi ${stranger}` }),
+      ).rejects.toSatisfy(atBody("Someone cannot see this case."));
+    } finally {
+      await other.close();
+    }
   });
 
   it("lists the audit log for those who may read it", async () => {

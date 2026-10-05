@@ -380,6 +380,7 @@ export function comment(n: number, fields: Partial<Comment> = {}): Comment {
     channel: "web",
     deleted_at: null,
     deleted_by_actor_id: null,
+    edited_at: null,
     created_at: `2026-09-26T15:${String(n).padStart(2, "0")}:00.000Z`,
     ...fields,
   };

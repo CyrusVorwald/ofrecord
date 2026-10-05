@@ -87,12 +87,18 @@ export function versionText(item: {
 /** Where a File's bytes are stored. */
 const fileKey = (organizationId: string, fileId: string) => `${organizationId}/${fileId}`;
 
-/** A File the session can see with these bytes' hash, the oldest first. */
-const fileByHash = (tx: Tx, sha256: string) =>
-  one<{ id: string; storage_key: string }>(
+/**
+ * A File the session can see with these bytes' hash, the oldest first. The hash stays locked until
+ * the transaction ends, so two writers of the same bytes at once record one File: the second waits,
+ * then finds the first's.
+ */
+async function fileByHash(tx: Tx, sha256: string) {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`file:${sha256}`}))`);
+  return one<{ id: string; storage_key: string }>(
     tx,
     sql`SELECT id, storage_key FROM files WHERE sha256 = ${sha256} ORDER BY id LIMIT 1`,
   );
+}
 
 /** The hash and size of stored bytes, read back once; null when nothing is stored under the key. */
 async function hashStored(

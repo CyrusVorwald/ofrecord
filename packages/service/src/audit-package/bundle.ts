@@ -15,7 +15,7 @@ import { RequirementCatalog } from "../cases/catalog.ts";
 import { withHistoryNames } from "../cases/history-names.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { evidenceColumns, historyColumns } from "../cases/rows.ts";
-import { commentsAsOf } from "../comments/index.ts";
+import { commentsAsOf, commentVersionsAsOf } from "../comments/reads.ts";
 import { notFound } from "../errors.ts";
 import { grantsInForce } from "../permissions.ts";
 import { citedVersions } from "../policies/cited.ts";
@@ -354,6 +354,26 @@ async function attributesAt(tx: Tx, loaded: LoadedCase, lastSequence: number, as
 }
 type ValueRows = Awaited<ReturnType<typeof attributesAt>>["valueRows"];
 
+/**
+ * The Comments as the package prints them (docs/audit-package.md, section 10): an edited one with
+ * `edited_at` and its earlier bodies, oldest first, and the rest without either, so a package with
+ * no edits keeps its bytes. A Comment deleted by the instant shows no body, so none of them.
+ */
+function withVersions(
+  comments: Awaited<ReturnType<typeof commentsAsOf>>,
+  versions: Awaited<ReturnType<typeof commentVersionsAsOf>>,
+) {
+  return comments.map(({ edited_at, ...c }) => {
+    if (!edited_at || c.body === null) return c;
+    const bodies = versions.filter((v) => v.comment_id === c.id);
+    return {
+      ...c,
+      edited_at,
+      versions: bodies.slice(0, -1).map((v) => ({ body: v.body, created_at: v.created_at })),
+    };
+  });
+}
+
 /** Every Actor the package names, from each part that names one. */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function actorIdsNamed(parts: {
@@ -370,6 +390,7 @@ function actorIdsNamed(parts: {
     author_actor_id: string;
     deleted_by_actor_id?: string | null;
     body?: string | null;
+    versions?: readonly { body: string }[];
   }[];
   requirements: readonly AuditRequirement[];
   processVersions: readonly { saved_by_actor_id: string }[];
@@ -402,7 +423,9 @@ function actorIdsNamed(parts: {
   for (const c of parts.comments) {
     add(c.author_actor_id);
     add(c.deleted_by_actor_id);
-    for (const id of c.body ? mentionIds(c.body) : []) add(id);
+    for (const body of [c.body, ...(c.versions ?? []).map((v) => v.body)]) {
+      for (const id of body ? mentionIds(body) : []) add(id);
+    }
   }
   for (const r of parts.requirements) {
     for (const s of r.satisfiedBy) {
@@ -625,7 +648,10 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
         (a) => a.id,
       ),
     );
-  const comments = await commentsAsOf(tx, row.id, asOf);
+  const comments = withVersions(
+    await commentsAsOf(tx, row.id, asOf),
+    await commentVersionsAsOf(tx, row.id, asOf),
+  );
   const policyVersions = await bundlePolicyVersions(tx, decisions, history);
 
   const actors = await bundleActors(

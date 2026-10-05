@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { pdfTextOf } from "@ofrecord/ports/testing";
 import type { AuditBundle } from "@ofrecord/schemas";
+import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadCase } from "../cases/load-state.ts";
@@ -172,6 +173,46 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(approval(now)).not.toContain("open");
     // The Requirements at the time.
     expect(then.requirements_as_of.find((r) => r.id === "documents")?.status).toBe("satisfied");
+  });
+
+  it("prints an edited comment's earlier bodies, and gives a package with no edit the same bytes", async () => {
+    const caseId = (await h.startPurchase({ amount: "10", vendor: "Edits" })).case.id;
+    const posted = await h.run<{ id: string }>("create-comment", "requester", {
+      case_id: caseId,
+      body: `As first written for ${mentionMarkdown("Ada Approver", h.people.approver.id)}.`,
+    });
+    h.clock.advance(MINUTE);
+    const before = h.clock.now();
+    const unedited = await assemble(await bundleAt(caseId, before), before);
+    h.clock.advance(MINUTE);
+    await h.run("update-comment", "requester", { comment_id: posted.id, body: "As changed." });
+    h.clock.advance(MINUTE);
+    const again = await assemble(await bundleAt(caseId, before), before);
+    expect(again.packageJson).toBe(unedited.packageJson);
+    expect(again.csv).toEqual(unedited.csv);
+    expect(again.html).toBe(unedited.html);
+    expect(unedited.packageJson).not.toContain('"edited_at"');
+    expect(Object.keys(unedited.csv).filter((f) => f.includes("comment_versions"))).toEqual([]);
+    const now = h.clock.now();
+    const bundle = await bundleAt(caseId, now);
+    // Named only in an earlier body, the person mentioned is still among the actors.
+    expect(bundle.actors.map((a) => a.id)).toContain(h.people.approver.id);
+    const edited = await assemble(bundle, now);
+    const twice = await assemble(await bundleAt(caseId, now), now);
+    expect(twice.packageJson).toBe(edited.packageJson);
+    expect(twice.csv).toEqual(edited.csv);
+    const versions = edited.csv["csv/comment_versions.csv"] ?? "";
+    expect(
+      versions
+        .split("\r\n")
+        .slice(1, 3)
+        .map((l) => l.split(",").at(-1)),
+    ).toEqual([
+      `As first written for @[Ada Approver](actor:${h.people.approver.id}).`,
+      "As changed.",
+    ]);
+    expect(edited.html).toContain("Edited at ");
+    expect(edited.html).toContain("As first written for");
   });
 
   it("shows a migrated case as of before its migration under the first version only", async () => {

@@ -47,6 +47,7 @@ export interface ProjectFixture {
   evidenceId: string;
   decisionId: string;
   commentId: string;
+  commentVersionId: string;
   sharedViewId: string;
   ownViewId: string;
   magicLinkId: string;
@@ -609,6 +610,19 @@ async function seedOrganization(
       object_id: partyObjectId,
       ...base,
     });
+    // A Comment on a Record of no Project and its version, for the policies' null-Project branch.
+    const partyComment = { project_id: null, record_id: partyRecordId, body: "Known.", ...base };
+    const partyCommentId = await s.insert("comments", {
+      id: uuidv7(),
+      author_actor_id: adminActorId,
+      channel: "web",
+      ...partyComment,
+    });
+    await s.insert("comment_versions", {
+      id: uuidv7(),
+      comment_id: partyCommentId,
+      ...partyComment,
+    });
     const partyNameValueId = await s.insert("attribute_values", {
       id: uuidv7(),
       project_id: null,
@@ -1033,6 +1047,26 @@ async function seedProject(
     channel: "web",
     ...base,
   });
+  const commentVersionId = await s.insert("comment_versions", {
+    id: uuidv7(),
+    case_id: caseId,
+    comment_id: commentId,
+    body: "Looks fine.",
+    ...base,
+  });
+  // A Comment on the Record and its version, so the policies' record branch has a row to read.
+  const recordComment = { record_id: recordId, body: "On the record.", ...base };
+  const recordCommentId = await s.insert("comments", {
+    id: uuidv7(),
+    author_actor_id: adminActorId,
+    channel: "web",
+    ...recordComment,
+  });
+  await s.insert("comment_versions", {
+    id: uuidv7(),
+    comment_id: recordCommentId,
+    ...recordComment,
+  });
   const sharedViewId = await s.insert(
     "views",
     {
@@ -1121,7 +1155,7 @@ async function seedProject(
     file_id: auditPackageFileId,
     package_hash: "2".repeat(64),
     manifest_hash: "3".repeat(64),
-    generator_version: "ofrecord-audit-package/4",
+    generator_version: "ofrecord-audit-package/5",
     generated_at: new Date(),
     generated_by_actor_id: adminActorId,
     ...base,
@@ -1160,6 +1194,7 @@ async function seedProject(
     evidenceId,
     decisionId,
     commentId,
+    commentVersionId,
     sharedViewId,
     ownViewId,
     magicLinkId,

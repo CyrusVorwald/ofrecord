@@ -75,6 +75,7 @@ export function expectedVisible(
         return ownedNullable(r, () => created(r) || named("cases", "record_id", r.id));
       case "attribute_values":
       case "comments":
+      case "comment_versions":
         return ownedNullable(r, () => caseOrRecord(r));
       case "events":
       case "notifications":

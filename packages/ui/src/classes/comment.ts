@@ -11,7 +11,7 @@ export const commentClasses = {
   code: "rounded-sm bg-muted px-1 py-0.5 font-mono text-xs",
   a: "rounded-xs underline underline-offset-4 outline-none hover:text-foreground/80 focus-visible:ring-3 focus-visible:ring-ring/50",
   strong: "font-semibold",
-  mention: "font-medium",
+  mention: "font-medium text-primary",
   /** A mention of the reader, marked as Linear marks one. */
   mentionOfReader: "rounded-sm bg-muted px-0.5",
 };

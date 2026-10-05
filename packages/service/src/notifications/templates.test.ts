@@ -3,6 +3,7 @@ import { palette } from "../palette.ts";
 import { escapeHtml } from "../text.ts";
 import {
   type AssignmentNotice,
+  type CommentNotice,
   type FailureNotice,
   type InvitationNotice,
   type NoticeCase,
@@ -66,6 +67,16 @@ const invitation = (extra: Partial<InvitationNotice> = {}): InvitationNotice => 
   link: { url: "https://ofrecord.example.com/auth/sign-in?organization=example" },
   ...extra,
 });
+const comment = (kind: CommentNotice["kind"], quote: string[]): CommentNotice => ({
+  kind,
+  ...addressed,
+  case: onCase,
+  byName: "Rowan Reviewer",
+  quote,
+  link: {
+    url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fprojects%2Fpurchasing%2Fcases%2F0190a000-0000-7000-8000-000000000001%3Ftab%3Dhistory%23comment-0190a000-0000-7000-8000-0000000000c1",
+  },
+});
 const returnedBy = { byName: "Ada Approver", fromName: "Approval" };
 const toRequester = { recipientName: "Riley Requester" };
 
@@ -92,13 +103,22 @@ const notices: Record<string, NoticeContent> = {
   job_failed: failure({ case: onCase }),
   "job_failed-without-case": failure({ failure: { what: "process Signed quote", attempts: 1 } }),
   invited: invitation(),
+  mentioned: comment("mentioned", [
+    "@Ada Approver can you check the quote (https://example.com/q) before Friday?",
+    "- the total",
+    "- the delivery date",
+  ]),
+  replied: comment("replied", [
+    `${"The second quote is lower but ships later. ".repeat(14)}That is all.`,
+  ]),
 };
-/** The four distinct shapes of the HTML; every kind's text is committed. */
+/** The five distinct shapes of the HTML; every kind's text is committed. */
 const htmlShapes = new Set([
   "assigned",
   "returned-without-reason",
   "job_failed-without-case",
   "invited",
+  "mentioned",
 ]);
 
 const entities: Record<string, string> = {
@@ -129,11 +149,14 @@ describe("notice templates", () => {
 
     it(`says the same in the same order in the text and the HTML of ${name}`, () => {
       const { text, html } = renderNotice(content);
-      const onCaseFacts = content.kind === "invited" ? [] : (content.case?.facts ?? []);
+      const about = content.kind === "invited" ? undefined : content.case;
+      const onCaseFacts = about && "facts" in about ? (about as NoticeCase).facts : [];
       const facts = new Map(onCaseFacts.map((f) => [`${f.label}: ${f.value}`, f]));
       const expected = text
         .split("\n")
         .filter(Boolean)
+        // The text marks a quoted comment's lines as mail quotes; the HTML sets them off by a rule.
+        .map((l) => l.replace(/^> /, ""))
         .flatMap((l) => {
           const fact = facts.get(l);
           return fact ? [fact.label, fact.value] : [l];
@@ -165,6 +188,11 @@ describe("notice templates", () => {
     expect(renderNotice(invitation({ inviterName: null })).text).toContain(
       "You are the administrator of Example on OfRecord.",
     );
+  });
+
+  it("ends a quote whose lines fill 600 characters exactly without a lone mark", () => {
+    const { text } = renderNotice(comment("mentioned", ["a".repeat(300), "b".repeat(300), "c"]));
+    expect(text).toContain(`> ${"b".repeat(300)}\nThe comment continues on the case.`);
   });
 
   it("paints an overdue date in the warning colour", () => {

@@ -330,4 +330,19 @@ export const getCaseHistory = contract({
   description: "Every command applied to the case, in order.",
 });
 
-export const caseContracts = [listCases, getCase, explainCase, getCaseHistory];
+export const listCaseReaders = contract({
+  name: "list-case-readers",
+  group: "cases",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/cases/{case_id}/readers",
+  input: z.object({ project_id: rowId, case_id: rowId, ...pageInput }),
+  output: page(z.object({ actor_id: z.string(), display_name: z.string() })),
+  permissions: ["project.read"],
+  phase: 1,
+  description:
+    "The active members who can read the case, by name: those a comment on it can mention.",
+});
+
+export const caseContracts = [listCases, getCase, explainCase, getCaseHistory, listCaseReaders];

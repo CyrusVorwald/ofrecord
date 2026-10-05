@@ -64,7 +64,7 @@ function mentionAt(children: Token[], i: number) {
     .slice(i + 1, close)
     .map((t) => t.content)
     .join("");
-  return { id, label, length: close - i + 1 };
+  return { id: id.toLowerCase(), label, length: close - i + 1 };
 }
 
 export type CommentTag =
@@ -149,3 +149,54 @@ export const mentionIds = (body: string): string[] => [
       .flatMap((t) => (t.type === "mention" ? [(t.meta as { id: string }).id] : [])),
   ),
 ];
+
+const blockTags = new Set<CommentTag>(["p", "ul", "ol", "blockquote", "pre"]);
+
+/**
+ * A comment as plain text, a line each, for a notice's quote: a list item after "- " or its number,
+ * a quote after "> ", code as typed, a mention as "@" and the name, and a link as its text and then
+ * its address in parentheses when they differ.
+ */
+export function commentPlainText(body: string, nameOf: (actorId: string) => string): string[] {
+  const inline = (nodes: CommentNode[]): string =>
+    nodes
+      .map((n) => {
+        if (typeof n === "string") return n;
+        if ("mention" in n) return `@${nameOf(n.mention)}`;
+        if (n.tag === "br") return "\n";
+        const text = inline(n.children);
+        return n.tag === "a" && n.href && n.href !== text ? `${text} (${n.href})` : text;
+      })
+      .join("");
+  const item = (child: CommentNode[], marker: string) =>
+    lines(child).map((l, i) => (i === 0 ? marker : " ".repeat(marker.length)) + l);
+  const block = (n: { tag: CommentTag; start?: number; children: CommentNode[] }): string[] => {
+    if (n.tag === "blockquote") return lines(n.children).map((l) => `> ${l}`);
+    if (n.tag === "pre") return inline(n.children).replace(/\n$/, "").split("\n");
+    if (n.tag === "p") return inline(n.children).split("\n");
+    const start = n.start ?? 1;
+    return n.children.flatMap((li, i) =>
+      typeof li === "object" && "tag" in li
+        ? item(li.children, n.tag === "ol" ? `${start + i}. ` : "- ")
+        : [],
+    );
+  };
+  // A tight list item holds its text itself, beside any list nested in it.
+  function lines(nodes: CommentNode[]): string[] {
+    const out: string[] = [];
+    let run: CommentNode[] = [];
+    const flush = () => {
+      if (run.length) out.push(...inline(run).split("\n"));
+      run = [];
+    };
+    for (const n of nodes) {
+      if (typeof n === "object" && "tag" in n && blockTags.has(n.tag)) {
+        flush();
+        out.push(...block(n));
+      } else run.push(n);
+    }
+    flush();
+    return out;
+  }
+  return lines(commentTree(body));
+}

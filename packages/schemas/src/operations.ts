@@ -390,6 +390,13 @@ export const operations = {
     kind: "read",
     permissions: ["project.read"],
   },
+  "list-case-readers": {
+    method: "GET",
+    path: "/projects/{project_id}/cases/{case_id}/readers",
+    pathFields: ["project_id", "case_id"],
+    kind: "read",
+    permissions: ["project.read"],
+  },
   "list-evidence": {
     method: "GET",
     path: "/projects/{project_id}/cases/{case_id}/evidence",
@@ -625,6 +632,21 @@ export const operations = {
   "list-comment-replies": {
     method: "GET",
     path: "/comments/{comment_id}/replies",
+    pathFields: ["comment_id"],
+    kind: "read",
+    permissions: ["project.read"],
+  },
+  "update-comment": {
+    method: "PATCH",
+    path: "/comments/{comment_id}",
+    pathFields: ["comment_id"],
+    kind: "write",
+    permissions: ["project.write"],
+    confirmation: "Change your comment.",
+  },
+  "list-comment-versions": {
+    method: "GET",
+    path: "/comments/{comment_id}/versions",
     pathFields: ["comment_id"],
     kind: "read",
     permissions: ["project.read"],

@@ -4,13 +4,13 @@ import { Button } from "@ofrecord/ui/components/button";
 import { Kbd } from "@ofrecord/ui/components/kbd";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useId, useRef, useState } from "react";
+import { lazy, type Ref, Suspense, useId, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { apple } from "@/components/shell/command-palette";
 import { ApiError, type Input } from "@/lib/api";
 import type { Page } from "@/lib/collections";
-import { COMPOSER, composerFocusWanted } from "@/lib/comments";
+import { COMPOSER, composerFocusWanted, useMentionable } from "@/lib/comments";
 import { uuidv7 } from "@/lib/ids";
 import { useSession } from "@/lib/session";
 import { type Comment, commentList } from "@/lib/tables";
@@ -26,6 +26,16 @@ export const prefetchEditor = () => void import("./comment-editor");
 
 const commentWords = { label: "Comment", placeholder: "Leave a comment", posted: "Comment posted" };
 const replyWords = { label: "Reply", placeholder: "Reply", posted: "Reply posted" };
+const editWords = { ...commentWords, label: "Edit comment", send: "Save" };
+
+/** Changing a comment of the reader's in place: its body, how it is saved, and a failed save. */
+export interface CommentEdit {
+  comment: Comment;
+  /** What a failed save sent, which the field opens with again. */
+  text?: string | undefined;
+  error: unknown;
+  onSave: (body: string) => void;
+}
 
 /** What each field holds unsent, by case and thread, in this tab's memory alone. */
 const drafts = new Map<string, string>();
@@ -38,12 +48,15 @@ export function CommentComposer({
   detail,
   parentId,
   standing = false,
+  onEditLast,
   onClose,
 }: {
   detail: CaseDetail;
   parentId?: string;
   /** A thread's one-line field, which grows while it has focus. */
   standing?: boolean;
+  /** ArrowUp in the empty field: edits the reader's newest live comment here, if there is one. */
+  onEditLast?: () => boolean;
   onClose?: () => void;
 }) {
   const caseId = detail.case.id;
@@ -53,8 +66,6 @@ export function CommentComposer({
   const typed = useRef(text);
   const [posted, setPosted] = useState("");
   const editor = useRef<CommentEditorHandle>(null);
-  const sendButton = useRef<HTMLButtonElement>(null);
-  const id = useId();
   const { actor } = useSession();
   const queryClient = useQueryClient();
   const { queryKey } = commentList(caseId);
@@ -94,7 +105,106 @@ export function CommentComposer({
       },
     );
   };
-  const problem = bodyProblem(write.error);
+  return (
+    <CommentField
+      detail={detail}
+      fieldId={parentId ? `reply-${parentId}` : COMPOSER}
+      words={words}
+      text={text}
+      sendable={text.trim() !== ""}
+      error={write.error}
+      standing={standing}
+      editor={editor}
+      autoFocus={parentId ? () => !standing : composerFocusWanted}
+      announced={posted}
+      onChange={(value) => {
+        keep(value);
+        if (write.error) write.reset();
+      }}
+      onSend={send}
+      onEscape={text ? undefined : onClose}
+      {...(onEditLast ? { onEditLast } : {})}
+      {...(onClose ? { onClose } : {})}
+    />
+  );
+}
+
+/**
+ * A comment of the reader's changed in place: Save, while the body has changed and is not blank,
+ * and Cancel; Cmd or Ctrl with Enter saves and Escape cancels. It keeps no draft.
+ */
+export function CommentEditField({
+  detail,
+  edit,
+  onClose,
+}: {
+  detail: CaseDetail;
+  edit: CommentEdit;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState(edit.text ?? edit.comment.body ?? "");
+  const body = text.trim();
+  const sendable = body !== "" && body !== edit.comment.body;
+  return (
+    <CommentField
+      detail={detail}
+      fieldId={`edit-${edit.comment.id}`}
+      words={editWords}
+      text={text}
+      sendable={sendable}
+      error={edit.error}
+      autoFocus={() => true}
+      onChange={setText}
+      onSend={() => sendable && edit.onSave(body)}
+      onEscape={onClose}
+      onClose={onClose}
+    />
+  );
+}
+
+/**
+ * The field and its buttons, which a new comment and an edit share: the editor, which holds its
+ * place until its code arrives, the send inside its frame on a desktop, Cancel, the key and how to
+ * format, and the server's problem with what was sent.
+ */
+function CommentField({
+  detail,
+  fieldId,
+  words,
+  text,
+  sendable,
+  error,
+  standing = false,
+  editor,
+  autoFocus,
+  announced,
+  onChange,
+  onSend,
+  onEscape,
+  onEditLast,
+  onClose,
+}: {
+  detail: CaseDetail;
+  fieldId: string;
+  words: typeof commentWords & { send?: string };
+  text: string;
+  sendable: boolean;
+  error: unknown;
+  standing?: boolean;
+  editor?: Ref<CommentEditorHandle>;
+  autoFocus: () => boolean;
+  announced?: string;
+  onChange: (markdown: string) => void;
+  onSend: () => void;
+  /** Escape in the field; without it, Escape moves to the send button and keeps the text. */
+  onEscape?: (() => void) | undefined;
+  onEditLast?: () => boolean;
+  onClose?: () => void;
+}) {
+  const sendButton = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const mentionable = useMentionable(detail.case.project_id, detail.case.id);
+  const problem = bodyProblem(error);
   const { label, placeholder } = words;
   return (
     <div className={cn("flex flex-col gap-2", standing && "group")}>
@@ -113,26 +223,26 @@ export function CommentComposer({
         }
       >
         <CommentEditor
-          ref={editor}
-          id={parentId ? `reply-${parentId}` : COMPOSER}
+          {...(editor ? { ref: editor } : {})}
+          id={fieldId}
           label={label}
           placeholder={placeholder}
           describedBy={`${id}-hint${problem ? ` ${id}-error` : ""}`}
           invalid={problem !== undefined}
           initial={text}
           compact={standing}
-          autoFocus={parentId ? () => !standing : composerFocusWanted}
-          onChange={(value) => {
-            keep(value);
-            if (write.error) write.reset();
-          }}
-          onSubmit={send}
-          onEscape={onClose && !text ? onClose : () => sendButton.current?.focus()}
+          autoFocus={autoFocus}
+          people={mentionable.people}
+          onFocus={mentionable.want}
+          {...(onEditLast ? { onEmptyArrowUp: onEditLast } : {})}
+          onChange={onChange}
+          onSubmit={onSend}
+          onEscape={onEscape ?? (() => sendButton.current?.focus())}
         />
       </Suspense>
       <div
         className={cn(
-          "flex flex-wrap items-center gap-x-3 gap-y-2 md:-mt-12 md:flex-row-reverse md:self-end md:pr-2",
+          "flex flex-wrap items-center gap-x-3 gap-y-2 md:pointer-events-none md:-mt-12 md:flex-row-reverse md:flex-nowrap md:self-end md:pr-2",
           standing && "hidden group-focus-within:flex",
         )}
       >
@@ -140,31 +250,38 @@ export function CommentComposer({
           ref={sendButton}
           size="sm"
           touch
-          disabled={!text.trim()}
+          disabled={!sendable}
           focusableWhenDisabled
-          onClick={send}
+          onClick={onSend}
           aria-keyshortcuts={apple ? "Meta+Enter" : "Control+Enter"}
-          className="max-md:w-full"
+          className="max-md:w-full md:pointer-events-auto"
         >
-          {label}
+          {words.send ?? label}
         </Button>
         {onClose && (
-          <Button variant="ghost" size="sm" touch onClick={onClose} className="max-md:w-full">
+          <Button
+            variant="ghost"
+            size="sm"
+            touch
+            onClick={onClose}
+            className="max-md:w-full md:pointer-events-auto"
+          >
             Cancel
           </Button>
         )}
         <p
           id={`${id}-hint`}
-          className="flex items-center gap-2 text-xs text-muted-foreground max-md:hidden"
+          className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground max-md:hidden"
         >
           <Kbd aria-hidden>{apple ? "⌘ Enter" : "Ctrl Enter"}</Kbd>
-          <span>Markdown for formatting</span>
+          <span>Markdown for formatting, @ to mention</span>
         </p>
       </div>
-      <FieldProblem id={id} problem={problem} />
-      {write.error && !problem && <ErrorMessage error={write.error} />}
+      {/* An edit's field opens again with its problem; the composer's stays where it was. */}
+      <FieldProblem id={id} problem={problem} alert={!editor} />
+      {error && !problem ? <ErrorMessage error={error} /> : null}
       <div role="status" className="sr-only">
-        {posted}
+        {announced}
       </div>
     </div>
   );
@@ -186,6 +303,7 @@ const pendingRow = (
   channel: "web",
   deleted_at: null,
   deleted_by_actor_id: null,
+  edited_at: null,
   created_at: new Date().toISOString(),
   pending: true,
 });

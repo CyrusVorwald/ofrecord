@@ -10,14 +10,14 @@ import type { NoticeKind } from "./index.ts";
 /** The Case as a notice names it: the emailed page's heading and the summary's facts. */
 export type NoticeCase = CaseHeading & { facts: { label: string; value: string }[] };
 
-interface Addressed {
+export interface Addressed {
   recipientName: string;
   organizationName: string;
 }
 
 /** A notice of an open Assignment, which always names its Case, its Requirement, and a fresh link. */
 export interface AssignmentNotice extends Addressed {
-  kind: Exclude<NoticeKind, "job_failed" | "invited">;
+  kind: Exclude<NoticeKind, "job_failed" | "invited" | "mentioned" | "replied">;
   case: NoticeCase;
   requirement: {
     name: string;
@@ -47,12 +47,43 @@ export interface InvitationNotice extends Addressed {
   link: { url: string };
 }
 
-export type NoticeContent = AssignmentNotice | FailureNotice | InvitationNotice;
+/**
+ * A mention of the recipient in a comment on a Case, or a reply to their comment there: who wrote
+ * it, the comment as plain text, a line each, and a link to it through sign-in.
+ */
+export interface CommentNotice extends Addressed {
+  kind: "mentioned" | "replied";
+  case: CaseHeading;
+  byName: string;
+  quote: string[];
+  link: { url: string };
+}
+
+export type NoticeContent = AssignmentNotice | FailureNotice | InvitationNotice | CommentNotice;
 
 export interface RenderedNotice {
   subject: string;
   text: string;
   html: string;
+}
+
+/** The comment's lines up to 600 characters, a cut one ending in "…" at a word. */
+function quoted(lines: string[]): { lines: string[]; more?: string } {
+  const out: string[] = [];
+  let left = 600;
+  for (const l of lines) {
+    if (l.length > left) {
+      const cut = l.slice(0, left);
+      if (left > 0)
+        out.push(
+          `${cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : left).trimEnd()}…`,
+        );
+      return { lines: out, more: "The comment continues on the case." };
+    }
+    out.push(l);
+    left -= l.length;
+  }
+  return { lines: out };
 }
 
 /** "1 try", "3 tries". */
@@ -97,6 +128,7 @@ function leadOf(c: AssignmentNotice | FailureNotice): string[] {
 interface NoticeParts {
   subject: string;
   lead: string[];
+  quote?: { lines: string[]; more?: string } | undefined;
   due?: { sentence: string; overdue: boolean } | undefined;
   heading?: { title: string; started: string } | undefined;
   facts: { label: string; value: string }[];
@@ -104,7 +136,16 @@ interface NoticeParts {
   footer: string[];
 }
 
-const caseSubject = (k: NoticeCase) => `${k.processName} (Case ${k.number})`;
+/** A record with no title is headed by its case line, which the started sentence then leaves out. */
+function headingOf(k: CaseHeading) {
+  const untitled = k.title === `Case ${k.number}`;
+  return {
+    title: untitled ? `${k.processName}, Case ${k.number}` : k.title,
+    started: untitled ? startedBy(k) : startedSentence(k),
+  };
+}
+
+const caseSubject = (k: CaseHeading) => `${k.processName} (Case ${k.number})`;
 
 /**
  * Every sentence of a notice. A notice about a Case has the one subject, its Process and number,
@@ -130,13 +171,23 @@ function noticeParts(c: NoticeContent): NoticeParts {
       footer,
     };
   }
+  if ("quote" in c) {
+    return {
+      subject: caseSubject(c.case),
+      lead: [
+        c.kind === "mentioned"
+          ? `${c.byName} mentioned you on Case ${c.case.number}.`
+          : `${c.byName} replied to your comment on Case ${c.case.number}.`,
+      ],
+      quote: quoted(c.quote),
+      heading: headingOf(c.case),
+      facts: [],
+      action: { label: "Open the comment", url: c.link.url },
+      footer,
+    };
+  }
   const k = c.case;
-  // A record with no title is headed by its case line, which the started sentence then leaves out.
-  const untitled = k && k.title === `Case ${k.number}`;
-  const heading = k && {
-    title: untitled ? `${k.processName}, Case ${k.number}` : k.title,
-    started: untitled ? startedBy(k) : startedSentence(k),
-  };
+  const heading = k && headingOf(k);
   if (c.kind === "job_failed") {
     const subject = k ? caseSubject(k) : `OfRecord could not ${c.failure.what}`;
     return { subject, lead: leadOf(c), heading, facts: [], footer };
@@ -164,6 +215,7 @@ function noticeParts(c: NoticeContent): NoticeParts {
 function noticeText(p: NoticeParts): string {
   return [
     [...p.lead, p.due?.sentence],
+    [...(p.quote?.lines.map((l) => `> ${l}`) ?? []), p.quote?.more],
     [p.heading?.title, p.heading?.started],
     p.facts.map((f) => `${f.label}: ${f.value}`),
     p.action ? [p.action.label, p.action.url, p.action.life] : [],
@@ -187,6 +239,7 @@ const roles = {
   muted: ["color", "muted-foreground"],
   warning: ["color", "warning"],
   rule: ["border-top-color", "border"],
+  quote: ["border-left-color", "border"],
   button: ["background-color", "primary"],
   edge: ["border-color", "primary"],
   "button-text": ["color", "primary-foreground"],
@@ -260,6 +313,14 @@ ${p.action.life ? line("muted", small, p.action.life) : ""}`
       ].join("\n"),
       "0 0 20px",
     ),
+    ...(p.quote
+      ? [
+          section(
+            `<div ${paint(["quote"], "border-left:2px solid;padding:0 0 0 12px;")}>${p.quote.lines.map((l) => line("text", `${body}white-space:pre-wrap;overflow-wrap:anywhere;`, l)).join("")}</div>${p.quote.more ? line("muted", `${small}margin-top:12px;`, p.quote.more) : ""}`,
+            "0 0 24px",
+          ),
+        ]
+      : []),
     section(
       p.heading
         ? line(
