@@ -5,10 +5,12 @@
  * which typechecks and passes Vitest under bundler resolution but fails under Node. Since an
  * override restates the groups of the one it overlaps, every override for runtime code must carry
  * the test-helper group whole, which is checked first. Then proves `pnpm banned-words` refuses
- * exactly the fixture lines it should: the word, its plural, and its hyphenated compounds in text,
- * and an API field that contains it, but not a longer word, a class name, or a path.
+ * exactly the fixture lines it should: the word, its plural, and its hyphenated compounds in text
+ * and JSX, and an API field that contains it, but not a longer word, a class name, or a path; that
+ * `pnpm adapter-imports` refuses a relative import of test support; and that tools/check-client.ts
+ * refuses a planted build and passes a clean one.
  */
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 interface Override {
@@ -21,6 +23,12 @@ interface Override {
     };
   };
 }
+/** Runs a command; its exit status and its output, stdout then stderr. */
+const run = (command: string, ...args: string[]) => {
+  const { status, stdout, stderr } = spawnSync(command, args, { encoding: "utf8" });
+  return { status, output: stdout + stderr };
+};
+
 const overrides = (JSON.parse(readFileSync("biome.json", "utf8")) as { overrides: Override[] })
   .overrides;
 const runtime = overrides.filter((o) => o.includes.includes("!**/*.test.ts"));
@@ -70,18 +78,9 @@ try {
       mkdirSync(file.slice(0, file.lastIndexOf("/")), { recursive: true });
       writeFileSync(file, text);
       // Only an error fails the check; a rule left at its default level would only warn.
-      let output = "";
-      try {
-        execFileSync("pnpm", ["exec", "biome", "lint", `--only=${rule}`, file], {
-          encoding: "utf8",
-          stdio: "pipe",
-        });
-      } catch (error) {
-        output =
-          String((error as { stdout?: string }).stdout ?? "") +
-          String((error as { stderr?: string }).stderr ?? "");
-      }
-      if (!output.includes(rule.split("/")[1] as string)) failures.push(`${file} (${rule})`);
+      const { status, output } = run("pnpm", "exec", "biome", "lint", `--only=${rule}`, file);
+      if (!status || !output.includes(rule.split("/")[1] as string))
+        failures.push(`${file} (${rule})`);
     }
   }
 } finally {
@@ -116,10 +115,19 @@ const bannedLines: Record<string, { head: string; lines: [string, boolean][]; ta
     lines: [
       ["  next_step: 1,", true],
       ["  stepCount: 2,", true],
+      ["  step,", true],
       ["  footstep: 3,", false],
       ["  stepwise: 4,", false],
     ],
     tail: "};",
+  },
+  "apps/web/src/zz_selftest_banned.tsx": {
+    head: "export const A = () => (<>",
+    lines: [
+      ["  <p>The next step is approval.</p>", true],
+      ["  <p>Footstep</p>", false],
+    ],
+    tail: "</>);",
   },
 };
 const expected = new Set<string>();
@@ -131,13 +139,8 @@ try {
       if (bad) expected.add(`${file}:${i + 2}`);
     });
   }
-  let output = "";
-  try {
-    execFileSync("node", ["tools/banned-words.ts"], { encoding: "utf8", stdio: "pipe" });
-  } catch (error) {
-    output = String((error as { stderr?: string }).stderr ?? "");
-  }
-  for (const m of output.matchAll(/^(\S*zz_selftest_banned\.ts:\d+):/gm))
+  const { output } = run("node", "tools/banned-words.ts");
+  for (const m of output.matchAll(/^(\S*zz_selftest_banned\.tsx?:\d+):/gm))
     refused.add(m[1] as string);
 } finally {
   for (const file of Object.keys(bannedLines)) rmSync(file, { force: true });
@@ -150,6 +153,60 @@ if (missed.length || extra.length) {
   );
   process.exit(1);
 }
+/** Relative imports of test support: `from` a bare directory, for a side effect, and dynamic. */
+const testSupport: Record<string, string> = {
+  "packages/service/src/zz_selftest_testsupport_from.ts": 'export * from "./testing";\n',
+  "packages/service/src/zz_selftest_testsupport_side.ts": 'import "./testing/harness.ts";\n',
+  "packages/service/src/zz_selftest_testsupport_dynamic.ts":
+    'export const h = () => import("./testing/harness.ts");\n',
+};
+try {
+  for (const [file, text] of Object.entries(testSupport)) writeFileSync(file, text);
+  const { status, output } = run("node", "tools/adapter-imports.ts");
+  const unseen = Object.keys(testSupport).filter((f) => !output.includes(f));
+  if (!status || unseen.length) failures.push(`adapter-imports passed ${unseen.join(", ")}`);
+} finally {
+  for (const file of Object.keys(testSupport)) rmSync(file, { force: true });
+}
+
+/** A build with zod, contract text, two outside origins, and no cmdk licence; and a clean one. */
+const client = "tools/zz_selftest_client";
+const description =
+  /description:\s*"([^"]{20,})"/.exec(
+    readFileSync("packages/schemas/src/contracts/cases.ts", "utf8"),
+  )?.[1] ?? "";
+const planted = [
+  "zz.js ships zod.",
+  `zz.js ships contract text: "${description}"`,
+  "zz.js names https://evil.example.",
+  "zz.js names //evil.example.com.",
+  "No built file carries cmdk's licence, which command-score.ts ports.",
+];
+try {
+  mkdirSync(`${client}/planted`, { recursive: true });
+  mkdirSync(`${client}/clean`, { recursive: true });
+  writeFileSync(
+    `${client}/planted/zz.js`,
+    `ZodError;"${description}";"https://evil.example";"//evil.example.com";`,
+  );
+  writeFileSync(
+    `${client}/clean/zz.js`,
+    '/* Copyright (c) 2022 Paco Coursey. The above copyright notice and this permission notice shall be included */"https://react.dev";',
+  );
+  const bad = run("node", "tools/check-client.ts", `${client}/planted`);
+  const unseen = planted.filter((line) => !bad.output.includes(line));
+  if (bad.status !== 1 || !description || unseen.length)
+    failures.push(`check-client passed the planted build: ${unseen.join("; ")}`);
+  const good = run("node", "tools/check-client.ts", `${client}/clean`);
+  if (good.status !== 0) failures.push(`check-client refused the clean build: ${good.output}`);
+} finally {
+  rmSync(client, { recursive: true, force: true });
+}
+if (failures.length) {
+  console.error(failures.join("\n"));
+  process.exit(1);
+}
+
 console.log(
-  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; banned-words refused ${expected.size} fixture lines and passed ${Object.values(bannedLines).reduce((n, f) => n + f.lines.length, 0) - expected.size}`,
+  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; banned-words refused ${expected.size} fixture lines and passed ${Object.values(bannedLines).reduce((n, f) => n + f.lines.length, 0) - expected.size}; adapter-imports refused ${Object.keys(testSupport).length} imports of test support; check-client refused a planted build and passed a clean one`,
 );

@@ -18,10 +18,7 @@ import { files } from "./lib/files.ts";
 
 /** The glossary's banned table, which is this one word. */
 const banned = ["step"];
-const pattern = new RegExp(
-  `(?<![\\w:/])(?<!(?:^|[^a-z])-)(${banned.join("|")})s?(?!\\w)(?!-(?![a-z]))`,
-  "gi",
-);
+const pattern = new RegExp(`(?<![\\w:/])(${banned.join("|")})s?(?!\\w)(?!-(?![a-z]))`, "gi");
 /** An identifier's words: `next_step` and `nextStep` read as "next step". */
 const words = (text: string): string =>
   text.replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2");

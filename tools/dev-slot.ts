@@ -1,9 +1,9 @@
 /**
  * Claims a slot for this checkout so several worktrees run at once against the one docker compose
- * stack. Keeps the slot `.env` names, or takes the lowest one no other worktree claims (the main
- * worktree without one is slot 0, today's ports and databases). Writes `.env` from `.env.example`
- * with the slot's ports, databases, and public URL, keeping every other value `.env` already sets,
- * then creates the slot's two databases if they are missing.
+ * stack. Keeps the slot `.env` names unless another worktree claims it, or takes the lowest one no
+ * other worktree claims (the main worktree without one is slot 0, today's ports and databases).
+ * Writes `.env` from `.env.example` with the slot's ports, databases, and public URL, keeping every
+ * other value `.env` already sets, then creates the slot's two databases if they are missing.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,7 +16,7 @@ const readEnv = (dir: string): Record<string, string | undefined> => {
 };
 const slotOf = (dir: string, main: boolean): number | undefined => {
   const named = readEnv(dir).OFRECORD_SLOT;
-  return named === undefined ? (main ? 0 : undefined) : Number(named);
+  return named === undefined || named === "" ? (main ? 0 : undefined) : Number(named);
 };
 
 const here = process.cwd();
@@ -28,7 +28,12 @@ const others = worktrees.flatMap((dir, i) => (dir === here ? [] : [slotOf(dir, i
 const slot =
   slotOf(here, worktrees[0] === here) ??
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].find((n) => !others.includes(n));
-if (slot === undefined) throw new Error("Every slot from 0 to 9 is claimed by another worktree.");
+if (slot === undefined || !Number.isInteger(slot) || slot < 0 || slot > 9)
+  throw new Error("The slot must be a whole number from 0 to 9, and one must be free.");
+if (others.includes(slot))
+  throw new Error(
+    `Slot ${slot} in .env is claimed by another worktree; remove OFRECORD_SLOT from .env and run again.`,
+  );
 
 const existing = readEnv(here);
 const database = slot === 0 ? "ofrecord" : `ofrecord_${slot}`;

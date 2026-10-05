@@ -1,8 +1,8 @@
 /**
  * Every adapter that implements a port with a contract suite runs that suite (ADR 0006: ports are
  * designed to the least-capable provider, and the suite is what says an adapter meets the port).
- * A function under packages/adapters/<name>/src, or a fake under packages/<name>/src/testing, whose
- * return type is StoragePort, KmsPort, DocumentSourcePort, DocumentProcessingPort, or
+ * A function declaration or arrow const under packages/adapters/<name>/src, or a fake under
+ * packages/<name>/src/testing, whose return type is StoragePort, KmsPort, DocumentSourcePort, DocumentProcessingPort, or
  * PdfRendererPort (or a Promise of one, or one joined with more fields) must run the
  * matching contract in a test in the same package: one test file calls both.
  */
@@ -27,9 +27,12 @@ const exempt: Record<string, string> = {
 };
 
 const ports = Object.keys(contracts).join("|");
-/** `function name(...): Port`, `: Promise<Port>`, or `: Port & {...}`, never across another function. */
+/**
+ * `function name(...)` or `const name = (...)` typed `: Port`, `: Promise<Port>`, or `: Port & {...}`,
+ * never across another function.
+ */
 const signature = new RegExp(
-  `function\\s+(\\w+)\\s*(?:<[^>]*>)?\\s*\\(((?!\\bfunction\\b)[\\s\\S])*?\\)\\s*:\\s*(?:Promise<\\s*)?(${ports})\\b`,
+  `(?:function\\s+(\\w+)|(?:const|let)\\s+(\\w+)\\s*=\\s*(?:async\\s*)?)\\s*(?:<[^>]*>)?\\s*\\(((?!\\bfunction\\b)[\\s\\S])*?\\)\\s*:\\s*(?:Promise<\\s*)?(${ports})\\b`,
   "g",
 );
 
@@ -58,8 +61,8 @@ for (const { root, sources } of packages()) {
   const tests = [...files(root, { match: /\.test\.tsx?$/ })].map((f) => readFileSync(f, "utf8"));
   for (const file of sources.filter((f) => !/\.test\.tsx?$/.test(f))) {
     for (const match of readFileSync(file, "utf8").matchAll(signature)) {
-      const name = match[1] as string;
-      const port = match[3] as string;
+      const name = (match[1] ?? match[2]) as string;
+      const port = match[4] as string;
       if (name in exempt) continue;
       const contract = contracts[port] as string;
       // One test file both runs the contract and builds this function's port.
@@ -69,8 +72,12 @@ for (const { root, sources } of packages()) {
     }
   }
 }
-if (failures.length) {
-  console.error(`Adapters without their contract suite:\n  ${failures.join("\n  ")}`);
+if (failures.length || !covered.length) {
+  console.error(
+    failures.length
+      ? `Adapters without their contract suite:\n  ${failures.join("\n  ")}`
+      : "Found no function returning a port; the signature pattern no longer matches.",
+  );
   process.exit(1);
 }
 console.log(

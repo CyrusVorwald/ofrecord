@@ -4,7 +4,12 @@
   "tags": ["service"],
   "tasks": {
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/ui/src/styles/theme.css"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/ui/src/styles/theme.css",
+        "$TURBO_ROOT$/docs/api-surface.md",
+        "$TURBO_ROOT$/docs/security.md"
+      ]
     }
   }
 }

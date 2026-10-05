@@ -1,5 +1,5 @@
 /**
- * Installed production dependency count per app, compared with tools/tree-baseline.json. Growth fails
+ * Installed production dependency count per app, compared with tools/tree-baseline.json. Any change fails
  * the check until the baseline is updated deliberately (`node tools/tree-report.ts --update`) with a
  * DECISIONS.md line for the import. Counts are of installed packages, which for the web app include the
  * TanStack Start build plugin's tree; the served bundle is smaller.
@@ -35,7 +35,7 @@ for (const app of ["@ofrecord/api", "@ofrecord/web"]) {
   counts[app] = seen.size;
 }
 
-let grew = false;
+let changed = false;
 for (const [app, count] of Object.entries(counts)) {
   const before = baseline[app];
   const delta =
@@ -43,15 +43,15 @@ for (const [app, count] of Object.entries(counts)) {
       ? ""
       : ` (baseline ${before}, ${count - before >= 0 ? "+" : ""}${count - before})`;
   console.log(`${app}: ${count} installed production packages${delta}`);
-  if (before !== undefined && count > before) grew = true;
+  if (before !== undefined && count !== before) changed = true;
 }
 
 if (update) {
   writeFileSync(baselinePath, `${JSON.stringify(counts, null, 2)}\n`);
   console.log(`baseline updated: ${baselinePath}`);
-} else if (grew) {
+} else if (changed) {
   console.error(
-    "Dependency tree grew. Record the import in DECISIONS.md and run `node tools/tree-report.ts --update`.",
+    "Dependency tree changed. Record the import or removal in DECISIONS.md and run `node tools/tree-report.ts --update`.",
   );
   process.exit(1);
 }
