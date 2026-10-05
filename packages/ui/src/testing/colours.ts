@@ -17,7 +17,7 @@ const notColour =
 const classNames = (source: string) =>
   [...source.matchAll(/"([^"]*)"/g)]
     .flatMap((m) => (m[1] as string).split(/\s+/))
-    .map((c) => c.split(":").at(-1) as string);
+    .map((c) => c.split(/:(?![^[]*\])/).at(-1) as string);
 
 export function coloursOutsideTheme(source: string): string[] {
   return classNames(source)
