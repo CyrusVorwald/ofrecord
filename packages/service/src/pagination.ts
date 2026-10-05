@@ -12,9 +12,9 @@ import { rows, type Tx } from "./session/index.ts";
  * since a client's clock says nothing. The input fields and the page's schema are the contract's
  * (packages/schemas, pagination.ts); the queries are here.
  */
-export type PageInput = { limit: number; cursor?: string | undefined };
+type PageInput = { limit: number; cursor?: string | undefined };
 
-export interface Page<T> {
+interface Page<T> {
   items: T[];
   next_cursor: string | null;
 }
@@ -47,7 +47,7 @@ export interface KeysetSort {
 }
 
 /** The pieces a paged query splices in. */
-export interface PageClauses {
+interface PageClauses {
   /** The cursor predicate, to AND into the WHERE clause. */
   after: SQL;
   /** `ORDER BY ... LIMIT limit + 1`. */
@@ -83,12 +83,12 @@ export const instantKey = (column: SQL): SortKey => ({
 
 /**
  * A text key in the C collation, which the sort and the cursor comparison share (DECISIONS.md,
- * "Order is by code unit").
+ * "Order is by code unit"). A key holding NUL is refused, since `text` cannot hold it.
  */
 export const textKey = (column: SQL, direction?: Direction): SortKey => ({
   column: sql`${column} COLLATE "C"`,
   cursor: { text: column },
-  parse: (v) => sql`${v}::text COLLATE "C"`,
+  parse: (v) => (v.includes("\0") ? null : sql`${v}::text COLLATE "C"`),
   ...(direction ? { direction } : {}),
 });
 

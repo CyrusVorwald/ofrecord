@@ -19,13 +19,13 @@ import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { recordCovered } from "./coverage.ts";
 import { fakeClock, fakePorts } from "./ports.ts";
 
+export type Person = "admin" | "requester" | "reviewer" | "approver";
+
 /**
  * One Organization with an Admin, a requester who holds the Requester Role, and a reviewer and an
  * approver who hold Contributor, on the shared test database from the packages/db global setup.
  * `run` executes an operation as one of them and records it for the coverage check.
  */
-export type Person = "admin" | "requester" | "reviewer" | "approver";
-
 export interface Harness {
   db: Db;
   /** What the service was built with, for a test that runs an operation or a worker directly. */
@@ -85,7 +85,8 @@ export interface Harness {
   ): Promise<T>;
   /**
    * A purchase request of 30000 with its documents bound and submitted by the requester: Budget
-   * review and Legal review open. Jobs are run before the submission, none after.
+   * review and Legal review open. The documents' processing runs while they are seeded; no job runs
+   * after the submission.
    */
   submittedPurchase(input?: { vendor?: string }): Promise<StartedCase["case"]>;
   /**
@@ -284,6 +285,14 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     }
   };
   const runSql: Harness["sql"] = (person, fn) => withSession(db, caller(person).session, fn);
+  const roleIdNamed = async (name: string) => {
+    const found = await runSql("admin", (tx) =>
+      tx.execute(sql`SELECT id FROM roles WHERE name = ${name}`),
+    );
+    const id = found.rows[0]?.id as string | undefined;
+    if (!id) throw new Error(`There is no role named ${name}.`);
+    return id;
+  };
   const grantRole: Harness["grantRole"] = async (
     person,
     role,
@@ -291,11 +300,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   ) => {
     // As the Admin would grant it: an identical grant is not added twice, and the open Cases the
     // grant reaches are re-projected once the repair jobs run.
-    const found = await runSql("admin", (tx) =>
-      tx.execute(sql`SELECT id FROM roles WHERE name = ${role}`),
-    );
-    const roleId = found.rows[0]?.id as string | undefined;
-    if (!roleId) throw new Error(`There is no role named ${role}.`);
+    const roleId = await roleIdNamed(role);
     await service.ensureRoleGrants(caller("admin").session, people[person].memberId, [
       { roleId, projectId },
     ]);
@@ -400,18 +405,6 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     }
     return { quote, justification };
   };
-  const purchaseToApproval: Harness["purchaseToApproval"] = async (input = {}) => {
-    const started = await startPurchase({
-      amount: "30000",
-      vendor: input.vendor ?? "Northwind",
-      reason: "New laptops",
-    });
-    const caseId = started.case.id;
-    await bindQuoteAndJustification(caseId);
-    await decide("requester", caseId, "documents", "Submit");
-    await decide("reviewer", caseId, "budget", "Approve");
-    return decide<StartedCase>("reviewer", caseId, "legal", "Approve");
-  };
   const decide: Harness["decide"] = async (person, caseId, requirementId, outcome, extra = {}) =>
     (
       await runFull("decide", person, {
@@ -425,9 +418,13 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const submittedPurchase: Harness["submittedPurchase"] = async ({ vendor = "Northwind" } = {}) => {
     const started = await startPurchase({ amount: "30000", vendor, reason: "New laptops" });
     await bindQuoteAndJustification(started.case.id);
-    await drain();
     await decide("requester", started.case.id, "documents", "Submit");
     return started.case;
+  };
+  const purchaseToApproval: Harness["purchaseToApproval"] = async (input = {}) => {
+    const c = await submittedPurchase(input);
+    await decide("reviewer", c.id, "budget", "Approve");
+    return decide<StartedCase>("reviewer", c.id, "legal", "Approve");
   };
   type Grants = { items: { id: string; role_id: string; project_id: string | null }[] };
   const grantsOf = async (person: Person) =>
@@ -456,13 +453,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     };
   };
   const revokeGrants: Harness["revokeGrants"] = async (person, filter = {}) => {
-    const roleId = filter.role
-      ? ((
-          await runSql("admin", (tx) =>
-            tx.execute(sql`SELECT id FROM roles WHERE name = ${filter.role}`),
-          )
-        ).rows[0]?.id as string | undefined)
-      : undefined;
+    const roleId = filter.role ? await roleIdNamed(filter.role) : undefined;
     for (const g of (await grantsOf(person)).items) {
       if (filter.role && g.role_id !== roleId) continue;
       if (filter.projectId === null && g.project_id !== null) continue;

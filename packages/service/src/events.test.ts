@@ -242,14 +242,15 @@ describe.skipIf(!hasDatabase())("the order the stream reads", () => {
       ),
     );
     const aheadSequence = await newestEventSequence(h.db, admin);
-    const [later] = await h.sql("admin", (tx) =>
+    await h.sql("admin", (tx) =>
       emitEvents(tx, { ...admin, now: h.clock.now() }, [
         { type: "record.updated", subjectId: randomUUID(), projectId: null, payload: {} },
       ]),
     );
-    expect(later && later < ahead).toBe(true);
     const read = await eventsAfter(h.db, admin, aheadSequence);
-    expect(read.map((e) => e.id)).toEqual([later]);
+    const [only, ...rest] = read;
+    expect(rest).toHaveLength(0);
+    expect(only && only.id < ahead).toBe(true);
   });
 
   it("answers the newest sequence of every Project, while the Member reads none of the rows", async () => {

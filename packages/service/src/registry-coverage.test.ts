@@ -3,7 +3,7 @@ import { contracts } from "@ofrecord/schemas";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { operations } from "./index.ts";
-import { Registry } from "./registry/index.ts";
+import { Registry, reservedOutputKeys } from "./registry/index.ts";
 import { clearCoverage, coveredOperations, coveredRuns } from "./testing/coverage.ts";
 
 /** Runs last: every registered operation answered a success in some test of this run (CLAUDE.md, Tests). */
@@ -48,21 +48,24 @@ describe("registry shape", () => {
     expect(() => new Registry([{ ...first, name: "not-flat", input: z.string() }])).toThrow(
       /flat object/,
     );
-    expect(
-      () =>
-        new Registry([
-          {
-            ...first,
-            name: "coerced",
-            method: "GET",
-            path: "/x",
-            input: z.object({ overdue: z.coerce.boolean().optional() }),
-          },
-        ]),
-    ).toThrow(/use queryBoolean/);
-    expect(
-      () => new Registry([{ ...first, name: "reserved", output: z.object({ meta: z.string() }) }]),
-    ).toThrow(/reserves/);
+    for (const overdue of [
+      z.coerce.boolean().optional(),
+      z.boolean().default(false),
+      z.boolean().nullable(),
+    ]) {
+      expect(
+        () =>
+          new Registry([
+            { ...first, name: "coerced", method: "GET", path: "/x", input: z.object({ overdue }) },
+          ]),
+      ).toThrow(/use queryBoolean/);
+    }
+    for (const key of reservedOutputKeys) {
+      expect(
+        () =>
+          new Registry([{ ...first, name: "reserved", output: z.object({ [key]: z.string() }) }]),
+      ).toThrow(/reserves/);
+    }
   });
 });
 

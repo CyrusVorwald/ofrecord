@@ -26,7 +26,8 @@ const UPLOAD_PURGE_LIMIT = 500;
 /** "240 KB", "2.4 MB": a size as a page says it, in units of 1024 bytes. */
 export function fileSizeText(bytes: number): string {
   if (bytes < 1024) return bytes === 1 ? "1 byte" : `${bytes} bytes`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  const kb = Math.round(bytes / 1024);
+  if (kb < 1024) return `${kb} KB`;
   const mb = bytes / (1024 * 1024);
   return `${mb < 10 ? Math.round(mb * 10) / 10 : Math.round(mb)} MB`;
 }

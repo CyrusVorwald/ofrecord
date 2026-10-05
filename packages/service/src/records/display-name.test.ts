@@ -10,4 +10,18 @@ describe("a record's display name", () => {
   it("is the case's own label when the record holds no text", () => {
     expect(recordDisplayName([{ attribute_id: "a", value: " \n " }], 12)).toBe("Case 12");
   });
+
+  it("is the value of the attribute created first that holds text", () => {
+    const later = { attribute_id: "b", value: "Later" };
+    expect(recordDisplayName([later, { attribute_id: "a", value: "Earlier" }], 12)).toBe("Earlier");
+    expect(
+      recordDisplayName(
+        [
+          { attribute_id: "b", value: "Next" },
+          { attribute_id: "a", value: "  " },
+        ],
+        12,
+      ),
+    ).toBe("Next");
+  });
 });

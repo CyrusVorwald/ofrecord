@@ -439,6 +439,26 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     }
   });
 
+  it("stops working for a disabled Actor", async () => {
+    const { link, secret } = await approvalLink();
+    const disable = (at: Date | null) =>
+      h.db.transaction(async (tx) => {
+        await tx.execute(sql`ALTER TABLE actors NO FORCE ROW LEVEL SECURITY`);
+        await tx.execute(sql`UPDATE actors SET disabled_at = ${at} WHERE id = ${link.actor.id}`);
+        await tx.execute(sql`ALTER TABLE actors FORCE ROW LEVEL SECURITY`);
+      });
+    await disable(h.clock.now());
+    try {
+      expect(await h.service.resolveMagicLink(secret)).toMatchObject({
+        ok: false,
+        reason: "revoked",
+        linkId: link.id,
+      });
+    } finally {
+      await disable(null);
+    }
+  });
+
   it("leaves a link more than a day past its expiry alone when revoking", async () => {
     const { link } = await approvalLink();
     const stale = uuidv7();

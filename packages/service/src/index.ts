@@ -57,44 +57,17 @@ export {
   linkRejectionMessages,
   type ResolvedLink,
 } from "./auth/magic-links.ts";
-export {
-  type CreatedSession,
-  type ResolvedSession,
-  SESSION_TTL_SECONDS,
-} from "./auth/sessions.ts";
-export type {
-  CreatedOrganization,
-  CreateOrganizationInput,
-  MemberInput,
-  SignedIn,
-} from "./bootstrap.ts";
+export { type ResolvedSession, SESSION_TTL_SECONDS } from "./auth/sessions.ts";
 export { organizationSlug } from "./bootstrap.ts";
 export { type CaseHeading, startedSentence } from "./cases/summary.ts";
 export { fileSizeText, fileTooLarge } from "./documents/files.ts";
-export {
-  EMAIL_UPLOAD_MAX_BYTES,
-  type EmailAttached,
-  type EmailAttachInput,
-} from "./email/attach.ts";
-export type {
-  LandingView,
-  RejectedLinkView,
-  UsedLinkView,
-} from "./email/landing.ts";
-export { isServiceError, ServiceError, type ServiceErrorCode } from "./errors.ts";
+export { EMAIL_UPLOAD_MAX_BYTES } from "./email/attach.ts";
+export type { LandingView, RejectedLinkView } from "./email/landing.ts";
+export { isServiceError, ServiceError } from "./errors.ts";
 export { EVENTS_CHANNEL, EventNotification, type StoredEvent } from "./events.ts";
-export type { JobKind, Worker, WorkerOptions } from "./jobs/worker.ts";
-export type { Executed } from "./registry/execute.ts";
-export type {
-  ActingActor,
-  CallerContext,
-  Operation,
-  OperationContext,
-  ServiceDefaults,
-  ServiceDeps,
-} from "./registry/index.ts";
-export { Registry, reservedOutputKeys, unwrapped } from "./registry/index.ts";
-export type { BoundSession, Session, Tx } from "./session/index.ts";
+export type { Worker } from "./jobs/worker.ts";
+export type { CallerContext } from "./registry/index.ts";
+export { Registry, unwrapped } from "./registry/index.ts";
 export { withSession } from "./session/index.ts";
 
 /** Every Phase 1 operation, by group. */
@@ -115,9 +88,6 @@ export const operations = [
 ];
 
 const defaultRegistry = new Registry(operations);
-
-/** The definitions the API, OpenAPI, and MCP emitters read. */
-export const listOperations = () => defaultRegistry.definitions();
 
 export function createService(options: ServiceDeps) {
   const executor = { ...options, registry: defaultRegistry };

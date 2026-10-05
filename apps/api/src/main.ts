@@ -12,7 +12,7 @@ const { app, service, close } = createApp({ profile, db });
 // One production process (docs/client-architecture.md, Server): the API, the event stream, the
 // jobs worker (whose built-in kinds include sending the emailed notices), the emailed pages, and
 // the built web app.
-const worker = service.worker();
+const worker = service.worker({ onError: (where, error) => console.error(where, error) });
 worker.start();
 
 // In production the same process serves the built web app: static assets first, then the Start server

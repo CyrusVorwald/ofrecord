@@ -35,6 +35,7 @@ import { fileName } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
+import { canonicalJson } from "../audit-package/canonical.ts";
 import {
   confirmPendingUpload,
   type ReadBack,
@@ -46,6 +47,7 @@ import { insertDocument, insertVersion, loadDocument } from "../documents/operat
 import { scheduleSourceCheck } from "../documents/source-check.ts";
 import {
   invalid,
+  invalidRequest,
   isServiceError,
   notFound,
   notPermitted,
@@ -345,7 +347,7 @@ async function mapSetFact(
   const stored = attribute.is_multi_value ? elements : (elements[0] ?? null);
   vars.attribute = attribute.name;
   const current = await readValues(ctx.tx, { case_id: loaded.row.id }, [attribute], null);
-  const unchanged = JSON.stringify(current[attribute.slug] ?? null) === JSON.stringify(stored);
+  const unchanged = canonicalJson(current[attribute.slug] ?? null) === canonicalJson(stored);
   const attributeValueId = uuidv7();
   return {
     input: {
@@ -693,7 +695,7 @@ function commandOperation<N extends CaseCommandName>(
       // The registry parsed the body already; a service method's body, such as the emailed page's
       // file name, is refused here as the registry would refuse it.
       const parsed = body.safeParse(raw);
-      if (!parsed.success) throw invalid("The request is not valid.", parsed.error.issues);
+      if (!parsed.success) throw invalidRequest(parsed.error);
       return map(ctx, loaded, parsed.data, vars, prepared);
     },
     operation: implement(contract, {

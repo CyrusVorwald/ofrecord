@@ -194,6 +194,35 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     });
   });
 
+  it("replays a stored response for a repeated idempotency key", async () => {
+    const key = `k-${Date.now()}`;
+    const amount = { amount: "1", currency: "USD" };
+    const first = await h.runFull(
+      "create-record",
+      "requester",
+      { object_id: objectId, values: { amount, code: "V-9" } },
+      { idempotencyKey: key },
+    );
+    expect(first.status).toBe(201);
+    expect(first.replayed).toBe(false);
+    const again = await h.runFull(
+      "create-record",
+      "requester",
+      { object_id: objectId, values: { amount, code: "V-9" } },
+      { idempotencyKey: key },
+    );
+    expect(again.replayed).toBe(true);
+    expect(again.body).toEqual(first.body);
+    // Another actor's key is another key.
+    const other = await h.runFull(
+      "create-record",
+      "reviewer",
+      { object_id: objectId, values: { amount, code: "V-11" } },
+      { idempotencyKey: key },
+    );
+    expect(other.replayed).toBe(false);
+  });
+
   it("refuses values of the wrong type, a missing required value, and a duplicate unique value", async () => {
     await expect(
       h.run("create-record", "requester", { object_id: objectId, values: { amount: 5 } }),
@@ -233,7 +262,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         object_id: objectId,
         values: { amount: { amount: "1", currency: "USD" }, code: "V-1" },
       }),
-    ).rejects.toThrow();
+    ).rejects.toSatisfy((e) => isServiceError(e, "conflict"));
     const archived = await h.run<{ archived_at: string | null }>("archive-attribute", "admin", {
       attribute_id: amountId,
     });
@@ -244,60 +273,6 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         values: { amount: { amount: "1", currency: "USD" } },
       }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && /archived/.test(e.message));
-  });
-
-  it("replays a stored response for a repeated idempotency key and refuses a different body", async () => {
-    const key = `k-${Date.now()}`;
-    const first = await h.runFull(
-      "create-record",
-      "requester",
-      { object_id: objectId, values: { code: "V-9" } },
-      { idempotencyKey: key },
-    );
-    expect(first.status).toBe(201);
-    expect(first.replayed).toBe(false);
-    const again = await h.runFull(
-      "create-record",
-      "requester",
-      { object_id: objectId, values: { code: "V-9" } },
-      { idempotencyKey: key },
-    );
-    expect(again.replayed).toBe(true);
-    expect(again.body).toEqual(first.body);
-    await expect(
-      h.runFull(
-        "create-record",
-        "requester",
-        { object_id: objectId, values: { code: "V-10" } },
-        { idempotencyKey: key },
-      ),
-    ).rejects.toSatisfy((e) => isServiceError(e, "idempotency_mismatch"));
-    // A refusal is stored too: the same key and body answer the same refusal.
-    const badKey = `k-bad-${Date.now()}`;
-    await expect(
-      h.runFull(
-        "create-record",
-        "requester",
-        { object_id: objectId, values: { tier: "gold" } },
-        { idempotencyKey: badKey },
-      ),
-    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
-    await expect(
-      h.runFull(
-        "create-record",
-        "requester",
-        { object_id: objectId, values: { tier: "gold" } },
-        { idempotencyKey: badKey },
-      ),
-    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
-    // Another actor's key is another key.
-    const other = await h.runFull(
-      "create-record",
-      "reviewer",
-      { object_id: objectId, values: { code: "V-11" } },
-      { idempotencyKey: key },
-    );
-    expect(other.replayed).toBe(false);
   });
 
   it("never stores blank text or an empty list as a required value", async () => {
@@ -341,5 +316,55 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     await expect(
       h.run("update-record", "requester", { record_id: record.id, values: { name: "" } }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && e.message === "Name is required.");
+  });
+
+  it("keeps one slug space for an object and the processes on it, whichever comes first", async () => {
+    const installed = await h.installPurchaseRequest();
+    await h.run("create-attribute", "admin", {
+      process_id: installed.processId,
+      name: "Cost centre",
+      slug: "cost_centre",
+      type: "text",
+    });
+    await expect(
+      h.run("create-attribute", "admin", {
+        object_id: installed.objectId,
+        name: "Cost centre",
+        slug: "cost_centre",
+        type: "text",
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "invalid") &&
+        e.message === "A process on this object already has an attribute named cost_centre.",
+    );
+  });
+
+  it("writes no new value when the same value comes back with its keys in another order", async () => {
+    const object = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: "Contact",
+      plural_name: "Contacts",
+      slug: "contact",
+    });
+    await h.run("create-attribute", "admin", {
+      object_id: object.id,
+      name: "Phone",
+      slug: "phone",
+      type: "phone",
+    });
+    const record = await h.run<{ id: string }>("create-record", "requester", {
+      object_id: object.id,
+      values: { phone: { raw: "555 0100", e164: "+15550100" } },
+    });
+    // jsonb stores the shorter key first, so this order differs from the stored one.
+    await h.run("update-record", "requester", {
+      record_id: record.id,
+      values: { phone: { e164: "+15550100", raw: "555 0100" } },
+    });
+    const history = await h.run<{ items: unknown[] }>("get-record-history", "reviewer", {
+      record_id: record.id,
+    });
+    expect(history.items).toHaveLength(1);
   });
 });

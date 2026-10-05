@@ -22,7 +22,7 @@ describe("a value as a person reads it", () => {
     expect(valueText("actor_reference", { actor_id: "a1" }, context)).toBe("Ada Approver");
     expect(valueText("record_reference", { record_id: "r1" }, context)).toBe("Another record");
     expect(
-      valueText("location", { line1: "1 Main St", city: "Springfield", zip: "" }, context),
+      valueText("location", { city: "Springfield", zip: "x", line1: "1 Main St" }, context),
     ).toBe("1 Main St, Springfield");
     expect(valueText("phone", { e164: "+15550100" }, context)).toBe("+15550100");
     expect(valueText("number", 3, context)).toBe("3");
@@ -176,5 +176,13 @@ describe("a date", () => {
   it("is a day the calendar has", () => {
     expect(checkElement(due, "2028-02-29")).toBe("2028-02-29");
     expect(() => checkElement(due, "2026-02-30")).toThrow("Due must be a date.");
+  });
+});
+
+describe("a time", () => {
+  const at = { name: "Arrived", type: "timestamp", config: {} };
+  it("is an instant the calendar and the clock have", () => {
+    expect(checkElement(at, "2026-06-01T09:00:00Z")).toBe("2026-06-01T09:00:00Z");
+    expect(() => checkElement(at, "2026-13-45T99:99Z")).toThrow("Arrived must be a time.");
   });
 });

@@ -16,14 +16,14 @@ import { checkElement, type TypedField } from "../records/values.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
-import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
+import { nextVersionNumber } from "../versions.ts";
 
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
 const formColumns = sql`id, project_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
 const versionColumns = sql`id, form_id, version_number, schema, schema_version, created_by_actor_id AS saved_by_actor_id, created_at`;
 const responseColumns = sql`id, project_id, form_version_id, values, created_by_actor_id AS submitted_by_actor_id, channel, submitted_at, created_at`;
 
-export async function loadForm(tx: Tx, formId: string) {
+async function loadForm(tx: Tx, formId: string) {
   const form = await one<z.input<typeof FormRow>>(
     tx,
     sql`SELECT ${formColumns} FROM forms WHERE id = ${formId}`,
@@ -108,7 +108,7 @@ function checkMulti(f: FormField, v: unknown) {
 
 async function insertVersion(
   ctx: OperationContext,
-  form: z.input<typeof FormRow>,
+  form: { id: string; project_id: string | null },
   schema: FormSchema,
 ) {
   const parent = { table: sql`forms`, id: form.id };
@@ -119,9 +119,9 @@ async function insertVersion(
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO form_versions (id, organization_id, project_id, form_id, version_number, schema, schema_version, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${versionNumber}, ${jsonb(schema)}, 1, ${ctx.actor.id})`,
+        VALUES (${id}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${versionNumber}, ${jsonb(schema)}, ${schema.schemaVersion}, ${ctx.actor.id})`,
   );
-  await setCurrentVersion(ctx.tx, parent, id);
+  await ctx.tx.execute(sql`UPDATE forms SET current_version_id = ${id} WHERE id = ${form.id}`);
   return loadFormVersion(ctx.tx, id);
 }
 
@@ -152,7 +152,7 @@ export async function ensureForm(
   );
   if (existing) return existing.id;
   const id = await insertForm(ctx, { projectId, name: input.name, slug: input.slug });
-  await insertVersion(ctx, await loadForm(ctx.tx, id), input.schema);
+  await insertVersion(ctx, { id, project_id: projectId }, input.schema);
   return id;
 }
 
@@ -190,9 +190,10 @@ export const createForm = implement(contracts.createForm, {
     const projectId = input.project_id ?? null;
     ctx.permissions.requireOn(projectId, "definitions");
     const id = await insertForm(ctx, { projectId, name: input.name, slug: input.slug });
-    let form = await loadForm(ctx.tx, id);
-    const current_version = input.schema ? await insertVersion(ctx, form, input.schema) : null;
-    form = await loadForm(ctx.tx, id);
+    const current_version = input.schema
+      ? await insertVersion(ctx, { id, project_id: projectId }, input.schema)
+      : null;
+    const form = await loadForm(ctx.tx, id);
     return { form, current_version };
   },
 });
@@ -216,16 +217,27 @@ export const submitForm = implement(contracts.submitForm, {
     const version = await loadFormVersion(ctx.tx, form.current_version_id);
     const { values, issues } = checkFormValues(version.schema, input.values, "values");
     if (issues.length) throw invalidFields(issues);
-    const id = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO form_responses (id, organization_id, project_id, form_version_id, values, channel, submitted_at, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${version.id}, ${jsonb(values)}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
-    );
+    const id = await insertFormResponse(ctx, input.project_id, version.id, values);
     return loadFormResponse(ctx.tx, id);
   },
 });
 
-export async function loadFormResponse(tx: Tx, id: string) {
+/** A response to a Form version, as `submit-form` and a Case's intake store it. Answers its id. */
+export async function insertFormResponse(
+  ctx: OperationContext,
+  projectId: string,
+  formVersionId: string,
+  values: Record<string, unknown>,
+): Promise<string> {
+  const id = uuidv7();
+  await ctx.tx.execute(
+    sql`INSERT INTO form_responses (id, organization_id, project_id, form_version_id, values, channel, submitted_at, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${formVersionId}, ${jsonb(values)}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
+  );
+  return id;
+}
+
+async function loadFormResponse(tx: Tx, id: string) {
   const response = await one<z.input<typeof FormResponseRow>>(
     tx,
     sql`SELECT ${responseColumns} FROM form_responses WHERE id = ${id}`,

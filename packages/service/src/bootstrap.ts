@@ -3,7 +3,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { IdentityClaims } from "@ofrecord/ports";
 import { slugOf } from "@ofrecord/schemas/slug";
 import { sql } from "drizzle-orm";
-import { invalid, notFound, ServiceError } from "./errors.ts";
+import { invalid, notFound, ServiceError, slugTaken } from "./errors.ts";
 import { reprojectOpenCases } from "./jobs/kinds/rebuild-projections.ts";
 import { createNotice, noticeKey } from "./notifications/index.ts";
 import { builtinRoles } from "./permissions.ts";
@@ -152,10 +152,7 @@ export async function insertProject(
         VALUES (${uuidv7()}, ${scope.organizationId}, ${input.name}, ${slug}, ${scope.actorId})
         ON CONFLICT (organization_id, slug) DO NOTHING RETURNING id`,
   );
-  if (!inserted) {
-    const message = `Another project has the slug ${slug}.`;
-    throw new ServiceError("conflict", message, { issues: [{ path: ["slug"], message }] });
-  }
+  if (!inserted) throw slugTaken(`Another project has the slug ${slug}.`);
   return inserted.id;
 }
 

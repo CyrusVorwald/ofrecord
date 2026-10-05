@@ -8,7 +8,7 @@ import * as queue from "./queue.ts";
 import type { JobKind, WorkerView } from "./worker.ts";
 
 /** A claimed job whose payload its kind's schema has read. */
-export type TypedJob<P> = Omit<ClaimedJob, "payload"> & { payload: P };
+type TypedJob<P> = Omit<ClaimedJob, "payload"> & { payload: P };
 
 type Body<P> =
   | {
@@ -22,7 +22,7 @@ type Body<P> =
       handler?: undefined;
     };
 
-export type JobKindSpec<S extends z.ZodType> = {
+type JobKindSpec<S extends z.ZodType> = {
   name: string;
   payload: S;
   /** Dedupes identical pending work per Organization. */
@@ -36,7 +36,7 @@ export type JobKindSpec<S extends z.ZodType> = {
 } & Body<z.output<S>>;
 
 /** A kind the worker runs, with its name and an `enqueue` that takes only its own payload. */
-export type DefinedJobKind<P> = JobKind & {
+type DefinedJobKind<P> = JobKind & {
   name: string;
   /** Inserts the job in the caller's transaction; null when its key already has a pending job. */
   enqueue(tx: Tx, scope: Scope, payload: P, options?: { runAt?: Date }): Promise<string | null>;
@@ -95,7 +95,7 @@ export function defineJobKind<S extends z.ZodType>(
     },
   };
   const { perform, handler } = spec;
-  if (perform) return { ...common, perform: (job, worker) => perform(typed(job), worker) };
-  if (!handler) throw new Error(`Job kind ${common.name} names neither a handler nor perform.`);
-  return { ...common, handler: (ctx, job, worker) => handler(ctx, typed(job), worker) };
+  return perform
+    ? { ...common, perform: (job, worker) => perform(typed(job), worker) }
+    : { ...common, handler: (ctx, job, worker) => handler(ctx, typed(job), worker) };
 }

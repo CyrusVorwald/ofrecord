@@ -40,7 +40,7 @@ export async function afterRecordChange(
     for (const c of cases.filter((c) => titleOf(c) !== c.title)) {
       await tx.execute(sql`UPDATE cases SET title = ${titleOf(c)} WHERE id = ${c.id}`);
     }
-    const emits: (() => Promise<string[]>)[] = [];
+    const emits: (() => Promise<void>)[] = [];
     for (const c of cases.filter((c) => c.final_state === null)) {
       const loaded = await loadCase(tx, { caseId: c.id });
       const relevant = changedSlugs.filter((s) => s in loaded.state.facts);

@@ -463,13 +463,10 @@ async function bundlePolicyVersions(
   decisions: readonly { policy_version_ids: string[] }[],
   history: History,
 ) {
-  const policyVersionIds = [
-    ...new Set([
-      ...decisions.flatMap((d) => d.policy_version_ids),
-      ...history.flatMap((h) => h.policy_version_ids),
-    ]),
-  ];
-  const policyVersions = await citedVersions(tx, policyVersionIds);
+  const policyVersions = await citedVersions(tx, [
+    ...decisions.flatMap((d) => d.policy_version_ids),
+    ...history.flatMap((h) => h.policy_version_ids),
+  ]);
   return policyVersions.sort(
     compareBy(
       (v) => v.policy_name,
@@ -517,10 +514,9 @@ function namedValues(
         value_text: valueText(a?.type ?? "text", v.value, { options, actorName }),
       };
     })
-    .map((v) => serialize(v))
     .sort(
       compareBy(
-        (v) => iso(v.active_from as Date | string),
+        (v) => iso(v.active_from),
         (v) => v.history_sequence,
         (v) => v.id,
       ),

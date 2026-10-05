@@ -7,12 +7,12 @@ import { RequirementCatalog } from "../cases/catalog.ts";
 import { evidenceItems } from "../cases/evidence-items.ts";
 import { loadCase } from "../cases/load-state.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
-import { type CaseHeading, caseHeading, caseSummary } from "../cases/summary.ts";
+import { type CaseHeading, caseFacts, caseHeading } from "../cases/summary.ts";
 import { signedFile } from "../documents/files.ts";
 import { activeMembers } from "../members.ts";
 import { runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
-import { exactlyOne, one, withSession } from "../session/index.ts";
+import { one, withSession } from "../session/index.ts";
 import { isUuid } from "../text.ts";
 import { EMAIL_UPLOAD_MAX_BYTES } from "./attach.ts";
 
@@ -134,8 +134,7 @@ export async function emailLanding(
       link.requirementId,
     );
 
-    const summary = await caseSummary(tx, loaded);
-    const heading = await caseHeading(tx, loaded, summary.processName);
+    const heading = await caseHeading(tx, loaded);
     const requirementNames = new Map(evaluation.requirements.map((r) => [r.id, r.name]));
     const items = new Map(
       (await evidenceItems(ctx, { caseId: link.caseId, state: loaded.state, asOf: null })).map(
@@ -151,7 +150,6 @@ export async function emailLanding(
     const cannotDecide = decide ? undefined : whyNot(loaded.state, requirement, actor, now);
 
     const required = requiresSignIn(deps.defaults, spec);
-    const wrong = signedInAs !== undefined && signedInAs !== link.actor.id;
     const signInSatisfied = !required || signedInAs === link.actor.id;
 
     const upload = {
@@ -180,8 +178,8 @@ export async function emailLanding(
       case: {
         id: loaded.row.id,
         ...heading,
-        facts: summary.facts,
-        ...(evaluation.ended ? { ended: evaluation.blockers[0] ?? "This case has ended." } : {}),
+        facts: await caseFacts(tx, loaded),
+        ...(evaluation.ended && evaluation.blockers[0] ? { ended: evaluation.blockers[0] } : {}),
       },
       requirement: {
         id: requirement.id,
@@ -223,7 +221,9 @@ export async function emailLanding(
       signIn: {
         required,
         satisfied: signInSatisfied,
-        ...(wrong && signedInAs ? { wrongActorName: names[signedInAs] ?? "someone else" } : {}),
+        ...(signedInAs && signedInAs !== link.actor.id && names[signedInAs]
+          ? { wrongActorName: names[signedInAs] }
+          : {}),
         href: `/auth/sign-in?${params.toString()}`,
       },
     };
@@ -251,7 +251,7 @@ function whyNot(
   requirement: Pick<RequirementEvaluation, "id" | "outcomes">,
   actor: Parameters<typeof preview>[2],
   now: Date,
-): string {
+): string | undefined {
   const outcome =
     requirement.outcomes.find((o) => o.effect !== "satisfies") ?? requirement.outcomes[0];
   const tried = preview(
@@ -266,7 +266,7 @@ function whyNot(
     actor,
     now,
   );
-  return tried.ok ? "This requirement cannot be decided now." : tried.refusal.message;
+  return tried.ok ? undefined : tried.refusal.message;
 }
 
 /**
@@ -301,11 +301,6 @@ export async function emailUsedLink(
       );
       if (!target) return undefined;
       const loaded = await loadCase(tx, { caseId: target.case_id });
-      const process = await exactlyOne<{ name: string }>(
-        tx,
-        sql`SELECT name FROM processes WHERE id = ${loaded.row.process_id}`,
-        "process",
-      );
       // The Decision recorded when the link was used: its entry's instant is never earlier.
       const decided = await one<{
         actor_id: string;
@@ -321,7 +316,7 @@ export async function emailUsedLink(
       );
       return {
         recipient: member.display_name,
-        case: await caseHeading(tx, loaded, process.name),
+        case: await caseHeading(tx, loaded),
         ...(decided
           ? {
               decided: decisionSentence(

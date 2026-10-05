@@ -1,5 +1,5 @@
 import type { Db } from "@ofrecord/db";
-import { type Session, sessionSettings } from "@ofrecord/db/session";
+import { type BoundSession, type Session, sessionSettings } from "@ofrecord/db/session";
 import { sql } from "drizzle-orm";
 
 /**
@@ -8,13 +8,7 @@ import { sql } from "drizzle-orm";
  * a pooled connection carries nothing over and a deployment's login role gains nothing by itself.
  * The settings themselves are defined once in the db package, which the schema suite shares.
  */
-export type { Session };
-
-/** A bound session: an enabled Actor of the Organization. */
-export interface BoundSession {
-  actorId: string;
-  organizationId: string;
-}
+export type { BoundSession, Session };
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -25,10 +19,10 @@ export async function withSession<T>(
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`SET LOCAL ROLE ofrecord_app`);
-    for (const [name, value] of sessionSettings(session)) {
-      await tx.execute(sql`SELECT set_config(${name}, ${value}, true)`);
-    }
+    const settings = [["role", "ofrecord_app"], ...sessionSettings(session)];
+    await tx.execute(
+      sql`SELECT set_config(n, v, true) FROM unnest(${sql.param(settings.map(([n]) => n))}::text[], ${sql.param(settings.map(([, v]) => v))}::text[]) AS s(n, v)`,
+    );
     return fn(tx);
   });
 }
@@ -47,7 +41,7 @@ export async function rows<T = Record<string, unknown>>(
     fields?: { name: string; dataTypeID: number }[];
   };
   const timestampColumns = (result.fields ?? [])
-    .filter((f) => f.dataTypeID === TIMESTAMPTZ || f.dataTypeID === TIMESTAMP)
+    .filter((f) => f.dataTypeID === TIMESTAMPTZ)
     .map((f) => f.name);
   if (timestampColumns.length === 0) return result.rows as T[];
   return result.rows.map((row) => {
@@ -61,7 +55,6 @@ export async function rows<T = Record<string, unknown>>(
 }
 
 const TIMESTAMPTZ = 1184;
-const TIMESTAMP = 1114;
 
 const timestamptz =
   /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}(?::?\d{2})?)?$/;

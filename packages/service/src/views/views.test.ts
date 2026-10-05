@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
+import type { ViewRow } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
@@ -10,20 +11,7 @@ import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts"
  * shared. A private View needs read access; sharing, or changing a shared View, needs write access
  * for its owner, and whoever manages the Project's definitions may change any shared View.
  */
-type View = {
-  id: string;
-  project_id: string;
-  name: string;
-  target: string;
-  process_id: string | null;
-  definition: { filters: Record<string, unknown>; sort: string; columns: string[] };
-  definition_schema_version: number;
-  owner_actor_id: string;
-  is_shared: boolean;
-  updated_at: string;
-  may_change: boolean;
-  may_share: boolean;
-};
+type View = ViewRow;
 
 const definition = {
   filters: { final_state: "active", assignee_actor_id: "me" },
@@ -126,7 +114,7 @@ describe.skipIf(!hasDatabase())("views", () => {
     ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
   });
 
-  it("lets only the owner change or delete a view", async () => {
+  it("lets the owner change or delete a view, and refuses a Member who is neither the owner nor a definitions manager", async () => {
     for (const [operation, input] of [
       ["update-view", { name: "Taken over" }],
       ["delete-view", {}],
@@ -142,6 +130,13 @@ describe.skipIf(!hasDatabase())("views", () => {
         h.run(operation, "reviewer", { project_id: projectId, view_id: mine.id, ...input }),
       ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
     }
+    await expect(
+      h.run("update-view", "requester", {
+        project_id: projectId,
+        view_id: shared.id,
+        process_id: uuidv7(),
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
     const changed = await h.run<View>("update-view", "requester", {
       project_id: projectId,
       view_id: shared.id,
@@ -184,6 +179,7 @@ describe.skipIf(!hasDatabase())("views", () => {
     const view = await h.run<View>("create-view", "requester", {
       project_id: projectId,
       name: "Stale check",
+      process_id: processId,
       definition,
     });
     const first = await h.run<View>("update-view", "requester", {
@@ -193,6 +189,7 @@ describe.skipIf(!hasDatabase())("views", () => {
       expected_updated_at: view.updated_at,
     });
     expect(first.name).toBe("Stale check, renamed");
+    expect(first.process_id).toBe(processId);
     await expect(
       h.run("update-view", "requester", {
         project_id: projectId,
@@ -274,9 +271,9 @@ describe.skipIf(!hasDatabase())("views", () => {
       seen.push(...page.items);
       cursor = page.next_cursor;
     } while (cursor);
-    const mine = seen.filter((v) => ids.includes(v.id));
+    const ours = seen.filter((v) => ids.includes(v.id));
     const [bOne, bTwo] = [ids[1], ids[3]].sort();
-    expect(mine.map((v) => v.id)).toEqual([bOne, bTwo, ids[2], ids[0]]);
+    expect(ours.map((v) => v.id)).toEqual([bOne, bTwo, ids[2], ids[0]]);
   });
 
   it("asks for a process before filters that name its stages or requirements, and still loads a stale one", async () => {
@@ -319,7 +316,17 @@ describe.skipIf(!hasDatabase())("views", () => {
 
   describe("sharing", () => {
     let restore: () => Promise<void>;
+    let sharedBefore: View;
+    const refusedShare = (e: unknown) =>
+      isServiceError(e, "not_permitted") &&
+      e.message === "Sharing a view, or changing a shared one, needs write access to the project.";
     beforeAll(async () => {
+      sharedBefore = await h.run<View>("create-view", "approver", {
+        project_id: projectId,
+        name: "Shared while a Contributor",
+        definition,
+        is_shared: true,
+      });
       // The approver reads the Project and nothing more.
       await h.revokeGrants("approver");
       await h.grantRole("approver", "Viewer");
@@ -347,10 +354,6 @@ describe.skipIf(!hasDatabase())("views", () => {
           name: "Still mine",
         }),
       ).toMatchObject({ name: "Still mine", is_shared: false, may_change: true, may_share: false });
-      const refusedShare = (e: unknown) =>
-        isServiceError(e, "not_permitted") &&
-        e.message ===
-          "Sharing a view, or changing a shared one, needs write access to the project.";
       await expect(
         h.run("update-view", "approver", {
           project_id: projectId,
@@ -369,6 +372,23 @@ describe.skipIf(!hasDatabase())("views", () => {
       expect(
         await h.run("delete-view", "approver", { project_id: projectId, view_id: own.id }),
       ).toEqual({ id: own.id, deleted: true });
+    });
+
+    it("refuses an owner who lost write access any change to their shared view", async () => {
+      const view = { project_id: projectId, view_id: sharedBefore.id };
+      for (const [operation, input] of [
+        ["update-view", { name: "Renamed" }],
+        ["update-view", { is_shared: false }],
+        ["delete-view", {}],
+      ] as const) {
+        await expect(h.run(operation, "approver", { ...view, ...input })).rejects.toSatisfy(
+          refusedShare,
+        );
+      }
+      expect(await h.run<View>("get-view", "approver", view)).toMatchObject({
+        may_change: false,
+        may_share: false,
+      });
     });
 
     it("lets a Project admin rename and delete another Member's shared view, and nobody else", async () => {

@@ -1,7 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import type { Scope } from "../scope.ts";
-import { one, rows, type Tx } from "../session/index.ts";
+import { rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray } from "../sql.ts";
 
 /**
@@ -40,12 +40,8 @@ export async function enqueue(tx: Tx, scope: Scope, job: JobSpec): Promise<strin
         ON CONFLICT (organization_id, key) WHERE completed_at IS NULL AND key IS NOT NULL DO NOTHING
         RETURNING id`,
   );
-  if (inserted.length)
-    await tx.execute(sql`SELECT pg_notify(${JOBS_CHANNEL}, ${scope.organizationId})`);
   return inserted[0]?.id ?? null;
 }
-
-export const JOBS_CHANNEL = "ofrecord_jobs";
 
 /** Claims up to `limit` due jobs for `workerId` under a worker session. `now` comes from the clock port. */
 export async function claim(
@@ -84,7 +80,7 @@ export async function complete(
 
 /**
  * Records a failure. Below the attempt limit the job is released to run again after a jittered
- * backoff (pg-boss's formula: half fixed, half random, capped); at the limit it is completed with
+ * backoff (pg-boss's formula from 5 seconds: half fixed, half random, capped at an hour); at the limit it is completed with
  * its error and the caller records the failure in the audit log.
  */
 export async function fail(
@@ -95,13 +91,9 @@ export async function fail(
     now: Date;
     error: string;
     maxAttempts: number;
-    baseDelaySeconds?: number;
-    maxDelaySeconds?: number;
   },
 ): Promise<"retried" | "failed" | "ignored"> {
-  const base = input.baseDelaySeconds ?? 5;
-  const cap = input.maxDelaySeconds ?? 3600;
-  const settled = await rows<{ attempts: number; completed_at: Date | null }>(
+  const settled = await rows<{ completed_at: Date | null }>(
     tx,
     sql`UPDATE jobs SET
           last_error = ${input.error},
@@ -109,9 +101,9 @@ export async function fail(
           locked_by = NULL,
           completed_at = CASE WHEN attempts >= ${input.maxAttempts} THEN ${input.now}::timestamptz ELSE NULL END,
           run_at = CASE WHEN attempts >= ${input.maxAttempts} THEN run_at
-                        ELSE ${input.now}::timestamptz + LEAST(${cap}::float8, ${base}::float8 * (2 ^ LEAST(16, attempts) / 2 + 2 ^ LEAST(16, attempts) / 2 * random())) * interval '1 second' END
+                        ELSE ${input.now}::timestamptz + LEAST(3600, 5 * (2 ^ LEAST(16, attempts) / 2 + 2 ^ LEAST(16, attempts) / 2 * random())) * interval '1 second' END
          WHERE id = ${input.jobId} AND locked_by = ${input.workerId} AND completed_at IS NULL
-         RETURNING attempts, completed_at`,
+         RETURNING completed_at`,
   );
   const row = settled[0];
   if (!row) return "ignored";
@@ -141,18 +133,4 @@ export async function retention(tx: Tx, input: { now: Date; days: number }): Pro
           AND completed_at < ${input.now}::timestamptz - make_interval(days => ${input.days}) RETURNING id`,
   );
   return deleted.length;
-}
-
-export async function jobById(tx: Tx, id: string) {
-  return one<
-    ClaimedJob & {
-      locked_at: Date | null;
-      locked_by: string | null;
-      last_error: string | null;
-      completed_at: Date | null;
-    }
-  >(
-    tx,
-    sql`SELECT id, organization_id, kind, payload, key, run_at, attempts, created_by_actor_id, locked_at, locked_by, last_error, completed_at FROM jobs WHERE id = ${id}`,
-  );
 }

@@ -190,6 +190,43 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
     expect(before.items).toEqual([]);
   });
 
+  it("titles a case by the text of the attribute created first, as it stood at the instant", async () => {
+    const started = await h.startPurchase({ amount: "500", vendor: "Sentinel Before" });
+    const recordId = started.case.record_id;
+    const [record] = await h.sql("admin", (tx) =>
+      rows<{ object_id: string }>(tx, sql`SELECT object_id FROM records WHERE id = ${recordId}`),
+    );
+    await h.run("create-attribute", "admin", {
+      object_id: record?.object_id,
+      name: "Nickname",
+      slug: "nickname",
+      type: "text",
+    });
+    const title = async (asOf?: Date) =>
+      (
+        await h.run<{ title: string }>("get-case", "reviewer", {
+          project_id: s.projectId,
+          case_id: started.case.id,
+          ...(asOf ? { as_of: asOf.toISOString() } : {}),
+        })
+      ).title;
+    // A text value set later, of an attribute created later, does not take the name.
+    await h.run("update-record", "admin", {
+      record_id: recordId,
+      values: { nickname: "Sentinel Nick" },
+    });
+    expect(await title()).toBe("Sentinel Before");
+    h.clock.advance(60_000);
+    const between = h.clock.now();
+    h.clock.advance(60_000);
+    await h.run("update-record", "admin", {
+      record_id: recordId,
+      values: { vendor: "Sentinel After" },
+    });
+    expect(await title()).toBe("Sentinel After");
+    expect(await title(between)).toBe("Sentinel Before");
+  });
+
   it("includes a case's own values in the record's history and reads a later close as still active", async () => {
     const processId = (
       await h.run<{ case: { process_id: string; record_id: string } }>("get-case", "admin", {

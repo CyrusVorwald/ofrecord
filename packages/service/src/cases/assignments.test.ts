@@ -793,6 +793,11 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         cursor: cursor(["99999999999999999", uuidv7()]),
       }),
     ).resolves.toMatchObject({ items: [] });
+    // A text key holding NUL, which `text` cannot hold, is not valid either.
+    const nul = Buffer.from(JSON.stringify({ s: "list-views", k: ["\u0000", uuidv7()] }));
+    await expect(
+      h.run("list-views", "admin", { project_id: projectId, cursor: nul.toString("base64url") }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
   });
 
   describe("the Case list and the evaluation", () => {

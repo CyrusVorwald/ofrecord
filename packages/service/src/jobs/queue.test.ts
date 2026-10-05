@@ -3,8 +3,9 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { claim, complete, enqueue, fail, jobById, reclaim } from "./queue.ts";
-import { createWorker, type JobKind } from "./worker.ts";
+import { jobById } from "../testing/jobs.ts";
+import { claim, complete, enqueue, fail, reclaim } from "./queue.ts";
+import { createWorker, type JobKind, type WorkerOptions } from "./worker.ts";
 
 /** How many more times enqueuing a `record-job-failure` follow-up throws, to test the fallback. */
 const faults = vi.hoisted(() => ({ followUp: 0 }));
@@ -36,6 +37,12 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     payload: Record<string, unknown> = {},
     extra: { key?: string; runAt?: Date } = {},
   ) => h.sql("admin", (tx) => enqueue(tx, scope(), { kind, payload, ...extra }));
+  /** A worker over test kinds. */
+  const workerFor = (
+    id: string,
+    kinds: Record<string, JobKind>,
+    extra: Partial<WorkerOptions> = {},
+  ) => createWorker({ ...h.deps, kinds, id, ...extra });
 
   beforeAll(async () => {
     h = await createHarness();
@@ -162,8 +169,6 @@ describe.skipIf(!hasDatabase())("job queue", () => {
           now: at,
           error: `boom ${attempt}`,
           maxAttempts: 3,
-          baseDelaySeconds: 10,
-          maxDelaySeconds: 60,
         }),
       );
       const row = await h.sql("admin", (tx) => jobById(tx, id));
@@ -171,8 +176,8 @@ describe.skipIf(!hasDatabase())("job queue", () => {
         expect(outcome).toBe("retried");
         const delay = (new Date(row?.run_at as Date).getTime() - at.getTime()) / 1000;
         delays.push(delay);
-        expect(delay).toBeGreaterThanOrEqual(10 * 2 ** attempt * 0.5 - 0.01);
-        expect(delay).toBeLessThanOrEqual(60);
+        expect(delay).toBeGreaterThanOrEqual(5 * 2 ** attempt * 0.5 - 0.01);
+        expect(delay).toBeLessThanOrEqual(5 * 2 ** attempt);
         previous = new Date(row?.run_at as Date).getTime() + 1;
       } else {
         expect(outcome).toBe("failed");
@@ -181,6 +186,15 @@ describe.skipIf(!hasDatabase())("job queue", () => {
       }
     }
     expect(delays[1]).toBeGreaterThan(delays[0] as number);
+    // Far into its attempts, the wait is capped at an hour.
+    const late = (await add("test-fail")) as string;
+    await withSession(h.db, workerSession, async (tx) => {
+      await tx.execute(sql`UPDATE jobs SET attempts = 20, locked_by = 'w' WHERE id = ${late}`);
+      const at = h.clock.now();
+      await fail(tx, { jobId: late, workerId: "w", now: at, error: "boom", maxAttempts: 30 });
+    });
+    const capped = await h.sql("admin", (tx) => jobById(tx, late));
+    expect(capped?.run_at).toEqual(new Date(h.clock.now().getTime() + 3_600_000));
   });
 
   it("runs handlers as the organization's system actor, at least once, and audits a final failure", async () => {
@@ -204,11 +218,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
         },
       },
     };
-    const worker = createWorker({
-      ...h.deps,
-      kinds,
-      id: "effects",
-    });
+    const worker = workerFor("effects", kinds);
     await add("test-effect", { n: 7 });
     await add("test-dead");
     expect(await worker.runOnce()).toBe(2);
@@ -228,13 +238,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     expect(dead.rows[0]?.last_error).toBe("always");
   });
 
-  /** A worker over test kinds, and the `job_failed` audits of one job. */
-  const workerFor = (id: string, kinds: Record<string, JobKind>) =>
-    createWorker({
-      ...h.deps,
-      kinds,
-      id,
-    });
+  /** The `job_failed` audits of one job. */
   const failedAudits = (jobId: string) =>
     h.sql("admin", (tx) =>
       rows<{ detail: Record<string, unknown> }>(
@@ -366,41 +370,40 @@ describe.skipIf(!hasDatabase())("job queue", () => {
         },
       },
     };
-    const worker = createWorker({
-      ...h.deps,
-      kinds,
-      id: "slow",
-      pollMs: 50,
-    });
-    await add("test-slow");
+    const worker = workerFor("slow", kinds, { pollMs: 50 });
+    const slow = (await add("test-slow")) as string;
     worker.start();
     await new Promise((r) => setTimeout(r, 60));
     await worker.stop();
     expect(finished).toBe(true);
 
-    h.clock.advance(8 * 24 * 3_600_000);
-    const before = await withSession(h.db, workerSession, (tx) =>
-      tx.execute(
-        sql`SELECT count(*)::int AS n FROM jobs WHERE completed_at IS NOT NULL AND last_error IS NULL AND completed_at < ${h.clock.now()}::timestamptz - interval '7 days'`,
-      ),
-    );
-    const report = await worker.maintenance();
-    expect(report?.deleted).toBe((before.rows[0] as { n: number }).n);
+    // A success is kept for seven days.
+    h.clock.advance(6 * 24 * 3_600_000);
+    await worker.maintenance();
+    expect(await h.sql("admin", (tx) => jobById(tx, slow))).toBeDefined();
+    h.clock.advance(2 * 24 * 3_600_000);
+    await worker.maintenance();
+    expect(await h.sql("admin", (tx) => jobById(tx, slow))).toBeUndefined();
     const kept = await h.sql("admin", (tx) =>
       tx.execute(
         sql`SELECT count(*)::int AS n FROM jobs WHERE completed_at IS NOT NULL AND last_error IS NOT NULL`,
       ),
     );
     expect((kept.rows[0] as { n: number }).n).toBeGreaterThan(0);
-    expect(report?.keys).toBeGreaterThanOrEqual(0);
-    expect(report?.uploads).toBeGreaterThanOrEqual(0);
   });
 
-  it("fires a deadline once while the requirement is still open, and not after it closed", async () => {
+  it("fires a deadline once it has passed, and the overdue filters then show the case", async () => {
     await h.installPurchaseRequest();
     const started = await h.startPurchase({ amount: "10", vendor: "Pens", reason: "Pens" });
     await h.bindQuoteAndJustification(started.case.id);
     await h.decide("requester", started.case.id, "documents", "Submit");
+    // A Case that ended before its deadline passed says nothing.
+    const ended = await h.submittedPurchase({ vendor: "Ended" });
+    await h.run("close-case", "admin", {
+      project_id: h.organization.projectId,
+      case_id: ended.id,
+      reason: "Withdrawn.",
+    });
     // Nothing fires before the deadline.
     await h.worker.runOnce();
     const none = await h.sql("admin", (tx) =>
@@ -415,9 +418,21 @@ describe.skipIf(!hasDatabase())("job queue", () => {
       tx.execute(sql`SELECT payload FROM events WHERE type = 'assignment.overdue'`),
     );
     expect(overdue.rowCount).toBe(1);
-    expect(
-      (overdue.rows[0] as { payload: { requirement_id: string } }).payload.requirement_id,
-    ).toBe("budget");
+    const budget = await h.sql("admin", (tx) =>
+      rows<{ id: string; due_at: Date; assignee_actor_id: string | null }>(
+        tx,
+        sql`SELECT a.id, cr.due_at, a.assignee_actor_id FROM case_requirements cr
+              JOIN assignments a ON a.case_requirement_id = cr.id AND a.status = 'open'
+             WHERE cr.case_id = ${started.case.id} AND cr.requirement_id = 'budget'`,
+      ),
+    );
+    expect(overdue.rows[0]?.payload).toEqual({
+      case_id: started.case.id,
+      requirement_id: "budget",
+      due_at: budget[0]?.due_at.toISOString(),
+      assignment_ids: budget.map((a) => a.id),
+      assignee_actor_ids: budget.map((a) => a.assignee_actor_id),
+    });
     const listed = await h.run<{ items: { summary: { overdue: boolean } }[] }>(
       "list-cases",
       "reviewer",
@@ -433,11 +448,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
   });
 
   it("really deletes an expired idempotency key in maintenance by the database clock and keeps a live one", async () => {
-    const worker = createWorker({
-      ...h.deps,
-      kinds: {},
-      id: "keys",
-    });
+    const worker = workerFor("keys", {});
     // Expiry is judged by the database's clock, so the rows are placed against it, not the fake one.
     const insert = (name: string, expires: ReturnType<typeof sql>) =>
       h.sql("admin", (tx) =>

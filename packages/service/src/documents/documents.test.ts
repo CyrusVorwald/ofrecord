@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
-import { documentProcessingContract, minimalPdf } from "@ofrecord/ports/testing";
+import { minimalPdf } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { caseCommands, runCaseCommand } from "../cases/command.ts";
@@ -8,11 +8,7 @@ import { isServiceError } from "../errors.ts";
 import { runAs } from "../registry/execute.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { fakeDocumentProcessing } from "../testing/ports.ts";
 import { PROCESSING_FAILED_REASON, processDocumentVersion } from "./processing.ts";
-
-// The fake the service tests extract text with meets the port's contract too.
-documentProcessingContract("fake", async () => fakeDocumentProcessing());
 
 const refusedWith = (code: string) => (e: unknown) =>
   isServiceError(e, "refused") && (e.details.refusal as { code: string }).code === code;

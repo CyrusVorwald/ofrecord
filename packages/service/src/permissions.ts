@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { settingNames } from "@ofrecord/db/session";
 import { sql } from "drizzle-orm";
 import { notFound, notPermitted } from "./errors.ts";
-import { one, rows, type Tx } from "./session/index.ts";
+import { exactlyOne, one, rows, type Tx } from "./session/index.ts";
 import { textArray, uuidArray } from "./sql.ts";
 
 /**
@@ -74,10 +74,14 @@ export async function asSystem<T>(
   const name = settingNames.actorId;
   const bind = (actorId: string) => sql`SELECT set_config(${name}, ${actorId}, true)`;
   return tx.transaction(async (inner) => {
-    const saved = await one<{ id: string }>(inner, sql`SELECT current_setting(${name}) AS id`);
+    const saved = await exactlyOne<{ id: string }>(
+      inner,
+      sql`SELECT current_setting(${name}) AS id`,
+      "actor setting",
+    );
     await inner.execute(bind(system.id));
     const out = await fn(inner, system);
-    await inner.execute(bind(saved?.id ?? ""));
+    await inner.execute(bind(saved.id));
     return out;
   });
 }
@@ -200,15 +204,13 @@ export const builtinRoles = {
   Viewer: ["project.read", readAllCases, "project.audit_package.generate"],
 } as const;
 
-/** Every named permission: the Admin Role holds them all. */
-export const allPermissions: readonly string[] = builtinRoles.Admin;
-
 /**
- * The system Actor holds every named permission in its Organization, so a check that looks for one
- * by name, such as the engine's `project.route`, passes for it as the service's own checks do.
+ * The system Actor holds every named permission in its Organization, which the Admin Role holds, so
+ * a check that looks for one by name, such as the engine's `project.route`, passes for it as the
+ * service's own checks do.
  */
 export const systemPermissions = (): EffectivePermissions => {
-  const all: ReadonlySet<string> = new Set(allPermissions);
+  const all: ReadonlySet<string> = new Set<string>(builtinRoles.Admin);
   return {
     organization: all,
     project: () => all,

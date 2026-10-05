@@ -50,7 +50,6 @@ export interface OperationContext extends CallerContext {
   now: Date;
   clock: Clock;
   ports: Ports;
-  defaults: ServiceDefaults;
   /** The public origin emailed links point at (`OFRECORD_PUBLIC_URL`). */
   publicUrl: string;
   /** Effective permissions of the acting Actor; see permissions.ts. */
@@ -82,12 +81,8 @@ export type PermissionScope = "project" | "organization" | "handler";
 type Prepare<In> = (deps: ServiceDeps, caller: CallerContext, input: In) => Promise<unknown>;
 
 export interface Operation<In extends z.ZodType = z.ZodType, Out extends z.ZodType = z.ZodType>
-  extends OperationDefinition<In, Out> {
-  /** Required for reads and writes; ignored for commands. */
-  scope?: PermissionScope;
-  prepare?: Prepare<z.output<In>>;
-  handler(ctx: OperationContext, input: z.output<In>, prepared?: unknown): Promise<z.output<Out>>;
-}
+  extends OperationDefinition<In, Out>,
+    Implementation<OperationDefinition<In, Out>> {}
 
 /** What the service adds to a contract: where the permission check happens, and the handler. */
 export interface Implementation<C extends OperationDefinition> {

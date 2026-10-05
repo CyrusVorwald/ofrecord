@@ -4991,9 +4991,6 @@
               "null"
             ]
           },
-          "updated_at": {
-            "type": "string"
-          },
           "values": {
             "additionalProperties": {},
             "type": "object"
@@ -5005,7 +5002,6 @@
           "project_id",
           "archived_at",
           "created_at",
-          "updated_at",
           "values"
         ],
         "type": "object"
@@ -8011,8 +8007,7 @@
         ],
         "x-ofrecord-kind": "read",
         "x-ofrecord-refusals": [
-          "source-missing",
-          "source-changed"
+          "source-missing"
         ],
         "x-ofrecord-tier": 1
       }

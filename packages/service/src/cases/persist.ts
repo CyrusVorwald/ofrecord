@@ -58,7 +58,7 @@ export interface PersistInput {
 export interface Persisted {
   xid: string;
   /** Writes the entry's events, answering their ids; the last write of the transaction. */
-  emit(): Promise<string[]>;
+  emit(): Promise<void>;
 }
 
 /** What `run` and `startCase` produce, read the same way. */
@@ -307,7 +307,7 @@ async function emitCaseEvents(
   derived: Result["events"],
   assignments: Reconciled,
   reconcile: ReconcileInput,
-): Promise<string[]> {
+): Promise<void> {
   // The entry as `get-case-history` reads it, naming everyone, so the payload is the read.
   const [entry] = await withHistorySentences(
     input.ctx,

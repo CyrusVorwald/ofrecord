@@ -63,8 +63,7 @@ const held = (ctx: OperationContext, projectId: string, permission: string) =>
 const mayShare = (ctx: OperationContext, projectId: string) =>
   held(ctx, projectId, "project.write") || held(ctx, projectId, "project.definitions.manage");
 
-const shareRefused = () =>
-  notPermitted("Sharing a view, or changing a shared one, needs write access to the project.");
+const shareRefusal = "Sharing a view, or changing a shared one, needs write access to the project.";
 
 /**
  * Why the caller may not change a View and leave it shared or private as `shared` says, or null
@@ -75,14 +74,14 @@ function changeRefusal(
   ctx: OperationContext,
   view: Pick<StoredView, "project_id" | "owner_actor_id" | "is_shared">,
   shared: boolean,
-) {
+): string | null {
   if (view.owner_actor_id === ctx.actor.id) {
-    return (view.is_shared || shared) && !mayShare(ctx, view.project_id) ? shareRefused() : null;
+    return (view.is_shared || shared) && !mayShare(ctx, view.project_id) ? shareRefusal : null;
   }
   if (!held(ctx, view.project_id, "project.definitions.manage")) {
-    return notPermitted("Only the owner can change this view.");
+    return "Only the owner can change this view.";
   }
-  return shared ? null : notPermitted("Only the owner can make a shared view private.");
+  return shared ? null : "Only the owner can make a shared view private.";
 }
 
 /** The View, when the caller may change it and leave it shared or private as `shared` says. */
@@ -94,7 +93,7 @@ async function changeableView(
 ) {
   const view = await loadView(ctx, projectId, viewId);
   const refusal = changeRefusal(ctx, view, shared(view));
-  if (refusal) throw refusal;
+  if (refusal) throw notPermitted(refusal);
   return view;
 }
 
@@ -158,7 +157,7 @@ export const getView = implement(contracts.getView, {
 export const createView = implement(contracts.createView, {
   scope: "project",
   async handler(ctx, input) {
-    if (input.is_shared && !mayShare(ctx, input.project_id)) throw shareRefused();
+    if (input.is_shared && !mayShare(ctx, input.project_id)) throw notPermitted(shareRefusal);
     requireProcessFor(input.definition, input.process_id ?? null);
     await requireProcess(ctx, input.project_id, input.process_id ?? null);
     const id = input.id ?? uuidv7();

@@ -17,7 +17,12 @@ import * as contracts from "@ofrecord/schemas/contracts/commands";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, invalidFields, notFound } from "../errors.ts";
-import { checkFormValues, findIntakeForm, loadFormVersion } from "../forms/index.ts";
+import {
+  checkFormValues,
+  findIntakeForm,
+  insertFormResponse,
+  loadFormVersion,
+} from "../forms/index.ts";
 import { startable } from "../processes/index.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import {
@@ -32,7 +37,6 @@ import {
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { confirmationText } from "./confirmation.ts";
 import { caseDetail } from "./detail.ts";
@@ -101,11 +105,7 @@ async function resolveIntake(
     input.intake_values ?? {},
     "intake_values",
   );
-  const responseId = uuidv7();
-  await ctx.tx.execute(
-    sql`INSERT INTO form_responses (id, organization_id, project_id, form_version_id, values, channel, submitted_at, created_by_actor_id)
-        VALUES (${responseId}, ${ctx.session.organizationId}, ${input.project_id}, ${formVersion.id}, ${jsonb(values)}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
-  );
+  const responseId = await insertFormResponse(ctx, input.project_id, formVersion.id, values);
   return { formId: form.id, formVersion, responseId, values, issues };
 }
 

@@ -154,7 +154,7 @@ export async function auditScenario(h: Harness): Promise<AuditScenario> {
 }
 
 /** One entry as `readZip` found it, with the header fields the ZIP tests check. */
-export interface ReadEntry {
+interface ReadEntry {
   path: string;
   data: Uint8Array;
   method: number;
@@ -274,7 +274,7 @@ export const SECTION_TITLES = [
  * The document's text cut into its sections by the "n. Title" headings, found in order, keyed by
  * section number. Whitespace is collapsed first, so a PDF text layer and the HTML's text cut alike.
  */
-export function sectionsOf(text: string): Map<number, string> {
+function sectionsOf(text: string): Map<number, string> {
   const flat = text.replace(/\s+/g, " ");
   const starts: number[] = [];
   let from = 0;

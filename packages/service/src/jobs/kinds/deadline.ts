@@ -26,23 +26,22 @@ export const deadline = defineJobKind({
       requirement_id: string;
       status: string;
       due_at: Date | null;
+      project_id: string;
+      final_state: string | null;
     }>(
       ctx.tx,
-      sql`SELECT id, case_id, requirement_id, status, due_at FROM case_requirements WHERE id = ${job.payload.case_requirement_id}`,
+      sql`SELECT cr.id, cr.case_id, cr.requirement_id, cr.status, cr.due_at, cr.project_id, c.final_state
+            FROM case_requirements cr JOIN cases c ON c.id = cr.case_id
+           WHERE cr.id = ${job.payload.case_requirement_id}`,
     );
-    // Reopened, satisfied, withdrawn, or rescheduled since: nothing to say.
+    // Reopened, satisfied, withdrawn, rescheduled, or the Case ended since: nothing to say.
     if (
       requirement?.status !== "open" ||
       !requirement.due_at ||
-      requirement.due_at.getTime() !== dueAt.getTime()
+      requirement.due_at.getTime() !== dueAt.getTime() ||
+      requirement.final_state
     )
       return;
-    if (requirement.due_at > ctx.now) return;
-    const ended = await one<{ final_state: string | null; project_id: string }>(
-      ctx.tx,
-      sql`SELECT final_state, project_id FROM cases WHERE id = ${requirement.case_id}`,
-    );
-    if (!ended || ended.final_state) return;
     const open = await rows<{ id: string; assignee_actor_id: string | null }>(
       ctx.tx,
       sql`SELECT id, assignee_actor_id FROM assignments WHERE case_requirement_id = ${requirement.id} AND status = 'open'`,
@@ -51,7 +50,7 @@ export const deadline = defineJobKind({
       {
         type: "assignment.overdue",
         subjectId: requirement.id,
-        projectId: ended.project_id,
+        projectId: requirement.project_id,
         caseId: requirement.case_id,
         payload: {
           case_id: requirement.case_id,

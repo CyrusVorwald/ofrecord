@@ -382,7 +382,7 @@ export async function repairProjections(
   scope: Scope,
   caseId: string,
   options: { skipActorId?: string } = {},
-): Promise<{ report: ProjectionReport; emit(): Promise<string[]> }> {
+): Promise<{ report: ProjectionReport; emit(): Promise<void> }> {
   const loaded = await loadCase(tx, { caseId, forUpdate: true });
   const rowsAt = { ...scope, now: await repairInstant(tx, caseId, scope.now) };
   const { report, reconcile, evaluation } = await reportFor(tx, loaded, rowsAt.now);

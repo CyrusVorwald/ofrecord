@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { TableName } from "../grants.ts";
 import { uuidv7 } from "../ids.ts";
-import { actingAs, insertStatement, type Queryable, type Row, type Session } from "./session.ts";
+import type { BoundSession } from "../session.ts";
+import { actingAs, insertStatement, type Queryable, type Row } from "./session.ts";
 
 /**
  * Two Organizations, A with one Project and B with two, each with a row in every Phase 1 table,
@@ -54,9 +55,6 @@ export interface ProjectFixture {
   /** An unexpired, unconfirmed upload into the Document, reserved by the Admin. */
   pendingUploadId: string;
 }
-
-/** A session with an Actor of the Organization bound. */
-export type BoundSession = Required<Pick<Session, "actorId" | "organizationId">>;
 
 /**
  * B's requester: a Member whose only grant is Project-level on B's first Project and lacks

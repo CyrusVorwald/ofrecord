@@ -9,7 +9,7 @@ import { allDecisions, assignmentsAsOf, decisionsAsOf, openAssignments } from ".
 import { RequirementCatalog } from "./catalog.ts";
 import { evidenceItems } from "./evidence-items.ts";
 import type { LoadedCase } from "./load-state.ts";
-import { caseSummary } from "./summary.ts";
+import { caseFacts } from "./summary.ts";
 
 /**
  * The one representation of a Case (docs/api-surface.md, `get-case`): `get-case` answers it, every
@@ -58,7 +58,6 @@ export async function caseDetail(
   const { state } = loaded;
   const caseId = loaded.row.id;
   const caseTitle = (await recordDisplayNames(ctx.tx, [loaded.row], asOf))(loaded.row);
-  const summary = await caseSummary(ctx.tx, loaded);
   const catalog = RequirementCatalog.of(loaded.definition, state.changes);
   // As of an instant, Assignments and supersessions read back to what they were then.
   const assignments = asOf
@@ -97,8 +96,12 @@ export async function caseDetail(
   return {
     case: loaded.row,
     title: caseTitle,
-    process_name: summary.processName,
-    facts: summary.facts.map((f) => ({ slug: f.slug, label: f.label, text: f.value })),
+    process_name: loaded.processName,
+    facts: (await caseFacts(ctx.tx, loaded)).map((f) => ({
+      slug: f.slug,
+      label: f.label,
+      text: f.value,
+    })),
     evaluation: evaluate(state, at, actorFor(ctx, loaded.projectId), reader),
     assignments: assignments.map((a) =>
       namedAssignment(

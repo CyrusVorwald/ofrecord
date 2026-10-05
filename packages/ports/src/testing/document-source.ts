@@ -74,6 +74,9 @@ export function documentSourceContract(name: string, make: () => Promise<SourceF
       const second = await source.list({ account, limit: 1, cursor: first.nextCursor as string });
       expect(second.items.map((i) => i.id)).toEqual([top.id]);
       expect(second.nextCursor).toBeUndefined();
+      await expect(source.list({ account, cursor: "x" })).rejects.toSatisfy((e) =>
+        isPortError(e, "invalid_input"),
+      );
     });
 
     it("answers null for an item that is gone and refuses to fetch it", async () => {

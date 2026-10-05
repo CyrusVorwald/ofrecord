@@ -3,43 +3,21 @@ import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { recordDisplayNames } from "../records/display-name.ts";
 import { optionsOf, valueText } from "../records/values.ts";
-import { exactlyOne, one, type Tx } from "../session/index.ts";
+import { one, type Tx } from "../session/index.ts";
 import type { LoadedCase } from "./load-state.ts";
 
 /**
  * What a person needs to recognise a Case away from the app, as an emailed notice and the emailed
- * page show it, and as `get-case` names its facts: the Process name and the key facts,
- * meaning every Attribute value the Case holds and the intake answers that name no Attribute, each
- * with its slug, in the order the Audit package prints them.
+ * page show it, and as `get-case` names its facts: every Attribute value the Case holds and the
+ * intake answers that name no Attribute, each with its slug, in the order the Audit package prints
+ * them, at the instant the Case was loaded.
  */
-export interface CaseSummary {
-  processName: string;
-  facts: { slug: string; label: string; value: string }[];
-}
-
-/** The summary at the instant the Case was loaded: the values it held then. */
-export async function caseSummary(
-  tx: Tx,
-  loaded: Pick<LoadedCase, "row" | "attributes" | "values" | "state">,
-): Promise<CaseSummary> {
-  const process = await exactlyOne<{ name: string }>(
-    tx,
-    sql`SELECT name FROM processes WHERE id = ${loaded.row.process_id}`,
-    "process",
-  );
-  return {
-    processName: process.name,
-    facts: await caseFacts(tx, loaded),
-  };
-}
-
-/** The Case's facts as a person reads them, in the order the Audit package prints them. */
 export async function caseFacts(
   tx: Tx,
   loaded: Pick<LoadedCase, "row" | "attributes" | "values" | "state">,
-): Promise<CaseSummary["facts"]> {
+): Promise<{ slug: string; label: string; value: string }[]> {
   const actorName = (id: string) => loaded.state.names.actors[id] ?? "Someone";
-  const facts: CaseSummary["facts"] = [];
+  const facts: Awaited<ReturnType<typeof caseFacts>> = [];
   for (const a of loaded.attributes) {
     if (a.archived_at) continue;
     const text = valueText(a.type, loaded.values[a.slug], {
@@ -79,13 +57,12 @@ export interface CaseHeading {
 /** The Case's heading as the emailed pages and notices show it, read under the caller's session. */
 export async function caseHeading(
   tx: Tx,
-  loaded: Pick<LoadedCase, "row" | "state">,
-  processName: string,
+  loaded: Pick<LoadedCase, "row" | "state" | "processName">,
 ): Promise<CaseHeading> {
   const titleOf = await recordDisplayNames(tx, [loaded.row], null);
   return {
     title: titleOf(loaded.row),
-    processName,
+    processName: loaded.processName,
     number: loaded.row.number,
     startedBy: loaded.state.names.actors[loaded.row.created_by_actor_id] ?? "Someone",
     startedAt: new Date(loaded.row.started_at),

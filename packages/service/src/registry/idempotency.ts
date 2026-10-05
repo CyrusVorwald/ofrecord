@@ -1,7 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
-import { ServiceError } from "../errors.ts";
+import { inFlight, ServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
@@ -12,10 +12,10 @@ import { jsonb } from "../sql.ts";
  * the status and body in the effect's transaction, so a retry replays the first answer whatever it
  * was, and a row still in flight means no effect committed.
  */
-export const KEY_TTL_MS = 24 * 60 * 60 * 1000;
-export const IN_FLIGHT_TAKEOVER_MS = 5 * 60 * 1000;
+const KEY_TTL_MS = 24 * 60 * 60 * 1000;
+const IN_FLIGHT_TAKEOVER_MS = 5 * 60 * 1000;
 
-export type Stored = { status: number; body: unknown };
+type Stored = { status: number; body: unknown };
 
 export const requestHash = (operation: string, input: unknown): string =>
   sha256Hex(JSON.stringify([operation, canonical(input)]));
@@ -69,7 +69,7 @@ export async function claimKey(
       sql`SELECT id, state, request_hash, status, response, started_at FROM idempotency_keys
            WHERE actor_id = ${session.actorId} AND key = ${input.key}`,
     );
-    if (!existing) throw new ServiceError("in_flight", "This request is still being processed.");
+    if (!existing) throw inFlight();
     if (existing.request_hash !== input.hash) {
       throw new ServiceError(
         "idempotency_mismatch",
@@ -78,15 +78,14 @@ export async function claimKey(
     }
     if (existing.state === "completed")
       return { status: existing.status as number, body: existing.response };
-    const age = input.now.getTime() - new Date(existing.started_at).getTime();
-    if (age < IN_FLIGHT_TAKEOVER_MS)
-      throw new ServiceError("in_flight", "This request is still being processed.");
+    const age = input.now.getTime() - existing.started_at.getTime();
+    if (age < IN_FLIGHT_TAKEOVER_MS) throw inFlight();
     // Abandoned by an interrupted request, whose effect never committed: this retry takes it over.
     await tx.execute(
       sql`DELETE FROM idempotency_keys WHERE id = ${existing.id} AND state = 'in_flight'`,
     );
     const [retaken] = await insert();
-    if (!retaken) throw new ServiceError("in_flight", "This request is still being processed.");
+    if (!retaken) throw inFlight();
     return retaken.id;
   });
 }

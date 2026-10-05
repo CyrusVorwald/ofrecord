@@ -28,6 +28,13 @@ describe.skipIf(!hasDatabase())("policy operations", () => {
       },
     );
     expect(v1).toMatchObject({ version_number: 1, effective_from: "2024-01-01" });
+    const asOf = (as_of: string) =>
+      h.run<{ version: { version_number: number } | null }>("get-policy", "reviewer", {
+        policy_id: policy.id,
+        as_of,
+      });
+    // A version's last day is the day before its end.
+    expect((await asOf("2025-01-01")).version).toBeNull();
     const v2 = await h.run<{ version_number: number }>("save-policy-version", "admin", {
       policy_id: policy.id,
       text: "Version two.",
@@ -42,22 +49,15 @@ describe.skipIf(!hasDatabase())("policy operations", () => {
     });
     expect(current.version?.version_number).toBe(2);
     expect(current.versions).toHaveLength(2);
-    const early = await h.run<{ version: { version_number: number } | null }>(
-      "get-policy",
-      "reviewer",
-      { policy_id: policy.id, as_of: "2024-06-30" },
-    );
-    expect(early.version?.version_number).toBe(1);
-    const gap = await h.run<{ version: { version_number: number } | null }>(
-      "get-policy",
-      "reviewer",
-      { policy_id: policy.id, as_of: "2023-12-31" },
-    );
-    expect(gap.version).toBeNull();
-    const list = await h.run<{ items: { slug: string }[] }>("list-policies", "reviewer", {
-      project_id: h.organization.projectId,
+    expect((await asOf("2024-06-30")).version?.version_number).toBe(1);
+    expect((await asOf("2023-12-31")).version).toBeNull();
+    // Where two versions are in force, the one in force from later answers.
+    await h.run("save-policy-version", "admin", {
+      policy_id: policy.id,
+      text: "Version three.",
+      effective_from: "2025-06-01",
     });
-    expect(list.items.map((p) => p.slug)).toContain("procurement");
+    expect((await asOf("2025-07-01")).version?.version_number).toBe(3);
     await expect(
       h.run("save-policy-version", "admin", {
         policy_id: policy.id,
@@ -69,5 +69,27 @@ describe.skipIf(!hasDatabase())("policy operations", () => {
     await expect(h.run("create-policy", "reviewer", { name: "x", slug: "x" })).rejects.toSatisfy(
       (e) => isServiceError(e, "not_permitted"),
     );
+  });
+
+  it("lists a project's policies only to those who read the project", async () => {
+    await h.run("create-policy", "admin", { name: "Travel", slug: "organization-policy" });
+    await h.run("create-policy", "admin", {
+      project_id: h.organization.projectId,
+      name: "Purchasing",
+      slug: "project-policy",
+    });
+    const slugs = async (person: "reviewer" | "approver", input: { project_id?: string }) =>
+      (await h.run<{ items: { slug: string }[] }>("list-policies", person, input)).items.map(
+        (p) => p.slug,
+      );
+    const both = ["organization-policy", "project-policy"];
+    expect(await slugs("reviewer", { project_id: h.organization.projectId })).toEqual(
+      expect.arrayContaining(both),
+    );
+    expect(await slugs("reviewer", {})).toEqual(expect.arrayContaining(both));
+    await h.revokeGrants("approver");
+    const outside = await slugs("approver", {});
+    expect(outside).toContain("organization-policy");
+    expect(outside).not.toContain("project-policy");
   });
 });

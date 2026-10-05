@@ -241,6 +241,18 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect(await eventsOf("role_grant.changed", only?.id as string)).toHaveLength(2);
   });
 
+  it("a grant crossed with a removal leaves the removed member holding nothing", async () => {
+    const rex = await invite("admin", "rex@example.com", "Contributor", projectId);
+    const settled = await Promise.allSettled([
+      grant("admin", rex.id, "Admin", null),
+      h.run("remove-member", "admin", { member_id: rex.id }),
+    ]);
+    for (const outcome of settled) {
+      if (outcome.status === "rejected") expect(isServiceError(outcome.reason)).toBe(true);
+    }
+    expect(await grantsOf(rex.id)).toEqual([]);
+  });
+
   it("invite-member records the member and its audit entry, and answers 409 for a member's email", async () => {
     const invited = await h.runFull("invite-member", "reviewer", {
       email: "Pat@Example.com",
@@ -342,7 +354,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect(await h.service.sessions.resolve(browser.token)).toBeNull();
   });
 
-  it("only an organization administrator brings a removed member back, once, and a removed member is granted nothing", async () => {
+  it("only an organization administrator brings a removed member back, and a removed member is granted nothing", async () => {
     const sam = await invite("admin", "sam@example.com", "Contributor", projectId);
     await h.run("remove-member", "admin", { member_id: sam.id });
     // Removed before it was sent, the invitation is dropped.
@@ -363,8 +375,15 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
         grants: [{ role_id: roles.Viewer, project_id: projectId }],
       }),
     );
-    // The second finds Sam invited again by the first and invites them once more.
+    // Both bring Sam back: one Member with the grant once, and two invitations.
     expect(await settled(twice)).toEqual([201, 201]);
+    await h.drain();
+    expect((await noticesOf(sam.actor_id)).map((n) => n.drop_reason)).toEqual([
+      "no_email",
+      null,
+      null,
+    ]);
+    expect((await grantsOf(sam.id)).map((g) => g.role_id)).toEqual([roles.Viewer]);
   });
 
   it("refuses to leave no active member who can manage members", async () => {
@@ -474,7 +493,9 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect(await delivery()).toEqual([{ assignee_actor_id: pat.actor_id, status: "open" }]);
     await h.run("remove-member", "admin", { member_id: pat.id });
     await h.drain();
-    expect((await delivery()).map((a) => a.status)).not.toContain("open");
+    expect(await delivery()).toEqual([
+      { assignee_actor_id: pat.actor_id, status: "no_longer_needed" },
+    ]);
   });
 
   it("refuses a revoked approver at once, and closes their assignment once the repair runs", async () => {
@@ -498,10 +519,10 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     for (const g of await grantsOf(h.people.approver.memberId))
       if (g.role_id === roles.Approver)
         await h.run("revoke-role", "admin", { role_grant_id: g.id });
-    await expect(h.decide("approver", at.case.id, "approval", "Approve")).rejects.toThrow();
+    await fails(h.decide("approver", at.case.id, "approval", "Approve"), "not-eligible");
     expect(await approval()).toEqual([{ status: "open" }]);
     await h.drain();
-    expect((await approval()).map((a) => a.status)).not.toContain("open");
+    expect(await approval()).toEqual([{ status: "no_longer_needed" }]);
     await h.grantRole("approver", "Approver");
   });
 

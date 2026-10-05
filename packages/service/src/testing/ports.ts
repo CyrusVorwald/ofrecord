@@ -15,7 +15,6 @@ import { cleanText, isStorageKey, isTextType, mediaType, PortError } from "@ofre
 import { layoutTextPdf, minimalPdfLines } from "@ofrecord/ports/testing";
 import { sha256Hex } from "../hash.ts";
 
-/** In-memory ports for service tests; the adapters have their own suites. */
 const streamOf = (bytes: Uint8Array) =>
   new ReadableStream<Uint8Array>({
     start(controller) {
@@ -86,7 +85,7 @@ export function memoryStorage(
   };
 }
 
-export function recordingEmail(): EmailPort & { sent: OutboundEmail[] } {
+function recordingEmail(): EmailPort & { sent: OutboundEmail[] } {
   const sent: OutboundEmail[] = [];
   return {
     sent,
@@ -97,7 +96,7 @@ export function recordingEmail(): EmailPort & { sent: OutboundEmail[] } {
   };
 }
 
-export const staticIdentity: IdentityPort = {
+const staticIdentity: IdentityPort = {
   async beginSignIn() {
     return { url: "https://idp.test/authorize", state: "s", nonce: "n", codeVerifier: "v" };
   },
@@ -109,7 +108,7 @@ export const staticIdentity: IdentityPort = {
   },
 };
 
-export function memoryKms(secrets: Record<string, string> = {}): KmsPort {
+export function memoryKms(): KmsPort {
   return {
     async encrypt({ plaintext }) {
       return plaintext;
@@ -118,16 +117,13 @@ export function memoryKms(secrets: Record<string, string> = {}): KmsPort {
       return ciphertext;
     },
     async getSecret(name) {
-      const v = secrets[name];
-      if (v === undefined)
-        throw new PortError("unknown_secret", `No secret named ${name} is configured.`);
-      return v;
+      throw new PortError("unknown_secret", `No secret named ${name} is configured.`);
     },
   };
 }
 
 /** A file in the memory source: at the root, or inside the folder `parentId` names. */
-export interface MemoryFile {
+interface MemoryFile {
   name: string;
   bytes: Uint8Array;
   contentType: string;
@@ -174,6 +170,8 @@ export function memorySource(
           })),
       ];
       const start = Number(cursor ?? 0);
+      if (!/^\d+$/.test(cursor ?? "0") || start > items.length)
+        throw new PortError("invalid_input", "That cursor is not valid.");
       const end = limit === undefined ? items.length : start + limit;
       return {
         items: items.slice(start, end),

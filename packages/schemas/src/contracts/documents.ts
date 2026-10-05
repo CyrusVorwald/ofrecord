@@ -327,7 +327,7 @@ export const listSourceItems = contract({
     }),
   ),
   permissions: [],
-  errors: ["source-missing", "source-changed"],
+  errors: ["source-missing"],
   unavailable: true,
   description: "The items a member may see in a document source.",
 });

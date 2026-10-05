@@ -2,7 +2,6 @@ import { createDb } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { PortError } from "@ofrecord/ports";
 import { pathFields } from "@ofrecord/schemas";
-import { listOperations } from "@ofrecord/service";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
@@ -12,8 +11,8 @@ import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 /** Every entry appears in the router and the document, and no route exists outside the registry (docs/api-surface.md). */
 describe("registry binding", async () => {
   const profile = await loadProfile({ name: "dev", env: {} });
-  const { app } = createApp({ profile, db: createDb(profile.databaseUrl).db });
-  const operations = listOperations();
+  const { app, service } = createApp({ profile, db: createDb(profile.databaseUrl).db });
+  const operations = service.registry.definitions();
   const routes = app.routes
     .filter((r) => r.method !== "ALL" && r.path.startsWith("/api/"))
     .map((r) => `${r.method} ${r.path}`);

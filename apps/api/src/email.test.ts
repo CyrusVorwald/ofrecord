@@ -161,6 +161,15 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     );
     expect(missing.status).toBe(404);
     expect(missing.headers.get("content-type")).toMatch(/^text\/html/);
+    // Evidence of another Case the recipient can read is still not this link's to serve.
+    const other = await t.harness.purchaseToApproval({ vendor: "Other Case Vendor" });
+    const { decision_evidence_ids } = await t.harness.run<{ decision_evidence_ids: string[] }>(
+      "get-case",
+      "approver",
+      { project_id: link.projectId, case_id: other.case.id },
+    );
+    const elsewhere = await t.app.request(`/email/${secret}/evidence/${decision_evidence_ids[0]}`);
+    expect(elsewhere.status).toBe(404);
   });
 
   it("refuses a form post from another site with a page and records nothing", async () => {
@@ -287,6 +296,25 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
         actor_id: t.harness.people.approver.id,
       },
     ]);
+  });
+
+  it("names on each used link the Decision recorded through it, not an earlier one", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Twice Decided Vendor" });
+    await t.harness.drain();
+    const first = await lastTo((m) => m.text.includes("Twice Decided Vendor"));
+    await press(await (await t.app.request(`/email/${first}`)).text(), "Return", "Again.");
+    t.harness.clock.advance(60_000);
+    await t.harness.decide("requester", other.case.id, "documents", "Submit");
+    await t.harness.decide("reviewer", other.case.id, "budget", "Approve");
+    await t.harness.decide("reviewer", other.case.id, "legal", "Approve");
+    await t.harness.drain();
+    const second = await lastTo((m) => m.text.includes("Twice Decided Vendor"));
+    expect(second).not.toBe(first);
+    await press(await (await t.app.request(`/email/${second}`)).text(), "Approve", "Fine.");
+    expect(await (await t.app.request(`/email/${first}`)).text()).toMatch(/>You chose Return on /);
+    expect(await (await t.app.request(`/email/${second}`)).text()).toMatch(
+      />You chose Approve on /,
+    );
   });
 
   it("shows what the decision still needs before anything is posted", async () => {

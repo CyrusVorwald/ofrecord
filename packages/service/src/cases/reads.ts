@@ -14,7 +14,6 @@ import {
   type caseSorts,
   caseStates,
   type HistoryEntryPublic,
-  isRowId,
   ProcessDefinition,
   type Requirement,
   type requirementKinds,
@@ -62,7 +61,10 @@ const stateRank = sql`array_position(${textArray(caseStates)}, COALESCE(c.final_
 /** The keys a group heads each page with, always ascending, before the sort's own. */
 function groupKeys(group: (typeof caseGroups)[number]): SortKey[] {
   if (group === "process") {
-    return [textKey(sql`pr.name`, "asc"), idKeyOf(sql`pr.id`, "asc")];
+    return [
+      textKey(sql`pr.name`, "asc"),
+      { ...idKey(sql`pr.id`, "asc"), cursor: { text: sql`pr.id::text` } },
+    ];
   }
   if (group === "final_state") {
     return [
@@ -76,14 +78,6 @@ function groupKeys(group: (typeof caseGroups)[number]): SortKey[] {
   }
   return [];
 }
-
-/** A uuid key read from SQL text, for an id the row does not carry as its own. */
-const idKeyOf = (column: SQL, direction: "asc" | "desc"): SortKey => ({
-  column,
-  cursor: { text: sql`${column}::text` },
-  parse: (v) => (isRowId(v) ? sql`${v}::uuid` : null),
-  direction,
-});
 
 /**
  * The keyset each `list-cases` order pages on, after its group's keys: `created` on the Case

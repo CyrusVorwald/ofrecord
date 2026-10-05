@@ -301,9 +301,10 @@ export const listRoleGrants = implement(contracts.listRoleGrants, {
 export const grantRole = implement(contracts.grantRole, {
   scope: "handler",
   async handler(ctx, input) {
+    // Shared, so a removal crossing this grant waits for it and then revokes it, or comes first.
     const member = await one<{ status: string }>(
       ctx.tx,
-      sql`SELECT status FROM members WHERE id = ${input.member_id}`,
+      sql`SELECT status FROM members WHERE id = ${input.member_id} FOR SHARE`,
     );
     if (!member) throw notFound("That member was not found.");
     const grants = await checkedGrants(ctx, [input], () => ["project_id"]);

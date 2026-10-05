@@ -8,7 +8,7 @@ import { sha256Hex } from "../hash.ts";
  * file keyed by the test database, and the coverage test, which runs last, compares the set with
  * the registry.
  */
-export const coverageFile = (databaseUrl: string) =>
+const coverageFile = (databaseUrl: string) =>
   join(tmpdir(), `ofrecord-covered-${sha256Hex(databaseUrl).slice(0, 12)}.txt`);
 
 export function recordCovered(databaseUrl: string, operation: string): void {

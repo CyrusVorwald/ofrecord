@@ -44,16 +44,14 @@ export async function emitEvents(
   tx: Tx,
   scope: Scope,
   events: readonly OutboundEvent[],
-): Promise<string[]> {
-  if (events.length === 0) return [];
+): Promise<void> {
+  if (events.length === 0) return;
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtext(${`events:${scope.organizationId}`}))`,
   );
-  const ids: string[] = [];
   let lastSequence = 0;
   for (const e of events) {
     const id = uuidv7();
-    ids.push(id);
     const [written] = await rows<{ sequence: string }>(
       tx,
       sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, case_id, payload, occurred_at, created_by_actor_id)
@@ -67,7 +65,6 @@ export async function emitEvents(
     last_sequence: lastSequence,
   };
   await tx.execute(sql`SELECT pg_notify(${EVENTS_CHANNEL}, ${JSON.stringify(notification)})`);
-  return ids;
 }
 
 /** One row of the outbox as the stream carries it (docs/api-surface.md, REST conventions). */

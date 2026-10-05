@@ -41,6 +41,7 @@ export interface LoadedCase {
   definition: ProcessDefinition;
   versionNumber: number;
   processObjectId: string;
+  processName: string;
   attributes: AttributeDef[];
   /** Each Attribute's value, by slug, as the Case holds it at the instant read. */
   values: Record<string, unknown>;
@@ -88,16 +89,21 @@ export async function loadCase(
 ): Promise<LoadedCase> {
   // The processes row is read, not locked.
   const found = await one<
-    CaseRow & { started_at: Date; ended_at: Date | null; process_object_id: string }
+    CaseRow & {
+      started_at: Date;
+      ended_at: Date | null;
+      process_object_id: string;
+      process_name: string;
+    }
   >(
     tx,
-    sql`SELECT ${caseColumns}, p.object_id AS process_object_id FROM cases JOIN processes p ON p.id = cases.process_id
+    sql`SELECT ${caseColumns}, p.object_id AS process_object_id, p.name AS process_name FROM cases JOIN processes p ON p.id = cases.process_id
          WHERE cases.id = ${input.caseId} ${input.forUpdate ? sql`FOR UPDATE OF cases` : sql``}`,
   );
   if (!found || (input.projectId && found.project_id !== input.projectId)) {
     throw notFound("That case was not found.");
   }
-  const { process_object_id: processObjectId, ...row } = found;
+  const { process_object_id: processObjectId, process_name: processName, ...row } = found;
   const asOf = input.asOf ?? null;
   // As of an instant, the history is the prefix up to the last entry recorded by then: a cut by
   // sequence, so the entries, Decisions, and Evidence read below always agree with one another.
@@ -183,6 +189,7 @@ export async function loadCase(
     definition,
     versionNumber: version.version_number,
     processObjectId,
+    processName,
     attributes,
     values,
     state,

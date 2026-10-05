@@ -7,14 +7,15 @@ import { invalid, notFound } from "../errors.ts";
 import { pagedRows } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
-import { nextVersionNumber, setCurrentVersion } from "../versions.ts";
+import type { Template } from "../templates/purchase-request.ts";
+import { nextVersionNumber } from "../versions.ts";
 
 /** Policies (docs/api-surface.md): versioned governing texts with the dates each was in force. */
 const policyColumns = sql`id, project_id, name, slug, citation, current_version_id, archived_at, created_at, updated_at`;
 /** Dates come back as text so no time zone touches them. */
-export const policyVersionColumns = sql`id, policy_id, version_number, text, effective_from::text AS effective_from, effective_until::text AS effective_until, source_url, created_by_actor_id AS saved_by_actor_id, created_at`;
+const policyVersionColumns = sql`id, policy_id, version_number, text, effective_from::text AS effective_from, effective_until::text AS effective_until, source_url, created_by_actor_id AS saved_by_actor_id, created_at`;
 
-export async function loadPolicy(tx: Tx, id: string) {
+async function loadPolicy(tx: Tx, id: string) {
   const policy = await one<z.input<typeof PolicyRow>>(
     tx,
     sql`SELECT ${policyColumns} FROM policies WHERE id = ${id}`,
@@ -121,7 +122,7 @@ async function insertPolicyVersion(
     sql`INSERT INTO policy_versions (id, organization_id, project_id, policy_id, version_number, text, effective_from, effective_until, source_url, created_by_actor_id)
         VALUES (${id}, ${ctx.session.organizationId}, ${policy.project_id}, ${policy.id}, ${versionNumber}, ${input.text}, ${input.effective_from}::date, ${input.effective_until ?? null}::date, ${input.source_url ?? null}, ${ctx.actor.id})`,
   );
-  await setCurrentVersion(ctx.tx, parent, id);
+  await ctx.tx.execute(sql`UPDATE policies SET current_version_id = ${id} WHERE id = ${policy.id}`);
   return id;
 }
 
@@ -131,7 +132,7 @@ async function insertPolicyVersion(
  */
 export async function ensurePolicy(
   ctx: OperationContext,
-  input: { slug: string; name: string; citation?: string; text: string; effectiveFrom: string },
+  input: Template["policies"][number],
 ): Promise<string> {
   const existing = await one<{ id: string }>(
     ctx.tx,
