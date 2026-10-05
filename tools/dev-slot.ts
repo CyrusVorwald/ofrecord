@@ -41,9 +41,7 @@ const owned: Record<string, string> = {
   OFRECORD_SLOT: String(slot),
   WEB_PORT: String(3000 + 10 * slot),
   API_PORT: String(3001 + 10 * slot),
-  E2E_PORT: String(3100 + 10 * slot),
   DATABASE_URL: databaseUrl(database),
-  E2E_DATABASE_URL: databaseUrl(`${database}_e2e`),
   OFRECORD_PUBLIC_URL: `http://localhost:${3000 + 10 * slot}`,
 };
 
@@ -56,7 +54,15 @@ const lines = example.split("\n").map((line) => {
   return value === undefined ? line : `${key}=${value}`;
 });
 const extra = Object.entries(existing).filter(([key]) => !listed.includes(key));
-const body = [...lines, ...extra.map(([key, value]) => `${key}=${value}`)].join("\n");
+// The slot's own variables are the checkout's, not the API's, so .env.example does not list them.
+const slotLines = Object.entries(owned)
+  .filter(([key]) => !listed.includes(key))
+  .map(([key, value]) => `${key}=${value}`);
+const body = [
+  ...slotLines,
+  ...lines,
+  ...extra.filter(([key]) => !(key in owned)).map(([key, value]) => `${key}=${value}`),
+].join("\n");
 writeFileSync(join(here, ".env"), body.endsWith("\n") ? body : `${body}\n`);
 
 const psql = (sql: string) =>
@@ -70,4 +76,6 @@ for (const name of [database, `${database}_e2e`]) {
   psql(`CREATE DATABASE ${name}`);
   console.log(`created database ${name}`);
 }
-console.log(`slot ${slot}: web ${owned.WEB_PORT}, API ${owned.API_PORT}, e2e ${owned.E2E_PORT}`);
+console.log(
+  `slot ${slot}: web ${owned.WEB_PORT}, API ${owned.API_PORT}, production process ${3100 + 10 * slot}, databases ${database} and ${database}_e2e`,
+);
