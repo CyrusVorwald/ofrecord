@@ -23,6 +23,7 @@ import { useMayComment } from "@/lib/comments";
 import { focusShown } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
 import { useOnline } from "@/lib/online";
+import { firstNew, later, useMarkRead } from "@/lib/read-marker";
 import { mayRun, moderates, useSession } from "@/lib/session";
 import { type Comment, commentList, commentVersions, useActorNames } from "@/lib/tables";
 import { timeline } from "@/lib/timeline";
@@ -43,17 +44,24 @@ export interface HistoryPages {
 const ANCHOR_PAGES = 4;
 const rowId = (id: string) => `comment-${id}`;
 
+const newRule = (
+  <p className="border-t border-primary pt-1.5 text-xs font-medium text-primary">New</p>
+);
+
 /** The History feed (docs/client-architecture.md, Comments), then the new comment's field. */
 export function CommentFeed({
   detail,
   history,
   comments,
+  readThrough,
   commentsError,
   more,
 }: {
   detail: CaseDetail;
   history: HistoryPages;
   comments: Comment[];
+  /** How far the reader has read the comments; undefined until they are read. */
+  readThrough?: string | null | undefined;
   commentsError: Error | null;
   /** Reads the next page of history. */
   more: ReactNode;
@@ -95,6 +103,21 @@ export function CommentFeed({
     />
   );
   const topLevel = items.flatMap((item) => (item.kind === "entry" ? [] : [item.comment]));
+  const shown = items.flatMap((item) =>
+    item.kind === "entry" ? [] : [item.comment, ...item.replies],
+  );
+  useMarkRead(
+    detail.case.project_id,
+    detail.case.id,
+    shown
+      .filter((c) => !c.pending && c.author_actor_id !== actor.id)
+      .reduce<string | undefined>((a, c) => (later(c.created_at, a) ? c.created_at : a), undefined),
+    readThrough,
+  );
+  // The marker as the feed first read it, so the "New" rule stays where it was for the visit.
+  const [since, setSince] = useState(readThrough);
+  if (since === undefined && readThrough !== undefined) setSince(readThrough);
+  const fresh = firstNew(shown, actor.id, since);
   return (
     <div className="flex flex-col gap-3">
       <ol className="flex flex-col divide-y">
@@ -110,6 +133,7 @@ export function CommentFeed({
             />
           ) : (
             <li key={item.comment.id} className="flex flex-col gap-3 py-3">
+              {fresh === item.comment.id && newRule}
               {row(
                 item.comment,
                 mayComment && !item.comment.pending
@@ -118,7 +142,12 @@ export function CommentFeed({
               )}
               {(item.replies.length > 0 || replying === item.comment.id) && (
                 <div className="ml-6 flex flex-col gap-3 border-l pl-4">
-                  {item.replies.map((reply) => row(reply))}
+                  {item.replies.map((reply) => (
+                    <Fragment key={reply.id}>
+                      {fresh === reply.id && newRule}
+                      {row(reply)}
+                    </Fragment>
+                  ))}
                   {mayComment && (
                     <CommentComposer
                       key={`${item.comment.id}-${replying === item.comment.id}`}

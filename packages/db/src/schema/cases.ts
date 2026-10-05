@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { bigint, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  type AnyPgColumn,
+  bigint,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import {
   createdAt,
   emptyObject,
@@ -95,15 +104,15 @@ export const caseParticipants = pgTable(
   },
   (t) => {
     const c = constraints("case_participants", t);
-    return [
-      ...c.scoped(),
-      c.ref(t.caseId, (): Scoped => cases),
-      c.actor(t.actorId),
-      c.unique(t.caseId, t.actorId),
-      c.index(t.actorId, t.caseId),
-    ];
+    return [...c.scoped(), ...caseActorKeys(c, t), c.index(t.actorId, t.caseId)];
   },
 );
+
+/** The keys of a row per Case and Actor: its Case, its Actor, and the pair once. */
+export const caseActorKeys = (
+  c: ReturnType<typeof constraints>,
+  t: { caseId: AnyPgColumn; actorId: AnyPgColumn },
+) => [c.ref(t.caseId, (): Scoped => cases), c.actor(t.actorId), c.unique(t.caseId, t.actorId)];
 
 /**
  * Append-only; one row per command applied. `case_requirement_id`, `decision_id`, and

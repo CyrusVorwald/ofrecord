@@ -29,8 +29,10 @@ import { commandOperations } from "./cases/command.ts";
 import { caseReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
 import { commentOperations } from "./comments/index.ts";
+import { unreadOperations } from "./comments/unread.ts";
 import { documentOperations } from "./documents/operations.ts";
 import { type EmailAttachInput, emailAttachEvidence } from "./email/attach.ts";
+import { emailComment } from "./email/comment.ts";
 import {
   emailEvidenceUrl,
   emailLanding,
@@ -111,6 +113,7 @@ export const operations = [
   ...policyOperations,
   ...documentOperations,
   ...commentOperations,
+  ...unreadOperations,
   ...viewOperations,
   ...auditOperations,
   ...auditPackageOperations,
@@ -197,6 +200,9 @@ export function createService(options: ServiceDeps) {
      */
     emailAttachEvidence: (link: ResolvedLink, input: EmailAttachInput) =>
       emailAttachEvidence(executor, link, input),
+    /** Posts a top-level comment on the link's Case on channel email, leaving the link usable. */
+    emailComment: (link: ResolvedLink, input: { signedInAs?: string; body: string }) =>
+      emailComment(executor, link, input),
     /** One new link by email to the link's own recipient; answers the same whatever the link's state. */
     resendMagicLink: (secret: string) => resendMagicLink(db, secret, clock.now()),
   };

@@ -659,6 +659,20 @@ export const operations = {
     permissions: ["project.write"],
     confirmation: "Delete the comment.",
   },
+  "mark-case-read": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/read",
+    pathFields: ["project_id", "case_id"],
+    kind: "write",
+    permissions: ["project.read"],
+  },
+  "list-unread-cases": {
+    method: "GET",
+    path: "/unread-cases",
+    pathFields: [],
+    kind: "read",
+    permissions: [],
+  },
   "list-views": {
     method: "GET",
     path: "/projects/{project_id}/views",

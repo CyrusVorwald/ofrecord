@@ -166,6 +166,45 @@ export const Thread: Story = {
   },
 };
 
+/** What the feed marked read, newest shown first. */
+const marked: unknown[] = [];
+
+/**
+ * Read up to Rowan's comment: "New" stands above the first comment by someone else after it, a
+ * reply here, and stays there while the newest shown is marked read a second later.
+ */
+export const NewSinceRead: Story = {
+  name: "New since read",
+  args: {
+    comments: [
+      comment(2),
+      comment(3, { parent_comment_id: comment(2).id, author_actor_id: people.ada.id }),
+      comment(4, { parent_comment_id: comment(2).id, author_actor_id: people.riley.id }),
+      comment(5, { author_actor_id: people.sam.id }),
+    ],
+    readThrough: comment(2).created_at,
+  },
+  beforeEach: () => {
+    marked.length = 0;
+    return mockApi([
+      [
+        /POST .*\/cases\/.*\/read$/,
+        (_, body) => {
+          marked.push(body.read_through);
+          return json(200, { read_through: body.read_through });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const rule = canvas.getByText("New");
+    await expect(rule.nextElementSibling).toBe(row(canvasElement, "Riley Requester"));
+    await expect(canvas.getAllByText("New")).toHaveLength(1);
+    await waitFor(() => expect(marked).toEqual([comment(5).created_at]));
+    await expect(canvas.getByText("New")).toBe(rule);
+  },
+};
+
 /** The actions: Reply on the first comment of a thread, Copy link, and Delete for its author. */
 export const ActionsOpen: Story = {
   name: "Actions open",
@@ -251,7 +290,10 @@ export const DeleteRefused: Story = {
         /POST .*\/comments\/.*\/delete$/,
         () => json(404, failure("not_found", "That comment was not found.")),
       ],
-      [/GET .*\/comments\?/, () => json(200, { items: [gone], next_cursor: null })],
+      [
+        /GET .*\/comments\?/,
+        () => json(200, { items: [gone], next_cursor: null, read_through: null }),
+      ],
     ]),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(
@@ -278,7 +320,7 @@ export const Failed: Story = {
         /POST .*\/comments$/,
         () => json(404, failure("not_found", "Sentinel the comment was not posted.")),
       ],
-      [/GET .*\/comments\?/, () => json(200, { items: [], next_cursor: null })],
+      [/GET .*\/comments\?/, () => json(200, { items: [], next_cursor: null, read_through: null })],
     ]),
   play: async ({ canvas, userEvent }) => {
     const textbox = await canvas.findByRole("textbox", { name: "Comment" });
@@ -441,7 +483,10 @@ export const EditFailed: Story = {
         /PATCH .*\/comments\/[^/]+$/,
         () => json(404, failure("not_found", "Sentinel the comment was not saved.")),
       ],
-      [/GET .*\/comments\?/, () => json(200, { items: [gone], next_cursor: null })],
+      [
+        /GET .*\/comments\?/,
+        () => json(200, { items: [gone], next_cursor: null, read_through: null }),
+      ],
     ]),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(

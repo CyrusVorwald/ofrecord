@@ -38,6 +38,8 @@ export function expectedVisible(
       .map((r) => value(r, "case_id")),
   ]);
   const home = (r: SeededRow) => r.organizationId === session.organizationId;
+  const systemActorId = of("organizations").find((r) => r.id === session.organizationId)?.values
+    .system_actor_id;
   const inProject = (r: SeededRow) =>
     r.projectId !== null && session.visibleProjectIds.includes(r.projectId);
   const readAll = (r: SeededRow) =>
@@ -68,6 +70,8 @@ export function expectedVisible(
     switch (r.table) {
       case "cases":
         return owned(r, created(r) || own.has(r.id));
+      case "case_reads":
+        return home(r) && (value(r, "actor_id") === me || me === systemActorId);
       case "case_participants":
       case "idempotency_keys":
         return home(r) && value(r, "actor_id") === me;

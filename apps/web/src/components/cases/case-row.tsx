@@ -33,7 +33,17 @@ export function CaseRow({
       {...props}
       className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset md:flex-nowrap md:py-2"
     >
-      <span className="w-22 shrink-0 text-muted-foreground tabular-nums">Case {row.number}</span>
+      <span className="relative w-22 shrink-0 text-muted-foreground tabular-nums">
+        {/* In the row's gutter, so the dots line up down the list (Linear). */}
+        {row.unread_comments > 0 && (
+          <span
+            role="img"
+            aria-label="Unread comments"
+            className="absolute top-1/2 -left-3 size-2 -translate-y-1/2 rounded-full bg-primary"
+          />
+        )}
+        Case {row.number}
+      </span>
       <span className="flex min-w-0 flex-1 items-baseline gap-2 md:w-72 md:flex-none">
         <span className={cn("min-w-0 truncate", ended ? "text-muted-foreground" : "font-medium")}>
           {row.title}

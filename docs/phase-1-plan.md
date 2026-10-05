@@ -30,6 +30,8 @@ Two follow-ups to package 10 wait outside Phase 1. A read-only diagram of a vers
 
 One follow-up to package 14 waits on a word. A case that has ended still reads as under way: once closed, its stage reads "Review is active with Quote and justification, ... open." and its requirements keep their "Open" badges. The engine names no status for a stage or a requirement on a case that ended (`stageStatuses` and `requirementStatuses` hold none), so the glossary needs that word before the engine renders it.
 
+Two more follow-ups to package 14 are small: the server pages switch to `prefers-color-scheme`, since a page with no script never sets the `.dark` class its stylesheet uses; and My work moves through its assignments and its comments as one list, where each section now takes its own arrow keys.
+
 The first mutation run (Stryker: engine 78 percent, schemas 27 percent) names the engine tests still owed: the refusal codes in `refusals.ts` are never asserted; `evaluate/applicability.ts`'s `<=` and `>` comparisons and `commands/run.ts`'s `targetsJudgement` have no test; a later form response replacing an earlier one in `evaluate/evidence.ts` is unpinned; and `verify.ts`'s unknown document type, `distinctFrom`, `entersWhen`, and `impact` references never reach a finding. The schemas floor is low because its survivors are description strings. The consolidation's test pass takes these first.
 
 3 and 4 may run alongside 2. 9–11 may run in parallel after 6, and 14 follows 9. 15 follows 12, and the Phase 1 exit waits on it.

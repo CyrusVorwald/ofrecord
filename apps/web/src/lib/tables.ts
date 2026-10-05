@@ -96,6 +96,12 @@ export const templateList = (projectId: string) => {
 /** What waits on the reader across every Project: overdue first, then by deadline, then oldest. */
 export const inbox = assignments.infiniteListOptions({ mine: true, status: "open", sort: "due" });
 
+/** The cases the reader follows with comments they have not read, the newest comment first. */
+export const unreadCases = defineCollection(
+  "unread-cases",
+  "list-unread-cases",
+).infiniteListOptions({});
+
 /** How many wait on the reader, from the smallest page of the same list, for the sidebar. */
 export const waitingCount = queryOptions({
   queryKey: keys.waitingCount(),

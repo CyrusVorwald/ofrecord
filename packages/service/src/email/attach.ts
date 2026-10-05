@@ -80,6 +80,22 @@ function capped(body: ReadableStream<Uint8Array>, max: number): ReadableStream<U
   );
 }
 
+/** The link a post from the emailed page acts under, checked and left unused, on channel email. */
+export const checkEmailLink = (
+  ctx: OperationContext,
+  executor: ServiceDeps,
+  link: ResolvedLink,
+  signedInAs: string | undefined,
+) =>
+  checkMagicLink(ctx.tx, scopeOf(ctx), {
+    linkId: link.id,
+    signedInAs,
+    caseId: link.caseId,
+    requirementId: link.requirementId,
+    defaults: executor.defaults,
+    channel: "email",
+  });
+
 export async function emailAttachEvidence(
   executor: ServiceDeps,
   link: ResolvedLink,
@@ -90,15 +106,7 @@ export async function emailAttachEvidence(
   const contentType = file.contentType.trim() || UNKNOWN_CONTENT_TYPE;
   const slug = input.documentTypeSlug;
   const caller: CallerContext = { session: link.session, actor: link.actor, channel: "email" };
-  const check = (ctx: OperationContext) =>
-    checkMagicLink(ctx.tx, scopeOf(ctx), {
-      linkId: link.id,
-      signedInAs: input.signedInAs,
-      caseId: link.caseId,
-      requirementId: link.requirementId,
-      defaults: executor.defaults,
-      channel: "email",
-    });
+  const check = (ctx: OperationContext) => checkEmailLink(ctx, executor, link, input.signedInAs);
 
   const reserved = await runAs(executor, caller, EMAIL_ATTACH_OPERATION, async (ctx) => {
     const checked = await check(ctx);

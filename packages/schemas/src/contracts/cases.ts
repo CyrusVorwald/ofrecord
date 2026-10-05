@@ -221,6 +221,8 @@ export const CaseListItem = CaseRow.extend({
   title: z.string(),
   process_name: z.string(),
   summary: CaseListSummary,
+  /** How many comments on the case the caller has not read; 0 unless they follow it. */
+  unread_comments: z.number().int(),
 }).meta({ id: "CaseListItem" });
 export type CaseListItem = z.infer<typeof CaseListItem>;
 
@@ -270,7 +272,7 @@ export const listCases = contract({
   permissions: ["project.read"],
   phase: 1,
   description:
-    "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, and whether anything is overdue. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A search matches a case's number, or text in its title.",
+    "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A search matches a case's number, or text in its title.",
 });
 
 export const getCase = contract({

@@ -11,7 +11,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { assignments } from "./case-state.ts";
-import { cases } from "./cases.ts";
+import { caseActorKeys, cases } from "./cases.ts";
 import { createdAt, emptyObject, id, timestamptz, updatedAt } from "./columns.ts";
 import { objects, records } from "./objects.ts";
 import { processes } from "./processes.ts";
@@ -48,7 +48,10 @@ export const comments = pgTable(
       c.actor(t.deletedByActorId),
       c.check("subject", sql`(${t.caseId} is not null) <> (${t.recordId} is not null)`),
       c.check("deleted", sql`(${t.deletedAt} is null) = (${t.deletedByActorId} is null)`),
-      c.index(t.caseId),
+      // A case's comments in time order, which the unread counts read past a marker.
+      c.index(t.caseId, t.createdAt),
+      // The cases a person commented on, which they follow.
+      c.index(t.authorActorId, t.caseId),
       c.index(t.recordId),
       c.index(t.parentCommentId),
     ];
@@ -83,6 +86,29 @@ export const commentVersions = pgTable(
       c.check("subject", sql`(${t.caseId} is not null) <> (${t.recordId} is not null)`),
       c.index(t.commentId, t.createdAt),
     ];
+  },
+);
+
+/**
+ * How far a Member has read a Case's comments (docs/data-model.md, Collaboration): one row per
+ * Case and Actor, whose `read_through` only moves forward and is the only column that changes.
+ */
+export const caseReads = pgTable(
+  "case_reads",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    readThrough: timestamptz("read_through").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("case_reads", t);
+    return [...c.scoped(), ...caseActorKeys(c, t)];
   },
 );
 
@@ -173,6 +199,7 @@ export const notificationDropReasons = [
   "case_ended",
   "comment_deleted",
   "not_mentioned",
+  "read",
 ] as const;
 
 /**

@@ -139,6 +139,7 @@ const view: LandingView = {
   ],
   earlier: 3,
   names: { "0190a000-0000-7000-8000-0000000000a1": "Ada Approver" },
+  mayComment: true,
 };
 
 const app = new Hono();
@@ -204,7 +205,19 @@ app.get("/landing/refused", (c) =>
     rationale: 'Over <b>"budget"</b> & late.',
   }),
 );
-app.get("/landing/done", (c) => landingPage(c, 200, "s", view, { done: "Added Quote." }));
+app.get("/landing/done", (c) => landingPage(c, 200, "s", view, { done: "file" }));
+app.get("/landing/no-comment", (c) => landingPage(c, 200, "s", { ...view, mayComment: false }));
+// The comment form, idle in every view above; here refused and too long, with the text kept.
+app.get("/landing/comment-refused", (c) =>
+  landingPage(c, 400, "s", view, {
+    comment: { text: "Please look, @[Kit](actor:x).", problem: "Kit Other cannot see this case." },
+  }),
+);
+app.get("/landing/comment-too-long", (c) =>
+  landingPage(c, 400, "s", view, {
+    comment: { text: "x".repeat(10_001), problem: "A comment can be up to 10,000 characters." },
+  }),
+);
 app.get("/landing/acknowledge", (c) =>
   landingPage(c, 200, "s", {
     ...view,
@@ -244,6 +257,9 @@ const paths = [
   "/landing/no-reason",
   "/landing/refused",
   "/landing/done",
+  "/landing/no-comment",
+  "/landing/comment-refused",
+  "/landing/comment-too-long",
   "/landing/acknowledge",
   "/decided",
   "/auth/callback",
@@ -364,9 +380,12 @@ describe("the decision page", () => {
       ">Deleted by Avery Admin</p>",
       ">Deleted</p>",
       'action="/email/s/decide#decision"',
+      'action="/email/s/comment#comment"',
     ]);
     expect(page).not.toContain("<b>now</b>");
     expect(await text("/landing/done")).toContain(">Comments</h2>");
+    // Without `project.write`, no form to comment.
+    expect(await text("/landing/no-comment")).not.toContain('id="comment"');
   });
 
   it("asks for a name only when some type makes a new document", async () => {
@@ -379,7 +398,7 @@ describe("the decision page", () => {
   it("draws each alert with its icon, a title, and a description", async () => {
     const done = await text("/landing/done");
     expect(done).toMatch(
-      /role="status"><svg[^>]*>[\s\S]*?<\/svg><div data-slot="alert-title"[^>]*>Added Quote\.<\/div><\/div>/,
+      /role="status"><svg[^>]*>[\s\S]*?<\/svg><div data-slot="alert-title"[^>]*>File added<\/div><\/div>/,
     );
     const refused = await text("/landing/refused");
     expect(refused).toMatch(

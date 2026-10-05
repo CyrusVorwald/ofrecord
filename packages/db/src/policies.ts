@@ -79,6 +79,8 @@ const ownedNullable = (ownership: string) =>
 const CASE_OR_RECORD = `${OWN} OR record_id IN (SELECT id FROM records)`;
 const OWNER = "owner_actor_id = app_actor_id()";
 const OWN_KEY = `actor_id = app_actor_id() AND (${HOME})`;
+/** The Actor's own row in a visible Project. */
+const OWN_IN_PROJECT = `actor_id = app_actor_id() AND (${PROJECTS}) AND (${HOME})`;
 /**
  * Views, as Linear and GitHub keep them: an owner keeps private Views with read access alone; a
  * shared View is changed by its owner with `project.write`, or by anyone who manages the Project's
@@ -221,6 +223,17 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     insert: write(
       `${CREATED} AND comment_id IN (SELECT c.id FROM comments c WHERE c.author_actor_id = app_actor_id() AND c.deleted_at IS NULL AND c.case_id IS NOT DISTINCT FROM comment_versions.case_id AND c.record_id IS NOT DISTINCT FROM comment_versions.record_id) AND (${NULLABLE_WRITE})`,
     ),
+  },
+  /**
+   * A read marker is its Member's alone; the send job, which runs as its Organization's System
+   * Actor, reads it to drop a notice already read.
+   */
+  case_reads: {
+    select: read(
+      `(${OWN_KEY}) OR (app_actor_id() = (SELECT system_actor_id FROM organizations WHERE id = session_organization_id()) AND (${HOME}))`,
+    ),
+    insert: write(OWN_IN_PROJECT),
+    update: both(OWN_IN_PROJECT),
   },
   /**
    * An emailed link is read with its Assignment, so a command that closes an Assignment revokes
@@ -391,6 +404,7 @@ export const ownerScopes: Partial<
     ["record_id", "records", "record"],
   ],
   comment_versions: [["comment_id", "comments", "comment"]],
+  case_reads: [["case_id", "cases", "case"]],
   notifications: [
     ["assignment_id", "assignments", "assignment"],
     ["case_id", "cases", "case"],

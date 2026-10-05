@@ -118,6 +118,8 @@ export const tableGrants = {
     delete: false,
   },
   comment_versions: { policy: "nullable_project", update: false, delete: false },
+  /** `read_through`, forward only by the service: how far a Member has read a Case's comments. */
+  case_reads: { policy: "settings", update: ["read_through"], delete: false },
   views: {
     policy: "views",
     update: ["name", "process_id", "definition", "definition_schema_version", "is_shared"],

@@ -89,6 +89,7 @@ describe.skipIf(!hasDatabase())("mentions and their notices", () => {
     expect((await noticesOf(top.id)).map((n) => n.actor_id).sort()).toEqual(
       [h.people.admin.id, h.people.approver.id, h.people.reviewer.id].sort(),
     );
+    h.clock.advance(5 * 60_000);
     await h.drain();
     const [mail] = (await h.mailTo("approver")).filter((m) => m.text.includes("mentioned you"));
     const number = (
@@ -109,6 +110,7 @@ describe.skipIf(!hasDatabase())("mentions and their notices", () => {
     // A reply's mention of its parent's author, edited out before it is sent, tells of the reply.
     const edited = await comment("reviewer", caseId, `Over to you, ${at("requester")}.`, top.id);
     await h.run("update-comment", "reviewer", { comment_id: edited.id, body: "Over to you." });
+    h.clock.advance(5 * 60_000);
     await h.drain();
     expect((await noticesOf(edited.id)).map((n) => n.drop_reason)).toEqual([null]);
     const mails = (await h.mailTo("requester")).map((m) => m.text);

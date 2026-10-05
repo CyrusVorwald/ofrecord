@@ -688,6 +688,9 @@
           "title": {
             "type": "string"
           },
+          "unread_comments": {
+            "type": "integer"
+          },
           "updated_at": {
             "type": "string"
           },
@@ -712,7 +715,8 @@
           "created_by_actor_id",
           "title",
           "process_name",
-          "summary"
+          "summary",
+          "unread_comments"
         ],
         "type": "object"
       },
@@ -5550,6 +5554,45 @@
         ],
         "type": "object"
       },
+      "UnreadCaseRow": {
+        "properties": {
+          "case_id": {
+            "type": "string"
+          },
+          "last_author_actor_id": {
+            "type": "string"
+          },
+          "last_comment_at": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "process_name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unread": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case_id",
+          "project_id",
+          "number",
+          "title",
+          "process_name",
+          "unread",
+          "last_comment_at",
+          "last_author_actor_id"
+        ],
+        "type": "object"
+      },
       "ValueRow": {
         "properties": {
           "active_from": {
@@ -7178,7 +7221,7 @@
     },
     "/api/v1/comments": {
       "get": {
-        "description": "The top-level comments on a case or a record, or those posted by a time, as they stood then. With replies, every comment, replies included, in thread order.",
+        "description": "The top-level comments on a case or a record, or those posted by a time, as they stood then. With replies, every comment, replies included, in thread order. Each page says how far the caller has read the case's comments.",
         "operationId": "list-comments",
         "parameters": [
           {
@@ -7255,11 +7298,18 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "read_through": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
                         "items",
-                        "next_cursor"
+                        "next_cursor",
+                        "read_through"
                       ],
                       "type": "object"
                     },
@@ -14474,7 +14524,7 @@
     },
     "/api/v1/projects/{project_id}/cases": {
       "get": {
-        "description": "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, and whether anything is overdue. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A search matches a case's number, or text in its title.",
+        "description": "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A search matches a case's number, or text in its title.",
         "operationId": "list-cases",
         "parameters": [
           {
@@ -17325,6 +17375,201 @@
           "project-archived"
         ],
         "x-ofrecord-tier": 3
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/read": {
+      "post": {
+        "description": "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown. The marker only moves forward and never past now.",
+        "operationId": "mark-case-read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "read_through": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "read_through"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "read_through": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "read_through"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists, or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collaboration"
+        ],
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-tier": 1
       }
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/readers": {
@@ -22983,6 +23228,142 @@
         ],
         "tags": [
           "processes"
+        ],
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/unread-cases": {
+      "get": {
+        "description": "The cases the caller follows that have comments they have not read, in every project they can see, the newest comment first, 25 at most to a page, the first page saying how many there are. A person follows the cases they started, were asked on, decided, commented on, or were mentioned or answered on.",
+        "operationId": "list-unread-cases",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 25,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/UnreadCaseRow"
+                          },
+                          "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "total": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor",
+                        "total"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collaboration"
         ],
         "x-ofrecord-kind": "read",
         "x-ofrecord-tier": 1

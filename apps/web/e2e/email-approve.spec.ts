@@ -223,6 +223,37 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       expect(edge).toBeLessThanOrEqual(390);
     });
 
+    await test.step("comment from the page, which keeps the link for the decision", async () => {
+      const said = `Approving now ${marker}`;
+      await page.getByLabel("Comment", { exact: true }).fill(said);
+      const [answer] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            r.request().method() === "POST" &&
+            new URL(r.url()).pathname === `${secretPath}/comment`,
+        ),
+        page.getByRole("button", { name: "Comment", exact: true }).click(),
+      ]);
+      // Sent on to the page, so a reload posts nothing again.
+      expect(answer.status()).toBe(303);
+      await expect(page).toHaveURL(`${secretPath}?done=comment#comment`);
+      await expect(page.getByRole("status")).toContainText("Comment posted");
+      const comments = page.locator("section", {
+        has: page.getByRole("heading", { level: 2, name: "Comments" }),
+      });
+      await expect(comments.getByText(said)).toBeVisible();
+      const size = await page.getByRole("button", { name: "Comment", exact: true }).boundingBox();
+      expect(size?.height, "the Comment button's height").toBeGreaterThanOrEqual(44);
+      // On the case, the comment is the approver's, made by email.
+      const listed = await requesterApi.get<
+        Page<{ body: string; author_actor_id: string; channel: string }>
+      >(`/api/v1/comments?case_id=${driven.caseId}&replies=true`);
+      expect(listed.items.find((c) => c.body === said)).toMatchObject({
+        author_actor_id: approverId,
+        channel: "email",
+      });
+    });
+
     await test.step("approve with a reason", async () => {
       const approve = page.getByRole("button", { name: "Approve", exact: true });
       await page.getByLabel("Reason").fill(rationale);

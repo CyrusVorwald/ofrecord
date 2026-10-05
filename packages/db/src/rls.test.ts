@@ -648,6 +648,44 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       ).toBe(0);
       expect(await as({ worker: true }).ids("idempotency_keys")).toContain(fx.B.completedKeyId);
     });
+
+    it("keeps a read marker its Member's own, on a case they read, and shows it to the System Actor", async () => {
+      const { session, actorId, projectId, other: kit } = lee();
+      const marker = (caseId: string, actor = actorId) => ({
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: projectId,
+        case_id: caseId,
+        actor_id: actor,
+        read_through: new Date(),
+        created_by_actor_id: actorId,
+      });
+      const mine = await as(session).rows<{ id: string }>(
+        "SELECT id FROM case_reads WHERE case_id = $1",
+        [lee().started.caseId],
+      );
+      expect(mine).toHaveLength(1);
+      // Only `read_through` moves, and nothing is deleted, even of their own.
+      const own = [mine[0]?.id];
+      const state = (statement: string) => as(session).state(statement, own);
+      expect(await state("UPDATE case_reads SET actor_id = actor_id WHERE id = $1")).toBe("42501");
+      expect(await state("DELETE FROM case_reads WHERE id = $1")).toBe("42501");
+      // Another Member's marker is neither read nor moved.
+      const theirs = fx.rows.find(
+        (r) => r.table === "case_reads" && r.values.actor_id === kit.session.actorId,
+      )?.id as string;
+      expect(await as(session).ids("case_reads")).not.toContain(theirs);
+      const touch = "UPDATE case_reads SET read_through = now() WHERE id = $1";
+      expect((await as(session).query(touch, [theirs])).rowCount).toBe(0);
+      expect(
+        await as(session).insert("case_reads", marker(lee().asked.caseId, kit.session.actorId)),
+      ).toBe("42501");
+      // A case they cannot read takes no marker of theirs.
+      expect(await as(session).insert("case_reads", marker(kit.caseId))).toBe("23503");
+      expect(await as(session).insert("case_reads", marker(lee().asked.caseId))).toBeNull();
+      // The send job, as the System Actor, reads it to drop a notice already read.
+      expect(await as(fx.B.system).ids("case_reads")).toContain(theirs);
+    });
   });
 
   describe("pending uploads", () => {

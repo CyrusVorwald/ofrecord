@@ -1,7 +1,9 @@
 import type { Page } from "@playwright/test";
+import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { type MailpitMessage, message, search } from "./support/mailpit.ts";
+import { sendWaitingNotices } from "./support/notices.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
@@ -142,7 +144,11 @@ test("a mention tells the person, an edit shows live with its history, and a rep
 }) => {
   test.setTimeout(180_000);
   const inbox = requireService("MAILPIT_URL");
-  test.skip(!inbox, "MAILPIT_URL is not set, so there is no inbox to read the notices from.");
+  const databaseUrl = requireService("DATABASE_URL");
+  test.skip(
+    !inbox || !databaseUrl,
+    "MAILPIT_URL and DATABASE_URL are needed to read the notices and send them without the wait.",
+  );
   const requester = await person("requester");
   // Signed in once, so Rowan is an active member, whom a comment may mention.
   await person("reviewer");
@@ -175,7 +181,9 @@ test("a mention tells the person, an edit shows live with its history, and a rep
     await expect(posted).toContainText(`Please check the quote ${run}, @Rowan Reviewer`);
     await expect(posted.getByText("Sending")).toHaveCount(0);
 
-    // Mailpit has the notice; its link opens the comment through sign-in as Rowan.
+    // Mailpit has the notice once its five minutes are over; its link opens the comment through
+    // sign-in as Rowan.
+    await sendWaitingNotices(databaseUrl as string, driven.caseId);
     const mention = await mailTo(inbox as string, "reviewer@example.com", run, "mentioned you");
     expect(mention.Subject).toBe(`Purchase request (Case ${driven.caseNumber})`);
     expect(mention.Text).toContain(`Avery Admin mentioned you on Case ${driven.caseNumber}.`);
@@ -207,18 +215,23 @@ test("a mention tells the person, an edit shows live with its history, and a rep
       `Please check the quote ${run}, @Rowan Reviewer`,
     );
 
-    // 3. The requester comments; Rowan replies; Mailpit tells the requester.
+    // 3. The requester comments and leaves; Rowan replies; Mailpit tells the requester, who has
+    // not read the reply.
     const theirField = theirs.getByRole("textbox", { name: "Comment" });
     await theirField.click();
     await theirs.keyboard.type(`The second quote is attached ${run}`);
     await send(theirs, "Comment");
     const asked = rowBy(rowan, "Riley Requester");
     await expect(asked).toContainText(`The second quote is attached ${run}`);
+    await theirs.close();
     await asked.getByRole("button", { name: "Actions for the comment by Riley Requester" }).click();
     await rowan.getByRole("menuitem", { name: "Reply" }).click();
     await expect(rowan.getByRole("textbox", { name: "Reply" })).toBeFocused();
     await rowan.keyboard.type(`Thanks, looks right ${run}`);
     await rowan.getByRole("button", { name: "Reply" }).click();
+    await expect(rowBy(rowan, "Rowan Reviewer").getByText("Sending")).toHaveCount(0);
+    await expect(rowBy(rowan, "Rowan Reviewer")).toContainText(`Thanks, looks right ${run}`);
+    await sendWaitingNotices(databaseUrl as string, driven.caseId);
     const replied = await mailTo(
       inbox as string,
       "requester@example.com",
@@ -232,6 +245,69 @@ test("a mention tells the person, an edit shows live with its history, and a rep
   } finally {
     await other.close();
     await third.close();
+    await cleanUp(admin.ctx, "", driven.casePath);
+  }
+});
+
+test("a comment the requester has not read marks their case until they open it", async ({
+  page,
+  person,
+  playwright,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const admin = await person("admin");
+  const run = marker();
+  const requester = await signedInPage(
+    { playwright, page, baseURL: baseURL as string },
+    "requester",
+  );
+  const driven = await startPurchase({ requester: requester.ctx, marker: run });
+  try {
+    // The admin answers the requester's own comment, which is not unread to them.
+    const theirs = await api(requester.ctx).post<{ id: string }>("/api/v1/comments", {
+      case_id: driven.caseId,
+      body: `The quote is attached ${run}.`,
+    });
+    const note = `Is the quote signed ${run}?`;
+    await api(admin.ctx).post("/api/v1/comments", {
+      case_id: driven.caseId,
+      parent_comment_id: theirs.id,
+      body: note,
+    });
+    const list = `/projects/purchasing/cases?q=${driven.caseNumber}`;
+    const row = () => page.getByRole("link", { name: new RegExp(`Case ${driven.caseNumber}\\b`) });
+
+    // 1. The case list marks the case with the dot.
+    await page.goto(list);
+    await expect(row()).toBeVisible();
+    await expect(row()).toHaveAccessibleName(/Unread comments/);
+
+    // 2. My work lists it under Comments, the reply counted and their own comment not.
+    await page.goto("/work");
+    const comments = page.getByRole("list", { name: "Comments" });
+    const unread = comments
+      .getByRole("link")
+      .filter({ hasText: new RegExp(`Case ${driven.caseNumber}(?!\\d)`) });
+    await expect(unread).toContainText("1 unread");
+    await expect(unread).toContainText("Avery Admin");
+
+    // 3. Opening it shows "New" above the reply, and marks it read.
+    const marked = page.waitForResponse(
+      (r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/read"),
+    );
+    await unread.click();
+    await expect(page).toHaveURL(new RegExp(`/cases/${driven.caseId}\\?tab=history`));
+    const rule = page.getByText("New", { exact: true });
+    await expect(rule).toBeVisible();
+    await expect(rule.locator("xpath=following-sibling::*[1]")).toContainText(note);
+    expect((await marked).status()).toBe(200);
+
+    // 4. Back on the list, the dot is gone.
+    await page.goto(list);
+    await expect(row()).toBeVisible();
+    await expect(row()).not.toHaveAccessibleName(/Unread comments/);
+  } finally {
     await cleanUp(admin.ctx, "", driven.casePath);
   }
 });

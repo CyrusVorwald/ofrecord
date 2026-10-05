@@ -108,6 +108,20 @@ export const WaitingOnYou: Story = {
   },
 };
 
+/** Comments the reader has not read on a case they follow: one dot, in the row's gutter. */
+export const UnreadComments: Story = {
+  name: "Unread comments",
+  args: oneRow({
+    unread_comments: 2,
+    summary: summary([{ ...approval, waiting_on_you: true }]),
+  }),
+  play: async ({ canvas }) => {
+    const row = canvas.getByRole("link");
+    await expect(row).toHaveAccessibleName(/^Unread comments Case 1234 /);
+    await expect(within(row).getAllByRole("img", { name: "Unread comments" })).toHaveLength(1);
+  },
+};
+
 /** A passed deadline shows the warning mark in place of the date. */
 export const Overdue: Story = {
   args: oneRow({

@@ -84,8 +84,8 @@ export async function createNotice(
   const sendAfter = input.sendAfter ?? scope.now;
   const inserted = await rows<{ id: string }>(
     tx,
-    sql`INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, send_after, detail, created_by_actor_id)
-        VALUES (${id}, ${scope.organizationId}, ${input.projectId}, ${input.caseId}, ${input.assignmentId}, ${input.actorId}, ${input.kind}, ${input.key}, ${sendAfter}, ${jsonb(input.detail ?? {})}, ${scope.actorId})
+    sql`INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, send_after, detail, created_at, created_by_actor_id)
+        VALUES (${id}, ${scope.organizationId}, ${input.projectId}, ${input.caseId}, ${input.assignmentId}, ${input.actorId}, ${input.kind}, ${input.key}, ${sendAfter}, ${jsonb(input.detail ?? {})}, ${scope.now}, ${scope.actorId})
         ON CONFLICT (organization_id, key) DO NOTHING
         RETURNING id`,
   );
@@ -348,9 +348,10 @@ const aboutComment = (kind: NoticeKind): kind is CommentNotice["kind"] =>
 
 /**
  * Why a notice about a Comment no longer applies at send time, or what it says and the Case page it
- * opens: dropped once the Comment is deleted, once a mention is no longer in its text, and once the
- * recipient can no longer read the Case; an ended Case still tells. A reply's mention of its
- * parent's author took the place of `replied`, so edited out it tells them of the reply instead.
+ * opens: dropped once the Comment is deleted, once its recipient has read past the notice's own
+ * time (an edit's mention is newer than the comment), once a mention is no longer in its text, and
+ * once the recipient can no longer read the Case; an ended Case still tells. A reply's mention of
+ * its parent's author took the place of `replied`, so edited out it tells them of the reply instead.
  */
 async function commentContent(
   ctx: OperationContext,
@@ -360,6 +361,11 @@ async function commentContent(
 > {
   const comment = await commentNow(ctx.tx, String(notice.detail.comment_id));
   if (!comment?.body || !comment.case_id) return { drop: "comment_deleted" };
+  const read = await one(
+    ctx.tx,
+    sql`SELECT 1 FROM case_reads WHERE case_id = ${comment.case_id} AND actor_id = ${notice.actor_id} AND read_through >= (SELECT created_at FROM notifications WHERE id = ${notice.id})`,
+  );
+  if (read) return { drop: "read" };
   const mentioned = mentionIds(comment.body);
   let kind = notice.kind as CommentNotice["kind"];
   if (kind === "mentioned" && !mentioned.includes(notice.actor_id)) {

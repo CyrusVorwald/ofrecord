@@ -21,14 +21,15 @@ import {
   landingPage,
   rejectionPage,
   signInPage,
+  type Typed,
 } from "./email-pages.ts";
 import { notice, type PageStatus, pageHeaders, pagePolicy } from "./pages.ts";
 
 /**
  * The emailed pages (docs/product-principles.md, 5 and Surfaces; docs/api-surface.md, Emailed
- * pages): one server-rendered screen per link with the Case summary, the Evidence, one decision
- * form with a button per Outcome, and a form to attach a file when the Requirement asks for
- * documents. No script; every action is a form post; every failure is a page, never JSON. The link names one Actor and
+ * pages): one server-rendered screen per link with the Case summary, the Evidence, the comments
+ * and a form to add one, one decision form with a button per Outcome, and a form to attach a file
+ * when the Requirement asks for documents. No script; every action is a form post; every failure is a page, never JSON. The link names one Actor and
  * one Assignment, so the Project, the Case, and the Requirement come from the link and never from
  * the form.
  */
@@ -37,11 +38,23 @@ export interface EmailDeps {
   publicUrl: string;
 }
 
-/** A decision or resend form is small; an upload is its file plus the form around it. */
+/**
+ * A decision or resend form is small; a comment is up to 10,000 characters, each up to four bytes
+ * and more once form-encoded; an upload is its file plus the form around it.
+ */
 const EMAIL_FORM_LIMIT = 64 * 1024;
+const EMAIL_COMMENT_LIMIT = 256 * 1024;
 const EMAIL_UPLOAD_LIMIT = EMAIL_UPLOAD_MAX_BYTES + EMAIL_FORM_LIMIT;
 
 /** The fields a decision form sends; a repeated `evidence_id` arrives as a list. */
+/** A refusal a form shows above its field, with the page's status; none for any other failure. */
+function fieldRefusal(error: ServiceError): { status: PageStatus; problem: string } | undefined {
+  if (error.code !== "invalid" && error.code !== "refused") return undefined;
+  const issues = error.details.issues as { message: string }[] | undefined;
+  const problem = issues?.map((i) => i.message).join(" ") ?? error.message;
+  return { status: error.code === "refused" ? 422 : error.details.too_large ? 413 : 400, problem };
+}
+
 async function formFields(c: Context) {
   const body = await c.req.parseBody({ all: true });
   const text = (v: unknown) => (typeof v === "string" ? v : undefined);
@@ -100,6 +113,11 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     onError: (c) =>
       notice(c, 413, "The form is too large", "Nothing was recorded. It can be up to 64 KB."),
   });
+  const commentLimit = bodyLimit({
+    maxSize: EMAIL_COMMENT_LIMIT,
+    onError: (c) =>
+      notice(c, 413, "The comment is too large", "Nothing was posted. It can be up to 256 KB."),
+  });
   // A file too large for the request is refused on the page itself, which the link still opens.
   const uploadLimit = bodyLimit({
     maxSize: EMAIL_UPLOAD_LIMIT,
@@ -125,6 +143,13 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const status = resolved.reason === "used" ? usedPageStatus : undefined;
     const shown = await service.emailRejectedLink(resolved);
     return { page: await rejectionPage(c, secret, resolved.reason, status, shown) };
+  };
+
+  /** The link a form posts through, named by the path, or the page saying why it does not open. */
+  const posted = async (c: Context) => {
+    const secret = c.req.param("link") ?? "";
+    const opened = await open(c, secret, 409);
+    return "page" in opened ? opened : { secret, link: opened.link };
   };
 
   const signedInName = (link: ResolvedLink, signedIn: Caller | null) =>
@@ -179,7 +204,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const secret = c.req.param("link") ?? "";
     let link = opened?.link;
     if (!link) {
-      const found = await open(c, secret, 409);
+      const found = await posted(c);
       if ("page" in found) return found.page;
       link = found.link;
     }
@@ -210,15 +235,16 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         actorId: link.actor.id,
       });
     }
-    return landingPage(c, 200, secret, view, {}, signedInName(link, signedIn));
+    const done = c.req.query("done");
+    const typed: Typed = done === "comment" || done === "file" ? { done } : {};
+    return landingPage(c, 200, secret, view, typed, signedInName(link, signedIn));
   });
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   email.post("/:link/decide", formLimit, async (c) => {
-    const secret = c.req.param("link");
-    const opened = await open(c, secret, 409);
-    if ("page" in opened) return opened.page;
-    const { link } = opened;
+    const at = await posted(c);
+    if ("page" in at) return at.page;
+    const { secret, link } = at;
     const fields = await formFields(c);
     if (!fields.outcome) {
       return notice(
@@ -308,15 +334,14 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   });
 
   /**
-   * Attaches a file the Requirement asks for (docs/api-surface.md, Emailed pages). The link stays
-   * unused, so the page comes back with the file listed and the decision form still there.
+   * Attaches a file the Requirement asks for (docs/api-surface.md, Emailed pages), then sends the
+   * browser to the page, with the file listed and the decision form still there.
    */
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   email.post("/:link/evidence", uploadLimit, async (c) => {
-    const secret = c.req.param("link");
-    const opened = await open(c, secret, 409);
-    if ("page" in opened) return opened.page;
-    const { link } = opened;
+    const at = await posted(c);
+    if ("page" in at) return at.page;
+    const { secret, link } = at;
     const body = await c.req.parseBody();
     const file = body.file;
     const signedIn = await callerFrom(c, deps);
@@ -332,7 +357,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const slug = typeof body.document_type_slug === "string" ? body.document_type_slug : "";
     const name = typeof body.name === "string" ? body.name.trim() : "";
     try {
-      const attached = await service.emailAttachEvidence(link, {
+      await service.emailAttachEvidence(link, {
         ...(signedIn ? { signedInAs: signedIn.actor.id } : {}),
         file: {
           body: file.stream(),
@@ -343,39 +368,77 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         documentTypeSlug: slug,
         ...(name ? { name } : {}),
       });
+    } catch (error) {
+      return formRefused(
+        c,
+        { secret, link, signedIn, nothing: "Nothing was added" },
+        error,
+        (p) => ({
+          uploadRefusal: p,
+        }),
+      );
+    }
+    return c.redirect(`/email/${secret}?done=file`, 303);
+  });
+
+  /**
+   * Why a form's post was not recorded, as a page: the link's own refusal, or the emailed page
+   * again with the problem where the form shows it. Throws what is not the reader's to act on.
+   */
+  async function formRefused(
+    c: Context,
+    failure: { secret: string; link: ResolvedLink; signedIn: Caller | null; nothing: string },
+    error: unknown,
+    typed: (problem: string) => Typed,
+  ): Promise<Response> {
+    if (!isServiceError(error)) throw error;
+    const { secret, link, signedIn, nothing } = failure;
+    const failed = await linkFailurePage(c, { ...failure, error, nothing: `${nothing}.` });
+    if (failed) return failed;
+    const shown = fieldRefusal(error);
+    if (shown) {
       const view = await service.emailLanding(link, secret, signedIn?.actor.id);
       return landingPage(
         c,
-        200,
+        shown.status,
         secret,
         view,
-        { done: `Added ${attached.name}` },
+        typed(shown.problem),
         signedInName(link, signedIn),
       );
-    } catch (error) {
-      if (!isServiceError(error)) throw error;
-      const failed = await linkFailurePage(c, {
-        secret,
-        link,
-        signedIn,
-        error,
-        nothing: "Nothing was added.",
-      });
-      if (failed) return failed;
-      if (error.code === "refused") {
-        return uploadRefused(c, 422, error.message, { link, signedIn });
-      }
-      if (error.code === "invalid") {
-        const status = error.details.too_large ? 413 : 400;
-        return uploadRefused(c, status, error.message, {
-          link,
-          signedIn,
-        });
-      }
-      const status = ([403, 404] as const).find((s) => s === error.status) ?? 500;
-      if (status === 500) throw error;
-      return notice(c, status, "Nothing was added", error.message);
     }
+    if (error.status !== 403 && error.status !== 404) throw error;
+    return notice(c, error.status, nothing, error.message);
+  }
+
+  /**
+   * Posts a comment on the case (docs/api-surface.md, Emailed pages), then sends the browser to the
+   * page, so a reload posts nothing twice; the link stays unused.
+   */
+  email.post("/:link/comment", commentLimit, async (c) => {
+    const at = await posted(c);
+    if ("page" in at) return at.page;
+    const { secret, link } = at;
+    const form = await c.req.parseBody();
+    // A form sends each line break as CRLF, which the field's `maxlength` counts as one.
+    const text = (typeof form.body === "string" ? form.body : "").replace(/\r\n?/g, "\n");
+    const signedIn = await callerFrom(c, deps);
+    try {
+      await service.emailComment(link, {
+        ...(signedIn ? { signedInAs: signedIn.actor.id } : {}),
+        body: text,
+      });
+    } catch (error) {
+      return formRefused(
+        c,
+        { secret, link, signedIn, nothing: "Nothing was posted" },
+        error,
+        (problem) => ({
+          comment: { text, problem },
+        }),
+      );
+    }
+    return c.redirect(`/email/${secret}?done=comment#comment`, 303);
   });
 
   email.get("/:link/evidence/:evidence", async (c) => {

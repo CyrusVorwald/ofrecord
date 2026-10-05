@@ -108,6 +108,8 @@ export interface LandingView {
   comments: LandingComment[];
   earlier: number;
   names: Record<string, string>;
+  /** Whether this person may comment here: with `project.write`, under the link's own rule. */
+  mayComment: boolean;
   /** Why this person cannot decide now, in the engine's words; absent when they can. */
   cannotDecide?: string;
   signIn: {
@@ -294,6 +296,7 @@ export async function emailLanding(
       reasonHelp: requirement.reasonHelp,
       upload,
       ...(await latestThreads(tx, link.caseId, now)),
+      mayComment: ctx.permissions.project(link.projectId).has("project.write"),
       ...(cannotDecide ? { cannotDecide } : {}),
       signIn: {
         required,

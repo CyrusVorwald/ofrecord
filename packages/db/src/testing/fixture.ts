@@ -400,6 +400,14 @@ async function seedCase(
     title: `Case ${input.number}`,
     ...by.base,
   });
+  // The starter's read marker, which only they read back.
+  await s.insert("case_reads", {
+    id: uuidv7(),
+    case_id: caseId,
+    actor_id: by.actorId,
+    read_through: new Date(),
+    ...by.base,
+  });
   const history = {
     case_id: caseId,
     process_version_id: project.processVersionId,
@@ -1052,6 +1060,13 @@ async function seedProject(
     case_id: caseId,
     comment_id: commentId,
     body: "Looks fine.",
+    ...base,
+  });
+  await s.insert("case_reads", {
+    id: uuidv7(),
+    case_id: caseId,
+    actor_id: adminActorId,
+    read_through: new Date(),
     ...base,
   });
   // A Comment on the Record and its version, so the policies' record branch has a row to read.

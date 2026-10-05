@@ -15,6 +15,7 @@ import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { columnsAsOf, commentNow, commentsAt, createdBy } from "./reads.ts";
+import { followedCases } from "./unread.ts";
 
 /**
  * Comments (docs/api-surface.md, Collaboration). Every body a Comment has had is a row of
@@ -115,11 +116,14 @@ const commentEvent = (
   payload: { comment_id: c.id, case_id: c.caseId, record_id: c.recordId },
 });
 
+const UNREAD_FOR_MS = 5 * 60_000;
+
 /**
  * The mention step of a write (docs/api-surface.md, Collaboration), in its transaction: everyone a
  * write adds a mention of must read its Case, and each but the writer is told once per Comment, by
- * the key; a new reply tells its parent's author, unless they wrote it or it mentions them. Nobody
- * gains access by a mention, so nobody is told about a Case they cannot read.
+ * the key; a new reply tells its parent's author, unless they wrote it or it mentions them. Each
+ * notice waits, and is dropped once its reader has read the comment. Nobody gains access by a
+ * mention, so nobody is told about a Case they cannot read.
  */
 async function noticeMentions(
   ctx: OperationContext,
@@ -166,12 +170,13 @@ async function noticeMentions(
       projectId: c.projectId,
       caseId: c.caseId,
       assignmentId: null,
+      sendAfter: new Date(ctx.now.getTime() + UNREAD_FOR_MS),
       detail: { comment_id: c.id, by_actor_id: ctx.actor.id },
     });
   }
 }
 
-const createComment = implement(contracts.createComment, {
+export const createComment = implement(contracts.createComment, {
   scope: "handler",
   async handler(ctx, input) {
     const projectId = await subjectProject(ctx, input);
@@ -270,7 +275,14 @@ const listComments = implement(contracts.listComments, {
   async handler(ctx, input) {
     const projectId = await subjectProject(ctx, input);
     ctx.permissions.requireOn(projectId, "read");
-    return pagedRowsBy<z.input<typeof CommentRow>>(
+    // A follower who has never marked a case has read nothing since it started.
+    const caseId = sql`${input.case_id ?? null}::uuid`;
+    const read = await one<{ read_through: Date | null }>(
+      ctx.tx,
+      sql`SELECT COALESCE((SELECT read_through FROM case_reads WHERE case_id = ${caseId} AND actor_id = ${ctx.actor.id}),
+                          (SELECT created_at FROM cases WHERE id = ${caseId} AND id IN ${followedCases(ctx.actor.id)})) AS read_through`,
+    );
+    const found = await pagedRowsBy<z.input<typeof CommentRow>>(
       ctx.tx,
       input,
       threadOrder(contracts.listComments.name),
@@ -280,6 +292,7 @@ const listComments = implement(contracts.listComments, {
            WHERE case_id IS NOT DISTINCT FROM ${input.case_id ?? null}::uuid AND record_id IS NOT DISTINCT FROM ${input.record_id ?? null}::uuid
              AND (${input.replies ?? false}::boolean OR parent_comment_id IS NULL) AND ${createdBy(input.as_of ?? null)} AND ${p.after} ${p.tail}`,
     );
+    return { ...found, read_through: read?.read_through?.toISOString() ?? null };
   },
 });
 

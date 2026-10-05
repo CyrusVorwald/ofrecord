@@ -21,6 +21,7 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/index";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { unreadCount } from "../comments/unread.ts";
 import { notFound } from "../errors.ts";
 import {
   idKey,
@@ -201,6 +202,7 @@ interface ListedCase {
     asks_anyone: boolean;
   }[];
   overdue: boolean;
+  unread_comments: number;
 }
 
 const listCases = implement(contracts.listCases, {
@@ -243,7 +245,7 @@ const listCases = implement(contracts.listCases, {
       (p) => sql`SELECT ${caseColumnsOf(sql`c`)}, c.title${p.keys}, pr.name AS process_name,
                   COALESCE(s.active_stages, '[]'::jsonb) AS active_stages,
                   COALESCE(o.open_requirements, '[]'::jsonb) AS open_requirements,
-                  ${caseOverdue(ctx.now)} AS overdue
+                  ${caseOverdue(ctx.now)} AS overdue, ${unreadCount(ctx.actor.id, sql`c.id`)} AS unread_comments
              FROM cases c
              JOIN processes pr ON pr.id = c.process_id
              ${lastEntry}

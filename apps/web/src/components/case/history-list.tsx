@@ -36,6 +36,7 @@ export function HistoryList({ detail }: { detail: CaseDetail }) {
           fetchNextPage,
         }}
         comments={comments.data?.items ?? []}
+        readThrough={comments.data?.read_through}
         commentsError={comments.error}
         more={
           hasNextPage && (

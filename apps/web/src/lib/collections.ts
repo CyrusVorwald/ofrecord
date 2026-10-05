@@ -20,19 +20,24 @@ export function defineCollection<L extends OperationName>(table: string, list: L
       Output<L> & Page<RowOf<L>>
     >;
   return {
-    /** Every page, read in turn into one; for the small lists a screen needs whole. */
+    /**
+     * Every page, read in turn into one, with what else the first page says; for the small lists
+     * a screen needs whole.
+     */
     listOptions: (params: ListParams<L>) =>
       queryOptions({
         queryKey: keys.list(table, params, "all"),
-        queryFn: async ({ signal }): Promise<Page<RowOf<L>>> => {
+        queryFn: async ({ signal }): Promise<Output<L> & Page<RowOf<L>>> => {
           const items: RowOf<L>[] = [];
+          let first: Output<L> | undefined;
           let cursor: string | undefined;
           do {
             const next = await page(params, cursor, signal);
+            first ??= next;
             items.push(...next.items);
             cursor = next.next_cursor ?? undefined;
           } while (cursor);
-          return { items, next_cursor: null };
+          return { ...(first as Output<L>), items, next_cursor: null };
         },
       }),
     /** Page by page, each read when the reader reaches it; a counted list says its total on each. */

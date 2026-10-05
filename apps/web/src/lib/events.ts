@@ -25,9 +25,9 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "evidence.added": ofCase,
   // A Record's values are the facts and title of every case of it, and the event names none.
   "record.updated": (event) => [keys.everyCase(), keys.lists("cases", ofProject(event))],
-  "comment.created": ofCase,
-  "comment.updated": ofCase,
-  "comment.deleted": ofCase,
+  "comment.created": commentChanged,
+  "comment.updated": commentChanged,
+  "comment.deleted": commentChanged,
   "process_version.saved": (event) => [
     keys.lists("processes", ofProject(event)),
     keys.lists("templates", ofProject(event)),
@@ -54,6 +54,12 @@ function ofProject(event: Event): Record<string, string> {
 function caseChanged(event: Event): QueryKey[] {
   const project = ofProject(event);
   return [...ofCase(event), keys.lists("cases", project), keys.lists("processes", project)];
+}
+/** A comment on a case also changes the unread counts of the Project's case lists and My work. */
+function commentChanged(event: Event): QueryKey[] {
+  return event.case_id
+    ? [...ofCase(event), keys.lists("cases", ofProject(event)), keys.lists("unread-cases")]
+    : [];
 }
 /** An assignment's change also reaches every list of Assignments and the sidebar's count. */
 function assignmentChanged(event: Event): QueryKey[] {

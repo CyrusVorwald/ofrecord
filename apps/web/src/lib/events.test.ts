@@ -3,7 +3,14 @@ import { partialMatchKey, QueryClient, type QueryKey } from "@tanstack/react-que
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLUSH_MS, invalidationsFor, type StreamStatus, subscribeToEvents } from "./events";
 import { keys } from "./keys";
-import { grantList, memberList, packageList, projectList, templateList } from "./tables";
+import {
+  grantList,
+  memberList,
+  packageList,
+  projectList,
+  templateList,
+  unreadCases,
+} from "./tables";
 
 const caseId = "case-1";
 const projectId = "project-1";
@@ -26,6 +33,8 @@ const projectProcesses = keys.lists("processes", { project_id: projectId });
 const caseChanged = [theCase, projectCases, projectProcesses];
 const assignmentChanged = [...caseChanged, everyAssignmentList];
 const packages = packageList(projectId, caseId).queryKey;
+// A comment also changes the unread counts the case list and My work show.
+const commentChanged = [theCase, projectCases, keys.lists("unread-cases")];
 
 const administration = ["member.changed", "role_grant.changed", "project.changed"] as const;
 
@@ -50,9 +59,9 @@ const expected: Record<Exclude<EventType, (typeof administration)[number]>, Quer
   "document_version.stale": [theCase],
   "evidence.added": [theCase],
   "record.updated": [keys.everyCase(), projectCases],
-  "comment.created": [theCase],
-  "comment.updated": [theCase],
-  "comment.deleted": [theCase],
+  "comment.created": commentChanged,
+  "comment.updated": commentChanged,
+  "comment.deleted": commentChanged,
   // A template's row says whether it installed the process, so another tab shows it enabled.
   "process_version.saved": [projectProcesses, keys.lists("templates", { project_id: projectId })],
   "audit_package.generated": [packages],
@@ -100,6 +109,13 @@ describe("invalidationsFor", () => {
 
   it("marks nothing for a case it does not name", () => {
     expect(invalidationsFor(message("comment.created", false))).toEqual([]);
+  });
+
+  it("reaches My work's comments and the read marker's lists from a comment", () => {
+    const marked = invalidationsFor(message("comment.created"));
+    const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
+    expect(reaches(unreadCases.queryKey)).toBe(true);
+    expect(reaches(keys.list("cases", { project_id: projectId, limit: 50 }, "pages"))).toBe(true);
   });
 
   it("marks nothing for a type this tab does not know", () => {

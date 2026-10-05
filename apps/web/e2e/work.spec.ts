@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { api } from "./support/api.ts";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
 
 // My work against the running app: what waits on the approver, and that deciding takes it off.
@@ -54,4 +55,30 @@ test("after approving, My work no longer lists it", async ({ page, atApproval })
   await expect(page).toHaveURL(/\/work$/);
   await expect(page.getByText("Nothing is waiting on you")).toBeVisible();
   await expect(inboxRow(page, atApproval.caseNumber)).toHaveCount(0);
+});
+
+test("My work lists comments the approver has not read under Comments, and not before", async ({
+  page,
+  person,
+  atApproval,
+}) => {
+  await onlyWorkOn(page, atApproval.caseId);
+  await page.goto("/work");
+  await expect(inboxRow(page, atApproval.caseNumber)).toBeVisible();
+  const row = page
+    .getByRole("list", { name: "Comments" })
+    .getByRole("link")
+    .filter({ hasText: new RegExp(`Case ${atApproval.caseNumber}(?!\\d)`) });
+  await expect(row).toHaveCount(0);
+  // The approver comments, so follows the case; the requester answers.
+  const comment = (ctx: typeof atApproval.approver.ctx, body: string) =>
+    api(ctx).post("/api/v1/comments", { case_id: atApproval.caseId, body });
+  await comment(atApproval.approver.ctx, `Which quote is current ${atApproval.run}?`);
+  await comment((await person("requester")).ctx, `The second one ${atApproval.run}.`);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: /^Comments \d+$/ })).toBeVisible();
+  await expect(row).toContainText("1 unread");
+  await expect(row).toContainText("last by Riley Requester");
+  await row.click();
+  await expect(page).toHaveURL(`/projects/purchasing/cases/${atApproval.caseId}?tab=history`);
 });

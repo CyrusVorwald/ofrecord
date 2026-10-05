@@ -530,6 +530,7 @@ export function caseRow(n: number, fields: Partial<CaseListItem> = {}): CaseList
     title: `Sentinel case title ${n}`,
     process_name: "Sentinel purchase",
     summary: { active_stages: [], open_requirements: [], overdue: false },
+    unread_comments: 0,
     ...fields,
   };
 }

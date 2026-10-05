@@ -200,6 +200,60 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(await decisions(caseId)).toHaveLength(0);
   });
 
+  it("posts a comment on channel email, keeping the link, and keeps what was typed when it is refused", async () => {
+    const page = await (await t.app.request(`/email/${secret}`)).text();
+    expect(page).toContain(`<form method="post" action="/email/${secret}/comment#comment"`);
+    const comment = (body: string) => t.postForm(`/email/${secret}/comment`, [["body", body]]);
+    const blank = await comment("   ");
+    expect(blank.status).toBe(400);
+    expect(await blank.text()).toContain(">Write a comment first.</p>");
+    const long = await comment(`${"x".repeat(10_000)}y`);
+    expect(long.status).toBe(400);
+    const kept = await long.text();
+    expect(kept).toContain(">A comment can be up to 10,000 characters.</p>");
+    expect(kept).toContain(`${"x".repeat(10_000)}y</textarea>`);
+    const huge = await comment("x".repeat(300 * 1024));
+    expect(huge.status).toBe(413);
+    const archive = (at: Date | null) =>
+      t.harness.sql("admin", (tx) =>
+        tx.execute(sql`UPDATE projects SET archived_at = ${at} WHERE id = ${link.projectId}`),
+      );
+    await archive(t.harness.clock.now());
+    const archived = await comment("Too late.");
+    await archive(null);
+    expect(archived.status).toBe(422);
+    expect(await archived.text()).toContain("Too late.</textarea>");
+    // A form sends a line break as CRLF; at the field's limit, the comment still fits.
+    const half = "x".repeat(4_995);
+    const lines = `${half}${"\r\n".repeat(10)}${half}`;
+    expect((await comment(lines)).status).toBe(303);
+    // Posted, the browser is sent to the page, so a reload shows it and posts nothing again.
+    const posted = await comment("Please send the **signed** quote.");
+    expect(posted.status).toBe(303);
+    const at = posted.headers.get("location") ?? "";
+    expect(at).toBe(`/email/${secret}?done=comment#comment`);
+    for (const _ of [1, 2]) {
+      const shown = await (await t.app.request(at)).text();
+      expect(shown).toContain("Comment posted");
+      expect(shown).toMatch(/<strong[^>]*>signed<\/strong>/);
+    }
+    expect(
+      await query<{ channel: string; parent_comment_id: string | null; body: string }>(
+        t,
+        sql`SELECT channel, parent_comment_id, body FROM comments WHERE case_id = ${caseId} ORDER BY id`,
+      ),
+    ).toEqual([
+      { channel: "email", parent_comment_id: null, body: `${half}${"\n".repeat(10)}${half}` },
+      { channel: "email", parent_comment_id: null, body: "Please send the **signed** quote." },
+    ]);
+    expect(
+      await query<{ used_at: Date | null }>(
+        t,
+        sql`SELECT used_at FROM magic_links WHERE id = ${linkId}`,
+      ),
+    ).toEqual([{ used_at: null }]);
+  });
+
   it("records the decision on channel email, uses the link once, and offers a new link after", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
     const evidence = evidenceIdsIn(page).map((id) => ["evidence_id", id] as [string, string]);
@@ -487,6 +541,11 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
       403,
       () => t.postForm(`/email/${signOff}/decide`, [["outcome", "Acknowledge"]]),
     ],
+    [
+      "a comment that needs sign-in",
+      403,
+      () => t.postForm(`/email/${signOff}/comment`, [["body", "Signed?"]]),
+    ],
     ["an unknown link", 404, () => t.app.request(`/email/${"x".repeat(43)}`)],
     [
       "an unknown Evidence item",
@@ -517,6 +576,11 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
         t.harness.clock.advance(31 * 86_400_000);
         return t.app.request(`/email/${signOff}`);
       },
+    ],
+    [
+      "a comment on an expired link",
+      410,
+      () => t.postForm(`/email/${signOff}/comment`, [["body", "Late."]]),
     ],
     ["a failure", 500, failing],
   ];
@@ -673,10 +737,11 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
       file: new File(["Four monitors at 200 each."], "monitors.txt", { type: "text/plain" }),
       document_type_slug: "quote",
     });
-    expect(response.status).toBe(200);
-    const page = await response.text();
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`/email/${secret}?done=file`);
+    const page = await (await t.app.request(`/email/${secret}?done=file`)).text();
     // A new version of the quote the case already had, which keeps its name.
-    expect(page).toMatch(/role="status">[\s\S]*?>Added Quote<\/div>/);
+    expect(page).toMatch(/role="status">[\s\S]*?>File added<\/div>/);
     expect(page).toContain("Version 2, replaces version 1");
     const evidence = await documentEvidence();
     expect(evidence.map((e) => [e.name, e.channel])).toEqual([["Quote", "email"]]);

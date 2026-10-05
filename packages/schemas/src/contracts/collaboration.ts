@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { COMMENT_MAX } from "../comment-text.ts";
 import { asOf, clientId, instant, queryBoolean, rowId } from "../inputs.ts";
-import { page, pageInput } from "../pagination.ts";
+import { countedPage, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { CaseViewDefinition, ViewRow, viewTargets } from "../views.ts";
 
@@ -91,11 +91,14 @@ export const listComments = contract({
     as_of: asOf,
     ...pageInput,
   }),
-  output: page(CommentRow),
+  output: page(CommentRow).extend({
+    /** How far the caller has read the case's comments; null for a record and before any read. */
+    read_through: z.string().nullable(),
+  }),
   permissions: ["project.read"],
   phase: 1,
   description:
-    "The top-level comments on a case or a record, or those posted by a time, as they stood then. With replies, every comment, replies included, in thread order.",
+    "The top-level comments on a case or a record, or those posted by a time, as they stood then. With replies, every comment, replies included, in thread order. Each page says how far the caller has read the case's comments.",
 });
 
 export const listCommentReplies = contract({
@@ -160,6 +163,61 @@ export const deleteComment = contract({
   phase: 1,
   description:
     "Deletes the caller's own comment, or any comment for someone who manages the project; the row is kept, with who deleted it.",
+});
+
+/**
+ * Unread comments (docs/api-surface.md, Collaboration): a person follows the cases they take part
+ * in, commented on, or were mentioned or answered on, and a comment is unread to them when someone
+ * else posted it after their read marker and it is not deleted.
+ */
+export const markCaseRead = contract({
+  name: "mark-case-read",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  method: "POST",
+  path: "/projects/{project_id}/cases/{case_id}/read",
+  input: z.object({ project_id: rowId, case_id: rowId, read_through: instant }),
+  output: z.object({ read_through: z.string() }),
+  permissions: ["project.read"],
+  phase: 1,
+  description:
+    "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown. The marker only moves forward and never past now.",
+});
+
+/** A followed case with comments the caller has not read. */
+export const UnreadCaseRow = z
+  .object({
+    case_id: z.string(),
+    project_id: z.string(),
+    number: z.number(),
+    title: z.string(),
+    process_name: z.string(),
+    /** How many comments the caller has not read. */
+    unread: z.number().int(),
+    /** When the newest of them was posted, and by whom. */
+    last_comment_at: z.string(),
+    last_author_actor_id: z.string(),
+  })
+  .meta({ id: "UnreadCaseRow" });
+export type UnreadCaseRow = z.infer<typeof UnreadCaseRow>;
+
+export const listUnreadCases = contract({
+  name: "list-unread-cases",
+  group: "collaboration",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/unread-cases",
+  input: z.object({
+    ...pageInput,
+    limit: z.coerce.number<number | string>().int().min(1).max(25).default(25),
+  }),
+  output: countedPage(UnreadCaseRow),
+  permissions: [],
+  phase: 1,
+  description:
+    "The cases the caller follows that have comments they have not read, in every project they can see, the newest comment first, 25 at most to a page, the first page saying how many there are. A person follows the cases they started, were asked on, decided, commented on, or were mentioned or answered on.",
 });
 
 /**
@@ -273,6 +331,8 @@ export const collaborationContracts = [
   updateComment,
   listCommentVersions,
   deleteComment,
+  markCaseRead,
+  listUnreadCases,
   listViews,
   getView,
   createView,

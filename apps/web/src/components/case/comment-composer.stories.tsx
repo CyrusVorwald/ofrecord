@@ -154,7 +154,7 @@ export const ProblemAtBody: Story = {
             }),
           ),
       ],
-      [/GET .*\/comments\?/, () => json(200, { items: [], next_cursor: null })],
+      [/GET .*\/comments\?/, () => json(200, { items: [], next_cursor: null, read_through: null })],
     ]),
   play: async ({ canvas, canvasElement, userEvent }) => {
     const textbox = await field(canvasElement);
@@ -259,7 +259,7 @@ export const MentionChosen: Story = {
           return json(201, { ...body, edited_at: null });
         },
       ],
-      [/GET .*\/comments\?/, () => json(200, { items: [], next_cursor: null })],
+      [/GET .*\/comments\?/, () => json(200, { items: [], next_cursor: null, read_through: null })],
     ]);
   },
   play: async ({ canvas, canvasElement, userEvent }) => {

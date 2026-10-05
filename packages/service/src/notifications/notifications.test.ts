@@ -577,12 +577,23 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(told.map((n) => n.send_after)).toEqual([instant]);
   });
 
-  it("drops a notice about a comment once it is deleted, no longer mentions them, or its case is out of their reach", async () => {
+  it("drops a notice about a comment once it is deleted, read, no longer mentions them, or its case is out of their reach", async () => {
     const caseId = (await h.startPurchase({ amount: "10", vendor: "Commented" })).case.id;
     const at = (p: "reviewer" | "approver" | "admin") =>
       mentionMarkdown(h.people[p].displayName, h.people[p].id);
     const post = (body: string) =>
       h.run<{ id: string }>("create-comment", "requester", { case_id: caseId, body });
+    // Read before its wait is over, a mention tells nobody.
+    const seen = await h.run<{ id: string; created_at: string }>("create-comment", "reviewer", {
+      case_id: caseId,
+      body: `${at("admin")} zero.`,
+    });
+    await h.run("mark-case-read", "admin", {
+      project_id: projectId(),
+      case_id: caseId,
+      read_through: seen.created_at,
+    });
+    h.clock.advance(1000);
     const deleted = await post(`${at("reviewer")} one.`);
     await h.run("delete-comment", "requester", { comment_id: deleted.id });
     const unmentioned = await post(`${at("reviewer")} two.`);
@@ -606,12 +617,15 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       case_id: caseId,
       reason: "Not needed.",
     });
+    // A mention waits five minutes before it is sent.
+    h.clock.advance(5 * 60_000);
     await h.drain();
     const about = async (comment: { id: string }) => {
       const [n] = (await notices(caseId)).filter((x) => x.detail.comment_id === comment.id);
       if (!n) throw new Error("no notice about the comment");
       return n;
     };
+    expectDropped(await about(seen), "read");
     expectDropped(await about(deleted), "comment_deleted");
     expectDropped(await about(unmentioned), "not_mentioned");
     expectDropped(await about(unread), "not_eligible");

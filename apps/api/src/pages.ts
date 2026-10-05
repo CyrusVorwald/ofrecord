@@ -45,7 +45,7 @@ export function page(
     html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title}</title><style>${raw(pageCss)}</style></head>
-<body class="mx-auto flex max-w-xl flex-col gap-8 px-5 pt-8 pb-12 antialiased">${body}</body></html>`,
+<body class="antialiased"><main class="mx-auto flex max-w-xl flex-col gap-8 px-5 pt-8 pb-12">${body}</main></body></html>`,
     status,
   );
 }

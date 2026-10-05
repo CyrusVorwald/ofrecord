@@ -1,4 +1,5 @@
 import { formatDate } from "@ofrecord/engine";
+import { COMMENT_MAX } from "@ofrecord/schemas/comment-text";
 import {
   type CaseHeading,
   commentHtml,
@@ -125,8 +126,10 @@ export interface Typed {
   refusal?: { code: string; message: string };
   /** Why the file was not added. */
   uploadRefusal?: string;
-  /** What was just done: "Added Laptop quote". */
-  done?: string;
+  /** What the post before this page did, as its redirect names it. */
+  done?: "comment" | "file";
+  /** A comment not posted: what was typed, and why. */
+  comment?: { text: string; problem: string };
 }
 
 export const fileTooLarge = `Choose a file up to ${fileSizeText(EMAIL_UPLOAD_MAX_BYTES)}.`;
@@ -167,6 +170,22 @@ ${
 }
 
 /**
+ * A comment on the case, top-level, in markdown as typed (DECISIONS.md, the emailed comment form).
+ * One not posted comes back in the field with why above it.
+ */
+function commentForm(secret: string, view: LandingView, typed: Typed) {
+  if (!view.mayComment) return "";
+  const problem = typed.comment?.problem;
+  return html`<form method="post" action="${base(secret)}/comment#comment" id="comment" class="flex flex-col gap-3 border-t pt-6">
+${typed.done === "comment" ? alert("success", "Comment posted") : ""}
+<label for="comment-body" class="${ui.label}">Comment</label>
+${problem ? html`<p id="comment-error" class="text-sm font-medium text-destructive">${problem}</p>` : ""}
+<textarea id="comment-body" name="body" rows="4" maxlength="${COMMENT_MAX}"${problem ? html` aria-describedby="comment-error" aria-invalid="true"` : ""} class="${ui.textarea}">${typed.comment?.text ?? ""}</textarea>
+<button type="submit" class="${ui.buttonOutline}">Comment</button>
+</form>`;
+}
+
+/**
  * The decision (DECISIONS.md, the emailed decision page): one form whose buttons each post their
  * Outcome's name, so the choice arrives with the reason and needs no script. The satisfying
  * Outcome's button comes first, alone; then the reason and the other Outcomes, so a person who
@@ -203,17 +222,17 @@ function actions(secret: string, view: LandingView, typed: Typed, signedInName?:
       : html`<div class="flex flex-col gap-4"><p class="text-pretty">This decision needs you to sign in first.</p>
 ${signInButton(view.signIn.href)}</div>`;
   }
-  const done = typed.done ? alert("success", typed.done) : "";
+  const done = typed.done === "file" ? alert("success", "File added") : "";
   if (view.cannotDecide || view.outcomes.length === 0) {
     return html`<div class="flex flex-col gap-6">${done}${uploadForm(secret, view, typed)}
-${alert("default", "You cannot decide now", view.cannotDecide)}</div>`;
+${alert("default", "You cannot decide now", view.cannotDecide)}${commentForm(secret, view, typed)}</div>`;
   }
   const refused =
     typed.refusal && typed.refusal.code !== "rationale-required"
       ? refusal("Not recorded", typed.refusal.message)
       : "";
   return html`<div class="flex flex-col gap-6">${done}${uploadForm(secret, view, typed)}
-${refused}${decisionForm(secret, view, typed)}</div>`;
+${refused}${decisionForm(secret, view, typed)}${commentForm(secret, view, typed)}</div>`;
 }
 
 /** The facts as a list of labels and values, divided. */
