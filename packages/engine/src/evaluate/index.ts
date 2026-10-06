@@ -169,8 +169,14 @@ export function render(
   const stages: StageEvaluation[] = [...analysis.normalized.stages.values()].map((s) => {
     const entered = !s.entersWhen || (analysis.milestones.get(s.entersWhen)?.reached ?? false);
     const complete = analysis.milestones.get(s.completesAt)?.reached ?? false;
-    const status = complete ? "complete" : entered && !analysis.ended ? "active" : "not_entered";
-    const open = (analysis.ended ? [] : s.requirements).filter((id) => {
+    const status = complete
+      ? "complete"
+      : analysis.ended
+        ? "ended"
+        : entered
+          ? "active"
+          : "not_entered";
+    const open = s.requirements.filter((id) => {
       const st = analysis.requirements.get(id)?.status;
       return st !== undefined && isWorkable(st);
     });

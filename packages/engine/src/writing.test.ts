@@ -637,6 +637,7 @@ describe("how the engine writes", () => {
         "has been vetoed",
         "needs to be reconfirmed",
         "no longer applies",
+        "ended with the case",
       ].map((phrase) => `${r} cannot be waived because it ${phrase}.`),
     );
     expectWritten(
@@ -755,6 +756,7 @@ describe("how the engine writes", () => {
       );
     }
     expect(sentences.length).toBeGreaterThan(100);
+    expect(sentences).toContain("Zed Budget review ended with the case.");
     expectWritten(sentences, [
       ...stateNames(states[0] as CaseState),
       "Zed Project Office",

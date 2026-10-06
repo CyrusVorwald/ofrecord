@@ -3733,7 +3733,8 @@
                 "waived",
                 "vetoed",
                 "needs_reconfirmation",
-                "withdrawn"
+                "withdrawn",
+                "ended"
               ],
               "type": "string"
             },
@@ -3749,7 +3750,8 @@
                 "waived",
                 "vetoed",
                 "needs_reconfirmation",
-                "withdrawn"
+                "withdrawn",
+                "ended"
               ],
               "type": "string"
             },
@@ -5361,7 +5363,8 @@
               "waived",
               "vetoed",
               "needs_reconfirmation",
-              "withdrawn"
+              "withdrawn",
+              "ended"
             ],
             "type": "string"
           },
@@ -5514,7 +5517,8 @@
             "enum": [
               "not_entered",
               "active",
-              "complete"
+              "complete",
+              "ended"
             ],
             "type": "string"
           }
@@ -17131,7 +17135,8 @@
                                   "waived",
                                   "vetoed",
                                   "needs_reconfirmation",
-                                  "withdrawn"
+                                  "withdrawn",
+                                  "ended"
                                 ],
                                 "type": "string"
                               },

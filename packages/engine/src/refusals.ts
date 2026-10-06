@@ -178,4 +178,5 @@ export const statusPhrase: Record<RequirementStatus, string> = {
   vetoed: "has been vetoed",
   needs_reconfirmation: "needs to be reconfirmed",
   withdrawn: "no longer applies",
+  ended: "ended with the case",
 };

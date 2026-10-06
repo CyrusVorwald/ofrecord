@@ -315,6 +315,9 @@ export function statusExplanation(
     case "withdrawn":
       parts.push(a.removedBy ? `${name} was removed.` : `${name} no longer applies.`);
       break;
+    case "ended":
+      parts.push(`${name} ended with the case.`);
+      break;
     case "waived":
       if (a.waiver) {
         parts.push(

@@ -448,6 +448,7 @@ const stageMarks = {
   complete: <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />,
   active: <CircleDotIcon aria-hidden className="mt-0.5 size-4 shrink-0" />,
   not_entered: <CircleIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />,
+  ended: <CircleIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />,
 };
 
 /** The record beside the case: its details, then where it stands by stage and milestone. */
