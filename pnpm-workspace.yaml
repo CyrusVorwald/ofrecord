@@ -145,6 +145,7 @@ overrides:
   "fast-uri@<3.1.8": "3.1.8"
   "ip-address@<=10.7.0": "10.7.1"
   "qs@<6.16.0": "6.16.0"
+  "source-map-js@<1.2.2": "1.2.2"
   "@esbuild-kit/core-utils>esbuild": "0.25.12"
 
 ignoredOptionalDependencies:
