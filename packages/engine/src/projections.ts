@@ -119,8 +119,9 @@ function stageEvents(before: Evaluation, after: Evaluation): CaseEvent[] {
 }
 
 /**
- * The events a command's change of evaluation derives. Assignment events are the service's, derived
- * from the rows it opens and closes (packages/service, cases/projections.ts).
+ * The events a command's change of evaluation derives; a Requirement that ended with the case is
+ * said by `case.ended`, as its Stages are. Assignment events are the service's, derived from the
+ * rows it opens and closes (packages/service, cases/projections.ts).
  */
 export function events(
   before: { evaluation: Evaluation },
@@ -130,7 +131,7 @@ export function events(
   const prior = new Map(before.evaluation.requirements.map((r) => [r.id, r.status]));
   for (const r of after.evaluation.requirements) {
     const old = prior.get(r.id);
-    if (old !== r.status) {
+    if (old !== r.status && r.status !== "ended") {
       out.push({
         type: "case.requirement_changed",
         payload: { requirement_id: r.id, from: old ?? null, to: r.status },

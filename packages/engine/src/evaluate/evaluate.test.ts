@@ -1157,8 +1157,35 @@ describe("evaluate", () => {
     expect(e.blockers).toEqual(["This case ended on 1 May 2026 as rejected."]);
     expect(e.actions).toEqual([]);
     expect(e.stages.map((x) => [x.status, x.explanation])).toEqual([
-      ["not_entered", "The case ended before Review was complete."],
-      ["not_entered", "The case ended before Decision was complete."],
+      ["ended", "The case ended before Review was complete."],
+      ["ended", "The case ended before Decision was complete."],
+    ]);
+  });
+
+  it("ends what was still open with the case, and keeps what was satisfied or waived", () => {
+    const s = caseWith({
+      evidence: [document(2, "documents", "doc-quote", "v1")],
+      decisions: [decision(3, "documents", "ana", { outcome: "Submit" })],
+      changes: [
+        change(4, { kind: "waived", requirementId: "legal", reason: "Covered" }),
+        change(5, { kind: "ended", state: "closed", by: "kim" }),
+      ],
+    });
+    const e = evaluate(s, now);
+    expect(e.requirements.map((r) => [r.id, r.status, storedStatus(r.status)])).toEqual([
+      ["documents", "satisfied", "satisfied"],
+      ["budget", "ended", "open"],
+      ["legal", "waived", "waived"],
+      ["approval", "ended", "open"],
+    ]);
+    expect(req(s, "budget")).toMatchObject({
+      explanation: "Budget review ended with the case.",
+      overdue: false,
+      dueSentence: null,
+    });
+    expect(e.stages.map((x) => [x.status, x.open])).toEqual([
+      ["ended", []],
+      ["ended", []],
     ]);
   });
 

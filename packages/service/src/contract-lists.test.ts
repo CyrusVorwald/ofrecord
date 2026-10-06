@@ -41,10 +41,12 @@ const bindings: Record<string, () => void> = {
   renditionKinds: same(schemas.renditionKinds, stored.renditionKinds),
   requirementKinds: same(schemas.requirementKinds, stored.requirementKinds),
   requirementOrigins: same(schemas.requirementOrigins, stored.requirementOrigins),
-  // The column stores `blocked` as `open` and `needs_reconfirmation` as `satisfied` (the engine's
-  // `storedStatus`), so it holds the evaluation's statuses less those two.
+  // The column stores `blocked` and `ended` as `open` and `needs_reconfirmation` as `satisfied`
+  // (the engine's `storedStatus`), so it holds the evaluation's statuses less those three.
   requirementStatuses: same(
-    schemas.requirementStatuses.filter((s) => s !== "blocked" && s !== "needs_reconfirmation"),
+    schemas.requirementStatuses.filter(
+      (s) => s !== "blocked" && s !== "ended" && s !== "needs_reconfirmation",
+    ),
     stored.requirementStatuses,
   ),
   versionStatuses: same(schemas.versionStatuses, stored.documentVersionStatuses),

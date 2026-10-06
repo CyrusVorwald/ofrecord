@@ -69,12 +69,14 @@ export const requirementStatusLabels: Record<RequirementStatus, string> = {
   vetoed: "Vetoed",
   needs_reconfirmation: "Needs reconfirmation",
   withdrawn: "Withdrawn",
+  ended: "Ended",
 };
 
 export const stageStatusLabels: Record<StageEvaluation["status"], string> = {
   not_entered: "Not active",
   active: "Active",
   complete: "Complete",
+  ended: "Ended",
 };
 
 /** Each attribute type as the type picker and an attribute's row name it. */

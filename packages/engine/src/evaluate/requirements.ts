@@ -239,6 +239,7 @@ function analyzeBlocking(
   now: Date,
   requirements: Map<string, Unblocked>,
   milestones: CaseAnalysis["milestones"],
+  ended: boolean,
 ): RequirementAnalysis {
   const pending = isPending(a.baseStatus);
   const pendingReturns = pending ? pendingReturnsOf(a, state, requirements) : [];
@@ -255,7 +256,9 @@ function analyzeBlocking(
     : [];
   const blocked =
     blockedByRequirements.length > 0 || blockedByMilestones.length > 0 || pendingReturns.length > 0;
-  const status = blocked ? "blocked" : a.baseStatus;
+  const live = blocked ? "blocked" : a.baseStatus;
+  // On a Case that ended, what was still to be worked ended with it; what was settled keeps its status.
+  const status = ended && isWorkable(live) ? "ended" : live;
   return {
     ...a,
     status,
@@ -276,14 +279,17 @@ export function analyze(input: CaseState, now: Date): CaseAnalysis {
     unblocked.set(base.id, analyzeUnblocked(base, state, evidence));
   }
   const milestones = analyzeMilestones(n, unblocked);
-  const requirements = new Map<string, RequirementAnalysis>();
-  for (const [id, a] of unblocked) {
-    requirements.set(id, analyzeBlocking(a, state, now, unblocked, milestones));
-  }
-  const order = displayOrder(n, [...requirements.keys()]);
   const ended = state.changes
     .filter((c): c is Change & { kind: "ended" } => c.kind === "ended")
     .at(-1);
+  const requirements = new Map<string, RequirementAnalysis>();
+  for (const [id, a] of unblocked) {
+    requirements.set(
+      id,
+      analyzeBlocking(a, state, now, unblocked, milestones, ended !== undefined),
+    );
+  }
+  const order = displayOrder(n, [...requirements.keys()]);
   return { normalized: n, evidence, requirements, order, milestones, ...(ended ? { ended } : {}) };
 }
 
@@ -300,13 +306,13 @@ export function requirementSpecOf(
 }
 
 /**
- * What the `case_requirements.status` column stores: `blocked` and `needs_reconfirmation` are
- * derived, so they store as `open` and `satisfied` (docs/case-model.md, Execution core).
+ * What the `case_requirements.status` column stores: `blocked`, `ended`, and `needs_reconfirmation`
+ * are derived, so they store as `open`, `open`, and `satisfied` (docs/case-model.md, Execution core).
  */
 export function storedStatus(
   status: RequirementStatus,
-): Exclude<RequirementStatus, "blocked" | "needs_reconfirmation"> {
-  if (status === "blocked") return "open";
+): Exclude<RequirementStatus, "blocked" | "ended" | "needs_reconfirmation"> {
+  if (status === "blocked" || status === "ended") return "open";
   if (status === "needs_reconfirmation") return "satisfied";
   return status;
 }

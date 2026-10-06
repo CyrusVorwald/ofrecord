@@ -9,6 +9,7 @@ type Tone = "secondary" | "success" | "warning" | "destructive" | "quiet";
 const requirementTones: Record<RequirementStatus, Tone> = {
   open: "secondary",
   waived: "secondary",
+  ended: "secondary",
   satisfied: "success",
   needs_reconfirmation: "warning",
   vetoed: "destructive",

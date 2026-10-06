@@ -228,7 +228,7 @@ const listCases = implement(contracts.listCases, {
              AND (${input.final_state ?? null}::text IS NULL OR (${input.final_state ?? null}::text = 'active' AND c.final_state IS NULL) OR c.final_state = ${input.final_state ?? null}::text)
              AND (${input.started_from ?? null}::timestamptz IS NULL OR c.started_at >= ${input.started_from ?? null}::timestamptz)
              AND (${input.started_until ?? null}::timestamptz IS NULL OR c.started_at < ${input.started_until ?? null}::timestamptz)
-             AND (${input.requirement_id ?? null}::text IS NULL OR EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND cr.requirement_id = ${input.requirement_id ?? null}::text AND cr.status = 'open'))
+             AND (${input.requirement_id ?? null}::text IS NULL OR EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND cr.requirement_id = ${input.requirement_id ?? null}::text AND cr.status = 'open') AND c.final_state IS NULL)
              AND ${assignee ? sql`EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND a.status = 'open' AND ${waitingOn(assignee)})` : sql`true`}
              AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = ${caseOverdue(ctx.now)})
              AND ${caseSearch(input.q)}

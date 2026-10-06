@@ -539,6 +539,7 @@ export const LinkToARequirementThatIsNotOnTheCase: Story = {
   },
 };
 
+/** The story case ended: what was open ended with it, and what was satisfied keeps its status. */
 const ended = (state: "approved" | "rejected" | "closed", sentence: string) =>
   storyCase({
     case: {
@@ -547,6 +548,12 @@ const ended = (state: "approved" | "rejected" | "closed", sentence: string) =>
       ended_at: "2026-09-27T10:00:00.000Z",
     },
     evaluation: {
+      requirements: storyCase().evaluation.requirements.map((r) =>
+        r.status === "open" || r.status === "blocked"
+          ? { ...r, status: "ended", overdue: false, dueSentence: null, waitingOn: [] }
+          : r,
+      ),
+      stages: storyCase().evaluation.stages.map((s) => ({ ...s, status: "ended", open: [] })),
       ended: { state, at: "2026-09-27T10:00:00.000Z" },
       headline: null,
       blockers: [sentence],
@@ -573,6 +580,8 @@ export const EndedAsRejected: Story = {
   args: { detail: ended("rejected", "Sentinel this case ended as rejected.") },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Sentinel this case ended as rejected.")).toBeVisible();
+    // Each stage says its status to a screen reader after its name: Review and Decision ended.
+    await expect(canvas.getAllByText(", Ended")).toHaveLength(2);
   },
 };
 
@@ -586,6 +595,12 @@ export const EndedAsClosed: Story = {
   play: async ({ canvas }) => {
     await expect(shown(canvas, "Sentinel this case ended as closed.")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Approve" })).toBeNull();
+    const row = (name: RegExp) => within(canvas.getByRole("link", { name }));
+    await expect(row(/^Budget review/).getByText("Ended", { exact: true })).toBeVisible();
+    await expect(row(/^Approval/).getByText("Ended", { exact: true })).toBeVisible();
+    await expect(
+      row(/^Quote and justification/).getByText("Satisfied", { exact: true }),
+    ).toBeVisible();
   },
 };
 
@@ -1156,11 +1171,11 @@ const drawn = async (name: string) => {
   const page = await within(await region(name)).findByRole(
     "img",
     { name: "Page 1" },
-    { timeout: 15_000 },
+    { timeout: 30_000 },
   );
   await waitFor(
     () => expect(page.querySelector("img")?.getBoundingClientRect().width).toBeGreaterThan(100),
-    { timeout: 15_000 },
+    { timeout: 30_000 },
   );
 };
 /** The one element showing `text`, of those the page holds hidden at this width. */

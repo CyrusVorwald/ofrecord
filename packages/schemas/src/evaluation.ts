@@ -18,11 +18,12 @@ export const requirementStatuses = [
   "vetoed",
   "needs_reconfirmation",
   "withdrawn",
+  "ended",
 ] as const;
 export type RequirementStatus = (typeof requirementStatuses)[number];
 
 export const requirementOrigins = ["definition", "added", "condition"] as const;
-export const stageStatuses = ["not_entered", "active", "complete"] as const;
+export const stageStatuses = ["not_entered", "active", "complete", "ended"] as const;
 export type FinalState = (typeof finalStates)[number];
 
 export const DecisionRef = z

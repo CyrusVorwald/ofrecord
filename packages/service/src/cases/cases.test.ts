@@ -773,6 +773,12 @@ describe.skipIf(!hasDatabase())("cases", () => {
       final_state: "closed",
     });
     expect(listed.items.map((x) => x.id)).toEqual([fourth.case.id]);
+    // Its open requirement ended with it, so the requirement filter no longer lists it.
+    const stillOpen = await h.run<{ items: { id: string }[] }>("list-cases", "admin", {
+      project_id: projectId,
+      requirement_id: "documents",
+    });
+    expect(stillOpen.items.map((x) => x.id)).not.toContain(fourth.case.id);
   });
 
   it("cites every current evidence item in a decision, whatever the body names", async () => {
