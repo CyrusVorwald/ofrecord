@@ -200,7 +200,6 @@ const createDocument = implement(contracts.createDocument, {
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
     ctx.permissions.requireOn(projectId, "write");
-    await refuseArchived(ctx.tx, projectId, "FOR KEY SHARE");
     return insertDocument(ctx, {
       projectId,
       documentTypeSlug: input.document_type_slug,
@@ -283,7 +282,6 @@ const createUpload = implement(contracts.createUpload, {
   scope: "project",
   async handler(ctx, input) {
     checkFileSize(input.size_bytes, MAX_PDF_READ_BYTES);
-    await refuseArchived(ctx.tx, input.project_id, "FOR KEY SHARE");
     return reserveUpload(ctx, {
       documentId: null,
       projectId: input.project_id,

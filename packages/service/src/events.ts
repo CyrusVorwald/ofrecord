@@ -5,7 +5,7 @@ import type { EventType } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { systemActorOf } from "./permissions.ts";
-import type { Scope } from "./scope.ts";
+import { type Scope, scopeOf } from "./scope.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 import { jsonb } from "./sql.ts";
 
@@ -24,6 +24,26 @@ export interface OutboundEvent {
   caseId?: string;
   payload: Record<string, unknown>;
 }
+
+/**
+ * A definition's change, one event for every kind (docs/api-surface.md, Events): its subject is the
+ * definition, and a saved version gives its number.
+ */
+export const definitionChanged = (
+  ctx: { tx: Tx; session: { organizationId: string }; actor: { id: string }; now: Date },
+  kind: "process" | "form" | "policy" | "object" | "attribute",
+  id: string,
+  projectId: string | null,
+  versionNumber?: number,
+): Promise<void> =>
+  emitEvents(ctx.tx, scopeOf(ctx), [
+    {
+      type: "definition.changed",
+      subjectId: id,
+      projectId,
+      payload: versionNumber === undefined ? { kind } : { kind, version_number: versionNumber },
+    },
+  ]);
 
 export const EVENTS_CHANNEL = "ofrecord_events";
 

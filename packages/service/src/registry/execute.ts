@@ -1,6 +1,7 @@
 import { isPerson } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { consumeMagicLink } from "../auth/magic-links.ts";
+import { refuseArchived } from "../cases/load-state.ts";
 import {
   inFlight,
   invalid,
@@ -102,6 +103,11 @@ export async function execute(
           } else if (op.scope === "organization") {
             for (const p of op.permissions) ctx.require(p, null);
           }
+        }
+        // Nothing changes in an archived project (DECISIONS.md): every write that names one is
+        // refused here, under the key share archiving's `FOR UPDATE` waits on.
+        if (op.kind !== "read" && !op.archived && typeof input.project_id === "string") {
+          await refuseArchived(tx, input.project_id, "FOR KEY SHARE");
         }
         if (caller.magicLink) {
           // Used before the command runs, in its transaction: a refusal rolls the use back too.

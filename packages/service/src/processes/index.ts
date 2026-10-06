@@ -12,10 +12,9 @@ import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { refuseArchived } from "../cases/load-state.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
 import { invalid, notFound, refused, slugTaken } from "../errors.ts";
-import { emitEvents } from "../events.ts";
+import { definitionChanged } from "../events.ts";
 import { ensureForm, findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
 import { asSystem, ensureRole } from "../permissions.ts";
@@ -132,8 +131,7 @@ async function saveVersion(
   await ctx.tx.execute(
     sql`UPDATE processes SET current_version_id = ${id} WHERE id = ${process.id}`,
   );
-  const scope = scopeOf(ctx);
-  await audit(ctx.tx, scope, {
+  await audit(ctx.tx, scopeOf(ctx), {
     kind: "process_version.saved",
     actorId: ctx.actor.id,
     channel: ctx.channel,
@@ -141,14 +139,7 @@ async function saveVersion(
     subjectId: id,
     detail: { process_id: process.id, version_number: versionNumber },
   });
-  await emitEvents(ctx.tx, scope, [
-    {
-      type: "process_version.saved",
-      subjectId: id,
-      projectId: process.project_id,
-      payload: { process_id: process.id, version_number: versionNumber },
-    },
-  ]);
+  await definitionChanged(ctx, "process", process.id, process.project_id, versionNumber);
   return loadProcessVersion(ctx.tx, id);
 }
 
@@ -269,7 +260,6 @@ const checkProcess = implement(contracts.checkProcess, {
 const createProcess = implement(contracts.createProcess, {
   scope: "project",
   async handler(ctx, input) {
-    await refuseArchived(ctx.tx, input.project_id, "FOR KEY SHARE");
     const object = await one<{ project_id: string | null }>(
       ctx.tx,
       sql`SELECT project_id FROM objects WHERE id = ${input.object_id}`,
@@ -289,7 +279,6 @@ const createProcess = implement(contracts.createProcess, {
 const saveProcessVersion = implement(contracts.saveProcessVersion, {
   scope: "project",
   async handler(ctx, input) {
-    await refuseArchived(ctx.tx, input.project_id, "FOR KEY SHARE");
     const process = await loadProcess(ctx.tx, input.project_id, input.process_id);
     return saveVersion(ctx, process, input.definition, input.source ?? null, input.base_version_id);
   },
@@ -343,8 +332,6 @@ const enableTemplate = implement(contracts.enableTemplate, {
   async handler(ctx, input) {
     const template = templates[input.template];
     if (!template) throw invalid("There is no template by that name.");
-    // Under the row lock archiving takes, so no process arrives in a project as it is archived.
-    await refuseArchived(ctx.tx, input.project_id, "FOR UPDATE");
     return installTemplate(ctx, input.project_id, template);
   },
 });
@@ -361,6 +348,7 @@ async function insertProcess(
         ON CONFLICT (project_id, slug) DO NOTHING RETURNING id`,
   );
   if (!inserted) throw slugTaken("process", input.slug, projectId);
+  await definitionChanged(ctx, "process", inserted.id, projectId);
   return inserted.id;
 }
 

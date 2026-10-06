@@ -137,6 +137,8 @@ export const createDocumentType = contract({
   output: DocumentTypeRow,
   status: 201,
   permissions: ["org.definitions.manage"],
+  // Document types are the organization's and name no project.
+  archived: "allowed",
   confirmation: "Create the document type {name}.",
   description: "Creates a document type that requirements can name.",
 });

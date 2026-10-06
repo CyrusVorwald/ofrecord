@@ -16,40 +16,40 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 2164,
-      "reason": "Lowered by the architecture pass's third slice: the Audit package writes canonical JSON through the engine's one serializer."
+      "lines": 2176,
+      "reason": "The dynamic review (commits 0837b2e to 55bed1c, 5 to 6 October 2026) added the checks, refusals, and states 171 confirmed findings showed missing: strict inputs in schemas, the blocked-requirement and duplicate-id checks in the engine, the archived-project, NUL, visibility, and evidence rules in the service, the focus, not-found, and offline states in the web app, and the proofs in tools; the architecture pass's slice E then took the per-handler archived checks out."
     },
     "@ofrecord/db": {
-      "lines": 2218,
-      "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
+      "lines": 2243,
+      "reason": "The dynamic review (commits 0837b2e to 55bed1c, 5 to 6 October 2026) added the checks, refusals, and states 171 confirmed findings showed missing: strict inputs in schemas, the blocked-requirement and duplicate-id checks in the engine, the archived-project, NUL, visibility, and evidence rules in the service, the focus, not-found, and offline states in the web app, and the proofs in tools; the architecture pass's slice E then took the per-handler archived checks out."
     },
     "@ofrecord/engine": {
-      "lines": 4472,
-      "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
+      "lines": 4559,
+      "reason": "The dynamic review (commits 0837b2e to 55bed1c, 5 to 6 October 2026) added the checks, refusals, and states 171 confirmed findings showed missing: strict inputs in schemas, the blocked-requirement and duplicate-id checks in the engine, the archived-project, NUL, visibility, and evidence rules in the service, the focus, not-found, and offline states in the web app, and the proofs in tools; the architecture pass's slice E then took the per-handler archived checks out."
     },
     "@ofrecord/ports": {
       "lines": 235,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/schemas": {
-      "lines": 4537,
-      "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
+      "lines": 4669,
+      "reason": "The dynamic review (commits 0837b2e to 55bed1c, 5 to 6 October 2026) added the checks, refusals, and states 171 confirmed findings showed missing: strict inputs in schemas, the blocked-requirement and duplicate-id checks in the engine, the archived-project, NUL, visibility, and evidence rules in the service, the focus, not-found, and offline states in the web app, and the proofs in tools; the architecture pass's slice E then took the per-handler archived checks out."
     },
     "@ofrecord/service": {
-      "lines": 14127,
-      "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
+      "lines": 14220,
+      "reason": "The dynamic review (commits 0837b2e to 55bed1c, 5 to 6 October 2026) added the checks, refusals, and states 171 confirmed findings showed missing: strict inputs in schemas, the blocked-requirement and duplicate-id checks in the engine, the archived-project, NUL, visibility, and evidence rules in the service, the focus, not-found, and offline states in the web app, and the proofs in tools; the architecture pass's slice E then took the per-handler archived checks out."
     },
     "@ofrecord/ui": {
       "lines": 3184,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 16308,
-      "reason": "Package 11c, forms and their versions. web +1016: the form editor, field cards, form page and version page, preview, and form draft functions with the three routes (+747); the editor chrome both editors share, the version draft hook, save actions, heading, discard, newer-version notice, Edit entry, and the versions list and version section, less what the process editor, process page, and part card gave up to them (+132); the card-stack moves, actions, and add button moved from part-card (+17); drafts keyed by kind replacing process-drafts (+11); New form and linked Forms rows in settings (+49); tables, shell (+8). schemas +62: FormSchema refinements with messages, optionsIssue shared with attribute config, list-form-versions and base_version_id. service +43: list-form-versions, refuseStaleBase shared by processes and forms, one texter for notices, history, and the audit package, retitling cases in the projections' repair and on archive-attribute. Package 11c fix pass (web -116 against 11c's 16424, +900 against HEAD's 15408; parts approximate): one VersionEditor frame for both editors, owning the header's Save and Discard, the heading, the discard confirmation, the save's problem, the newer version's notice, the refusal to a reader who may not edit, and the palette group, so EditForm's and EditProcess's refusal copies, DiscardConfirm, EditorHeading, the exported SaveActions and NewerVersionNotice, both editors' palette refs, and the Crumbs types are gone (-80); Saves to as one list of the intake processes' objects' attributes, the Target type, the per-object grouping, the savesTo lookup, and the field card's TypeFields and choices copy gone, ownTo the one rule (-30); the form page's Version wrapper and VersionsList's level prop gone, the preview drawn by the intake form's IntakeFields (-20); against the read-only Type, the offline line, the stand-in slugs and every version's slugs, the 400 kept until an edit, No fields yet, the check-process enabled flag, and the intake objects' attributes held in common (+14). service +43 over 11c: the save-form-version refusal of an attribute an intake process's object lacks, asActor for notices read as their recipient, the stale base read after the lock, as_of threaded into the history's record names, and archive-attribute's projects read as the System. schemas +1: list-processes rows carry intake."
+      "lines": 16963,
+      "reason": "The dynamic review (commits 0837b2e to 55bed1c, 5 to 6 October 2026) added the checks, refusals, and states 171 confirmed findings showed missing: strict inputs in schemas, the blocked-requirement and duplicate-id checks in the engine, the archived-project, NUL, visibility, and evidence rules in the service, the focus, not-found, and offline states in the web app, and the proofs in tools; the architecture pass's slice E then took the per-handler archived checks out."
     },
     "tools": {
-      "lines": 898,
-      "reason": "comments (package 14, slice 14d), +2 over 896: check-client allows the prosemirror.net address TipTap ships"
+      "lines": 990,
+      "reason": "The dynamic review (commits 0837b2e to 55bed1c, 5 to 6 October 2026) added the checks, refusals, and states 171 confirmed findings showed missing: strict inputs in schemas, the blocked-requirement and duplicate-id checks in the engine, the archived-project, NUL, visibility, and evidence rules in the service, the focus, not-found, and offline states in the web app, and the proofs in tools; the architecture pass's slice E then took the per-handler archived checks out."
     }
   }
 }

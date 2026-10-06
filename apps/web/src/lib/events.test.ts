@@ -5,12 +5,14 @@ import { FLUSH_MS, invalidationsFor, type StreamStatus, subscribeToEvents } from
 import { keys } from "./keys";
 import { sessionOptions } from "./session";
 import {
+  attributeList,
   commentList,
   commentVersions,
   formList,
   formVersionList,
   grantList,
   memberList,
+  objectList,
   packageList,
   policyList,
   policyOptions,
@@ -26,14 +28,14 @@ const caseId = "case-1";
 const projectId = "project-1";
 const subject = "subject-1";
 
-const message = (type: EventType, caseScoped = true): EventMessage => ({
+const message = (type: EventType, caseScoped = true, payload = {}): EventMessage => ({
   id: "event-1",
   type,
   subject_id: subject,
   project_id: projectId,
   case_id: caseScoped ? caseId : null,
   occurred_at: "2026-09-27T10:00:00.000Z",
-  payload: {},
+  payload,
 });
 
 const theCase = keys.case(caseId);
@@ -53,7 +55,10 @@ const administration = ["member.changed", "role_grant.changed", "project.changed
  * lists of Assignments and the sidebar's count only by an assignment's own events. The
  * administration events are held to the reads they reach below.
  */
-const expected: Record<Exclude<EventType, (typeof administration)[number]>, QueryKey[]> = {
+const expected: Record<
+  Exclude<EventType, (typeof administration)[number] | "definition.changed">,
+  QueryKey[]
+> = {
   "case.command_applied": caseChanged,
   "case.requirement_changed": caseChanged,
   "case.stage_changed": caseChanged,
@@ -77,11 +82,6 @@ const expected: Record<Exclude<EventType, (typeof administration)[number]>, Quer
   "comment.created": commentChanged,
   "comment.updated": commentChanged,
   "comment.deleted": commentChanged,
-  // A template's row says whether it installed the process, so another tab shows it enabled.
-  "process_version.saved": [projectProcesses, keys.lists("templates", { project_id: projectId })],
-  // A form's new fields are what the new case page asks, so the project's processes read it again.
-  "form_version.saved": [keys.lists("forms"), projectProcesses],
-  "policy_version.saved": [keys.lists("policies")],
   "audit_package.generated": [packages],
   "audit_package.failed": [packages],
 };
@@ -94,29 +94,32 @@ describe("invalidationsFor", () => {
     },
   );
 
-  it("reaches what the new case page and the project's templates read when a process version is saved", () => {
-    const marked = invalidationsFor(message("process_version.saved"));
-    for (const read of [
-      keys.process(projectId, "process-1"),
-      keys.list("processes", { project_id: projectId, startable: true, limit: 200 }, "all"),
-      templateList(projectId).queryKey,
-    ]) {
-      expect(marked.some((key) => partialMatchKey(read, key))).toBe(true);
-    }
+  /**
+   * A definition's change reaches, in another tab, what its kind is read in: a process's page, the
+   * new case page, and the templates; a form's and a policy's own reads and versions, and the new
+   * case page's fields; an object's tabs and the process editor's applicability picker.
+   */
+  it.each([
+    [
+      "process",
+      [
+        keys.process(projectId, "process-1"),
+        keys.list("processes", { project_id: projectId, startable: true, limit: 200 }, "all"),
+        templateList(projectId).queryKey,
+      ],
+    ],
+    ["form", [formList(projectId).queryKey, formVersionList("form-1").queryKey, projectProcesses]],
+    ["policy", [policyList(projectId).queryKey, policyOptions("policy-1", "2026-10-06").queryKey]],
+    ["object", [objectList(projectId).queryKey, attributeList({ object_id: "object-1" }).queryKey]],
+    ["attribute", [attributeList({ process_id: "process-1" }).queryKey]],
+  ])("definition.changed of a %s reaches what reads it", (kind, reads) => {
+    const marked = invalidationsFor(message("definition.changed", false, { kind }));
+    for (const read of reads) expect(marked.some((key) => partialMatchKey(read, key))).toBe(true);
   });
 
-  it("reaches another tab's forms and policies, their versions included, when a version is saved", () => {
-    const reaches = (type: EventType, read: QueryKey) =>
-      invalidationsFor(message(type, false)).some((key) => partialMatchKey(read, key));
-    for (const read of [formList(projectId).queryKey, formVersionList("form-1").queryKey]) {
-      expect(reaches("form_version.saved", read)).toBe(true);
-    }
-    for (const read of [
-      policyList(projectId).queryKey,
-      policyOptions("policy-1", "2026-10-06").queryKey,
-    ]) {
-      expect(reaches("policy_version.saved", read)).toBe(true);
-    }
+  it("marks nothing for a definition of a kind this tab does not know", () => {
+    const later = message("definition.changed", false, { kind: "view" });
+    expect(invalidationsFor(later)).toEqual([]);
   });
 
   it.each(["audit_package.generated", "audit_package.failed"] as const)(

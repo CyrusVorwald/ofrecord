@@ -23,7 +23,7 @@ import {
   ServiceError,
   slugTaken,
 } from "../errors.ts";
-import { emitEvents } from "../events.ts";
+import { definitionChanged, emitEvents } from "../events.ts";
 import { findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { reprojectOpenCases } from "../jobs/kinds/rebuild-projections.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
@@ -185,7 +185,7 @@ const createObject = implement(contracts.createObject, {
   scope: "handler",
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
-    await mayDefine(ctx, projectId);
+    ctx.permissions.requireOn(projectId, "definitions");
     const id = await insertObject(ctx, {
       projectId,
       name: input.name,
@@ -204,6 +204,7 @@ const updateObject = implement(contracts.updateObject, {
     await ctx.tx.execute(
       sql`UPDATE objects SET name = COALESCE(${input.name ?? null}, name), plural_name = COALESCE(${input.plural_name ?? null}, plural_name) WHERE id = ${input.object_id}`,
     );
+    await definitionChanged(ctx, "object", object.id, object.project_id);
     return loadObject(ctx, input.object_id);
   },
 });
@@ -295,6 +296,7 @@ async function insertObject(
         ON CONFLICT DO NOTHING RETURNING id`,
   );
   if (!inserted) throw slugTaken("object", input.slug, input.projectId);
+  await definitionChanged(ctx, "object", inserted.id, input.projectId);
   return inserted.id;
 }
 
@@ -322,6 +324,7 @@ async function insertAttribute(
                 ${input.name}, ${input.slug}, ${input.type}, ${input.is_required ?? false}, ${input.is_unique ?? false}, ${input.is_multi_value ?? false},
                 ${input.default_value == null ? null : jsonb(input.default_value)}, ${jsonb(input.config ?? {})}, ${ctx.actor.id})`,
   );
+  await definitionChanged(ctx, "attribute", id, projectId);
   return id;
 }
 
@@ -407,6 +410,7 @@ const updateAttribute = implement(contracts.updateAttribute, {
         const message = `Records already share a ${row.name}, so it cannot be unique.`;
         throw new ServiceError("conflict", message, { issues: [{ path: ["is_unique"], message }] });
       });
+    await definitionChanged(ctx, "attribute", row.id, row.project_id);
     return loadAttributeRow(ctx, input.attribute_id);
   },
 });
@@ -451,6 +455,7 @@ const archiveAttribute = implement(contracts.archiveAttribute, {
     await ctx.tx.execute(
       sql`UPDATE attributes SET archived_at = ${ctx.now} WHERE id = ${input.attribute_id} AND archived_at IS NULL`,
     );
+    await definitionChanged(ctx, "attribute", row.id, row.project_id);
     // A text attribute may title its object's open cases; the projections' repair titles them
     // again, in every project with a process on it, those the caller cannot see among them.
     const objectId = row.type === "text" ? row.object_id : null;

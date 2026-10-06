@@ -173,6 +173,8 @@ export const createProject = contract({
   output: ProjectRow,
   status: 201,
   permissions: ["org.manage"],
+  // It makes a project; there is none to be archived yet.
+  archived: "allowed",
   confirmation: "Create the project {name}.",
   description:
     "Creates a project; its slug comes from its name unless given. A taken slug answers 409.",
@@ -188,6 +190,8 @@ export const updateProject = contract({
   input: z.object({ project_id: rowId, name: named() }),
   output: ProjectRow,
   permissions: ["project.manage"],
+  // Administration of the project itself, which an archived one still has.
+  archived: "allowed",
   confirmation: "Rename the project to {name}.",
   description: "Renames a project.",
 });
@@ -202,6 +206,8 @@ export const archiveProject = contract({
   input: z.object({ project_id: rowId }),
   output: ProjectRow,
   permissions: ["project.manage"],
+  // Archiving again answers the project as it is.
+  archived: "allowed",
   confirmation: "Archive the project. Its cases stay readable and no case starts in it.",
   errors: ["project-has-open-cases"],
   destructive: true,
@@ -219,6 +225,8 @@ export const restoreProject = contract({
   input: z.object({ project_id: rowId }),
   output: ProjectRow,
   permissions: ["project.manage"],
+  // Bringing an archived project back is its purpose.
+  archived: "allowed",
   confirmation: "Bring the project back.",
   description: "Brings an archived project back.",
 });
@@ -239,6 +247,8 @@ export const inviteMember = contract({
   output: MemberRow,
   status: 201,
   permissions: ["project.manage"],
+  // Membership is the organization's; a grant in an archived project changes no record.
+  archived: "allowed",
   confirmation: "Invite {email}.",
   description:
     "Invites a person by email with the roles given; they become active on their first sign-in. A removed member's email brings that member back under the name they had, and one still invited is invited again. An active member's email answers 409.",
@@ -254,6 +264,8 @@ export const removeMember = contract({
   input: z.object({ member_id: rowId }),
   output: MemberRow,
   permissions: ["org.members.manage"],
+  // Membership is the organization's and names no project.
+  archived: "allowed",
   confirmation: "Remove this member. Their roles are revoked and they can no longer sign in.",
   errors: ["last-administrator"],
   destructive: true,
@@ -285,6 +297,8 @@ export const grantRole = contract({
   input: z.object({ member_id: idOf("Choose a member."), ...GrantInput.shape }),
   output: RoleGrantRow,
   permissions: ["project.manage"],
+  // Who may act is administration, not a record of the project.
+  archived: "allowed",
   confirmation: "Grant this role.",
   description:
     "Grants a role to a member, in one project or across the organization; an identical grant in force is answered as it is. A role with an organization permission is granted across the organization only.",
@@ -300,6 +314,8 @@ export const revokeRole = contract({
   input: z.object({ role_grant_id: rowId }),
   output: RoleGrantRow,
   permissions: ["project.manage"],
+  // Who may act is administration, not a record of the project.
+  archived: "allowed",
   confirmation: "Revoke this role.",
   errors: ["last-administrator"],
   destructive: true,

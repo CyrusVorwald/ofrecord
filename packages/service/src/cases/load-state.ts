@@ -69,9 +69,9 @@ type RowLock = "FOR UPDATE" | "FOR KEY SHARE";
 /**
  * No case of an archived Project changes or starts, nor its definitions or records (DECISIONS.md);
  * a row of the Organization, with no Project, is never refused, and a Project the caller cannot see
- * or that does not exist is not found. A start or a save holds `FOR KEY
- * SHARE`, which archiving's `FOR UPDATE` waits on and a start's numbering does not; enabling holds
- * `FOR UPDATE`, so two enables run one at a time.
+ * or that does not exist is not found. The registry runs it for every write whose input names a
+ * Project; a write that reaches its Project through a row runs it after the read. A write holds
+ * `FOR KEY SHARE`, which archiving's `FOR UPDATE` waits on and a start's numbering does not.
  */
 export async function refuseArchived(
   tx: Tx,

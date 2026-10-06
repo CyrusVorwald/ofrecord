@@ -86,13 +86,17 @@ describe.skipIf(!hasDatabase())("events carry their Project", () => {
     });
   };
 
-  it("names the Process's Project on a saved version", async () => {
-    expect(
-      await projectsOf({ type: "process_version.saved", subjectId: purchase.processVersionId }),
-    ).toEqual([projectId]);
-  });
+  /** The `definition.changed` events about one definition: each one's kind, version, and Project. */
+  const changes = (subjectId: string) =>
+    h.sql("admin", (tx) =>
+      rows<{ payload: unknown; project_id: string | null }>(
+        tx,
+        sql`SELECT payload, project_id::text AS project_id FROM events
+             WHERE type = 'definition.changed' AND subject_id = ${subjectId} ORDER BY sequence`,
+      ),
+    );
 
-  it("announces a saved form or policy version once, with its Project or none", async () => {
+  it("announces each definition's change once, by kind, with its Project or none", async () => {
     const schema = {
       schemaVersion: 1,
       fields: [{ slug: "reason", label: "Reason", type: "text" }],
@@ -103,25 +107,47 @@ describe.skipIf(!hasDatabase())("events carry their Project", () => {
       slug: "event-form",
       schema,
     });
-    const v2 = await h.run<{ id: string }>("save-form-version", "admin", {
-      form_id: form.id,
-      schema,
-    });
-    expect(await stored({ type: "form_version.saved", subjectId: v2.id })).toEqual([
-      { type: "form_version.saved", project_id: projectId },
-    ]);
+    await h.run("save-form-version", "admin", { form_id: form.id, schema });
+    expect(await changes(form.id)).toEqual(
+      [undefined, 1, 2].map((v) => ({
+        payload: v ? { kind: "form", version_number: v } : { kind: "form" },
+        project_id: projectId,
+      })),
+    );
     const policy = await h.run<{ id: string }>("create-policy", "admin", {
       name: "Event policy",
       slug: "event-policy",
     });
-    const v1 = await h.run<{ id: string }>("save-policy-version", "admin", {
+    await h.run("save-policy-version", "admin", {
       policy_id: policy.id,
       text: "Version one.",
       effective_from: "2025-01-01",
     });
-    expect(await stored({ type: "policy_version.saved", subjectId: v1.id })).toEqual([
-      { type: "policy_version.saved", project_id: null },
+    expect(await changes(policy.id)).toEqual([
+      { payload: { kind: "policy" }, project_id: null },
+      { payload: { kind: "policy", version_number: 1 }, project_id: null },
     ]);
+    // Enabling a template announces each thing it made, the process with its first version.
+    expect(await changes(purchase.processId)).toEqual([
+      { payload: { kind: "process" }, project_id: projectId },
+      { payload: { kind: "process", version_number: 1 }, project_id: projectId },
+    ]);
+    const attribute = await h.run<{ id: string }>("create-attribute", "admin", {
+      object_id: purchase.objectId,
+      name: "Event note",
+      slug: "event_note",
+      type: "text",
+    });
+    await h.run("update-attribute", "admin", { attribute_id: attribute.id, name: "Event notes" });
+    await h.run("archive-attribute", "admin", { attribute_id: attribute.id });
+    expect(await changes(attribute.id)).toEqual(
+      Array(3).fill({ payload: { kind: "attribute" }, project_id: projectId }),
+    );
+    await h.run("update-object", "admin", { object_id: purchase.objectId, name: "Purchase" });
+    expect((await changes(purchase.objectId)).at(-1)).toEqual({
+      payload: { kind: "object" },
+      project_id: projectId,
+    });
   });
 
   it("names the Case's Project on every Case event", async () => {

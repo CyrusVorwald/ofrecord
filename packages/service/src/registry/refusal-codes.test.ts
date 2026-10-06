@@ -48,6 +48,36 @@ const implemented = (text: string): string[] =>
 
 const registers = (text: string) => /\b(?:implement|commandOperation)\(/.test(text);
 
+/**
+ * Every write says how it meets an archived project: it lists `project-archived`, refused at the
+ * registry when its input names the project and by its handler after the read otherwise, or it
+ * declares `archived: "allowed"`; never both, never neither.
+ */
+const undeclared = (all: readonly OperationDefinition[]): string[] =>
+  all
+    .filter(
+      (c) => c.kind !== "read" && !c.archived === !(c.errors ?? []).includes("project-archived"),
+    )
+    .map((c) => c.name);
+
+describe("archived projects", () => {
+  it("finds every write declared one way", () => {
+    expect(undeclared(contracts)).toEqual([]);
+  });
+
+  it("finds a planted write declared neither way", () => {
+    const named = (name: string) => contracts.find((c) => c.name === name) as OperationDefinition;
+    const { archived: _, ...guardedView } = named("create-view");
+    expect(
+      undeclared([
+        { ...named("create-comment"), name: "planted-comment", errors: [] },
+        { ...guardedView, name: "planted-view" },
+        { ...named("mark-case-read"), name: "planted-both", errors: ["project-archived"] },
+      ]),
+    ).toEqual(["planted-comment", "planted-view", "planted-both"]);
+  });
+});
+
 describe("refusal codes", () => {
   const files = sources(service).map((path) => ({
     path: relative(service, path),

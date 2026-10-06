@@ -178,6 +178,8 @@ export const markCaseRead = contract({
   input: z.object({ project_id: rowId, case_id: rowId, read_through: instant }),
   output: z.object({ read_through: z.string() }),
   permissions: ["project.read"],
+  // A read marker is the reader's own and changes no record.
+  archived: "allowed",
   description:
     "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown. The marker only moves forward and never past now.",
 });
@@ -270,6 +272,8 @@ export const createView = contract({
   output: ViewRow,
   status: 201,
   permissions: ["project.read"],
+  // A view is a preference and changes no record.
+  archived: "allowed",
   confirmation: "Save the view {name}.",
   description:
     "Saves a view of the project's cases: filters, sort, grouping, and columns, private or shared with the project. Sharing needs write access. Filters that name a stage, requirement, or milestone need the view's process.",
@@ -294,6 +298,8 @@ export const updateView = contract({
   }),
   output: ViewRow,
   permissions: ["project.read"],
+  // A view is a preference and changes no record.
+  archived: "allowed",
   confirmation: "Change the view.",
   description:
     "Changes a view: the caller's own, sharing it only with write access, or a shared one when the caller manages the project's definitions. With the time the caller last read it, a view changed since is refused rather than overwritten.",
@@ -309,6 +315,8 @@ export const deleteView = contract({
   input: z.object({ project_id: rowId, view_id: rowId }),
   output: z.object({ id: z.string(), deleted: z.literal(true) }),
   permissions: ["project.read"],
+  // A view is a preference and changes no record.
+  archived: "allowed",
   confirmation: "Delete the view.",
   destructive: true,
   description:

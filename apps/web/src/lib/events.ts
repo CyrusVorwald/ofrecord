@@ -6,6 +6,19 @@ import { packageList } from "./tables";
 
 type Event = Extract<EventMessage, { type: EventType }>;
 
+/** The reads a definition's change makes stale, by its kind, in the Project it names. */
+const byKind: Record<string, (project: Record<string, string>) => QueryKey[]> = {
+  // A template's row says whether it installed the process.
+  process: (project) => [keys.lists("processes", project), keys.lists("templates", project)],
+  // A form's versions are read under the forms; its fields are what the new case page asks.
+  form: (project) => [keys.lists("forms"), keys.lists("processes", project)],
+  // A policy's own read is under the policies too.
+  policy: () => [keys.lists("policies")],
+  // An object's tabs and the process editor's applicability picker read both.
+  object: () => [keys.lists("objects"), keys.lists("attributes")],
+  attribute: () => [keys.lists("objects"), keys.lists("attributes")],
+};
+
 /** The reads each event makes stale, by the case and Project the message names. */
 const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "case.command_applied": caseChanged,
@@ -34,14 +47,7 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "comment.created": commentChanged,
   "comment.updated": commentChanged,
   "comment.deleted": commentChanged,
-  "process_version.saved": (event) => [
-    keys.lists("processes", ofProject(event)),
-    keys.lists("templates", ofProject(event)),
-  ],
-  // A form's versions are read under the forms; its new fields are what the new case page asks.
-  "form_version.saved": (event) => [keys.lists("forms"), keys.lists("processes", ofProject(event))],
-  // A policy's own read is under the policies too.
-  "policy_version.saved": () => [keys.lists("policies")],
+  "definition.changed": (event) => byKind[String(event.payload.kind)]?.(ofProject(event)) ?? [],
   "audit_package.generated": packagesOf,
   "audit_package.failed": packagesOf,
   "member.changed": keys.administration,

@@ -85,6 +85,8 @@ export const generateAuditPackage = contract({
   output: AuditPackageRow,
   status: 202,
   permissions: ["project.audit_package.generate"],
+  // An archived project's cases are read, and a package is a read of one.
+  archived: "allowed",
   description:
     "Asks for an audit package of one case as of a time (default now): a ZIP with package.json, the PDF, and CSV files. It is generated in the background; read it with get-audit-package.",
 });

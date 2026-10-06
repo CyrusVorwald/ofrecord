@@ -43,7 +43,7 @@ import { exactlyOne, one } from "../session/index.ts";
 import { actorFor } from "./actor.ts";
 import { confirmationText } from "./confirmation.ts";
 import { caseDetail } from "./detail.ts";
-import { engineContext, loadCase, refuseArchived } from "./load-state.ts";
+import { engineContext, loadCase } from "./load-state.ts";
 import { persistResult } from "./persist.ts";
 import { caseColumns } from "./rows.ts";
 
@@ -220,7 +220,6 @@ async function start(
   input: StartInput,
 ): Promise<z.input<typeof CommandOutput>> {
   ctx.require("project.write", input.project_id);
-  await refuseArchived(ctx.tx, input.project_id, "FOR KEY SHARE");
   const process = await one<Process & { definition: unknown }>(
     ctx.tx,
     sql`SELECT p.id, p.object_id, p.current_version_id, p.name, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
