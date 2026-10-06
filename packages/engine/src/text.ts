@@ -8,20 +8,31 @@ import type { Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
  */
 export const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** A stable text form of a JSON value, its keys sorted, so equal values have equal forms. */
-export function canonical(value: unknown): string {
-  const sortKeys = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(sortKeys);
-    if (v && typeof v === "object") {
-      return Object.fromEntries(
-        Object.entries(v as Record<string, unknown>)
-          .sort(([a], [b]) => byCodeUnit(a, b))
-          .map(([k, x]) => [k, sortKeys(x)]),
-      );
-    }
-    return v;
+/**
+ * Canonical JSON (RFC 8785: members in code-unit order, numbers as ECMAScript prints them), laid out
+ * as JSON.stringify lays it out with `indent` spaces: equal values have equal text, which a hash, a
+ * comparison, and the Audit package rely on. A round trip through JSON first applies `toJSON` and
+ * drops what JSON drops; the members are then written by hand, since an object cannot hold their
+ * order itself: it puts integer-like keys first.
+ */
+export function canonical(value: unknown, indent = 0): string {
+  const write = (json: unknown, pad: string): string => {
+    if (json === null || typeof json !== "object") return JSON.stringify(json);
+    const inner = pad + " ".repeat(indent);
+    const items = Array.isArray(json)
+      ? json.map((x) => write(x, inner))
+      : Object.keys(json)
+          .sort(byCodeUnit)
+          .map(
+            (k) => `${JSON.stringify(k)}:${indent ? " " : ""}${write(Reflect.get(json, k), inner)}`,
+          );
+    const [open, close] = Array.isArray(json) ? "[]" : "{}";
+    if (items.length === 0) return `${open}${close}`;
+    const line = indent ? "\n" : "";
+    return `${open}${line}${inner}${items.join(`,${line}${inner}`)}${line}${pad}${close}`;
   };
-  return JSON.stringify(sortKeys(value));
+  const plain = JSON.stringify(value);
+  return plain === undefined ? plain : write(JSON.parse(plain), "");
 }
 
 export function joinNames(names: string[], conjunction = "and"): string {

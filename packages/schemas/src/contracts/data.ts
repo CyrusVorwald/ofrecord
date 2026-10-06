@@ -162,7 +162,7 @@ export const updateObject = contract({
   }),
   output: ObjectRow,
   permissions: ["project.definitions.manage"],
-  confirmation: "Rename the object.",
+  confirmation: "Change the object's names.",
   errors: ["project-archived"],
   description: "Renames an object.",
 });

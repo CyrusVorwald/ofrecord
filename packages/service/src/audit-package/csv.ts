@@ -21,15 +21,13 @@ function text(value: string): string {
   return needsQuotes.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
-function number(value: number): string {
-  if (!Number.isFinite(value)) throw new TypeError(`A CSV cell cannot hold ${value}.`);
-  return String(value);
-}
-
 export function csvCell(value: CsvValue): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "boolean") return value ? "true" : "false";
-  if (typeof value === "number") return number(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError(`A CSV cell cannot hold ${value}.`);
+    return String(value);
+  }
   if (typeof value === "string") return text(value);
   return text(value.join(";"));
 }

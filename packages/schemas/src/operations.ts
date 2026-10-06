@@ -128,7 +128,7 @@ export const operations = {
     path: "/objects/{object_id}",
     pathFields: ["object_id"],
     permissions: ["project.definitions.manage"],
-    confirmation: "Rename the object.",
+    confirmation: "Change the object's names.",
   },
   "create-attribute": {
     method: "POST",

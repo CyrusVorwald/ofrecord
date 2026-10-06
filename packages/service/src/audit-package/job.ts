@@ -1,3 +1,4 @@
+import { canonical } from "@ofrecord/engine";
 import type { PdfRendererPort } from "@ofrecord/ports";
 import type { AuditBundle, AuditManifest, AuditPackageFormat } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
@@ -14,7 +15,6 @@ import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows } from "../session/index.ts";
 import { buildBundle } from "./bundle.ts";
-import { canonicalJson } from "./canonical.ts";
 import { bundleCsvFiles } from "./csv.ts";
 import {
   packageFooterHtml,
@@ -73,7 +73,7 @@ export async function assemblePackage(input: {
   pdfRenderer: PdfRendererPort;
 }): Promise<AssembledPackage> {
   const { bundle } = input;
-  const packageJson = canonicalJson(bundle);
+  const packageJson = `${canonical(bundle, 2)}\n`;
   const packageHash = sha256Hex(packageJson);
   const sentences = timelineSentences(bundle);
   const csv = input.formats.includes("csv") ? bundleCsvFiles(bundle, sentences) : {};
@@ -103,7 +103,7 @@ export async function assemblePackage(input: {
     packageHash,
     files,
   });
-  const manifestJson = canonicalJson(manifest);
+  const manifestJson = `${canonical(manifest, 2)}\n`;
   const zip = writeZip(zipEntries(manifestJson, files), { modifiedAt: input.generatedAt });
   return { packageJson, csv, html, pdf, manifest, manifestJson, zip };
 }

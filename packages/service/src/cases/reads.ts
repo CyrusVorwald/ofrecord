@@ -160,6 +160,17 @@ const groupOrder = (group: (typeof caseGroups)[number]): SQL =>
       ? sql`array_position(${textArray(caseStates)}, COALESCE(c.final_state, 'active'))`
       : sql`1`;
 
+/**
+ * The state filter, built here rather than folded in SQL, so the planner sees `final_state IS NULL`
+ * and walks the partial index of open Cases for the active list.
+ */
+const caseState = (state: (typeof caseStates)[number] | undefined): SQL =>
+  state === undefined
+    ? sql`true`
+    : state === "active"
+      ? sql`c.final_state IS NULL`
+      : sql`c.final_state = ${state}`;
+
 /** A state's name as a group heading reads it. */
 const stateNames: Record<(typeof caseStates)[number], string> = {
   active: "Active",
@@ -225,7 +236,7 @@ const listCases = implement(contracts.listCases, {
              AND (${input.process_id ?? null}::uuid IS NULL OR c.process_id = ${input.process_id ?? null}::uuid)
              AND (${input.record_id ?? null}::uuid IS NULL OR c.record_id = ${input.record_id ?? null}::uuid)
              AND (${input.process_version_id ?? null}::uuid IS NULL OR c.process_version_id = ${input.process_version_id ?? null}::uuid)
-             AND (${input.final_state ?? null}::text IS NULL OR (${input.final_state ?? null}::text = 'active' AND c.final_state IS NULL) OR c.final_state = ${input.final_state ?? null}::text)
+             AND ${caseState(input.final_state)}
              AND (${input.started_from ?? null}::timestamptz IS NULL OR c.started_at >= ${input.started_from ?? null}::timestamptz)
              AND (${input.started_until ?? null}::timestamptz IS NULL OR c.started_at < ${input.started_until ?? null}::timestamptz)
              AND (${input.requirement_id ?? null}::text IS NULL OR EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND cr.requirement_id = ${input.requirement_id ?? null}::text AND cr.status = 'open') AND c.final_state IS NULL)

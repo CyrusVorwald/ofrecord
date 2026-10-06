@@ -62,6 +62,13 @@ const holdsText = (nodes: CommentNode[]): boolean =>
   );
 
 /**
+ * The Comments on the one subject the input names, by its own column, so the index on it serves
+ * both the condition and the thread's order.
+ */
+const onSubject = (input: { case_id?: string | undefined; record_id?: string | undefined }) =>
+  input.case_id ? sql`case_id = ${input.case_id}` : sql`record_id = ${input.record_id}`;
+
+/**
  * The comment a reply answers: on its subject, and no reply itself, since a thread is one level.
  * Answers its author, whom the reply tells.
  */
@@ -72,8 +79,7 @@ async function checkParent(
   if (!input.parent_comment_id) return undefined;
   const parent = await one<{ parent_comment_id: string | null; author_actor_id: string }>(
     ctx.tx,
-    sql`SELECT parent_comment_id, author_actor_id FROM comments WHERE id = ${input.parent_comment_id}
-          AND case_id IS NOT DISTINCT FROM ${input.case_id ?? null}::uuid AND record_id IS NOT DISTINCT FROM ${input.record_id ?? null}::uuid`,
+    sql`SELECT parent_comment_id, author_actor_id FROM comments WHERE id = ${input.parent_comment_id} AND ${onSubject(input)}`,
   );
   if (!parent) throw notFound("That comment was not found.");
   if (parent.parent_comment_id)
@@ -287,8 +293,7 @@ const listComments = implement(contracts.listComments, {
       (
         p,
       ) => sql`SELECT ${columnsAsOf(input.as_of ?? null)}${p.keys} FROM ${commentsAt(input.as_of ?? null)}
-           WHERE case_id IS NOT DISTINCT FROM ${input.case_id ?? null}::uuid AND record_id IS NOT DISTINCT FROM ${input.record_id ?? null}::uuid
-             AND (${input.replies ?? false}::boolean OR parent_comment_id IS NULL) AND ${createdBy(input.as_of ?? null)} AND ${p.after} ${p.tail}`,
+           WHERE ${onSubject(input)} AND (${input.replies ?? false}::boolean OR parent_comment_id IS NULL) AND ${createdBy(input.as_of ?? null)} AND ${p.after} ${p.tail}`,
     );
     return { ...found, read_through: read?.read_through?.toISOString() ?? null };
   },

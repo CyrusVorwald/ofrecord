@@ -15,12 +15,14 @@ import { nextVersionNumber } from "../versions.ts";
 import {
   checkFileSize,
   confirmPendingUpload,
-  recordUpload,
+  hashStored,
+  recordFile,
   requireNotArchived,
   reserveUpload,
   signedFile,
   storeFile,
   UNKNOWN_CONTENT_TYPE,
+  uploadMissing,
 } from "./files.ts";
 import { processDocumentVersion, processVersion } from "./processing.ts";
 import { scheduleSourceCheck } from "./source-check.ts";
@@ -300,11 +302,14 @@ const confirmDocumentVersion = implement(contracts.confirmDocumentVersion, {
       fileId: input.file_id,
       documentId: document.id,
     });
-    const fileId = await recordUpload(ctx, {
+    const hashed = await hashStored(ctx.ports.storage, key);
+    if (!hashed) throw uploadMissing("The upload has not arrived yet.");
+    const fileId = await recordFile(ctx, {
       fileId: input.file_id,
       key,
       contentType,
       originalName: input.original_name,
+      ...hashed,
     });
     return insertVersion(ctx, document, {
       fileId,

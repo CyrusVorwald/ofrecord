@@ -204,7 +204,7 @@ export async function emailLanding(
       link.requirementId,
     );
 
-    const heading = await caseHeading(tx, loaded);
+    const heading = caseHeading(loaded);
     const requirementNames = new Map(evaluation.requirements.map((r) => [r.id, r.name]));
     const items = new Map(
       (await evidenceItems(ctx, { caseId: link.caseId, state: loaded.state, asOf: null })).map(
@@ -389,7 +389,7 @@ export async function emailUsedLink(
       );
       return {
         recipient: member.display_name,
-        case: await caseHeading(tx, loaded),
+        case: caseHeading(loaded),
         ...(decided
           ? {
               decided: decisionSentence(

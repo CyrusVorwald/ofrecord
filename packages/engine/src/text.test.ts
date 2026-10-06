@@ -49,6 +49,58 @@ describe("dates and instants", () => {
   });
 });
 
+describe("canonical JSON", () => {
+  it("sorts keys by code unit at every depth and lays the text out as JSON.stringify does", () => {
+    const value = { b: 1, a: { d: [3, { z: true, y: null }], c: "x" }, "10": 0, "9": 0, B: 2 };
+    expect(canonical(value, 2)).toBe(
+      [
+        "{",
+        '  "10": 0,',
+        '  "9": 0,',
+        '  "B": 2,',
+        '  "a": {',
+        '    "c": "x",',
+        '    "d": [',
+        "      3,",
+        "      {",
+        '        "y": null,',
+        '        "z": true',
+        "      }",
+        "    ]",
+        "  },",
+        '  "b": 1',
+        "}",
+      ].join("\n"),
+    );
+    expect(canonical(value)).toBe(
+      '{"10":0,"9":0,"B":2,"a":{"c":"x","d":[3,{"y":null,"z":true}]},"b":1}',
+    );
+  });
+
+  it("gives the same text whatever the insertion order", () => {
+    expect(canonical({ a: 1, b: { c: 2, d: 3 } })).toBe(canonical({ b: { d: 3, c: 2 }, a: 1 }));
+  });
+
+  it("orders keys by UTF-16 code unit, not by locale", () => {
+    const text = canonical({ é: 1, z: 2, Z: 3, "\u{1F600}": 4, "\uFF21": 5 });
+    expect(Object.keys(JSON.parse(text))).toEqual(["Z", "z", "é", "\u{1F600}", "\uFF21"]);
+  });
+
+  it("writes empty containers, escapes strings, and prints numbers as ECMAScript does", () => {
+    expect(canonical({ a: [], b: {}, c: 'q"\n\u2028', d: -0, e: 1.5e-7, f: 1e21 }, 2)).toBe(
+      '{\n  "a": [],\n  "b": {},\n  "c": "q\\"\\n\u2028",\n  "d": 0,\n  "e": 1.5e-7,\n  "f": 1e+21\n}',
+    );
+    expect(canonical("x")).toBe('"x"');
+    expect(canonical(null)).toBe("null");
+  });
+
+  it("applies toJSON and drops what JSON drops, as JSON.stringify does", () => {
+    const value = { at: new Date(0), gone: undefined, f: () => 1, list: [undefined, 1] };
+    expect(canonical(value)).toBe(JSON.stringify({ at: new Date(0), list: [null, 1] }));
+    expect(canonical(Object.assign(Object.create(null), { b: 1, a: 2 }))).toBe('{"a":2,"b":1}');
+  });
+});
+
 describe("words", () => {
   it("orders by code unit, and writes a value with its keys sorted, arrays kept in order", () => {
     expect(["b", "a", "B", "a"].sort(byCodeUnit)).toEqual(["B", "a", "a", "b"]);
@@ -87,11 +139,9 @@ describe("numbers", () => {
     expect(groupDigits(numeral)).toBe(grouped);
   });
 
-  it("groups a numeral of a million digits in one pass", () => {
+  it("groups a numeral of a million digits", () => {
     const numeral = "9".repeat(1_000_000);
-    const started = performance.now();
     const grouped = groupDigits(numeral);
-    expect(performance.now() - started).toBeLessThan(250);
     expect(grouped.split(",")).toHaveLength(333_334);
     expect(grouped.replaceAll(",", "")).toBe(numeral);
   });

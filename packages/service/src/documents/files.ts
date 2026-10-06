@@ -106,7 +106,7 @@ async function fileByHash(tx: Tx, sha256: string) {
  * The hash and size of stored bytes, read back once; null when nothing is stored under the key, or
  * nothing but an empty file, which the product never accepts.
  */
-async function hashStored(
+export async function hashStored(
   storage: StoragePort,
   key: string,
 ): Promise<{ sha256: string; size: number } | null> {
@@ -201,14 +201,13 @@ export async function storeFile(
 }
 
 /**
- * A File's details and a signed download link valid five minutes, named `filename` or the File's
- * own name, with when it lapses; null when the session cannot see the File. The lapse is counted
+ * A File's details and a signed download link valid five minutes, named as the File is, with when
+ * it lapses; null when the session cannot see the File. The lapse is counted
  * from the clock read before signing, so it is never later than the link's own expiry.
  */
 export async function signedFile(
   ctx: Pick<OperationContext, "tx" | "ports" | "clock">,
   fileId: string,
-  filename?: string,
 ): Promise<{ file: z.input<typeof FileInfo>; url: string; expiresAt: Date } | null> {
   const row = await one<z.input<typeof FileInfo> & { storage_key: string }>(
     ctx.tx,
@@ -224,7 +223,7 @@ export async function signedFile(
   const url = await ctx.ports.storage.signedDownloadUrl({
     key: storage_key,
     ttlSeconds: DOWNLOAD_TTL_SECONDS,
-    filename: filename ?? file.original_name,
+    filename: file.original_name,
   });
   return { file, url, expiresAt };
 }
@@ -328,19 +327,6 @@ export async function confirmPendingUpload(
     sql`UPDATE pending_uploads SET confirmed_at = ${ctx.now} WHERE id = ${row.id}`,
   );
   return { key: row.storage_key, contentType: row.content_type };
-}
-
-/**
- * Reads stored bytes back, hashes them, and records their File, reusing a File the caller can see
- * with the same hash. Refuses when nothing is stored under the key yet.
- */
-export async function recordUpload(
-  ctx: OperationContext,
-  input: { fileId: string; key: string; contentType: string; originalName: string },
-): Promise<string> {
-  const hashed = await hashStored(ctx.ports.storage, input.key);
-  if (!hashed) throw uploadMissing("The upload has not arrived yet.");
-  return recordFile(ctx, { ...input, ...hashed });
 }
 
 /**

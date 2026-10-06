@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "fields": [
+    {
+      "slug": "amount",
+      "label": "Amount",
+      "type": "currency",
+      "currency": "USD",
+      "required": true,
+      "attribute": "amount"
+    },
+    {
+      "slug": "vendor",
+      "label": "Vendor",
+      "type": "text",
+      "required": true,
+      "attribute": "vendor"
+    },
+    {
+      "slug": "urgent",
+      "label": "Urgent",
+      "type": "checkbox",
+      "attribute": "urgent"
+    },
+    {
+      "slug": "category",
+      "label": "Category",
+      "type": "select",
+      "attribute": "category",
+      "options": [
+        {
+          "id": "equipment",
+          "label": "Equipment"
+        },
+        {
+          "id": "services",
+          "label": "Services"
+        },
+        {
+          "id": "software",
+          "label": "Software"
+        }
+      ]
+    },
+    {
+      "slug": "reason",
+      "label": "Reason for the purchase",
+      "type": "text",
+      "required": true
+    }
+  ]
+}

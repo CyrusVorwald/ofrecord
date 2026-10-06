@@ -78,7 +78,8 @@ export interface ResolvedSession {
 /**
  * The session a token names, or null: unknown, expired, revoked, or its Member no longer active.
  * The row is found by its hash before an Actor is bound, then the Member is checked under the
- * session itself, so a removed Member's cookie stops working at once.
+ * session itself, so a removed Member's cookie stops working at once; a disabled Actor's session
+ * is bound to nothing, so it sees no Member at all.
  */
 export async function resolveSession(
   db: Db,
@@ -105,7 +106,7 @@ export async function resolveSession(
     const found = await one<{ id: string; email: string; status: string; display_name: string }>(
       tx,
       sql`SELECT m.id, m.email, m.status, a.display_name FROM members m JOIN actors a ON a.id = m.actor_id
-           WHERE m.actor_id = ${row.actor_id} AND a.disabled_at IS NULL`,
+           WHERE m.actor_id = ${row.actor_id}`,
     );
     if (
       found?.status === "active" &&

@@ -12,7 +12,8 @@ const template = inject("templateUrl");
 if (template) {
   const url = new URL(template);
   const name = `${url.pathname.slice(1)}_${randomBytes(4).toString("hex")}`;
-  const maintenance = new URL(template);
+  // The drop ends every session on the clone, which only the admin role may do for the others.
+  const maintenance = new URL(inject("adminUrl"));
   maintenance.pathname = "/postgres";
   const run = async (statement: string) => {
     const client = new Client({ connectionString: maintenance.href });

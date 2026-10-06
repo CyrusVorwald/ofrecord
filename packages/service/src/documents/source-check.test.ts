@@ -410,6 +410,68 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
     );
     expect(events).toEqual([{ reason: "source_changed" }]);
   });
+
+  it("leaves a Version that stopped being current while its source was asked", async () => {
+    const started = await h.startPurchase({ amount: "900", vendor: "Superseded vendor" });
+    const item = { name: "moved.txt", contentType: "text/plain" };
+    h.ports.source.files.moved = { ...item, bytes: utf8("A quote, first edition.") };
+    const document = await h.run<{ id: string }>("create-document", "requester", {
+      project_id: h.organization.projectId,
+      document_type_slug: "quote",
+      name: "Moved quote",
+    });
+    const importNow = async () => {
+      const listed = await h.run<{ items: { id: string; version?: string }[] }>(
+        "list-source-items",
+        "requester",
+        { provider: "memory" },
+      );
+      return h.run<{ id: string }>("import-source-item", "requester", {
+        document_id: document.id,
+        provider: "memory",
+        item_id: "moved",
+        version: listed.items.find((i) => i.id === "moved")?.version,
+      });
+    };
+    const first = await importNow();
+    await h.drain();
+    await h.run("add-evidence", "requester", {
+      project_id: h.organization.projectId,
+      case_id: started.case.id,
+      kind: "document",
+      document_version_id: first.id,
+      requirement_id: "documents",
+    });
+    h.ports.source.files.moved = { ...item, bytes: utf8("A quote, second edition.") };
+    // While the check asks about the first Version, the second is imported and made current.
+    const head = h.ports.source.head;
+    let newer: Promise<unknown> | undefined;
+    h.ports.source.head = async (input) => {
+      if (input.itemId === "moved") newer ??= importNow().then(() => h.drain());
+      await newer;
+      return head(input);
+    };
+    try {
+      await nextSlot(h);
+    } finally {
+      h.ports.source.head = head;
+    }
+    expect(newer).toBeDefined();
+    const marked = await h.sql("admin", (tx) =>
+      rows<{ source_changed_at: Date | null }>(
+        tx,
+        sql`SELECT source_changed_at FROM document_versions WHERE id = ${first.id}`,
+      ),
+    );
+    expect(marked).toEqual([{ source_changed_at: null }]);
+    const events = await h.sql("admin", (tx) =>
+      rows<{ reason: string }>(
+        tx,
+        sql`SELECT payload->>'reason' AS reason FROM events WHERE type = 'document_version.stale' AND subject_id = ${first.id}`,
+      ),
+    );
+    expect(events).toEqual([{ reason: "newer_version" }]);
+  });
 });
 
 describe.skipIf(!hasDatabase())("source change polling with nothing bound", () => {

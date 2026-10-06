@@ -71,6 +71,7 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
     throw error;
   }
   project.provide("templateUrl", ownerUrl.href);
+  project.provide("adminUrl", adminUrl);
   project.provide("databaseNow", databaseNow);
   return teardown;
 }

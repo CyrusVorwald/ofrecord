@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
+  canonical,
   consequence,
   difference,
   emptyEvaluation,
@@ -30,7 +31,6 @@ import {
   type AttributeDef,
   attributesOfObject,
   attributesOfProcess,
-  canonical,
   readValues,
   recordIssues,
   setValues,

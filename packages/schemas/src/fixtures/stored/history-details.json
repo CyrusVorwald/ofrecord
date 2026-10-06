@@ -1,0 +1,199 @@
+[
+  {
+    "changes": [],
+    "opened": [{ "requirement_id": "documents", "at": "2026-09-01T09:00:00.000Z" }]
+  },
+  {
+    "changes": [],
+    "changed_attributes": ["amount"],
+    "opened": [{ "requirement_id": "legal", "at": "2026-09-01T10:00:00.000Z" }]
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "requirementId": "delivery",
+        "spec": {
+          "id": "delivery",
+          "name": "Delivery confirmed",
+          "kind": "acknowledgement",
+          "satisfiedBy": { "any": true },
+          "assignment": { "members": ["01990000-0000-7000-8000-000000000004"] }
+        },
+        "reason": "The vendor ships in two parts.",
+        "sequence": 3,
+        "at": "2026-09-01T11:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000001"
+      }
+    ]
+  },
+  {
+    "changes": [
+      {
+        "kind": "removed",
+        "requirementId": "budget",
+        "spec": {
+          "id": "budget",
+          "name": "Budget review",
+          "kind": "review",
+          "dependsOn": ["documents"],
+          "satisfiedBy": { "any": true },
+          "assignment": { "role": "Finance" },
+          "cites": ["procurement-policy"],
+          "deadlineHours": 72
+        },
+        "reason": "Finance reviewed this vendor this quarter.",
+        "sequence": 4,
+        "at": "2026-09-01T12:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000001"
+      }
+    ]
+  },
+  {
+    "changes": [
+      {
+        "kind": "waived",
+        "requirementId": "legal",
+        "reason": "Covered by the master agreement.",
+        "sequence": 5,
+        "at": "2026-09-01T13:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000001"
+      }
+    ]
+  },
+  {
+    "changes": [
+      {
+        "kind": "reopened",
+        "requirementId": "legal",
+        "reason": "The agreement lapsed.",
+        "sequence": 6,
+        "at": "2026-09-01T14:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000001"
+      }
+    ],
+    "reassignment": { "actor_ids": ["01990000-0000-7000-8000-000000000003"] }
+  },
+  {
+    "changes": [
+      {
+        "kind": "returned",
+        "requirementId": "documents",
+        "byRequirementId": "approval",
+        "decisionId": "01990000-0000-7000-8000-0000000000d1",
+        "sequence": 7,
+        "at": "2026-09-01T15:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000002"
+      }
+    ],
+    "reassignment": { "actor_ids": null }
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "requirementId": "security",
+        "byMigration": true,
+        "sequence": 8,
+        "at": "2026-09-02T09:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000001"
+      },
+      {
+        "kind": "removed",
+        "requirementId": "legal",
+        "spec": {
+          "id": "legal",
+          "name": "Legal review",
+          "kind": "review",
+          "enforcement": "mandatory",
+          "appliesWhen": {
+            "all": [{ "attribute": "amount", "is": [{ "op": ">=", "value": 25000 }] }]
+          },
+          "dependsOn": ["documents"],
+          "satisfiedBy": { "any": true },
+          "assignment": { "role": "Legal" },
+          "cites": ["procurement-policy"]
+        },
+        "byMigration": true,
+        "sequence": 8,
+        "at": "2026-09-02T09:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000001"
+      },
+      {
+        "kind": "migrated",
+        "requirementIds": ["documents", "approval"],
+        "byMigration": true,
+        "sequence": 8,
+        "at": "2026-09-02T09:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000001"
+      }
+    ],
+    "migration": {
+      "added": ["security"],
+      "removed": ["legal"],
+      "migrated": ["documents", "approval"],
+      "notReAdded": ["delivery"],
+      "difference": {
+        "introduced": ["security"],
+        "withdrawn": ["legal"],
+        "needsReconfirmation": [],
+        "remainsValid": ["documents"],
+        "reopened": [],
+        "milestonesReached": [],
+        "milestonesLost": [],
+        "sentences": ["This adds Security review and withdraws Legal review."],
+        "unattended": ["No one is currently able to act on Security review."]
+      }
+    }
+  },
+  {
+    "changes": [
+      {
+        "kind": "migrated",
+        "requirementIds": ["documents"],
+        "sequence": 9,
+        "at": "2026-09-02T10:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000001"
+      }
+    ],
+    "migration": {
+      "added": [],
+      "removed": [],
+      "migrated": ["documents"],
+      "notReAdded": [],
+      "difference": {
+        "introduced": [],
+        "withdrawn": [],
+        "needsReconfirmation": [],
+        "remainsValid": ["documents"],
+        "reopened": [],
+        "milestonesReached": [],
+        "milestonesLost": [],
+        "sentences": []
+      }
+    }
+  },
+  {
+    "changes": [
+      {
+        "kind": "ended",
+        "state": "closed",
+        "reason": "The purchase is no longer needed.",
+        "sequence": 10,
+        "at": "2026-09-03T09:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000001"
+      }
+    ]
+  },
+  {
+    "changes": [
+      {
+        "kind": "ended",
+        "state": "approved",
+        "sequence": 11,
+        "at": "2026-09-03T10:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000002"
+      }
+    ]
+  }
+]

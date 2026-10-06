@@ -1,6 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
-  byCodeUnit,
+  canonical,
   type Fact,
   formatDate,
   formatDateTime,
@@ -153,6 +153,12 @@ const reference = (
   text,
 });
 
+/** A value's parts the data model names (docs/data-model.md, Attribute types), since values are kept for good. */
+const only = (value: object, parts: readonly string[]) =>
+  Object.fromEntries(Object.entries(value).filter(([part]) => parts.includes(part)));
+const phoneParts = ["e164", "raw"];
+const locationParts = [...addressParts, "lat", "lng"];
+
 /**
  * Every Attribute type (docs/data-model.md, Attribute types): how a value is checked before it is
  * stored, how it reduces to a literal for the engine, and how a person reads it. Adding a type is
@@ -169,7 +175,7 @@ const attributeTypes = {
         typeof value === "object" &&
         typeof (value as { e164?: unknown }).e164 === "string"
       ) {
-        return value;
+        return only(value, phoneParts);
       }
       throw bad(field, "a phone number");
     },
@@ -278,7 +284,7 @@ const attributeTypes = {
   location: {
     check(value, field) {
       if (!value || typeof value !== "object") throw bad(field, "an address");
-      return value;
+      return only(value, locationParts);
     },
     // Locations are not facts (DECISIONS.md).
     literal: () => null,
@@ -418,14 +424,6 @@ export function withDefaults(
   }
   return out;
 }
-
-/** A value's JSON with each object's keys in order, since jsonb keeps an order of its own. */
-export const canonical = (value: unknown) =>
-  JSON.stringify(value, (_key, v) =>
-    v && typeof v === "object" && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => byCodeUnit(a, b)))
-      : v,
-  );
 
 /**
  * A Record's value another Record's unique Attribute already holds (rule 8), named at its field, or

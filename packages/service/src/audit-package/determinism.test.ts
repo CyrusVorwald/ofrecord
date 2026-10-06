@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { canonical } from "@ofrecord/engine";
 import { pdfTextOf } from "@ofrecord/ports/testing";
 import type { AuditBundle } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
@@ -9,7 +10,6 @@ import { rows } from "../session/index.ts";
 import { type AuditScenario, auditScenario, readZip } from "../testing/audit-scenario.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { buildBundle } from "./bundle.ts";
-import { canonicalJson } from "./canonical.ts";
 import { assemblePackage } from "./job.ts";
 
 /**
@@ -56,7 +56,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(await pdfTextOf(second.pdf as Uint8Array)).toEqual(
       await pdfTextOf(first.pdf as Uint8Array),
     );
-    expect(first.packageJson).toBe(canonicalJson(JSON.parse(first.packageJson)));
+    expect(first.packageJson).toBe(`${canonical(JSON.parse(first.packageJson), 2)}\n`);
   });
 
   it("changes only the generation record at a later instant", async () => {
@@ -286,7 +286,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     await h.decide("requester", caseId, "documents", "Submit");
     h.clock.advance(MINUTE);
     const at = h.clock.now();
-    const before = canonicalJson(await bundleAt(caseId, at));
+    const before = canonical(await bundleAt(caseId, at));
     h.clock.advance(MINUTE);
     await h.seedDocument({
       name: "Quote revised",
@@ -296,7 +296,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
       by: "admin",
     });
     h.clock.advance(MINUTE);
-    expect(canonicalJson(await bundleAt(caseId, at))).toBe(before);
+    expect(canonical(await bundleAt(caseId, at))).toBe(before);
     // Read now, the newer version marks the bound quote stale; as of before it, nothing is.
     expect(stale(await bundleAt(caseId, at))).toEqual([]);
     expect(stale(await bundleAt(caseId, h.clock.now()))).toHaveLength(1);

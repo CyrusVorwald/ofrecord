@@ -1,5 +1,6 @@
 import type { staleReasons } from "@ofrecord/schemas";
 import type { NormalizedRequirement } from "../definition.ts";
+import { typeName } from "../definition-sentences.ts";
 import type { CaseState, EvidenceItem, Names } from "../state.ts";
 import { capitalize, count, lower } from "../text.ts";
 
@@ -120,10 +121,9 @@ export function requirementEvidence(
   const missing: string[] = [];
   const short: string[] = [];
   const types = new Map<string, boolean>();
-  const typeName = (slug: string) => lower(state.names.documentTypes[slug] ?? slug);
   for (const entry of requirement.requires?.documents ?? []) {
     const min = entry.min ?? 1;
-    const label = entry.role ?? typeName(entry.type);
+    const label = entry.role ?? typeName(state.names.documentTypes, entry.type);
     needs.push(min === 1 ? label : count(min, `${label} document`));
     const lacking = lackingFor(entry, current);
     types.set(entry.type, (types.get(entry.type) ?? false) || lacking > 0);
@@ -161,7 +161,7 @@ export function requirementEvidence(
           ? {
               id: replaces.documentId,
               name: replaces.name,
-              sentence: `Any ${typeName(slug)} added becomes a new version of ${replaces.name}.`,
+              sentence: `Any ${typeName(state.names.documentTypes, slug)} added becomes a new version of ${replaces.name}.`,
             }
           : null,
       };
