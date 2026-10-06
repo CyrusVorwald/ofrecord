@@ -264,6 +264,65 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
     expect(wrongObject.message).toBe("That record was not found.");
   });
 
+  it("refuses an intake answer that differs from the record's value or the inline value of its attribute", async () => {
+    const base = { project_id: purchase.projectId, process_id: purchase.processId };
+    const intake = { amount: { amount: "30000.00", currency: "USD" }, vendor: "Held", reason: "R" };
+    const first = await h.run<Started>("start-case", "requester", {
+      ...base,
+      intake_values: intake,
+    });
+    const count = () =>
+      h.sql("admin", (tx) =>
+        one<{ cases: number; responses: number; records: number }>(
+          tx,
+          sql`SELECT (SELECT count(*)::int FROM cases) AS cases, (SELECT count(*)::int FROM form_responses) AS responses,
+                     (SELECT count(*)::int FROM records) AS records`,
+        ),
+      );
+    const before = await count();
+    const differs = await failure(
+      h.run("start-case", "requester", {
+        ...base,
+        record_id: first.case.record_id,
+        intake_values: { ...intake, amount: { amount: "5.00", currency: "USD" } },
+      }),
+    );
+    expect(differs.details.issues).toEqual([
+      { path: ["intake_values", "amount"], message: "This differs from the record's Amount." },
+    ]);
+    // An answer already refused for its type is named once.
+    const wrongType = await failure(
+      h.run("start-case", "requester", {
+        ...base,
+        record_id: first.case.record_id,
+        intake_values: { ...intake, amount: "lots" },
+      }),
+    );
+    expect(
+      (wrongType.details.issues as { path: unknown[] }[]).filter(
+        (i) => i.path.join() === "intake_values,amount",
+      ),
+    ).toHaveLength(1);
+    const inline = await failure(
+      h.run("start-case", "requester", {
+        ...base,
+        values: { vendor: "Other" },
+        intake_values: intake,
+      }),
+    );
+    expect(inline.details.issues).toEqual([
+      { path: ["intake_values", "vendor"], message: "This differs from the record's Vendor." },
+    ]);
+    expect(await count()).toEqual(before);
+    // The same answers, written another way, agree with the record.
+    const same = await h.run<Started>("start-case", "requester", {
+      ...base,
+      record_id: first.case.record_id,
+      intake_values: { ...intake, amount: { amount: "30,000", currency: "USD" } },
+    });
+    expect(same.case.record_id).toBe(first.case.record_id);
+  });
+
   it("refuses a record with new values, and both or neither of a response and intake values", async () => {
     const base = { project_id: purchase.projectId, process_id: purchase.processId };
     const intake = { amount: { amount: "10", currency: "USD" }, vendor: "V", reason: "R" };

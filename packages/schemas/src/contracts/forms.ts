@@ -140,6 +140,7 @@ export const submitForm = contract({
   status: 201,
   permissions: ["project.write"],
   confirmation: "Submit the form.",
+  errors: ["project-archived"],
   description: "Records a response to the form's current version.",
 });
 

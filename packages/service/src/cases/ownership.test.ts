@@ -51,14 +51,15 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
   });
 
   /** A case the Admin starts, about `recordId` when given. */
-  const startAsAdmin = (recordId?: string) =>
+  /** A case of its own record, or of the requester's, whose intake answers what it holds. */
+  const startAsAdmin = (recordId?: string, amount = "100") =>
     h.run<StartedCase>("start-case", "admin", {
       project_id: purchase.projectId,
       process_id: purchase.processId,
       ...(recordId ? { record_id: recordId } : {}),
       intake_values: {
-        amount: { amount: "100", currency: "USD" },
-        vendor: "For Riley",
+        amount: { amount, currency: "USD" },
+        vendor: recordId ? "Vendor" : "For Riley",
         reason: "x",
       },
     });
@@ -235,7 +236,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
 
   it("re-evaluates another person's case when a requester changes the record it is about", async () => {
     const mine = await h.startPurchase({ amount: "30000" });
-    const theirs = await startAsAdmin(mine.case.record_id);
+    const theirs = await startAsAdmin(mine.case.record_id, "30000");
     const commands = async () =>
       (
         await h.sql("admin", (tx) =>

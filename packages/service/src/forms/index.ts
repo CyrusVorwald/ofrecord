@@ -10,7 +10,7 @@ import type {
 import * as contracts from "@ofrecord/schemas/contracts/forms";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { mayDefine } from "../cases/load-state.ts";
+import { mayDefine, refuseArchived } from "../cases/load-state.ts";
 import { invalid, invalidFields, isServiceError, notFound, slugTaken } from "../errors.ts";
 import { pagedRows } from "../pagination.ts";
 import { checkElement, type TypedField } from "../records/values.ts";
@@ -225,30 +225,34 @@ const createForm = implement(contracts.createForm, {
 
 /**
  * Refuses a field that saves to a slug no attribute of the object of a process taking the form in
- * has, as `start-case` would refuse every case: each open process whose current version names the
+ * has, or has as another type, as `start-case` would refuse every case that fills it: each open process whose current version names the
  * form's slug as its intake where the form is the one that slug finds. An archived attribute is
  * one `start-case` names as archived.
  */
 async function refuseMissingAttributes(tx: Tx, form: z.input<typeof FormRow>, schema: FormSchema) {
-  const objects = await rows<{ name: string; slugs: string[] }>(
+  const objects = await rows<{
+    name: string;
+    attributes: Record<string, { name: string; type: string }> | null;
+  }>(
     tx,
-    sql`SELECT o.name, array(SELECT a.slug FROM attributes a WHERE a.object_id = o.id) AS slugs
+    sql`SELECT o.name, (SELECT json_object_agg(a.slug, json_build_object('name', a.name, 'type', a.type)) FROM attributes a WHERE a.object_id = o.id) AS attributes
           FROM objects o
          WHERE o.id IN (SELECT p.object_id FROM processes p JOIN process_versions v ON v.id = p.current_version_id
                          WHERE v.definition->>'intake' = ${form.slug} AND p.archived_at IS NULL
                            AND ${form.project_id ? sql`p.project_id = ${form.project_id}` : sql`NOT EXISTS (SELECT 1 FROM forms f WHERE f.slug = ${form.slug} AND f.project_id = p.project_id AND f.archived_at IS NULL)`})
          ORDER BY o.name`,
   );
-  const issues = schema.fields.flatMap((f, i) => {
-    const lacking = objects.find((o) => f.attribute && !o.slugs.includes(f.attribute));
-    return lacking
-      ? [
-          {
-            path: ["schema", "fields", i, "attribute"],
-            message: `${lacking.name} has no attribute ${f.attribute}.`,
-          },
-        ]
-      : [];
+  const issues = schema.fields.flatMap(({ attribute, type }, i) => {
+    const messages = objects.flatMap(({ name, attributes }) => {
+      const a = attribute ? attributes?.[attribute] : undefined;
+      if (attribute && !a) return [`${name} has no attribute ${attribute}.`];
+      return !a || a.type === type
+        ? []
+        : [`${a.name} is a different type, so this field cannot save to it.`];
+    });
+    return messages
+      .slice(0, 1)
+      .map((message) => ({ path: ["schema", "fields", i, "attribute"], message }));
   });
   if (issues.length) throw invalidFields(issues);
 }
@@ -270,6 +274,7 @@ const submitForm = implement(contracts.submitForm, {
     if (form.project_id && form.project_id !== input.project_id)
       throw notFound("That form was not found.");
     if (!form.current_version_id) throw invalid("The form has no version to respond to.");
+    await refuseArchived(ctx.tx, input.project_id, "FOR KEY SHARE");
     const version = await loadFormVersion(ctx.tx, form.current_version_id);
     const { values, issues } = checkFormValues(version.schema, input.values, "values");
     if (issues.length) throw invalidFields(issues);

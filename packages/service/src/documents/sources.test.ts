@@ -4,7 +4,7 @@ import { translateSource } from "./sources.ts";
 
 describe("a source's port error as the service answers it", () => {
   it.each<[PortError["code"], string, string]>([
-    ["not_found", "refused", "That item is no longer in the source."],
+    ["not_found", "refused", "That item is not in the source."],
     ["version_changed", "refused", "The item changed since that version. Pick it again."],
     ["invalid_item", "invalid", "That item id is not valid."],
     ["invalid_input", "invalid", "That page size or cursor is not valid."],
@@ -18,7 +18,7 @@ describe("a source's port error as the service answers it", () => {
   it("names the refusal a missing or changed item gives", () => {
     expect(translateSource(new PortError("not_found", "")).details.refusal).toEqual({
       code: "source-missing",
-      message: "That item is no longer in the source.",
+      message: "That item is not in the source.",
     });
     expect(translateSource(new PortError("version_changed", "")).details.refusal).toMatchObject({
       code: "source-changed",

@@ -66,6 +66,23 @@ export const invalidRequest = (error: z.ZodError) =>
       message,
     })),
   );
+const typeSentences: Record<string, string> = {
+  int: "Enter a whole number.",
+  number: "Enter a number.",
+  string: "Enter text.",
+};
+/**
+ * How a contract is parsed: a value of the wrong type, where the contract names no sentence of its
+ * own, reads in plain language rather than as zod's "Invalid input: expected int, received number".
+ */
+export const plainParse: z.core.ParseContext<z.core.$ZodIssue> = {
+  error: (issue) =>
+    issue.code !== "invalid_type"
+      ? undefined
+      : issue.input === undefined
+        ? "Enter a value."
+        : (typeSentences[issue.expected] ?? "This value has the wrong type."),
+};
 /** A 400 naming each field's problem; its message is the one problem's, else how many there are. */
 export const invalidFields = (issues: readonly Issue[]) =>
   invalid(

@@ -148,8 +148,11 @@ async function sentenceNames(
         value: unknown;
       }>(
         tx,
-        sql`SELECT v.id, a.slug, a.type, a.config, v.value FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
-             WHERE v.id = ANY(${uuidArray(valueIds)})`,
+        // The row an entry names and every row written with it, so a list reads whole.
+        sql`SELECT f.id, a.slug, a.type, a.config, jsonb_agg(v.value ORDER BY v.ordinal) AS value
+              FROM attribute_values f JOIN attributes a ON a.id = f.attribute_id
+              JOIN attribute_values v ON v.attribute_id = f.attribute_id AND v.case_id = f.case_id AND (v.id = f.id OR v.history_id = f.history_id)
+             WHERE f.id = ANY(${uuidArray(valueIds)}) GROUP BY f.id, a.slug, a.type, a.config`,
       )
     : [];
   const textOf = await valueTexter(tx, values, asOf);

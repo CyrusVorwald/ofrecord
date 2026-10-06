@@ -14,6 +14,7 @@ import { projectionReport, repairProjections } from "./projections.ts";
 
 type CommandResult = StartedCase;
 type Evaluation = StartedCase["evaluation"];
+type Difference = { unattended: string[] };
 type Preview = { dry_run: true; difference: { sentences: string[] }; confirmation: string };
 
 const status = (e: Evaluation, id: string) => e.requirements.find((r) => r.id === id)?.status;
@@ -131,13 +132,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
       document_version_id: justification.versionIds[0],
       requirement_id: "documents",
     });
-    const evidence = await h.run<{ items: { id: string }[] }>("list-evidence", "requester", {
-      project_id: projectId,
-      case_id: c.case.id,
-    });
-    const submitted = await h.decide<CommandResult>("requester", c.case.id, "documents", "Submit", {
-      evidence_ids: evidence.items.map((e) => e.id),
-    });
+    const submitted = await h.decide<CommandResult>("requester", c.case.id, "documents", "Submit");
     expect(status(submitted.evaluation, "documents")).toBe("satisfied");
     expect(status(submitted.evaluation, "budget")).toBe("open");
     expect(status(submitted.evaluation, "legal")).toBe("open");
@@ -202,13 +197,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
   it("names the requirement a new version asks to reconfirm, since add-evidence's template names the document", async () => {
     const started = await h.startPurchase({ amount: "30000", vendor: "Reconfirm by name" });
     const { quote } = await h.bindQuoteAndJustification(started.case.id);
-    const read = await h.run<{ decision_evidence_ids: string[] }>("get-case", "requester", {
-      project_id: projectId,
-      case_id: started.case.id,
-    });
-    await h.decide("requester", started.case.id, "documents", "Submit", {
-      evidence_ids: read.decision_evidence_ids,
-    });
+    await h.decide("requester", started.case.id, "documents", "Submit");
     const next = await h.seedDocument({
       name: "Quote",
       typeSlug: "quote",
@@ -345,6 +334,16 @@ describe.skipIf(!hasDatabase())("cases", () => {
       decision_id: submission?.id,
     });
     expect(status(reconfirmed.evaluation, "documents")).toBe("satisfied");
+    // The reviews cited the replaced quote too, so each is reconfirmed.
+    for (const id of ["budget", "legal"]) {
+      expect(status(reconfirmed.evaluation, id)).toBe("needs_reconfirmation");
+      const review = decisions.decisions.findLast((d) => d.requirement_id === id);
+      await h.run("reconfirm", "reviewer", {
+        project_id: projectId,
+        case_id: c.case.id,
+        decision_id: review?.id,
+      });
+    }
     await expect(
       h.run("reconfirm", "requester", {
         project_id: projectId,
@@ -566,11 +565,19 @@ describe.skipIf(!hasDatabase())("cases", () => {
     );
     expect(preview.confirmation).toContain("version 2");
     expect(preview.difference.sentences.join(" ")).toContain("Inventory check");
+    // The Finance pool is asked for the new review as for Budget review, so someone can act on it.
+    const after = (preview as unknown as { after: Evaluation }).after.requirements;
+    const pool = (id: string) => after.find((r) => r.id === id)?.eligible;
+    expect(pool("inventory")).toEqual(pool("budget"));
+    expect(pool("inventory")?.length).toBeGreaterThan(0);
     const migrated = await h.run<CommandResult>("migrate-case", "admin", {
       project_id: projectId,
       case_id: second.case.id,
       process_version_id: v2.id,
     });
+    for (const answer of [preview, migrated] as unknown as { difference: Difference }[]) {
+      expect(answer.difference.unattended).toEqual([]);
+    }
     expect(migrated.case.process_version_id).toBe(v2.id);
     expect(status(migrated.evaluation, "inventory")).toBe("blocked");
     const history = await h.run<{
@@ -768,6 +775,108 @@ describe.skipIf(!hasDatabase())("cases", () => {
     expect(listed.items.map((x) => x.id)).toEqual([fourth.case.id]);
   });
 
+  it("cites every current evidence item in a decision, whatever the body names", async () => {
+    const started = await h.startPurchase({ amount: "30000" });
+    const { quote } = await h.bindQuoteAndJustification(started.case.id);
+    await h.decide("requester", started.case.id, "documents", "Submit");
+    type Read = {
+      decision_evidence_ids: string[];
+      decisions: { id: string; requirement_id: string; evidence_ids: string[] }[];
+    };
+    const read = () =>
+      h.run<Read>("get-case", "reviewer", { project_id: projectId, case_id: started.case.id });
+    const before = await read();
+    expect(before.decision_evidence_ids).toHaveLength(3);
+    await h.decide("reviewer", started.case.id, "budget", "Approve");
+    await h.decide("reviewer", started.case.id, "legal", "Approve");
+    const cited = (r: Read, id: string) => r.decisions.findLast((d) => d.requirement_id === id);
+    expect(cited(await read(), "budget")?.evidence_ids).toEqual(before.decision_evidence_ids);
+    // A newer quote takes the place of the one bound; a later decision cites it.
+    const newer = await h.seedDocument({
+      name: "Quote",
+      typeSlug: "quote",
+      projectId,
+      documentId: quote.documentId,
+    });
+    await h.run("add-evidence", "requester", {
+      project_id: projectId,
+      case_id: started.case.id,
+      kind: "document",
+      document_version_id: newer.versionIds[0],
+      requirement_id: "documents",
+    });
+    const rebound = await read();
+    expect(rebound.decision_evidence_ids).not.toEqual(before.decision_evidence_ids);
+    const reconfirm = (person: "requester" | "reviewer", id: string, dryRun = false) =>
+      h.run<Preview>(
+        "reconfirm",
+        person,
+        { project_id: projectId, case_id: started.case.id, decision_id: cited(rebound, id)?.id },
+        { dryRun },
+      );
+    // Its preview says what reconfirming does: the submission stands again and the reviews ask next.
+    expect((await reconfirm("requester", "documents", true)).confirmation).toMatch(
+      /^Reconfirming the decision on Quote and justification satisfies Quote and justification and opens Budget review and Legal review\. Waiting on Rowan Reviewer/,
+    );
+    await reconfirm("requester", "documents");
+    await reconfirm("reviewer", "budget");
+    await reconfirm("reviewer", "legal");
+    await h.decide("approver", started.case.id, "approval", "Approve");
+    expect(cited(await read(), "approval")?.evidence_ids).toEqual(rebound.decision_evidence_ids);
+  });
+
+  it("clears a case fact, naming what was cleared, and names every value a multi-value fact was set to", async () => {
+    for (const a of [
+      { name: "Code", slug: "code", type: "text" },
+      { name: "Contacts", slug: "contacts", type: "email", is_multi_value: true },
+    ]) {
+      await h.run("create-attribute", "admin", { process_id: processId, ...a });
+    }
+    const started = await h.run<CommandResult>("start-case", "requester", {
+      project_id: projectId,
+      process_id: processId,
+      intake_values: { amount: { amount: "10", currency: "USD" }, vendor: "Cups", reason: "Cups" },
+    });
+    const set = (attribute: string, value: unknown) =>
+      h.run<CommandResult>("set-fact", "requester", {
+        project_id: projectId,
+        case_id: started.case.id,
+        attribute,
+        value,
+      });
+    const lastEntry = async () => {
+      const history = await h.run<{
+        items: { command: string; attribute_value_id: string | null; sentence: string }[];
+      }>("get-case-history", "requester", { project_id: projectId, case_id: started.case.id });
+      return history.items.filter((e) => e.command === "set_fact").at(-1);
+    };
+    const active = (slug: string) =>
+      h.sql("admin", (tx) =>
+        rows(
+          tx,
+          sql`SELECT v.id FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
+               WHERE v.case_id = ${started.case.id} AND a.slug = ${slug} AND v.active_until IS NULL`,
+        ),
+      );
+    await set("contacts", ["a@b.co", "c@d.co"]);
+    expect((await lastEntry())?.sentence).toBe("You set Contacts to a@b.co, c@d.co through test.");
+    for (const [slug, first, empty] of [
+      ["code", "C1", null],
+      ["contacts", ["a@b.co"], []],
+      ["contacts", ["a@b.co"], null],
+    ] as const) {
+      const before = await set(slug, first);
+      const cleared = await set(slug, empty);
+      expect(cleared.case.version).toBe(before.case.version + 1);
+      expect(await active(slug)).toHaveLength(0);
+      const entry = await lastEntry();
+      expect(entry?.attribute_value_id).toBeNull();
+      expect(entry?.sentence).toBe(
+        `You cleared ${slug === "code" ? "Code" : "Contacts"} through test.`,
+      );
+    }
+  });
+
   it("answers not found across organizations and reads deterministically as of a time", async () => {
     const other = await createHarness();
     try {
@@ -788,28 +897,24 @@ describe.skipIf(!hasDatabase())("cases", () => {
     } finally {
       await other.close();
     }
-    const at = new Date(h.clock.now().getTime() - 1);
-    const a = await h.run("get-case", "requester", {
+    const live = await h.run<{ case: { started_at: string } }>("get-case", "requester", {
       project_id: projectId,
       case_id: c.case.id,
-      as_of: at.toISOString(),
     });
-    const b = await h.run("get-case", "requester", {
-      project_id: projectId,
-      case_id: c.case.id,
-      as_of: at.toISOString(),
-    });
-    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
-    const early = await h.run<{ evaluation: Evaluation; case: { version: number } }>(
-      "get-case",
+    const read = (as_of: string) =>
+      h.run("get-case", "requester", { project_id: projectId, case_id: c.case.id, as_of });
+    // As of the latest entry, after its decisions and evidence, two reads agree.
+    const { items } = await h.run<{ items: { occurred_at: string }[] }>(
+      "get-case-history",
       "requester",
-      {
-        project_id: projectId,
-        case_id: c.case.id,
-        as_of: new Date(h.clock.now().getTime() - 3_600_000).toISOString(),
-      },
+      { project_id: projectId, case_id: c.case.id, limit: 200 },
     );
-    expect(early.evaluation.ended).toBeUndefined();
+    const latest = items.at(-1)?.occurred_at ?? "";
+    expect(items.length).toBeGreaterThan(2);
+    expect(JSON.stringify(await read(latest))).toBe(JSON.stringify(await read(latest)));
+    // Before it started, the case did not exist.
+    const before = new Date(Date.parse(live.case.started_at) - 3_600_000).toISOString();
+    await expect(read(before)).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
   });
 
   it("a pool of a role asks only its holders who can read the case, and the starter", async () => {

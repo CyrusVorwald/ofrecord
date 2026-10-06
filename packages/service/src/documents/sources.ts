@@ -15,7 +15,7 @@ export function sourceNamed(ctx: Pick<OperationContext, "ports">, provider: stri
 
 export function translateSource(error: unknown): ServiceError {
   if (isPortError(error, "not_found"))
-    return refused({ code: "source-missing", message: "That item is no longer in the source." });
+    return refused({ code: "source-missing", message: "That item is not in the source." });
   if (isPortError(error, "version_changed"))
     return refused({
       code: "source-changed",

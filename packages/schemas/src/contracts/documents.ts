@@ -188,6 +188,7 @@ export const createDocument = contract({
   status: 201,
   permissions: ["project.write"],
   confirmation: "Create the document {name}.",
+  errors: ["project-archived"],
   description: "Creates a document; its content arrives as versions.",
 });
 
@@ -202,6 +203,7 @@ export const updateDocument = contract({
   output: DocumentRow,
   permissions: ["project.write"],
   confirmation: "Rename the document to {name}.",
+  errors: ["project-archived"],
   description: "Renames a document.",
 });
 
@@ -217,6 +219,7 @@ export const archiveDocument = contract({
   permissions: ["project.write"],
   confirmation:
     "Archive the document. It can no longer be added as evidence; existing evidence stays.",
+  errors: ["project-archived"],
   destructive: true,
   description:
     "Archives a document: it can no longer be added as evidence, and nothing else changes.",
@@ -270,7 +273,7 @@ export const createDocumentVersion = contract({
   status: 201,
   permissions: ["project.write"],
   confirmation: "Add a new version to the document.",
-  errors: ["document-archived"],
+  errors: ["document-archived", "project-archived"],
   description:
     "Starts a new version by upload: answers a signed upload link; confirm the upload to create the version. An upload never confirmed is removed an hour after its link expires.",
 });
@@ -292,6 +295,7 @@ export const createUpload = contract({
   status: 201,
   permissions: ["project.write"],
   confirmation: "Upload a file.",
+  errors: ["project-archived"],
   description:
     "Starts an upload for a file to add to a case: answers a signed upload link, before any document exists. Send the file_id with add-evidence once the bytes are uploaded. A file that is empty or too large is refused here, before anything is uploaded. An upload never added is removed an hour after its link expires.",
 });
@@ -313,7 +317,7 @@ export const confirmDocumentVersion = contract({
   status: 201,
   permissions: ["project.write"],
   confirmation: "Record the uploaded file as a new version of the document.",
-  errors: ["upload-missing", "upload-confirmed", "document-archived"],
+  errors: ["upload-missing", "upload-confirmed", "document-archived", "project-archived"],
   description:
     "Confirms your own upload once: reads the stored bytes back, records their hash and size, and creates the version.",
 });
@@ -361,7 +365,7 @@ export const importSourceItem = contract({
   status: 201,
   permissions: ["project.write"],
   confirmation: "Import this exact version from {provider} as a new version of the document.",
-  errors: ["source-changed", "source-missing", "document-archived"],
+  errors: ["source-changed", "source-missing", "document-archived", "project-archived"],
   unavailable: true,
   description: "Creates a version from one exact external version, recording where it came from.",
 });

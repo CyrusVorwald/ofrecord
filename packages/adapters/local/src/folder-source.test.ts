@@ -75,8 +75,8 @@ describe("local folder source", () => {
         isPortError(e, "invalid_input"),
       );
     }
-    // A cursor at the end of the folder is a valid, empty page.
-    expect(await source.list({ account: "local", cursor: "2" })).toEqual({ items: [] });
+    // A cursor past the end of the folder is a valid, empty page.
+    expect(await source.list({ account: "local", cursor: "1:zzz" })).toEqual({ items: [] });
     const missing = localFolderSource({ root: join(root, "nope") });
     await expect(missing.list({ account: "local" })).rejects.toSatisfy((e) =>
       isPortError(e, "provider_error"),
@@ -84,6 +84,23 @@ describe("local folder source", () => {
     await expect(missing.head({ account: "local", itemId: "x" })).rejects.toSatisfy((e) =>
       isPortError(e, "provider_error"),
     );
+  });
+
+  it("pages on the last name read, in code-unit order, so a change between pages skips and repeats nothing", async () => {
+    const root = await fixture();
+    const source = localFolderSource({ root });
+    await writeFile(join(root, "B.txt"), "b");
+    await writeFile(join(root, "a.txt"), "a");
+    const ids = async (cursor?: string) => {
+      const page = await source.list({ account: "local", limit: 2, ...(cursor ? { cursor } : {}) });
+      return { ids: page.items.map((i) => i.id), next: page.nextCursor };
+    };
+    const first = await ids();
+    expect(first.ids).toEqual(["budget", "B.txt"]);
+    // A file that sorts before the cursor arrives, and one already read leaves.
+    await writeFile(join(root, "0.txt"), "0");
+    await rm(join(root, "B.txt"));
+    expect((await ids(first.next)).ids).toEqual(["a.txt", "quote.pdf"]);
   });
 
   it("does not list hidden files and does not open a folder as a file", async () => {

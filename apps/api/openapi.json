@@ -9426,11 +9426,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/RefusedError"
                 }
               }
             },
-            "description": "The Idempotency-Key was used before with a different body."
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
           }
         },
         "security": [
@@ -9443,6 +9443,9 @@
         ],
         "x-ofrecord-confirmation": "Create the document {name}.",
         "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived"
+        ],
         "x-ofrecord-tier": 2
       }
     },
@@ -9727,11 +9730,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/RefusedError"
                 }
               }
             },
-            "description": "The Idempotency-Key was used before with a different body."
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
           }
         },
         "security": [
@@ -9744,6 +9747,9 @@
         ],
         "x-ofrecord-confirmation": "Rename the document to {name}.",
         "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived"
+        ],
         "x-ofrecord-tier": 2
       }
     },
@@ -9887,11 +9893,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/RefusedError"
                 }
               }
             },
-            "description": "The Idempotency-Key was used before with a different body."
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
           }
         },
         "security": [
@@ -9905,6 +9911,9 @@
         "x-ofrecord-confirmation": "Archive the document. It can no longer be added as evidence; existing evidence stays.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived"
+        ],
         "x-ofrecord-tier": 2
       }
     },
@@ -10276,7 +10285,8 @@
         "x-ofrecord-confirmation": "Add a new version to the document.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
-          "document-archived"
+          "document-archived",
+          "project-archived"
         ],
         "x-ofrecord-tier": 2
       }
@@ -10469,7 +10479,8 @@
         "x-ofrecord-refusals": [
           "upload-missing",
           "upload-confirmed",
-          "document-archived"
+          "document-archived",
+          "project-archived"
         ],
         "x-ofrecord-tier": 2
       }
@@ -10674,7 +10685,8 @@
         "x-ofrecord-refusals": [
           "source-changed",
           "source-missing",
-          "document-archived"
+          "document-archived",
+          "project-archived"
         ],
         "x-ofrecord-tier": 2
       }
@@ -11559,11 +11571,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/RefusedError"
                 }
               }
             },
-            "description": "The Idempotency-Key was used before with a different body."
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
           }
         },
         "security": [
@@ -11576,6 +11588,9 @@
         ],
         "x-ofrecord-confirmation": "Submit the form.",
         "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived"
+        ],
         "x-ofrecord-tier": 2
       }
     },
@@ -16951,7 +16966,6 @@
           "unknown-outcome",
           "rationale-required",
           "evidence-replaced",
-          "evidence-unknown",
           "evidence-missing",
           "no-policy-version",
           "case-ended",
@@ -22180,11 +22194,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/RefusedError"
                 }
               }
             },
-            "description": "The Idempotency-Key was used before with a different body."
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
           }
         },
         "security": [
@@ -22197,6 +22211,9 @@
         ],
         "x-ofrecord-confirmation": "Upload a file.",
         "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived"
+        ],
         "x-ofrecord-tier": 2
       }
     },

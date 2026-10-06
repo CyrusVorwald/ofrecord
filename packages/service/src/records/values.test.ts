@@ -298,3 +298,13 @@ describe("a time", () => {
     expect(() => checkElement(at, "2026-13-45T99:99Z")).toThrow("Arrived must be a time.");
   });
 });
+
+describe("a text value", () => {
+  const vendor = { name: "Vendor", type: "text", config: {} };
+  it("is at most 10,000 characters", () => {
+    expect(checkElement(vendor, "v".repeat(10_000))).toHaveLength(10_000);
+    expect(() => checkElement(vendor, "v".repeat(10_001))).toThrow(
+      "Vendor is at most 10,000 characters.",
+    );
+  });
+});

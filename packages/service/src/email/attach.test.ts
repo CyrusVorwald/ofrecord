@@ -413,11 +413,10 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
       documentTypeSlug: "quote",
       name: "Desk quote",
     });
-    const why = await h.service.emailAttachEvidence(first.link, {
+    await h.service.emailAttachEvidence(first.link, {
       file: file("Why we need desks.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
-    const cited = [quote.evidenceId, why.evidenceId];
     await h.service.execute(
       "decide",
       {
@@ -431,7 +430,6 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
         case_id: caseId,
         requirement_id: "documents",
         outcome: "Submit",
-        evidence_ids: cited,
       },
     );
     await h.run("decide", "reviewer", {
@@ -439,7 +437,6 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
       case_id: caseId,
       requirement_id: "budget",
       outcome: "Approve",
-      evidence_ids: cited,
     });
     // The approver sends the documents back, so the requester is asked again with a new link.
     await h.run("decide", "approver", {

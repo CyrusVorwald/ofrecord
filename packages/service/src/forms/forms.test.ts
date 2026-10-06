@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
+import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { checkFormValues, findIntakeForm } from "./index.ts";
 
@@ -338,6 +340,21 @@ describe.skipIf(!hasDatabase())("form operations", () => {
         message: "Purchase request has no attribute colour.",
       },
     ]);
+    const cost = { slug: "cost", label: "Cost", type: "text", attribute: "amount" };
+    const mismatch = await h
+      .run("save-form-version", "admin", {
+        form_id: formId,
+        schema: { ...current.schema, fields: [...current.schema.fields, cost] },
+      })
+      .catch((e: unknown) => e);
+    expect(isServiceError(mismatch, "invalid") && mismatch.details.issues).toEqual([
+      {
+        path: ["schema", "fields", current.schema.fields.length, "attribute"],
+        message: "Amount is a different type, so this field cannot save to it.",
+      },
+    ]);
+    // Its own fields, each of its attribute's type, save.
+    await h.run("save-form-version", "admin", { form_id: formId, schema: current.schema });
     // A form no process takes in is not checked: its fields save nowhere yet.
     const loose = await h.run<{ form: { id: string } }>("create-form", "admin", {
       project_id: h.organization.projectId,
@@ -393,5 +410,33 @@ describe.skipIf(!hasDatabase())("form operations", () => {
       });
     const saved = await Promise.all([save(), save(), save(), save()]);
     expect(saved.map((v) => v.version_number).sort()).toEqual([2, 3, 4, 5]);
+  });
+
+  it("takes no response in an archived project, and takes one again once it is restored", async () => {
+    const project = await h.run<{ id: string }>("create-project", "admin", { name: "Shut shop" });
+    const { form } = await h.run<{ form: { id: string } }>("create-form", "admin", {
+      project_id: project.id,
+      name: "Note",
+      slug: "note",
+      schema: { schemaVersion: 1, fields: [{ slug: "note", label: "Note", type: "text" }] },
+    });
+    const submit = () =>
+      h.run("submit-form", "admin", {
+        form_id: form.id,
+        project_id: project.id,
+        values: { note: "n" },
+      });
+    await h.run("archive-project", "admin", { project_id: project.id });
+    await expect(submit()).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "refused") &&
+        (e.details.refusal as { code: string }).code === "project-archived",
+    );
+    const stored = await h.sql("admin", (tx) =>
+      rows(tx, sql`SELECT 1 FROM form_responses WHERE project_id = ${project.id}`),
+    );
+    expect(stored).toEqual([]);
+    await h.run("restore-project", "admin", { project_id: project.id });
+    await submit();
   });
 });

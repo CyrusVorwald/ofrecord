@@ -248,7 +248,7 @@ export async function emailLanding(
       case: {
         id: loaded.row.id,
         ...heading,
-        facts: (await caseFacts(tx, loaded)).filter((f) => f.value !== heading.title),
+        facts: await caseFacts(tx, loaded),
         ...(evaluation.ended && evaluation.blockers[0] ? { ended: evaluation.blockers[0] } : {}),
       },
       requirement: {

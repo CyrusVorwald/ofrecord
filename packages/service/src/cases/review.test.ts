@@ -259,6 +259,41 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     );
   });
 
+  it("refuses no value for a required or archived case attribute, however it is said", async () => {
+    const c = await start("100");
+    const required = await h.run<{ id: string }>("create-attribute", "admin", {
+      process_id: processId,
+      name: "Cost centre",
+      slug: "cost_centre",
+      type: "text",
+      is_required: true,
+    });
+    const archived = await h.run<{ id: string }>("create-attribute", "admin", {
+      process_id: processId,
+      name: "Old note",
+      slug: "old_note",
+      type: "text",
+    });
+    await h.run("archive-attribute", "admin", { attribute_id: archived.id });
+    const refusedWith = (attribute: string, value: unknown, message: string) =>
+      expect(
+        h.run("set-fact", "requester", {
+          project_id: projectId,
+          case_id: c.case.id,
+          attribute,
+          value,
+        }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && e.message === message);
+    await refusedWith("cost_centre", null, "Cost centre is required.");
+    await refusedWith("cost_centre", "", "Cost centre is required.");
+    await refusedWith("old_note", null, "Old note is archived.");
+    const history = await h.sql("admin", (tx) =>
+      rows(tx, sql`SELECT id FROM case_history WHERE case_id = ${c.case.id}`),
+    );
+    expect(history).toHaveLength(1);
+    await h.run("archive-attribute", "admin", { attribute_id: required.id });
+  });
+
   it("serializes concurrent record updates so one value is current", async () => {
     const c = await start("100");
     await Promise.all(

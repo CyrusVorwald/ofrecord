@@ -108,12 +108,12 @@ async function checkedGrants(
       issues.push({ path: pathOf(i), message: `${role.name} is granted across the organization.` });
     return { roleId: g.role_id, projectId: g.project_id };
   });
-  if (issues.length) throw invalidFields(issues);
   requireAdministration(ctx, checked);
+  if (issues.length) throw invalidFields(issues);
   return checked;
 }
 
-/** Serializes the writes that could leave no administrator, so each sees the other's commit. */
+/** Serializes the writes that could leave no administrator, and invitations, so each sees the other's commit. */
 const lockAdministrators = (ctx: OperationContext) =>
   ctx.tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtext(${`administrators:${ctx.session.organizationId}`}))`,
@@ -158,10 +158,13 @@ const createProject = implement(contracts.createProject, {
 const updateProject = implement(contracts.updateProject, {
   scope: "project",
   async handler(ctx, input) {
-    await ctx.tx.execute(
-      sql`UPDATE projects SET name = ${input.name} WHERE id = ${input.project_id}`,
+    const changed = await one(
+      ctx.tx,
+      sql`UPDATE projects SET name = ${input.name}
+           WHERE id = ${input.project_id} AND name IS DISTINCT FROM ${input.name} RETURNING id`,
     );
-    await record(ctx, "project.updated", "project", input.project_id, { name: input.name });
+    if (changed)
+      await record(ctx, "project.updated", "project", input.project_id, { name: input.name });
     return rowOf(ctx.tx, "projects", input.project_id);
   },
 });
@@ -197,6 +200,7 @@ const inviteMember = implement(contracts.inviteMember, {
   async handler(ctx, input) {
     const grants = await checkedGrants(ctx, input.grants, (i) => ["grants", i, "project_id"]);
     const scope = scopeOf(ctx);
+    await lockAdministrators(ctx);
     const existing = await one<{ id: string; status: string; display_name: string }>(
       ctx.tx,
       sql`SELECT m.id, m.status, a.display_name FROM members m JOIN actors a ON a.id = m.actor_id

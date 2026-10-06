@@ -202,7 +202,7 @@ function noticeParts(c: NoticeContent): NoticeParts {
       overdue: overdue === true,
     },
     heading,
-    facts: c.case.facts.filter((f) => f.value !== c.case.title),
+    facts: c.case.facts,
     action: {
       label: `Open ${name}`,
       url: c.link.url,

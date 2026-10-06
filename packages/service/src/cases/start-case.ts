@@ -30,6 +30,7 @@ import {
   type AttributeDef,
   attributesOfObject,
   attributesOfProcess,
+  canonical,
   readValues,
   recordIssues,
   setValues,
@@ -115,7 +116,9 @@ async function resolveIntake(
  * The Record: the one given, locked, of the Process's Object and in the Project or the
  * Organization; or one created from inline values over the intake fields that name an Attribute.
  * Every problem, the intake's and the new Record's, is answered at once; a Record's value that an
- * intake field gave, missing or of the wrong type, is named at that field.
+ * intake field gave, missing or of the wrong type, is named at that field, and so is an intake
+ * answer that differs from the Record's value or the inline value of its Attribute, which the Case
+ * would read in its place.
  */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 async function resolveRecord(
@@ -126,6 +129,22 @@ async function resolveRecord(
   intake: Awaited<ReturnType<typeof resolveIntake>>,
 ): Promise<string> {
   const fields = intake.formVersion.schema.fields;
+  if (input.record_id) {
+    const record = await one<{ id: string; object_id: string; project_id: string | null }>(
+      ctx.tx,
+      sql`SELECT id, object_id, project_id FROM records WHERE id = ${input.record_id} FOR UPDATE`,
+    );
+    if (
+      !record ||
+      record.object_id !== process.object_id ||
+      (record.project_id !== null && record.project_id !== input.project_id)
+    ) {
+      throw notFound("That record was not found.");
+    }
+  }
+  const held = input.record_id
+    ? await readValues(ctx.tx, { record_id: input.record_id }, objectAttributes, null)
+    : (input.values ?? {});
   const given: Record<string, unknown> = { ...input.values };
   for (const field of fields) {
     if (field.attribute) given[field.attribute] ??= intake.values[field.slug];
@@ -142,21 +161,21 @@ async function resolveRecord(
     const path = feeder ? ["intake_values", feeder.slug] : issue.path;
     if (!issues.some((i) => i.path.join() === path.join())) issues.push({ ...issue, path });
   }
-  if (issues.length) throw invalidFields(issues);
-  if (input.record_id) {
-    const record = await one<{ id: string; object_id: string; project_id: string | null }>(
-      ctx.tx,
-      sql`SELECT id, object_id, project_id FROM records WHERE id = ${input.record_id} FOR UPDATE`,
-    );
-    if (
-      !record ||
-      record.object_id !== process.object_id ||
-      (record.project_id !== null && record.project_id !== input.project_id)
-    ) {
-      throw notFound("That record was not found.");
-    }
-    return input.record_id;
+  for (const field of fields) {
+    const a = objectAttributes.find((x) => x.slug === field.attribute);
+    const answer = intake.values[field.slug];
+    // An inline value given beside the answer, or the given Record's, whether set or not.
+    const named = input.record_id || (held[a?.slug ?? ""] ?? null) !== null;
+    if (!a || answer == null || !named || issues.some((i) => i.path.join() === `values,${a.slug}`))
+      continue;
+    if (canonical(toLiteral(a, answer)) !== canonical(toLiteral(a, held[a.slug] ?? null)))
+      issues.push({
+        path: ["intake_values", field.slug],
+        message: `This differs from the record's ${a.name}.`,
+      });
   }
+  if (issues.length) throw invalidFields(issues);
+  if (input.record_id) return input.record_id;
   const recordId = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO records (id, organization_id, project_id, object_id, created_at, created_by_actor_id) VALUES (${recordId}, ${ctx.session.organizationId}, ${input.project_id}, ${process.object_id}, ${ctx.now}, ${ctx.actor.id})`,

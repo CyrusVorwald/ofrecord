@@ -150,7 +150,6 @@ export async function submitDocuments(options: {
   await requester.post(`${casePath}/decide`, {
     requirement_id: "documents",
     outcome: "Submit",
-    evidence_ids: evidenceIds,
   });
 }
 

@@ -95,7 +95,7 @@ export type Applied =
       evidence: EvidenceItem;
       supersedesEvidenceId?: string;
     })
-  | (AppliedBase & { command: "set-fact" })
+  | (AppliedBase & { command: "set-fact"; changedAttributes?: string[] })
   | (AppliedBase & { command: "reevaluate"; changedAttributes: string[] })
   | (AppliedBase & { command: "add-requirement" })
   | (AppliedBase & { command: "remove-requirement" })

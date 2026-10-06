@@ -4,7 +4,7 @@ import type { FileInfo } from "@ofrecord/schemas";
 import { fileName } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalidFields, refused, ServiceError } from "../errors.ts";
+import { invalid, invalidFields, refused, ServiceError } from "../errors.ts";
 import { sha256Hex, sha256Of } from "../hash.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -102,13 +102,17 @@ async function fileByHash(tx: Tx, sha256: string) {
   );
 }
 
-/** The hash and size of stored bytes, read back once; null when nothing is stored under the key. */
+/**
+ * The hash and size of stored bytes, read back once; null when nothing is stored under the key, or
+ * nothing but an empty file, which the product never accepts.
+ */
 async function hashStored(
   storage: StoragePort,
   key: string,
 ): Promise<{ sha256: string; size: number } | null> {
   const body = await storage.read(key);
-  return body ? sha256Of(body) : null;
+  const hashed = body && (await sha256Of(body));
+  return hashed?.size ? hashed : null;
 }
 
 /** Uploaded bytes as read back before a transaction opens: their type, hash, size, and text. */
@@ -190,7 +194,8 @@ export async function storeFile(
   ctx.onRollback(() => ctx.ports.storage.delete(key));
   await ctx.ports.storage.put(key, body, meta.contentType);
   const hashed = inHand ?? (await hashStored(ctx.ports.storage, key));
-  if (!hashed) throw new Error("The stored bytes are not in storage.");
+  // Just stored, so nothing read back means an empty file.
+  if (!hashed) throw invalid("The file is empty.");
   const id = await recordFile(ctx, { fileId, key, ...hashed, ...meta });
   return { id, ...hashed };
 }

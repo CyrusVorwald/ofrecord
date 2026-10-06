@@ -98,10 +98,11 @@ export async function caseDetail(
     title: caseTitle,
     process_name: loaded.processName,
     process_version_number: loaded.versionNumber,
-    // The title is the case's name, so the fact it came from is not repeated.
-    facts: (await caseFacts(ctx.tx, loaded))
-      .filter((f) => f.value !== caseTitle)
-      .map((f) => ({ slug: f.slug, label: f.label, text: f.value })),
+    facts: (await caseFacts(ctx.tx, loaded, asOf)).map((f) => ({
+      slug: f.slug,
+      label: f.label,
+      text: f.value,
+    })),
     evaluation: evaluate(state, at, actorFor(ctx, loaded.projectId), reader),
     assignments: assignments.map((a) =>
       namedAssignment(

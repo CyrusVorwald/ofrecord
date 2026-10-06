@@ -61,15 +61,16 @@ export const setFact: Handler<Input<"set-fact">> = {
     return null;
   },
   apply(ctx) {
+    const { attribute, value } = ctx.input;
+    // A cleared value leaves no row for the entry to name, so the entry names its Attribute.
+    const cleared = value === null || (Array.isArray(value) && value.length === 0);
     return {
       command: "set-fact",
+      ...(cleared ? { changedAttributes: [attribute] } : {}),
       state: {
         ...ctx.state,
-        facts: { ...ctx.state.facts, [ctx.input.attribute]: ctx.input.value },
-        factChanges: [
-          ...ctx.state.factChanges,
-          { attribute: ctx.input.attribute, sequence: ctx.sequence, at: ctx.now },
-        ],
+        facts: { ...ctx.state.facts, [attribute]: value },
+        factChanges: [...ctx.state.factChanges, { attribute, sequence: ctx.sequence, at: ctx.now }],
         lastSequence: ctx.sequence,
       },
       authority: "project.write",

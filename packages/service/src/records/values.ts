@@ -12,7 +12,7 @@ import { minorUnits } from "@ofrecord/schemas/currency";
 import { addressParts } from "@ofrecord/schemas/lists";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
-import { databaseCode, invalid, isServiceError, ServiceError } from "../errors.ts";
+import { databaseCode, invalid, invalidFields, isServiceError, ServiceError } from "../errors.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
@@ -100,6 +100,8 @@ const numberText = (v: unknown): string =>
 const text: AttributeType = {
   check(value, field) {
     if (typeof value !== "string") throw bad(field, "text");
+    // A text value is a fact; a longer text is a document (DECISIONS.md).
+    if (value.length > 10_000) throw invalid(`${field.name} is at most 10,000 characters.`);
     return value;
   },
   literal: asString,
@@ -332,25 +334,31 @@ export function checkElement(field: TypedField, value: unknown): unknown {
   return typeOf(field).check(value, field);
 }
 
-/** The elements to store for one Attribute: an array for multi-value Attributes, else one element or none. */
-export function checkValue(a: AttributeDef, value: unknown): unknown[] {
-  if (value === null || value === undefined) return [];
-  if (a.is_multi_value) {
-    if (!Array.isArray(value)) throw invalid(`${a.name} takes a list of values.`);
-    return value.map((v) => checkElement(a, v));
-  }
-  return [checkElement(a, value)];
+/**
+ * The elements to store for one Attribute: an array for multi-value Attributes, else one element or
+ * none. Blank text is no value, so it is never stored.
+ */
+function checkValue(a: AttributeDef, value: unknown): unknown[] {
+  if (a.is_multi_value && value != null && !Array.isArray(value))
+    throw invalid(`${a.name} takes a list of values.`);
+  const given: unknown[] = value == null ? [] : a.is_multi_value ? (value as unknown[]) : [value];
+  return given
+    .filter((v) => !(typeof v === "string" && v.trim() === ""))
+    .map((v) => checkElement(a, v));
 }
 
-/** The Attribute a value names, not archived, and the value's elements, present when required, or throws `invalid`. */
-function checkNamed(bySlug: ReadonlyMap<string, AttributeDef>, slug: string, raw: unknown) {
+/**
+ * The Attribute a value names, not archived, and the value's elements, present when required and,
+ * for a unique Attribute, short enough for its index to hold in any script, or throws `invalid`.
+ */
+export function checkNamed(bySlug: ReadonlyMap<string, AttributeDef>, slug: string, raw: unknown) {
   const a = bySlug.get(slug);
   if (!a) throw invalid(`There is no attribute named ${slug}.`);
   if (a.archived_at) throw invalid(`${a.name} is archived.`);
   const elements = checkValue(a, raw);
-  // Missing: no element, or only blank text.
-  if (a.is_required && elements.every((e) => typeof e === "string" && e.trim() === ""))
-    throw invalid(`${a.name} is required.`);
+  if (a.is_required && elements.length === 0) throw invalid(`${a.name} is required.`);
+  if (a.is_unique && elements.some((e) => (typeof e === "string" ? e : canonical(e)).length > 500))
+    throw invalid(`${a.name} is at most 500 characters.`);
   return [a, elements] as const;
 }
 
@@ -431,6 +439,32 @@ function uniqueClash(error: unknown, a: AttributeDef): unknown {
   return new ServiceError("conflict", message, { issues: [{ path: ["values", a.slug], message }] });
 }
 
+/**
+ * Refuses, at each value, a reference to no record of its Attribute's Object that the caller can
+ * see: a record hidden from them answers as a missing one does, so a reference reveals nothing.
+ */
+async function refuseForeignRecords(
+  tx: Tx,
+  named: readonly (readonly [AttributeDef, unknown[]])[],
+) {
+  const idOf = (e: unknown) => (e as { record_id: string }).record_id;
+  const references = named.filter(([a]) => a.type === "record_reference");
+  const ids = references.flatMap(([, elements]) => elements.map(idOf));
+  if (!ids.length) return;
+  const found = await rows<{ id: string; object_id: string }>(
+    tx,
+    sql`SELECT id, object_id FROM records WHERE id = ANY(${uuidArray(ids)})`,
+  );
+  const issues = references
+    .filter(([a, elements]) =>
+      elements.some(
+        (e) => !found.some((r) => r.id === idOf(e) && r.object_id === a.config.object_id),
+      ),
+    )
+    .map(([a]) => ({ path: ["values", a.slug], message: bad(a, "a record").message }));
+  if (issues.length) throw invalidFields(issues);
+}
+
 /** Who writes the values, where, and at what instant: the scope, the channel, and the Project. */
 type ValueScope = Scope & { channel: string; projectId: string | null };
 
@@ -476,6 +510,10 @@ export async function setValues(
     });
     writes.push([a, rows]);
   }
+  await refuseForeignRecords(
+    tx,
+    named.filter(([a]) => changed.includes(a.slug)),
+  );
   if (writes.length) {
     await tx.execute(
       sql`UPDATE attribute_values SET active_until = ${scope.now}

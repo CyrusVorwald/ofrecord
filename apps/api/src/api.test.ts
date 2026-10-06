@@ -208,6 +208,90 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     expect(evaluated.case.version).toBe(c.version);
   });
 
+  it("answers a start-case preview 200, since nothing is created", async () => {
+    const vendor = `Preview ${Date.now()}`;
+    const preview = await t.app.request(`/api/v1/projects/${projectId}/cases?dry_run=true`, {
+      method: "POST",
+      headers: await t.headersFor("requester"),
+      body: startBody(vendor),
+    });
+    expect(preview.status).toBe(200);
+    expect(((await preview.json()) as { dry_run: boolean }).dry_run).toBe(true);
+    const listed = (await (
+      await t.app.request(`/api/v1/projects/${projectId}/cases?limit=100`, {
+        headers: { cookie: await t.cookieFor("admin") },
+      })
+    ).json()) as { items: { title: string }[] };
+    expect(listed.items.map((c) => c.title)).not.toContain(vendor);
+  });
+
+  it("refuses text holding a NUL character as invalid at its field, a preview too, and never answers 500", async () => {
+    type Issued = Failure & { issues: { path: unknown[]; message: string }[] };
+    const send = async (path: string, body: unknown, method = "POST") => {
+      const response = await t.app.request(`/api/v1/projects/${projectId}${path}`, {
+        method,
+        headers: await t.headersFor("admin"),
+        body: JSON.stringify(body),
+      });
+      const failure = (await response.json()) as Issued;
+      return {
+        status: response.status,
+        code: failure.error?.code,
+        paths: failure.issues?.map((i) => i.path),
+      };
+    };
+    const started = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+      method: "POST",
+      headers: await t.headersFor("requester"),
+      body: startBody("Nul"),
+    });
+    const { case: c } = (await started.json()) as { case: { id: string; version: number } };
+    for (const query of ["?dry_run=true", ""]) {
+      expect(await send(`/cases/${c.id}/close-case${query}`, { reason: "a\u0000b" })).toEqual({
+        status: 400,
+        code: "invalid",
+        paths: [["reason"]],
+      });
+    }
+    const after = (await (
+      await t.app.request(`/api/v1/projects/${projectId}/cases/${c.id}`, {
+        headers: { cookie: await t.cookieFor("admin") },
+      })
+    ).json()) as { case: { version: number; final_state: string | null } };
+    expect(after.case).toMatchObject({ version: c.version, final_state: null });
+
+    const intake = JSON.parse(startBody("a\u0000b")) as unknown;
+    expect(await send("/cases", intake)).toEqual({
+      status: 400,
+      code: "invalid",
+      paths: [["intake_values", "vendor"]],
+    });
+    expect(await send("/processes", { name: "a\u0000b", slug: "nul" })).toMatchObject({
+      status: 400,
+      paths: [["name"]],
+    });
+    expect(
+      await send(`/processes/${processId}/versions`, {
+        base_version_id: null,
+        definition: { requirements: [{ name: "bad\u0000name" }] },
+      }),
+    ).toMatchObject({ status: 400, paths: [["definition", "requirements", 0, "name"]] });
+    expect(await send("/views", { name: "a\u0000b", definition: {} })).toMatchObject({
+      status: 400,
+      paths: [["name"]],
+    });
+  });
+
+  it("refuses an Idempotency-Key longer than 255 characters as invalid", async () => {
+    const response = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+      method: "POST",
+      headers: await t.headersFor("requester", { "idempotency-key": "k".repeat(300) }),
+      body: startBody("Long key"),
+    });
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as Failure).error.code).toBe("invalid");
+  });
+
   it("refuses with 422 a version bound twice and the removal of a requirement still waiting, changing nothing", async () => {
     const started = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
       method: "POST",

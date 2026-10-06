@@ -205,6 +205,11 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       grant("approver", h.people.requester.memberId, "Viewer", projectId),
       "not_permitted",
     );
+    // A caller who administers nothing is refused before being told how to fix the grant.
+    await fails(
+      grant("approver", h.people.requester.memberId, "Admin", projectId),
+      "not_permitted",
+    );
     expect((await grant("admin", approver, "Viewer", facilities)).status).toBe(200);
     // Any member reads the grants: one member's, or those that apply in a project.
     const inFacilities = await h.run<Page<Grant>>("list-role-grants", "requester", {
@@ -305,6 +310,25 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     );
     await fails(invite("reviewer", "quinn@example.com", "Contributor", null), "not_permitted");
     await fails(invite("approver", "quinn@example.com", "Contributor", projectId), "not_permitted");
+    await fails(invite("approver", "quinn@example.com", "Admin", projectId), "not_permitted");
+  });
+
+  it("crossed first invitations of one email invite one member", async () => {
+    const invited = await Promise.allSettled(
+      [1, 2, 3, 4].map(() => invite("admin", "Crossed@example.com", "Viewer", projectId)),
+    );
+    expect(invited.map((r) => r.status)).toEqual([
+      "fulfilled",
+      "fulfilled",
+      "fulfilled",
+      "fulfilled",
+    ]);
+    const ids = invited.map((r) => (r.status === "fulfilled" ? r.value.id : null));
+    expect(new Set(ids).size).toBe(1);
+    const members = await h.sql("admin", (tx) =>
+      rows(tx, sql`SELECT id FROM members WHERE lower(email) = 'crossed@example.com'`),
+    );
+    expect(members).toHaveLength(1);
   });
 
   it("remove-member revokes the grants and ends the session, and inviting the email brings the same member back", async () => {
@@ -565,11 +589,23 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect(
       await h.run<Project>("update-project", "reviewer", { project_id: projectId, name: "Buying" }),
     ).toMatchObject({ name: "Buying", slug: "purchasing", archived_at: null });
-    await h.run("update-project", "admin", { project_id: projectId, name: "Purchasing" });
+    const renamed = await h.run<Project & { updated_at: string }>("update-project", "admin", {
+      project_id: projectId,
+      name: "Purchasing",
+    });
+    // The name it already has changes nothing, so it is neither an audit entry nor an event.
+    const same = await h.run<Project & { updated_at: string }>("update-project", "admin", {
+      project_id: projectId,
+      name: "Purchasing",
+    });
+    expect(same.updated_at).toEqual(renamed.updated_at);
     expect(await eventsOf("project.changed", projectId)).toEqual([
       organizationEvent,
       organizationEvent,
     ]);
+    expect(
+      (await auditOf("project.updated", projectId)).filter((a) => a.detail.name === "Purchasing"),
+    ).toHaveLength(1);
     const changes = async () => (await eventsOf("project.changed", facilities)).length;
     const before = await changes();
     const start = () =>

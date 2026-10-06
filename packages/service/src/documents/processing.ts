@@ -91,12 +91,9 @@ export async function processDocumentVersion(
           ON CONFLICT (document_version_id, kind) DO NOTHING`,
     );
   }
-  const current = await one<{ version_number: number | null }>(
-    ctx.tx,
-    sql`SELECT cv.version_number FROM documents d
-          LEFT JOIN document_versions cv ON cv.id = d.current_version_id
-         WHERE d.id = ${version.document_id} FOR UPDATE OF d`,
-  );
+  // Locked alone: a run that waited here re-reads only the locked row, so the current Version's
+  // number is read by the guarded update below, in a statement that starts once the lock is held.
+  await ctx.tx.execute(sql`SELECT FROM documents WHERE id = ${version.document_id} FOR UPDATE`);
   // `ready_at` is read once the Document is locked, since a package holds a share lock on the
   // Documents its Evidence names: a Version made ready after a package was read is never ready by
   // that package's `as_of`.
@@ -104,13 +101,13 @@ export async function processDocumentVersion(
   await ctx.tx.execute(
     sql`UPDATE document_versions SET status = 'ready', ready_at = ${readyAt} WHERE id = ${version.id}`,
   );
-  const advanced =
-    current?.version_number == null || version.version_number > current.version_number;
-  if (advanced) {
-    await ctx.tx.execute(
-      sql`UPDATE documents SET current_version_id = ${version.id} WHERE id = ${version.document_id}`,
-    );
-  }
+  const advanced = await one<{ id: string }>(
+    ctx.tx,
+    sql`UPDATE documents SET current_version_id = ${version.id}
+         WHERE id = ${version.document_id}
+           AND coalesce((SELECT version_number FROM document_versions WHERE id = documents.current_version_id), 0) < ${version.version_number}
+        RETURNING id`,
+  );
   const stale = advanced
     ? await rows<{ id: string; case_id: string; project_id: string; document_version_id: string }>(
         ctx.tx,

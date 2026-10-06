@@ -414,6 +414,70 @@ describe.skipIf(!hasDatabase())("document operations", () => {
     });
     expect(hidden.items.map((d) => d.id)).not.toContain(documentId);
   });
+
+  it("answers a taken document type slug at the slug", async () => {
+    await h.run("create-document-type", "admin", { slug: "memo", name: "Memo" });
+    await expect(
+      h.run("create-document-type", "admin", { slug: "memo", name: "Other" }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "conflict") &&
+        JSON.stringify(e.details.issues) ===
+          JSON.stringify([
+            {
+              path: ["slug"],
+              message: "Another document type in the organization has the slug memo.",
+            },
+          ]),
+    );
+  });
+
+  it("creates and changes no document in an archived project; the organization's still change", async () => {
+    const project = await h.run<{ id: string }>("create-project", "admin", { name: "Doc shop" });
+    const create = (projectId: string | null, name: string) =>
+      h.run<{ id: string }>("create-document", "admin", {
+        project_id: projectId,
+        document_type_slug: "quote",
+        name,
+      });
+    const before = await create(project.id, "Before");
+    const shared = await create(null, "Shared");
+    await h.run("archive-project", "admin", { project_id: project.id });
+    const archived = refusedWith("project-archived");
+    await expect(create(project.id, "After")).rejects.toSatisfy(archived);
+    await expect(
+      h.run("update-document", "admin", { document_id: before.id, name: "Renamed" }),
+    ).rejects.toSatisfy(archived);
+    await expect(h.run("archive-document", "admin", { document_id: before.id })).rejects.toSatisfy(
+      archived,
+    );
+    await expect(
+      h.run("create-document-version", "admin", {
+        document_id: before.id,
+        content_type: "text/plain",
+        size_bytes: 5,
+      }),
+    ).rejects.toSatisfy(archived);
+    await expect(
+      h.run("create-upload", "admin", {
+        project_id: project.id,
+        content_type: "text/plain",
+        size_bytes: 5,
+      }),
+    ).rejects.toSatisfy(archived);
+    const names = await h.sql("admin", (tx) =>
+      rows<{ name: string; archived_at: Date | null }>(
+        tx,
+        sql`SELECT name, archived_at FROM documents WHERE project_id = ${project.id}`,
+      ),
+    );
+    expect(names).toEqual([{ name: "Before", archived_at: null }]);
+    const renamed = await h.run<{ name: string }>("update-document", "admin", {
+      document_id: shared.id,
+      name: "Shared, renamed",
+    });
+    expect(renamed.name).toBe("Shared, renamed");
+  });
 });
 
 describe.skipIf(!hasDatabase())("document processing and uploads", () => {
@@ -794,6 +858,61 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
       await draining;
     }
     expect((await versionRow(version.id))?.status).toBe("ready");
+  });
+
+  it("refuses to confirm an empty upload, whatever size was reserved", async () => {
+    const documentId = await newDocument("Empty quote");
+    const fileId = await start(documentId, new Uint8Array(5), "text/plain");
+    await h.ports.storage.put(
+      `${h.organization.organizationId}/${fileId}`,
+      new Uint8Array(0),
+      "text/plain",
+    );
+    await expect(confirm(documentId, fileId)).rejects.toSatisfy(refusedWith("upload-missing"));
+    const left = await h.sql("admin", (tx) =>
+      rows<{ current_version_id: string | null; versions: number }>(
+        tx,
+        sql`SELECT current_version_id, (SELECT count(*)::int FROM document_versions WHERE document_id = d.id) AS versions
+              FROM documents d WHERE id = ${documentId}`,
+      ),
+    );
+    expect(left).toEqual([{ current_version_id: null, versions: 0 }]);
+  });
+
+  it("keeps the newest Version current when an older one waited on the Document's lock", async () => {
+    const documentId = await newDocument("Quote in four drafts");
+    const drafts = [];
+    for (const n of [1, 2, 3, 4]) {
+      drafts.push(await upload(documentId, new TextEncoder().encode(`Draft ${n}.`), "text/plain"));
+    }
+    const [first, , , fourth] = drafts as [{ id: string }, unknown, unknown, { id: string }];
+    // The newest Version's run holds the Document while an older one reaches it.
+    let release = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let locked = () => {};
+    const holding = new Promise<void>((r) => {
+      locked = r;
+    });
+    const newest = runAs(h.deps, h.caller("admin"), "test", async (ctx) => {
+      await processDocumentVersion(ctx, fourth.id);
+      locked();
+      await held;
+    });
+    await holding;
+    const older = runAs(h.deps, h.caller("admin"), "test", (ctx) =>
+      processDocumentVersion(ctx, first.id),
+    );
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await Promise.all([newest, older]);
+    const got = await h.run<{ current_version: { version_number: number } }>(
+      "get-document",
+      "requester",
+      { document_id: documentId },
+    );
+    expect(got.current_version.version_number).toBe(4);
   });
 
   it("refuses to confirm an upload whose reservation has expired", async () => {

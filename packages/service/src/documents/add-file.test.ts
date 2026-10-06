@@ -346,7 +346,7 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
     const fileId = await upload("Quote named.");
     for (const [name, message] of [
       ["   ", "Enter a name."],
-      ["Quote\u0000", "A name cannot hold tabs or line breaks."],
+      ["Quote\u0000", "Text cannot hold a null character."],
       ["q".repeat(256), "A name is at most 255 characters."],
     ]) {
       await expect(add(caseId, fileId, "quote", { name })).rejects.toSatisfy(

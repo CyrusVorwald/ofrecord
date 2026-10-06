@@ -49,16 +49,14 @@ function fieldRefusal(error: ServiceError): { status: PageStatus; problem: strin
 }
 
 /**
- * The fields a decision form sends; a repeated `evidence_id` arrives as a list. A body that cannot
- * be read is an empty form.
+ * The fields a decision form sends; a repeated `evidence_id`, the items the page showed, arrives as
+ * a list. A body that cannot be read is an empty form.
  */
 async function formFields(c: Context) {
   const body = await c.req.parseBody({ all: true }).catch(() => ({}) as Record<string, undefined>);
   const text = (v: unknown) => (typeof v === "string" ? v : undefined);
   const list = (v: unknown) =>
-    (Array.isArray(v) ? v : v === undefined ? [] : [v]).filter(
-      (x): x is string => typeof x === "string" && x !== "",
-    );
+    (Array.isArray(v) ? v : v === undefined ? [] : [v]).filter((x) => typeof x === "string");
   return {
     outcome: text(body.outcome)?.trim() ?? "",
     rationale: text(body.rationale) ?? "",
@@ -258,7 +256,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         requirement_id: link.requirementId,
         outcome: fields.outcome,
         ...(rationale ? { rationale } : {}),
-        evidence_ids: fields.evidenceIds,
+        ...(fields.evidenceIds.length ? { evidence_ids: fields.evidenceIds } : {}),
       });
     } catch (error) {
       if (!isServiceError(error)) throw error;

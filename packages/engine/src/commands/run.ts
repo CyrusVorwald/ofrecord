@@ -271,7 +271,10 @@ function common(applied: Applied) {
       applied.command === "add-evidence" ? applied.supersedesEvidenceId : undefined,
     migration: applied.command === "migrate-case" ? applied.migration : undefined,
     reassignment: applied.command === "reassign" ? applied.reassignment : undefined,
-    changedAttributes: applied.command === "reevaluate" ? applied.changedAttributes : undefined,
+    changedAttributes:
+      applied.command === "reevaluate" || applied.command === "set-fact"
+        ? applied.changedAttributes
+        : undefined,
     changed: applied.changed ?? true,
   };
 }

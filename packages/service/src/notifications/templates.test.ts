@@ -12,7 +12,8 @@ import {
 } from "./templates.ts";
 
 // Every kind of notice rendered whole, on a case of the purchase request template: the record's
-// display name is its vendor, and the facts are the intake form's, in its order.
+// display name is its vendor, and the facts are the intake form's, in its order, less the vendor
+// the title came from.
 
 const addressed = { recipientName: "Ada Approver", organizationName: "Example" };
 const onCase: NoticeCase = {
@@ -23,17 +24,12 @@ const onCase: NoticeCase = {
   startedAt: new Date("2026-06-01T09:00:00Z"),
   facts: [
     { label: "Amount", value: "30,000.00 USD" },
-    { label: "Vendor", value: "Northwind Traders" },
     { label: "Urgent", value: "Yes" },
     { label: "Category", value: "Equipment" },
     { label: "Reason for the purchase", value: "Three designers join in July." },
   ],
 };
-const untitled: NoticeCase = {
-  ...onCase,
-  title: "Case 12",
-  facts: onCase.facts.filter((f) => f.label !== "Vendor"),
-};
+const untitled: NoticeCase = { ...onCase, title: "Case 12" };
 const link = {
   url: "https://ofrecord.example.com/email/q3Jx0b5bJp7Yt2Vf1kZcQx9mWnR4sLhE8aGdUoTiPyA",
   expiresAt: new Date("2026-07-01T09:00:00Z"),

@@ -5,7 +5,8 @@ import * as contracts from "@ofrecord/schemas/contracts/documents";
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid, notFound } from "../errors.ts";
+import { refuseArchived } from "../cases/load-state.ts";
+import { invalid, notFound, slugTaken } from "../errors.ts";
 import { pagedRows } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -53,10 +54,11 @@ async function loadVersion(tx: Tx, id: string) {
   return v;
 }
 
-/** A document the caller may change: loaded, then held to its Project's write permission. */
+/** A document the caller may change: loaded, then held to its Project's write permission and open Project. */
 async function writableDocument(ctx: OperationContext, id: string) {
   const document = await loadDocument(ctx.tx, id);
   ctx.permissions.requireOn(document.project_id, "write");
+  await refuseArchived(ctx.tx, document.project_id, "FOR KEY SHARE");
   return document;
 }
 
@@ -103,27 +105,18 @@ export async function insertVersion(
   return loadVersion(ctx.tx, id);
 }
 
-async function insertDocumentType(
-  ctx: OperationContext,
-  input: { slug: string; name: string },
-): Promise<string> {
-  const id = uuidv7();
-  await ctx.tx.execute(
-    sql`INSERT INTO document_types (id, organization_id, slug, name, created_by_actor_id) VALUES (${id}, ${ctx.session.organizationId}, ${input.slug}, ${input.name}, ${ctx.actor.id})`,
-  );
-  return id;
-}
-
-/** The document type with a slug, created when the Organization has none. */
+/** Creates a document type unless the Organization has one with its slug; answers the new id. */
 export async function ensureDocumentType(
   ctx: OperationContext,
   input: { slug: string; name: string },
-): Promise<void> {
-  await ctx.tx.execute(
+): Promise<string | undefined> {
+  const created = await one<{ id: string }>(
+    ctx.tx,
     sql`INSERT INTO document_types (id, organization_id, slug, name, created_by_actor_id)
         VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.slug}, ${input.name}, ${ctx.actor.id})
-        ON CONFLICT (organization_id, slug) DO NOTHING`,
+        ON CONFLICT (organization_id, slug) DO NOTHING RETURNING id`,
   );
+  return created?.id;
 }
 
 /** Inserts a Document of a type that is not archived; refuses a type the Organization lacks. */
@@ -160,7 +153,8 @@ const listDocumentTypes = implement(contracts.listDocumentTypes, {
 const createDocumentType = implement(contracts.createDocumentType, {
   scope: "organization",
   async handler(ctx, input) {
-    const id = await insertDocumentType(ctx, input);
+    const id = await ensureDocumentType(ctx, input);
+    if (!id) throw slugTaken("document type", input.slug, null);
     return exactlyOne<z.input<typeof DocumentTypeRow>>(
       ctx.tx,
       sql`SELECT ${typeColumns} FROM document_types WHERE id = ${id}`,
@@ -204,6 +198,7 @@ const createDocument = implement(contracts.createDocument, {
   async handler(ctx, input) {
     const projectId = input.project_id ?? null;
     ctx.permissions.requireOn(projectId, "write");
+    await refuseArchived(ctx.tx, projectId, "FOR KEY SHARE");
     return insertDocument(ctx, {
       projectId,
       documentTypeSlug: input.document_type_slug,
@@ -286,6 +281,7 @@ const createUpload = implement(contracts.createUpload, {
   scope: "project",
   async handler(ctx, input) {
     checkFileSize(input.size_bytes, MAX_PDF_READ_BYTES);
+    await refuseArchived(ctx.tx, input.project_id, "FOR KEY SHARE");
     return reserveUpload(ctx, {
       documentId: null,
       projectId: input.project_id,

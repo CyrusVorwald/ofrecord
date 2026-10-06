@@ -43,6 +43,7 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
       ),
     );
   const lineBreaks = "A name cannot hold tabs or line breaks.";
+  const nul = "Text cannot hold a null character.";
 
   it("refuses a name holding a NUL or a line break wherever a name is given, and writes nothing", async () => {
     const forms = await count("forms");
@@ -52,10 +53,10 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
         name: "x\u0000y",
         slug: "nul-form",
       }),
-    ).rejects.toSatisfy(refusedAt("name", lineBreaks));
+    ).rejects.toSatisfy(refusedAt("name", nul));
     expect(await count("forms")).toBe(forms);
     await expect(h.run("create-project", "admin", { name: "a\u0000b" })).rejects.toSatisfy(
-      refusedAt("name", lineBreaks),
+      refusedAt("name", nul),
     );
     await expect(
       h.run("create-process", "admin", {
@@ -74,7 +75,173 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
     };
     await expect(
       h.run("create-view", "requester", { project_id: pr.projectId, name: "a\u0000b", definition }),
-    ).rejects.toSatisfy(refusedAt("name", lineBreaks));
+    ).rejects.toSatisfy(refusedAt("name", nul));
+  });
+
+  it("refuses a NUL in any text, at its field, before any operation runs, and writes nothing", async () => {
+    const c = await h.startPurchase({ amount: "500" });
+    const comment = await h.run<{ id: string }>("create-comment", "requester", {
+      case_id: c.case.id,
+      body: "Fine.",
+    });
+    const policy = await h.run<{ id: string }>("create-policy", "admin", {
+      project_id: pr.projectId,
+      name: "Nul policy",
+      slug: "nul-policy",
+    });
+    const document = await h.run<{ id: string }>("create-document", "requester", {
+      project_id: pr.projectId,
+      document_type_slug: "quote",
+      name: "Nul quote",
+    });
+    const before = await Promise.all(
+      [
+        "objects",
+        "records",
+        "form_versions",
+        "policy_versions",
+        "pending_uploads",
+        "form_responses",
+      ].map((t) => count(t)),
+    );
+    const cases: [string, "admin" | "requester", object, string][] = [
+      ["create-object", "admin", { name: "a\u0000", plural_name: "As", slug: "nul-a" }, "name"],
+      ["create-policy", "admin", { name: "a\u0000b", slug: "nul-b" }, "name"],
+      [
+        "save-policy-version",
+        "admin",
+        { policy_id: policy.id, text: "a\u0000b", effective_from: "2026-01-01" },
+        "text",
+      ],
+      [
+        "create-record",
+        "requester",
+        { object_id: pr.objectId, values: { vendor: "a\u0000b" } },
+        "values.vendor",
+      ],
+      [
+        "create-record",
+        "requester",
+        { object_id: pr.objectId, values: { tags: ["ok", "a\u0000b"] } },
+        "values.tags.1",
+      ],
+      [
+        "submit-form",
+        "requester",
+        { form_id: pr.formId, project_id: pr.projectId, values: { vendor: "a\u0000b" } },
+        "values.vendor",
+      ],
+      [
+        "save-form-version",
+        "admin",
+        { form_id: pr.formId, schema: { fields: [{ label: "x\u0000y" }] } },
+        "schema.fields.0.label",
+      ],
+      [
+        "save-form-version",
+        "admin",
+        { form_id: pr.formId, schema: { fields: [{ description: "x\u0000y" }] } },
+        "schema.fields.0.description",
+      ],
+      ["create-comment", "requester", { case_id: c.case.id, body: "a\u0000b" }, "body"],
+      ["update-comment", "requester", { comment_id: comment.id, body: "a\u0000b" }, "body"],
+      [
+        "create-upload",
+        "requester",
+        { project_id: pr.projectId, content_type: "text/plain\u0000", size_bytes: 10 },
+        "content_type",
+      ],
+      [
+        "create-document-version",
+        "requester",
+        { document_id: document.id, content_type: "text/plain\u0000", size_bytes: 10 },
+        "content_type",
+      ],
+      [
+        "close-case",
+        "admin",
+        { project_id: pr.projectId, case_id: c.case.id, reason: "a\u0000b" },
+        "reason",
+      ],
+      [
+        "save-process-version",
+        "admin",
+        {
+          project_id: pr.projectId,
+          process_id: pr.processId,
+          base_version_id: null,
+          definition: { name: "ok", requirements: [{ name: "bad\u0000name" }] },
+        },
+        "definition.requirements.0.name",
+      ],
+      [
+        "update-record",
+        "requester",
+        { record_id: c.case.record_id, values: { "a\u0000": "b" } },
+        "values.a\u0000",
+      ],
+    ];
+    for (const [operation, person, input, field] of cases) {
+      await expect(h.run(operation, person, input), operation).rejects.toSatisfy(
+        refusedAt(field, nul),
+      );
+    }
+    await expect(
+      h.run(
+        "close-case",
+        "admin",
+        { project_id: pr.projectId, case_id: c.case.id, reason: "a\u0000b" },
+        { dryRun: true },
+      ),
+    ).rejects.toSatisfy(refusedAt("reason", nul));
+    expect(
+      await Promise.all(
+        [
+          "objects",
+          "records",
+          "form_versions",
+          "policy_versions",
+          "pending_uploads",
+          "form_responses",
+        ].map((t) => count(t)),
+      ),
+    ).toEqual(before);
+    expect(await count("comments", sql`id = ${comment.id} AND body = 'Fine.'`)).toBe(1);
+  });
+
+  it("answers a project that does not exist not found to an organization administrator, writing nothing", async () => {
+    const project_id = uuidv7();
+    const before = await Promise.all(["objects", "forms", "policies"].map((t) => count(t)));
+    for (const [operation, input] of [
+      ["create-object", { project_id, name: "Ghost", plural_name: "Ghosts", slug: "ghost" }],
+      ["create-form", { project_id, name: "Ghost", slug: "ghost" }],
+      ["create-policy", { project_id, name: "Ghost", slug: "ghost" }],
+    ] as const) {
+      await expect(h.run(operation, "admin", input), operation).rejects.toMatchObject({
+        code: "not_found",
+        message: "That project was not found.",
+      });
+    }
+    expect(await Promise.all(["objects", "forms", "policies"].map((t) => count(t)))).toEqual(
+      before,
+    );
+  });
+
+  it("names a value of the wrong type in plain language", async () => {
+    const upload = (input: object) =>
+      h.run("create-upload", "requester", { project_id: pr.projectId, ...input });
+    await expect(upload({ content_type: "text/plain", size_bytes: 1.5 })).rejects.toSatisfy(
+      refusedAt("size_bytes", "Enter a whole number."),
+    );
+    await expect(upload({ content_type: "text/plain", size_bytes: "5" })).rejects.toSatisfy(
+      refusedAt("size_bytes", "Enter a number."),
+    );
+    await expect(upload({ size_bytes: 5 })).rejects.toSatisfy(
+      refusedAt("content_type", "Enter a value."),
+    );
+    await expect(upload({ content_type: 5, size_bytes: 5 })).rejects.toSatisfy(
+      refusedAt("content_type", "Enter text."),
+    );
   });
 
   it("holds a slug to 100 characters", async () => {
@@ -136,7 +303,7 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
     expect(doc.name).toBe("Quote");
     const documents = await count("documents");
     for (const [name, message] of [
-      ["Quote\u0000", lineBreaks],
+      ["Quote\u0000", nul],
       ["Quote\tx", lineBreaks],
       ["   ", "Enter a name."],
       ["q".repeat(256), "A name is at most 255 characters."],

@@ -227,6 +227,34 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
     expect(await title(between)).toBe("Sentinel Before");
   });
 
+  it("finds no case as of an instant before it started, and the started case at its start", async () => {
+    const started = await h.startPurchase({ amount: "500", vendor: "Sentinel Start" });
+    const [row] = await h.sql("admin", (tx) =>
+      rows<{ started_at: Date }>(
+        tx,
+        sql`SELECT started_at FROM cases WHERE id = ${started.case.id}`,
+      ),
+    );
+    const at = (ms: number) =>
+      h.run<{ title: string; case: { version: number }; facts: { slug: string }[] }>(
+        "get-case",
+        "reviewer",
+        {
+          project_id: s.projectId,
+          case_id: started.case.id,
+          as_of: new Date((row?.started_at.getTime() ?? 0) + ms).toISOString(),
+        },
+      );
+    await expect(at(-1)).rejects.toMatchObject({
+      code: "not_found",
+      message: "That case was not found.",
+    });
+    const atStart = await at(0);
+    expect(atStart.case.version).toBe(1);
+    expect(atStart.title).toBe("Sentinel Start");
+    expect(atStart.facts.map((f) => f.slug)).toContain("amount");
+  });
+
   it("includes a case's own values in the record's history and reads a later close as still active", async () => {
     const processId = (
       await h.run<{ case: { process_id: string; record_id: string } }>("get-case", "admin", {

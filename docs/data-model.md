@@ -65,16 +65,16 @@ attribute_values
 2. The application role may `UPDATE` only `active_until`, only from `NULL`, and a trigger requires `active_until >= active_from`. Value contents are never updated.
 3. Current value: `active_until IS NULL`. Partial indexes on `(attribute_id, record_id)` and `(attribute_id, case_id)` where `active_until IS NULL`.
 4. `as_of t`: `active_from <= t AND (active_until IS NULL OR active_until > t)`.
-5. Clearing closes the current row and inserts nothing.
+5. Clearing closes the current row and inserts nothing. Blank text is no value: a value or an element of only spaces is never stored, so it clears as null does and takes no unique slot.
 6. Multi-value Attributes hold one row per element; replacing the set closes all open rows.
 7. Import writes rows with historic intervals and `channel = 'import'`. Back-dated writes are possible only through import and are marked as such.
-8. Uniqueness is enforced over current values by a unique partial index on `(attribute_id, value)` over rows with `enforced_unique` set. Turning uniqueness on for an Attribute flags its current values in the same statement and fails while duplicates exist.
+8. Uniqueness is enforced over current values by a unique partial index on `(attribute_id, value)` over rows with `enforced_unique` set. Turning uniqueness on for an Attribute flags its current values in the same statement and fails while duplicates exist, with 409 at `is_unique` ("Records already share a Vendor code, so it cannot be unique."). A unique Attribute's value is at most 500 characters, so its index holds it in any script.
 
 ### Attribute types
 
 | Type | `value` | Notes |
 |---|---|---|
-| `text` | string | searchable |
+| `text` | string, at most 10,000 characters | searchable |
 | `number` | number | `config.precision` |
 | `currency` | `{ amount: string, currency }` | decimal string, not negative, zero allowed, of at most 15 digits and no more decimal places than the currency's minor unit in ISO 4217, stored as typed less grouping commas and leading zeros and shown with the currency's decimals ("1250.5" in USD is "1,250.50 USD"); the minor units are a table in `packages/schemas`, tested against the published list (DECISIONS.md, an amount); `currency` is three capital letters |
 | `date` | `YYYY-MM-DD` | |
@@ -88,7 +88,7 @@ attribute_values
 | `actor_reference` | `{ actor_id }` | |
 | `document` | `{ document_id }` (2) | |
 
-An Attribute's `type` and `is_multi_value` are fixed when it is made, and it keeps the order it was made in, which the display-name rule reads. A `multi_select` always holds several values and a `select`, `checkbox`, or `location` one, so `is_multi_value` is set for the first and refused for the others. Its `config` is checked by its type when it is made or changed, each problem at its key: a choice's `options` are at least one, each with a label and an id, no id twice, an empty label at `config.options.<i>.label`; a currency's `currency` is required, three capital letters; a rating's `max`, when set, is a whole number from 1 to 10; a record reference's `object_id` names an Object of the Attribute's Organization and of its Project or none. What stored values depend on is fixed: `object_id` and `currency` are set when the Attribute is made and never changed, a rating's `max` may rise but never fall, and an option is added or renamed, never removed, so history labels every value by the options the Attribute holds. A default applies to an Object's Attribute and never to a unique one, nor to a record, person, or address; `default_value` is checked as a value of the Attribute, and fills each value a new Record is given none of, by `create-record` and by `start-case` alike; it never changes a Record after it is made. A built-in or archived Attribute is not changed, and archiving an Attribute that the current version of a Process or of its intake Form uses is refused.
+An Attribute's `type` and `is_multi_value` are fixed when it is made, and it keeps the order it was made in, which the display-name rule reads. A `multi_select` always holds several values and a `select`, `checkbox`, or `location` one, so `is_multi_value` is set for the first and refused for the others. Its `config` is checked by its type when it is made or changed, each problem at its key: a choice's `options` are at least one, each with a label and an id, no id twice, an empty label at `config.options.<i>.label`; a currency's `currency` is required, three capital letters; a rating's `max`, when set, is a whole number from 1 to 10; a record reference's `object_id` names an Object of the Attribute's Organization and of its Project or none, and each of its values names a Record of that Object the caller can see; one they cannot see answers as a missing one does ("Parent must be a record."), so a reference reveals nothing. What stored values depend on is fixed: `object_id` and `currency` are set when the Attribute is made and never changed, a rating's `max` may rise but never fall, and an option is added or renamed, never removed, so history labels every value by the options the Attribute holds. A default applies to an Object's Attribute and never to a unique one, nor to a record, person, or address; `default_value` is checked as a value of the Attribute, and fills each value a new Record is given none of, by `create-record` and by `start-case` alike; it never changes a Record after it is made. A built-in or archived Attribute is not changed, and archiving an Attribute that the current version of a Process or of its intake Form uses is refused.
 
 ## Processes and Cases
 

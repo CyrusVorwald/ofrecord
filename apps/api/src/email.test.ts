@@ -83,9 +83,6 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     ];
     return t.postForm(form[1] ?? "", fields);
   };
-  const evidenceIdsIn = (page: string) => [
-    ...new Set([...page.matchAll(/name="evidence_id" value="([^"]+)"/g)].map((m) => m[1] ?? "")),
-  ];
   const lastTo = async (match: (m: OutboundEmail) => boolean) =>
     t.harness.linkIn(await messageTo(t, match));
 
@@ -115,13 +112,14 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
 
   it("cites the evidence get-case gives the same person, and says what it says", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
+    const view = await t.service.emailLanding(link, secret);
     const detail = await t.harness.run<{
       decision_evidence_ids: string[];
       evaluation: {
         requirements: { id: string; whyYouMayAct: string | null; reasonHelp: string }[];
       };
     }>("get-case", "approver", { project_id: link.projectId, case_id: caseId });
-    expect(evidenceIdsIn(page)).toEqual(detail.decision_evidence_ids);
+    expect(view.evidence.map((e) => e.id)).toEqual(detail.decision_evidence_ids);
     const approval = detail.evaluation.requirements.find((r) => r.id === "approval");
     expect(page).toContain(escapeHtml(approval?.whyYouMayAct ?? "missing"));
     expect(page).toContain(`>${escapeHtml(approval?.reasonHelp ?? "missing")}</p>`);
@@ -148,11 +146,11 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(page).toMatch(/>Quote<\/a><p[^>]*><span>Text, \d+ bytes<\/span>/);
     expect(page).toContain(">Justification</a>");
     // The quote, the justification, and the intake form response, whose answers are the facts.
-    expect(evidenceIdsIn(page)).toHaveLength(3);
+    expect(view.evidence).toHaveLength(3);
     expect(page).toContain("Not Ada Approver?");
 
     const evidenceId = new RegExp(`href="/email/${secret}/evidence/([^"]+)"`).exec(page)?.[1];
-    expect(evidenceIdsIn(page)).toContain(evidenceId);
+    expect(view.evidence.map((e) => e.id)).toContain(evidenceId);
     const download = await t.app.request(`/email/${secret}/evidence/${evidenceId}`);
     expect(download.status).toBe(302);
     expect(new URL(download.headers.get("location") ?? "", origin).pathname).toMatch(
@@ -175,15 +173,9 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
   });
 
   it("refuses a form post from another site with a page and records nothing", async () => {
-    const page = await (await t.app.request(`/email/${secret}`)).text();
-    const response = await t.postForm(
-      `/email/${secret}/decide`,
-      [
-        ["outcome", "Approve"],
-        ...evidenceIdsIn(page).map((id) => ["evidence_id", id] as [string, string]),
-      ],
-      { origin: "https://evil.example" },
-    );
+    const response = await t.postForm(`/email/${secret}/decide`, [["outcome", "Approve"]], {
+      origin: "https://evil.example",
+    });
     expect(response.status).toBe(403);
     expect(response.headers.get("content-type")).toMatch(/^text\/html/);
     expect(await response.text()).toContain("sent from another site, so nothing was recorded");
@@ -225,6 +217,10 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(kept).toContain(`${"x".repeat(10_000)}y</textarea>`);
     const huge = await comment("x".repeat(300 * 1024));
     expect(huge.status).toBe(413);
+    // Postgres text holds no NUL: refused as not valid, never a failure of the page.
+    const nul = await comment("a\u0000b");
+    expect(nul.status).toBe(400);
+    expect(nul.headers.get("content-type")).toMatch(/^text\/html/);
     const archive = (at: Date | null) =>
       t.harness.sql("admin", (tx) =>
         tx.execute(sql`UPDATE projects SET archived_at = ${at} WHERE id = ${link.projectId}`),
@@ -267,7 +263,6 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
 
   it("records the decision on channel email, uses the link once, and offers a new link after", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
-    const evidence = evidenceIdsIn(page).map((id) => ["evidence_id", id] as [string, string]);
     const response = await press(page, "Approve", "Within budget.");
     expect(response.status).toBe(200);
     const done = await response.text();
@@ -317,7 +312,6 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     const replay = await t.postForm(`/email/${secret}/decide`, [
       ["outcome", "Reject"],
       ["rationale", "No."],
-      ...evidence,
     ]);
     expect(replay.status).toBe(409);
     expect(await replay.text()).toContain("already used");
@@ -331,6 +325,30 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       sql`SELECT count(*) AS n FROM notifications WHERE kind = 'resent' AND detail->>'link_id' = ${linkId}`,
     );
     expect(resent[0]?.n).toBe("1");
+  });
+
+  it("records no decision on evidence added after the page opened, showing the page again with it", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Late Vendor" });
+    await t.harness.drain();
+    const late = await lastTo((m) => m.text.includes("Late Vendor"));
+    const page = await (await t.app.request(`/email/${late}`)).text();
+    const added = await t.harness.seedDocument({
+      name: "Late quote",
+      typeSlug: "quote",
+      projectId: t.harness.organization.projectId,
+      by: "approver",
+    });
+    await t.harness.run("add-evidence", "approver", {
+      project_id: t.harness.organization.projectId,
+      case_id: other.case.id,
+      kind: "document",
+      document_version_id: added.versionIds[0],
+      requirement_id: "approval",
+    });
+    const response = await press(page, "Approve", "Within budget.");
+    expect(response.status).toBe(422);
+    expect(await response.text()).toContain("Late quote");
+    expect(await decisions(other.case.id)).toEqual([]);
   });
 
   it("records the Outcome whose button was pressed, with the reason typed", async () => {
@@ -507,14 +525,9 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(signedIn.status).toBe(200);
     const signedInPage = await signedIn.text();
     expect(signedInPage).toContain('name="outcome" value="Acknowledge"');
-    const decided = await t.postForm(
-      `/email/${signOff}/decide`,
-      [
-        ["outcome", "Acknowledge"],
-        ...evidenceIdsIn(signedInPage).map((e) => ["evidence_id", e] as [string, string]),
-      ],
-      { cookie: approver },
-    );
+    const decided = await t.postForm(`/email/${signOff}/decide`, [["outcome", "Acknowledge"]], {
+      cookie: approver,
+    });
     expect(decided.status).toBe(200);
     expect(await decided.text()).toMatch(/>You chose Acknowledge on \d+ \w+ \d{4}\.</);
     const recorded = await decisions(other.case.id, "sign-off");
@@ -531,7 +544,6 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
   let origin: string;
   let secret: string;
   let signOff: string;
-  let evidence: [string, string][];
 
   const approverLink = async (match: (m: OutboundEmail) => boolean) =>
     t.harness.linkIn(await messageTo(t, match));
@@ -557,10 +569,6 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
     await t.harness.drain();
     secret = await approverLink((m) => m.text.includes("Header Vendor"));
     signOff = await approverLink((m) => m.text.includes("Sign-off"));
-    const page = await (await t.app.request(`/email/${secret}`)).text();
-    evidence = [...page.matchAll(/name="evidence_id" value="([^"]+)"/g)].map(
-      (m) => ["evidence_id", m[1] ?? ""] as [string, string],
-    );
   });
   afterAll(async () => {
     await t?.close();
@@ -614,17 +622,17 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
     [
       "a refused decision",
       422,
-      () => t.postForm(`/email/${secret}/decide`, [["outcome", "Return"], ...evidence]),
+      () => t.postForm(`/email/${secret}/decide`, [["outcome", "Return"]]),
     ],
     [
       "a recorded decision",
       200,
-      () => t.postForm(`/email/${secret}/decide`, [["outcome", "Approve"], ...evidence]),
+      () => t.postForm(`/email/${secret}/decide`, [["outcome", "Approve"]]),
     ],
     [
       "a post on a used link",
       409,
-      () => t.postForm(`/email/${secret}/decide`, [["outcome", "Approve"], ...evidence]),
+      () => t.postForm(`/email/${secret}/decide`, [["outcome", "Approve"]]),
     ],
     ["an upload on a used link", 409, () => upload(secret)],
     ["a used link", 410, () => t.app.request(`/email/${secret}`)],

@@ -547,7 +547,6 @@ export const listAssignments = implement(contracts.listAssignments, {
       const loaded = await loadCase(ctx.tx, { caseId: row.case_id, ...(names ? { names } : {}) });
       // Which facts lead is later a Process's choice; for now the first two besides the title.
       const facts = (await caseFacts(ctx.tx, loaded))
-        .filter((f) => f.value !== row.case_title)
         .slice(0, 2)
         .map((f) => ({ label: f.label, text: f.value }));
       read.set(row.case_id, {

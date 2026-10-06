@@ -91,6 +91,29 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     expect(intake?.form_id).toBeTruthy();
   });
 
+  it("leaves out only the fact the title came from, not another with the same text", async () => {
+    const started = await h.startPurchase({
+      amount: "10",
+      vendor: "Same text",
+      reason: "Same text",
+    });
+    const read = await h.run<Detail>("get-case", "requester", {
+      project_id: projectId,
+      case_id: started.case.id,
+    });
+    expect(read.title).toBe("Same text");
+    expect(read.facts.map((f) => f.slug)).toEqual(["amount", "reason"]);
+    const listed = await h.run<{ items: { case_id: string; facts: { label: string }[] }[] }>(
+      "list-assignments",
+      "requester",
+      { case_id: started.case.id },
+    );
+    expect(listed.items[0]?.facts.map((f) => f.label)).toEqual([
+      "Amount",
+      "Reason for the purchase",
+    ]);
+  });
+
   it("answers decide with the Case as get-case reads it right after, and a 409 with the same Case", async () => {
     await h.bindQuoteAndJustification(caseId);
     // More entries follow version 1 than a conflict lists, so the list is cut to the latest five.

@@ -704,7 +704,11 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     });
     const child = await h.run<{ id: string }>("create-record", "requester", {
       object_id: depot.id,
-      values: { name: "Child depot", parent: { record_id: hidden.id } },
+      values: { name: "Child depot" },
+    });
+    await h.run("update-record", "admin", {
+      record_id: child.id,
+      values: { parent: { record_id: hidden.id } },
     });
     const mine = await h.run<{ items: Read[] }>("list-records", "requester", {
       object_id: depot.id,
@@ -1068,5 +1072,190 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       record_id: record.id,
     });
     expect(history.items).toHaveLength(1);
+  });
+
+  /** A new object in the Organization's project with the attributes given, answering their ids by slug. */
+  async function objectWith(slug: string, attributes: Record<string, unknown>[]) {
+    const object = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: slug,
+      plural_name: `${slug}s`,
+      slug,
+    });
+    const ids: Record<string, string> = {};
+    for (const a of attributes) {
+      const made = await h.run<{ id: string }>("create-attribute", "admin", {
+        object_id: object.id,
+        ...a,
+      });
+      ids[a.slug as string] = made.id;
+    }
+    return { objectId: object.id, ids };
+  }
+
+  it("stores no blank text, on create and on change alike, so a blank takes no unique slot", async () => {
+    const { objectId: badge, ids } = await objectWith("badge", [
+      { name: "Code", slug: "code", type: "text", is_unique: true },
+      { name: "Tags", slug: "tags", type: "text", is_multi_value: true },
+    ]);
+    const first = await h.run<{ id: string; values: Record<string, unknown> }>(
+      "create-record",
+      "requester",
+      { object_id: badge, values: { code: "", tags: ["a", ""] } },
+    );
+    expect(first.values).toMatchObject({ code: null, tags: ["a"] });
+    await h.run("create-record", "requester", { object_id: badge, values: { code: "" } });
+    await h.run("update-record", "requester", { record_id: first.id, values: { code: "C1" } });
+    const cleared = await h.run<{ values: Record<string, unknown> }>("update-record", "requester", {
+      record_id: first.id,
+      values: { code: "  " },
+    });
+    expect(cleared.values.code).toBeNull();
+    const current = await h.sql("admin", (tx) =>
+      rows(
+        tx,
+        sql`SELECT 1 FROM attribute_values WHERE record_id = ${first.id} AND attribute_id = ${ids.code} AND active_until IS NULL`,
+      ),
+    );
+    expect(current).toEqual([]);
+  });
+
+  it("holds a unique value only as long as its index can, in any script", async () => {
+    const { objectId: part } = await objectWith("part", [
+      { name: "Code", slug: "code", type: "text", is_unique: true },
+    ]);
+    const long = { path: ["values", "code"], message: "Code is at most 500 characters." };
+    const record = await h.run<{ id: string }>("create-record", "requester", {
+      object_id: part,
+      values: { code: "x".repeat(500) },
+    });
+    // Characters of three bytes each, none repeated, so nothing compresses them.
+    const wide = Array.from({ length: 500 }, (_, i) => String.fromCharCode(0x4e00 + i)).join("");
+    await h.run("update-record", "requester", { record_id: record.id, values: { code: wide } });
+    for (const run of [
+      h.run("create-record", "requester", { object_id: part, values: { code: "y".repeat(3000) } }),
+      h.run("update-record", "requester", {
+        record_id: record.id,
+        values: { code: "z".repeat(3000) },
+      }),
+    ])
+      expect((await failure(run)).details.issues).toEqual([long]);
+  });
+
+  it("takes a record reference only to a record of its object", async () => {
+    const { objectId: thing } = await objectWith("thing", []);
+    const { objectId: other } = await objectWith("other", []);
+    await h.run("create-attribute", "admin", {
+      object_id: thing,
+      name: "Buddy",
+      slug: "buddy",
+      type: "record_reference",
+      config: { object_id: thing },
+    });
+    const make = (object_id: string, values: Record<string, unknown> = {}) =>
+      h.run<{ id: string; values: Record<string, unknown> }>("create-record", "requester", {
+        object_id,
+        values,
+      });
+    const mine = await make(thing);
+    const ofOther = await make(other);
+    const elsewhere = await h.run<{ id: string }>("create-project", "admin", { name: "Hidden" });
+    const hiddenObject = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: elsewhere.id,
+      name: "Hidden",
+      plural_name: "Hiddens",
+      slug: "hidden",
+    });
+    const hidden = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: hiddenObject.id,
+      values: {},
+    });
+    // A record of the same Object the requester cannot see answers as a missing one does.
+    const unseen = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: thing,
+      values: {},
+    });
+    const refused = [{ path: ["values", "buddy"], message: "Buddy must be a record." }];
+    for (const id of ["01a10eef-0000-7000-8000-000000000000", ofOther.id, hidden.id, unseen.id]) {
+      const buddy = { record_id: id };
+      expect(
+        (
+          await failure(
+            h.run("update-record", "requester", { record_id: mine.id, values: { buddy } }),
+          )
+        ).details.issues,
+      ).toEqual(refused);
+      expect((await failure(make(thing, { buddy }))).details.issues).toEqual(refused);
+    }
+    const linked = await h.run<{ values: Record<string, unknown> }>("update-record", "requester", {
+      record_id: mine.id,
+      values: { buddy: { record_id: (await make(thing)).id } },
+    });
+    expect(linked.values.buddy).not.toBeNull();
+  });
+
+  it("loses no change when two people change one attribute at once", async () => {
+    const { ids } = await objectWith("gadget", [
+      {
+        name: "Size",
+        slug: "size",
+        type: "select",
+        config: { options: ["a", "b", "c"].map((id) => ({ id, label: id })) },
+      },
+    ]);
+    const attribute_id = ids.size;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked = () => {};
+    const isLocked = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const holding = h.sql("admin", async (tx) => {
+      await tx.execute(sql`SELECT 1 FROM attributes WHERE id = ${attribute_id} FOR UPDATE`);
+      locked();
+      await held;
+    });
+    await isLocked;
+    const options = ["a", "b", "c", "x"].map((id) => ({ id, label: id }));
+    const changes = Promise.all([
+      h.run("update-attribute", "admin", { attribute_id, config: { options } }),
+      h.run("update-attribute", "admin", { attribute_id, name: "Renamed" }),
+    ]);
+    // Both changes have read the attribute, or wait to, before the lock is let go.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await holding;
+    await changes;
+    const [stored] = await h.sql("admin", (tx) =>
+      rows<{ name: string; config: { options: unknown[] } }>(
+        tx,
+        sql`SELECT name, config FROM attributes WHERE id = ${attribute_id}`,
+      ),
+    );
+    expect([stored?.name, stored?.config.options]).toEqual(["Renamed", options]);
+  });
+
+  it("names the attribute when records already share the value it is made unique on", async () => {
+    const { objectId: crate, ids } = await objectWith("crate", [
+      { name: "Label", slug: "label", type: "text" },
+    ]);
+    for (let i = 0; i < 2; i++)
+      await h.run("create-record", "requester", { object_id: crate, values: { label: "same" } });
+    const error = await failure(
+      h.run("update-attribute", "admin", { attribute_id: ids.label, is_unique: true }),
+    );
+    const message = "Records already share a Label, so it cannot be unique.";
+    expect([error.code, error.details.issues]).toEqual([
+      "conflict",
+      [{ path: ["is_unique"], message }],
+    ]);
+    const listed = await h.run<{ items: { slug: string; is_unique: boolean }[] }>(
+      "list-attribute-definitions",
+      "admin",
+      { object_id: crate },
+    );
+    expect(listed.items.find((a) => a.slug === "label")?.is_unique).toBe(false);
   });
 });

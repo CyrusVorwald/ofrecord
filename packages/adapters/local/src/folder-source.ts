@@ -108,29 +108,28 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
         (e) => !e.name.startsWith(".") && !e.name.includes("\\") && (e.isDirectory() || e.isFile()),
       );
       const idOf = (name: string) => (parentId === undefined ? name : `${parentId}/${name}`);
-      const folders: SourceItem[] = entries
-        .filter((e) => e.isDirectory())
-        .map((e) => ({ id: idOf(e.name), name: e.name, kind: "folder" as const }))
-        .sort((a, b) => a.name.localeCompare(b.name));
-      const files = entries.filter((e) => e.isFile()).sort((a, b) => a.name.localeCompare(b.name));
-      const all: (SourceItem | { pending: string })[] = [
-        ...folders,
-        ...files.map((e) => ({ pending: e.name })),
-      ];
-      const start = cursor ? Number(cursor) : 0;
-      if (!/^\d+$/.test(cursor ?? "0") || start > all.length) {
+      // Folders first, then files, each by name in code-unit order. A cursor is the key of the last
+      // item read, so a page starts after it in a fresh listing whatever changed in between.
+      const all = entries
+        .map((e) => ({ key: `${e.isDirectory() ? 0 : 1}:${e.name}`, entry: e }))
+        .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      if (cursor && !/^[01]:./.test(cursor)) {
         throw new PortError("invalid_input", "That cursor is not valid.");
       }
+      const after = cursor ? all.findIndex((a) => a.key > cursor) : 0;
+      const start = after === -1 ? all.length : after;
       const end = Math.min(start + (limit ?? 100), all.length);
-      // Only the page is hashed.
+      // Only the page's files are hashed.
       const items = await Promise.all(
         all
           .slice(start, end)
-          .map((entry) =>
-            "pending" in entry ? describe(idOf(entry.pending), join(real, entry.pending)) : entry,
+          .map(({ entry: e }) =>
+            e.isDirectory()
+              ? { id: idOf(e.name), name: e.name, kind: "folder" as const }
+              : describe(idOf(e.name), join(real, e.name)),
           ),
       );
-      return end < all.length ? { items, nextCursor: String(end) } : { items };
+      return end < all.length ? { items, nextCursor: all[end - 1]?.key as string } : { items };
     },
     async head({ itemId }) {
       try {

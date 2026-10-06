@@ -146,8 +146,9 @@ const acts: Partial<Record<HistoryCommand, Act>> = {
       const name = nameOrId(names.attributes, value.attribute);
       return value.value === null ? `cleared ${name}` : `set ${name} to ${value.value}`;
     }
+    // An entry that names its Attributes and no value cleared them.
     const changed = changedAttributes(entry, names);
-    return `changed ${changed.length ? joinNames(changed) : "the case details"}`;
+    return changed.length ? `cleared ${joinNames(changed)}` : "changed the case details";
   },
   add_requirement: (entry, names) => `added ${requirement(names, entry.requirement_id)}`,
   remove_requirement: (entry, names) => `removed ${requirement(names, entry.requirement_id)}`,

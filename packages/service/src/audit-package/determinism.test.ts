@@ -283,13 +283,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     const started = await h.startPurchase({ amount: "30000", vendor: "Tailspin" });
     const caseId = started.case.id;
     const { quote } = await h.bindQuoteAndJustification(caseId);
-    const bound = await h.run<{ evidence: { id: string }[] }>("get-case", "requester", {
-      project_id: s.projectId,
-      case_id: caseId,
-    });
-    await h.decide("requester", caseId, "documents", "Submit", {
-      evidence_ids: bound.evidence.map((x) => x.id),
-    });
+    await h.decide("requester", caseId, "documents", "Submit");
     h.clock.advance(MINUTE);
     const at = h.clock.now();
     const before = canonicalJson(await bundleAt(caseId, at));

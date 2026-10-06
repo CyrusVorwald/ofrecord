@@ -150,6 +150,33 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     expect(unknownReport.findings.map((f) => f.code)).toContain("unknown-reference");
   });
 
+  it("checks a definition only against an object of its project or of the organization", async () => {
+    const other = await h.run<{ id: string }>("create-project", "admin", { name: "Object home" });
+    const foreign = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: other.id,
+      name: "Foreign",
+      plural_name: "Foreigns",
+      slug: "foreign",
+    });
+    const shared = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: null,
+      name: "Shared",
+      plural_name: "Shareds",
+      slug: "shared-thing",
+    });
+    const checkWith = (object_id: string) =>
+      h.run("check-process", "admin", {
+        project_id: h.organization.projectId,
+        object_id,
+        definition: purchaseRequest,
+      });
+    await expect(checkWith(foreign.id)).rejects.toMatchObject({
+      code: "not_found",
+      message: "That object was not found.",
+    });
+    await expect(checkWith(shared.id)).resolves.toMatchObject({ blocking: expect.any(Boolean) });
+  });
+
   it("refuses to save a definition in which two requirements share an id, and stores no version", async () => {
     const [, budget] = purchaseRequest.requirements;
     const twice = {

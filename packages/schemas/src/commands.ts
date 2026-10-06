@@ -9,7 +9,6 @@ export type EvidenceKind = (typeof evidenceKinds)[number];
 
 const rationale = written(COMMENT_MAX, "A reason can be up to 10,000 characters.");
 const reason = rationale.min(1, "Enter a reason.");
-const evidenceIds = z.array(rowId).optional();
 /** A Record id or inline values; an intake response id or inline intake values (docs/api-surface.md). */
 export const StartCase = z.object({
   process_id: rowId,
@@ -23,7 +22,8 @@ export const Decide = z.object({
   requirement_id: z.string(),
   outcome: z.string(),
   rationale: rationale.optional(),
-  evidence_ids: evidenceIds,
+  /** The items the caller was shown; the service cites the current ones and refuses when these differ. */
+  evidence_ids: z.array(rowId).optional(),
 });
 
 export const Reconfirm = z.object({ decision_id: rowId });

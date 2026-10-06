@@ -60,9 +60,6 @@ describe("a command's body", () => {
       expect(problems(parse("x".repeat(COMMENT_MAX + 1)))).toEqual([
         ["reason", "A reason can be up to 10,000 characters."],
       ]);
-      expect(problems(parse("a\u0000b"))).toEqual([
-        ["reason", "Text cannot hold a null character."],
-      ]);
     },
   );
 

@@ -3,13 +3,7 @@ import type { z } from "zod";
 import { commandBodies } from "../commands.ts";
 import { pathFields } from "../registry.ts";
 import { listCases } from "./cases.ts";
-import {
-  createComment,
-  createView,
-  listComments,
-  updateComment,
-  updateView,
-} from "./collaboration.ts";
+import { createComment, createView, listComments, updateView } from "./collaboration.ts";
 import { addRequirement, commandContracts } from "./commands.ts";
 import { createAttribute, createRecord } from "./data.ts";
 import {
@@ -111,15 +105,6 @@ describe("an inline requirement", () => {
 });
 
 describe("a comment", () => {
-  it("holds no null character", () => {
-    const create = (body: string) => createComment.input.safeParse({ case_id: id, body });
-    expect(problems(create("a\u0000b"))).toEqual([["body", "Text cannot hold a null character."]]);
-    expect(problems(updateComment.input.safeParse({ comment_id: id, body: "a\u0000b" }))).toEqual([
-      ["body", "Text cannot hold a null character."],
-    ]);
-    expect(create("ab").success).toBe(true);
-  });
-
   it("names one subject, a case or a record, in the same words to post and to list", () => {
     const both = { case_id: id, record_id: id };
     for (const input of [{}, both]) {

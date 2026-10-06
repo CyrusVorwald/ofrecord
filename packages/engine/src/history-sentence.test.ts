@@ -119,7 +119,7 @@ describe("historySentence per command", () => {
         command: "set_fact",
         detail: { changes: [], changed_attributes: ["amount", "colour"] },
       }),
-    ).toBe("Ana Ruiz changed Amount and colour.");
+    ).toBe("Ana Ruiz cleared Amount and colour.");
     expect(say({ command: "set_fact" })).toBe("Ana Ruiz changed the case details.");
   });
 

@@ -36,13 +36,8 @@ export const named = (what = "name", max = 200) =>
 /** A Document's name, as long as a file's. */
 export const documentName = named("name", MAX_NAME_LENGTH);
 
-/** Text a person writes, trimmed, on as many lines as they like; Postgres text holds no NUL. */
-export const written = (max: number, tooLong: string) =>
-  z
-    .string()
-    .trim()
-    .max(max, tooLong)
-    .refine((s) => !s.includes("\u0000"), "Text cannot hold a null character.");
+/** Text a person writes, trimmed, on as many lines as they like. */
+export const written = (max: number, tooLong: string) => z.string().trim().max(max, tooLong);
 
 /** An ISO 8601 instant with its offset, as JSON carries one. */
 export const instant = z.iso.datetime({ offset: true });

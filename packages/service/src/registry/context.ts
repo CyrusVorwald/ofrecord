@@ -119,7 +119,8 @@ async function recordAfterCommitFailure(
 /**
  * A unique violation the handler did not foresee is a conflict, not a crash; a value the database
  * cannot read as its column's type, such as an id that is not a UUID, or an instant outside the
- * range it holds, is a request that is not valid.
+ * range it holds, or a NUL character, which text and jsonb cannot hold, on a path outside the
+ * registry's own refusal of one, is a request that is not valid.
  */
 export function translateDatabaseError(error: unknown): unknown {
   const code = databaseCode(error);
@@ -127,7 +128,7 @@ export function translateDatabaseError(error: unknown): unknown {
     return new ServiceError("conflict", "That already exists.", {
       cause: String((error as { cause?: { detail?: string } })?.cause?.detail ?? ""),
     });
-  if (code === "22P02" || code === "22008") {
+  if (code === "22P02" || code === "22008" || code === "22021" || code === "22P05") {
     return new ServiceError("invalid", "The request is not valid.");
   }
   return error;

@@ -244,7 +244,7 @@ const checkProcess = implement(contracts.checkProcess, {
     if (input.process_id) await loadProcess(ctx.tx, input.project_id, input.process_id);
     const object = await one<{ id: string }>(
       ctx.tx,
-      sql`SELECT id FROM objects WHERE id = ${input.object_id}`,
+      sql`SELECT id FROM objects WHERE id = ${input.object_id} AND (project_id IS NULL OR project_id = ${input.project_id})`,
     );
     if (!object) throw notFound("That object was not found.");
     if (input.base_version_id) {

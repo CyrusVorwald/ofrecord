@@ -10,12 +10,17 @@ import type { LoadedCase } from "./load-state.ts";
  * What a person needs to recognise a Case away from the app, as an emailed notice and the emailed
  * page show it, and as `get-case` names its facts: every Attribute value the Case holds and the
  * intake answers that name no Attribute, each with its slug, in the order the Audit package prints
- * them, at the instant the Case was loaded.
+ * them, at the instant the Case was loaded. The title is the Case's name, so the one Attribute it
+ * came from is left out.
  */
 export async function caseFacts(
   tx: Tx,
   loaded: Pick<LoadedCase, "row" | "attributes" | "values">,
+  asOf: Date | null = null,
 ): Promise<{ slug: string; label: string; value: string }[]> {
+  const titling = (await recordDisplayNames(tx, [loaded.row], asOf)).attribute(
+    loaded.row.record_id,
+  );
   const intake = loaded.row.intake_form_response_id
     ? await one<{ values: Record<string, unknown>; schema: FormSchema }>(
         tx,
@@ -25,7 +30,7 @@ export async function caseFacts(
     : undefined;
   const held = [
     ...loaded.attributes
-      .filter((a) => !a.archived_at)
+      .filter((a) => !a.archived_at && a.id !== titling)
       .map((a) => ({ ...a, label: a.name, value: loaded.values[a.slug] })),
     ...(intake?.schema.fields ?? [])
       .filter((f) => !f.attribute)

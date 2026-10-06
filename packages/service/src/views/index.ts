@@ -187,17 +187,21 @@ const updateView = implement(contracts.updateView, {
     requireProcessFor(definition, processId);
     await requireProcess(ctx, input.project_id, processId);
     // A View carries no events, so a stale copy is refused rather than merged (DECISIONS.md).
+    // A change that changes nothing writes nothing, so other open copies stay current.
     const expected = input.expected_updated_at ?? null;
-    const updated = await rows<{ id: string }>(
+    const current = sql`(${expected}::timestamptz IS NULL OR date_trunc('milliseconds', updated_at) = ${expected}::timestamptz)`;
+    const after = sql`(${input.name ?? view.name}, ${processId}::uuid, ${jsonb(definition)}, ${VIEW_DEFINITION_SCHEMA_VERSION}::int, ${input.is_shared ?? view.is_shared}::boolean)`;
+    const updated = await one(
       ctx.tx,
-      sql`UPDATE views SET name = ${input.name ?? view.name}, process_id = ${processId},
-            definition = ${jsonb(definition)}, definition_schema_version = ${VIEW_DEFINITION_SCHEMA_VERSION},
-            is_shared = ${input.is_shared ?? view.is_shared}
-           WHERE id = ${view.id}
-             AND (${expected}::timestamptz IS NULL OR date_trunc('milliseconds', updated_at) = ${expected}::timestamptz)
+      sql`UPDATE views SET (name, process_id, definition, definition_schema_version, is_shared) = ${after}
+           WHERE id = ${view.id} AND ${current}
+             AND (name, process_id, definition, definition_schema_version, is_shared) IS DISTINCT FROM ${after}
           RETURNING id`,
     );
-    if (updated.length === 0) {
+    if (
+      !updated &&
+      !(await one(ctx.tx, sql`SELECT 1 FROM views WHERE id = ${view.id} AND ${current}`))
+    ) {
       throw new ServiceError("conflict", "This view changed since you opened it.");
     }
     return loadView(ctx, input.project_id, view.id);
@@ -208,7 +212,8 @@ const deleteView = implement(contracts.deleteView, {
   scope: "project",
   async handler(ctx, input) {
     const view = await changeableView(ctx, input.project_id, input.view_id, (v) => v.is_shared);
-    await ctx.tx.execute(sql`DELETE FROM views WHERE id = ${view.id}`);
+    const gone = await one(ctx.tx, sql`DELETE FROM views WHERE id = ${view.id} RETURNING id`);
+    if (!gone) throw notFound("That view was not found.");
     return { id: view.id, deleted: true as const };
   },
 });

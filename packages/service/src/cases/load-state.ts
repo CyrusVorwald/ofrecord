@@ -66,7 +66,8 @@ type RowLock = "FOR UPDATE" | "FOR KEY SHARE";
 
 /**
  * No case of an archived Project changes or starts, nor its definitions or records (DECISIONS.md);
- * a row of the Organization, with no Project, is never refused. A start or a save holds `FOR KEY
+ * a row of the Organization, with no Project, is never refused, and a Project the caller cannot see
+ * or that does not exist is not found. A start or a save holds `FOR KEY
  * SHARE`, which archiving's `FOR UPDATE` waits on and a start's numbering does not; enabling holds
  * `FOR UPDATE`, so two enables run one at a time.
  */
@@ -80,7 +81,8 @@ export async function refuseArchived(
     tx,
     sql`SELECT name, archived_at FROM projects WHERE id = ${projectId} ${sql.raw(lock ?? "")}`,
   );
-  if (project?.archived_at) throw refused(refusals.projectArchived(project.name));
+  if (!project) throw notFound("That project was not found.");
+  if (project.archived_at) throw refused(refusals.projectArchived(project.name));
 }
 
 /**
@@ -124,6 +126,8 @@ export async function loadCase(
   }
   const { process_object_id: processObjectId, process_name: processName, ...row } = found;
   const asOf = input.asOf ?? null;
+  // A Case read as of an instant before it started did not exist yet.
+  if (asOf && asOf < row.started_at) throw notFound("That case was not found.");
   // As of an instant, the history is the prefix up to the last entry recorded by then: a cut by
   // sequence, so the entries, Decisions, and Evidence read below always agree with one another.
   const history = await rows<HistoryRow>(

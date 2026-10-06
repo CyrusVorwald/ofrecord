@@ -111,6 +111,20 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
     expect(await documentsNamed(key)).toHaveLength(1);
   });
 
+  it("refuses a key longer than 255 characters before claiming it, and takes one of 255", async () => {
+    const long = "k".repeat(256);
+    const input = { project_id: projectId, document_type_slug: "quote", name: fresh("long-key") };
+    await expect(
+      h.runFull("create-document", "requester", input, { idempotencyKey: long }),
+    ).rejects.toMatchObject({ code: "invalid", status: 400 });
+    expect(await documentsNamed(input.name)).toHaveLength(0);
+    expect(await keyRow("requester", long)).toHaveLength(0);
+    const taken = await h.runFull("create-document", "requester", input, {
+      idempotencyKey: "k".repeat(255),
+    });
+    expect(taken.status).toBe(201);
+  });
+
   it("takes a stale row over and runs a soft write once", async () => {
     const key = fresh("stale-soft");
     const input = { project_id: projectId, document_type_slug: "quote", name: key };

@@ -135,7 +135,6 @@ export const decide = commandContract({
     "unknown-outcome",
     "rationale-required",
     "evidence-replaced",
-    "evidence-unknown",
     "evidence-missing",
     "no-policy-version",
     "case-ended",

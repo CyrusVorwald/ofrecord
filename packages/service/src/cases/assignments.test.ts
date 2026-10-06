@@ -962,16 +962,19 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       await bind(justification.versionIds[0]);
       await h.drain();
       await h.decide("requester", reconfirming, "documents", "Submit");
-      const bound = await h.run<{ evidence: { id: string; document_version_id: string | null }[] }>(
+      await h.decide("reviewer", reconfirming, "budget", "Approve");
+      await bind(quote.versionIds[1]);
+      // The submission cited the quote too, so it is reconfirmed first.
+      const { decisions } = await h.run<{ decisions: { id: string; requirement_id: string }[] }>(
         "get-case",
         "admin",
         { project_id: projectId, case_id: reconfirming },
       );
-      const cited = bound.evidence.find((e) => e.document_version_id === quote.versionIds[0]);
-      await h.decide("reviewer", reconfirming, "budget", "Approve", {
-        evidence_ids: [cited?.id],
+      await h.run("reconfirm", "requester", {
+        project_id: projectId,
+        case_id: reconfirming,
+        decision_id: decisions.find((d) => d.requirement_id === "documents")?.id,
       });
-      await bind(quote.versionIds[1]);
       // Past Budget review's deadline.
       h.clock.advance(73 * 60 * MINUTE);
       const reread = await h.run<Detail>("get-case", "admin", {

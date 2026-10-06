@@ -71,15 +71,10 @@ export async function auditScenario(h: Harness): Promise<AuditScenario> {
   }
   tick();
   // The submission cites what it submits, so a newer quote asks for it to be reconfirmed.
-  const bound = await h.run<{ evidence: { id: string }[] }>("get-case", "requester", {
-    project_id: projectId,
-    case_id: caseId,
-  });
   await command("decide", "requester", {
     requirement_id: "documents",
     outcome: "Submit",
     rationale: "Quote and justification attached.",
-    evidence_ids: bound.evidence.map((x) => x.id),
   });
   at.submitted = h.clock.now();
 

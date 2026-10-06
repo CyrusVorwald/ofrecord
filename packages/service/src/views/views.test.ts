@@ -207,6 +207,53 @@ describe.skipIf(!hasDatabase())("views", () => {
     await h.run("delete-view", "requester", { project_id: projectId, view_id: view.id });
   });
 
+  it("writes nothing for a change that changes nothing, so another open copy is not refused", async () => {
+    const view = await h.run<View>("create-view", "requester", {
+      project_id: projectId,
+      name: "No change",
+      process_id: processId,
+      definition,
+    });
+    const at = { project_id: projectId, view_id: view.id };
+    for (const input of [{}, { name: view.name, definition, is_shared: false }]) {
+      const same = await h.run<View>("update-view", "requester", { ...at, ...input });
+      expect(same.updated_at).toEqual(view.updated_at);
+    }
+    const renamed = await h.run<View>("update-view", "requester", {
+      ...at,
+      name: "No change, renamed",
+      expected_updated_at: view.updated_at,
+    });
+    expect(renamed.name).toBe("No change, renamed");
+    await h.run("delete-view", "requester", at);
+  });
+
+  it("answers one of two crossed deletes of a view, and not found to the other", async () => {
+    for (let i = 0; i < 6; i++) {
+      const view = await h.run<View>("create-view", "requester", {
+        project_id: projectId,
+        name: `Crossed delete ${i}`,
+        definition: { ...definition, group: "none", filters: {} },
+      });
+      const at = { project_id: projectId, view_id: view.id };
+      const settled = await Promise.allSettled([
+        h.run("delete-view", "requester", at),
+        h.run("delete-view", "requester", at),
+      ]);
+      expect(settled.filter((s) => s.status === "fulfilled").map((s) => s.value)).toEqual([
+        { id: view.id, deleted: true },
+      ]);
+      for (const s of settled) {
+        if (s.status === "rejected") {
+          expect(
+            isServiceError(s.reason, "not_found") &&
+              s.reason.message === "That view was not found.",
+          ).toBe(true);
+        }
+      }
+    }
+  });
+
   it("answers not found for a view asked for under another project, and for a project the caller holds nothing in", async () => {
     const other = uuidv7();
     await h.sql("admin", (tx) =>

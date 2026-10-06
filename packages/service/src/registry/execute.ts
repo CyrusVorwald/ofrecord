@@ -4,10 +4,12 @@ import { consumeMagicLink } from "../auth/magic-links.ts";
 import {
   inFlight,
   invalid,
+  invalidFields,
   invalidRequest,
   isServiceError,
   notFound,
   notPermitted,
+  plainParse,
   ServiceError,
 } from "../errors.ts";
 import { scopeOf } from "../scope.ts";
@@ -44,7 +46,9 @@ export async function execute(
 ): Promise<Executed> {
   const op = executor.registry.get(name);
   if (!op) throw notFound("That operation does not exist.");
-  const parsed = op.input.safeParse(rawInput ?? {});
+  const nul = nulAt(rawInput);
+  if (nul) throw invalidFields([{ path: nul, message: "Text cannot hold a null character." }]);
+  const parsed = op.input.safeParse(rawInput ?? {}, plainParse);
   if (!parsed.success) throw invalidRequest(parsed.error);
   const input = parsed.data as Record<string, unknown>;
   if (caller.dryRun && op.kind !== "command") throw invalid("Only a command can be previewed.");
@@ -58,6 +62,9 @@ export async function execute(
   }
   const now = executor.clock.now();
   const key = op.kind !== "read" && !caller.dryRun ? caller.idempotencyKey : undefined;
+  if (key !== undefined && key.length > 255) {
+    throw invalid("An idempotency key is at most 255 characters.");
+  }
   let claim: string | undefined;
   if (key !== undefined) {
     const claimed = await claimKey(executor.db, caller.session, {
@@ -72,7 +79,8 @@ export async function execute(
     }
     claim = claimed;
   }
-  const status = op.status ?? 200;
+  // A preview creates nothing, so it answers 200 whatever the command's own status.
+  const status = caller.dryRun ? 200 : (op.status ?? 200);
   try {
     const prepared = await op.prepare?.(executor, caller, input);
     const body = await runAs(
@@ -157,6 +165,22 @@ export function runAs<T>(
     },
     fn,
   );
+}
+
+/**
+ * The path of the first string, a key or a value, that holds a NUL character, which Postgres text
+ * and jsonb cannot store: every channel's input is refused at that field before any contract reads it.
+ */
+function nulAt(value: unknown, path: (string | number)[] = []): (string | number)[] | undefined {
+  if (typeof value === "string") return value.includes("\u0000") ? path : undefined;
+  if (typeof value !== "object" || value === null) return undefined;
+  for (const [k, v] of Object.entries(value)) {
+    const at = [...path, Array.isArray(value) ? Number(k) : k];
+    if (k.includes("\u0000")) return at;
+    const found = nulAt(v, at);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 const toStored = (error: ServiceError) => ({

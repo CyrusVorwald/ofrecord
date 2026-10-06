@@ -4,6 +4,7 @@ import {
   type CaseState,
   type CommandInput,
   consequence,
+  decisionEvidenceIds,
   evaluate,
   fileTarget,
   historyCommand,
@@ -11,6 +12,7 @@ import {
   migrationPlan,
   noDifference,
   preview,
+  refusals,
   run,
   targetsJudgement,
 } from "@ofrecord/engine";
@@ -50,11 +52,12 @@ import {
   isServiceError,
   notFound,
   notPermitted,
+  plainParse,
   refused,
   ServiceError,
 } from "../errors.ts";
 import { resolveReferences } from "../processes/references.ts";
-import { canonical, checkValue, readValues, setValues, toLiteral } from "../records/values.ts";
+import { canonical, checkNamed, readValues, setValues, toLiteral } from "../records/values.ts";
 import {
   type CallerContext,
   implement,
@@ -342,21 +345,23 @@ async function mapSetFact(
       message: `${attribute.name} belongs to the record; change it on the record.`,
     });
   }
-  const elements = checkValue(attribute, b.value);
+  // A required or archived Attribute refuses no value before it is compared with the stored one.
+  const [, elements] = checkNamed(new Map([[attribute.slug, attribute]]), attribute.slug, b.value);
   const stored = attribute.is_multi_value ? elements : (elements[0] ?? null);
   vars.attribute = attribute.name;
   const current = await readValues(ctx.tx, { case_id: loaded.row.id }, [attribute], null);
   const unchanged = canonical(current[attribute.slug] ?? null) === canonical(stored);
-  const attributeValueId = uuidv7();
+  // A cleared value writes no row, so the entry names none.
+  const attributeValueId = elements.length ? uuidv7() : undefined;
   return {
     input: {
       command: "set-fact",
       attribute: attribute.slug,
       value: toLiteral(attribute, stored),
     },
-    attributeValueId,
+    ...(attributeValueId ? { attributeValueId } : {}),
     ...(unchanged ? { unchanged: true as const } : {}),
-    // The value row the history entry names, written once the entry exists.
+    // The value rows the history entry names, written once the entry exists.
     async afterPersist(at, historyId) {
       await setValues(
         at.tx,
@@ -364,7 +369,7 @@ async function mapSetFact(
         { case_id: loaded.row.id },
         [attribute],
         { [attribute.slug]: b.value },
-        { historyId, firstValueId: attributeValueId },
+        { historyId, ...(attributeValueId ? { firstValueId: attributeValueId } : {}) },
       );
     },
     confirmationVars: vars,
@@ -441,8 +446,16 @@ async function mapMigrateCase(
   }
   const definition = ProcessDefinition.parse(version.definition);
   vars.version = version.version_number;
+  // Who may work toward each Requirement of the new version; one a command added keeps the loader's.
+  const eligibility = await resolveEligibility(
+    ctx.tx,
+    loaded.projectId,
+    definition.requirements,
+    loaded.row.created_by_actor_id,
+  );
   return {
     input: { command: "migrate-case", definition },
+    state: { ...loaded.state, eligibility: { ...loaded.state.eligibility, ...eligibility } },
     migration: { versionId: version.id, definition, versionNumber: version.version_number },
     confirmationVars: vars,
   };
@@ -483,18 +496,27 @@ function previewAnswer(
   difference: Difference,
   confirmation: string,
   mapped: Mapped,
+  state: CaseState,
 ): Output {
   const { input, confirmationVars: vars } = mapped;
+  // A reconfirmation says what its Decision says again, as a decision does.
+  const decided =
+    input.command === "reconfirm"
+      ? state.decisions.find((d) => d.id === input.reconfirmsDecisionId)
+      : input.command === "decide"
+        ? input
+        : undefined;
   // The Requirement the command's template names, by id or, for one written for the case, inline;
   // add-evidence's names the document, so its consequence names the Requirement.
   const requirementId =
-    input.command !== "add-evidence" &&
-    (("requirementId" in input && input.requirementId) ||
-      ("requirement" in input && input.requirement?.id));
+    decided?.requirementId ??
+    (input.command !== "add-evidence" &&
+      (("requirementId" in input && input.requirementId) ||
+        ("requirement" in input && input.requirement?.id)));
   const act = {
     caseName: String(vars.case),
     ...(requirementId ? { requirementId } : {}),
-    ...(input.command === "decide" ? { outcome: input.outcome } : {}),
+    ...(decided ? { outcome: decided.outcome } : {}),
   };
   return {
     dry_run: true,
@@ -551,7 +573,14 @@ async function emptyMigration(
   const difference = noDifference();
   if (ctx.dryRun) {
     const evaluation = evaluate(loaded.state, now, undefined, ctx.actor.id);
-    return previewAnswer(evaluation, evaluation, difference, command.confirmation, mapped);
+    return previewAnswer(
+      evaluation,
+      evaluation,
+      difference,
+      command.confirmation,
+      mapped,
+      loaded.state,
+    );
   }
   await ctx.tx.execute(
     sql`UPDATE cases SET process_version_id = ${mapped.migration.versionId} WHERE id = ${loaded.row.id}`,
@@ -638,6 +667,7 @@ export async function runCaseCommand(
       result.difference,
       command.confirmation,
       mapped,
+      state,
     );
   }
   const result = run(state, mapped.input, actor, now);
@@ -706,7 +736,7 @@ function commandOperation<N extends CaseCommandName>(
     map: (ctx, loaded, raw, vars, prepared) => {
       // The registry parsed the body already; a service method's body, such as the emailed page's
       // file name, is refused here as the registry would refuse it.
-      const parsed = body.safeParse(raw);
+      const parsed = body.safeParse(raw, plainParse);
       if (!parsed.success) throw invalidRequest(parsed.error);
       return map(ctx, loaded, parsed.data, vars, prepared);
     },
@@ -739,6 +769,11 @@ export const caseCommands = {
   decide: commandOperation(contracts.decide, async (_ctx, loaded, b, vars) => {
     vars.requirement = requirementName(loaded, b.requirement_id);
     vars.outcome = b.outcome;
+    const cited = decisionEvidenceIds(loaded.state);
+    // A caller that names what it was shown is refused when the Case's evidence has changed since.
+    const shown = b.evidence_ids;
+    if (shown && (shown.length !== cited.length || cited.some((id) => !shown.includes(id))))
+      throw refused(refusals.evidenceReplaced(vars.requirement ?? b.requirement_id));
     return {
       input: {
         command: "decide",
@@ -746,7 +781,8 @@ export const caseCommands = {
         decisionId: uuidv7(),
         outcome: b.outcome,
         ...(b.rationale ? { rationale: b.rationale } : {}),
-        ...(b.evidence_ids ? { evidenceIds: b.evidence_ids } : {}),
+        // Every channel cites the same items: every current one on the Case (docs/api-surface.md).
+        evidenceIds: cited,
       },
       confirmationVars: vars,
     };

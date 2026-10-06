@@ -14,7 +14,15 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { mayDefine, refuseArchived } from "../cases/load-state.ts";
 import { afterRecordChange } from "../cases/reevaluate.ts";
-import { invalid, invalidFields, notFound, refused, slugTaken } from "../errors.ts";
+import {
+  databaseCode,
+  invalid,
+  invalidFields,
+  notFound,
+  refused,
+  ServiceError,
+  slugTaken,
+} from "../errors.ts";
 import { emitEvents } from "../events.ts";
 import { findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { reprojectOpenCases } from "../jobs/kinds/rebuild-projections.ts";
@@ -359,10 +367,10 @@ export async function ensureObject(
   return id;
 }
 
-async function loadAttributeRow(ctx: OperationContext, id: string) {
+async function loadAttributeRow(ctx: OperationContext, id: string, lock = sql``) {
   const row = await one<z.input<typeof AttributeRow>>(
     ctx.tx,
-    sql`SELECT ${attributeRowColumns} FROM attributes WHERE id = ${id}`,
+    sql`SELECT ${attributeRowColumns} FROM attributes WHERE id = ${id} ${lock}`,
   );
   if (!row) throw notFound("That attribute was not found.");
   return row;
@@ -371,7 +379,8 @@ async function loadAttributeRow(ctx: OperationContext, id: string) {
 const updateAttribute = implement(contracts.updateAttribute, {
   scope: "handler",
   async handler(ctx, input) {
-    const row = await loadAttributeRow(ctx, input.attribute_id);
+    // The read takes the row's lock, since the change is written from it.
+    const row = await loadAttributeRow(ctx, input.attribute_id, sql`FOR UPDATE`);
     await mayDefine(ctx, row.project_id);
     if (row.is_builtin) throw invalid("A built-in attribute cannot be changed.");
     if (row.archived_at) throw invalid("An archived attribute cannot be changed.");
@@ -383,15 +392,21 @@ const updateAttribute = implement(contracts.updateAttribute, {
     };
     const issues = [...definitionIssues(changed), ...fixedConfig(row, changed.config)];
     if (issues.length) throw invalidFields(issues);
-    await ctx.tx.execute(
-      sql`UPDATE attributes SET
+    await ctx.tx
+      .execute(
+        sql`UPDATE attributes SET
             name = COALESCE(${input.name ?? null}, name),
             is_required = COALESCE(${input.is_required ?? null}, is_required),
             is_unique = ${changed.is_unique},
             default_value = ${changed.default_value == null ? null : jsonb(changed.default_value)},
             config = ${jsonb(changed.config)}
           WHERE id = ${input.attribute_id}`,
-    );
+      )
+      .catch((error: unknown) => {
+        if (databaseCode(error) !== "23505") throw error;
+        const message = `Records already share a ${row.name}, so it cannot be unique.`;
+        throw new ServiceError("conflict", message, { issues: [{ path: ["is_unique"], message }] });
+      });
     return loadAttributeRow(ctx, input.attribute_id);
   },
 });

@@ -4,7 +4,7 @@ import { translateDatabaseError } from "./context.ts";
 
 describe("database errors a request caused", () => {
   it("answer a value the column cannot read, or an instant outside the range it holds, as not valid", () => {
-    for (const code of ["22P02", "22008"]) {
+    for (const code of ["22P02", "22008", "22021", "22P05"]) {
       const wrapped = { message: "Failed query", cause: { code } };
       expect(isServiceError(translateDatabaseError(wrapped), "invalid"), code).toBe(true);
     }

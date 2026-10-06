@@ -60,7 +60,6 @@ export function DecisionPanel({
     requirement_id: requirement.id,
     outcome,
     ...(rationale.trim() ? { rationale } : {}),
-    evidence_ids: detail.decision_evidence_ids,
   });
   const previewOf = (outcome: string, rationale: string) =>
     casePreviewOptions("decide", {
