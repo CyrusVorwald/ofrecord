@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, symlink, truncate, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isPortError } from "@ofrecord/ports";
@@ -118,6 +118,34 @@ describe("local folder source", () => {
     await expect(source.list({ account: "local", parentId: "quote.pdf" })).rejects.toSatisfy((e) =>
       isPortError(e, "not_found"),
     );
+  });
+
+  it("answers a name longer than the filesystem allows as not in the folder", async () => {
+    const source = localFolderSource({ root: await fixture() });
+    const long = "a".repeat(256);
+    await expect(source.list({ account: "local", parentId: long })).rejects.toSatisfy((e) =>
+      isPortError(e, "not_found"),
+    );
+    await expect(source.fetch({ account: "local", itemId: long, version: "v" })).rejects.toSatisfy(
+      (e) => isPortError(e, "not_found"),
+    );
+    expect(await source.head({ account: "local", itemId: long })).toBeNull();
+  });
+
+  it("gives each file one id, refusing another spelling of its path", async () => {
+    const root = await fixture();
+    const source = localFolderSource({ root });
+    const page = await source.list({ account: "local", parentId: "budget" });
+    expect(page.items.map((i) => i.id)).toEqual(["budget/fy26.csv"]);
+    // Only a filesystem that folds case finds the folder under another spelling.
+    if (!(await stat(join(root, "BUDGET")).catch(() => null))) return;
+    await expect(source.list({ account: "local", parentId: "BUDGET" })).rejects.toSatisfy((e) =>
+      isPortError(e, "not_found"),
+    );
+    expect(await source.head({ account: "local", itemId: "BUDGET/fy26.csv" })).toBeNull();
+    await expect(
+      source.fetch({ account: "local", itemId: "BUDGET/fy26.csv", version: "v" }),
+    ).rejects.toSatisfy((e) => isPortError(e, "not_found"));
   });
 
   it("refuses to fetch a file over 256 MB without reading it", async () => {

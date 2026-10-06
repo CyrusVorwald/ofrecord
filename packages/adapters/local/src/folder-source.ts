@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
-import { basename, extname, join, posix, resolve, sep } from "node:path";
+import { basename, extname, join, posix, relative, resolve, sep } from "node:path";
 import type { DocumentSourcePort, SourceItem } from "@ofrecord/ports";
 import { PortError } from "@ofrecord/ports";
 
@@ -55,7 +55,7 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
     return realRoot;
   };
 
-  /** The real path of an item, refusing anything that leaves the root. */
+  /** The real path of an item, refusing anything that leaves the root or misspells its path. */
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   async function locate(id: string | undefined, forFile: boolean) {
     if (id !== undefined && !validId(id)) {
@@ -70,7 +70,7 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
       info = await stat(real);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      if (code === "ENOENT" || code === "ENOTDIR") {
+      if (code === "ENOENT" || code === "ENOTDIR" || code === "ENAMETOOLONG") {
         throw new PortError("not_found", "That item is not in the folder.");
       }
       throw error;
@@ -78,7 +78,9 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
     if (real !== base && !real.startsWith(base + sep)) {
       throw new PortError("invalid_item", "That item id is not valid.");
     }
-    if (forFile ? !info.isFile() : !info.isDirectory()) {
+    // Only the real spelling of a path names its item, so a file has one id where names fold case.
+    const spelt = relative(base, real).split(sep).join("/") === (id ?? "");
+    if (!spelt || (forFile ? !info.isFile() : !info.isDirectory())) {
       throw new PortError("not_found", "That item is not in the folder.");
     }
     return { real, info };
