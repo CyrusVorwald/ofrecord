@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 2,
+  "name": "Purchase request",
+  "intake": "purchase-request",
+  "requirements": [
+    {
+      "id": "documents",
+      "name": "Quote and justification",
+      "kind": "submission",
+      "satisfiedBy": {
+        "any": true
+      },
+      "assignment": {
+        "role": "Requester"
+      },
+      "requires": {
+        "documents": [
+          {
+            "type": "quote"
+          },
+          {
+            "type": "justification"
+          }
+        ]
+      }
+    },
+    {
+      "id": "budget",
+      "name": "Budget review",
+      "kind": "review",
+      "dependsOn": ["documents"],
+      "satisfiedBy": {
+        "any": true
+      },
+      "assignment": {
+        "role": "Finance"
+      },
+      "cites": ["procurement-policy"],
+      "deadlineHours": 72
+    },
+    {
+      "id": "legal",
+      "name": "Legal review",
+      "kind": "review",
+      "enforcement": "mandatory",
+      "appliesWhen": {
+        "all": [
+          {
+            "attribute": "amount",
+            "is": [
+              {
+                "op": ">=",
+                "value": 25000
+              }
+            ]
+          }
+        ]
+      },
+      "dependsOn": ["documents"],
+      "satisfiedBy": {
+        "any": true
+      },
+      "assignment": {
+        "role": "Legal"
+      },
+      "cites": ["procurement-policy"]
+    },
+    {
+      "id": "approval",
+      "name": "Approval",
+      "kind": "approval",
+      "dependsOn": ["reviewed"],
+      "satisfiedBy": {
+        "any": true
+      },
+      "assignment": {
+        "role": "Approver"
+      },
+      "distinctFrom": ["documents"],
+      "cites": ["delegation-of-authority"],
+      "outcomes": [
+        {
+          "name": "Approve",
+          "effect": "satisfies"
+        },
+        {
+          "name": "Return",
+          "effect": "returns",
+          "returns": ["documents"]
+        },
+        {
+          "name": "Reject",
+          "effect": "rejects"
+        }
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "id": "review",
+      "name": "Review",
+      "requirements": ["documents", "budget", "legal"],
+      "completesAt": "reviewed"
+    },
+    {
+      "id": "decision",
+      "name": "Decision",
+      "requirements": ["approval"],
+      "entersWhen": "reviewed",
+      "completesAt": "approved"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "reviewed",
+      "name": "Reviewed",
+      "requires": ["documents", "budget", "legal"]
+    },
+    {
+      "id": "approved",
+      "name": "Approved",
+      "requires": ["approval"],
+      "final": "approved"
+    }
+  ]
+}

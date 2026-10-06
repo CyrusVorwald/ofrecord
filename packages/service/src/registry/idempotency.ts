@@ -1,5 +1,6 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
+import { canonical } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { inFlight, ServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
@@ -18,20 +19,7 @@ const IN_FLIGHT_TAKEOVER_MS = 5 * 60 * 1000;
 type Stored = { status: number; body: unknown };
 
 export const requestHash = (operation: string, input: unknown): string =>
-  sha256Hex(JSON.stringify([operation, canonical(input)]));
-
-function canonical(value: unknown): unknown {
-  if (value instanceof Date) return value.toISOString();
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.keys(value as Record<string, unknown>)
-        .sort()
-        .map((k) => [k, canonical((value as Record<string, unknown>)[k])]),
-    );
-  }
-  return value;
-}
+  sha256Hex(canonical([operation, input]));
 
 type Row = {
   id: string;

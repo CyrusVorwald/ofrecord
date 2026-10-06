@@ -16,8 +16,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 2175,
-      "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
+      "lines": 2164,
+      "reason": "Lowered by the architecture pass's third slice: the Audit package writes canonical JSON through the engine's one serializer."
     },
     "@ofrecord/db": {
       "lines": 2218,

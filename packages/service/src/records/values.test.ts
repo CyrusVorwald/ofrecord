@@ -4,6 +4,7 @@ import {
   checkElement,
   definitionIssues,
   recordIssues,
+  toLiteral,
   valueText,
   withDefaults,
 } from "./values.ts";
@@ -158,22 +159,37 @@ describe("an amount as it is saved", () => {
   });
 });
 
-describe("a required value", () => {
-  const attribute = (slug: string, type: string, multi = false): AttributeDef => ({
-    id: slug,
-    object_id: "o",
-    process_id: null,
-    slug,
-    name: slug[0]?.toUpperCase() + slug.slice(1),
-    type,
-    is_required: true,
-    is_unique: false,
-    is_multi_value: multi,
-    is_builtin: false,
-    default_value: null,
-    config: { options: [{ id: "a", label: "A" }] },
-    archived_at: null,
+const attribute = (slug: string, type: string, multi = false): AttributeDef => ({
+  id: slug,
+  object_id: "o",
+  process_id: null,
+  slug,
+  name: slug[0]?.toUpperCase() + slug.slice(1),
+  type,
+  is_required: true,
+  is_unique: false,
+  is_multi_value: multi,
+  is_builtin: false,
+  default_value: null,
+  config: { options: [{ id: "a", label: "A" }] },
+  archived_at: null,
+});
+
+describe("a value as the engine reads it", () => {
+  it.each([
+    ["an amount", attribute("amount", "currency"), { amount: "250.50", currency: "USD" }, 250.5],
+    ["a choice", attribute("tier", "select"), { option_id: "a" }, "a"],
+    ["choices", attribute("areas", "multi_select", true), [{ option_id: "a" }, null], ["a"]],
+    ["nothing", attribute("vendor", "text"), null, null],
+    ["no choices", attribute("areas", "multi_select", true), null, []],
+    ["an address", attribute("site", "location"), { city: "Springfield" }, null],
+    ["a type it does not know", attribute("odd", "unknown"), "x", null],
+  ])("reduces %s to its literal", (_, a, value, literal) => {
+    expect(toLiteral(a, value)).toEqual(literal);
   });
+});
+
+describe("a required value", () => {
   const attributes = [attribute("vendor", "text"), attribute("areas", "multi_select", true)];
   const messages = (values: Record<string, unknown>) =>
     recordIssues(attributes, values).map((i) => `${i.path.join(".")}: ${i.message}`);
@@ -296,6 +312,22 @@ describe("a time", () => {
   it("is an instant the calendar and the clock have", () => {
     expect(checkElement(at, "2026-06-01T09:00:00Z")).toBe("2026-06-01T09:00:00Z");
     expect(() => checkElement(at, "2026-13-45T99:99Z")).toThrow("Arrived must be a time.");
+  });
+});
+
+describe("a phone number and an address", () => {
+  it("keep only the parts the data model names", () => {
+    const phone = { name: "Phone", type: "phone", config: {} };
+    expect(checkElement(phone, { e164: "+15550100", raw: "555 0100", label: "x" })).toEqual({
+      e164: "+15550100",
+      raw: "555 0100",
+    });
+    expect(checkElement(phone, "+15550100")).toBe("+15550100");
+    const site = { name: "Site", type: "location", config: {} };
+    expect(checkElement(site, { line1: "1 Main St", zip: "x", lat: 1.5, note: "y" })).toEqual({
+      line1: "1 Main St",
+      lat: 1.5,
+    });
   });
 });
 

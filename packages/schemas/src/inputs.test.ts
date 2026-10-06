@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { asOf, clientId, isoDate, isRowId, named, queryBoolean, rowId, slug } from "./inputs.ts";
+import {
+  asOf,
+  clientId,
+  instant,
+  isoDate,
+  isRowId,
+  named,
+  queryBoolean,
+  rowId,
+  slug,
+} from "./inputs.ts";
 
-describe("a date", () => {
+describe("a date and an instant", () => {
   it("is a day the calendar has", () => {
     expect(isoDate.safeParse("2028-02-29").success).toBe(true);
     expect(isoDate.safeParse("2026-02-30").error?.issues[0]?.message).toBe("Enter a date.");
+    expect(instant.safeParse("2028-02-29T09:00:00Z").success).toBe(true);
+    expect(instant.safeParse("2026-02-30T09:00:00Z").success).toBe(false);
+    expect(instant.safeParse("2026-04-31T09:00:00+02:00").success).toBe(false);
   });
 });
 

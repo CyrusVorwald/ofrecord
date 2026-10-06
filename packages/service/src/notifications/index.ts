@@ -258,7 +258,7 @@ const headerText = (text: string) => text.replace(/\p{Cc}/gu, "");
 /** The case as the notice names it, its facts read as `recipient`, so it names only what they may read. */
 async function noticeCase(tx: Tx, loaded: LoadedCase, recipient: string): Promise<NoticeCase> {
   const facts = await asActor(tx, recipient, (inner) => caseFacts(inner, loaded));
-  return { ...(await caseHeading(tx, loaded)), facts };
+  return { ...caseHeading(loaded), facts };
 }
 
 /** Why an Assignment notice no longer applies at send time, or null when it still does. */

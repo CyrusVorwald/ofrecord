@@ -5,6 +5,8 @@ import { type Fixture, seed } from "./fixture.ts";
 declare module "vitest" {
   export interface ProvidedContext {
     templateUrl: string;
+    /** The maintenance database as the role that made the template, which may end any session. */
+    adminUrl: string;
     databaseNow: string;
   }
 }

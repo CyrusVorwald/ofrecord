@@ -1,0 +1,36 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { FormSchema } from "./form.ts";
+import { HistoryChange, HistoryDetail } from "./history-detail.ts";
+import { ProcessDefinition } from "./process-definition.ts";
+
+/**
+ * Stored shapes (docs/data-model.md, JSON columns): committed samples of what the product has
+ * written, read by today's read schemas, which must keep every key. A change to one of these
+ * schemas that fails here would leave stored rows unreadable: freeze the old schema as `...V<n>` and
+ * upcast it in the one function that reads the column, then add a sample of the new shape.
+ */
+const sample = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`./fixtures/stored/${name}.json`, import.meta.url), "utf8"));
+
+describe("stored shapes", () => {
+  const details = sample("history-details") as { changes: { kind: string }[] }[];
+
+  it("read every history detail as it was written", () => {
+    for (const detail of details) expect(HistoryDetail.parse(detail)).toEqual(detail);
+  });
+
+  it("hold a sample of every kind of change, a Requirement snapshot, and a migration", () => {
+    const kinds = new Set(details.flatMap((d) => d.changes.map((c) => c.kind)));
+    expect([...kinds].sort()).toEqual(HistoryChange.options.map((o) => o.shape.kind.value).sort());
+    expect(details.some((d) => d.changes.some((c) => "spec" in c))).toBe(true);
+    expect(details.some((d) => "migration" in d)).toBe(true);
+  });
+
+  it("read the purchase request's definition and intake form as they were saved", () => {
+    const definition = sample("purchase-request-definition");
+    expect(ProcessDefinition.parse(definition)).toEqual(definition);
+    const form = sample("purchase-request-form");
+    expect(FormSchema.parse(form)).toEqual(form);
+  });
+});

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { without } from "./landing.ts";
 
 describe("without", () => {
-  const missing = ["The quote is missing.", "2 more justifications are missing."];
+  const missing = ["The quote is missing.", "2 more justification documents are missing."];
 
   it("drops the missing sentences and the space that joined them", () => {
     expect(

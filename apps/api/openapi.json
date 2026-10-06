@@ -12966,7 +12966,7 @@
         "tags": [
           "data"
         ],
-        "x-ofrecord-confirmation": "Rename the object.",
+        "x-ofrecord-confirmation": "Change the object's names.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "project-archived"

@@ -53,14 +53,12 @@ export interface CaseHeading {
   startedAt: Date;
 }
 
-/** The Case's heading as the emailed pages and notices show it, read under the caller's session. */
-export async function caseHeading(
-  tx: Tx,
-  loaded: Pick<LoadedCase, "row" | "state" | "processName">,
-): Promise<CaseHeading> {
-  const titleOf = await recordDisplayNames(tx, [loaded.row], null);
+/** The Case's heading as the emailed pages and notices show it, its title the one stored on it. */
+export function caseHeading(
+  loaded: Pick<LoadedCase, "row" | "title" | "state" | "processName">,
+): CaseHeading {
   return {
-    title: titleOf(loaded.row),
+    title: loaded.title,
     processName: loaded.processName,
     number: loaded.row.number,
     startedBy: loaded.state.names.actors[loaded.row.created_by_actor_id] ?? "Someone",

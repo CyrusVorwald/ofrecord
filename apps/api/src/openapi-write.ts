@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createDb } from "@ofrecord/db";
+import { canonical } from "@ofrecord/engine";
 import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
 
@@ -12,20 +13,8 @@ import { loadProfile } from "./profile.ts";
  */
 export const OPENAPI_FILE = resolve(import.meta.dirname, "../openapi.json");
 
-const sorted = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(sorted);
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map((key) => [key, sorted((value as Record<string, unknown>)[key])]),
-    );
-  }
-  return value;
-};
-
 /** A JSON value as the committed file spells it. */
-export const stableJson = (value: unknown): string => `${JSON.stringify(sorted(value), null, 2)}\n`;
+export const stableJson = (value: unknown): string => `${canonical(value, 2)}\n`;
 
 /** The document the dev profile's app serves at /api/v1/openapi.json. */
 export async function servedOpenApi(): Promise<unknown> {

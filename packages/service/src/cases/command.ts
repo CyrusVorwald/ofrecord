@@ -3,6 +3,7 @@ import {
   addFileRefusal,
   type CaseState,
   type CommandInput,
+  canonical,
   consequence,
   decisionEvidenceIds,
   evaluate,
@@ -57,7 +58,7 @@ import {
   ServiceError,
 } from "../errors.ts";
 import { resolveReferences } from "../processes/references.ts";
-import { canonical, checkNamed, readValues, setValues, toLiteral } from "../records/values.ts";
+import { checkNamed, readValues, setValues, toLiteral } from "../records/values.ts";
 import {
   type CallerContext,
   implement,

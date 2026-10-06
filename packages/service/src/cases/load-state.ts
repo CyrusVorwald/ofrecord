@@ -38,6 +38,8 @@ import { caseColumns } from "./rows.ts";
  */
 export interface LoadedCase {
   row: CaseRow;
+  /** The title stored on the Case now (docs/data-model.md: a projection of its Record's display name). */
+  title: string;
   projectId: string;
   definition: ProcessDefinition;
   versionNumber: number;
@@ -115,16 +117,17 @@ export async function loadCase(
       ended_at: Date | null;
       process_object_id: string;
       process_name: string;
+      title: string;
     }
   >(
     tx,
-    sql`SELECT ${caseColumns}, p.object_id AS process_object_id, p.name AS process_name FROM cases JOIN processes p ON p.id = cases.process_id
+    sql`SELECT ${caseColumns}, cases.title, p.object_id AS process_object_id, p.name AS process_name FROM cases JOIN processes p ON p.id = cases.process_id
          WHERE cases.id = ${input.caseId} ${input.forUpdate ? sql`FOR UPDATE OF cases` : sql``}`,
   );
   if (!found || (input.projectId && found.project_id !== input.projectId)) {
     throw notFound("That case was not found.");
   }
-  const { process_object_id: processObjectId, process_name: processName, ...row } = found;
+  const { process_object_id: processObjectId, process_name: processName, title, ...row } = found;
   const asOf = input.asOf ?? null;
   // A Case read as of an instant before it started did not exist yet.
   if (asOf && asOf < row.started_at) throw notFound("That case was not found.");
@@ -208,6 +211,7 @@ export async function loadCase(
           ended,
         })
       : row,
+    title,
     projectId: row.project_id,
     definition,
     versionNumber: version.version_number,

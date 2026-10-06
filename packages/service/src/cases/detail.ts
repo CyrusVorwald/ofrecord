@@ -57,7 +57,10 @@ export async function caseDetail(
   const { loaded, asOf, at } = input;
   const { state } = loaded;
   const caseId = loaded.row.id;
-  const caseTitle = (await recordDisplayNames(ctx.tx, [loaded.row], asOf))(loaded.row);
+  // Now, the title stored on the Case, as the list shows it; as of an instant, the name it had then.
+  const caseTitle = asOf
+    ? (await recordDisplayNames(ctx.tx, [loaded.row], asOf))(loaded.row)
+    : loaded.title;
   const catalog = RequirementCatalog.of(loaded.definition, state.changes);
   // As of an instant, Assignments and supersessions read back to what they were then.
   const assignments = asOf
