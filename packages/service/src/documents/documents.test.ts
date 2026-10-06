@@ -272,6 +272,20 @@ describe.skipIf(!hasDatabase())("document operations", () => {
     );
     const item = items.items.find((i) => i.id === "contract");
     expect(item?.version).toBeTruthy();
+    await expect(
+      h.run("import-source-item", "requester", {
+        document_id: documentId,
+        provider: "memory",
+        item_id: "contract",
+        version: item?.version,
+        note: "n".repeat(1001),
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "invalid") &&
+        JSON.stringify(e.details.issues) ===
+          JSON.stringify([{ path: ["note"], message: "A note is at most 1,000 characters." }]),
+    );
     const imported = await h.run<{
       source: string;
       source_item_id: string;
@@ -283,7 +297,9 @@ describe.skipIf(!hasDatabase())("document operations", () => {
       provider: "memory",
       item_id: "contract",
       version: item?.version,
+      note: "Signed copy.",
     });
+    expect(imported).toMatchObject({ note: "Signed copy." });
     expect(imported).toMatchObject({
       source: "memory",
       source_item_id: "contract",

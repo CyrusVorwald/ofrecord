@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { named } from "./inputs.ts";
 
 /**
  * Phase 1 Process definition (docs/process-definition.md, Schema). Objects are strict so every
@@ -139,3 +140,19 @@ export const ProcessDefinition = z
   })
   .meta({ id: "ProcessDefinition" });
 export type ProcessDefinition = z.infer<typeof ProcessDefinition>;
+
+/**
+ * A definition as an author saves or checks one: each name trimmed, one line, and at most 200
+ * characters. A stored version is read by ProcessDefinition, so one saved before the rule still reads.
+ */
+const authored = { name: named() };
+export const NewRequirement = Requirement.extend({
+  ...authored,
+  outcomes: z.array(Outcome.extend(authored)).min(1).optional(),
+});
+export const NewProcessDefinition = ProcessDefinition.extend({
+  ...authored,
+  requirements: z.array(NewRequirement),
+  stages: z.array(Stage.extend(authored)).optional(),
+  milestones: z.array(Milestone.extend(authored)),
+});

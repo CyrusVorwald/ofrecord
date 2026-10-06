@@ -304,13 +304,15 @@ export const explainCase = contract({
         why_required: z.string(),
         explanation: z.string(),
         may_act: z.array(z.string()),
+        /** Why the caller may act on it; null when they may not. */
+        why_you_may_act: z.string().nullable(),
       }),
     ),
     ended: z.string().nullable(),
   }),
   permissions: ["project.read"],
   description:
-    "Plain-language answers: what blocks completion, why each requirement applies, and what the caller may do.",
+    "Plain-language answers: what blocks completion, why each requirement applies, and why the caller may act.",
 });
 
 export const getCaseHistory = contract({

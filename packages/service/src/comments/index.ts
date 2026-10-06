@@ -6,7 +6,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { caseReaders } from "../cases/eligibility.ts";
 import { refuseArchived } from "../cases/load-state.ts";
-import { idTaken, invalid, invalidFields, notFound } from "../errors.ts";
+import { idTaken, invalidFields, notFound } from "../errors.ts";
 import { emitEvents, type OutboundEvent } from "../events.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
 import { idKey, instantKey, type KeysetSort, pagedRowsBy } from "../pagination.ts";
@@ -39,8 +39,6 @@ async function subjectProject(
   ctx: OperationContext,
   input: { case_id?: string | undefined; record_id?: string | undefined },
 ) {
-  if ((input.case_id === undefined) === (input.record_id === undefined))
-    throw invalid("Name a case or a record.");
   if (input.case_id) {
     const c = await one<{ project_id: string }>(
       ctx.tx,

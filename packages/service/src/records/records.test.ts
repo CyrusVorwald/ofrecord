@@ -227,6 +227,23 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     expect(other.replayed).toBe(false);
   });
 
+  it("puts a record of an organization-level object in no project, whatever project a caller names", async () => {
+    const input = {
+      object_id: h.organization.partyObjectId,
+      project_id: h.organization.projectId,
+      values: { name: "Northwind" },
+    };
+    const record = await h.run<{ id: string; project_id: string | null }>(
+      "create-record",
+      "admin",
+      input,
+    );
+    expect(record.project_id).toBeNull();
+    await expect(h.run("create-record", "requester", input)).rejects.toSatisfy((e) =>
+      isServiceError(e, "not_permitted"),
+    );
+  });
+
   it("refuses values of the wrong type, a missing required value, and a duplicate unique value", async () => {
     await expect(
       h.run("create-record", "requester", { object_id: objectId, values: { amount: 5 } }),

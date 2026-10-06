@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AddEvidence, AddRequirement, commandBodies, Decide } from "./commands.ts";
+import { COMMENT_MAX } from "./comment-text.ts";
 
 const id = "0190f5a4-7c1e-7d3a-9b2f-1a2b3c4d5e6f";
 const problems = (result: { error?: { issues: { path: PropertyKey[]; message: string }[] } }) =>
@@ -38,6 +39,40 @@ describe("a command's body", () => {
       Decide.parse({ requirement_id: "budget", outcome: "Return", rationale: "  Old quote. " })
         .rationale,
     ).toBe("Old quote.");
+  });
+
+  it.each([
+    ["add-requirement", { requirement_id: "legal" }],
+    ["remove-requirement", { requirement_id: "budget" }],
+    ["waive-requirement", { requirement_id: "budget" }],
+    ["reopen-requirement", { requirement_id: "budget" }],
+    ["close-case", {}],
+  ] as const)(
+    "%s keeps its reason trimmed, not blank, and at most 10,000 characters",
+    (command, body) => {
+      const parse = (reason: string) =>
+        commandBodies[command].safeParse({ ...body, reason }) as Parameters<typeof problems>[0] & {
+          data?: { reason: string };
+        };
+      expect(parse("  Covered.  ").data?.reason).toBe("Covered.");
+      expect(problems(parse("   "))).toEqual([["reason", "Enter a reason."]]);
+      expect(parse("x".repeat(COMMENT_MAX)).data?.reason).toHaveLength(COMMENT_MAX);
+      expect(problems(parse("x".repeat(COMMENT_MAX + 1)))).toEqual([
+        ["reason", "A reason can be up to 10,000 characters."],
+      ]);
+      expect(problems(parse("a\u0000b"))).toEqual([
+        ["reason", "Text cannot hold a null character."],
+      ]);
+    },
+  );
+
+  it("holds a decision's reason to 10,000 characters", () => {
+    const decide = (rationale: string) =>
+      Decide.safeParse({ requirement_id: "budget", outcome: "Return", rationale });
+    expect(decide("x".repeat(COMMENT_MAX)).success).toBe(true);
+    expect(problems(decide("x".repeat(COMMENT_MAX + 1)))).toEqual([
+      ["rationale", "A reason can be up to 10,000 characters."],
+    ]);
   });
 
   it("takes a requirement by id or inline, not both", () => {
@@ -79,10 +114,10 @@ describe("a command's body", () => {
   it("names a document trimmed, on one line, and at most 255 characters", () => {
     const named = (name: string) => AddEvidence.safeParse({ kind: "document", name });
     expect(named("  Quote  ").data?.name).toBe("Quote");
-    expect(problems(named(" "))).toEqual([["name", "Give the document a name."]]);
+    expect(problems(named(" "))).toEqual([["name", "Enter a name."]]);
     expect(named("q".repeat(255)).success).toBe(true);
     expect(problems(named("q".repeat(256)))).toEqual([
-      ["name", "A name can be up to 255 characters."],
+      ["name", "A name is at most 255 characters."],
     ]);
     expect(problems(named("Quote\tv2"))).toEqual([
       ["name", "A name cannot hold tabs or line breaks."],

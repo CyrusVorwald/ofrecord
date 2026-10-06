@@ -203,9 +203,6 @@ const updateObject = implement(contracts.updateObject, {
 const createAttribute = implement(contracts.createAttribute, {
   scope: "handler",
   async handler(ctx, input) {
-    if ((input.object_id === undefined) === (input.process_id === undefined)) {
-      throw invalid("Name an object or a process, not both.");
-    }
     const owner = await ownerOf(ctx, input);
     // A Case's facts are one slug space: its Object's Attributes and its Process's own.
     await ctx.tx.execute(
@@ -557,10 +554,7 @@ const createRecord = implement(contracts.createRecord, {
   scope: "handler",
   async handler(ctx, input) {
     const object = await loadObject(ctx, input.object_id);
-    const projectId = object.project_id ?? input.project_id ?? null;
-    if (object.project_id && input.project_id && object.project_id !== input.project_id) {
-      throw invalid("The record must be in the object's project.");
-    }
+    const projectId = object.project_id;
     // A Record of an Organization-level Object needs `project.write` held Organization-wide.
     ctx.require("project.write", projectId);
     await refuseArchived(ctx.tx, projectId, "FOR KEY SHARE");

@@ -372,6 +372,7 @@ const explainCase = implement(contracts.explainCase, {
         why_required: r.whyRequired,
         explanation: explanationWithDue(r),
         may_act: evaluation.actions.filter((a) => a.requirementId === r.id).map((a) => a.command),
+        why_you_may_act: r.whyYouMayAct,
       })),
       ended: evaluation.ended
         ? refusals.ended(evaluation.ended.state, new Date(evaluation.ended.at)).message

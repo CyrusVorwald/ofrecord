@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ProcessDefinition } from "./process-definition.ts";
+import { NewProcessDefinition, ProcessDefinition, Requirement } from "./process-definition.ts";
 
 const example = {
   schemaVersion: 2,
@@ -184,5 +184,41 @@ describe("ProcessDefinition", () => {
     expect(unassigned.error?.issues.map((i) => [i.path, i.message])).toEqual([
       [["requirements", 0, "assignment"], "Choose a role."],
     ]);
+  });
+});
+
+describe("a definition's names as an author gives them", () => {
+  const issues = (definition: unknown) =>
+    NewProcessDefinition.safeParse(definition).error?.issues.map((i) => [i.path, i.message]);
+
+  it("are trimmed, not blank, and at most 200 characters", () => {
+    expect(issues({ ...example, name: "   " })).toEqual([[["name"], "Enter a name."]]);
+    const requirements = example.requirements.map((r, i) =>
+      i ? r : { ...r, name: "n".repeat(201) },
+    );
+    expect(issues({ ...example, requirements })).toEqual([
+      [["requirements", 0, "name"], "A name is at most 200 characters."],
+    ]);
+    const stages = [{ ...example.stages[0], name: "  " }];
+    expect(issues({ ...example, stages })).toEqual([[["stages", 0, "name"], "Enter a name."]]);
+    const milestones = example.milestones.map((m, i) => (i ? m : { ...m, name: "a\nb" }));
+    expect(issues({ ...example, milestones })).toEqual([
+      [["milestones", 0, "name"], "A name cannot hold tabs or line breaks."],
+    ]);
+    expect(NewProcessDefinition.parse({ ...example, name: "  Review  " }).name).toBe("Review");
+  });
+});
+
+describe("a stored definition's names", () => {
+  it("read as they were saved, before the names had their rule", () => {
+    const long = "n".repeat(300);
+    const stored = {
+      ...example,
+      name: "   ",
+      requirements: example.requirements.map((r, i) => (i ? r : { ...r, name: long })),
+      milestones: example.milestones.map((m, i) => (i ? m : { ...m, name: "a\nb" })),
+    };
+    expect(ProcessDefinition.parse(stored)).toEqual(stored);
+    expect(Requirement.parse({ ...example.requirements[0], name: long }).name).toBe(long);
   });
 });

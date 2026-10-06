@@ -1,13 +1,14 @@
 import { z } from "zod";
-import { rowId } from "./inputs.ts";
-import { MAX_NAME_LENGTH } from "./limits.ts";
-import { Requirement } from "./process-definition.ts";
+import { COMMENT_MAX } from "./comment-text.ts";
+import { documentName, rowId, written } from "./inputs.ts";
+import { NewRequirement } from "./process-definition.ts";
 
 /** Request bodies for the Phase 1 commands (docs/api-surface.md). Field names are the wire names. */
 export const evidenceKinds = ["document", "form_response"] as const;
 export type EvidenceKind = (typeof evidenceKinds)[number];
 
-const reason = z.string().min(1);
+const rationale = written(COMMENT_MAX, "A reason can be up to 10,000 characters.");
+const reason = rationale.min(1, "Enter a reason.");
 const evidenceIds = z.array(rowId).optional();
 /** A Record id or inline values; an intake response id or inline intake values (docs/api-surface.md). */
 export const StartCase = z.object({
@@ -21,7 +22,7 @@ export const StartCase = z.object({
 export const Decide = z.object({
   requirement_id: z.string(),
   outcome: z.string(),
-  rationale: z.string().trim().optional(),
+  rationale: rationale.optional(),
   evidence_ids: evidenceIds,
 });
 
@@ -41,13 +42,7 @@ export const AddEvidence = z
     /** The file's name as it came; the server removes control characters and cuts it to 255. */
     original_name: z.string().min(1).optional(),
     /** The new Document's name, the file's own when absent; a new Version keeps its Document's. */
-    name: z
-      .string()
-      .trim()
-      .min(1, "Give the document a name.")
-      .max(MAX_NAME_LENGTH, `A name can be up to ${MAX_NAME_LENGTH} characters.`)
-      .refine((name) => !/\p{Cc}/u.test(name), "A name cannot hold tabs or line breaks.")
-      .optional(),
+    name: documentName.optional(),
     requirement_id: z.string().optional(),
     role: z.string().optional(),
   })
@@ -62,7 +57,7 @@ export const SetFact = z.object({
 });
 
 export const AddRequirement = z
-  .object({ requirement_id: z.string().optional(), requirement: Requirement.optional(), reason })
+  .object({ requirement_id: z.string().optional(), requirement: NewRequirement.optional(), reason })
   .refine(
     (b) => !(b.requirement_id && b.requirement),
     "Give requirement_id or requirement, not both.",

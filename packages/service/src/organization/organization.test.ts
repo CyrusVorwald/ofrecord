@@ -35,6 +35,9 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     expect(all.items.map((a) => a.id)).toEqual(
       expect.arrayContaining([systemId, h.people.admin.id, h.people.reviewer.id]),
     );
+    // In id order, the order the cursor walks.
+    const ids = all.items.map((a) => a.id);
+    expect(ids).toEqual([...ids].sort());
     const asked = await h.run<Actors>("list-actors", "requester", {
       ids: [systemId, h.people.reviewer.id],
     });

@@ -178,7 +178,7 @@ export const createAttribute = contract({
     .object({ object_id: rowId.optional(), process_id: rowId.optional(), ...attributeBody })
     .refine(
       (v) => (v.object_id === undefined) !== (v.process_id === undefined),
-      "Name an object or a process, not both.",
+      "Name an object or a process.",
     ),
   output: AttributeRow,
   status: 201,
@@ -282,7 +282,6 @@ export const createRecord = contract({
   path: "/records",
   input: z.object({
     object_id: rowId,
-    project_id: nullableProject,
     values: z.record(z.string(), z.unknown()).default({}),
   }),
   output: RecordRow,

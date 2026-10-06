@@ -169,6 +169,18 @@ describe.skipIf(!hasDatabase())("cases", () => {
     expect(assignment.requirement.name).toBeTruthy();
   });
 
+  it("explains why the caller may act on each requirement, and says nothing where they may not", async () => {
+    const fresh = await h.startPurchase({ amount: "500" });
+    const explained = await h.run<{
+      requirements: { id: string; may_act: string[]; why_you_may_act: string | null }[];
+    }>("explain-case", "requester", { project_id: projectId, case_id: fresh.case.id });
+    const documents = explained.requirements.find((r) => r.id === "documents");
+    expect(documents?.why_you_may_act).toMatch(/^You hold the Requester role in .+\.$/);
+    for (const r of explained.requirements.filter((r) => r.may_act.length === 0)) {
+      expect(r.why_you_may_act, r.id).toBeNull();
+    }
+  });
+
   it("previews a decision with its confirmation text and writes nothing", async () => {
     const preview = await h.run<Preview>(
       "decide",

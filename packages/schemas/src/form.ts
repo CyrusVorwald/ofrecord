@@ -81,3 +81,20 @@ export const FormSchema = z
   })
   .meta({ id: "FormSchema" });
 export type FormSchema = z.infer<typeof FormSchema>;
+
+/**
+ * A schema as an author saves one: at most 200 fields, each label at most 200 characters. A stored
+ * version is read by FormSchema, so one saved before the limits still reads.
+ */
+export const NewFormSchema = FormSchema.superRefine((s, ctx) => {
+  if (s.fields.length > 200)
+    ctx.addIssue({ code: "custom", path: ["fields"], message: "A form has at most 200 fields." });
+  s.fields.forEach((f, i) => {
+    if (f.label.length > 200)
+      ctx.addIssue({
+        code: "custom",
+        path: ["fields", i, "label"],
+        message: "A label is at most 200 characters.",
+      });
+  });
+});

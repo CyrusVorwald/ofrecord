@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FormField, FormSchema } from "./form.ts";
+import { FormField, FormSchema, NewFormSchema } from "./form.ts";
 
 describe("a form field's currency", () => {
   it("is three capital letters on a currency field", () => {
@@ -93,5 +93,36 @@ describe("a form's schema", () => {
     expect(problems([choice("text", [{ id: "a", label: "A" }])])).toEqual([
       ["fields.0.options", "Only a choice field takes options."],
     ]);
+  });
+});
+
+describe("a form's size", () => {
+  const field = (i: number, label = `Field ${i}`) => ({ slug: `f${i}`, label, type: "text" });
+  const form = (fields: object[]) => NewFormSchema.safeParse({ schemaVersion: 1, fields });
+  const problems = (fields: object[]) =>
+    form(fields).error?.issues.map((i) => [i.path, i.message]) ?? [];
+
+  it("holds a label to 200 characters", () => {
+    expect(form([field(0, "l".repeat(200))]).success).toBe(true);
+    expect(problems([field(0, "l".repeat(201))])).toEqual([
+      [["fields", 0, "label"], "A label is at most 200 characters."],
+    ]);
+  });
+
+  it("holds a form to 200 fields", () => {
+    const fields = (n: number) => Array.from({ length: n }, (_, i) => field(i));
+    expect(form(fields(200)).success).toBe(true);
+    expect(problems(fields(201))).toEqual([[["fields"], "A form has at most 200 fields."]]);
+  });
+});
+
+describe("a stored form's size", () => {
+  it("reads as it was saved, before the limits", () => {
+    const fields = Array.from({ length: 201 }, (_, i) => ({
+      slug: `f${i}`,
+      label: "l".repeat(300),
+      type: "text",
+    }));
+    expect(FormSchema.safeParse({ schemaVersion: 1, fields }).success).toBe(true);
   });
 });

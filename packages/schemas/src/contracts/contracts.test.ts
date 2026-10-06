@@ -3,8 +3,25 @@ import type { z } from "zod";
 import { commandBodies } from "../commands.ts";
 import { pathFields } from "../registry.ts";
 import { listCases } from "./cases.ts";
+import {
+  createComment,
+  createView,
+  listComments,
+  updateComment,
+  updateView,
+} from "./collaboration.ts";
 import { addRequirement, commandContracts } from "./commands.ts";
+import { createAttribute, createRecord } from "./data.ts";
+import {
+  confirmDocumentVersion,
+  createDocument,
+  createDocumentType,
+  importSourceItem,
+  updateDocument,
+} from "./documents.ts";
 import { contracts } from "./index.ts";
+import { grantRole } from "./organization.ts";
+import { createPolicy, savePolicyVersion } from "./policies.ts";
 
 describe("contracts", () => {
   it("name each operation once, and every path field is an input field", () => {
@@ -59,5 +76,216 @@ describe("contracts", () => {
     expect(listCases.input.shape.limit.parse(undefined)).toBe(50);
     expect(listCases.input.shape.limit.safeParse(0).success).toBe(false);
     expect(listCases.input.shape.limit.safeParse(201).success).toBe(false);
+  });
+});
+
+const id = "0190a000-0000-7000-8000-000000000001";
+const problems = (result: { error?: { issues: { path: PropertyKey[]; message: string }[] } }) =>
+  result.error?.issues.map((i) => [i.path.join("."), i.message]) ?? [];
+
+describe("an inline requirement", () => {
+  const add = (name: string, reason = "Needed.") =>
+    addRequirement.input.safeParse({
+      project_id: id,
+      case_id: id,
+      reason,
+      requirement: {
+        id: "security",
+        name,
+        kind: "review",
+        satisfiedBy: { any: true },
+        assignment: { role: "Legal" },
+      },
+    });
+
+  it("is named like anything else, and its reason is bounded", () => {
+    expect(add(" Legal check ").data?.requirement?.name).toBe("Legal check");
+    expect(problems(add("   "))).toEqual([["requirement.name", "Enter a name."]]);
+    expect(problems(add("n".repeat(201)))).toEqual([
+      ["requirement.name", "A name is at most 200 characters."],
+    ]);
+    expect(problems(add("Legal", "r".repeat(10_001)))).toEqual([
+      ["reason", "A reason can be up to 10,000 characters."],
+    ]);
+  });
+});
+
+describe("a comment", () => {
+  it("holds no null character", () => {
+    const create = (body: string) => createComment.input.safeParse({ case_id: id, body });
+    expect(problems(create("a\u0000b"))).toEqual([["body", "Text cannot hold a null character."]]);
+    expect(problems(updateComment.input.safeParse({ comment_id: id, body: "a\u0000b" }))).toEqual([
+      ["body", "Text cannot hold a null character."],
+    ]);
+    expect(create("ab").success).toBe(true);
+  });
+
+  it("names one subject, a case or a record, in the same words to post and to list", () => {
+    const both = { case_id: id, record_id: id };
+    for (const input of [{}, both]) {
+      expect(problems(createComment.input.safeParse({ ...input, body: "x" }))).toEqual([
+        ["", "Name a case or a record."],
+      ]);
+      expect(problems(listComments.input.safeParse(input))).toEqual([
+        ["", "Name a case or a record."],
+      ]);
+    }
+    expect(listComments.input.safeParse({ record_id: id }).success).toBe(true);
+  });
+});
+
+describe("an attribute", () => {
+  it("names one owner, an object or a process", () => {
+    const attribute = { name: "Tier", slug: "tier", type: "text" };
+    for (const owner of [{}, { object_id: id, process_id: id }]) {
+      expect(problems(createAttribute.input.safeParse({ ...owner, ...attribute }))).toEqual([
+        ["", "Name an object or a process."],
+      ]);
+    }
+  });
+});
+
+describe("a record", () => {
+  it("takes its project from its object alone", () => {
+    expect(createRecord.input.parse({ object_id: id, project_id: id })).toEqual({
+      object_id: id,
+      values: {},
+    });
+  });
+});
+
+describe("a document", () => {
+  it.each([
+    [
+      "create-document",
+      (name: string) => createDocument.input.safeParse({ document_type_slug: "quote", name }),
+    ],
+    [
+      "update-document",
+      (name: string) => updateDocument.input.safeParse({ document_id: id, name }),
+    ],
+  ] as const)("%s names it as add-evidence does", (_, parse) => {
+    expect(parse("  Quote  ").data?.name).toBe("Quote");
+    expect(problems(parse("   "))).toEqual([["name", "Enter a name."]]);
+    expect(problems(parse("q".repeat(256)))).toEqual([
+      ["name", "A name is at most 255 characters."],
+    ]);
+    for (const name of ["ab\u0000c", "a\nb", "Quote\tx"]) {
+      expect(problems(parse(name))).toEqual([["name", "A name cannot hold tabs or line breaks."]]);
+    }
+  });
+
+  it("holds a version's note to 1,000 characters", () => {
+    const confirm = (note: string) =>
+      confirmDocumentVersion.input.safeParse({
+        document_id: id,
+        file_id: id,
+        original_name: "q.pdf",
+        note,
+      });
+    const imported = (note: string) =>
+      importSourceItem.input.safeParse({
+        document_id: id,
+        provider: "local",
+        item_id: "q",
+        version: "1",
+        note,
+      });
+    for (const parse of [confirm, imported]) {
+      expect(parse("n".repeat(1000)).success).toBe(true);
+      expect(problems(parse("n".repeat(1001)))).toEqual([
+        ["note", "A note is at most 1,000 characters."],
+      ]);
+    }
+  });
+
+  it("type is named like anything else", () => {
+    const parse = (name: string) => createDocumentType.input.safeParse({ slug: "quote", name });
+    expect(parse("  Quote ").data?.name).toBe("Quote");
+    expect(problems(parse(" "))).toEqual([["name", "Enter a name."]]);
+    expect(problems(parse("n".repeat(201)))).toEqual([
+      ["name", "A name is at most 200 characters."],
+    ]);
+  });
+});
+
+describe("a view", () => {
+  const definition = {
+    filters: {},
+    sort: "created",
+    direction: "asc",
+    group: "none",
+    columns: ["number"],
+  };
+
+  it.each([
+    [
+      "create-view",
+      (name: string) => createView.input.safeParse({ project_id: id, name, definition }),
+    ],
+    [
+      "update-view",
+      (name: string) => updateView.input.safeParse({ project_id: id, view_id: id, name }),
+    ],
+  ] as const)("%s is named like anything else", (_, parse) => {
+    expect(problems(parse("a\u0000b"))).toEqual([
+      ["name", "A name cannot hold tabs or line breaks."],
+    ]);
+    expect(problems(parse(" "))).toEqual([["name", "Enter a name."]]);
+    expect(problems(parse("n".repeat(201)))).toEqual([
+      ["name", "A name is at most 200 characters."],
+    ]);
+    expect(parse("n".repeat(200)).success).toBe(true);
+  });
+});
+
+describe("a role grant", () => {
+  it("asks for each field in plain words", () => {
+    for (const input of [{}, { member_id: null, role_id: null, project_id: "x" }]) {
+      expect(problems(grantRole.input.safeParse(input))).toEqual([
+        ["member_id", "Choose a member."],
+        ["role_id", "Choose a role."],
+        ["project_id", "Choose a project, or null for the whole organization."],
+      ]);
+    }
+  });
+});
+
+describe("a policy", () => {
+  it("cites a source trimmed, not blank, and at most 200 characters", () => {
+    const parse = (citation: string) =>
+      createPolicy.input.safeParse({ name: "Procurement", slug: "procurement", citation });
+    expect(parse("  2 CFR 200  ").data?.citation).toBe("2 CFR 200");
+    expect(problems(parse(""))).toEqual([["citation", "Enter a citation."]]);
+    expect(problems(parse("c".repeat(201)))).toEqual([
+      ["citation", "A citation is at most 200 characters."],
+    ]);
+  });
+
+  it("version asks for its text in plain words, and refuses blank text", () => {
+    const save = (text: unknown) =>
+      savePolicyVersion.input.safeParse({ policy_id: id, text, effective_from: "2026-01-01" });
+    for (const text of [undefined, 5, "  \n\t "]) {
+      expect(problems(save(text))).toEqual([["text", "Enter the text."]]);
+    }
+    expect(save("  Text. ").data?.text).toBe("Text.");
+  });
+
+  it("version links only to a web address", () => {
+    const save = (source_url: string) =>
+      savePolicyVersion.input.safeParse({
+        policy_id: id,
+        text: "x",
+        effective_from: "2026-01-01",
+        source_url,
+      });
+    for (const url of ["javascript:alert(1)", "data:text/html,x", "ftp://a", "mailto:x@y.z"]) {
+      expect(problems(save(url)), url).toEqual([
+        ["source_url", "Enter a web address, such as https://example.gov/policy."],
+      ]);
+    }
+    for (const url of ["https://example.gov/policy", "http://example.gov/policy"]) {
+      expect(save(url).success).toBe(true);
+    }
   });
 });

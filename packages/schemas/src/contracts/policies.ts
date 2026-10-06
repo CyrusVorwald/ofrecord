@@ -74,7 +74,7 @@ export const createPolicy = contract({
     project_id: nullableProject,
     name: named(),
     slug,
-    citation: z.string().optional(),
+    citation: named("citation").optional(),
   }),
   output: PolicyRow,
   status: 201,
@@ -94,10 +94,10 @@ export const savePolicyVersion = contract({
   input: z
     .object({
       policy_id: rowId,
-      text: z.string().min(1, "Enter the text."),
+      text: z.string({ error: "Enter the text." }).trim().min(1, "Enter the text."),
       effective_from: isoDate,
       effective_until: isoDate.nullable().optional(),
-      source_url: z.url("Enter a web address, such as https://example.gov/policy.").optional(),
+      source_url: z.httpUrl("Enter a web address, such as https://example.gov/policy.").optional(),
     })
     .refine((v) => !v.effective_until || v.effective_until > v.effective_from, {
       path: ["effective_until"],

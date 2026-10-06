@@ -2,7 +2,7 @@ import { z } from "zod";
 import { FormSchema } from "../form.ts";
 import { named, queryBoolean, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
-import { ProcessDefinition } from "../process-definition.ts";
+import { NewProcessDefinition, ProcessDefinition } from "../process-definition.ts";
 import { contract } from "../registry.ts";
 import { DefinitionSentences, VerificationReport } from "../verification.ts";
 import { AttributeRow } from "./data.ts";
@@ -135,7 +135,7 @@ export const checkProcess = contract({
     project_id: rowId,
     object_id: rowId,
     process_id: rowId.optional(),
-    definition: ProcessDefinition,
+    definition: NewProcessDefinition,
     /** The version the definition is edited from, null for none, which `changes` is told against. */
     base_version_id: rowId.nullable().optional(),
   }),
@@ -180,7 +180,7 @@ export const saveProcessVersion = contract({
   input: z.object({
     project_id: rowId,
     process_id: rowId,
-    definition: ProcessDefinition,
+    definition: NewProcessDefinition,
     source: z.record(z.string(), z.unknown()).nullable().optional(),
     /** The version the definition was edited from; null for a process with no version. A save after another version is refused. */
     base_version_id: rowId.nullable().optional(),

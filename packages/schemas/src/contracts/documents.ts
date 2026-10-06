@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { nullableProject, queryBoolean, rowId, slug } from "../inputs.ts";
+import {
+  documentName,
+  named,
+  nullableProject,
+  queryBoolean,
+  rowId,
+  slug,
+  written,
+} from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
@@ -102,6 +110,9 @@ export const RenditionInfo = z
   })
   .meta({ id: "RenditionInfo" });
 
+/** A remark an uploader leaves on a Version, kept with it. */
+const note = written(1000, "A note is at most 1,000 characters.").optional();
+
 export const listDocumentTypes = contract({
   name: "list-document-types",
   group: "documents",
@@ -122,7 +133,7 @@ export const createDocumentType = contract({
   tier: 2,
   method: "POST",
   path: "/document-types",
-  input: z.object({ slug, name: z.string().min(1) }),
+  input: z.object({ slug, name: named() }),
   output: DocumentTypeRow,
   status: 201,
   permissions: ["org.definitions.manage"],
@@ -171,7 +182,7 @@ export const createDocument = contract({
   input: z.object({
     project_id: nullableProject,
     document_type_slug: z.string(),
-    name: z.string().min(1),
+    name: documentName,
   }),
   output: DocumentRow,
   status: 201,
@@ -187,7 +198,7 @@ export const updateDocument = contract({
   tier: 2,
   method: "PATCH",
   path: "/documents/{document_id}",
-  input: z.object({ document_id: rowId, name: z.string().min(1) }),
+  input: z.object({ document_id: rowId, name: documentName }),
   output: DocumentRow,
   permissions: ["project.write"],
   confirmation: "Rename the document to {name}.",
@@ -296,7 +307,7 @@ export const confirmDocumentVersion = contract({
     document_id: rowId,
     file_id: rowId,
     original_name: z.string().min(1),
-    note: z.string().optional(),
+    note,
   }),
   output: DocumentVersionRow,
   status: 201,
@@ -344,7 +355,7 @@ export const importSourceItem = contract({
     provider: z.string(),
     item_id: z.string(),
     version: z.string(),
-    note: z.string().optional(),
+    note,
   }),
   output: DocumentVersionRow,
   status: 201,

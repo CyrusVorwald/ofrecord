@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asOf, clientId, isoDate, isRowId, named, slug } from "./inputs.ts";
+import { asOf, clientId, isoDate, isRowId, named, queryBoolean, rowId, slug } from "./inputs.ts";
 
 describe("a date", () => {
   it("is a day the calendar has", () => {
@@ -21,6 +21,13 @@ describe("a slug", () => {
     expect(slug.safeParse(value).success).toBe(ok);
   });
 
+  it("is at most 100 characters", () => {
+    expect(slug.safeParse(`a${"b".repeat(99)}`).success).toBe(true);
+    expect(slug.safeParse(`a${"b".repeat(100)}`).error?.issues[0]?.message).toBe(
+      "A slug is at most 100 characters.",
+    );
+  });
+
   it("says what a slug is", () => {
     expect(slug.safeParse("Budget").error?.issues[0]?.message).toBe(
       "A slug is lower-case letters, digits, dashes, and underscores, and starts with a letter.",
@@ -38,6 +45,40 @@ describe("a name", () => {
       "A name is at most 200 characters.",
     );
   });
+
+  it("is one line with no control characters, and asked for when missing", () => {
+    for (const value of ["a\u0000b", "a\nb", "a\tb", "a\u0007b"]) {
+      expect(
+        named()
+          .safeParse(value)
+          .error?.issues.map((i) => i.message),
+      ).toEqual(["A name cannot hold tabs or line breaks."]);
+    }
+    expect(named("plural name").safeParse("a\nb").error?.issues[0]?.message).toBe(
+      "A plural name cannot hold tabs or line breaks.",
+    );
+    expect(named().safeParse(undefined).error?.issues[0]?.message).toBe("Enter a name.");
+    expect(named("title").safeParse(5).error?.issues[0]?.message).toBe("Enter a title.");
+  });
+
+  it("takes a longer limit where one is given", () => {
+    expect(named("name", 255).safeParse("n".repeat(255)).success).toBe(true);
+    expect(named("name", 255).safeParse("n".repeat(256)).error?.issues[0]?.message).toBe(
+      "A name is at most 255 characters.",
+    );
+  });
+});
+
+describe("a boolean in a query string", () => {
+  it("is true or false, as written", () => {
+    expect(queryBoolean.parse("true")).toBe(true);
+    expect(queryBoolean.parse("false")).toBe(false);
+    expect(queryBoolean.parse(true)).toBe(true);
+    expect(queryBoolean.parse(false)).toBe(false);
+    for (const wrong of ["1", "0", "TRUE", "yes", "on", ""]) {
+      expect(queryBoolean.safeParse(wrong).success, wrong).toBe(false);
+    }
+  });
 });
 
 describe("an id", () => {
@@ -46,6 +87,13 @@ describe("an id", () => {
   it("is a row's id only when it is a UUID", () => {
     expect(isRowId(v7)).toBe(true);
     expect(isRowId("budget")).toBe(false);
+  });
+
+  it("says in plain words when it is not an id, and reads one in lower case", () => {
+    for (const value of ["not-an-id", undefined, null]) {
+      expect(rowId.safeParse(value).error?.issues[0]?.message).toBe("That is not an id.");
+    }
+    expect(rowId.parse(v7.toUpperCase())).toBe(v7);
   });
 
   it("is minted by a client as a lower-case UUIDv7", () => {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FormSchema } from "../form.ts";
+import { FormSchema, NewFormSchema } from "../form.ts";
 import { named, nullableProject, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -93,7 +93,7 @@ export const createForm = contract({
     project_id: nullableProject,
     name: named(),
     slug,
-    schema: FormSchema.optional(),
+    schema: NewFormSchema.optional(),
   }),
   output: z.object({ form: FormRow, current_version: FormVersionRow.nullable() }),
   status: 201,
@@ -112,7 +112,7 @@ export const saveFormVersion = contract({
   path: "/forms/{form_id}/versions",
   input: z.object({
     form_id: rowId,
-    schema: FormSchema,
+    schema: NewFormSchema,
     /** The version the schema was edited from; null for a form with no version. A save after another version is refused. */
     base_version_id: rowId.nullable().optional(),
   }),

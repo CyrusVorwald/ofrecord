@@ -80,6 +80,27 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     expect(failure.issues.length).toBeGreaterThan(0);
   });
 
+  it("reads an id in upper case as the same id, for a caller who holds only project grants", async () => {
+    const read = async (id: string, path = "") => {
+      const response = await t.app.request(`/api/v1/projects/${id}${path}`, {
+        headers: { cookie: await t.cookieFor("requester") },
+      });
+      expect(response.status, `${id}${path}`).toBe(200);
+      return response.json();
+    };
+    const upper = projectId.toUpperCase();
+    const items = async (id: string) =>
+      ((await read(id, "/cases?limit=1")) as { items: unknown[] }).items;
+    expect(await items(upper)).toEqual(await items(projectId));
+    expect(((await read(upper)) as { id: string }).id).toBe(projectId);
+    const bad = await t.app.request(`/api/v1/projects/${projectId}/cases?overdue=1`, {
+      headers: { cookie: await t.cookieFor("requester") },
+    });
+    expect(((await bad.json()) as { issues: { path: string[] }[] }).issues[0]?.path).toEqual([
+      "overdue",
+    ]);
+  });
+
   it("replays a write with the same idempotency key and marks the replay", async () => {
     const key = `key-${Date.now()}`;
     const first = await t.app.request(`/api/v1/projects/${projectId}/cases`, {

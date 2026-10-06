@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { COMMENT_MAX } from "../comment-text.ts";
-import { asOf, clientId, instant, queryBoolean, rowId } from "../inputs.ts";
+import { asOf, clientId, instant, named, queryBoolean, rowId, written } from "../inputs.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { CaseViewDefinition, ViewRow, viewTargets } from "../views.ts";
@@ -42,11 +42,16 @@ export const CommentVersionRow = z
   })
   .meta({ id: "CommentVersionRow" });
 
-const commentBody = z
-  .string()
-  .trim()
-  .min(1, "Write a comment first.")
-  .max(COMMENT_MAX, "A comment can be up to 10,000 characters.");
+const commentBody = written(COMMENT_MAX, "A comment can be up to 10,000 characters.").min(
+  1,
+  "Write a comment first.",
+);
+/** A comment is on a case or on a record, never both. */
+const oneSubject = [
+  (v: { case_id?: string | undefined; record_id?: string | undefined }) =>
+    (v.case_id === undefined) !== (v.record_id === undefined),
+  "Name a case or a record.",
+] as const;
 
 export const createComment = contract({
   name: "create-comment",
@@ -63,10 +68,7 @@ export const createComment = contract({
       parent_comment_id: rowId.optional(),
       body: commentBody,
     })
-    .refine(
-      (v) => (v.case_id === undefined) !== (v.record_id === undefined),
-      "Name a case or a record, not both.",
-    ),
+    .refine(...oneSubject),
   output: CommentRow,
   status: 201,
   permissions: ["project.write"],
@@ -83,13 +85,15 @@ export const listComments = contract({
   tier: 1,
   method: "GET",
   path: "/comments",
-  input: z.object({
-    case_id: rowId.optional(),
-    record_id: rowId.optional(),
-    replies: queryBoolean,
-    as_of: asOf,
-    ...pageInput,
-  }),
+  input: z
+    .object({
+      case_id: rowId.optional(),
+      record_id: rowId.optional(),
+      replies: queryBoolean,
+      as_of: asOf,
+      ...pageInput,
+    })
+    .refine(...oneSubject),
   output: page(CommentRow).extend({
     /** How far the caller has read the case's comments; null for a record and before any read. */
     read_through: z.string().nullable(),
@@ -258,7 +262,7 @@ export const createView = contract({
   input: z.object({
     project_id: rowId,
     id: clientId,
-    name: z.string().trim().min(1),
+    name: named(),
     process_id: rowId.optional(),
     definition: CaseViewDefinition,
     is_shared: z.boolean().default(false),
@@ -281,7 +285,7 @@ export const updateView = contract({
   input: z.object({
     project_id: rowId,
     view_id: rowId,
-    name: z.string().trim().min(1).optional(),
+    name: named().optional(),
     process_id: rowId.nullable().optional(),
     definition: CaseViewDefinition.optional(),
     is_shared: z.boolean().optional(),

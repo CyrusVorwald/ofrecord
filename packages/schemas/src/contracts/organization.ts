@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
-import { named, queryBoolean, rowId, slug } from "../inputs.ts";
+import { idOf, named, queryBoolean, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
@@ -53,7 +53,10 @@ export const RoleGrantRow = z
   .meta({ id: "RoleGrantRow" });
 
 /** One grant a write asks for: a Role, in one Project or, with null, across the Organization. */
-const GrantInput = z.object({ role_id: z.uuid("Choose a role."), project_id: rowId.nullable() });
+const GrantInput = z.object({
+  role_id: idOf("Choose a role."),
+  project_id: idOf("Choose a project, or null for the whole organization.").nullable(),
+});
 
 /** An Actor as the directory names it; ids elsewhere stay bare and a client joins them here. */
 export const ActorRow = z
@@ -114,8 +117,7 @@ export const listActors = contract({
   input: z.object({ ids: z.array(rowId).max(200).optional(), ...pageInput }),
   output: page(ActorRow),
   permissions: [],
-  description:
-    "The actors of the organization by name, the system included, or those with the ids given.",
+  description: "The actors of the organization, the system included, or those with the ids given.",
 });
 
 export const listRoles = contract({
@@ -166,7 +168,7 @@ export const createProject = contract({
   path: "/projects",
   input: z.object({
     name: named(),
-    slug: slug.max(100, "A slug is at most 100 characters.").optional(),
+    slug: slug.optional(),
   }),
   output: ProjectRow,
   status: 201,
@@ -280,7 +282,7 @@ export const grantRole = contract({
   tier: 2,
   method: "POST",
   path: "/role-grants",
-  input: z.object({ member_id: rowId, ...GrantInput.shape }),
+  input: z.object({ member_id: idOf("Choose a member."), ...GrantInput.shape }),
   output: RoleGrantRow,
   permissions: ["project.manage"],
   confirmation: "Grant this role.",
