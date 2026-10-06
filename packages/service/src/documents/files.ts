@@ -1,7 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type ExtractedText, isPortError, type Ports, type StoragePort } from "@ofrecord/ports";
 import type { FileInfo } from "@ofrecord/schemas";
-import { fileName } from "@ofrecord/schemas/limits";
+import { fileName, MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, invalidFields, refused, ServiceError } from "../errors.ts";
@@ -266,12 +266,14 @@ export async function reservePendingUpload(
 
 /**
  * Reserves an upload and signs the link its bytes go to, as `create-document-version` and
- * `create-upload` answer it: the link takes this type, at most this size, once.
+ * `create-upload` answer it: a file that is empty or over `MAX_UPLOAD_BYTES` is refused first, and
+ * the link takes this type, at most this size, once.
  */
 export async function reserveUpload(
   ctx: OperationContext,
   input: Parameters<typeof reservePendingUpload>[1],
 ) {
+  checkFileSize(input.sizeBytes, MAX_UPLOAD_BYTES);
   const reserved = await reservePendingUpload(ctx, input);
   const upload = await ctx.ports.storage
     .signedUploadUrl({

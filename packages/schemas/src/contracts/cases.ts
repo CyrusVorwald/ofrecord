@@ -3,11 +3,19 @@ import { authorities } from "../actors.ts";
 import { evidenceKinds } from "../commands.ts";
 import { Evaluation, requirementStatuses } from "../evaluation.ts";
 import { HistoryEntryPublic } from "../history.ts";
-import { actorOrMe, asOf, queryBoolean, rowId } from "../inputs.ts";
-import { caseGroups, caseSorts, caseStates, finalStates, sortDirections } from "../lists.ts";
+import { actorOrMe, optionalInstant, queryBoolean, rowId } from "../inputs.ts";
+import {
+  assignmentStatuses,
+  caseGroups,
+  caseSorts,
+  caseStates,
+  finalStates,
+  sortDirections,
+} from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
 import { outcomeEffects, requirementKinds } from "../process-definition.ts";
 import { contract } from "../registry.ts";
+import { MAX_SLUG_LENGTH } from "../slug.ts";
 import { versionStatuses } from "./documents.ts";
 
 /** Row shapes on the wire (docs/client-architecture.md: per-table rows; every Case carries `version`). */
@@ -30,8 +38,6 @@ export const CaseRow = z
   })
   .meta({ id: "CaseRow" });
 export type CaseRow = z.infer<typeof CaseRow>;
-
-export const assignmentStatuses = ["open", "completed", "no_longer_needed", "cancelled"] as const;
 
 /**
  * An Assignment with the names a list shows beside its ids: the Case's number and title, the
@@ -159,10 +165,10 @@ export const EvidenceItem = EvidenceRow.extend({
 }).meta({ id: "EvidenceItem" });
 export type EvidenceItem = z.infer<typeof EvidenceItem>;
 
-/** One fact as a person reads it, rendered as the Audit package and the emailed page print it. */
-export const CaseFact = z
+/** One fact of a Case or a Record as a person reads it, rendered as the Audit package and the emailed page print it. */
+export const Fact = z
   .object({ slug: z.string(), label: z.string(), text: z.string() })
-  .meta({ id: "CaseFact" });
+  .meta({ id: "Fact" });
 
 /**
  * The one representation of a Case (docs/api-surface.md, `get-case`): its row, the Record's display
@@ -177,7 +183,7 @@ export const CaseDetail = z
     process_name: z.string(),
     /** The number of the Process version the Case runs under, or ran under as of an instant. */
     process_version_number: z.number().int(),
-    facts: z.array(CaseFact),
+    facts: z.array(Fact),
     evaluation: Evaluation,
     assignments: z.array(AssignmentRow),
     evidence: z.array(EvidenceItem),
@@ -227,7 +233,7 @@ export const CaseListItem = CaseRow.extend({
 export type CaseListItem = z.infer<typeof CaseListItem>;
 
 /** A definition id a filter names: a Stage's, Requirement's, or Milestone's. */
-const definitionId = z.string().min(1).max(100);
+const definitionId = z.string().min(1).max(MAX_SLUG_LENGTH);
 
 /** `list-cases` filters as a query string carries them; a saved View derives its own (views.ts). */
 export const caseFilters = {
@@ -239,8 +245,8 @@ export const caseFilters = {
   requirement_id: definitionId.optional(),
   milestone_id: definitionId.optional(),
   record_id: rowId.optional(),
-  started_from: asOf,
-  started_until: asOf,
+  started_from: optionalInstant,
+  started_until: optionalInstant,
 };
 
 export const listCases = contract({
@@ -255,7 +261,7 @@ export const listCases = contract({
     ...caseFilters,
     /** The Cases running under one Process version; not a View's filter. */
     process_version_id: rowId.optional(),
-    q: z.string().min(1).max(100).optional(),
+    q: z.string().min(1).max(MAX_SLUG_LENGTH).optional(),
     sort: z.enum(caseSorts).default("created"),
     direction: z.enum(sortDirections).default("asc"),
     group: z.enum(caseGroups).default("none"),
@@ -279,7 +285,7 @@ export const getCase = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases/{case_id}",
-  input: z.object({ project_id: rowId, case_id: rowId, as_of: asOf }),
+  input: z.object({ project_id: rowId, case_id: rowId, as_of: optionalInstant }),
   output: CaseDetail,
   permissions: ["project.read"],
   description:
@@ -303,7 +309,8 @@ export const explainCase = contract({
         status: z.enum(requirementStatuses),
         why_required: z.string(),
         explanation: z.string(),
-        may_act: z.array(z.string()),
+        /** The commands the caller may run on it. */
+        actions: z.array(z.string()),
         /** Why the caller may act on it; null when they may not. */
         why_you_may_act: z.string().nullable(),
       }),
@@ -322,7 +329,7 @@ export const getCaseHistory = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases/{case_id}/history",
-  input: z.object({ project_id: rowId, case_id: rowId, as_of: asOf, ...pageInput }),
+  input: z.object({ project_id: rowId, case_id: rowId, as_of: optionalInstant, ...pageInput }),
   output: page(HistoryEntryPublic),
   permissions: ["project.read"],
   description: "Every command applied to the case, in order.",

@@ -99,7 +99,7 @@ describe("an inline requirement", () => {
       ["requirement.name", "A name is at most 200 characters."],
     ]);
     expect(problems(add("Legal", "r".repeat(10_001)))).toEqual([
-      ["reason", "A reason can be up to 10,000 characters."],
+      ["reason", "A reason is at most 10,000 characters."],
     ]);
   });
 });
@@ -230,7 +230,7 @@ describe("a role grant", () => {
       expect(problems(grantRole.input.safeParse(input))).toEqual([
         ["member_id", "Choose a member."],
         ["role_id", "Choose a role."],
-        ["project_id", "Choose a project, or null for the whole organization."],
+        ["project_id", "Choose a project, or the whole organization."],
       ]);
     }
   });

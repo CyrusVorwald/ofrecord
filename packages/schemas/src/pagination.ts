@@ -10,6 +10,10 @@ export const pageInput = {
   cursor: z.string().optional(),
 };
 
+/** A page of at most `max` rows, `max` when the client names no limit. */
+export const limitUpTo = (max: number) =>
+  z.coerce.number<number | string>().int().min(1).max(max).default(max);
+
 export const page = <T extends z.ZodType>(item: T) =>
   z.object({ items: z.array(item), next_cursor: z.string().nullable() });
 

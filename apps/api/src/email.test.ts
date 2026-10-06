@@ -217,7 +217,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     const long = await comment(`${"x".repeat(10_000)}y`);
     expect(long.status).toBe(400);
     const kept = await long.text();
-    expect(kept).toContain(">A comment can be up to 10,000 characters.</p>");
+    expect(kept).toContain(">A comment is at most 10,000 characters.</p>");
     expect(kept).toContain(`${"x".repeat(10_000)}y</textarea>`);
     const huge = await comment("x".repeat(300 * 1024));
     expect(huge.status).toBe(413);

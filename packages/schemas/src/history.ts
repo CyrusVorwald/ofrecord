@@ -2,6 +2,7 @@ import { z } from "zod";
 import { authorities } from "./actors.ts";
 import { requirementStatuses } from "./evaluation.ts";
 import { HistoryDetail } from "./history-detail.ts";
+import { channels } from "./lists.ts";
 import { enforcements } from "./process-definition.ts";
 
 /**
@@ -28,6 +29,12 @@ export const historyCommands = [
 ] as const;
 export type HistoryCommand = (typeof historyCommands)[number];
 
+/** Where a change came from: one of `channels`, or `mcp:<client>` for a call through MCP. */
+export const Channel = z
+  .union([z.enum(channels), z.templateLiteral(["mcp:", z.string()])])
+  .meta({ id: "Channel" });
+export type Channel = z.infer<typeof Channel>;
+
 /**
  * A case history entry as the API returns it and the Audit package reproduces it, less its sentence,
  * which the package prints in its timeline (docs/data-model.md, case_history). `requirement_id` is the Requirement's id in the Process definition. The three name
@@ -49,7 +56,7 @@ export const HistoryEntryPublic = z
     actor_id: z.string(),
     authority: z.enum(authorities),
     on_behalf_of_actor_id: z.string().nullable(),
-    channel: z.string(),
+    channel: Channel,
     reason: z.string().nullable(),
     enforcement: z.enum(enforcements).nullable(),
     requirement_statuses_before: z.record(z.string(), z.enum(requirementStatuses)),

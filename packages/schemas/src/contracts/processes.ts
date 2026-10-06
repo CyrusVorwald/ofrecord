@@ -6,6 +6,7 @@ import { NewProcessDefinition, ProcessDefinition } from "../process-definition.t
 import { contract } from "../registry.ts";
 import { DefinitionSentences, VerificationReport } from "../verification.ts";
 import { AttributeRow } from "./data.ts";
+import { versionedHeader } from "./forms.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
 export const ProcessRow = z
@@ -13,12 +14,7 @@ export const ProcessRow = z
     id: z.string(),
     project_id: z.string(),
     object_id: z.string(),
-    name: z.string(),
-    slug: z.string(),
-    current_version_id: z.string().nullable(),
-    archived_at: z.string().nullable(),
-    created_at: z.string(),
-    updated_at: z.string(),
+    ...versionedHeader,
   })
   .meta({ id: "ProcessRow" });
 
@@ -196,7 +192,7 @@ export const saveProcessVersion = contract({
 });
 
 /** A template `enable-template` can install, with what it installs, each part by name. */
-export const TemplateSummary = z
+const TemplateSummary = z
   .object({
     /** What `enable-template` takes as `template`. */
     slug: z.string(),

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
+import { ActorRef } from "../envelope.ts";
 import { idOf, named, queryBoolean, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -55,7 +56,7 @@ export const RoleGrantRow = z
 /** One grant a write asks for: a Role, in one Project or, with null, across the Organization. */
 const GrantInput = z.object({
   role_id: idOf("Choose a role."),
-  project_id: idOf("Choose a project, or null for the whole organization.").nullable(),
+  project_id: idOf("Choose a project, or the whole organization.").nullable(),
 });
 
 /** An Actor as the directory names it; ids elsewhere stay bare and a client joins them here. */
@@ -68,9 +69,9 @@ export const ActorRow = z
   })
   .meta({ id: "ActorRow" });
 
-export const WhoamiOutput = z
+const WhoamiOutput = z
   .object({
-    actor: z.object({ id: z.string(), kind: z.enum(actorKinds), display_name: z.string() }),
+    actor: ActorRef,
     organization: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
     member: z.object({ id: z.string(), email: z.string() }).nullable(),
     channel: z.string(),

@@ -3,8 +3,7 @@ import { commandBodies, StartCase } from "../commands.ts";
 import { Difference } from "../difference.ts";
 import { Evaluation } from "../evaluation.ts";
 import { rowId } from "../inputs.ts";
-import type { RefusalCode } from "../refusal.ts";
-import { contract } from "../registry.ts";
+import { contract, type OperationDefinition } from "../registry.ts";
 import { CaseDetail } from "./cases.ts";
 
 /**
@@ -45,14 +44,7 @@ export const startCase = contract({
   input: z
     .object({ project_id: rowId })
     .extend(StartCase.shape)
-    .refine((b) => !(b.record_id && b.values), {
-      path: ["values"],
-      message: "Give a record or new values, not both.",
-    })
-    .refine((b) => !b.intake_form_response_id !== !b.intake_values, {
-      path: ["intake_values"],
-      message: "Give an intake form response or intake values.",
-    }),
+    .check(...(StartCase.def.checks as never[])),
   output: CommandOutput,
   status: 201,
   permissions: ["project.write"],
@@ -65,17 +57,10 @@ export const startCase = contract({
 /** A command on a Case that exists: every one but `start-case`. */
 export type CaseCommandName = Exclude<keyof typeof commandBodies, "start-case">;
 
-/**
- * A command's input: the Case it runs on, the version the caller last saw, and its body, with the
- * body's own checks.
- */
+/** A command's input: the Case it runs on, the version last seen, and its body, with its checks. */
 const commandInput = <B extends z.ZodRawShape>(body: z.ZodObject<B>) =>
   z
-    .object({
-      project_id: rowId,
-      case_id: rowId,
-      expected_version: z.number().int().optional(),
-    })
+    .object({ project_id: rowId, case_id: rowId, expected_version: z.number().int().optional() })
     .extend(body.shape)
     .check(...((body.def.checks ?? []) as never[]));
 type CommandInput<N extends CaseCommandName> = ReturnType<
@@ -86,33 +71,23 @@ type CommandInput<N extends CaseCommandName> = ReturnType<
  * Declares one command's contract once, all bound the same way (docs/api-surface.md, Processes and
  * Cases): its body is its entry in `commandBodies`, sent beside the Case's path fields.
  */
-export function commandContract<const N extends CaseCommandName>(spec: {
-  name: N;
-  tier: 2 | 3 | 4;
-  tierByRequirementKind?: true;
-  permissions: readonly string[];
-  confirmation: string;
-  description: string;
-  destructive?: true;
-  errors?: readonly RefusalCode[];
-}) {
+function commandContract<const N extends CaseCommandName>(
+  spec: { name: N; tier: 2 | 3 | 4; confirmation: string } & Pick<
+    OperationDefinition,
+    "tierByRequirementKind" | "permissions" | "destructive" | "errors" | "description"
+  >,
+) {
   const body = commandBodies[spec.name] as z.ZodObject<(typeof commandBodies)[N]["shape"]>;
   return contract({
-    name: spec.name,
+    ...spec,
     group: "cases",
     kind: "command",
-    tier: spec.tier,
-    ...(spec.tierByRequirementKind ? { tierByRequirementKind: true as const } : {}),
     method: "POST",
     path: `/projects/{project_id}/cases/{case_id}/${spec.name}`,
     input: commandInput(body) as CommandInput<N>,
     output: CommandOutput,
-    permissions: spec.permissions,
-    confirmation: spec.confirmation,
-    ...(spec.destructive ? { destructive: true as const } : {}),
     // No case of an archived Project changes (DECISIONS.md).
     errors: [...(spec.errors ?? []), "project-archived"],
-    description: spec.description,
   });
 }
 export type CommandContract<N extends CaseCommandName> = ReturnType<typeof commandContract<N>>;
@@ -153,6 +128,7 @@ export const reconfirm = commandContract({
   description: "Affirms an earlier decision against the current evidence.",
   errors: [
     "unknown-decision",
+    "unknown-requirement",
     "reconfirm-not-needed",
     "decision-superseded",
     "requirement-removed",
@@ -173,8 +149,9 @@ export const addEvidence = commandContract({
   permissions: ["project.write"],
   confirmation: "Adding {document} {difference}",
   description:
-    "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Or adds a file uploaded through create-upload toward a requirement: the server records and processes it, and makes it a new document in the first entry of its type still short, or a new version of the document already added there. Returns the impact preview.",
+    "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Or adds a file uploaded through create-upload toward a requirement: the server records and processes it, and makes it a new document in the first entry of its type still short, or a new version of the document already added there. Answers the case and what changed.",
   errors: [
+    "not-permitted",
     "not-eligible",
     "evidence-target-closed",
     "evidence-already-added",
@@ -194,8 +171,8 @@ export const setFact = commandContract({
   tier: 2,
   permissions: ["project.write"],
   confirmation: "Changing {attribute} {difference}",
-  description: "Changes a case attribute value. Returns the impact preview.",
-  errors: ["unknown-attribute", "record-attribute", "case-ended"],
+  description: "Changes a case attribute value. Answers the case and what changed.",
+  errors: ["not-permitted", "unknown-attribute", "record-attribute", "case-ended"],
 });
 
 export const addRequirement = commandContract({
@@ -275,7 +252,7 @@ export const reopenRequirement = commandContract({
   tier: 3,
   permissions: ["project.route"],
   confirmation: "Reopening {requirement} {difference}",
-  description: "Reopens a satisfied, waived, or vetoed requirement; its decisions are superseded.",
+  description: "Reopens a satisfied or waived requirement; its decisions are superseded.",
   errors: [
     "not-permitted",
     "unknown-requirement",

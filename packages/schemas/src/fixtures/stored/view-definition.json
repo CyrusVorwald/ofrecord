@@ -1,0 +1,10 @@
+{
+  "filters": {
+    "final_state": "active",
+    "assignee_actor_id": "me"
+  },
+  "sort": "updated",
+  "direction": "desc",
+  "group": "process",
+  "columns": ["number", "title", "stage", "waiting", "due"]
+}

@@ -74,9 +74,6 @@ export const FileInfo = z
   })
   .meta({ id: "FileInfo" });
 
-/** The largest file one upload may carry. */
-export const MAX_UPLOAD_BYTES = 256 * 1024 * 1024;
-
 /** A reserved upload: the File id it will have, and the signed link to send its bytes to. */
 const UploadReserved = z.object({
   file_id: rowId,
@@ -111,7 +108,7 @@ export const RenditionInfo = z
   .meta({ id: "RenditionInfo" });
 
 /** A remark an uploader leaves on a Version, kept with it. */
-const note = written(1000, "A note is at most 1,000 characters.").optional();
+const note = written(1000, "note").optional();
 
 export const listDocumentTypes = contract({
   name: "list-document-types",
@@ -269,7 +266,7 @@ export const createDocumentVersion = contract({
   input: z.object({
     document_id: rowId,
     content_type: z.string().min(1),
-    size_bytes: z.number().int().min(1).max(MAX_UPLOAD_BYTES),
+    size_bytes: z.number().int(),
   }),
   output: UploadReserved,
   status: 201,
@@ -277,7 +274,7 @@ export const createDocumentVersion = contract({
   confirmation: "Add a new version to the document.",
   errors: ["document-archived", "project-archived"],
   description:
-    "Starts a new version by upload: answers a signed upload link; confirm the upload to create the version. An upload never confirmed is removed an hour after its link expires.",
+    "Starts a new version by upload: answers a signed upload link; confirm the upload to create the version. A file that is empty or too large is refused here, before anything is uploaded. An upload never confirmed is removed an hour after its link expires.",
 });
 
 export const createUpload = contract({

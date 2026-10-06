@@ -223,7 +223,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       { project_id: projectId, case_id: c.id },
     );
     expect(history.items.filter((e) => e.command === "reassign").map((e) => e.sentence)).toEqual([
-      "You reassigned Budget review to Rowan Reviewer through test.",
+      "You reassigned Budget review to Rowan Reviewer through the API.",
     ]);
   });
 

@@ -268,7 +268,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const caller: Harness["caller"] = (person, extra = {}) => ({
     session: { organizationId: organization.organizationId, actorId: people[person].id },
     actor: { id: people[person].id, kind: "member", displayName: people[person].displayName },
-    channel: "test",
+    channel: "api",
     ...extra,
   });
   const runFull: Harness["runFull"] = async (operation, person, input, extra) => {

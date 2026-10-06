@@ -9,7 +9,7 @@ import { MENTION_SCHEME } from "./comment-text.ts";
  * code, quotes, lists, links, and autolinks. Raw HTML prints as text, entities stay as typed, a link
  * is kept only to `http`, `https`, `mailto`, or an Actor, and a bare `https://` address links.
  */
-export const commentMarkdown = new MarkdownIt("zero", { html: false, linkify: true }).enable([
+export const commentMarkdown = new MarkdownIt("zero", { linkify: true }).enable([
   "newline",
   "emphasis",
   "strikethrough",
@@ -59,7 +59,6 @@ function mentionAt(children: Token[], i: number) {
   if (!id) return undefined;
   let close = i + 1;
   while (close < children.length && children[close]?.type !== "link_close") close++;
-  if (close === children.length) return undefined;
   const label = children
     .slice(i + 1, close)
     .map((t) => t.content)
@@ -92,7 +91,7 @@ export type CommentNode =
 
 function tree(tokens: Token[]): CommentNode[] {
   const root: CommentNode[] = [];
-  const stack = [root];
+  const stack: CommentNode[][] = [];
   for (const t of tokens) {
     const top = stack.at(-1) ?? root;
     if (t.nesting === -1) stack.pop();

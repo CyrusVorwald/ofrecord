@@ -23,8 +23,7 @@ export const requirementStatuses = [
 export type RequirementStatus = (typeof requirementStatuses)[number];
 
 export const requirementOrigins = ["definition", "added", "condition"] as const;
-export const stageStatuses = ["not_entered", "active", "complete", "ended"] as const;
-export type FinalState = (typeof finalStates)[number];
+const stageStatuses = ["not_entered", "active", "complete", "ended"] as const;
 
 export const DecisionRef = z
   .object({
@@ -37,7 +36,7 @@ export const DecisionRef = z
   .meta({ id: "DecisionRef" });
 export type DecisionRef = z.infer<typeof DecisionRef>;
 
-export const Remaining = z
+const Remaining = z
   .object({
     needed: z.number().int(),
     decided: z.number().int(),

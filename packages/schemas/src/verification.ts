@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const findingLevels = ["ok", "warning", "blocking"] as const;
+const findingLevels = ["ok", "warning", "blocking"] as const;
 
 /**
  * A verification finding (docs/process-definition.md, Verification). Only `message` is shown to a

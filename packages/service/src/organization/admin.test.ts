@@ -439,7 +439,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       const signed = await signIn("pat-again", "pat@example.com");
       await h.service.execute(
         "grant-role",
-        { session: signed.session, actor: signed.actor, channel: "test" },
+        { session: signed.session, actor: signed.actor, channel: "api" },
         { member_id: admin, role_id: roles.Admin, project_id: null },
       );
     }
@@ -459,7 +459,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect(
       (await noticesOf(signed.actor.id)).map((n) => `${n.kind}:${n.sent_at !== null}`),
     ).toEqual(["invited:true"]);
-    const lee: CallerContext = { session: signed.session, actor: signed.actor, channel: "test" };
+    const lee: CallerContext = { session: signed.session, actor: signed.actor, channel: "api" };
     const asLee = async <T>(operation: string, input: unknown) =>
       (await h.service.execute(operation, lee, input)).body as T;
     // Lee reads no case, yet granting the Approver role asks Pat on the open approval once the

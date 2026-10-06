@@ -328,7 +328,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       {
         session: { organizationId: h.organization.organizationId, actorId: sasha.actorId },
         actor: { id: sasha.actorId, kind: "member", displayName: "Sasha Second" },
-        channel: "test",
+        channel: "api",
       },
       { project_id: projectId(), process_id: processId, intake_values },
     );

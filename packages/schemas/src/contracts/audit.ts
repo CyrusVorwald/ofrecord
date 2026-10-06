@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { auditPackageFormats, auditPackageStatuses } from "../audit-package.ts";
-import { asOf, rowId } from "../inputs.ts";
+import { optionalInstant, rowId } from "../inputs.ts";
 import { sortDirections } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -60,8 +60,8 @@ export const listAuditEvents = contract({
   path: "/audit-events",
   input: z.object({
     kind: z.string().optional(),
-    from: asOf,
-    until: asOf,
+    from: optionalInstant,
+    until: optionalInstant,
     ...pageInput,
   }),
   output: page(AuditEventRow),
@@ -79,7 +79,7 @@ export const generateAuditPackage = contract({
   input: z.object({
     project_id: rowId,
     case_id: rowId,
-    as_of: asOf,
+    as_of: optionalInstant,
     formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
   }),
   output: AuditPackageRow,

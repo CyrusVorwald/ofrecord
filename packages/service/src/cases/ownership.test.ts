@@ -43,7 +43,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
     quinn = {
       session: { organizationId: h.organization.organizationId, actorId: created.actorId },
       actor: { id: created.actorId, kind: "member", displayName: "Quinn Requester" },
-      channel: "test",
+      channel: "api",
     };
   });
   afterAll(async () => {

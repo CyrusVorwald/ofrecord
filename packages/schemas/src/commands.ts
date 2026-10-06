@@ -7,16 +7,25 @@ import { NewRequirement } from "./process-definition.ts";
 export const evidenceKinds = ["document", "form_response"] as const;
 export type EvidenceKind = (typeof evidenceKinds)[number];
 
-const rationale = written(COMMENT_MAX, "A reason can be up to 10,000 characters.");
+const rationale = written(COMMENT_MAX, "reason");
 const reason = rationale.min(1, "Enter a reason.");
 /** A Record id or inline values; an intake response id or inline intake values (docs/api-surface.md). */
-export const StartCase = z.object({
-  process_id: rowId,
-  record_id: rowId.optional(),
-  values: z.record(z.string(), z.unknown()).optional(),
-  intake_form_response_id: rowId.optional(),
-  intake_values: z.record(z.string(), z.unknown()).optional(),
-});
+export const StartCase = z
+  .object({
+    process_id: rowId,
+    record_id: rowId.optional(),
+    values: z.record(z.string(), z.unknown()).optional(),
+    intake_form_response_id: rowId.optional(),
+    intake_values: z.record(z.string(), z.unknown()).optional(),
+  })
+  .refine((b) => !(b.record_id && b.values), {
+    path: ["values"],
+    message: "Give a record or new values, not both.",
+  })
+  .refine((b) => !b.intake_form_response_id !== !b.intake_values, {
+    path: ["intake_values"],
+    message: "Give an intake form response or intake values.",
+  });
 
 export const Decide = z.object({
   requirement_id: z.string(),
@@ -26,7 +35,7 @@ export const Decide = z.object({
   evidence_ids: z.array(rowId).optional(),
 });
 
-export const Reconfirm = z.object({ decision_id: rowId });
+const Reconfirm = z.object({ decision_id: rowId });
 
 /**
  * A ready Version, a form response, or an uploaded file (`file_id` from `create-upload`), which
@@ -63,14 +72,13 @@ export const AddRequirement = z
     "Give requirement_id or requirement, not both.",
   );
 
-export const RemoveRequirement = z.object({ requirement_id: z.string(), reason });
-export const WaiveRequirement = z.object({ requirement_id: z.string(), reason });
-export const Reassign = z.object({
+/** Removing, waiving, or reopening a Requirement: which one, and why. */
+const requirementWithReason = z.object({ requirement_id: z.string(), reason });
+const Reassign = z.object({
   requirement_id: z.string(),
   assignee_actor_ids: z.array(rowId).nullable(),
 });
-export const ReopenRequirement = z.object({ requirement_id: z.string(), reason });
-export const CloseCase = z.object({ reason });
+const CloseCase = z.object({ reason });
 export const MigrateCase = z.object({ process_version_id: rowId });
 
 export const commandBodies = {
@@ -80,10 +88,10 @@ export const commandBodies = {
   "add-evidence": AddEvidence,
   "set-fact": SetFact,
   "add-requirement": AddRequirement,
-  "remove-requirement": RemoveRequirement,
-  "waive-requirement": WaiveRequirement,
+  "remove-requirement": requirementWithReason,
+  "waive-requirement": requirementWithReason,
   reassign: Reassign,
-  "reopen-requirement": ReopenRequirement,
+  "reopen-requirement": requirementWithReason,
   "close-case": CloseCase,
   "migrate-case": MigrateCase,
 } as const;

@@ -159,7 +159,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
         .map((e) => e.sentence),
     );
     expect(changes.at(-1)).toBe(
-      "Riley Requester chose Submit on Quote and justification through test.",
+      "Riley Requester chose Submit on Quote and justification through the API.",
     );
   });
 

@@ -1181,13 +1181,18 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     const wide = Array.from({ length: 500 }, (_, i) => String.fromCharCode(0x4e00 + i)).join("");
     await h.run("update-record", "requester", { record_id: record.id, values: { code: wide } });
     for (const run of [
-      h.run("create-record", "requester", { object_id: part, values: { code: "y".repeat(3000) } }),
-      h.run("update-record", "requester", {
-        record_id: record.id,
-        values: { code: "z".repeat(3000) },
-      }),
+      () =>
+        h.run("create-record", "requester", {
+          object_id: part,
+          values: { code: "y".repeat(3000) },
+        }),
+      () =>
+        h.run("update-record", "requester", {
+          record_id: record.id,
+          values: { code: "z".repeat(3000) },
+        }),
     ])
-      expect((await failure(run)).details.issues).toEqual([long]);
+      expect((await failure(run())).details.issues).toEqual([long]);
   });
 
   it("takes a record reference only to a record of its object", async () => {

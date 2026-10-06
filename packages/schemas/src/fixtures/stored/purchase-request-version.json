@@ -1,0 +1,50 @@
+{
+  "verification_report": {
+    "blocking": false,
+    "findings": [
+      {
+        "code": "applicability-explained",
+        "level": "ok",
+        "message": "Legal review applies when Amount is at least 25,000, under Procurement policy.",
+        "requirementIds": ["legal"]
+      },
+      {
+        "code": "mandatory-holds",
+        "level": "ok",
+        "message": "Every approved case passes Legal review.",
+        "requirementIds": ["legal"]
+      },
+      {
+        "code": "sod-unverified",
+        "level": "ok",
+        "message": "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified."
+      }
+    ]
+  },
+  "sentences": {
+    "stages": {
+      "review": "Review begins when the case starts and completes at the Reviewed milestone.",
+      "decision": "Decision begins at the Reviewed milestone and completes at the Approved milestone."
+    },
+    "milestones": {
+      "approved": "Approved requires Approval and ends the case as approved.",
+      "reviewed": "Reviewed requires Quote and justification, Budget review, and Legal review."
+    },
+    "requirements": {
+      "legal": "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory.",
+      "budget": "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.",
+      "approval": "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever decided Quote and justification.",
+      "documents": "Quote and justification: a submission by anyone with the Requester role, asking for the quote and the justification."
+    }
+  },
+  "changes": [
+    "Quote and justification added: a submission by anyone with the Requester role, asking for the quote and the justification.",
+    "Budget review added: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.",
+    "Legal review added: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory.",
+    "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever decided Quote and justification.",
+    "Review stage added.",
+    "Decision stage added.",
+    "Reviewed milestone added.",
+    "Approved milestone added."
+  ]
+}

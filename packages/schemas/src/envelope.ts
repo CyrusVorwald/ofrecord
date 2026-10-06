@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { actorKinds } from "./actors.ts";
 import { CaseDetail } from "./contracts/cases.ts";
+import { Channel } from "./history.ts";
 import { Refusal } from "./refusal.ts";
 import { VerificationReport } from "./verification.ts";
 
@@ -10,11 +11,16 @@ import { VerificationReport } from "./verification.ts";
  * Each carries its component name as its zod `id`, so OpenAPI lists it once and the web client types
  * a failure from the same definition.
  */
+/** Who is acting, as the response envelope and `whoami` name them. */
+export const ActorRef = z
+  .object({ id: z.string(), kind: z.enum(actorKinds), display_name: z.string() })
+  .meta({ id: "ActorRef" });
+
 export const Meta = z
   .object({
-    actor: z.object({ id: z.string(), kind: z.enum(actorKinds), display_name: z.string() }),
+    actor: ActorRef,
     organization_id: z.string(),
-    channel: z.string(),
+    channel: Channel,
     request_id: z.string().nullable(),
   })
   .meta({ id: "Meta" });
@@ -23,7 +29,9 @@ export type Meta = z.infer<typeof Meta>;
 /**
  * Every code an error body carries, a closed list (docs/api-surface.md, Errors): the service's and
  * those the API answers before an operation runs. `in_flight` is a request still running, which a
- * client asks again.
+ * client asks again. Exported for clients, since docs/api-surface.md names it, though no package
+ * here imports it.
+ * @public
  */
 export const errorCodes = [
   "invalid",

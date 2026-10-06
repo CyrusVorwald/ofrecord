@@ -213,7 +213,7 @@ app.get("/landing/comment-refused", (c) =>
 );
 app.get("/landing/comment-too-long", (c) =>
   landingPage(c, 400, "s", view, {
-    comment: { text: "x".repeat(10_001), problem: "A comment can be up to 10,000 characters." },
+    comment: { text: "x".repeat(10_001), problem: "A comment is at most 10,000 characters." },
   }),
 );
 app.get("/landing/acknowledge", (c) =>

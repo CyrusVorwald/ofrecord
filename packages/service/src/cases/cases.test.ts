@@ -167,11 +167,11 @@ describe.skipIf(!hasDatabase())("cases", () => {
   it("explains why the caller may act on each requirement, and says nothing where they may not", async () => {
     const fresh = await h.startPurchase({ amount: "500" });
     const explained = await h.run<{
-      requirements: { id: string; may_act: string[]; why_you_may_act: string | null }[];
+      requirements: { id: string; actions: string[]; why_you_may_act: string | null }[];
     }>("explain-case", "requester", { project_id: projectId, case_id: fresh.case.id });
     const documents = explained.requirements.find((r) => r.id === "documents");
     expect(documents?.why_you_may_act).toMatch(/^You hold the Requester role in .+\.$/);
-    for (const r of explained.requirements.filter((r) => r.may_act.length === 0)) {
+    for (const r of explained.requirements.filter((r) => r.actions.length === 0)) {
       expect(r.why_you_may_act, r.id).toBeNull();
     }
   });
@@ -872,7 +872,9 @@ describe.skipIf(!hasDatabase())("cases", () => {
         ),
       );
     await set("contacts", ["a@b.co", "c@d.co"]);
-    expect((await lastEntry())?.sentence).toBe("You set Contacts to a@b.co, c@d.co through test.");
+    expect((await lastEntry())?.sentence).toBe(
+      "You set Contacts to a@b.co, c@d.co through the API.",
+    );
     for (const [slug, first, empty] of [
       ["code", "C1", null],
       ["contacts", ["a@b.co"], []],
@@ -885,7 +887,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
       const entry = await lastEntry();
       expect(entry?.attribute_value_id).toBeNull();
       expect(entry?.sentence).toBe(
-        `You cleared ${slug === "code" ? "Code" : "Contacts"} through test.`,
+        `You cleared ${slug === "code" ? "Code" : "Contacts"} through the API.`,
       );
     }
   });
@@ -960,7 +962,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
     const asSasha: CallerContext = {
       session: { organizationId: h.organization.organizationId, actorId: sasha.actorId },
       actor: { id: sasha.actorId, kind: "member", displayName: "Sasha Second" },
-      channel: "test",
+      channel: "api",
     };
     const theirs = (
       await h.service.execute("start-case", asSasha, {

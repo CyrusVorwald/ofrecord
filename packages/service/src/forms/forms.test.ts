@@ -124,7 +124,7 @@ describe.skipIf(!hasDatabase())("form operations", () => {
       amount: { amount: "1200", currency: "USD" },
       when: "2026-06-01",
     });
-    expect(response.channel).toBe("test");
+    expect(response.channel).toBe("api");
     expect(response.form_version_id).toBe(got.form.current_version_id);
     const fetched = await h.run<{ id: string }>("get-form-response", "reviewer", {
       form_response_id: response.id,

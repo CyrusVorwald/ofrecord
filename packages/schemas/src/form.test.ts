@@ -59,7 +59,10 @@ describe("a form's schema", () => {
     expect(problems([text("why", "  ")])).toEqual([["fields.0.label", "Enter a label."]]);
     for (const slug of ["Why", "why-not"]) {
       expect(problems([{ ...text("why"), slug }])).toEqual([
-        ["fields.0.slug", "A slug is lowercase letters, digits, and underscores."],
+        [
+          "fields.0.slug",
+          "A field's slug is lowercase letters, digits, and underscores, and starts with a letter.",
+        ],
       ]);
     }
     expect(problems([text("why"), text("when"), text("why")])).toEqual([

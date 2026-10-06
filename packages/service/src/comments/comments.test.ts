@@ -158,7 +158,7 @@ describe.skipIf(!hasDatabase())("comments and the audit log", () => {
       "requester",
       { record_id: record.id, body: "Preferred vendor." },
     );
-    expect(top.channel).toBe("test");
+    expect(top.channel).toBe("api");
     const reply = await h.run<{ id: string; parent_comment_id: string }>(
       "create-comment",
       "reviewer",
@@ -280,7 +280,7 @@ describe.skipIf(!hasDatabase())("comments and the audit log", () => {
     // Past markdown's nesting limit nothing would render.
     await expect(post(`${">".repeat(50)} deep`)).rejects.toSatisfy(at("Write a comment first."));
     await expect(post("x".repeat(10_001))).rejects.toSatisfy(
-      at("A comment can be up to 10,000 characters."),
+      at("A comment is at most 10,000 characters."),
     );
     expect((await post("x".repeat(10_000))).body).toHaveLength(10_000);
   });

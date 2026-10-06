@@ -1,6 +1,6 @@
 import type { Db } from "@ofrecord/db";
 import type { Clock, Ports } from "@ofrecord/ports";
-import type { ActorKind, OperationDefinition } from "@ofrecord/schemas";
+import type { ActorKind, Channel, OperationDefinition } from "@ofrecord/schemas";
 import type { z } from "zod";
 import type { EffectivePermissions } from "../permissions.ts";
 import type { BoundSession, Tx } from "../session/index.ts";
@@ -33,7 +33,7 @@ export interface CallerContext {
   session: BoundSession;
   actor: ActingActor;
   /** web, email, api, or `mcp:<client>` (docs/glossary.md). */
-  channel: string;
+  channel: Channel;
   idempotencyKey?: string;
   dryRun?: boolean;
   /**

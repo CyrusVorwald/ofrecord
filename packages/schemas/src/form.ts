@@ -2,8 +2,6 @@ import { z } from "zod";
 import type { Issue } from "./envelope.ts";
 import { formFieldTypes } from "./lists.ts";
 
-export { formFieldTypes };
-
 /** A select's options, by id and label, as a Form field and an Attribute's `config` hold them. */
 export const SelectOptions = z.array(
   z.object({
@@ -35,7 +33,10 @@ export const FormField = z
   .strictObject({
     slug: z
       .string()
-      .regex(/^[a-z][a-z0-9_]*$/, "A slug is lowercase letters, digits, and underscores."),
+      .regex(
+        /^[a-z][a-z0-9_]*$/,
+        "A field's slug is lowercase letters, digits, and underscores, and starts with a letter.",
+      ),
     label: z.string().regex(/\S/, "Enter a label."),
     type: z.enum(formFieldTypes),
     required: z.boolean().optional(),

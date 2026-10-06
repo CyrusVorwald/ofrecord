@@ -3,9 +3,10 @@ import { named } from "./inputs.ts";
 
 /**
  * Phase 1 Process definition (docs/process-definition.md, Schema). Objects are strict so every
- * field marked Phase 2 or 3 in the document is rejected. Defaults are
- * applied by the engine at verification and evaluation, never here, so a saved definition is
- * exactly what the author wrote.
+ * field marked Phase 2 or 3 in the document is rejected. The engine applies defaults at
+ * verification and evaluation, never these schemas, so a saved definition is exactly what the
+ * author wrote; `defaultEnforcement` is held here only so the engine and the Audit package read
+ * one value.
  */
 export const requirementKinds = ["review", "approval", "submission", "acknowledgement"] as const;
 export const enforcements = ["mandatory", "standard"] as const;
@@ -14,8 +15,7 @@ export type Enforcement = (typeof enforcements)[number];
 export const defaultEnforcement: Enforcement = "standard";
 export const outcomeEffects = ["satisfies", "returns", "rejects"] as const;
 export type OutcomeEffect = (typeof outcomeEffects)[number];
-export const impactEffects = ["reconfirm", "keep"] as const;
-export type ImpactEffect = (typeof impactEffects)[number];
+const impactEffects = ["reconfirm", "keep"] as const;
 export const comparisons = ["<", "<=", ">", ">="] as const;
 /** How a final Milestone ends a Case; a rejection ends it without one. */
 export const milestoneFinals = ["approved", "closed"] as const;
@@ -42,8 +42,7 @@ export const Test = z.strictObject({
 });
 export type Test = z.infer<typeof Test>;
 
-export const Applicability = z.strictObject({ all: z.array(Test).min(1) });
-export type Applicability = z.infer<typeof Applicability>;
+const Applicability = z.strictObject({ all: z.array(Test).min(1) });
 
 const Satisfaction = z.union([
   z.strictObject({ any: z.literal(true) }),
@@ -54,16 +53,18 @@ const Satisfaction = z.union([
 const AssignmentPolicy = z.union(
   [
     z.strictObject({ role: z.string().min(1, "Choose a role.") }),
-    z.strictObject({ members: z.array(z.string().min(1)) }),
+    z.strictObject({ members: z.array(z.string().min(1, "Enter a member's email.")) }),
   ],
   { error: "Choose a role." },
 );
 
-export const Outcome = z.strictObject({
-  name: z.string().min(1),
-  effect: z.enum(outcomeEffects),
-  returns: z.array(z.string().min(1)).optional(),
-});
+export const Outcome = z
+  .strictObject({
+    name: z.string().min(1),
+    effect: z.enum(outcomeEffects),
+    returns: z.array(z.string().min(1)).optional(),
+  })
+  .meta({ id: "Outcome" });
 export type Outcome = z.infer<typeof Outcome>;
 
 const DocumentRequirement = z.strictObject({
@@ -72,47 +73,53 @@ const DocumentRequirement = z.strictObject({
   role: z.string().min(1).optional(),
 });
 
-export const Requirement = z.strictObject({
-  id: z.string().min(1),
-  name: z.string().min(1, "Enter a name."),
-  kind: z.enum(requirementKinds),
-  description: z.string().optional(),
-  appliesWhen: Applicability.optional(),
-  dependsOn: z.array(z.string().min(1)).optional(),
-  satisfiedBy: Satisfaction,
-  assignment: AssignmentPolicy,
-  requires: z
-    .strictObject({
-      documents: z.array(DocumentRequirement).optional(),
-      evidence: z.strictObject({ min: z.number().int().min(1) }).optional(),
-    })
-    .optional(),
-  cites: z.array(z.string().min(1)).optional(),
-  distinctFrom: z.array(z.string().min(1)).optional(),
-  enforcement: z.enum(enforcements).optional(),
-  discretionary: z.boolean().optional(),
-  outcomes: z.array(Outcome).min(1).optional(),
-  reassignableByAssignee: z.boolean().optional(),
-  deadlineHours: z.number().positive("A deadline is a number of hours above 0.").optional(),
-  requireSignIn: z.boolean().optional(),
-});
+export const Requirement = z
+  .strictObject({
+    id: z.string().min(1),
+    name: z.string().min(1, "Enter a name."),
+    kind: z.enum(requirementKinds),
+    description: z.string().optional(),
+    appliesWhen: Applicability.optional(),
+    dependsOn: z.array(z.string().min(1)).optional(),
+    satisfiedBy: Satisfaction,
+    assignment: AssignmentPolicy,
+    requires: z
+      .strictObject({
+        documents: z.array(DocumentRequirement).optional(),
+        evidence: z.strictObject({ min: z.number().int().min(1) }).optional(),
+      })
+      .optional(),
+    cites: z.array(z.string().min(1)).optional(),
+    distinctFrom: z.array(z.string().min(1)).optional(),
+    enforcement: z.enum(enforcements).optional(),
+    discretionary: z.boolean().optional(),
+    outcomes: z.array(Outcome).min(1).optional(),
+    reassignableByAssignee: z.boolean().optional(),
+    deadlineHours: z.number().positive("A deadline is a number of hours above 0.").optional(),
+    requireSignIn: z.boolean().optional(),
+  })
+  .meta({ id: "Requirement" });
 export type Requirement = z.infer<typeof Requirement>;
 
-export const Stage = z.strictObject({
-  id: z.string().min(1),
-  name: z.string().min(1, "Enter a name."),
-  requirements: z.array(z.string().min(1)),
-  entersWhen: z.string().min(1).optional(),
-  completesAt: z.string().min(1, "Choose a milestone."),
-});
+export const Stage = z
+  .strictObject({
+    id: z.string().min(1),
+    name: z.string().min(1, "Enter a name."),
+    requirements: z.array(z.string().min(1)),
+    entersWhen: z.string().min(1).optional(),
+    completesAt: z.string().min(1, "Choose a milestone."),
+  })
+  .meta({ id: "Stage" });
 export type Stage = z.infer<typeof Stage>;
 
-export const Milestone = z.strictObject({
-  id: z.string().min(1),
-  name: z.string().min(1, "Enter a name."),
-  requires: z.array(z.string().min(1)),
-  final: z.enum(milestoneFinals).optional(),
-});
+export const Milestone = z
+  .strictObject({
+    id: z.string().min(1),
+    name: z.string().min(1, "Enter a name."),
+    requires: z.array(z.string().min(1)),
+    final: z.enum(milestoneFinals).optional(),
+  })
+  .meta({ id: "Milestone" });
 export type Milestone = z.infer<typeof Milestone>;
 
 const ImpactTriggers = {
@@ -121,10 +128,12 @@ const ImpactTriggers = {
   onDependencyReopen: z.enum(impactEffects).optional(),
 };
 
-export const ImpactPolicy = z.strictObject({
-  ...ImpactTriggers,
-  perRequirement: z.record(z.string(), z.strictObject(ImpactTriggers)).optional(),
-});
+export const ImpactPolicy = z
+  .strictObject({
+    ...ImpactTriggers,
+    perRequirement: z.record(z.string(), z.strictObject(ImpactTriggers)).optional(),
+  })
+  .meta({ id: "ImpactPolicy" });
 export type ImpactPolicy = z.infer<typeof ImpactPolicy>;
 
 export const ProcessDefinition = z

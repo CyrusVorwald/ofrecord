@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { asOf, named, nullableProject, rowId, slug } from "../inputs.ts";
+import { named, nullableProject, optionalInstant, rowId, slug } from "../inputs.ts";
 import { attributeOwnerKinds, attributeTypeNames } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
-import { CaseFact } from "./cases.ts";
+import { Fact } from "./cases.ts";
 
 /** Data group (docs/api-surface.md, Data): Objects, Attributes, Records, and their values. */
 
@@ -20,8 +20,6 @@ export const ObjectRow = z
     updated_at: z.string(),
   })
   .meta({ id: "ObjectRow" });
-
-export { attributeOwnerKinds, attributeTypeNames };
 
 export const AttributeRow = z
   .object({
@@ -58,7 +56,7 @@ export const RecordRow = z
     /** The slug of the Attribute whose value is the title, or null when untitled. */
     title_slug: z.string().nullable(),
     /** Each value it holds as a person reads it, by Attribute, in creation order, the archived left out. */
-    facts: z.array(CaseFact),
+    facts: z.array(Fact),
   })
   .meta({ id: "RecordRow" });
 
@@ -238,7 +236,7 @@ export const listRecords = contract({
   input: z.object({
     object_id: rowId,
     project_id: nullableProject,
-    as_of: asOf,
+    as_of: optionalInstant,
     ...pageInput,
   }),
   output: page(RecordRow),
@@ -253,7 +251,7 @@ export const getRecordsByIds = contract({
   tier: 1,
   method: "POST",
   path: "/records/by-ids",
-  input: z.object({ ids: z.array(rowId).min(1).max(200), as_of: asOf }),
+  input: z.object({ ids: z.array(rowId).min(1).max(200), as_of: optionalInstant }),
   output: z.object({ items: z.array(RecordRow) }),
   permissions: ["project.read"],
   description: "Records by id, with their values; ids the caller cannot see are left out.",
@@ -266,7 +264,7 @@ export const getRecordHistory = contract({
   tier: 1,
   method: "GET",
   path: "/records/{record_id}/history",
-  input: z.object({ record_id: rowId, as_of: asOf, ...pageInput }),
+  input: z.object({ record_id: rowId, as_of: optionalInstant, ...pageInput }),
   output: page(ValueRow),
   permissions: ["project.read"],
   description:

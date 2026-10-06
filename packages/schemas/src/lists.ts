@@ -4,6 +4,7 @@
  * The contracts build their enums from these, so the two cannot differ.
  */
 export const finalStates = ["approved", "closed", "rejected"] as const;
+export type FinalState = (typeof finalStates)[number];
 
 /** A Case's state as `list-cases` filters and groups it: still active, or how it ended. */
 export const caseStates = ["active", ...finalStates] as const;
@@ -61,3 +62,35 @@ export const formFieldTypes = [
 ] as const;
 /** Attribute types that hold numbers; ordered comparisons apply to these only (DECISIONS.md). */
 export const numericAttributeTypes = ["number", "currency", "rating"] as const;
+
+/** An Assignment's standing: open until its Requirement is decided, no longer needed, or cancelled. */
+export const assignmentStatuses = ["open", "completed", "no_longer_needed", "cancelled"] as const;
+
+/**
+ * Where a change came from: the web app, an emailed link, the API, the System, or an import; a call
+ * through MCP records `mcp:<client>` beside these (history.ts, `Channel`).
+ */
+export const channels = ["web", "email", "api", "system", "import"] as const;
+
+/**
+ * The permissions a Role grants (docs/tenancy-and-authorization.md, Permissions and
+ * Roles), as the Admin Role
+ * holds them; every contract names its permissions from these.
+ */
+export const permissionNames = [
+  "org.manage",
+  "org.members.manage",
+  "org.definitions.manage",
+  "org.audit.read",
+  "project.manage",
+  "project.definitions.manage",
+  "project.read",
+  "project.cases.read_all",
+  "project.write",
+  "project.assignments.complete",
+  "project.assignments.manage",
+  "project.route",
+  "project.waive",
+  "project.audit_package.generate",
+] as const;
+export type PermissionName = (typeof permissionNames)[number];

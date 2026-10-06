@@ -69,7 +69,7 @@ export async function createOrganization(
 ): Promise<CreatedOrganization> {
   if (!organizationSlug.test(input.slug))
     throw invalid(
-      "An organization slug is lower-case letters, digits, and dashes, opening with a letter.",
+      "An organization slug is lowercase letters, digits, and dashes, opening with a letter.",
     );
   const organizationId = uuidv7();
   const systemActorId = uuidv7();

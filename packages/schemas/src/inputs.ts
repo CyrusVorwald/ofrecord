@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_NAME_LENGTH } from "./limits.ts";
+import { MAX_SLUG_LENGTH } from "./slug.ts";
 
 /** Input fragments the operations share, spelled once. */
 
@@ -15,14 +16,18 @@ export const rowId = idOf("That is not an id.");
 /** Whether a string is a row's id as `rowId` reads one; the one test for a UUID. */
 export const isRowId = (value: string): boolean => rowId.safeParse(value).success;
 
-/** Lower-case letters, digits, dashes, and underscores; starts with a letter; at most 100. */
+/** What a field over its limit says: "A note is at most 1,000 characters." */
+const atMost = (what: string, max: number) =>
+  `A ${what} is at most ${max.toLocaleString("en-GB")} characters.`;
+
+/** Lowercase letters, digits, dashes, and underscores; starts with a letter; at most 100. */
 export const slug = z
   .string()
   .regex(
     /^[a-z][a-z0-9_-]*$/,
-    "A slug is lower-case letters, digits, dashes, and underscores, and starts with a letter.",
+    "A slug is lowercase letters, digits, dashes, and underscores, and starts with a letter.",
   )
-  .max(100, "A slug is at most 100 characters.");
+  .max(MAX_SLUG_LENGTH, atMost("slug", MAX_SLUG_LENGTH));
 
 /** A name a person gives anything, trimmed and on one line: "Enter a name." when empty or missing. */
 export const named = (what = "name", max = 200) =>
@@ -30,25 +35,28 @@ export const named = (what = "name", max = 200) =>
     .string({ error: `Enter a ${what}.` })
     .trim()
     .min(1, `Enter a ${what}.`)
-    .max(max, `A ${what} is at most ${max} characters.`)
+    .max(max, atMost(what, max))
     .refine((s) => !/\p{Cc}/u.test(s), `A ${what} cannot hold tabs or line breaks.`);
 
 /** A Document's name, as long as a file's. */
 export const documentName = named("name", MAX_NAME_LENGTH);
 
 /** Text a person writes, trimmed, on as many lines as they like. */
-export const written = (max: number, tooLong: string) => z.string().trim().max(max, tooLong);
+export const written = (max: number, what: string) => z.string().trim().max(max, atMost(what, max));
 
 /** An ISO 8601 instant with its offset, as JSON carries one. */
 export const instant = z.iso.datetime({ offset: true });
 
-/** An ISO 8601 instant, as `as_of` reads take it (docs/api-surface.md). */
-export const asOf = instant.transform((d) => new Date(d)).optional();
+/** An ISO 8601 instant read as a Date, or absent: `as_of`, and a range's bounds (docs/api-surface.md). */
+export const optionalInstant = instant.transform((d) => new Date(d)).optional();
 
 /** A day, `YYYY-MM-DD`. */
 export const isoDate = z.iso.date({ error: "Enter a date." });
 
-/** A Project id, or null for the Organization level; absent means both. */
+/**
+ * A Project id; null or absent is the Organization level on a create, and every visible row on a
+ * list.
+ */
 export const nullableProject = rowId.nullable().optional();
 
 /** A boolean that also arrives as `true` or `false` in a query string. */
@@ -56,12 +64,12 @@ export const queryBoolean = z
   .union([z.boolean(), z.stringbool({ truthy: ["true"], falsy: ["false"], case: "sensitive" })])
   .optional();
 
-/** An id a client minted in UUIDv7 form (docs/client-architecture.md: ids are generated on the client). */
+/** An id a client minted, a lowercase UUIDv7 (docs/client-architecture.md: ids are generated on the client). */
 export const clientId = z
   .string()
   .regex(
     /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-    "must be a UUIDv7 in lower case",
+    "That is not an id.",
   )
   .optional();
 

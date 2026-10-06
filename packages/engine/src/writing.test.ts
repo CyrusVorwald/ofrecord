@@ -1,4 +1,9 @@
-import { historyCommands, type ProcessDefinition, type Requirement } from "@ofrecord/schemas";
+import {
+  channels,
+  historyCommands,
+  type ProcessDefinition,
+  type Requirement,
+} from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { emptyEvaluation, preview, run } from "./commands/run.ts";
 import { definitionChanges } from "./definition-changes.ts";
@@ -1074,7 +1079,7 @@ describe("how the engine writes", () => {
     ];
     const rendered: string[] = [];
     for (const command of historyCommands) {
-      for (const channel of ["web", "email", "api", "system", "import"]) {
+      for (const channel of channels) {
         for (const variant of [0, 1]) {
           const entry: HistorySentenceEntry = {
             command,

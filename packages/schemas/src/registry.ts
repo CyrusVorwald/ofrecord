@@ -1,14 +1,15 @@
 import type { z } from "zod";
+import type { PermissionName } from "./lists.ts";
 import type { RefusalCode } from "./refusal.ts";
 
 /** One registry entry emits a REST route, an OpenAPI operation, and an MCP tool. See docs/api-surface.md. */
-export type SafetyTier = 1 | 2 | 3 | 4;
+type SafetyTier = 1 | 2 | 3 | 4;
 
 /**
  * Every write is classified (ADR 0003): a `read` writes nothing, a `write` is soft data the service
  * writes directly, a `command` goes through the engine under the Case row lock and is never optimistic.
  */
-export type OperationKind = "read" | "write" | "command";
+type OperationKind = "read" | "write" | "command";
 
 export interface OperationDefinition<
   In extends z.ZodType = z.ZodType,
@@ -34,7 +35,7 @@ export interface OperationDefinition<
   path: string;
   input: In;
   output: Out;
-  permissions: readonly string[];
+  permissions: readonly PermissionName[];
   /**
    * Plain-language template for tiers 2 to 4: `{field}` reads the input, and `{difference}` says
    * what the command does, as the rest of the sentence the template opens ("{outcome} {difference}":

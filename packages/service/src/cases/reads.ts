@@ -382,7 +382,7 @@ const explainCase = implement(contracts.explainCase, {
         status: r.status,
         why_required: r.whyRequired,
         explanation: explanationWithDue(r),
-        may_act: evaluation.actions.filter((a) => a.requirementId === r.id).map((a) => a.command),
+        actions: evaluation.actions.filter((a) => a.requirementId === r.id).map((a) => a.command),
         why_you_may_act: r.whyYouMayAct,
       })),
       ended: evaluation.ended

@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { actorKinds } from "./actors.ts";
+import { actorKinds, authorities } from "./actors.ts";
 import { evidenceKinds } from "./commands.ts";
-import { assignmentStatuses } from "./contracts/cases.ts";
 import {
   EvidenceStatus,
   MilestoneEvaluation,
@@ -9,8 +8,13 @@ import {
   StageEvaluation,
 } from "./evaluation.ts";
 import { HistoryEntryPublic } from "./history.ts";
-import { attributeOwnerKinds, finalStates } from "./lists.ts";
-import { ProcessDefinition } from "./process-definition.ts";
+import {
+  assignmentStatuses,
+  attributeOwnerKinds,
+  attributeTypeNames,
+  finalStates,
+} from "./lists.ts";
+import { outcomeEffects, ProcessDefinition } from "./process-definition.ts";
 import { VerificationReport } from "./verification.ts";
 
 /**
@@ -39,9 +43,8 @@ export const AuditRequirement = RequirementEvaluation.omit({
   whyYouMayAct: true,
   dueSentence: true,
   reasonHelp: true,
-  outcomes: true,
 }).extend({
-  outcomes: z.array(z.object({ name: z.string(), effect: z.string() })),
+  outcomes: z.array(z.object({ name: z.string(), effect: z.enum(outcomeEffects) })),
   evidence: EvidenceStatus.omit({ accepts: true }),
   /** The explanation with the deadline's sentence after it, as the package prints it. */
   explanation: z.string(),
@@ -57,10 +60,10 @@ export const AuditDecision = z.strictObject({
   history_id: z.string(),
   requirement_name_snapshot: z.string(),
   outcome: z.string(),
-  effect: z.string(),
+  effect: z.enum(outcomeEffects),
   actor_id: z.string(),
   actor_display_name_snapshot: z.string(),
-  authority: z.string(),
+  authority: z.enum(authorities),
   on_behalf_of_actor_id: z.string().nullable(),
   channel: z.string(),
   rationale: z.string().nullable(),
@@ -78,7 +81,7 @@ export const AuditDecision = z.strictObject({
 });
 export type AuditDecision = z.infer<typeof AuditDecision>;
 
-export const AuditDocument = z.strictObject({
+const AuditDocument = z.strictObject({
   id: z.string(),
   name: z.string(),
   document_type_slug: z.string(),
@@ -115,7 +118,7 @@ export const AuditEvidence = z.strictObject({
 });
 export type AuditEvidence = z.infer<typeof AuditEvidence>;
 
-export const AuditFormResponse = z.strictObject({
+const AuditFormResponse = z.strictObject({
   id: z.string(),
   project_id: z.string(),
   form_version_id: z.string(),
@@ -130,15 +133,15 @@ export const AuditFormResponse = z.strictObject({
   fields: z.array(z.strictObject({ slug: z.string(), label: z.string(), value_text: z.string() })),
 });
 
-export const AuditAttribute = z.strictObject({
+const AuditAttribute = z.strictObject({
   id: z.string(),
   slug: z.string(),
   name: z.string(),
-  type: z.string(),
+  type: z.enum(attributeTypeNames),
   owner_kind: z.enum(attributeOwnerKinds),
 });
 
-export const AuditAttributeValue = z.strictObject({
+const AuditAttributeValue = z.strictObject({
   id: z.string(),
   attribute_id: z.string(),
   attribute: z.string(),
@@ -157,7 +160,7 @@ export const AuditAttributeValue = z.strictObject({
   history_sequence: z.number().int().nullable(),
 });
 
-export const AuditAssignment = z.strictObject({
+const AuditAssignment = z.strictObject({
   id: z.string(),
   case_id: z.string(),
   case_requirement_id: z.string(),
@@ -170,7 +173,7 @@ export const AuditAssignment = z.strictObject({
   updated_at: z.string(),
 });
 
-export const AuditComment = z.strictObject({
+const AuditComment = z.strictObject({
   id: z.string(),
   project_id: z.string().nullable(),
   case_id: z.string().nullable(),
@@ -189,7 +192,7 @@ export const AuditComment = z.strictObject({
   versions: z.array(z.strictObject({ body: z.string(), created_at: z.string() })).optional(),
 });
 
-export const AuditMigration = z.strictObject({
+const AuditMigration = z.strictObject({
   history_id: z.string(),
   sequence: z.number().int(),
   occurred_at: z.string(),
@@ -203,7 +206,7 @@ export const AuditMigration = z.strictObject({
   sentences: z.array(z.string()),
 });
 
-export const AuditIntegrity = z.strictObject({
+const AuditIntegrity = z.strictObject({
   first_sequence: z.number().int().nullable(),
   last_sequence: z.number().int().nullable(),
   /** True when the history holds every sequence number from 1 to the last. */
@@ -240,7 +243,7 @@ export const AuditCase = z.strictObject({
 });
 export type AuditCase = z.infer<typeof AuditCase>;
 
-export const AuditActor = z.strictObject({
+const AuditActor = z.strictObject({
   id: z.string(),
   display_name: z.string(),
   kind: z.enum(actorKinds),
@@ -251,7 +254,7 @@ export const AuditActor = z.strictObject({
   roles_as_of: z.array(z.string()),
 });
 
-export const AuditPolicyVersion = z.strictObject({
+const AuditPolicyVersion = z.strictObject({
   id: z.string(),
   policy_id: z.string(),
   version_number: z.number().int(),
@@ -269,7 +272,7 @@ export const AuditPolicyVersion = z.strictObject({
   }),
 });
 
-export const AuditProcessVersion = z.strictObject({
+const AuditProcessVersion = z.strictObject({
   id: z.string(),
   process_id: z.string(),
   version_number: z.number().int(),

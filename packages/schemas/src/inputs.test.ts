@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  asOf,
   clientId,
   instant,
   isoDate,
   isRowId,
   named,
+  optionalInstant,
   queryBoolean,
   rowId,
   slug,
@@ -43,7 +43,7 @@ describe("a slug", () => {
 
   it("says what a slug is", () => {
     expect(slug.safeParse("Budget").error?.issues[0]?.message).toBe(
-      "A slug is lower-case letters, digits, dashes, and underscores, and starts with a letter.",
+      "A slug is lowercase letters, digits, dashes, and underscores, and starts with a letter.",
     );
   });
 });
@@ -109,7 +109,7 @@ describe("an id", () => {
     expect(rowId.parse(v7.toUpperCase())).toBe(v7);
   });
 
-  it("is minted by a client as a lower-case UUIDv7", () => {
+  it("is minted by a client as a lowercase UUIDv7", () => {
     expect(clientId.safeParse(v7).success).toBe(true);
     for (const wrong of [
       v7.toUpperCase(),
@@ -128,13 +128,11 @@ describe("an id", () => {
       v7.replace("1a2b3c4d5e6f", "1a2b3c4d5e6"),
       v7.replace("1a2b3c4d5e6f", "1a2b3c4d5e6g"),
     ]) {
-      expect(clientId.safeParse(wrong).error?.issues[0]?.message).toBe(
-        "must be a UUIDv7 in lower case",
-      );
+      expect(clientId.safeParse(wrong).error?.issues[0]?.message).toBe("That is not an id.");
     }
   });
 
   it("reads an instant as a date", () => {
-    expect(asOf.parse("2026-05-01T09:00:00Z")).toEqual(new Date("2026-05-01T09:00:00Z"));
+    expect(optionalInstant.parse("2026-05-01T09:00:00Z")).toEqual(new Date("2026-05-01T09:00:00Z"));
   });
 });

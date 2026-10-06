@@ -1,4 +1,9 @@
-import { historyCommands, type ProcessDefinition, type Requirement } from "@ofrecord/schemas";
+import {
+  commandContracts,
+  historyCommands,
+  type ProcessDefinition,
+  type Requirement,
+} from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { consequence, difference } from "../difference.ts";
 import { evaluate } from "../evaluate/index.ts";
@@ -24,9 +29,12 @@ function ok(state: CaseState, input: CommandInput, actor: Actor, when = now) {
   if (!r.ok) throw new Error(`refused: ${r.refusal.message}`);
   return r;
 }
+/** Each refusal the fixtures here draw, by command; its contract must list it (the last test). */
+const drawn: [command: string, code: string][] = [];
 function refused(state: CaseState, input: CommandInput, actor: Actor, when = now) {
   const r = run(state, input, actor, when);
   if (r.ok) throw new Error("expected a refusal");
+  drawn.push([input.command, r.refusal.code]);
   return r.refusal;
 }
 const status = (r: { after: { requirements: { id: string; status: string }[] } }, rid: string) =>
@@ -1656,5 +1664,51 @@ describe("reconfirm after a Return", () => {
       type: "case.milestone_reached",
       payload: { milestone_id: "reviewed" },
     });
+  });
+});
+
+describe("a command's contract", () => {
+  it("lists unknown-requirement on reconfirm: a decision on an addition the new version drops", () => {
+    const security: Requirement = {
+      id: "security",
+      name: "Security review",
+      kind: "review",
+      discretionary: true,
+      satisfiedBy: { any: true },
+      assignment: { role: "Security" },
+    };
+    const s = caseWith({
+      ...submitted(),
+      definition: { ...purchaseRequest, requirements: [...purchaseRequest.requirements, security] },
+      eligibility: { ...caseWith().eligibility, security: ["lee"] },
+    });
+    const added = ok(
+      s,
+      { command: "add-requirement", requirementId: "security", reason: "Vendor handles data." },
+      actors.kim,
+    );
+    const decided = ok(added.state, decideOn("security", "Approve"), actors.lee, at(11));
+    const migrated = ok(
+      decided.state,
+      { command: "migrate-case", definition: purchaseRequest },
+      actors.kim,
+      at(12),
+    );
+    const again: CommandInput = {
+      command: "reconfirm",
+      decisionId: id("d"),
+      reconfirmsDecisionId: decided.decision?.id as string,
+    };
+    expect(refused(migrated.state, again, actors.lee, at(13)).code).toBe("unknown-requirement");
+  });
+
+  // Runs last: the refusals every test above drew.
+  it("lists every refusal the fixtures above draw from its command", () => {
+    const listed = new Map<string, readonly string[]>(
+      commandContracts.map((c) => [c.name, c.errors ?? []]),
+    );
+    const unlisted = drawn.filter(([command, code]) => !listed.get(command)?.includes(code));
+    expect(unlisted).toEqual([]);
+    expect(new Set(drawn.map(([command]) => command)).size).toBeGreaterThanOrEqual(10);
   });
 });

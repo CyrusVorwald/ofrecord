@@ -2,7 +2,6 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { ExtractedText } from "@ofrecord/ports";
 import type { DocumentRow, DocumentTypeRow, DocumentVersionRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/documents";
-import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { refuseArchived } from "../cases/load-state.ts";
@@ -13,7 +12,6 @@ import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, type Tx } from "../session/index.ts";
 import { nextVersionNumber } from "../versions.ts";
 import {
-  checkFileSize,
   confirmPendingUpload,
   hashStored,
   recordFile,
@@ -274,14 +272,12 @@ const createDocumentVersion = implement(contracts.createDocumentVersion, {
 });
 
 /**
- * An upload for a file to add to a case, before any document exists (docs/documents.md): the file
- * is refused here when it is empty or larger than the product reads in the request, and a browser
+ * An upload for a file to add to a case, before any document exists (docs/documents.md); a browser
  * that names no type sends it as the type the emailed page uses.
  */
 const createUpload = implement(contracts.createUpload, {
   scope: "project",
   async handler(ctx, input) {
-    checkFileSize(input.size_bytes, MAX_PDF_READ_BYTES);
     return reserveUpload(ctx, {
       documentId: null,
       projectId: input.project_id,

@@ -6,6 +6,9 @@
  */
 export const MAX_PDF_READ_BYTES = 64 * 1024 * 1024;
 
+/** The largest file one upload may carry, refused before any of its bytes move (docs/api-surface.md). */
+export const MAX_UPLOAD_BYTES = 64 * 1024 * 1024;
+
 /** The longest name a file is stored under. */
 export const MAX_NAME_LENGTH = 255;
 

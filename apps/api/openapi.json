@@ -40,6 +40,33 @@
         ],
         "type": "object"
       },
+      "ActorRef": {
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "member",
+              "external_participant",
+              "agent",
+              "automation",
+              "api_token",
+              "system"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "display_name"
+        ],
+        "type": "object"
+      },
       "ActorRow": {
         "properties": {
           "disabled_at": {
@@ -595,7 +622,7 @@
           },
           "facts": {
             "items": {
-              "$ref": "#/components/schemas/CaseFact"
+              "$ref": "#/components/schemas/Fact"
             },
             "type": "array"
           },
@@ -620,25 +647,6 @@
           "evidence",
           "decision_evidence_ids",
           "decisions"
-        ],
-        "type": "object"
-      },
-      "CaseFact": {
-        "properties": {
-          "label": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "slug",
-          "label",
-          "text"
         ],
         "type": "object"
       },
@@ -1008,6 +1016,24 @@
         },
         "type": "object"
       },
+      "Channel": {
+        "anyOf": [
+          {
+            "enum": [
+              "web",
+              "email",
+              "api",
+              "system",
+              "import"
+            ],
+            "type": "string"
+          },
+          {
+            "pattern": "^mcp:.*$",
+            "type": "string"
+          }
+        ]
+      },
       "CitedPolicyVersion": {
         "properties": {
           "citation": {
@@ -1093,7 +1119,7 @@
           },
           "facts": {
             "items": {
-              "$ref": "#/components/schemas/CaseFact"
+              "$ref": "#/components/schemas/Fact"
             },
             "type": "array"
           },
@@ -2178,6 +2204,25 @@
         ],
         "type": "object"
       },
+      "Fact": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "label",
+          "text"
+        ],
+        "type": "object"
+      },
       "FileInfo": {
         "properties": {
           "content_type": {
@@ -2486,390 +2531,7 @@
                 "type": "integer"
               },
               "spec": {
-                "additionalProperties": false,
-                "properties": {
-                  "appliesWhen": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "all": {
-                        "items": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "attribute": {
-                              "minLength": 1,
-                              "type": "string"
-                            },
-                            "is": {
-                              "anyOf": [
-                                {
-                                  "enum": [
-                                    "-"
-                                  ],
-                                  "type": "string"
-                                },
-                                {
-                                  "items": {
-                                    "anyOf": [
-                                      {
-                                        "type": "number"
-                                      },
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "boolean"
-                                      },
-                                      {
-                                        "type": "null"
-                                      },
-                                      {
-                                        "additionalProperties": false,
-                                        "properties": {
-                                          "op": {
-                                            "enum": [
-                                              "<",
-                                              "<=",
-                                              ">",
-                                              ">="
-                                            ],
-                                            "type": "string"
-                                          },
-                                          "value": {
-                                            "anyOf": [
-                                              {
-                                                "type": "number"
-                                              },
-                                              {
-                                                "type": "string"
-                                              },
-                                              {
-                                                "type": "boolean"
-                                              },
-                                              {
-                                                "type": "null"
-                                              }
-                                            ]
-                                          }
-                                        },
-                                        "required": [
-                                          "op",
-                                          "value"
-                                        ],
-                                        "type": "object"
-                                      }
-                                    ]
-                                  },
-                                  "minItems": 1,
-                                  "type": "array"
-                                },
-                                {
-                                  "additionalProperties": false,
-                                  "properties": {
-                                    "not": {
-                                      "items": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "boolean"
-                                          },
-                                          {
-                                            "type": "null"
-                                          },
-                                          {
-                                            "additionalProperties": false,
-                                            "properties": {
-                                              "op": {
-                                                "enum": [
-                                                  "<",
-                                                  "<=",
-                                                  ">",
-                                                  ">="
-                                                ],
-                                                "type": "string"
-                                              },
-                                              "value": {
-                                                "anyOf": [
-                                                  {
-                                                    "type": "number"
-                                                  },
-                                                  {
-                                                    "type": "string"
-                                                  },
-                                                  {
-                                                    "type": "boolean"
-                                                  },
-                                                  {
-                                                    "type": "null"
-                                                  }
-                                                ]
-                                              }
-                                            },
-                                            "required": [
-                                              "op",
-                                              "value"
-                                            ],
-                                            "type": "object"
-                                          }
-                                        ]
-                                      },
-                                      "minItems": 1,
-                                      "type": "array"
-                                    }
-                                  },
-                                  "required": [
-                                    "not"
-                                  ],
-                                  "type": "object"
-                                }
-                              ]
-                            }
-                          },
-                          "required": [
-                            "attribute",
-                            "is"
-                          ],
-                          "type": "object"
-                        },
-                        "minItems": 1,
-                        "type": "array"
-                      }
-                    },
-                    "required": [
-                      "all"
-                    ],
-                    "type": "object"
-                  },
-                  "assignment": {
-                    "anyOf": [
-                      {
-                        "additionalProperties": false,
-                        "properties": {
-                          "role": {
-                            "minLength": 1,
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "role"
-                        ],
-                        "type": "object"
-                      },
-                      {
-                        "additionalProperties": false,
-                        "properties": {
-                          "members": {
-                            "items": {
-                              "minLength": 1,
-                              "type": "string"
-                            },
-                            "type": "array"
-                          }
-                        },
-                        "required": [
-                          "members"
-                        ],
-                        "type": "object"
-                      }
-                    ]
-                  },
-                  "cites": {
-                    "items": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  "deadlineHours": {
-                    "exclusiveMinimum": 0,
-                    "type": "number"
-                  },
-                  "dependsOn": {
-                    "items": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  "description": {
-                    "type": "string"
-                  },
-                  "discretionary": {
-                    "type": "boolean"
-                  },
-                  "distinctFrom": {
-                    "items": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  "enforcement": {
-                    "enum": [
-                      "mandatory",
-                      "standard"
-                    ],
-                    "type": "string"
-                  },
-                  "id": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "kind": {
-                    "enum": [
-                      "review",
-                      "approval",
-                      "submission",
-                      "acknowledgement"
-                    ],
-                    "type": "string"
-                  },
-                  "name": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "outcomes": {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "effect": {
-                          "enum": [
-                            "satisfies",
-                            "returns",
-                            "rejects"
-                          ],
-                          "type": "string"
-                        },
-                        "name": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "returns": {
-                          "items": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "type": "array"
-                        }
-                      },
-                      "required": [
-                        "name",
-                        "effect"
-                      ],
-                      "type": "object"
-                    },
-                    "minItems": 1,
-                    "type": "array"
-                  },
-                  "reassignableByAssignee": {
-                    "type": "boolean"
-                  },
-                  "requireSignIn": {
-                    "type": "boolean"
-                  },
-                  "requires": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "documents": {
-                        "items": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "min": {
-                              "minimum": 1,
-                              "type": "integer"
-                            },
-                            "role": {
-                              "minLength": 1,
-                              "type": "string"
-                            },
-                            "type": {
-                              "minLength": 1,
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "type"
-                          ],
-                          "type": "object"
-                        },
-                        "type": "array"
-                      },
-                      "evidence": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "min": {
-                            "minimum": 1,
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "min"
-                        ],
-                        "type": "object"
-                      }
-                    },
-                    "type": "object"
-                  },
-                  "satisfiedBy": {
-                    "anyOf": [
-                      {
-                        "additionalProperties": false,
-                        "properties": {
-                          "any": {
-                            "enum": [
-                              true
-                            ],
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "any"
-                        ],
-                        "type": "object"
-                      },
-                      {
-                        "additionalProperties": false,
-                        "properties": {
-                          "all": {
-                            "enum": [
-                              true
-                            ],
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "all"
-                        ],
-                        "type": "object"
-                      },
-                      {
-                        "additionalProperties": false,
-                        "properties": {
-                          "atLeast": {
-                            "minimum": 1,
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "atLeast"
-                        ],
-                        "type": "object"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "id",
-                  "name",
-                  "kind",
-                  "satisfiedBy",
-                  "assignment"
-                ],
-                "type": "object"
+                "$ref": "#/components/schemas/Requirement"
               }
             },
             "required": [
@@ -2908,390 +2570,7 @@
                 "type": "integer"
               },
               "spec": {
-                "additionalProperties": false,
-                "properties": {
-                  "appliesWhen": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "all": {
-                        "items": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "attribute": {
-                              "minLength": 1,
-                              "type": "string"
-                            },
-                            "is": {
-                              "anyOf": [
-                                {
-                                  "enum": [
-                                    "-"
-                                  ],
-                                  "type": "string"
-                                },
-                                {
-                                  "items": {
-                                    "anyOf": [
-                                      {
-                                        "type": "number"
-                                      },
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "boolean"
-                                      },
-                                      {
-                                        "type": "null"
-                                      },
-                                      {
-                                        "additionalProperties": false,
-                                        "properties": {
-                                          "op": {
-                                            "enum": [
-                                              "<",
-                                              "<=",
-                                              ">",
-                                              ">="
-                                            ],
-                                            "type": "string"
-                                          },
-                                          "value": {
-                                            "anyOf": [
-                                              {
-                                                "type": "number"
-                                              },
-                                              {
-                                                "type": "string"
-                                              },
-                                              {
-                                                "type": "boolean"
-                                              },
-                                              {
-                                                "type": "null"
-                                              }
-                                            ]
-                                          }
-                                        },
-                                        "required": [
-                                          "op",
-                                          "value"
-                                        ],
-                                        "type": "object"
-                                      }
-                                    ]
-                                  },
-                                  "minItems": 1,
-                                  "type": "array"
-                                },
-                                {
-                                  "additionalProperties": false,
-                                  "properties": {
-                                    "not": {
-                                      "items": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "boolean"
-                                          },
-                                          {
-                                            "type": "null"
-                                          },
-                                          {
-                                            "additionalProperties": false,
-                                            "properties": {
-                                              "op": {
-                                                "enum": [
-                                                  "<",
-                                                  "<=",
-                                                  ">",
-                                                  ">="
-                                                ],
-                                                "type": "string"
-                                              },
-                                              "value": {
-                                                "anyOf": [
-                                                  {
-                                                    "type": "number"
-                                                  },
-                                                  {
-                                                    "type": "string"
-                                                  },
-                                                  {
-                                                    "type": "boolean"
-                                                  },
-                                                  {
-                                                    "type": "null"
-                                                  }
-                                                ]
-                                              }
-                                            },
-                                            "required": [
-                                              "op",
-                                              "value"
-                                            ],
-                                            "type": "object"
-                                          }
-                                        ]
-                                      },
-                                      "minItems": 1,
-                                      "type": "array"
-                                    }
-                                  },
-                                  "required": [
-                                    "not"
-                                  ],
-                                  "type": "object"
-                                }
-                              ]
-                            }
-                          },
-                          "required": [
-                            "attribute",
-                            "is"
-                          ],
-                          "type": "object"
-                        },
-                        "minItems": 1,
-                        "type": "array"
-                      }
-                    },
-                    "required": [
-                      "all"
-                    ],
-                    "type": "object"
-                  },
-                  "assignment": {
-                    "anyOf": [
-                      {
-                        "additionalProperties": false,
-                        "properties": {
-                          "role": {
-                            "minLength": 1,
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "role"
-                        ],
-                        "type": "object"
-                      },
-                      {
-                        "additionalProperties": false,
-                        "properties": {
-                          "members": {
-                            "items": {
-                              "minLength": 1,
-                              "type": "string"
-                            },
-                            "type": "array"
-                          }
-                        },
-                        "required": [
-                          "members"
-                        ],
-                        "type": "object"
-                      }
-                    ]
-                  },
-                  "cites": {
-                    "items": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  "deadlineHours": {
-                    "exclusiveMinimum": 0,
-                    "type": "number"
-                  },
-                  "dependsOn": {
-                    "items": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  "description": {
-                    "type": "string"
-                  },
-                  "discretionary": {
-                    "type": "boolean"
-                  },
-                  "distinctFrom": {
-                    "items": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  "enforcement": {
-                    "enum": [
-                      "mandatory",
-                      "standard"
-                    ],
-                    "type": "string"
-                  },
-                  "id": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "kind": {
-                    "enum": [
-                      "review",
-                      "approval",
-                      "submission",
-                      "acknowledgement"
-                    ],
-                    "type": "string"
-                  },
-                  "name": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "outcomes": {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "effect": {
-                          "enum": [
-                            "satisfies",
-                            "returns",
-                            "rejects"
-                          ],
-                          "type": "string"
-                        },
-                        "name": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "returns": {
-                          "items": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "type": "array"
-                        }
-                      },
-                      "required": [
-                        "name",
-                        "effect"
-                      ],
-                      "type": "object"
-                    },
-                    "minItems": 1,
-                    "type": "array"
-                  },
-                  "reassignableByAssignee": {
-                    "type": "boolean"
-                  },
-                  "requireSignIn": {
-                    "type": "boolean"
-                  },
-                  "requires": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "documents": {
-                        "items": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "min": {
-                              "minimum": 1,
-                              "type": "integer"
-                            },
-                            "role": {
-                              "minLength": 1,
-                              "type": "string"
-                            },
-                            "type": {
-                              "minLength": 1,
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "type"
-                          ],
-                          "type": "object"
-                        },
-                        "type": "array"
-                      },
-                      "evidence": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "min": {
-                            "minimum": 1,
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "min"
-                        ],
-                        "type": "object"
-                      }
-                    },
-                    "type": "object"
-                  },
-                  "satisfiedBy": {
-                    "anyOf": [
-                      {
-                        "additionalProperties": false,
-                        "properties": {
-                          "any": {
-                            "enum": [
-                              true
-                            ],
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "any"
-                        ],
-                        "type": "object"
-                      },
-                      {
-                        "additionalProperties": false,
-                        "properties": {
-                          "all": {
-                            "enum": [
-                              true
-                            ],
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "all"
-                        ],
-                        "type": "object"
-                      },
-                      {
-                        "additionalProperties": false,
-                        "properties": {
-                          "atLeast": {
-                            "minimum": 1,
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "atLeast"
-                        ],
-                        "type": "object"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "id",
-                  "name",
-                  "kind",
-                  "satisfiedBy",
-                  "assignment"
-                ],
-                "type": "object"
+                "$ref": "#/components/schemas/Requirement"
               }
             },
             "required": [
@@ -3612,7 +2891,7 @@
             "type": "string"
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "command": {
             "enum": [
@@ -3798,6 +3077,63 @@
         ],
         "type": "object"
       },
+      "ImpactPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "onDependencyReopen": {
+            "enum": [
+              "reconfirm",
+              "keep"
+            ],
+            "type": "string"
+          },
+          "onEvidenceSuperseded": {
+            "enum": [
+              "reconfirm",
+              "keep"
+            ],
+            "type": "string"
+          },
+          "onFactChange": {
+            "enum": [
+              "reconfirm",
+              "keep"
+            ],
+            "type": "string"
+          },
+          "perRequirement": {
+            "additionalProperties": {
+              "additionalProperties": false,
+              "properties": {
+                "onDependencyReopen": {
+                  "enum": [
+                    "reconfirm",
+                    "keep"
+                  ],
+                  "type": "string"
+                },
+                "onEvidenceSuperseded": {
+                  "enum": [
+                    "reconfirm",
+                    "keep"
+                  ],
+                  "type": "string"
+                },
+                "onFactChange": {
+                  "enum": [
+                    "reconfirm",
+                    "keep"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "InvalidError": {
         "properties": {
           "error": {
@@ -3914,34 +3250,10 @@
       "Meta": {
         "properties": {
           "actor": {
-            "properties": {
-              "display_name": {
-                "type": "string"
-              },
-              "id": {
-                "type": "string"
-              },
-              "kind": {
-                "enum": [
-                  "member",
-                  "external_participant",
-                  "agent",
-                  "automation",
-                  "api_token",
-                  "system"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "kind",
-              "display_name"
-            ],
-            "type": "object"
+            "$ref": "#/components/schemas/ActorRef"
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "organization_id": {
             "type": "string"
@@ -3958,6 +3270,39 @@
           "organization_id",
           "channel",
           "request_id"
+        ],
+        "type": "object"
+      },
+      "Milestone": {
+        "additionalProperties": false,
+        "properties": {
+          "final": {
+            "enum": [
+              "approved",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "requires": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "requires"
         ],
         "type": "object"
       },
@@ -4047,6 +3392,35 @@
         ],
         "type": "object"
       },
+      "Outcome": {
+        "additionalProperties": false,
+        "properties": {
+          "effect": {
+            "enum": [
+              "satisfies",
+              "returns",
+              "rejects"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "returns": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "effect"
+        ],
+        "type": "object"
+      },
       "PolicyRow": {
         "properties": {
           "archived_at": {
@@ -4094,11 +3468,11 @@
           "project_id",
           "name",
           "slug",
-          "citation",
           "current_version_id",
           "archived_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "citation"
         ],
         "type": "object"
       },
@@ -4193,61 +3567,7 @@
             "type": "string"
           },
           "impact": {
-            "additionalProperties": false,
-            "properties": {
-              "onDependencyReopen": {
-                "enum": [
-                  "reconfirm",
-                  "keep"
-                ],
-                "type": "string"
-              },
-              "onEvidenceSuperseded": {
-                "enum": [
-                  "reconfirm",
-                  "keep"
-                ],
-                "type": "string"
-              },
-              "onFactChange": {
-                "enum": [
-                  "reconfirm",
-                  "keep"
-                ],
-                "type": "string"
-              },
-              "perRequirement": {
-                "additionalProperties": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "onDependencyReopen": {
-                      "enum": [
-                        "reconfirm",
-                        "keep"
-                      ],
-                      "type": "string"
-                    },
-                    "onEvidenceSuperseded": {
-                      "enum": [
-                        "reconfirm",
-                        "keep"
-                      ],
-                      "type": "string"
-                    },
-                    "onFactChange": {
-                      "enum": [
-                        "reconfirm",
-                        "keep"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                },
-                "type": "object"
-              }
-            },
-            "type": "object"
+            "$ref": "#/components/schemas/ImpactPolicy"
           },
           "intake": {
             "minLength": 1,
@@ -4255,37 +3575,7 @@
           },
           "milestones": {
             "items": {
-              "additionalProperties": false,
-              "properties": {
-                "final": {
-                  "enum": [
-                    "approved",
-                    "closed"
-                  ],
-                  "type": "string"
-                },
-                "id": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "name": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "requires": {
-                  "items": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "type": "array"
-                }
-              },
-              "required": [
-                "id",
-                "name",
-                "requires"
-              ],
-              "type": "object"
+              "$ref": "#/components/schemas/Milestone"
             },
             "type": "array"
           },
@@ -4295,390 +3585,7 @@
           },
           "requirements": {
             "items": {
-              "additionalProperties": false,
-              "properties": {
-                "appliesWhen": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "all": {
-                      "items": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "attribute": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "is": {
-                            "anyOf": [
-                              {
-                                "enum": [
-                                  "-"
-                                ],
-                                "type": "string"
-                              },
-                              {
-                                "items": {
-                                  "anyOf": [
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "boolean"
-                                    },
-                                    {
-                                      "type": "null"
-                                    },
-                                    {
-                                      "additionalProperties": false,
-                                      "properties": {
-                                        "op": {
-                                          "enum": [
-                                            "<",
-                                            "<=",
-                                            ">",
-                                            ">="
-                                          ],
-                                          "type": "string"
-                                        },
-                                        "value": {
-                                          "anyOf": [
-                                            {
-                                              "type": "number"
-                                            },
-                                            {
-                                              "type": "string"
-                                            },
-                                            {
-                                              "type": "boolean"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        }
-                                      },
-                                      "required": [
-                                        "op",
-                                        "value"
-                                      ],
-                                      "type": "object"
-                                    }
-                                  ]
-                                },
-                                "minItems": 1,
-                                "type": "array"
-                              },
-                              {
-                                "additionalProperties": false,
-                                "properties": {
-                                  "not": {
-                                    "items": {
-                                      "anyOf": [
-                                        {
-                                          "type": "number"
-                                        },
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "boolean"
-                                        },
-                                        {
-                                          "type": "null"
-                                        },
-                                        {
-                                          "additionalProperties": false,
-                                          "properties": {
-                                            "op": {
-                                              "enum": [
-                                                "<",
-                                                "<=",
-                                                ">",
-                                                ">="
-                                              ],
-                                              "type": "string"
-                                            },
-                                            "value": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "number"
-                                                },
-                                                {
-                                                  "type": "string"
-                                                },
-                                                {
-                                                  "type": "boolean"
-                                                },
-                                                {
-                                                  "type": "null"
-                                                }
-                                              ]
-                                            }
-                                          },
-                                          "required": [
-                                            "op",
-                                            "value"
-                                          ],
-                                          "type": "object"
-                                        }
-                                      ]
-                                    },
-                                    "minItems": 1,
-                                    "type": "array"
-                                  }
-                                },
-                                "required": [
-                                  "not"
-                                ],
-                                "type": "object"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "attribute",
-                          "is"
-                        ],
-                        "type": "object"
-                      },
-                      "minItems": 1,
-                      "type": "array"
-                    }
-                  },
-                  "required": [
-                    "all"
-                  ],
-                  "type": "object"
-                },
-                "assignment": {
-                  "anyOf": [
-                    {
-                      "additionalProperties": false,
-                      "properties": {
-                        "role": {
-                          "minLength": 1,
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "role"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "additionalProperties": false,
-                      "properties": {
-                        "members": {
-                          "items": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "type": "array"
-                        }
-                      },
-                      "required": [
-                        "members"
-                      ],
-                      "type": "object"
-                    }
-                  ]
-                },
-                "cites": {
-                  "items": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "deadlineHours": {
-                  "exclusiveMinimum": 0,
-                  "type": "number"
-                },
-                "dependsOn": {
-                  "items": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "description": {
-                  "type": "string"
-                },
-                "discretionary": {
-                  "type": "boolean"
-                },
-                "distinctFrom": {
-                  "items": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "enforcement": {
-                  "enum": [
-                    "mandatory",
-                    "standard"
-                  ],
-                  "type": "string"
-                },
-                "id": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "kind": {
-                  "enum": [
-                    "review",
-                    "approval",
-                    "submission",
-                    "acknowledgement"
-                  ],
-                  "type": "string"
-                },
-                "name": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "outcomes": {
-                  "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "effect": {
-                        "enum": [
-                          "satisfies",
-                          "returns",
-                          "rejects"
-                        ],
-                        "type": "string"
-                      },
-                      "name": {
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "returns": {
-                        "items": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "type": "array"
-                      }
-                    },
-                    "required": [
-                      "name",
-                      "effect"
-                    ],
-                    "type": "object"
-                  },
-                  "minItems": 1,
-                  "type": "array"
-                },
-                "reassignableByAssignee": {
-                  "type": "boolean"
-                },
-                "requireSignIn": {
-                  "type": "boolean"
-                },
-                "requires": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "documents": {
-                      "items": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "min": {
-                            "minimum": 1,
-                            "type": "integer"
-                          },
-                          "role": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "type": {
-                            "minLength": 1,
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "type"
-                        ],
-                        "type": "object"
-                      },
-                      "type": "array"
-                    },
-                    "evidence": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "min": {
-                          "minimum": 1,
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "min"
-                      ],
-                      "type": "object"
-                    }
-                  },
-                  "type": "object"
-                },
-                "satisfiedBy": {
-                  "anyOf": [
-                    {
-                      "additionalProperties": false,
-                      "properties": {
-                        "any": {
-                          "enum": [
-                            true
-                          ],
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "any"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "additionalProperties": false,
-                      "properties": {
-                        "all": {
-                          "enum": [
-                            true
-                          ],
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "all"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "additionalProperties": false,
-                      "properties": {
-                        "atLeast": {
-                          "minimum": 1,
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "atLeast"
-                      ],
-                      "type": "object"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "id",
-                "name",
-                "kind",
-                "satisfiedBy",
-                "assignment"
-              ],
-              "type": "object"
+              "$ref": "#/components/schemas/Requirement"
             },
             "type": "array"
           },
@@ -4690,39 +3597,7 @@
           },
           "stages": {
             "items": {
-              "additionalProperties": false,
-              "properties": {
-                "completesAt": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "entersWhen": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "id": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "name": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "requirements": {
-                  "items": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "type": "array"
-                }
-              },
-              "required": [
-                "id",
-                "name",
-                "requirements",
-                "completesAt"
-              ],
-              "type": "object"
+              "$ref": "#/components/schemas/Stage"
             },
             "type": "array"
           }
@@ -5022,7 +3897,7 @@
           },
           "facts": {
             "items": {
-              "$ref": "#/components/schemas/CaseFact"
+              "$ref": "#/components/schemas/Fact"
             },
             "type": "array"
           },
@@ -5234,6 +4109,366 @@
           "id",
           "kind",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "Requirement": {
+        "additionalProperties": false,
+        "properties": {
+          "appliesWhen": {
+            "additionalProperties": false,
+            "properties": {
+              "all": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "attribute": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "is": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "-"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "op": {
+                                    "enum": [
+                                      "<",
+                                      "<=",
+                                      ">",
+                                      ">="
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "boolean"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "op",
+                                  "value"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "not": {
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "op": {
+                                        "enum": [
+                                          "<",
+                                          "<=",
+                                          ">",
+                                          ">="
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "value": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "boolean"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "op",
+                                      "value"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ]
+                              },
+                              "minItems": 1,
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "not"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "attribute",
+                    "is"
+                  ],
+                  "type": "object"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "all"
+            ],
+            "type": "object"
+          },
+          "assignment": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "role": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "members": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "members"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "cites": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "deadlineHours": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "dependsOn": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "discretionary": {
+            "type": "boolean"
+          },
+          "distinctFrom": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enforcement": {
+            "enum": [
+              "mandatory",
+              "standard"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "review",
+              "approval",
+              "submission",
+              "acknowledgement"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/Outcome"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "reassignableByAssignee": {
+            "type": "boolean"
+          },
+          "requireSignIn": {
+            "type": "boolean"
+          },
+          "requires": {
+            "additionalProperties": false,
+            "properties": {
+              "documents": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "min": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "role": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "type": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "evidence": {
+                "additionalProperties": false,
+                "properties": {
+                  "min": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "min"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "satisfiedBy": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "any": {
+                    "enum": [
+                      true
+                    ],
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "any"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "all": {
+                    "enum": [
+                      true
+                    ],
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "all"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "atLeast": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "atLeast"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "satisfiedBy",
+          "assignment"
         ],
         "type": "object"
       },
@@ -5545,6 +4780,41 @@
           "permissions",
           "is_builtin",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "Stage": {
+        "additionalProperties": false,
+        "properties": {
+          "completesAt": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "entersWhen": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "requirements": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "requirements",
+          "completesAt"
         ],
         "type": "object"
       },
@@ -5869,31 +5139,7 @@
       "WhoamiOutput": {
         "properties": {
           "actor": {
-            "properties": {
-              "display_name": {
-                "type": "string"
-              },
-              "id": {
-                "type": "string"
-              },
-              "kind": {
-                "enum": [
-                  "member",
-                  "external_participant",
-                  "agent",
-                  "automation",
-                  "api_token",
-                  "system"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "kind",
-              "display_name"
-            ],
-            "type": "object"
+            "$ref": "#/components/schemas/ActorRef"
           },
           "channel": {
             "type": "string"
@@ -10121,7 +9367,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Starts a new version by upload: answers a signed upload link; confirm the upload to create the version. An upload never confirmed is removed an hour after its link expires.",
+        "description": "Starts a new version by upload: answers a signed upload link; confirm the upload to create the version. A file that is empty or too large is refused here, before anything is uploaded. An upload never confirmed is removed an hour after its link expires.",
         "operationId": "create-document-version",
         "parameters": [
           {
@@ -10152,8 +9398,6 @@
                     "type": "string"
                   },
                   "size_bytes": {
-                    "maximum": 268435456,
-                    "minimum": 1,
                     "type": "integer"
                   }
                 },
@@ -15552,7 +14796,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/add-evidence": {
       "post": {
-        "description": "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Or adds a file uploaded through create-upload toward a requirement: the server records and processes it, and makes it a new document in the first entry of its type still short, or a new version of the document already added there. Returns the impact preview.",
+        "description": "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Or adds a file uploaded through create-upload toward a requirement: the server records and processes it, and makes it a new document in the first entry of its type still short, or a new version of the document already added there. Answers the case and what changed.",
         "operationId": "add-evidence",
         "parameters": [
           {
@@ -15780,6 +15024,7 @@
         "x-ofrecord-confirmation": "Adding {document} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
+          "not-permitted",
           "not-eligible",
           "evidence-target-closed",
           "evidence-already-added",
@@ -17237,17 +16482,17 @@
                         "requirements": {
                           "items": {
                             "properties": {
+                              "actions": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
                               "explanation": {
                                 "type": "string"
                               },
                               "id": {
                                 "type": "string"
-                              },
-                              "may_act": {
-                                "items": {
-                                  "type": "string"
-                                },
-                                "type": "array"
                               },
                               "name": {
                                 "type": "string"
@@ -17282,7 +16527,7 @@
                               "status",
                               "why_required",
                               "explanation",
-                              "may_act",
+                              "actions",
                               "why_you_may_act"
                             ],
                             "type": "object"
@@ -18538,6 +17783,7 @@
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "unknown-decision",
+          "unknown-requirement",
           "reconfirm-not-needed",
           "decision-superseded",
           "requirement-removed",
@@ -18772,7 +18018,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/reopen-requirement": {
       "post": {
-        "description": "Reopens a satisfied, waived, or vetoed requirement; its decisions are superseded.",
+        "description": "Reopens a satisfied or waived requirement; its decisions are superseded.",
         "operationId": "reopen-requirement",
         "parameters": [
           {
@@ -18985,7 +18231,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/set-fact": {
       "post": {
-        "description": "Changes a case attribute value. Returns the impact preview.",
+        "description": "Changes a case attribute value. Answers the case and what changed.",
         "operationId": "set-fact",
         "parameters": [
           {
@@ -19180,6 +18426,7 @@
         "x-ofrecord-confirmation": "Changing {attribute} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
+          "not-permitted",
           "unknown-attribute",
           "record-attribute",
           "case-ended",
@@ -19642,61 +18889,7 @@
                         "type": "string"
                       },
                       "impact": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "onDependencyReopen": {
-                            "enum": [
-                              "reconfirm",
-                              "keep"
-                            ],
-                            "type": "string"
-                          },
-                          "onEvidenceSuperseded": {
-                            "enum": [
-                              "reconfirm",
-                              "keep"
-                            ],
-                            "type": "string"
-                          },
-                          "onFactChange": {
-                            "enum": [
-                              "reconfirm",
-                              "keep"
-                            ],
-                            "type": "string"
-                          },
-                          "perRequirement": {
-                            "additionalProperties": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "onDependencyReopen": {
-                                  "enum": [
-                                    "reconfirm",
-                                    "keep"
-                                  ],
-                                  "type": "string"
-                                },
-                                "onEvidenceSuperseded": {
-                                  "enum": [
-                                    "reconfirm",
-                                    "keep"
-                                  ],
-                                  "type": "string"
-                                },
-                                "onFactChange": {
-                                  "enum": [
-                                    "reconfirm",
-                                    "keep"
-                                  ],
-                                  "type": "string"
-                                }
-                              },
-                              "type": "object"
-                            },
-                            "type": "object"
-                          }
-                        },
-                        "type": "object"
+                        "$ref": "#/components/schemas/ImpactPolicy"
                       },
                       "intake": {
                         "minLength": 1,
@@ -21187,61 +20380,7 @@
                         "type": "string"
                       },
                       "impact": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "onDependencyReopen": {
-                            "enum": [
-                              "reconfirm",
-                              "keep"
-                            ],
-                            "type": "string"
-                          },
-                          "onEvidenceSuperseded": {
-                            "enum": [
-                              "reconfirm",
-                              "keep"
-                            ],
-                            "type": "string"
-                          },
-                          "onFactChange": {
-                            "enum": [
-                              "reconfirm",
-                              "keep"
-                            ],
-                            "type": "string"
-                          },
-                          "perRequirement": {
-                            "additionalProperties": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "onDependencyReopen": {
-                                  "enum": [
-                                    "reconfirm",
-                                    "keep"
-                                  ],
-                                  "type": "string"
-                                },
-                                "onEvidenceSuperseded": {
-                                  "enum": [
-                                    "reconfirm",
-                                    "keep"
-                                  ],
-                                  "type": "string"
-                                },
-                                "onFactChange": {
-                                  "enum": [
-                                    "reconfirm",
-                                    "keep"
-                                  ],
-                                  "type": "string"
-                                }
-                              },
-                              "type": "object"
-                            },
-                            "type": "object"
-                          }
-                        },
-                        "type": "object"
+                        "$ref": "#/components/schemas/ImpactPolicy"
                       },
                       "intake": {
                         "minLength": 1,

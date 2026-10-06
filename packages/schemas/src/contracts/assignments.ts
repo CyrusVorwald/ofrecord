@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { Evaluation } from "../evaluation.ts";
+import { RequirementEvaluation } from "../evaluation.ts";
 import { queryBoolean, rowId } from "../inputs.ts";
-import { countedPage, pageInput } from "../pagination.ts";
+import { countedPage, limitUpTo, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { AssignmentRow, CaseRow, EvidenceItem } from "./cases.ts";
 
@@ -37,7 +37,7 @@ export const listAssignments = contract({
     sort: z.enum(assignmentSorts).default("created"),
     ...pageInput,
     // Each case on a page is read whole to say what it asks, so a page is at most 25.
-    limit: z.coerce.number<number | string>().int().min(1).max(25).default(25),
+    limit: limitUpTo(25),
   }),
   output: countedPage(AssignmentListItem),
   permissions: [],
@@ -56,7 +56,7 @@ export const getAssignment = contract({
   output: z.object({
     assignment: AssignmentRow,
     case: CaseRow,
-    requirement: Evaluation.shape.requirements.element,
+    requirement: RequirementEvaluation,
     evidence: z.array(EvidenceItem),
   }),
   permissions: ["project.read"],

@@ -1,7 +1,15 @@
 import { z } from "zod";
 import { COMMENT_MAX } from "../comment-text.ts";
-import { asOf, clientId, instant, named, queryBoolean, rowId, written } from "../inputs.ts";
-import { countedPage, page, pageInput } from "../pagination.ts";
+import {
+  clientId,
+  instant,
+  named,
+  optionalInstant,
+  queryBoolean,
+  rowId,
+  written,
+} from "../inputs.ts";
+import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { CaseViewDefinition, ViewRow, viewTargets } from "../views.ts";
 
@@ -42,10 +50,7 @@ export const CommentVersionRow = z
   })
   .meta({ id: "CommentVersionRow" });
 
-const commentBody = written(COMMENT_MAX, "A comment can be up to 10,000 characters.").min(
-  1,
-  "Write a comment first.",
-);
+const commentBody = written(COMMENT_MAX, "comment").min(1, "Write a comment first.");
 /** A comment is on a case or on a record, never both. */
 const oneSubject = [
   (v: { case_id?: string | undefined; record_id?: string | undefined }) =>
@@ -90,7 +95,7 @@ export const listComments = contract({
       case_id: rowId.optional(),
       record_id: rowId.optional(),
       replies: queryBoolean,
-      as_of: asOf,
+      as_of: optionalInstant,
       ...pageInput,
     })
     .refine(...oneSubject),
@@ -110,7 +115,7 @@ export const listCommentReplies = contract({
   tier: 1,
   method: "GET",
   path: "/comments/{comment_id}/replies",
-  input: z.object({ comment_id: rowId, as_of: asOf, ...pageInput }),
+  input: z.object({ comment_id: rowId, as_of: optionalInstant, ...pageInput }),
   output: page(CommentRow),
   permissions: ["project.read"],
   description: "The replies to a comment, or those posted by a time, as they stood then.",
@@ -139,7 +144,7 @@ export const listCommentVersions = contract({
   tier: 1,
   method: "GET",
   path: "/comments/{comment_id}/versions",
-  input: z.object({ comment_id: rowId, as_of: asOf, ...pageInput }),
+  input: z.object({ comment_id: rowId, as_of: optionalInstant, ...pageInput }),
   output: page(CommentVersionRow),
   permissions: ["project.read"],
   description:
@@ -210,7 +215,7 @@ export const listUnreadCases = contract({
   path: "/unread-cases",
   input: z.object({
     ...pageInput,
-    limit: z.coerce.number<number | string>().int().min(1).max(25).default(25),
+    limit: limitUpTo(25),
   }),
   output: countedPage(UnreadCaseRow),
   permissions: [],

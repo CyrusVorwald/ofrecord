@@ -69,7 +69,7 @@ describe.skipIf(!hasDatabase())("commenting through an emailed link", () => {
       );
     expect(await problem("   ")).toEqual(["body: Write a comment first."]);
     expect(await problem("x".repeat(10_001))).toEqual([
-      "body: A comment can be up to 10,000 characters.",
+      "body: A comment is at most 10,000 characters.",
     ]);
   });
 

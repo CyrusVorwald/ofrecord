@@ -31,7 +31,7 @@ export async function seedDevelopment(service: Service, slug = "example") {
   const caller = {
     session,
     actor: { id: systemActorId, kind: "system" as const, displayName: "System" },
-    channel: "system",
+    channel: "system" as const,
   };
   const projects = await service.execute("list-projects", caller, {});
   const project = (projects.body as { items: { id: string }[] }).items[0];

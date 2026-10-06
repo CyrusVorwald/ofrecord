@@ -9,13 +9,7 @@ const problems = (result: { error?: { issues: { path: PropertyKey[]; message: st
 describe("a command's body", () => {
   it("keeps every field it names", () => {
     const bodies = {
-      "start-case": {
-        process_id: id,
-        record_id: id,
-        values: { amount: 1 },
-        intake_form_response_id: id,
-        intake_values: { why: "x" },
-      },
+      "start-case": { process_id: id, record_id: id, intake_values: { why: "x" } },
       decide: { requirement_id: "budget", outcome: "Approve", evidence_ids: [id] },
       reconfirm: { decision_id: id },
       "add-evidence": { kind: "document", document_version_id: id, requirement_id: "budget" },
@@ -31,6 +25,8 @@ describe("a command's body", () => {
     for (const [command, body] of Object.entries(bodies)) {
       expect(commandBodies[command as keyof typeof commandBodies].parse(body)).toEqual(body);
     }
+    const inline = { process_id: id, values: { amount: 1 }, intake_form_response_id: id };
+    expect(commandBodies["start-case"].parse(inline)).toEqual(inline);
   });
 
   it("needs a reason where a reason is asked, and trims a decision's", () => {
@@ -58,7 +54,7 @@ describe("a command's body", () => {
       expect(problems(parse("   "))).toEqual([["reason", "Enter a reason."]]);
       expect(parse("x".repeat(COMMENT_MAX)).data?.reason).toHaveLength(COMMENT_MAX);
       expect(problems(parse("x".repeat(COMMENT_MAX + 1)))).toEqual([
-        ["reason", "A reason can be up to 10,000 characters."],
+        ["reason", "A reason is at most 10,000 characters."],
       ]);
     },
   );
@@ -68,7 +64,7 @@ describe("a command's body", () => {
       Decide.safeParse({ requirement_id: "budget", outcome: "Return", rationale });
     expect(decide("x".repeat(COMMENT_MAX)).success).toBe(true);
     expect(problems(decide("x".repeat(COMMENT_MAX + 1)))).toEqual([
-      ["rationale", "A reason can be up to 10,000 characters."],
+      ["rationale", "A reason is at most 10,000 characters."],
     ]);
   });
 

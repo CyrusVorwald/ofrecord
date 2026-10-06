@@ -4,18 +4,19 @@ import { named, nullableProject, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
+/** The columns a versioned header row shares: a Process's, a Form's, and a Policy's. */
+export const versionedHeader = {
+  name: z.string(),
+  slug: z.string(),
+  current_version_id: z.string().nullable(),
+  archived_at: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+};
+
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
 export const FormRow = z
-  .object({
-    id: z.string(),
-    project_id: z.string().nullable(),
-    name: z.string(),
-    slug: z.string(),
-    current_version_id: z.string().nullable(),
-    archived_at: z.string().nullable(),
-    created_at: z.string(),
-    updated_at: z.string(),
-  })
+  .object({ id: z.string(), project_id: z.string().nullable(), ...versionedHeader })
   .meta({ id: "FormRow" });
 
 export const FormVersionRow = z

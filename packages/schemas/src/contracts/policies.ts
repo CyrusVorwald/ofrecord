@@ -2,19 +2,15 @@ import { z } from "zod";
 import { isoDate, named, nullableProject, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
+import { versionedHeader } from "./forms.ts";
 
 /** Policies (docs/api-surface.md): versioned governing texts with the dates each was in force. */
 export const PolicyRow = z
   .object({
     id: z.string(),
     project_id: z.string().nullable(),
-    name: z.string(),
-    slug: z.string(),
+    ...versionedHeader,
     citation: z.string().nullable(),
-    current_version_id: z.string().nullable(),
-    archived_at: z.string().nullable(),
-    created_at: z.string(),
-    updated_at: z.string(),
   })
   .meta({ id: "PolicyRow" });
 
@@ -24,8 +20,8 @@ export const PolicyVersionRow = z
     policy_id: z.string(),
     version_number: z.number().int(),
     text: z.string(),
-    effective_from: isoDate,
-    effective_until: isoDate.nullable(),
+    effective_from: z.iso.date(),
+    effective_until: z.iso.date().nullable(),
     source_url: z.string().nullable(),
     saved_by_actor_id: z.string(),
     created_at: z.string(),

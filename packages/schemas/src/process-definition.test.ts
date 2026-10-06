@@ -184,6 +184,10 @@ describe("ProcessDefinition", () => {
     expect(unassigned.error?.issues.map((i) => [i.path, i.message])).toEqual([
       [["requirements", 0, "assignment"], "Choose a role."],
     ]);
+    const blank = ProcessDefinition.safeParse(withRequirement({ assignment: { members: [""] } }));
+    expect(blank.error?.issues.map((i) => [i.path, i.message])).toEqual([
+      [["requirements", 0, "assignment", "members", 0], "Enter a member's email."],
+    ]);
   });
 });
 

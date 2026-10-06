@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { FormSchema } from "./form.ts";
 import { HistoryChange, HistoryDetail } from "./history-detail.ts";
 import { ProcessDefinition } from "./process-definition.ts";
+import { DefinitionSentences, VerificationReport } from "./verification.ts";
+import { viewDefinitionSchemas } from "./views.ts";
 
 /**
  * Stored shapes (docs/data-model.md, JSON columns): committed samples of what the product has
@@ -32,5 +35,19 @@ describe("stored shapes", () => {
     expect(ProcessDefinition.parse(definition)).toEqual(definition);
     const form = sample("purchase-request-form");
     expect(FormSchema.parse(form)).toEqual(form);
+  });
+
+  it("read the purchase request's saved version: its report, its sentences, and its changes", () => {
+    const version = sample("purchase-request-version") as Record<string, unknown>;
+    expect(VerificationReport.parse(version.verification_report)).toEqual(
+      version.verification_report,
+    );
+    expect(DefinitionSentences.parse(version.sentences)).toEqual(version.sentences);
+    expect(z.array(z.string()).parse(version.changes)).toEqual(version.changes);
+  });
+
+  it("read a View's definition by the schema of the version it was stored under", () => {
+    const definition = sample("view-definition");
+    expect(viewDefinitionSchemas[1]?.parse(definition)).toEqual(definition);
   });
 });

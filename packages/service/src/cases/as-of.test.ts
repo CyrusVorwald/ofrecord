@@ -60,7 +60,7 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
     const reviewed = items.find(
       (e) => e.command === "decide" && e.requirement_name === "Legal review",
     );
-    expect(reviewed?.sentence).toBe("You chose Approve on Legal review through test.");
+    expect(reviewed?.sentence).toBe("You chose Approve on Legal review through the API.");
     // One implementation: the read names each entry as the Audit package's timeline does.
     const bundle = await h.sql("admin", (tx) =>
       buildBundle(tx, { caseId: s.caseId, projectId: s.projectId, asOf: s.at.approved }),
@@ -347,8 +347,8 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
     );
     expect(unresolvedIds(bundle)).toEqual([]);
     const sentences = [...timelineSentences(bundle).values()].map((x) => x.sentence);
-    expect(sentences).toContain("Riley Requester set Priority to High through test.");
-    expect(sentences).toContain("Riley Requester set Priority to Low through test.");
+    expect(sentences).toContain("Riley Requester set Priority to High through the API.");
+    expect(sentences).toContain("Riley Requester set Priority to Low through the API.");
   });
 
   it("names a requirement added again under the same id by the spec in force at each entry", async () => {

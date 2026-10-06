@@ -157,7 +157,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
 
   it("checks a link without using it, so a decision can use it after", async () => {
     const { link } = await approvalLink();
-    const caller = { session: link.session, actor: link.actor, channel: "email" };
+    const caller = { session: link.session, actor: link.actor, channel: "email" as const };
     const check = () =>
       runAs(h.deps, caller, "test", (ctx) =>
         checkMagicLink(ctx.tx, scopeOf(ctx), {

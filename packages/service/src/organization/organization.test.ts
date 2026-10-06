@@ -80,7 +80,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     });
     expect(me.organization.slug).toBe(h.slug);
     expect(me.member.email).toBe("admin@example.com");
-    expect(me.channel).toBe("test");
+    expect(me.channel).toBe("api");
     expect(me.permissions.organization).toEqual([...builtinRoles.Admin].sort());
     const requester = await h.run<{
       permissions: { organization: string[]; projects: Record<string, string[]> };
@@ -98,7 +98,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
       {
         session: { organizationId: h.organization.organizationId, actorId: system },
         actor: { id: system, kind: "system", displayName: "System" },
-        channel: "test",
+        channel: "api",
       },
       {},
     );

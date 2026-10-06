@@ -3,6 +3,7 @@ import { join } from "node:path";
 import * as stored from "@ofrecord/db/schema";
 import * as schemas from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
+import { builtinRoles } from "./permissions.ts";
 import { attributeTypeNames as ruledAttributeTypes } from "./records/values.ts";
 
 /**
@@ -11,6 +12,14 @@ import { attributeTypeNames as ruledAttributeTypes } from "./records/values.ts";
  * service's own rules, by one test each; a list packages/schemas owns is named below with its
  * reason. A scan of packages/schemas finds every exported list, so a new one is bound or named.
  */
+/** Every source file under `dir`, tests left out. */
+const sources = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return sources(path);
+    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
+  });
+
 const same = (copy: readonly string[], origin: readonly string[]) => () =>
   expect([...copy]).toEqual([...origin]);
 
@@ -30,6 +39,21 @@ const bindings: Record<string, () => void> = {
   },
   auditPackageFormats: same(schemas.auditPackageFormats, stored.auditPackageFormats),
   auditPackageStatuses: same(schemas.auditPackageStatuses, stored.auditPackageStatuses),
+  // The columns are free text; every channel the service and the API write is one of the list.
+  channels: () => {
+    const written = [
+      ...sources(join(import.meta.dirname, ".")),
+      ...sources(join(import.meta.dirname, "../../../apps/api/src")),
+    ].flatMap((path) =>
+      [
+        ...readFileSync(path, "utf8").matchAll(
+          /(?:\bchannel|(?<!EVENTS)_CHANNEL)\s*[:=]\s*"([^"]+)"/g,
+        ),
+      ].map((m) => m[1]),
+    );
+    expect(written.length).toBeGreaterThan(5);
+    within(written as string[], schemas.channels)();
+  },
   // `strict` enforcement is Phase 2: the column allows it, no Phase 1 definition may name it.
   enforcements: within(schemas.enforcements, stored.enforcements),
   evidenceKinds: same(schemas.evidenceKinds, stored.evidenceKinds),
@@ -38,6 +62,8 @@ const bindings: Record<string, () => void> = {
   memberStatuses: same(schemas.memberStatuses, stored.memberStatuses),
   // Vetoes and conditional approval are Phase 2: the column allows them, no Phase 1 outcome names one.
   outcomeEffects: within(schemas.outcomeEffects, stored.outcomeEffects),
+  // The Admin Role holds every permission (docs/tenancy-and-authorization.md, Roles).
+  permissionNames: same(schemas.permissionNames, builtinRoles.Admin),
   renditionKinds: same(schemas.renditionKinds, stored.renditionKinds),
   requirementKinds: same(schemas.requirementKinds, stored.requirementKinds),
   requirementOrigins: same(schemas.requirementOrigins, stored.requirementOrigins),
@@ -70,9 +96,7 @@ const schemasOwned: Record<string, string> = {
     "The codes an error body carries; the service and the API type theirs by it, and nothing stores them.",
   eventTypes:
     "The events the stream announces; the service writes only these and the column is free text it alone fills.",
-  findingLevels: "What verify reports; nothing stores them.",
   formFieldTypes: "Part of the Form schema, stored as JSON under its own schema.",
-  impactEffects: "Part of the Process definition, stored as JSON under its own schema.",
   milestoneFinals: "Part of the Process definition; finalStates, which is bound, holds each.",
   numericAttributeTypes:
     "The attribute types a comparison may test; the engine and the process editor read this one list.",
@@ -80,7 +104,6 @@ const schemasOwned: Record<string, string> = {
   refusalCodes:
     "The codes the engine and the service refuse with; the scan in refusal-codes.test.ts holds each to an operation, and nothing stores them.",
   sortDirections: "The directions a sorted list offers; nothing stores them.",
-  stageStatuses: "What the evaluation reports; nothing stores them.",
   staleReasons: "What the engine's evidence standing reports; nothing stores them.",
 };
 
@@ -90,15 +113,8 @@ describe("contract lists", () => {
   });
 
   it("bind or name every closed list packages/schemas exports", () => {
-    const src = join(import.meta.dirname, "../../schemas/src");
-    const files = (dir: string): string[] =>
-      readdirSync(dir).flatMap((name) => {
-        const path = join(dir, name);
-        if (statSync(path).isDirectory()) return files(path);
-        return name.endsWith(".ts") && !name.endsWith(".test.ts") ? [path] : [];
-      });
     // An exported tuple of strings: `export const x = ["a", ...] as const`.
-    const lists = files(src).flatMap((path) =>
+    const lists = sources(join(import.meta.dirname, "../../schemas/src")).flatMap((path) =>
       [...readFileSync(path, "utf8").matchAll(/export const (\w+)\s*=\s*\[([^\]]*)\]\s*as const/g)]
         .filter((m) => /"[^"]*"/.test(m[2] ?? ""))
         .map((m) => m[1] ?? ""),

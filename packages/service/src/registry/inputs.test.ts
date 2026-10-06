@@ -413,7 +413,7 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
         outcome: "Return",
         rationale: "x".repeat(10_001),
       }),
-    ).rejects.toSatisfy(refusedAt("rationale", "A reason can be up to 10,000 characters."));
+    ).rejects.toSatisfy(refusedAt("rationale", "A reason is at most 10,000 characters."));
     expect(await history()).toBe(before);
     expect(await count("decisions", sql`case_id = ${c.case.id}`)).toBe(0);
   });
@@ -430,7 +430,7 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
     expect(preview.confirmation).toMatch(/ Reason: Covered\.$/);
     for (const [reason, message] of [
       ["   ", "Enter a reason."],
-      ["r".repeat(10_001), "A reason can be up to 10,000 characters."],
+      ["r".repeat(10_001), "A reason is at most 10,000 characters."],
     ]) {
       await expect(
         h.run("remove-requirement", "admin", { ...at, requirement_id: "documents", reason }),

@@ -1,5 +1,5 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
-import { fileName, MAX_NAME_LENGTH, MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
+import { fileName, MAX_NAME_LENGTH, MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
 import { Button } from "@ofrecord/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
@@ -164,7 +164,7 @@ export function AddFile({
             </div>
           ) : (
             <FieldDescription id={ids("limit")}>
-              Up to {MAX_PDF_READ_BYTES / 2 ** 20} MB.
+              Up to {MAX_UPLOAD_BYTES / 2 ** 20} MB.
             </FieldDescription>
           )}
           <input
