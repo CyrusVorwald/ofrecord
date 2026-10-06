@@ -96,12 +96,6 @@ export function withStanding(
   return items.map((item) => standingOf(item, standing));
 }
 
-/** One row with its standing in the Case's state. */
-export const itemWithStanding = (
-  item: EvidenceItemRow,
-  state: CaseState,
-): z.input<typeof EvidenceItem> => standingOf(item, evidenceStanding(state));
-
 /**
  * A Case's Evidence items through the state's last entry, in id order; `requirementRowId` keeps
  * those bound toward that Requirement or toward none, as an Assignment shows them.

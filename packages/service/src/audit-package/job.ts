@@ -5,7 +5,6 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { storeFile } from "../documents/files.ts";
-import { emitEvents } from "../events.ts";
 import { sha256Hex } from "../hash.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/worker.ts";
@@ -132,7 +131,7 @@ async function markFailed(ctx: OperationContext, id: string, reason: string): Pr
         RETURNING project_id, case_id`,
   );
   if (!failed) return;
-  await emitEvents(ctx.tx, scopeOf(ctx), [
+  ctx.emit([
     {
       type: "audit_package.failed",
       subjectId: id,
@@ -232,7 +231,7 @@ async function generateAuditPackageJob(
       subjectId: row.id,
       detail,
     });
-    await emitEvents(ctx.tx, scopeOf(ctx), [
+    ctx.emit([
       {
         type: "audit_package.generated",
         subjectId: row.id,

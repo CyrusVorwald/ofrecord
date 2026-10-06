@@ -117,8 +117,7 @@ export class ApiFailure extends Error {
 
 /**
  * The fields the service may add beside `error` (docs/api-surface.md), as `@ofrecord/schemas`
- * defines the error body: the keys the registry reserves beside an output, less the envelope's own.
- * Anything else stays inside the process.
+ * defines the error body. Anything else stays inside the process.
  */
 const errorDetailKeys = Object.keys(errorDetails) as ErrorDetailKey[];
 

@@ -19,6 +19,7 @@ export const auditKinds = [
   "process_version.saved",
   "job_failed",
   "after_commit_failed",
+  "rollback_failed",
   "audit_package.generated",
   "member.invited",
   "member.removed",

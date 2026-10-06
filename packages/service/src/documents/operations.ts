@@ -4,9 +4,9 @@ import type { DocumentRow, DocumentTypeRow, DocumentVersionRow } from "@ofrecord
 import * as contracts from "@ofrecord/schemas/contracts/documents";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { refuseArchived } from "../cases/load-state.ts";
 import { invalid, notFound, slugTaken } from "../errors.ts";
 import { pagedRows } from "../pagination.ts";
+import { refuseArchived } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, type Tx } from "../session/index.ts";
@@ -58,7 +58,7 @@ async function loadVersion(tx: Tx, id: string) {
 async function writableDocument(ctx: OperationContext, id: string) {
   const document = await loadDocument(ctx.tx, id);
   ctx.permissions.requireOn(document.project_id, "write");
-  await refuseArchived(ctx.tx, document.project_id, "FOR KEY SHARE");
+  await refuseArchived(ctx.tx, document.project_id);
   return document;
 }
 

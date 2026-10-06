@@ -147,6 +147,29 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
     expect(await decisionsOn(input.case_id)).toHaveLength(1);
   });
 
+  it("replays a command retried under its key from a case read again, whatever version it sends", async () => {
+    const input = await submitted();
+    const key = fresh("newer-version");
+    const seen = await h.run<{ case: { version: number } }>("get-case", "requester", {
+      project_id: input.project_id,
+      case_id: input.case_id,
+    });
+    const sent = { ...input, expected_version: seen.case.version };
+    const first = await h.runFull("decide", "requester", sent, { idempotencyKey: key });
+    expect(first.replayed).toBe(false);
+    // The answer was lost; the client read the case again, now at the version the decision made.
+    const newer = (first.body as { case: { version: number } }).case.version;
+    expect(newer).toBeGreaterThan(sent.expected_version);
+    const again = await h.runFull(
+      "decide",
+      "requester",
+      { ...input, expected_version: newer },
+      { idempotencyKey: key },
+    );
+    expect(again).toEqual({ ...first, replayed: true });
+    expect(await decisionsOn(input.case_id)).toHaveLength(1);
+  });
+
   it("answers a repeat in flight 409 and a different body 422, and runs nothing", async () => {
     const input = await submitted();
     const key = fresh("in-flight");

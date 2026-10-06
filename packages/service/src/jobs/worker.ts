@@ -2,9 +2,10 @@ import { sql } from "drizzle-orm";
 import { purgeExpiredMagicLinks } from "../auth/magic-links.ts";
 import { purgeExpiredSessions } from "../auth/sessions.ts";
 import { purgeAbandonedUploads } from "../documents/files.ts";
+import { cleanError } from "../errors.ts";
 import type { FailedJobSubject } from "../notifications/raise.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
-import { cleanError, runInContext } from "../registry/context.ts";
+import { runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { one, withSession } from "../session/index.ts";
 import { type ClaimedJob, claim, complete, fail, reclaim, retention } from "./queue.ts";
@@ -29,34 +30,35 @@ import {
  * `after_commit_failed`, and its rollback work runs when it fails, as `runInContext` runs them for
  * requests too.
  */
-export type JobKind = JobKindCommon &
-  (
-    | {
-        /** `worker.kinds` is every kind the running worker knows, for a job about another job. */
-        handler(ctx: OperationContext, job: ClaimedJob, worker: WorkerView): Promise<void>;
-        perform?: undefined;
-      }
-    | {
-        perform(job: ClaimedJob, worker: WorkerView): Promise<void>;
-        handler?: undefined;
-      }
-  );
-
-interface JobKindCommon {
+export type JobKind<P = Record<string, unknown>> = {
   maxAttempts: number;
   leaseSeconds: number;
   /**
    * What a job that ran out of attempts was for, so it can be raised to a person (notifications/
    * raise.ts); absent or null when the failure is only audited, as for sending a notice.
    */
-  failure?(ctx: OperationContext, job: ClaimedJob): Promise<FailedJobSubject | null>;
+  failure?(ctx: OperationContext, job: TypedJob<P>): Promise<FailedJobSubject | null>;
   /**
    * What the job's own subject records when it ran out of attempts, such as a Document Version
    * that could not be processed moving to `failed`. Runs in the follow-up that records the
    * failure, before `failure()`, in the same transaction, once.
    */
-  onFailed?(ctx: OperationContext, job: ClaimedJob, error: string): Promise<void>;
-}
+  onFailed?(ctx: OperationContext, job: TypedJob<P>, error: string): Promise<void>;
+} & (
+  | {
+      /** Runs in one transaction the worker opens; `worker.kinds` is every kind it knows. */
+      handler(ctx: OperationContext, job: TypedJob<P>, worker: WorkerView): Promise<void>;
+      perform?: undefined;
+    }
+  | {
+      /** Opens its own transactions with `worker.transaction`, for slow work that holds no lock. */
+      perform(job: TypedJob<P>, worker: WorkerView): Promise<void>;
+      handler?: undefined;
+    }
+);
+
+/** A claimed job whose payload its kind's schema has read. */
+export type TypedJob<P> = Omit<ClaimedJob, "payload"> & { payload: P };
 
 /** What a handler may know of the worker running it. */
 export interface WorkerView {
@@ -158,8 +160,9 @@ export function createWorker(options: WorkerOptions): Worker {
     const now = options.clock.now();
     const kind = known[job.kind] as JobKind; // claim takes only known kinds
     let failure: string | undefined;
+    let system: System | undefined;
     try {
-      const system = await systemActorFor(job.organization_id);
+      system = await systemActorFor(job.organization_id);
       if (!system) throw new Error("The job's organization was not found.");
       const view = viewFor(job, system, now);
       if (kind.perform) await kind.perform(job, view);
@@ -174,7 +177,7 @@ export function createWorker(options: WorkerOptions): Worker {
         );
         return;
       }
-      await settleFailure(job, kind, failure);
+      await settleFailure(job, kind, failure, system);
     } catch (error) {
       // Settling failed; the lease expires and the job runs again.
       options.onError?.("worker: settle", error);
@@ -193,8 +196,12 @@ export function createWorker(options: WorkerOptions): Worker {
    * ran out is audited inline, so an error that repeats every time (a follow-up that cannot be
    * written) cannot run the job again without end.
    */
-  async function settleFailure(job: ClaimedJob, kind: JobKind, error: string): Promise<void> {
-    const system = await systemActorFor(job.organization_id);
+  async function settleFailure(
+    job: ClaimedJob,
+    kind: JobKind,
+    error: string,
+    system: System | undefined,
+  ): Promise<void> {
     const maxAttempts = kind.maxAttempts;
     let outcome: Awaited<ReturnType<typeof fail>>;
     let settleError: string | undefined;

@@ -51,6 +51,12 @@ describe("registry shape", () => {
     expect(() => new Registry([{ ...first, name: "not-flat", input: z.string() }])).toThrow(
       /flat object/,
     );
+    expect(
+      () =>
+        new Registry([
+          { ...first, name: "no-project", path: "/x", scope: "project", input: z.object({}) },
+        ]),
+    ).toThrow(/does not name/);
     for (const overdue of [
       z.coerce.boolean().optional(),
       z.boolean().default(false),

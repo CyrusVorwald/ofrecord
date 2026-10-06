@@ -4,6 +4,8 @@ import { caseCommands, runCaseCommand } from "../cases/command.ts";
 import { isServiceError } from "../errors.ts";
 import { type ActiveMember, activeMembers } from "../members.ts";
 import { activeGrants } from "../permissions.ts";
+import { refuseArchived } from "../projects.ts";
+import { inSavepoint } from "../registry/context.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
@@ -150,13 +152,14 @@ async function raiseOnCase(
     enforcement: "standard",
   };
   try {
-    await ctx.tx.transaction((inner) =>
-      runCaseCommand({ ...ctx, tx: inner }, caseCommands["add-requirement"], {
+    await inSavepoint(ctx, async (inner) => {
+      await refuseArchived(inner.tx, c.project_id);
+      await runCaseCommand(inner, caseCommands["add-requirement"], {
         projectId: c.project_id,
         caseId: c.id,
         body: { requirement, reason: failureSentence(subject.what, job.attempts) },
-      }),
-    );
+      });
+    });
     return true;
   } catch (error) {
     if (isServiceError(error, "refused") || isServiceError(error, "not_found")) return false;

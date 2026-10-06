@@ -87,7 +87,7 @@ describe("refusal codes", () => {
 
   it("finds the modules that register operations and the codes they refuse with", () => {
     expect(registering.length).toBeGreaterThan(5);
-    expect(registering.flatMap((f) => refusedCodes(f.text))).toContain("document-archived");
+    expect(registering.flatMap((f) => refusedCodes(f.text))).toContain("last-administrator");
     expect(registering.flatMap((f) => refusedCodes(f.text))).toContain("blocking-findings");
     // A call wrapped across lines is read as one on a line.
     expect(implemented("implement(\n  contracts.getCase,\n  {}")).toEqual(["getCase"]);

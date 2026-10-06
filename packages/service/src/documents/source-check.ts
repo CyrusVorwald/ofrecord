@@ -2,7 +2,7 @@ import { isPortError } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { currentEvidence } from "../cases/rows.ts";
-import { emitEvents, type OutboundEvent } from "../events.ts";
+import type { OutboundEvent } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
@@ -175,10 +175,11 @@ async function markSourceChanged(ctx: OperationContext, versions: Candidate[]): 
            AND ${currentEvidence}
          ORDER BY e.document_version_id, e.id`,
   );
-  await emitEvents(
-    ctx.tx,
-    { ...scopeOf(ctx), now: changedAt },
-    bound.map((e) => staleEvent(e, e.document_id, e.document_version_id, "source_changed")),
+  ctx.emit(
+    bound.map((e) => ({
+      ...staleEvent(e, e.document_id, e.document_version_id, "source_changed"),
+      at: changedAt,
+    })),
   );
 }
 

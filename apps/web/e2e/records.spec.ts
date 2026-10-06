@@ -92,12 +92,18 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await expect(heading).toHaveText(`Contoso ${run}`);
     await expect(heading).toBeFocused();
 
-    // The case takes the record's name, and its history says why its requirements changed.
-    await page.goto(`/projects/${slug}/cases/${started.caseId}?tab=history`);
+    // The case takes the record's name at once; its requirements are rechecked by a job after the
+    // change commits (DECISIONS.md), and its history then says why they changed.
+    const casePath = `/projects/${slug}/cases/${started.caseId}?tab=history`;
+    await page.goto(casePath);
     await expect(page.getByRole("heading", { level: 1, name: `Contoso ${run}` })).toBeVisible();
-    await expect(
-      page.getByText("The requirements were rechecked after Vendor and Amount changed."),
-    ).toBeVisible();
+    const rechecked = page.getByText(
+      "The requirements were rechecked after Vendor and Amount changed.",
+    );
+    await expect(async () => {
+      await page.goto(casePath);
+      await expect(rechecked).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
 
     await openSidebar(page);
     await page

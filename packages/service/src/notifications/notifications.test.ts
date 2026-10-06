@@ -513,7 +513,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(fresh[0]?.sent_at).toBeTruthy();
     expect(messageOf(fresh[0] as NoticeRow)).toHaveLength(1);
     // Repairing again tells nobody anything new.
-    await h.sql("admin", (tx) => repairProjections(tx, adminScope(), at.case.id));
+    await h.inContext("admin", (ctx) => repairProjections(ctx, adminScope(), at.case.id));
     await h.drain();
     expect(await notices(at.case.id)).toHaveLength(after.length);
   });
@@ -524,7 +524,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     const requester = async () =>
       (await notices(started.case.id)).filter((n) => n.actor_id === h.people.requester.id);
     const repair = async () => {
-      await h.sql("admin", (tx) => repairProjections(tx, adminScope(), started.case.id));
+      await h.inContext("admin", (ctx) => repairProjections(ctx, adminScope(), started.case.id));
       await h.drain();
     };
     expect(await requester()).toEqual([]);

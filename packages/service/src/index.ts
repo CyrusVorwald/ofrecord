@@ -69,9 +69,8 @@ export type { LandingComment, LandingView, RejectedLinkView } from "./email/land
 export { isServiceError, ServiceError } from "./errors.ts";
 export { EVENTS_CHANNEL, EventNotification, type StoredEvent } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
-export type { CallerContext } from "./registry/index.ts";
-export { Registry, unwrapped } from "./registry/index.ts";
-export { withSession } from "./session/index.ts";
+export type { CallerContext } from "./registry/definition.ts";
+export { unwrapped } from "./registry/index.ts";
 
 /** Every Phase 1 operation, by group. */
 export const operations = [

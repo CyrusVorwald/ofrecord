@@ -1,9 +1,8 @@
-import { uuidv7 } from "@ofrecord/db/ids";
 import { settingNames } from "@ofrecord/db/session";
 import { sql } from "drizzle-orm";
 import { notFound, notPermitted } from "./errors.ts";
 import { exactlyOne, one, rows, type Tx } from "./session/index.ts";
-import { textArray, uuidArray } from "./sql.ts";
+import { uuidArray } from "./sql.ts";
 
 /**
  * Operation permission is checked in the service against Role grants (ADR 0008). A grant with a null
@@ -26,26 +25,6 @@ export interface EffectivePermissions {
   projectFilter(permission: string, column?: ReturnType<typeof sql>): ReturnType<typeof sql>;
   /** The permissions granted in each Project by a Project grant, sorted; Organization-wide grants are in `organization`. */
   projects(): Record<string, string[]>;
-}
-
-/**
- * The Role with a name, created with `permissions` when the Organization has none; an existing
- * Role keeps its own. Answers its id.
- */
-export async function ensureRole(
-  tx: Tx,
-  scope: { organizationId: string; actorId: string },
-  name: string,
-  permissions: readonly string[],
-): Promise<string> {
-  const existing = await one<{ id: string }>(tx, sql`SELECT id FROM roles WHERE name = ${name}`);
-  if (existing) return existing.id;
-  const id = uuidv7();
-  await tx.execute(
-    sql`INSERT INTO roles (id, organization_id, name, permissions, created_by_actor_id)
-        VALUES (${id}, ${scope.organizationId}, ${name}, ${textArray(permissions)}, ${scope.actorId})`,
-  );
-  return id;
 }
 
 /** The Organization's System Actor, which records what no person did; absent when not visible. */
@@ -123,6 +102,8 @@ export async function effectivePermissions(tx: Tx, actorId: string): Promise<Eff
   );
   const organization = new Set<string>();
   const byProject = new Map<string, Set<string>>();
+  // Any Organization-wide grant shows every Project, as `visible_project_ids()` reads it.
+  const seesAll = grants.some((g) => g.project_id === null);
   for (const g of grants) {
     if (g.project_id === null) for (const p of g.permissions) organization.add(p);
     else {
@@ -138,8 +119,7 @@ export async function effectivePermissions(tx: Tx, actorId: string): Promise<Eff
       if (!organization.has(permission)) throw notPermitted();
       return;
     }
-    if (organization.size === 0 && !byProject.has(projectId))
-      throw notFound("That project was not found.");
+    if (!seesAll && !byProject.has(projectId)) throw notFound("That project was not found.");
     if (!project(projectId).has(permission)) throw notPermitted();
   };
   return {

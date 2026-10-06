@@ -55,6 +55,27 @@ export interface HistoryNames {
   processVersions: Record<string, string>;
 }
 
+/**
+ * How a history sentence, the Audit package, and a confirmation name a version or an Evidence item:
+ * "Purchase request version 2", "Quote version 2", "Purchase request response".
+ */
+export const historyLabels = {
+  version: (name: string, versionNumber: number | null): string =>
+    `${name} version ${versionNumber}`,
+  /** A Document's Version or a Form's response; null for an item the reader cannot see. */
+  evidence(item: {
+    document_name: string | null;
+    version_number: number | null;
+    form_name: string | null;
+  }): string | null {
+    if (item.document_name !== null)
+      return historyLabels.version(item.document_name, item.version_number);
+    return item.form_name === null ? null : `${item.form_name} response`;
+  },
+  /** The response a confirmation adds: "the Purchase request response". */
+  theResponse: (form: string): string => `the ${form} response`,
+};
+
 /** The name fields a history entry carries beside its ids (docs/audit-package.md, JSON). */
 export type HistoryNameFields = Pick<
   HistoryEntryPublic,

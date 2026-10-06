@@ -203,6 +203,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
       record_id: submitted.record_id,
       values: { amount: { amount: "100", currency: "USD" } },
     });
+    await h.drain();
     const stored = await h.sql("admin", (tx) =>
       one<{ revoked_at: Date | null }>(
         tx,
@@ -252,6 +253,8 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
       record_id: mine.case.record_id,
       values: { amount: { amount: "100", currency: "USD" } },
     });
+    expect(await commands()).toEqual(before);
+    await h.drain();
     expect(await commands()).toEqual([...before, "reevaluate"]);
   });
 

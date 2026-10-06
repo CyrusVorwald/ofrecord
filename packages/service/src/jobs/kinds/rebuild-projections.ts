@@ -1,10 +1,23 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { repairProjections } from "../../cases/projections.ts";
+import { reevaluateCase as reevaluate } from "../../cases/reevaluate.ts";
+import type { OperationContext } from "../../registry/definition.ts";
 import { scopeOf } from "../../scope.ts";
 import { one, rows } from "../../session/index.ts";
 import { uuidArray } from "../../sql.ts";
 import { defineJobKind } from "../define.ts";
+
+/** What a job about one Case was for, raised by its number when it runs out of attempts. */
+async function caseFailure(ctx: OperationContext, job: { payload: { case_id: string } }) {
+  const caseId = job.payload.case_id;
+  const found = await one<{ number: number }>(
+    ctx.tx,
+    sql`SELECT number FROM cases WHERE id = ${caseId}`,
+  );
+  const n = found ? `Case ${found.number}` : "a case";
+  return { title: `Status refresh failed: ${n}`, what: `refresh the status of ${n}`, caseId };
+}
 
 /** Projections rebuild on request, under the Case lock (cases/projections.ts). */
 export const rebuildProjections = defineJobKind({
@@ -13,24 +26,38 @@ export const rebuildProjections = defineJobKind({
   maxAttempts: 3,
   leaseSeconds: 300,
   async handler(ctx, job) {
-    await (await repairProjections(ctx.tx, scopeOf(ctx), job.payload.case_id)).emit();
+    await repairProjections(ctx, scopeOf(ctx), job.payload.case_id);
   },
-  async failure(ctx, job) {
-    const caseId = job.payload.case_id;
-    const found = await one<{ number: number }>(
-      ctx.tx,
-      sql`SELECT number FROM cases WHERE id = ${caseId}`,
-    );
-    const n = found ? `Case ${found.number}` : "a case";
-    return { title: `Status refresh failed: ${n}`, what: `refresh the status of ${n}`, caseId };
+  failure: caseFailure,
+});
+
+const literal = z.union([z.string(), z.number(), z.boolean()]);
+
+/**
+ * A Record's change re-evaluates each of its open Cases in a job of its own (cases/reevaluate.ts),
+ * carrying the changed Attributes' values before the change. No key, as for a repair: a pending job
+ * would swallow a change that commits after it read the values.
+ */
+export const reevaluateCase = defineJobKind({
+  name: "reevaluate-case",
+  payload: z.object({
+    case_id: z.string(),
+    changed: z.array(z.tuple([z.string(), z.union([literal, z.null(), z.array(literal)])])),
+  }),
+  maxAttempts: 3,
+  leaseSeconds: 300,
+  async handler(ctx, job) {
+    await reevaluate(ctx, job.payload.case_id, job.payload.changed);
   },
+  failure: caseFailure,
 });
 
 /**
  * A Role grant or Member change re-projects the open Cases it touches (docs/data-model.md): every
  * open Case of the Projects covered, or of the Organization when `project_ids` is null, each in a
- * job of its own. No key on either kind: a pending or running job would swallow a change that
- * commits after it read the grants (DECISIONS.md), and a repeated repair changes nothing.
+ * job of its own, written in one statement. No key on either kind: a pending or running job would
+ * swallow a change that commits after it read the grants (DECISIONS.md), and a repeated repair
+ * changes nothing.
  */
 export const reprojectOpenCases = defineJobKind({
   name: "reproject-open-cases",
@@ -41,11 +68,14 @@ export const reprojectOpenCases = defineJobKind({
     const ids = job.payload.project_ids;
     const open = await rows<{ id: string }>(
       ctx.tx,
-      ids === null
-        ? sql`SELECT id FROM cases WHERE final_state IS NULL`
-        : sql`SELECT id FROM cases WHERE final_state IS NULL AND project_id = ANY(${uuidArray(ids)})`,
+      sql`SELECT id FROM cases WHERE final_state IS NULL
+           ${ids === null ? sql`` : sql`AND project_id = ANY(${uuidArray(ids)})`} ORDER BY id`,
     );
-    for (const c of open) await rebuildProjections.enqueue(ctx.tx, scopeOf(ctx), { case_id: c.id });
+    await rebuildProjections.enqueueAll(
+      ctx.tx,
+      scopeOf(ctx),
+      open.map((c) => ({ case_id: c.id })),
+    );
   },
   async failure() {
     return {

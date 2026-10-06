@@ -28,6 +28,8 @@ export type CommandInput =
       outcome: string;
       rationale?: string;
       evidenceIds?: string[];
+      /** The current Evidence the caller was shown, when it names it; refused if that changed since. */
+      shownEvidenceIds?: string[];
     }
   | { command: "reconfirm"; decisionId: string; reconfirmsDecisionId: string }
   | ({ command: "add-evidence"; evidenceId: string } & Omit<EvidenceItem, "id" | "sequence" | "at">)
@@ -105,19 +107,35 @@ export const stamp = (ctx: Context): { by: string; sequence: number; at: Date } 
   at: ctx.now,
 });
 
-/** The refusal when the Actor lacks `permission`, or null; `verb` completes "does not have permission to". */
-export const requirePermission = (
-  ctx: Pick<Context, "actor" | "state">,
-  permission: Permission,
-  verb: string,
-): Refusal | null =>
-  ctx.actor.permissions.includes(permission)
-    ? null
-    : refusals.permission(actorName(ctx.state.names.actors, ctx.actor.id), verb);
+/**
+ * The permission each command rests on before anything about it is read, with the verb its refusal
+ * completes "does not have permission to" with. A decision rests on who is asked and a reassignment
+ * on managing assignments or being asked, so their handlers check those, a non-person first.
+ */
+const commandPermissions: Partial<Record<Command, readonly [Permission, string]>> = {
+  "add-evidence": [permissions.write, "add evidence"],
+  "set-fact": [permissions.write, "change this case"],
+  "add-requirement": [permissions.route, "add a requirement"],
+  "remove-requirement": [permissions.route, "remove a requirement"],
+  "waive-requirement": [permissions.waive, "waive a requirement"],
+  "reopen-requirement": [permissions.route, "reopen a requirement"],
+  "close-case": [permissions.route, "close this case"],
+  "migrate-case": [permissions.route, "migrate this case"],
+};
 
-/** The refusal when the Actor lacks `project.route`, or null. */
-export const requireRoute = (ctx: Context, verb: string): Refusal | null =>
-  requirePermission(ctx, permissions.route, verb);
+/**
+ * The refusal when the Actor lacks the permission a command rests on, or null: `run` checks it
+ * before the command's own check, and the service before it reads anything a command's body
+ * names, so a caller without it learns nothing more (docs/case-model.md, Execution core).
+ */
+export function commandAuthority(
+  ctx: Pick<Context, "actor" | "state">,
+  command: Command,
+): Refusal | null {
+  const [permission, verb] = commandPermissions[command] ?? [];
+  if (!permission || ctx.actor.permissions.includes(permission)) return null;
+  return refusals.permission(actorName(ctx.state.names.actors, ctx.actor.id), verb as string);
+}
 
 /** The Requirement on the Case, or the refusal that explains why it is not there. */
 export function requirementOf(

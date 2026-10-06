@@ -4,13 +4,14 @@ import { databaseNow, databaseUrl } from "@ofrecord/db/testing";
 import type { OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import type { ResolvedLink } from "../auth/magic-links.ts";
-import type { CreatedOrganization } from "../bootstrap.ts";
+import { type CreatedOrganization, ensureRole } from "../bootstrap.ts";
 import type { ProjectionReport } from "../cases/projections.ts";
 import { createService, type Service, type Worker } from "../index.ts";
-import { ensureRole } from "../permissions.ts";
+import { runInContext } from "../registry/context.ts";
 import type {
   ActingActor,
   CallerContext,
+  OperationContext,
   ServiceDefaults,
   ServiceDeps,
 } from "../registry/definition.ts";
@@ -23,7 +24,7 @@ export type Person = "admin" | "requester" | "reviewer" | "approver";
 
 /**
  * One Organization with an Admin, a requester who holds the Requester Role, and a reviewer and an
- * approver who hold Contributor, on the shared test database from the packages/db global setup.
+ * approver who hold Contributor, on the test file's own clone of the database (DECISIONS.md).
  * `run` executes an operation as one of them and records it for the coverage check.
  */
 export interface Harness {
@@ -45,6 +46,8 @@ export interface Harness {
   ): Promise<T>;
   /** Runs `fn` in a transaction under `person`'s session, for setup no operation covers. */
   sql<T>(person: Person, fn: (tx: Tx) => Promise<T>): Promise<T>;
+  /** Runs `fn` as a handler runs, as `person`: the events it queues are written last. */
+  inContext<T>(person: Person, fn: (ctx: OperationContext) => Promise<T>): Promise<T>;
   /**
    * Grants a Role by name to a person, Organization-wide when `projectId` is null, through
    * `ensureRoleGrants`: open Cases the grant reaches are re-projected.
@@ -518,6 +521,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     caller,
     worker,
     sql: runSql,
+    inContext: (person, fn) =>
+      runInContext(deps, caller(person), { auditSubject: { kind: "operation", detail: {} } }, fn),
     grantRole,
     seedDocument,
     installPurchaseRequest,

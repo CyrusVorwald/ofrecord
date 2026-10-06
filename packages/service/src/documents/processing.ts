@@ -3,10 +3,8 @@ import type { ExtractedText } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { currentEvidence } from "../cases/rows.ts";
-import { emitEvents } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { OperationContext } from "../registry/definition.ts";
-import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { staleEvent } from "./source-check.ts";
 
@@ -30,7 +28,7 @@ async function failDocumentVersion(ctx: OperationContext, versionId: string): Pr
   );
   const version = failed[0];
   if (!version) return;
-  await emitEvents(ctx.tx, scopeOf(ctx), [
+  ctx.emit([
     {
       type: "document_version.failed",
       subjectId: version.id,
@@ -122,15 +120,17 @@ export async function processDocumentVersion(
              ORDER BY e.id`,
       )
     : [];
-  await emitEvents(ctx.tx, { ...scopeOf(ctx), now: readyAt }, [
-    {
-      type: "document_version.ready",
-      subjectId: version.id,
-      projectId: version.project_id,
-      payload: { document_version_id: version.id, document_id: version.document_id },
-    },
-    ...stale.map((e) => staleEvent(e, version.document_id, version.id, "newer_version")),
-  ]);
+  ctx.emit(
+    [
+      {
+        type: "document_version.ready" as const,
+        subjectId: version.id,
+        projectId: version.project_id,
+        payload: { document_version_id: version.id, document_id: version.document_id },
+      },
+      ...stale.map((e) => staleEvent(e, version.document_id, version.id, "newer_version")),
+    ].map((e) => ({ ...e, at: readyAt })),
+  );
 }
 
 /** Reads a Version's stored bytes and extracts their text. */

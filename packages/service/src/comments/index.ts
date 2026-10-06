@@ -5,11 +5,11 @@ import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { caseReaders } from "../cases/eligibility.ts";
-import { refuseArchived } from "../cases/load-state.ts";
 import { idTaken, invalidFields, notFound } from "../errors.ts";
-import { emitEvents, type OutboundEvent } from "../events.ts";
+import type { OutboundEvent } from "../events.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
 import { idKey, instantKey, type KeysetSort, pagedRowsBy } from "../pagination.ts";
+import { refuseArchived } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
@@ -186,7 +186,7 @@ export const createComment = implement(contracts.createComment, {
     const projectId = await subjectProject(ctx, input);
     ctx.require("project.write", projectId);
     checkBody(input.body);
-    await refuseArchived(ctx.tx, projectId, "FOR KEY SHARE");
+    await refuseArchived(ctx.tx, projectId);
     const parentAuthorId = await checkParent(ctx, input);
     // A client may mint the id (docs/client-architecture.md); one already taken is a conflict.
     const id = input.id ?? uuidv7();
@@ -201,7 +201,7 @@ export const createComment = implement(contracts.createComment, {
     // The first body is its first version, under the Comment's own id.
     await insertVersion(ctx, c, id, input.body);
     await noticeMentions(ctx, c, mentionIds(input.body), parentAuthorId);
-    await emitEvents(ctx.tx, scopeOf(ctx), [commentEvent("comment.created", c)]);
+    ctx.emit([commentEvent("comment.created", c)]);
     return loadComment(ctx, id);
   },
 });
@@ -220,7 +220,7 @@ const updateComment = implement(contracts.updateComment, {
       throw notFound("That comment was not found.");
     ctx.require("project.write", found.project_id);
     checkBody(input.body);
-    await refuseArchived(ctx.tx, found.project_id, "FOR KEY SHARE");
+    await refuseArchived(ctx.tx, found.project_id);
     if (found.body === input.body) return found;
     const c = {
       id: found.id,
@@ -232,7 +232,7 @@ const updateComment = implement(contracts.updateComment, {
     const kept = new Set(mentionIds(found.body));
     const added = mentionIds(input.body).filter((id) => !kept.has(id));
     await noticeMentions(ctx, c, added);
-    await emitEvents(ctx.tx, scopeOf(ctx), [commentEvent("comment.updated", c)]);
+    ctx.emit([commentEvent("comment.updated", c)]);
     return loadComment(ctx, c.id);
   },
 });
@@ -340,13 +340,13 @@ const deleteComment = implement(contracts.deleteComment, {
     if (!found || (found.author_actor_id !== ctx.actor.id && !manages))
       throw notFound("That comment was not found.");
     ctx.require("project.write", found.project_id);
-    await refuseArchived(ctx.tx, found.project_id, "FOR KEY SHARE");
+    await refuseArchived(ctx.tx, found.project_id);
     const updated = await rows<{ id: string }>(
       ctx.tx,
       sql`UPDATE comments SET deleted_at = ${after(ctx, input.comment_id, sql`interval '0'`)}, deleted_by_actor_id = ${ctx.actor.id} WHERE id = ${input.comment_id} AND deleted_at IS NULL RETURNING id`,
     );
     if (updated.length === 0) throw notFound("That comment was not found.");
-    await emitEvents(ctx.tx, scopeOf(ctx), [
+    ctx.emit([
       commentEvent("comment.deleted", {
         id: input.comment_id,
         projectId: found.project_id,

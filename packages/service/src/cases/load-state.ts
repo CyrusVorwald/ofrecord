@@ -7,7 +7,7 @@ import type {
   PolicyVersion,
   Reassignment,
 } from "@ofrecord/engine";
-import { historyCommand, refusals } from "@ofrecord/engine";
+import { historyCommand } from "@ofrecord/engine";
 import {
   type CaseRow,
   HistoryDetail,
@@ -15,7 +15,7 @@ import {
   type Requirement,
 } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
-import { notFound, refused } from "../errors.ts";
+import { notFound } from "../errors.ts";
 import {
   type AttributeDef,
   attributesOfObject,
@@ -23,13 +23,12 @@ import {
   effectiveValues,
   toLiteral,
 } from "../records/values.ts";
-import type { OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { caseRowAsOf } from "./as-of.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { resolveEligibility } from "./eligibility.ts";
-import { caseColumns } from "./rows.ts";
+import { caseColumns, historyCutAt } from "./rows.ts";
 
 /**
  * Everything the engine reads about one Case, assembled from the tables (docs/case-model.md,
@@ -62,41 +61,6 @@ interface HistoryRow {
   occurred_at: Date;
   detail: unknown;
   attribute_slug: string | null;
-}
-
-type RowLock = "FOR UPDATE" | "FOR KEY SHARE";
-
-/**
- * No case of an archived Project changes or starts, nor its definitions or records (DECISIONS.md);
- * a row of the Organization, with no Project, is never refused, and a Project the caller cannot see
- * or that does not exist is not found. The registry runs it for every write whose input names a
- * Project; a write that reaches its Project through a row runs it after the read. A write holds
- * `FOR KEY SHARE`, which archiving's `FOR UPDATE` waits on and a start's numbering does not.
- */
-export async function refuseArchived(
-  tx: Tx,
-  projectId: string | null,
-  lock?: RowLock,
-): Promise<void> {
-  if (!projectId) return;
-  const project = await one<{ name: string; archived_at: Date | null }>(
-    tx,
-    sql`SELECT name, archived_at FROM projects WHERE id = ${projectId} ${sql.raw(lock ?? "")}`,
-  );
-  if (!project) throw notFound("That project was not found.");
-  if (project.archived_at) throw refused(refusals.projectArchived(project.name));
-}
-
-/**
- * The caller may change definitions where they live, a Project or, for none, the Organization, and
- * the Project is open: what every write of an Object, Attribute, Form, or Policy checks first.
- */
-export async function mayDefine(
-  ctx: Pick<OperationContext, "tx" | "permissions">,
-  projectId: string | null,
-): Promise<void> {
-  ctx.permissions.requireOn(projectId, "definitions");
-  await refuseArchived(ctx.tx, projectId, "FOR KEY SHARE");
 }
 
 export async function loadCase(
@@ -139,8 +103,7 @@ export async function loadCase(
           FROM case_history h
           LEFT JOIN attribute_values v ON v.id = h.attribute_value_id
           LEFT JOIN attributes a ON a.id = v.attribute_id
-         WHERE h.case_id = ${row.id} AND (${asOf}::timestamptz IS NULL OR h.sequence <= (
-           SELECT COALESCE(max(sequence), 0) FROM case_history WHERE case_id = ${row.id} AND occurred_at <= ${asOf}))
+         WHERE h.case_id = ${row.id} AND ${historyCutAt(row.id, asOf)}
          ORDER BY h.sequence`,
   );
   const lastEntry = history[history.length - 1];

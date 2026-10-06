@@ -34,7 +34,13 @@ import type {
   PolicyVersion,
 } from "../state.ts";
 import { isActive } from "../status.ts";
-import type { Command, CommandInput, Context, Handler } from "./context.ts";
+import {
+  type Command,
+  type CommandInput,
+  type Context,
+  commandAuthority,
+  type Handler,
+} from "./context.ts";
 import { addEvidence, reevaluate, setFact } from "./data.ts";
 import { decide, reconfirm } from "./decide.ts";
 import { closeCase, migrateCase } from "./lifecycle.ts";
@@ -148,7 +154,9 @@ function context<I extends CommandInput>(
 
 function check(ctx: Context): Refusal | null {
   if (ctx.analysis.ended) return refusals.ended(ctx.analysis.ended.state, ctx.analysis.ended.at);
-  return (handlers[ctx.input.command] as Handler).check(ctx);
+  return (
+    commandAuthority(ctx, ctx.input.command) ?? (handlers[ctx.input.command] as Handler).check(ctx)
+  );
 }
 
 /**

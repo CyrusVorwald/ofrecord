@@ -1,7 +1,9 @@
 import {
+  type CaseState,
   type HistoryNameFields,
   type HistoryNames,
   type HistorySentenceEntry,
+  historyLabels,
   type historyNameFields,
   historySentence,
 } from "@ofrecord/engine";
@@ -13,6 +15,7 @@ import { rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { evidenceItemSelect } from "./evidence-items.ts";
+import type { LoadedCase } from "./load-state.ts";
 import { historyColumns } from "./rows.ts";
 
 type NamedEntry = Parameters<typeof historyNameFields>[2] & {
@@ -20,30 +23,41 @@ type NamedEntry = Parameters<typeof historyNameFields>[2] & {
   sequence: number;
 };
 
-/** Each entry's catalog: the definition of its own version and the specs added by it or before. */
-async function catalogs(tx: Tx, caseId: string, entries: readonly NamedEntry[]) {
+/** What a caller already holds of the Case: its state, under the version that state runs. */
+type Known = { versionId: string; state: Pick<CaseState, "definition" | "changes" | "names"> };
+
+/**
+ * Each entry's catalog: the definition of its own version and the specs added by it or before,
+ * from what the caller holds where it holds it, else read.
+ */
+async function catalogs(tx: Tx, caseId: string, entries: readonly NamedEntry[], known?: Known) {
   const last = Math.max(...entries.map((e) => e.sequence));
-  const details = await rows<{ sequence: number; detail: unknown }>(
-    tx,
-    sql`SELECT sequence::int AS sequence, detail FROM case_history WHERE case_id = ${caseId} AND sequence <= ${last} ORDER BY sequence`,
+  const changes =
+    known?.state.changes ??
+    (
+      await rows<{ detail: unknown }>(
+        tx,
+        sql`SELECT detail FROM case_history WHERE case_id = ${caseId} AND sequence <= ${last} ORDER BY sequence`,
+      )
+    ).flatMap((d) => HistoryDetail.parse(d.detail).changes);
+  const definitions = new Map(known ? [[known.versionId, known.state.definition]] : []);
+  const missing = [...new Set(entries.map((e) => e.process_version_id))].filter(
+    (id) => !definitions.has(id),
   );
-  const versionIds = [...new Set(entries.map((e) => e.process_version_id))];
-  const versions = await rows<{ id: string; definition: unknown }>(
-    tx,
-    sql`SELECT id, definition FROM process_versions WHERE id = ANY(${uuidArray(versionIds)})`,
-  );
-  const definitions = new Map(versions.map((v) => [v.id, ProcessDefinition.parse(v.definition)]));
-  const changes = details.map((d) => ({
-    sequence: d.sequence,
-    changes: HistoryDetail.parse(d.detail).changes,
-  }));
+  for (const v of missing.length
+    ? await rows<{ id: string; definition: unknown }>(
+        tx,
+        sql`SELECT id, definition FROM process_versions WHERE id = ANY(${uuidArray(missing)})`,
+      )
+    : [])
+    definitions.set(v.id, ProcessDefinition.parse(v.definition));
   return (entry: NamedEntry) => {
     const definition = definitions.get(entry.process_version_id);
     return {
       definition,
       catalog: RequirementCatalog.of(
         definition,
-        changes.filter((c) => c.sequence <= entry.sequence).flatMap((c) => c.changes),
+        changes.filter((c) => c.sequence <= entry.sequence),
       ),
     };
   };
@@ -57,17 +71,18 @@ type SentenceRow = NamedEntry &
  * `get-case-history`), which calls `reader`, when given, "you". Actors, Attributes, Evidence, and
  * Process versions are named as they are today, as the Audit package names them, and a record a
  * value refers to as it read at `asOf`, so a read as of an instant prints the package's timeline.
+ * A caller that has loaded the Case passes what it `known`s, which is then not read again.
  */
 export async function withHistorySentences<T extends SentenceRow>(
   ctx: Pick<OperationContext, "tx" | "permissions">,
   caseId: string,
   entries: T[],
   reader: string | undefined,
-  asOf: Date | null = null,
+  options: { asOf?: Date | null; known?: Known } = {},
 ): Promise<(T & HistoryNameFields & { sentence: string })[]> {
   if (entries.length === 0) return [];
-  const at = await catalogs(ctx.tx, caseId, entries);
-  const names = await sentenceNames(ctx, caseId, entries, asOf);
+  const at = await catalogs(ctx.tx, caseId, entries, options.known);
+  const names = await sentenceNames(ctx, caseId, entries, options.asOf ?? null, options.known);
   return entries.map((entry) => {
     const { definition, catalog } = at(entry);
     const fields = catalog.historyNames(entry);
@@ -91,17 +106,19 @@ export async function withHistorySentences<T extends SentenceRow>(
  */
 export async function changesSince(
   ctx: Pick<OperationContext, "tx" | "permissions">,
-  caseId: string,
+  loaded: Pick<LoadedCase, "row" | "state">,
   sequence: number,
   reader: string,
 ): Promise<string[]> {
   const latest = await rows<SentenceRow>(
     ctx.tx,
     sql`SELECT ${historyColumns} FROM case_history h LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id
-         WHERE h.case_id = ${caseId} AND h.sequence > ${sequence}
+         WHERE h.case_id = ${loaded.row.id} AND h.sequence > ${sequence}
          ORDER BY h.sequence DESC LIMIT ${CONFLICT_CHANGES_LIMIT}`,
   );
-  const named = await withHistorySentences(ctx, caseId, latest.reverse(), reader);
+  const named = await withHistorySentences(ctx, loaded.row.id, latest.reverse(), reader, {
+    known: { versionId: loaded.row.process_version_id, state: loaded.state },
+  });
   return named.map((e) => e.sentence);
 }
 
@@ -111,17 +128,23 @@ async function sentenceNames(
   caseId: string,
   entries: readonly SentenceRow[],
   asOf: Date | null,
+  known: Known | undefined,
 ): Promise<Omit<HistoryNames, "requirements" | "milestones">> {
   const { tx } = ctx;
   const details = entries.map((e) => HistoryDetail.parse(e.detail));
   const present = <V>(values: (V | null | undefined)[]): V[] => [
     ...new Set(values.filter((v): v is V => v !== null && v !== undefined)),
   ];
-  const actors = await rows<{ id: string; display_name: string }>(
-    tx,
-    sql`SELECT id, display_name FROM actors`,
-  );
-  const actorNames = Object.fromEntries(actors.map((a) => [a.id, a.display_name]));
+  const actorNames =
+    known?.state.names.actors ??
+    Object.fromEntries(
+      (
+        await rows<{ id: string; name: string }>(
+          tx,
+          sql`SELECT id, display_name AS name FROM actors`,
+        )
+      ).map((a) => [a.id, a.name]),
+    );
   const decisions = present(entries.map((e) => e.decision_id));
   const outcomes = decisions.length
     ? await rows<{ id: string; outcome: string }>(
@@ -178,7 +201,7 @@ async function sentenceNames(
     outcomes: Object.fromEntries(outcomes.map((d) => [d.id, d.outcome])),
     evidence: Object.fromEntries(
       evidence.flatMap((e) => {
-        const label = historyEvidenceLabel(e);
+        const label = historyLabels.evidence(e);
         return label ? [[e.id, label]] : [];
       }),
     ),
@@ -186,22 +209,9 @@ async function sentenceNames(
       values.map((v) => [v.id, { attribute: v.slug, value: historyValueText(textOf(v, v.value)) }]),
     ),
     processVersions: Object.fromEntries(
-      versions.map((v) => [v.id, `${v.name} version ${v.version_number}`]),
+      versions.map((v) => [v.id, historyLabels.version(v.name, v.version_number)]),
     ),
   };
-}
-
-/**
- * An Evidence item as a history sentence names it, the same in a read and in the Audit package:
- * "Quote version 2", "Purchase request intake response"; null for one the reader cannot see.
- */
-export function historyEvidenceLabel(item: {
-  document_name: string | null;
-  version_number: number | null;
-  form_name: string | null;
-}): string | null {
-  if (item.document_name !== null) return `${item.document_name} version ${item.version_number}`;
-  return item.form_name === null ? null : `${item.form_name} response`;
 }
 
 /** A value as a history sentence reads it; an empty one was cleared. */

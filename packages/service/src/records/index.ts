@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { attributeUses, refusals } from "@ofrecord/engine";
+import { attributeUses, type Fact, refusals } from "@ofrecord/engine";
 import {
   type AttributeRow,
   type Issue,
@@ -12,8 +12,6 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/data";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { mayDefine, refuseArchived } from "../cases/load-state.ts";
-import { afterRecordChange } from "../cases/reevaluate.ts";
 import {
   databaseCode,
   invalid,
@@ -23,16 +21,17 @@ import {
   ServiceError,
   slugTaken,
 } from "../errors.ts";
-import { definitionChanged, emitEvents } from "../events.ts";
+import { definitionChanged } from "../events.ts";
 import { findIntakeForm, loadFormVersion } from "../forms/index.ts";
-import { reprojectOpenCases } from "../jobs/kinds/rebuild-projections.ts";
+import { reevaluateCase, reprojectOpenCases } from "../jobs/kinds/rebuild-projections.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
 import { asSystem } from "../permissions.ts";
+import { mayDefine, refuseArchived } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
-import { recordDisplayNames } from "./display-name.ts";
+import { recordDisplayNames, retitleCases } from "./display-name.ts";
 import {
   type AttributeDef,
   type AttributeTypeName,
@@ -204,7 +203,7 @@ const updateObject = implement(contracts.updateObject, {
     await ctx.tx.execute(
       sql`UPDATE objects SET name = COALESCE(${input.name ?? null}, name), plural_name = COALESCE(${input.plural_name ?? null}, plural_name) WHERE id = ${input.object_id}`,
     );
-    await definitionChanged(ctx, "object", object.id, object.project_id);
+    definitionChanged(ctx, "object", object.id, object.project_id);
     return loadObject(ctx, input.object_id);
   },
 });
@@ -296,7 +295,7 @@ async function insertObject(
         ON CONFLICT DO NOTHING RETURNING id`,
   );
   if (!inserted) throw slugTaken("object", input.slug, input.projectId);
-  await definitionChanged(ctx, "object", inserted.id, input.projectId);
+  definitionChanged(ctx, "object", inserted.id, input.projectId);
   return inserted.id;
 }
 
@@ -324,7 +323,7 @@ async function insertAttribute(
                 ${input.name}, ${input.slug}, ${input.type}, ${input.is_required ?? false}, ${input.is_unique ?? false}, ${input.is_multi_value ?? false},
                 ${input.default_value == null ? null : jsonb(input.default_value)}, ${jsonb(input.config ?? {})}, ${ctx.actor.id})`,
   );
-  await definitionChanged(ctx, "attribute", id, projectId);
+  definitionChanged(ctx, "attribute", id, projectId);
   return id;
 }
 
@@ -410,7 +409,7 @@ const updateAttribute = implement(contracts.updateAttribute, {
         const message = `Records already share a ${row.name}, so it cannot be unique.`;
         throw new ServiceError("conflict", message, { issues: [{ path: ["is_unique"], message }] });
       });
-    await definitionChanged(ctx, "attribute", row.id, row.project_id);
+    definitionChanged(ctx, "attribute", row.id, row.project_id);
     return loadAttributeRow(ctx, input.attribute_id);
   },
 });
@@ -455,7 +454,7 @@ const archiveAttribute = implement(contracts.archiveAttribute, {
     await ctx.tx.execute(
       sql`UPDATE attributes SET archived_at = ${ctx.now} WHERE id = ${input.attribute_id} AND archived_at IS NULL`,
     );
-    await definitionChanged(ctx, "attribute", row.id, row.project_id);
+    definitionChanged(ctx, "attribute", row.id, row.project_id);
     // A text attribute may title its object's open cases; the projections' repair titles them
     // again, in every project with a process on it, those the caller cannot see among them.
     const objectId = row.type === "text" ? row.object_id : null;
@@ -578,7 +577,7 @@ const createRecord = implement(contracts.createRecord, {
     const projectId = object.project_id;
     // A Record of an Organization-level Object needs `project.write` held Organization-wide.
     ctx.require("project.write", projectId);
-    await refuseArchived(ctx.tx, projectId, "FOR KEY SHARE");
+    await refuseArchived(ctx.tx, projectId);
     const attributes = await attributesOfObject(ctx.tx, object.id);
     const values = withDefaults(attributes, input.values);
     const issues = recordIssues(attributes, values);
@@ -601,6 +600,31 @@ const createRecord = implement(contracts.createRecord, {
   },
 });
 
+/**
+ * After a Record's values change, its cases' titles follow in one statement, and each open case is
+ * re-evaluated in a job of its own (cases/reevaluate.ts), as a role change repairs its cases
+ * (DECISIONS.md): the request holds no Case lock and answers before any case changes. The System
+ * reads every case of the Record, those the caller cannot read among them.
+ */
+async function afterRecordChange(
+  ctx: OperationContext,
+  recordId: string,
+  previous: Record<string, Fact>,
+): Promise<void> {
+  await asSystem(ctx.tx, ctx.session, async (tx, system) => {
+    await retitleCases(tx, recordId, sql`record_id = ${recordId}`);
+    const open = await rows<{ id: string }>(
+      tx,
+      sql`SELECT id FROM cases WHERE record_id = ${recordId} AND final_state IS NULL ORDER BY id`,
+    );
+    await reevaluateCase.enqueueAll(
+      tx,
+      { ...scopeOf(ctx), actorId: system.id },
+      open.map((c) => ({ case_id: c.id, changed: Object.entries(previous) })),
+    );
+  });
+}
+
 const updateRecord = implement(contracts.updateRecord, {
   scope: "handler",
   async handler(ctx, input) {
@@ -608,7 +632,7 @@ const updateRecord = implement(contracts.updateRecord, {
     // serializes writers.
     const record = await loadRecord(ctx, input.record_id, sql`FOR UPDATE`);
     ctx.require("project.write", record.project_id);
-    await refuseArchived(ctx.tx, record.project_id, "FOR KEY SHARE");
+    await refuseArchived(ctx.tx, record.project_id);
     // The values' instant is read once the Record is locked, since a package holds a share lock on
     // it: a change written after a package was read never falls before that package's `as_of`.
     const now = ctx.clock.now();
@@ -624,12 +648,13 @@ const updateRecord = implement(contracts.updateRecord, {
     );
     if (changed.length) {
       await afterRecordChange(ctx, record.id, previous);
-      await emitEvents(ctx.tx, { ...scopeOf(ctx), now }, [
+      ctx.emit([
         {
           type: "record.updated",
           subjectId: record.id,
           projectId: record.project_id,
           payload: { record_id: record.id, object_id: record.object_id, attributes: changed },
+          at: now,
         },
       ]);
     }

@@ -33,13 +33,14 @@ import {
 import {
   type HistoryNames,
   type HistorySentenceEntry,
+  historyLabels,
   historySentence,
   historyStateSentence,
   openSentence,
   startSentence,
 } from "./history-sentence.ts";
 import { evidenceStanding } from "./index.ts";
-import { refusals, statusPhrase } from "./refusals.ts";
+import { caseChanged, intakeDiffers, refusals, statusPhrase } from "./refusals.ts";
 import type { CaseState } from "./state.ts";
 import { capitalize } from "./text.ts";
 import { verify } from "./verify.ts";
@@ -536,6 +537,10 @@ describe("how the engine writes", () => {
       refusals.closeBlocked([r]),
       refusals.closeBlocked([r, name.other]),
       refusals.unknownAttribute(name.attribute),
+      refusals.recordAttribute(name.attribute),
+      refusals.versionNotReady(),
+      refusals.documentArchived(),
+      refusals.notNewer(3),
       refusals.attributeInUse(
         name.attribute,
         [{ process: name.project, requirements: [r, name.other] }],
@@ -633,6 +638,10 @@ describe("how the engine writes", () => {
         `${r} and ${name.other} were added to this case and must be satisfied, waived, or withdrawn before the case can be closed.`,
       ],
       ["unknown-attribute", `There is no attribute ${name.attribute} on this case.`],
+      ["record-attribute", `${name.attribute} belongs to the record; change it on the record.`],
+      ["version-not-ready", "Only a ready version can be added as evidence."],
+      ["document-archived", "An archived document cannot be added as evidence."],
+      ["not-newer", "This case already runs under version 3 or later."],
       [
         "attribute-in-use",
         `${name.project} uses ${name.attribute} in ${r} and ${name.other}. The form ${name.policy} sets ${name.attribute}. Remove it there to archive ${name.attribute}.`,
@@ -667,6 +676,37 @@ describe("how the engine writes", () => {
     expectWritten(
       [...rendered.map((x) => x.message), ...statuses],
       [...sampleNames, "Maybe", "Return"],
+    );
+  });
+
+  it("says a stale version, an intake answer that differs, and each label by the rules", () => {
+    const said: string[] = [
+      caseChanged,
+      intakeDiffers(name.attribute),
+      historyLabels.version(name.project, 2),
+      String(
+        historyLabels.evidence({ document_name: name.policy, version_number: 2, form_name: null }),
+      ),
+      String(
+        historyLabels.evidence({ document_name: null, version_number: null, form_name: name.role }),
+      ),
+      historyLabels.theResponse(name.role),
+    ];
+    expect(said).toEqual([
+      "The case changed since you last saw it.",
+      `This differs from the record's ${name.attribute}.`,
+      `${name.project} version 2`,
+      `${name.policy} version 2`,
+      `${name.role} response`,
+      `the ${name.role} response`,
+    ]);
+    expect(
+      historyLabels.evidence({ document_name: null, version_number: null, form_name: null }),
+    ).toBeNull();
+    // A label is a name inside a sentence, so it is checked as one.
+    expectWritten(
+      [...said.slice(0, 2), ...said.slice(2).map((label) => `${capitalize(label)} was added.`)],
+      sampleNames,
     );
   });
 

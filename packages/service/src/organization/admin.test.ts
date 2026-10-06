@@ -1,8 +1,8 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ensureRole } from "../bootstrap.ts";
 import { isServiceError } from "../errors.ts";
-import { ensureRole } from "../permissions.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import {

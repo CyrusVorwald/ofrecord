@@ -11,7 +11,7 @@ import {
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { revokeLinksForAssignments } from "../auth/magic-links.ts";
-import { emitEvents, type OutboundEvent } from "../events.ts";
+import type { OutboundEvent } from "../events.ts";
 import { deadline } from "../jobs/kinds/deadline.ts";
 import {
   noticeKey,
@@ -21,9 +21,10 @@ import {
 } from "../notifications/index.ts";
 import { activeGrants } from "../permissions.ts";
 import { retitleCases } from "../records/display-name.ts";
+import type { OperationContext } from "../registry/definition.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
-import { textArray, uuidArray } from "../sql.ts";
+import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { repairInstant } from "./instant.ts";
 import { type LoadedCase, loadCase } from "./load-state.ts";
@@ -187,14 +188,18 @@ async function applyAssignments(
   const { historyId } = input;
   // A command's rows open with its transaction, whose entry gives them their instant; a repair's
   // record its own instant, from the clock, which a read as of an instant compares.
-  const openedAt = historyId ? sql`DEFAULT` : sql`${scope.now}`;
-  for (const a of plan.opened) {
-    const requirementRowId = input.rowIdOf(a.requirementId);
+  const openedAt = historyId ? sql`now()` : sql`${scope.now}::timestamptz`;
+  if (plan.opened.length) {
+    const opened = plan.opened.map((a) => ({ ...a, row: input.rowIdOf(a.requirementId) }));
     await tx.execute(
       sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_actor_id, assignee_role, barred_actor_ids, due_at, status, created_at, updated_at, created_by_actor_id)
-          VALUES (${a.id}, ${scope.organizationId}, ${input.projectId}, ${input.caseId}, ${requirementRowId}, ${a.assigneeActorId}, ${a.assigneeRole ?? null},
-                  ${uuidArray(a.barredActorIds ?? [])}, ${a.dueAt ?? null}, 'open', ${openedAt}, ${openedAt}, ${scope.actorId})`,
+          SELECT o.id, ${scope.organizationId}::uuid, ${input.projectId}::uuid, ${input.caseId}::uuid, o."row", o."assigneeActorId", o."assigneeRole",
+                 COALESCE(o."barredActorIds", '{}'), o."dueAt", 'open', ${openedAt}, ${openedAt}, ${scope.actorId}::uuid
+            FROM jsonb_to_recordset(${jsonb(opened)}) AS o(id uuid, "row" uuid, "assigneeActorId" uuid, "assigneeRole" text, "barredActorIds" uuid[], "dueAt" timestamptz)`,
     );
+  }
+  for (const a of plan.opened) {
+    const requirementRowId = input.rowIdOf(a.requirementId);
     if (a.dueAt && a.dueAt > scope.now && requirementRowId) {
       await deadline.enqueue(
         tx,
@@ -208,14 +213,19 @@ async function applyAssignments(
       );
     }
   }
-  for (const u of plan.updated) {
+  if (plan.updated.length) {
     await tx.execute(
-      sql`UPDATE assignments SET assignee_role = ${u.role}, barred_actor_ids = ${uuidArray(u.barred)} WHERE id = ${u.id}`,
+      sql`UPDATE assignments a SET assignee_role = u.role, barred_actor_ids = u.barred
+            FROM jsonb_to_recordset(${jsonb(plan.updated)}) AS u(id uuid, role text, barred uuid[])
+           WHERE a.id = u.id`,
     );
   }
-  for (const c of plan.closed) {
+  if (plan.closed.length) {
+    const closed = plan.closed.map((c) => ({ id: c.id, reason: c.reason }));
     await tx.execute(
-      sql`UPDATE assignments SET status = ${c.reason}, completed_by_history_id = ${historyId}, closed_at = ${scope.now} WHERE id = ${c.id}`,
+      sql`UPDATE assignments a SET status = c.reason, completed_by_history_id = ${historyId}::uuid, closed_at = ${scope.now}::timestamptz
+            FROM jsonb_to_recordset(${jsonb(closed)}) AS c(id uuid, reason text)
+           WHERE a.id = c.id`,
     );
   }
   await revokeLinksForAssignments(
@@ -376,26 +386,28 @@ async function reportFor(
  * and `skipActorId`, the Actor whose command runs the repair, is not told of any. The rows record
  * the clock's instant, or just after the Case's latest entry when the clock is not later (a clock
  * that stepped back, or hosts whose clocks disagree), so a read as of that entry or earlier is
- * unchanged; notices are due by the clock. `emit` writes the Assignment events of what it did; the
- * caller runs it last, as a command's (persist.ts).
+ * unchanged; notices are due by the clock. The Assignment events of what it did are queued, and the
+ * transaction writes them last.
  */
 export async function repairProjections(
-  tx: Tx,
+  ctx: Pick<OperationContext, "tx" | "emit">,
   scope: Scope,
   caseId: string,
   options: { skipActorId?: string } = {},
-): Promise<{ report: ProjectionReport; emit(): Promise<void> }> {
+): Promise<ProjectionReport> {
+  const { tx } = ctx;
   const loaded = await loadCase(tx, { caseId, forUpdate: true });
   // The stored title is a projection too: an Attribute archived since no longer titles the case.
   await retitleCases(tx, loaded.row.record_id, sql`id = ${caseId}`);
   const rowsAt = { ...scope, now: await repairInstant(tx, caseId, scope.now) };
   const { report, reconcile, evaluation } = await reportFor(tx, loaded, rowsAt.now);
-  for (const r of report.requirement_statuses) {
-    if (r.row_id) {
-      await tx.execute(
-        sql`UPDATE case_requirements SET status = ${r.expected}, awaiting_reconfirmation = ${r.expected_awaiting} WHERE id = ${r.row_id}`,
-      );
-    }
+  const statuses = report.requirement_statuses.filter((r) => r.row_id);
+  if (statuses.length) {
+    await tx.execute(
+      sql`UPDATE case_requirements cr SET status = r.expected, awaiting_reconfirmation = r.expected_awaiting
+            FROM jsonb_to_recordset(${jsonb(statuses)}) AS r(row_id uuid, expected text, expected_awaiting boolean)
+           WHERE cr.id = r.row_id`,
+    );
   }
   await applyAssignments(tx, rowsAt, reconcile, report.assignments);
   if (report.case.final_state) {
@@ -443,10 +455,8 @@ export async function repairProjections(
         earlier.get(`${assignmentId}:${actorId}`)?.count ?? 0,
       ),
   });
-  return {
-    report,
-    emit: () => emitEvents(tx, scope, assignmentEvents(report.assignments, reconcile)),
-  };
+  ctx.emit(assignmentEvents(report.assignments, reconcile).map((e) => ({ ...e, at: scope.now })));
+  return report;
 }
 
 /** The Role each Requirement's assignment policy names, where it names one. */

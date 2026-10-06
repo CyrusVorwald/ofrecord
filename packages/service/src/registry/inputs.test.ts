@@ -227,6 +227,31 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
     );
   });
 
+  it("answers a project the caller cannot see not found, whatever they hold across the organization", async () => {
+    // An Organization-wide Viewer sees every Project and may define in none.
+    await h.grantRole("approver", "Viewer", null);
+    try {
+      await expect(
+        h.run("create-object", "approver", {
+          project_id: uuidv7(),
+          name: "Ghost",
+          plural_name: "Ghosts",
+          slug: "ghost",
+        }),
+      ).rejects.toMatchObject({ code: "not_found", message: "That project was not found." });
+      await expect(
+        h.run("create-object", "approver", {
+          project_id: pr.projectId,
+          name: "Ghost",
+          plural_name: "Ghosts",
+          slug: "ghost",
+        }),
+      ).rejects.toMatchObject({ code: "not_permitted" });
+    } finally {
+      await h.revokeGrants("approver", { role: "Viewer", projectId: null });
+    }
+  });
+
   it("names a value of the wrong type in plain language", async () => {
     const upload = (input: object) =>
       h.run("create-upload", "requester", { project_id: pr.projectId, ...input });

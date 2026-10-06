@@ -1,5 +1,7 @@
 import { type HistoryNameFields, historyNameFields } from "@ofrecord/engine";
-import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import { ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
+import { one, type Tx } from "../session/index.ts";
 
 /** A change as the history detail and the engine's state record it; only its spec is read here. */
 interface SpecChange {
@@ -21,7 +23,6 @@ export class RequirementCatalog {
   /** Specs a Case gained by `added`, the latest per id. */
   private readonly addedSpecs: ReadonlyMap<string, Requirement>;
 
-  // Plain fields, not parameter properties: Node strips types and cannot rewrite those.
   private constructor(
     definition: ProcessDefinition | undefined,
     specs: ReadonlyMap<string, Requirement>,
@@ -88,4 +89,28 @@ export class RequirementCatalog {
       throw new Error("A history entry names a process version that is not visible.");
     return historyNameFields(this.definition, this.specs, entry);
   }
+}
+
+/**
+ * One Case Requirement's spec, read from its row and the Case's Process version: from the version's
+ * definition, else the inline spec an `add-requirement` stored on `case_requirements.spec`.
+ */
+export async function loadRequirementSpec(
+  tx: Tx,
+  caseRequirementRowId: string,
+): Promise<Requirement | undefined> {
+  const found = await one<{ requirement_id: string; spec: unknown; definition: unknown }>(
+    tx,
+    sql`SELECT cr.requirement_id, cr.spec, pv.definition
+          FROM case_requirements cr
+          JOIN cases c ON c.id = cr.case_id
+          JOIN process_versions pv ON pv.id = c.process_version_id
+         WHERE cr.id = ${caseRequirementRowId}`,
+  );
+  if (!found) return undefined;
+  const spec = found.spec == null ? undefined : Requirement.parse(found.spec);
+  const added = spec ? [{ kind: "added" as const, requirementId: spec.id, spec }] : [];
+  return RequirementCatalog.of(ProcessDefinition.parse(found.definition), added).spec(
+    found.requirement_id,
+  );
 }

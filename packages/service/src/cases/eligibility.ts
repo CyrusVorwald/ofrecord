@@ -45,21 +45,25 @@ export async function resolveEligibility(
   starterId: string,
 ): Promise<Record<string, string[]>> {
   const roles = requirements.flatMap((r) => ("role" in r.assignment ? [r.assignment.role] : []));
-  const pooled = await rows<{ role: string; actor_id: string }>(
-    tx,
-    sql`SELECT r.role, m.actor_id FROM members m JOIN actors a ON a.id = m.actor_id,
-                unnest(${textArray(roles)}) AS r(role)
-         WHERE a.disabled_at IS NULL
-           AND ${poolAsks(sql`m.actor_id`, sql`r.role`, sql`${projectId}::uuid`, sql`${starterId}::uuid`)}`,
-  );
+  const pooled = roles.length
+    ? await rows<{ role: string; actor_id: string }>(
+        tx,
+        sql`SELECT r.role, m.actor_id FROM members m JOIN actors a ON a.id = m.actor_id,
+                    unnest(${textArray(roles)}) AS r(role)
+             WHERE a.disabled_at IS NULL
+               AND ${poolAsks(sql`m.actor_id`, sql`r.role`, sql`${projectId}::uuid`, sql`${starterId}::uuid`)}`,
+      )
+    : [];
   const emails = requirements.flatMap((r) =>
     "members" in r.assignment ? r.assignment.members.map(memberKey) : [],
   );
-  const members = await rows<{ email: string; actor_id: string }>(
-    tx,
-    sql`SELECT lower(m.email) AS email, m.actor_id FROM members m JOIN actors a ON a.id = m.actor_id
-         WHERE m.status = 'active' AND a.disabled_at IS NULL AND lower(m.email) = ANY(${textArray(emails)})`,
-  );
+  const members = emails.length
+    ? await rows<{ email: string; actor_id: string }>(
+        tx,
+        sql`SELECT lower(m.email) AS email, m.actor_id FROM members m JOIN actors a ON a.id = m.actor_id
+             WHERE m.status = 'active' AND a.disabled_at IS NULL AND lower(m.email) = ANY(${textArray(emails)})`,
+      )
+    : [];
   const byEmail = new Map(members.map((m) => [m.email, m.actor_id]));
   const out: Record<string, string[]> = {};
   for (const r of requirements) {

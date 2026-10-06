@@ -1,45 +1,25 @@
 import type { z } from "zod";
-import type { FailedJobSubject } from "../notifications/raise.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import type { Scope } from "../scope.ts";
 import type { Tx } from "../session/index.ts";
 import type { ClaimedJob } from "./queue.ts";
 import * as queue from "./queue.ts";
-import type { JobKind, WorkerView } from "./worker.ts";
+import type { JobKind, TypedJob } from "./worker.ts";
 
-/** A claimed job whose payload its kind's schema has read. */
-type TypedJob<P> = Omit<ClaimedJob, "payload"> & { payload: P };
-
-type Body<P> =
-  | {
-      /** Runs in one transaction the worker opens; `worker.kinds` is every kind it knows. */
-      handler(ctx: OperationContext, job: TypedJob<P>, worker: WorkerView): Promise<void>;
-      perform?: undefined;
-    }
-  | {
-      /** Opens its own transactions with `worker.transaction`, for slow work that holds no lock. */
-      perform(job: TypedJob<P>, worker: WorkerView): Promise<void>;
-      handler?: undefined;
-    };
-
-type JobKindSpec<S extends z.ZodType> = {
+type JobKindSpec<S extends z.ZodType> = JobKind<z.output<S>> & {
   name: string;
   payload: S;
   /** Dedupes identical pending work per Organization. */
   key?(payload: z.output<S>, scope: Scope): string;
-  maxAttempts: number;
-  leaseSeconds: number;
-  /** What a job that ran out of attempts was for, so it is raised to a person (see `JobKind`). */
-  failure?(ctx: OperationContext, job: TypedJob<z.output<S>>): Promise<FailedJobSubject | null>;
-  /** What the job's own subject records when it ran out of attempts (see `JobKind`). */
-  onFailed?(ctx: OperationContext, job: TypedJob<z.output<S>>, error: string): Promise<void>;
-} & Body<z.output<S>>;
+};
 
 /** A kind the worker runs, with its name and an `enqueue` that takes only its own payload. */
 type DefinedJobKind<P> = JobKind & {
   name: string;
   /** Inserts the job in the caller's transaction; null when its key already has a pending job. */
   enqueue(tx: Tx, scope: Scope, payload: P, options?: { runAt?: Date }): Promise<string | null>;
+  /** Inserts one job per payload in one statement, for a kind with no key, such as one per open Case. */
+  enqueueAll(tx: Tx, scope: Scope, payloads: readonly P[]): Promise<void>;
 };
 
 /**
@@ -92,6 +72,13 @@ export function defineJobKind<S extends z.ZodType>(
         ...(spec.key ? { key: spec.key(parsed, scope) } : {}),
         ...(options.runAt ? { runAt: options.runAt } : {}),
       });
+    },
+    async enqueueAll(tx: Tx, scope: Scope, payloads: readonly z.input<S>[]) {
+      const jobs = payloads.map((p) => ({
+        kind: spec.name,
+        payload: spec.payload.parse(p) as Record<string, unknown>,
+      }));
+      await queue.enqueueAll(tx, scope, jobs);
     },
   };
   const { perform, handler } = spec;

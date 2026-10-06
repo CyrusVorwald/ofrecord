@@ -1,5 +1,11 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { canonical, consequence, startCase as engineStart, historyCommand } from "@ofrecord/engine";
+import {
+  canonical,
+  consequence,
+  startCase as engineStart,
+  historyCommand,
+  intakeDiffers,
+} from "@ofrecord/engine";
 import {
   type CaseRow,
   type CommandOutput,
@@ -29,6 +35,7 @@ import {
   toLiteral,
   withDefaults,
 } from "../records/values.ts";
+import { inSavepoint } from "../registry/context.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one } from "../session/index.ts";
@@ -60,7 +67,7 @@ export const startCase = implement(contracts.startCase, {
   async handler(ctx, body): Promise<z.input<typeof CommandOutput>> {
     try {
       // A savepoint: a preview throws out of it and its writes roll back while the outer transaction stands.
-      return await ctx.tx.transaction((inner) => start({ ...ctx, tx: inner }, body));
+      return await inSavepoint(ctx, (inner) => start(inner, body));
     } catch (error) {
       if (error instanceof PreviewOnly) return error.preview;
       throw error;
@@ -80,8 +87,7 @@ async function resolveIntake(
   definition: ProcessDefinition,
 ) {
   const form = await findIntakeForm(ctx.tx, input.project_id, definition.intake);
-  if (!form?.current_version_id)
-    throw invalid(`The intake form ${definition.intake} is not available in this project.`);
+  if (!form?.current_version_id) throw invalid("This process has no intake form in this project.");
   const formVersion = await loadFormVersion(ctx.tx, form.current_version_id);
   if (input.intake_form_response_id) {
     const response = await one<{ id: string; values: Record<string, unknown>; form_id: string }>(
@@ -163,7 +169,7 @@ async function resolveRecord(
     if (canonical(toLiteral(a, answer)) !== canonical(toLiteral(a, held[a.slug] ?? null)))
       issues.push({
         path: ["intake_values", field.slug],
-        message: `This differs from the record's ${a.name}.`,
+        message: intakeDiffers(a.name),
       });
   }
   if (issues.length) throw invalidFields(issues);
@@ -274,7 +280,7 @@ async function start(
     responseId: intake.responseId,
   });
   const historyId = uuidv7();
-  const persisted = await persistResult({
+  const xid = await persistResult({
     ctx,
     loaded: { row, projectId: input.project_id, requirementRowIds: new Map() },
     result: started,
@@ -291,12 +297,10 @@ async function start(
     asOf: null,
     at: ctx.now,
   });
-  // The events last, as a command writes them (persist.ts, `Persisted.emit`).
-  await persisted.emit();
   return {
     ...detail,
     history_id: historyId,
-    xid: persisted.xid,
+    xid,
     difference: started.difference,
   };
 }

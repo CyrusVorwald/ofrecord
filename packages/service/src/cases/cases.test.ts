@@ -502,8 +502,10 @@ describe.skipIf(!hasDatabase())("cases", () => {
         sql`UPDATE case_requirements SET status = 'open' WHERE case_id = ${c.case.id} AND requirement_id = 'budget'`,
       ),
     );
-    const dirty = await h.sql("admin", (tx) => repairProjections(tx, adminScope(), c.case.id));
-    expect(dirty.report.requirement_statuses).toMatchObject([
+    const dirty = await h.inContext("admin", (ctx) =>
+      repairProjections(ctx, adminScope(), c.case.id),
+    );
+    expect(dirty.requirement_statuses).toMatchObject([
       { requirement_id: "budget", stored: "open", expected: "satisfied" },
     ]);
     const clean = await h.sql("admin", (tx) =>
@@ -673,7 +675,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
     expect(ended.case.process_version_id).toBe(processVersionId);
   });
 
-  it("re-evaluates open cases when a record attribute changes, and records only when something changed", async () => {
+  it("re-evaluates open cases in jobs when a record attribute changes, and records only when something changed", async () => {
     const third = await h.run<CommandResult>("start-case", "requester", {
       project_id: projectId,
       process_id: processId,
@@ -688,6 +690,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
       record_id: third.case.record_id,
       values: { vendor: "Servers Ltd" },
     });
+    await h.drain();
     let history = await h.run<{
       items: { command: string; actor_id: string; detail: { changed_attributes?: string[] } }[];
     }>("get-case-history", "requester", {
@@ -699,9 +702,14 @@ describe.skipIf(!hasDatabase())("cases", () => {
       record_id: third.case.record_id,
       values: { amount: { amount: "1000", currency: "USD" } },
     });
-    history = await h.run<{
-      items: { command: string; actor_id: string; detail: { changed_attributes?: string[] } }[];
-    }>("get-case-history", "requester", { project_id: projectId, case_id: third.case.id });
+    const read = () =>
+      h.run<{
+        items: { command: string; actor_id: string; detail: { changed_attributes?: string[] } }[];
+      }>("get-case-history", "requester", { project_id: projectId, case_id: third.case.id });
+    // The request answers before the case changes; the job it queued changes it.
+    expect((await read()).items.map((e) => e.command)).toEqual(["start_case"]);
+    expect(await h.drain()).toBeGreaterThan(0);
+    history = await read();
     expect(history.items.map((e) => e.command)).toEqual(["start_case", "reevaluate"]);
     expect(history.items[1]?.actor_id).toBe(h.organization.systemActorId);
     expect(history.items[1]?.detail.changed_attributes).toEqual(["amount"]);

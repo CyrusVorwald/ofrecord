@@ -1,8 +1,7 @@
 /** Pure engine. No I/O. See docs/case-model.md and docs/process-definition.md. */
 
-import type { ProcessDefinition, Refusal } from "@ofrecord/schemas";
+import type { Refusal } from "@ofrecord/schemas";
 import { addEvidenceDenied } from "./commands/data.ts";
-import { migrationPlan as plan } from "./commands/lifecycle.ts";
 import {
   analyzeEvidence,
   type DocumentTarget,
@@ -16,6 +15,7 @@ import { type Assignment, assignments as project } from "./projections.ts";
 import { refusals } from "./refusals.ts";
 import type { Actor, CaseState } from "./state.ts";
 
+export { commandAuthority } from "./commands/context.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";
 export { definitionChanges } from "./definition-changes.ts";
@@ -32,6 +32,7 @@ export {
   type HistoryNameFields,
   type HistoryNames,
   type HistorySentenceEntry,
+  historyLabels,
   historyNameFields,
   historySentence,
   historyStateSentence,
@@ -40,7 +41,7 @@ export {
 } from "./history-sentence.ts";
 export type { Assignment, ClosedReason } from "./projections.ts";
 export { closedReason, storedStatus } from "./projections.ts";
-export { refusals } from "./refusals.ts";
+export { caseChanged, intakeDiffers, refusals } from "./refusals.ts";
 export type * from "./state.ts";
 export { isPending, isWorkable } from "./status.ts";
 /**
@@ -62,11 +63,6 @@ export { memberKey, verify } from "./verify.ts";
 /** The desired Assignments for a Case as it stands; the service re-projects on Role grant changes. */
 export function assignments(state: CaseState, now: Date): Assignment[] {
   return project(analyze(state, now), state);
-}
-
-/** What migrating a Case to `definition` would add, remove, tighten, and leave removed. */
-export function migrationPlan(state: CaseState, definition: ProcessDefinition, now: Date) {
-  return plan(state, analyze(state, now), definition);
 }
 
 /**

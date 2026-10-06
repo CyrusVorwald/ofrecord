@@ -55,7 +55,7 @@ export async function claimKey(
     const existing = await one<Row>(
       tx,
       sql`SELECT id, state, request_hash, status, response, started_at FROM idempotency_keys
-           WHERE actor_id = ${session.actorId} AND key = ${input.key}`,
+           WHERE organization_id = ${session.organizationId} AND actor_id = ${session.actorId} AND key = ${input.key}`,
     );
     if (!existing) throw inFlight();
     if (existing.request_hash !== input.hash) {

@@ -2,6 +2,7 @@ import type { Db } from "@ofrecord/db";
 import type { Clock, Ports } from "@ofrecord/ports";
 import type { ActorKind, Channel, OperationDefinition } from "@ofrecord/schemas";
 import type { z } from "zod";
+import type { OutboundEvent } from "../events.ts";
 import type { EffectivePermissions } from "../permissions.ts";
 import type { BoundSession, Tx } from "../session/index.ts";
 
@@ -63,6 +64,11 @@ export interface OperationContext extends CallerContext {
   afterCommit(fn: () => Promise<void>): void;
   /** Work that undoes an external effect if the transaction rolls back, such as removing bytes just stored. */
   onRollback(fn: () => Promise<void>): void;
+  /**
+   * Queues events for the transaction's outbox. They are written as its last statement, under the
+   * Organization's events lock, which is then held only until commit (DECISIONS.md, events last).
+   */
+  emit(events: readonly OutboundEvent[]): void;
 }
 
 /**
@@ -85,7 +91,7 @@ export interface Operation<In extends z.ZodType = z.ZodType, Out extends z.ZodTy
     Implementation<OperationDefinition<In, Out>> {}
 
 /** What the service adds to a contract: where the permission check happens, and the handler. */
-export interface Implementation<C extends OperationDefinition> {
+interface Implementation<C extends OperationDefinition> {
   /** Required for reads and writes; ignored for commands. */
   scope?: PermissionScope;
   prepare?: Prepare<z.output<C["input"]>>;
@@ -104,8 +110,5 @@ export function implement<C extends OperationDefinition>(
   contract: C,
   implementation: Implementation<C>,
 ): Operation<C["input"], C["output"]> {
-  if (contract.kind !== "command" && !implementation.scope) {
-    throw new Error(`Operation ${contract.name} must say where its permission check happens.`);
-  }
   return { ...contract, ...implementation };
 }

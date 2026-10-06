@@ -1,8 +1,8 @@
 import { purchaseRequest, withMilestone, withRequirement } from "@ofrecord/engine/fixtures";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ensureRole } from "../bootstrap.ts";
 import { isServiceError } from "../errors.ts";
-import { ensureRole } from "../permissions.ts";
 import { rows } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";

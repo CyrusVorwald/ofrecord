@@ -12,12 +12,13 @@ import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
+import { ensureRole } from "../bootstrap.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
 import { invalid, notFound, refused, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import { ensureForm, findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
-import { asSystem, ensureRole } from "../permissions.ts";
+import { asSystem } from "../permissions.ts";
 import { ensurePolicy } from "../policies/index.ts";
 import { attributeRowColumns, ensureObject } from "../records/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -25,7 +26,7 @@ import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, visibleProject } from "../sql.ts";
 import { type Template, templates } from "../templates/purchase-request.ts";
-import { nextVersionNumber, refuseStaleBase } from "../versions.ts";
+import { refuseStaleBase } from "../versions.ts";
 import { resolveReferences } from "./references.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
@@ -102,10 +103,16 @@ async function saveVersion(
   base?: string | null,
 ) {
   const parent = { table: sql`processes`, id: process.id, name: process.name };
-  const current = await refuseStaleBase(ctx.tx, parent, processVersions, base, {
-    code: "process-changed",
-    missing: "That process version was not found.",
-  });
+  const { current, next: versionNumber } = await refuseStaleBase(
+    ctx.tx,
+    parent,
+    processVersions,
+    base,
+    {
+      code: "process-changed",
+      missing: "That process version was not found.",
+    },
+  );
   // What it changes from the version it replaces: the base, or the current one read under the lock.
   const { sentences, report, changes } = await check(
     ctx,
@@ -122,7 +129,6 @@ async function saveVersion(
       { report },
     );
   }
-  const versionNumber = await nextVersionNumber(ctx.tx, parent, processVersions);
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, created_by_actor_id)
@@ -139,7 +145,7 @@ async function saveVersion(
     subjectId: id,
     detail: { process_id: process.id, version_number: versionNumber },
   });
-  await definitionChanged(ctx, "process", process.id, process.project_id, versionNumber);
+  definitionChanged(ctx, "process", process.id, process.project_id, versionNumber);
   return loadProcessVersion(ctx.tx, id);
 }
 
@@ -348,7 +354,7 @@ async function insertProcess(
         ON CONFLICT (project_id, slug) DO NOTHING RETURNING id`,
   );
   if (!inserted) throw slugTaken("process", input.slug, projectId);
-  await definitionChanged(ctx, "process", inserted.id, projectId);
+  definitionChanged(ctx, "process", inserted.id, projectId);
   return inserted.id;
 }
 

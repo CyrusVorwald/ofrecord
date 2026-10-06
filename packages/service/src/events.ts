@@ -1,17 +1,15 @@
 import type { Db } from "@ofrecord/db";
-import { uuidv7 } from "@ofrecord/db/ids";
-import { settingNames } from "@ofrecord/db/session";
 import type { EventType } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { systemActorOf } from "./permissions.ts";
-import { type Scope, scopeOf } from "./scope.ts";
-import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
-import { jsonb } from "./sql.ts";
+import { asActor, systemActorOf } from "./permissions.ts";
+import type { OperationContext } from "./registry/definition.ts";
+import { type BoundSession, one, rows, withSession } from "./session/index.ts";
 
 /**
  * The delivery outbox (docs/api-surface.md, Events): rows written in the same transaction as the
- * change, payloads in public API shapes, and a notification on commit for the stream to wake on.
+ * change, payloads in public API shapes, and a notification on commit for the stream to wake on. A
+ * handler queues them with `ctx.emit`, and the transaction writes them last (registry/context.ts).
  */
 export interface OutboundEvent {
   type: EventType;
@@ -23,6 +21,8 @@ export interface OutboundEvent {
   projectId: string | null;
   caseId?: string;
   payload: Record<string, unknown>;
+  /** Its `occurred_at` when the change records an instant of its own, such as a command's entry. */
+  at?: Date;
 }
 
 /**
@@ -30,13 +30,13 @@ export interface OutboundEvent {
  * definition, and a saved version gives its number.
  */
 export const definitionChanged = (
-  ctx: { tx: Tx; session: { organizationId: string }; actor: { id: string }; now: Date },
+  ctx: Pick<OperationContext, "emit">,
   kind: "process" | "form" | "policy" | "object" | "attribute",
   id: string,
   projectId: string | null,
   versionNumber?: number,
-): Promise<void> =>
-  emitEvents(ctx.tx, scopeOf(ctx), [
+): void =>
+  ctx.emit([
     {
       type: "definition.changed",
       subjectId: id,
@@ -53,39 +53,6 @@ export const EventNotification = z.object({
   last_sequence: z.number().int(),
 });
 export type EventNotification = z.infer<typeof EventNotification>;
-
-/**
- * Writes events and announces the last on commit. Each takes its `sequence` from the table's
- * identity while this transaction holds the Organization's events lock, which it keeps until commit,
- * so within an Organization sequences rise in commit order and a stream that has read sequence N
- * has read every committed event below it. Ids stay UUIDv7 and play no part in the order.
- */
-export async function emitEvents(
-  tx: Tx,
-  scope: Scope,
-  events: readonly OutboundEvent[],
-): Promise<void> {
-  if (events.length === 0) return;
-  await tx.execute(
-    sql`SELECT pg_advisory_xact_lock(hashtext(${`events:${scope.organizationId}`}))`,
-  );
-  let lastSequence = 0;
-  for (const e of events) {
-    const id = uuidv7();
-    const [written] = await rows<{ sequence: string }>(
-      tx,
-      sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, case_id, payload, occurred_at, created_by_actor_id)
-          VALUES (${id}, ${scope.organizationId}, ${e.projectId}, ${e.type}, ${e.subjectId}, ${e.caseId ?? null}, ${jsonb(e.payload)}, ${scope.now}, ${scope.actorId})
-          RETURNING sequence`,
-    );
-    lastSequence = Number(written?.sequence);
-  }
-  const notification: EventNotification = {
-    organization_id: scope.organizationId,
-    last_sequence: lastSequence,
-  };
-  await tx.execute(sql`SELECT pg_notify(${EVENTS_CHANNEL}, ${JSON.stringify(notification)})`);
-}
 
 /** One row of the outbox as the stream carries it (docs/api-surface.md, REST conventions). */
 export interface StoredEvent {
@@ -118,8 +85,9 @@ export async function newestEventSequence(db: Db, session: BoundSession): Promis
   return withSession(db, { organizationId }, async (tx) => {
     const system = await systemActorOf(tx, organizationId);
     if (!system) return null;
-    await tx.execute(sql`SELECT set_config(${settingNames.actorId}, ${system.id}, true)`);
-    const found = await one<{ sequence: string }>(tx, newestEventQuery(organizationId));
+    const found = await asActor(tx, system.id, (inner) =>
+      one<{ sequence: string }>(inner, newestEventQuery(organizationId)),
+    );
     return found ? Number(found.sequence) : null;
   });
 }

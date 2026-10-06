@@ -1,3 +1,4 @@
+import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { SQL, sql } from "drizzle-orm";
@@ -83,6 +84,16 @@ function recordStatements(tx: Tx, statements: string[]): Tx {
   });
 }
 
+/** The database with each transaction's statements recorded, the context's own as well as a handler's. */
+const recordingDb = (db: Db, statements: string[]): Db =>
+  new Proxy(db, {
+    get(target, property, receiver) {
+      if (property !== "transaction") return Reflect.get(target, property, receiver);
+      return (fn: (tx: Tx) => Promise<unknown>) =>
+        target.transaction((tx) => fn(recordStatements(tx, statements)));
+    },
+  });
+
 describe.skipIf(!hasDatabase())("assignments", () => {
   let h: Harness;
   let projectId: string;
@@ -106,11 +117,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
   const report = (caseId: string) =>
     h.sql("admin", (tx) => projectionReport(tx, { caseId, now: h.clock.now() }));
   const repair = (caseId: string) =>
-    h.sql("admin", async (tx) => {
-      const repaired = await repairProjections(tx, scope(), caseId);
-      await repaired.emit();
-      return repaired.report;
-    });
+    h.inContext("admin", (ctx) => repairProjections(ctx, scope(), caseId));
   const listCases = (person: Person, input: Record<string, unknown> = {}) =>
     h.run<Page<ListedCase>>("list-cases", person, { project_id: projectId, limit: 200, ...input });
   /** Every open assignment waiting on the person, read page by page. */
@@ -317,11 +324,13 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     const eventsBefore = await h.sql("admin", (tx) =>
       rows<{ max: string | null }>(tx, sql`SELECT max(sequence)::text AS max FROM events`),
     );
-    await h.run("migrate-case", "admin", {
-      project_id: projectId,
-      case_id: caseId,
-      process_version_id: v2.id,
-    });
+    const migrate = { project_id: projectId, case_id: caseId, process_version_id: v2.id };
+    // The engine finds the version changes nothing it records; its preview is the one answered.
+    const previewed = await h.run("migrate-case", "admin", migrate, { dryRun: true });
+    expect(previewed).toMatchObject({ dry_run: true, before: {}, after: {} });
+    expect((await openRows(caseId, "budget"))[0]?.id).toBe(before?.id);
+    const migrated = await h.run<{ history_id: string | null }>("migrate-case", "admin", migrate);
+    expect(migrated.history_id).toBeNull();
     const [after] = await openRows(caseId, "budget");
     expect(after?.assignee_role).toBe("Approver");
     expect(after?.id).not.toBe(before?.id);
@@ -616,24 +625,29 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     expect(resolved.ok).toBe(true);
   });
 
-  it("reads the whole Case before it takes the Organization's events lock", async () => {
+  it("writes the events last, once the whole Case is read, wherever the handler queues them", async () => {
     const caseId = (await h.submittedPurchase()).id;
-    const statements: string[] = [];
-    await runInContext(
-      h.deps,
-      h.caller("reviewer"),
-      { auditSubject: { kind: "operation", detail: {} } },
-      (ctx) => {
-        return runCaseCommand(
-          { ...ctx, tx: recordStatements(ctx.tx, statements) },
-          caseCommands.decide,
-          {
-            projectId,
-            caseId,
-            body: { requirement_id: "budget", outcome: "Approve" },
-          },
-        );
-      },
+    const run = async (fn: Parameters<typeof runInContext>[3]) => {
+      const statements: string[] = [];
+      const deps = { ...h.deps, db: recordingDb(h.deps.db, statements) };
+      const subject = { kind: "operation" as const, detail: {} };
+      await runInContext(deps, h.caller("reviewer"), { auditSubject: subject }, fn);
+      return statements;
+    };
+    // Planted: a handler that queues an event before it writes anything else.
+    const planted = await run(async (ctx) => {
+      ctx.emit([{ type: "record.updated", subjectId: uuidv7(), projectId: null, payload: {} }]);
+      await ctx.tx.execute(sql`SELECT 'written after the emit'`);
+    });
+    expect(planted.findIndex((s) => s.includes("pg_advisory_xact_lock"))).toBeGreaterThan(
+      planted.findIndex((s) => s.includes("written after the emit")),
+    );
+    const statements = await run((ctx) =>
+      runCaseCommand(ctx, caseCommands.decide, {
+        projectId,
+        caseId,
+        body: { requirement_id: "budget", outcome: "Approve" },
+      }),
     );
     const lock = statements.findIndex((s) => s.includes("pg_advisory_xact_lock"));
     const lastDecisionsRead = statements.findLastIndex((s) => s.includes("FROM decisions d"));

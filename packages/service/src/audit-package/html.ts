@@ -4,6 +4,7 @@ import {
   formatDateTime,
   formatInstant,
   type HistoryNames,
+  historyLabels,
   historySentence,
   historyStateSentence,
   isWorkable,
@@ -19,7 +20,7 @@ import {
   type HistoryCommand,
 } from "@ofrecord/schemas";
 import { RequirementCatalog } from "../cases/catalog.ts";
-import { historyEvidenceLabel, historyValueText } from "../cases/history-names.ts";
+import { historyValueText } from "../cases/history-names.ts";
 import { commentHtml } from "../comments/html.ts";
 import { palette } from "../palette.ts";
 import { citedVersionText } from "../policies/cited.ts";
@@ -157,7 +158,7 @@ function sentenceNames(bundle: AuditBundle, c: AuditCase, index: BundleIndex) {
 }
 
 const evidenceName = (c: AuditCase, x: AuditEvidence) =>
-  historyEvidenceLabel({
+  historyLabels.evidence({
     document_name: x.document?.name ?? null,
     version_number: x.document?.version.version_number ?? null,
     form_name: c.form_responses.find((r) => r.id === x.form_response_id)?.form.name ?? null,

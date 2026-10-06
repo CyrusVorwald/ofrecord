@@ -10,6 +10,7 @@ import {
   UNKNOWN_CONTENT_TYPE,
 } from "../documents/files.ts";
 import { refused } from "../errors.ts";
+import { refuseArchived } from "../projects.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { runAs } from "../registry/execute.ts";
 import { scopeOf } from "../scope.ts";
@@ -119,6 +120,7 @@ export async function emailAttachEvidence(
   return runAs(executor, caller, EMAIL_ATTACH_OPERATION, async (ctx) => {
     ctx.onRollback(() => storage.delete(reserved.key));
     await check(ctx);
+    await refuseArchived(ctx.tx, link.projectId);
     const answer = await runCaseCommand(ctx, caseCommands["add-evidence"], {
       projectId: link.projectId,
       caseId: link.caseId,

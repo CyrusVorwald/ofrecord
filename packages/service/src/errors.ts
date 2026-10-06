@@ -6,7 +6,7 @@ import type { z } from "zod";
  * of the one closed list the service answers with. Messages are plain language; the API maps
  * `status` to HTTP and adds the request id.
  */
-export type ServiceErrorCode = Extract<
+type ServiceErrorCode = Extract<
   ErrorCode,
   | "not_found"
   | "invalid"
@@ -29,7 +29,7 @@ const statuses: Record<ServiceErrorCode, number> = {
   unavailable: 503,
 };
 
-export type AfterRollback = (
+type AfterRollback = (
   run: <T>(
     session: { organizationId: string; actorId: string },
     fn: (tx: import("./session/index.ts").Tx) => Promise<T>,
@@ -94,9 +94,9 @@ export const notPermitted = (message = "You do not have permission to do that.")
 export const refused = (refusal: Refusal, details: Record<string, unknown> = {}) =>
   new ServiceError("refused", refusal.message, { ...details, refusal });
 /**
- * A slug another row of its scope has, its Project's or, in none, the Organization's unless
- * `where` names it (empty for a scope that goes without saying): 409 with the problem at `slug`, "Another object in this project has the slug
- * vendor."
+ * A slug another row of its scope already has: 409 with the problem at `slug`, such as "Another
+ * object in this project has the slug vendor." The scope is the Project's, or the Organization's
+ * for none; `where` names it otherwise, and is empty for a scope that goes without saying.
  */
 export function slugTaken(
   what: string,
@@ -116,3 +116,12 @@ export const inFlight = () =>
   new ServiceError("in_flight", "This request is still being processed.");
 export const isServiceError = (e: unknown, code?: ServiceErrorCode): e is ServiceError =>
   e instanceof ServiceError && (code === undefined || e.code === code);
+
+/**
+ * A failure's message as it is stored: without the NUL character, which `text` and `jsonb`
+ * refuse, and cut to a length the audit log and the job row can hold.
+ */
+export function cleanError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.replaceAll("\u0000", "").slice(0, 2000);
+}

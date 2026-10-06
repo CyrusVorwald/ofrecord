@@ -43,12 +43,17 @@ import {
   type EvidenceItemRow,
   evidenceItemSelect,
   evidenceItems,
-  itemWithStanding,
   withStanding,
 } from "./evidence-items.ts";
 import { withHistorySentences } from "./history-names.ts";
 import { loadCase, organizationNames } from "./load-state.ts";
-import { assignmentColumns, assignmentOpenedAt, caseColumnsOf, historyColumns } from "./rows.ts";
+import {
+  assignmentColumns,
+  assignmentOpenedAt,
+  caseColumnsOf,
+  historyColumns,
+  historyCutAt,
+} from "./rows.ts";
 import { caseFacts } from "./summary.ts";
 
 /**
@@ -157,7 +162,7 @@ const groupOrder = (group: (typeof caseGroups)[number]): SQL =>
   group === "process"
     ? sql`pr.name COLLATE "C", pr.id::text`
     : group === "final_state"
-      ? sql`array_position(${textArray(caseStates)}, COALESCE(c.final_state, 'active'))`
+      ? stateRank
       : sql`1`;
 
 /**
@@ -416,16 +421,16 @@ const getCaseHistory = implement(contracts.getCaseHistory, {
       (
         p,
       ) => sql`SELECT ${historyColumns} FROM case_history h LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id
-           WHERE h.case_id = ${c.id}
-             AND (${input.as_of ?? null}::timestamptz IS NULL OR h.sequence <= (
-                   SELECT max(l.sequence) FROM case_history l WHERE l.case_id = ${c.id} AND l.occurred_at <= ${input.as_of ?? null}::timestamptz))
+           WHERE h.case_id = ${c.id} AND ${historyCutAt(c.id, input.as_of ?? null)}
              AND ${p.after} ${p.tail}`,
     );
     // Addressed to the caller now; a read as of an instant, like an Audit package, names everyone.
     const reader = input.as_of ? undefined : ctx.actor.id;
     return {
       ...found,
-      items: await withHistorySentences(ctx, c.id, found.items, reader, input.as_of ?? null),
+      items: await withHistorySentences(ctx, c.id, found.items, reader, {
+        asOf: input.as_of ?? null,
+      }),
     };
   },
 });
@@ -478,7 +483,8 @@ const getEvidence = implement(contracts.getEvidence, {
     if (!item) throw notFound("That evidence was not found.");
     const loaded = await loadCase(ctx.tx, { caseId: item.case_id });
     ctx.require("project.read", loaded.row.project_id);
-    return itemWithStanding(item, loaded.state);
+    const [standing] = withStanding([item], loaded.state);
+    return standing as NonNullable<typeof standing>;
   },
 });
 

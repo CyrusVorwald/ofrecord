@@ -351,6 +351,40 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
     expect(sentences).toContain("Riley Requester set Priority to Low through the API.");
   });
 
+  it("lists open assignments and decisions now in the order a read as of now lists them", async () => {
+    const c = await h.submittedPurchase();
+    const target = { project_id: s.projectId, case_id: c.id };
+    const open = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM assignments WHERE case_id = ${c.id} AND status = 'open' ORDER BY id`,
+      ),
+    );
+    expect(open.length).toBeGreaterThan(1);
+    const last = open.at(-1)?.id;
+    // The last id opened first, as one minted on a host whose clock ran ahead would; `ofrecord_app`
+    // may not write the column, so the owner does, under the Admin's session settings.
+    await h.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT set_config('app.organization_id', ${h.organization.organizationId}, true),
+                   set_config('app.actor_id', ${h.people.admin.id}, true)`,
+      );
+      await tx.execute(
+        sql`UPDATE assignments SET created_at = (SELECT created_at FROM case_history WHERE case_id = ${c.id} AND sequence = 1)
+             WHERE id = ${last}`,
+      );
+    });
+    type Read = { assignments: { id: string }[]; decisions: { id: string }[] };
+    const now = await h.run<Read>("get-case", "reviewer", target);
+    const then = await h.run<Read>("get-case", "reviewer", {
+      ...target,
+      as_of: h.clock.now().toISOString(),
+    });
+    expect(now.assignments[0]?.id).toBe(last);
+    expect(now.assignments.map((a) => a.id)).toEqual(then.assignments.map((a) => a.id));
+    expect(now.decisions.map((d) => d.id)).toEqual(then.decisions.map((d) => d.id));
+  });
+
   it("names a requirement added again under the same id by the spec in force at each entry", async () => {
     const c = await h.startPurchase({ amount: "10", vendor: "Contoso" });
     const target = { project_id: s.projectId, case_id: c.case.id };

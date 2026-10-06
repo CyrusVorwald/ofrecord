@@ -10,15 +10,12 @@ import {
   type Handler,
   type Input,
   type Migration,
-  requireRoute,
   stamp,
   withChanges,
 } from "./context.ts";
 
 export const closeCase: Handler<Input<"close-case">> = {
   check(ctx) {
-    const denied = requireRoute(ctx, "close this case");
-    if (denied) return denied;
     if (!ctx.input.reason.trim()) return refusals.reasonRequired("close", "this case");
     const added = openAdditions(ctx.analysis);
     if (added.length) return refusals.closeBlocked(added.map((a) => a.spec.name));
@@ -69,7 +66,7 @@ export function tightened(prior: Requirement, next: Requirement): boolean {
 
 /** The difference between the running version and a newer one (docs/process-definition.md, Versioning). */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-export function migrationPlan(
+function migrationPlan(
   state: { definition: ProcessDefinition; changes: Change[] },
   analysis: CaseAnalysis,
   definition: ProcessDefinition,
@@ -103,8 +100,8 @@ export function migrationPlan(
 }
 
 export const migrateCase: Handler<Input<"migrate-case">> = {
-  check(ctx) {
-    return requireRoute(ctx, "migrate this case");
+  check() {
+    return null;
   },
   apply(ctx) {
     const plan = migrationPlan(ctx.state, ctx.analysis, ctx.input.definition);
@@ -134,6 +131,8 @@ export const migrateCase: Handler<Input<"migrate-case">> = {
       changes,
       supersededDecisionIds,
       migration: plan,
+      // A version that adds, removes, and tightens nothing moves the pointer and records no entry.
+      changed: plan.added.length + plan.removed.length + plan.migrated.length > 0,
     };
   },
 };

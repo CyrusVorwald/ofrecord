@@ -1,5 +1,4 @@
 import {
-  permissions,
   reassignAuthority,
   reassignRefusal,
   removeRefusal,
@@ -18,16 +17,12 @@ import {
   type Input,
   isRefusal,
   requirementOf,
-  requirePermission,
-  requireRoute,
   stamp,
   withChanges,
 } from "./context.ts";
 
 export const addRequirement: Handler<Input<"add-requirement">> = {
   check(ctx) {
-    const denied = requireRoute(ctx, "add a requirement");
-    if (denied) return denied;
     const id = ctx.input.requirement?.id ?? ctx.input.requirementId;
     if (!id) return refusals.requirementUnnamed();
     const existing = ctx.analysis.requirements.get(id);
@@ -75,8 +70,6 @@ export const addRequirement: Handler<Input<"add-requirement">> = {
 
 export const removeRequirement: Handler<Input<"remove-requirement">> = {
   check(ctx) {
-    const denied = requireRoute(ctx, "remove a requirement");
-    if (denied) return denied;
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
     const refused = removeRefusal(a, ctx.analysis);
@@ -106,8 +99,6 @@ export const removeRequirement: Handler<Input<"remove-requirement">> = {
 
 export const waiveRequirement: Handler<Input<"waive-requirement">> = {
   check(ctx) {
-    const denied = requirePermission(ctx, permissions.waive, "waive a requirement");
-    if (denied) return denied;
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
     const refused = waiveRefusal(a, ctx.analysis);
@@ -136,8 +127,6 @@ export const waiveRequirement: Handler<Input<"waive-requirement">> = {
 
 export const reopenRequirement: Handler<Input<"reopen-requirement">> = {
   check(ctx) {
-    const denied = requireRoute(ctx, "reopen a requirement");
-    if (denied) return denied;
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
     if (!isSettled(a.status)) {

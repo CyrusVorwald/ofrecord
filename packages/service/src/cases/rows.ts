@@ -1,9 +1,8 @@
-import { type SQL, sql } from "drizzle-orm";
-
 /**
  * The SQL that reads the Case rows in their wire shapes. The shapes themselves are the contract's
  * (packages/schemas, contracts/cases.ts); every Case carries `version`.
  */
+import { type SQL, sql } from "drizzle-orm";
 
 /** The Case columns under a table alias; `version` is a bigint, cast so it arrives as a number. */
 export const caseColumnsOf = (t: SQL) =>
@@ -34,5 +33,13 @@ export const decisionColumns = sql`d.id, d.case_id, d.case_requirement_id, cr.re
 export const currentEvidence = sql`NOT EXISTS (SELECT 1 FROM evidence n WHERE n.supersedes_evidence_id = e.id)`;
 
 export const evidenceColumns = sql`e.id, e.case_id, e.case_requirement_id, cr.requirement_id, e.kind, e.document_version_id, e.form_response_id, e.role, e.supersedes_evidence_id, e.channel, e.history_id, e.created_at, e.created_by_actor_id`;
+
+/**
+ * History entry `h` is in the prefix a read as of `asOf` takes: the entries up to the last one
+ * recorded by then (docs/api-surface.md, `as_of`); every entry without one.
+ */
+export const historyCutAt = (caseId: string, asOf: Date | null) =>
+  sql`(${asOf}::timestamptz IS NULL OR h.sequence <= (
+        SELECT COALESCE(max(l.sequence), 0) FROM case_history l WHERE l.case_id = ${caseId} AND l.occurred_at <= ${asOf}::timestamptz))`;
 
 export const historyColumns = sql`h.id, h.case_id, h.sequence::int AS sequence, h.command, h.process_version_id, cr.requirement_id, (SELECT d.id FROM decisions d WHERE d.history_id = h.id) AS decision_id, h.attribute_value_id, h.actor_id, h.authority, h.on_behalf_of_actor_id, h.channel, h.reason, h.enforcement, h.requirement_statuses_before, h.requirement_statuses_after, h.milestones_before, h.milestones_after, h.evidence_ids, h.policy_version_ids, h.xid, h.occurred_at, h.detail`;

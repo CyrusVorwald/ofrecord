@@ -1,9 +1,7 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { loadRequirementSpec } from "../../cases/sign-in.ts";
-import { emitEvents } from "../../events.ts";
+import { loadRequirementSpec } from "../../cases/catalog.ts";
 import { noticeOverdue } from "../../notifications/index.ts";
-import { scopeOf } from "../../scope.ts";
 import { one, rows } from "../../session/index.ts";
 import { defineJobKind } from "../define.ts";
 
@@ -46,7 +44,7 @@ export const deadline = defineJobKind({
       ctx.tx,
       sql`SELECT id, assignee_actor_id FROM assignments WHERE case_requirement_id = ${requirement.id} AND status = 'open'`,
     );
-    await emitEvents(ctx.tx, scopeOf(ctx), [
+    ctx.emit([
       {
         type: "assignment.overdue",
         subjectId: requirement.id,

@@ -12,7 +12,6 @@ import {
   reprojectForGrants,
 } from "../bootstrap.ts";
 import { invalidFields, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
-import { emitEvents } from "../events.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
 import { pagedRows } from "../pagination.ts";
 import { activeGrants, asSystem } from "../permissions.ts";
@@ -56,9 +55,7 @@ async function record(
     subjectId,
     detail,
   });
-  await emitEvents(ctx.tx, scope, [
-    { type: `${subjectKind}.changed`, subjectId, projectId: null, payload: {} },
-  ]);
+  ctx.emit([{ type: `${subjectKind}.changed`, subjectId, projectId: null, payload: {} }]);
   return entry;
 }
 

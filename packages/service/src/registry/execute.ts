@@ -1,7 +1,5 @@
 import { isPerson } from "@ofrecord/engine";
-import { sql } from "drizzle-orm";
 import { consumeMagicLink } from "../auth/magic-links.ts";
-import { refuseArchived } from "../cases/load-state.ts";
 import {
   inFlight,
   invalid,
@@ -13,16 +11,16 @@ import {
   plainParse,
   ServiceError,
 } from "../errors.ts";
+import { readProject, refuseIfArchived } from "../projects.ts";
 import { scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
 import { withSession } from "../session/index.ts";
-import { visibleProject } from "../sql.ts";
 import { runInContext } from "./context.ts";
-import type { CallerContext, OperationContext, ServiceDeps } from "./definition.ts";
+import type { CallerContext, Operation, OperationContext, ServiceDeps } from "./definition.ts";
 import { claimKey, completeKey, releaseKey, requestHash } from "./idempotency.ts";
 import type { Registry } from "./index.ts";
 
-export interface Executed {
+interface Executed {
   status: number;
   body: unknown;
   /** The stored answer of an earlier request with the same key. */
@@ -68,10 +66,13 @@ export async function execute(
   }
   let claim: string | undefined;
   if (key !== undefined) {
+    // A command's key follows its body less `expected_version`, so a retry sent from a Case read
+    // again after a lost answer replays that answer (DECISIONS.md).
+    const { expected_version: _, ...body } = input;
     const claimed = await claimKey(executor.db, caller.session, {
       key,
       operation: op.name,
-      hash: requestHash(op.name, input),
+      hash: requestHash(op.name, op.kind === "command" ? body : input),
       now,
     });
     if (typeof claimed !== "string") {
@@ -88,30 +89,11 @@ export async function execute(
       executor,
       caller,
       op.name,
-      // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
       async (ctx) => {
-        const { tx } = ctx;
-        if (op.kind !== "command") {
-          if (op.scope === "project") {
-            if (typeof input.project_id !== "string") throw invalid("Name the project.");
-            // A Project the session cannot see is not found, whatever the caller holds elsewhere.
-            const visible = await tx.execute(
-              sql`SELECT 1 FROM projects WHERE id = ${input.project_id} AND ${visibleProject}`,
-            );
-            if (visible.rowCount === 0) throw notFound("That project was not found.");
-            for (const p of op.permissions) ctx.require(p, input.project_id);
-          } else if (op.scope === "organization") {
-            for (const p of op.permissions) ctx.require(p, null);
-          }
-        }
-        // Nothing changes in an archived project (DECISIONS.md): every write that names one is
-        // refused here, under the key share archiving's `FOR UPDATE` waits on.
-        if (op.kind !== "read" && !op.archived && typeof input.project_id === "string") {
-          await refuseArchived(tx, input.project_id, "FOR KEY SHARE");
-        }
+        await checkScope(ctx, op, input);
         if (caller.magicLink) {
           // Used before the command runs, in its transaction: a refusal rolls the use back too.
-          await consumeMagicLink(tx, scopeOf(ctx), {
+          await consumeMagicLink(ctx.tx, scopeOf(ctx), {
             linkId: caller.magicLink.id,
             signedInAs: caller.magicLink.signedInAs,
             caseId: String(input.case_id),
@@ -124,7 +106,7 @@ export async function execute(
         const body = op.output.parse(serialize(result));
         // The answer is stored in the transaction of its effect: both commit, or neither does.
         // A request that outlived its claim gives way to the retry that took the claim over.
-        if (claim !== undefined && !(await completeKey(tx, claim, { status, body }))) {
+        if (claim !== undefined && !(await completeKey(ctx.tx, claim, { status, body }))) {
           throw inFlight();
         }
         return body;
@@ -146,6 +128,30 @@ export async function execute(
     }
     throw error;
   }
+}
+
+/**
+ * The permission check and the archived guard an operation passes before its handler. A check in
+ * the input's Project reads it once, not found when the caller cannot see it, whatever they hold
+ * elsewhere; any other write that names a Project reads it for the guard alone. A write holds the
+ * row `FOR KEY SHARE`, which archiving's `FOR UPDATE` waits on, and nothing changes in an archived
+ * Project unless the operation allows it (DECISIONS.md). Commands are checked by the engine.
+ */
+async function checkScope(
+  ctx: OperationContext,
+  op: Operation,
+  input: Record<string, unknown>,
+): Promise<void> {
+  const projectId = typeof input.project_id === "string" ? input.project_id : null;
+  const write = op.kind !== "read";
+  const inProject = op.scope === "project";
+  const project =
+    projectId && (inProject || write)
+      ? await readProject(ctx.tx, projectId, { lock: write, visible: inProject })
+      : null;
+  if (inProject) for (const p of op.permissions) ctx.require(p, projectId as string);
+  else if (op.scope === "organization") for (const p of op.permissions) ctx.require(p, null);
+  if (project && write && !op.archived) refuseIfArchived(project);
 }
 
 /**

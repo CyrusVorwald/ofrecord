@@ -1,8 +1,9 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
+import { cleanError } from "../errors.ts";
 import { raiseFailedJob } from "../notifications/raise.ts";
-import { cleanError } from "../registry/context.ts";
+import { inSavepoint } from "../registry/context.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one } from "../session/index.ts";
@@ -68,7 +69,7 @@ export async function recordFailureOnce(
   let onFailedError: string | undefined;
   if (onFailed) {
     try {
-      await ctx.tx.transaction((inner) => onFailed({ ...ctx, tx: inner }, failed, error));
+      await inSavepoint(ctx, (inner) => onFailed(inner, failed, error));
     } catch (cause) {
       onFailedError = cleanError(cause);
     }

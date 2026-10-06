@@ -1,3 +1,4 @@
+import { historyLabels } from "@ofrecord/engine";
 import type { AuditBundle, AuditCase } from "@ofrecord/schemas";
 import { RequirementCatalog } from "../cases/catalog.ts";
 
@@ -61,7 +62,7 @@ export function bundleIndex(bundle: {
     version: (id) => versions.get(id),
     versionName: (id) => {
       const v = versions.get(id);
-      return v ? `${v.process.name} version ${v.version_number}` : undefined;
+      return v ? historyLabels.version(v.process.name, v.version_number) : undefined;
     },
     policyVersion: (id) => policies.get(id),
     requirementName: (c, id) => namerOf(c)(id),

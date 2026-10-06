@@ -1293,6 +1293,15 @@ describe("migrate-case", () => {
     });
   });
 
+  it("records nothing for a version that adds, removes, and tightens nothing, and previews no change", () => {
+    const s = caseWith();
+    const input = { command: "migrate-case", definition: purchaseRequest } as const;
+    const r = ok(s, input, actors.kim);
+    expect(r.changed).toBe(false);
+    const p = preview(s, input, actors.kim, now);
+    expect(p.ok && p.difference.sentences).toEqual(["Nothing about this case changes."]);
+  });
+
   it("marks a tightened rule as needing reconfirmation and does not re-add a command-removed Requirement", () => {
     const s = caseWith({
       ...submitted(),

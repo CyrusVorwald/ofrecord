@@ -739,9 +739,9 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     expect(theirs.items.some((a) => a.id === pool)).toBe(false);
     expect(theirs.items.filter((a) => others.includes(a.id))).toHaveLength(25);
     // The rows added above are not what the Case projects; a repair closes them again.
-    await h.sql("admin", (tx) =>
+    await h.inContext("admin", (ctx) =>
       repairProjections(
-        tx,
+        ctx,
         {
           organizationId: h.organization.organizationId,
           actorId: h.people.admin.id,
@@ -762,9 +762,9 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       projectionReport(tx, { caseId, now: h.clock.now() }),
     );
     expect(report.assignments.updated.map((u) => u.role).sort()).toEqual(["Legal", "Legal"]);
-    await h.sql("admin", (tx) =>
+    await h.inContext("admin", (ctx) =>
       repairProjections(
-        tx,
+        ctx,
         {
           organizationId: h.organization.organizationId,
           actorId: h.people.admin.id,

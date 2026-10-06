@@ -30,6 +30,23 @@ function gate(ctx: Context, a: RequirementAnalysis, verb: string): Refusal | nul
   return missing ? refusals.noPolicyVersion(missing, a.spec.name, verb) : null;
 }
 
+/**
+ * Why the Evidence a decision names cannot be cited: an item not on the Case or replaced, or, when
+ * the caller names what it was shown, a current set that changed since.
+ */
+function citedRefusal(ctx: Context<Input<"decide">>, a: RequirementAnalysis): Refusal | null {
+  const { byId, superseded } = ctx.analysis.evidence;
+  const shown = ctx.input.shownEvidenceIds;
+  const current = ctx.state.evidence.filter((e) => !superseded.has(e.id));
+  if (shown && (shown.length !== current.length || current.some((e) => !shown.includes(e.id))))
+    return refusals.evidenceReplaced(a.spec.name);
+  for (const id of ctx.input.evidenceIds ?? []) {
+    if (!byId.has(id)) return refusals.evidenceUnknown(a.spec.name);
+    if (superseded.has(id)) return refusals.evidenceReplaced(a.spec.name);
+  }
+  return null;
+}
+
 export const decide: Handler<Input<"decide">> = {
   check(ctx) {
     const a = requirementOf(ctx, ctx.input.requirementId);
@@ -48,10 +65,8 @@ export const decide: Handler<Input<"decide">> = {
     if (needsRationale(outcome.effect) && !ctx.input.rationale?.trim()) {
       return refusals.rationaleRequired(outcome.name, a.spec.name);
     }
-    for (const id of ctx.input.evidenceIds ?? []) {
-      if (!ctx.analysis.evidence.byId.has(id)) return refusals.evidenceUnknown(a.spec.name);
-      if (ctx.analysis.evidence.superseded.has(id)) return refusals.evidenceReplaced(a.spec.name);
-    }
+    const cited = citedRefusal(ctx, a);
+    if (cited) return cited;
     if (outcome.effect === "satisfies" && !a.evidence.complete) {
       return refusals.evidenceMissing(a.spec.name, outcome.name, a.evidence.missing);
     }

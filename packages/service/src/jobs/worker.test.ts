@@ -95,6 +95,36 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     ]);
   });
 
+  it("audits rollback work that fails, and the job still fails with its own error", async () => {
+    const worker = workerFor("rollback-failure", {
+      "test-rollback-fails": {
+        maxAttempts: 1,
+        leaseSeconds: 60,
+        async handler(ctx) {
+          ctx.onRollback(async () => {
+            throw new Error("The stored bytes could not be removed.");
+          });
+          throw new Error("The job failed.");
+        },
+      },
+    });
+    const id = await add("test-rollback-fails");
+    await worker.runOnce();
+    const audits = await h.sql("admin", (tx) =>
+      rows<{ detail: Record<string, unknown> }>(
+        tx,
+        sql`SELECT detail FROM audit_events WHERE kind = 'rollback_failed' AND subject_id = ${id}`,
+      ),
+    );
+    expect(audits.map((a) => a.detail)).toEqual([
+      { kind: "test-rollback-fails", error: "The stored bytes could not be removed." },
+    ]);
+    const job = await h.sql("admin", (tx) =>
+      rows<{ last_error: string }>(tx, sql`SELECT last_error FROM jobs WHERE id = ${id}`),
+    );
+    expect(job[0]?.last_error).toBe("The job failed.");
+  });
+
   it("lets a kind open its own transactions, each committed or rolled back alone", async () => {
     const seen: string[] = [];
     const worker = workerFor("perform", {

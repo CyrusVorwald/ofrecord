@@ -4,7 +4,9 @@
  * A function declaration or arrow const under packages/adapters/<name>/src, or a fake under
  * packages/<name>/src/testing, whose return type is StoragePort, KmsPort, DocumentSourcePort, DocumentProcessingPort, or
  * PdfRendererPort (or a Promise of one, or one joined with more fields) must run the
- * matching contract in a test in the same package: one test file calls both.
+ * matching contract in a test in the same package: one test file calls both. An exported function
+ * named like a factory of one (`localStorage`, `memorySource`) must declare that return type, so
+ * leaving the annotation off cannot drop it from the check.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -36,6 +38,14 @@ const signature = new RegExp(
   "g",
 );
 
+/** An exported function or const whose name ends in a port's name, as every factory's does. */
+const factoryName = new RegExp(
+  `export\\s+(?:(?:async\\s+)?function\\s+|const\\s+)(\\w+(?:${Object.keys(contracts)
+    .map((p) => p.replace(/Port$/, ""))
+    .join("|")}))\\b`,
+  "g",
+);
+
 type Package = { root: string; sources: string[] };
 
 function* packages(): Generator<Package> {
@@ -60,7 +70,13 @@ const covered: string[] = [];
 for (const { root, sources } of packages()) {
   const tests = [...files(root, { match: /\.test\.tsx?$/ })].map((f) => readFileSync(f, "utf8"));
   for (const file of sources.filter((f) => !/\.test\.tsx?$/.test(f))) {
-    for (const match of readFileSync(file, "utf8").matchAll(signature)) {
+    const text = readFileSync(file, "utf8");
+    const typed = new Set([...text.matchAll(signature)].map((m) => m[1] ?? m[2]));
+    for (const [, name] of text.matchAll(factoryName)) {
+      if (!typed.has(name) && !((name as string) in exempt))
+        failures.push(`${file}: ${name} is named like a port factory but declares no port type`);
+    }
+    for (const match of text.matchAll(signature)) {
       const name = (match[1] ?? match[2]) as string;
       const port = match[4] as string;
       if (name in exempt) continue;

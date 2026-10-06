@@ -31,16 +31,34 @@ export interface ClaimedJob {
 }
 
 /** Inserts the job in the caller's transaction; returns null when the key already has a pending job. */
-export async function enqueue(tx: Tx, scope: Scope, job: JobSpec): Promise<string | null> {
-  const id = uuidv7();
+export const enqueue = async (tx: Tx, scope: Scope, job: JobSpec): Promise<string | null> =>
+  (await enqueueAll(tx, scope, [job]))[0] ?? null;
+
+/**
+ * Inserts jobs in one statement, so a fan-out such as one job per open Case writes a row each
+ * without a statement each; answers the ids inserted, less a job whose key has a pending one.
+ */
+export async function enqueueAll(
+  tx: Tx,
+  scope: Scope,
+  jobs: readonly JobSpec[],
+): Promise<string[]> {
+  if (jobs.length === 0) return [];
+  const each = jobs.map((j) => ({
+    ...j,
+    id: uuidv7(),
+    key: j.key ?? null,
+    runAt: j.runAt ?? scope.now,
+  }));
   const inserted = await rows<{ id: string }>(
     tx,
     sql`INSERT INTO jobs (id, organization_id, kind, payload, key, run_at, created_by_actor_id)
-        VALUES (${id}, ${scope.organizationId}, ${job.kind}, ${jsonb(job.payload)}, ${job.key ?? null}, ${job.runAt ?? scope.now}, ${scope.actorId})
+        SELECT j.id, ${scope.organizationId}::uuid, j.kind, j.payload, j.key, j."runAt", ${scope.actorId}::uuid
+          FROM jsonb_to_recordset(${jsonb(each)}) AS j(id uuid, kind text, payload jsonb, key text, "runAt" timestamptz)
         ON CONFLICT (organization_id, key) WHERE completed_at IS NULL AND key IS NOT NULL DO NOTHING
         RETURNING id`,
   );
-  return inserted[0]?.id ?? null;
+  return inserted.map((r) => r.id);
 }
 
 /** Claims up to `limit` due jobs for `workerId` under a worker session. `now` comes from the clock port. */

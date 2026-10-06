@@ -2,7 +2,10 @@ import { type OperationDefinition, pathFields } from "@ofrecord/schemas";
 import { z } from "zod";
 import type { Operation } from "./definition.ts";
 
-/** Keys the API adds beside an operation's output or an error, so no output may declare them. */
+/**
+ * Keys the API adds beside an operation's output, and beside an error but `changes`, which a
+ * conflict carries and a process version's output declares too: no output may declare these.
+ */
 export const reservedOutputKeys = [
   "meta",
   "error",
@@ -20,8 +23,6 @@ export function unwrapped(schema: z.ZodType): z.ZodType {
   }
   return s;
 }
-
-export type { CallerContext, Operation } from "./definition.ts";
 
 /** The single operation registry, built once from every group; REST, OpenAPI, and MCP are emitted from it. */
 export class Registry {
@@ -41,6 +42,11 @@ export class Registry {
       throw new Error(`Operation ${operation.name} must take a flat object as its input.`);
     }
     const fields = Object.keys(operation.input.shape);
+    // A check in the input's Project reads `project_id` (execute.ts).
+    const project = operation.input.shape.project_id as z.ZodType | undefined;
+    if (operation.scope === "project" && (!project || unwrapped(project) !== project)) {
+      throw new Error(`Operation ${operation.name} checks a project its input does not name.`);
+    }
     for (const field of pathFields(operation.path)) {
       if (!fields.includes(field)) {
         throw new Error(

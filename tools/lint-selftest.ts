@@ -7,8 +7,9 @@
  * the test-helper group whole, which is checked first. Then proves `pnpm banned-words` refuses
  * exactly the fixture lines it should: the word, its plural, and its hyphenated compounds in text
  * and JSX, and an API field that contains it, but not a longer word, a class name, or a path; that
- * `pnpm adapter-imports` refuses a relative import of test support; and that tools/check-client.ts
- * refuses a planted build and passes a clean one. Last, proves knip reports an unused file, export,
+ * `pnpm adapter-imports` refuses a relative import of test support, that `pnpm adapter-contracts`
+ * refuses a port factory that declares no return type, and that tools/check-client.ts refuses a
+ * planted build and passes a clean one. Last, proves knip reports an unused file, export,
  * and dependency, `pnpm quality` a clone and an unused ui module, and Biome a function over the
  * complexity limit.
  */
@@ -163,6 +164,15 @@ const imports = planted(testSupport, () => run("node", "tools/adapter-imports.ts
 const unseen = Object.keys(testSupport).filter((f) => !imports.output.includes(f));
 if (!imports.status || unseen.length) failures.push(`adapter-imports passed ${unseen.join(", ")}`);
 
+/** A factory of a port that leaves its return type off, which the signature alone would skip. */
+const factory = "packages/adapters/local/src/zz_selftest_factory.ts";
+const contracts = planted(
+  { [factory]: "export function zzSelftestStorage() {\n  return {};\n}\n" },
+  () => run("node", "tools/adapter-contracts.ts"),
+);
+if (!contracts.status || !contracts.output.includes(factory))
+  failures.push("adapter-contracts passed a port factory with no return type");
+
 /** A build with zod, contract text, two outside origins, and no cmdk licence; and a clean one. */
 const client = "tools/zz_selftest_client";
 const description =
@@ -279,5 +289,5 @@ if (failures.length) {
 }
 
 console.log(
-  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; banned-words refused ${expected.size} fixture lines and passed ${Object.values(bannedLines).reduce((n, f) => n + f.lines.length, 0) - expected.size}; adapter-imports refused ${Object.keys(testSupport).length} imports of test support; check-client refused a planted build and passed a clean one; knip, jscpd, the ui check, and the complexity limit each fired`,
+  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; banned-words refused ${expected.size} fixture lines and passed ${Object.values(bannedLines).reduce((n, f) => n + f.lines.length, 0) - expected.size}; adapter-imports refused ${Object.keys(testSupport).length} imports of test support; adapter-contracts refused an unannotated factory; check-client refused a planted build and passed a clean one; knip, jscpd, the ui check, and the complexity limit each fired`,
 );

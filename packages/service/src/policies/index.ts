@@ -3,10 +3,10 @@ import type { PolicyRow, PolicyVersionRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/policies";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { mayDefine } from "../cases/load-state.ts";
 import { notFound, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import { pagedRows } from "../pagination.ts";
+import { mayDefine } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import type { Template } from "../templates/purchase-request.ts";
@@ -103,7 +103,7 @@ async function insertPolicy(
         ON CONFLICT DO NOTHING RETURNING id`,
   );
   if (!inserted) throw slugTaken("policy", input.slug, input.projectId);
-  await definitionChanged(ctx, "policy", inserted.id, input.projectId);
+  definitionChanged(ctx, "policy", inserted.id, input.projectId);
   return inserted.id;
 }
 
@@ -129,7 +129,7 @@ async function insertPolicyVersion(
         VALUES (${id}, ${ctx.session.organizationId}, ${policy.project_id}, ${policy.id}, ${versionNumber}, ${input.text}, ${input.effective_from}::date, ${input.effective_until ?? null}::date, ${input.source_url ?? null}, ${ctx.actor.id})`,
   );
   await ctx.tx.execute(sql`UPDATE policies SET current_version_id = ${id} WHERE id = ${policy.id}`);
-  await definitionChanged(ctx, "policy", policy.id, policy.project_id, versionNumber);
+  definitionChanged(ctx, "policy", policy.id, policy.project_id, versionNumber);
   return id;
 }
 

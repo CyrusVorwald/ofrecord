@@ -16,6 +16,26 @@ import { jsonb, textArray } from "./sql.ts";
  * before any session exists and the second from sign-in claims (docs/tenancy-and-authorization.md).
  */
 
+/**
+ * The Role with a name, created with `permissions` when the Organization has none; an existing
+ * Role keeps its own. Answers its id.
+ */
+export async function ensureRole(
+  tx: Tx,
+  scope: { organizationId: string; actorId: string },
+  name: string,
+  permissions: readonly string[],
+): Promise<string> {
+  const existing = await one<{ id: string }>(tx, sql`SELECT id FROM roles WHERE name = ${name}`);
+  if (existing) return existing.id;
+  const id = uuidv7();
+  await tx.execute(
+    sql`INSERT INTO roles (id, organization_id, name, permissions, created_by_actor_id)
+        VALUES (${id}, ${scope.organizationId}, ${name}, ${textArray(permissions)}, ${scope.actorId})`,
+  );
+  return id;
+}
+
 /** The built-in Party Object (docs/data-model.md). */
 const partyAttributes: {
   slug: string;

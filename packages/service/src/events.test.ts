@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { eventTypes } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { emitEvents, eventsAfter, newestEventQuery, newestEventSequence } from "./events.ts";
+import { eventsAfter, newestEventQuery, newestEventSequence } from "./events.ts";
 import { rows } from "./session/index.ts";
 import {
   createHarness,
@@ -306,10 +306,8 @@ describe.skipIf(!hasDatabase())("the order the stream reads", () => {
       ),
     );
     const aheadSequence = await newestEventSequence(h.db, admin);
-    await h.sql("admin", (tx) =>
-      emitEvents(tx, { ...admin, now: h.clock.now() }, [
-        { type: "record.updated", subjectId: randomUUID(), projectId: null, payload: {} },
-      ]),
+    await h.inContext("admin", async (ctx) =>
+      ctx.emit([{ type: "record.updated", subjectId: randomUUID(), projectId: null, payload: {} }]),
     );
     const read = await eventsAfter(h.db, admin, aheadSequence);
     const [only, ...rest] = read;

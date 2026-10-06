@@ -10,15 +10,15 @@ import type {
 import * as contracts from "@ofrecord/schemas/contracts/forms";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { mayDefine } from "../cases/load-state.ts";
 import { invalid, invalidFields, isServiceError, notFound, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import { pagedRows } from "../pagination.ts";
+import { mayDefine } from "../projects.ts";
 import { checkElement, type TypedField } from "../records/values.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
-import { nextVersionNumber, refuseStaleBase } from "../versions.ts";
+import { refuseStaleBase } from "../versions.ts";
 
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
 const formColumns = sql`id, project_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
@@ -119,18 +119,17 @@ async function insertVersion(
   base?: string | null,
 ) {
   const parent = { table: sql`forms`, id: form.id, name: form.name };
-  await refuseStaleBase(ctx.tx, parent, formVersions, base, {
+  const { next: versionNumber } = await refuseStaleBase(ctx.tx, parent, formVersions, base, {
     code: "form-changed",
     missing: "That form version was not found.",
   });
-  const versionNumber = await nextVersionNumber(ctx.tx, parent, formVersions);
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO form_versions (id, organization_id, project_id, form_id, version_number, schema, schema_version, created_by_actor_id)
         VALUES (${id}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${versionNumber}, ${jsonb(schema)}, ${schema.schemaVersion}, ${ctx.actor.id})`,
   );
   await ctx.tx.execute(sql`UPDATE forms SET current_version_id = ${id} WHERE id = ${form.id}`);
-  await definitionChanged(ctx, "form", form.id, form.project_id, versionNumber);
+  definitionChanged(ctx, "form", form.id, form.project_id, versionNumber);
   return loadFormVersion(ctx.tx, id);
 }
 
@@ -145,7 +144,7 @@ async function insertForm(
         ON CONFLICT DO NOTHING RETURNING id`,
   );
   if (!inserted) throw slugTaken("form", input.slug, input.projectId);
-  await definitionChanged(ctx, "form", inserted.id, input.projectId);
+  definitionChanged(ctx, "form", inserted.id, input.projectId);
   return inserted.id;
 }
 

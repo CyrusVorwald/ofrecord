@@ -1,16 +1,16 @@
 import type { Refusal } from "@ofrecord/schemas";
-import { addEvidenceRefusal, permissions } from "../evaluate/actions.ts";
+import { addEvidenceRefusal } from "../evaluate/actions.ts";
 import { evidenceLabel, supersedes, the } from "../evaluate/evidence.ts";
 import { analyze } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { EvidenceItem } from "../state.ts";
 import {
   type Context,
+  commandAuthority,
   type Handler,
   type Input,
   isRefusal,
   requirementOf,
-  requirePermission,
 } from "./context.ts";
 
 /** The current item a binding takes the place of: its Document's or Form's toward the same Requirement and role. */
@@ -27,7 +27,7 @@ export function addEvidenceDenied(
   ctx: Pick<Context, "state" | "analysis" | "actor">,
   requirementId: string | undefined,
 ): Refusal | null {
-  const denied = requirePermission(ctx, permissions.write, "add evidence");
+  const denied = commandAuthority(ctx, "add-evidence");
   if (denied || !requirementId) return denied;
   const a = requirementOf(ctx, requirementId);
   if (isRefusal(a)) return a;
@@ -66,8 +66,6 @@ export const addEvidence: Handler<Input<"add-evidence">> = {
 
 export const setFact: Handler<Input<"set-fact">> = {
   check(ctx) {
-    const denied = requirePermission(ctx, permissions.write, "change this case");
-    if (denied) return denied;
     if (!(ctx.input.attribute in ctx.state.names.attributes))
       return refusals.unknownAttribute(ctx.input.attribute);
     return null;

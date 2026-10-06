@@ -17,7 +17,7 @@ import {
  * its later state. History and Decisions are cut at the last entry at or before the instant; a
  * Case row, an Assignment, and a Decision's supersession are read back to what they were then.
  */
-export interface CaseAtEntry {
+interface CaseAtEntry {
   /** The sequence of the last entry at or before the instant; 0 before the Case started. */
   lastSequence: number;
   lastAt: Date | null;
@@ -74,12 +74,12 @@ export function assignmentsAsOf(
   );
 }
 
-/** Every open Assignment now, as `get-case` shows them without `as_of`. */
+/** Every open Assignment now, as `get-case` shows them without `as_of` and in the same order. */
 export const openAssignments = (tx: Tx, caseId: string) =>
   rows<AssignmentBase>(
     tx,
     sql`SELECT ${assignmentColumns} FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
-         WHERE a.case_id = ${caseId} AND a.status = 'open' ORDER BY a.id`,
+         WHERE a.case_id = ${caseId} AND a.status = 'open' ORDER BY a.created_at, a.id`,
   );
 
 /** A Decision as its table holds it, before its sentence and the Policy versions a read adds. */
@@ -109,10 +109,11 @@ export async function decisionsAsOf(tx: Tx, caseId: string, lastSequence: number
   );
 }
 
-/** Every Decision now, as `get-case` shows them without `as_of`. */
+/** Every Decision now, as `get-case` shows them without `as_of` and in the same order. */
 export const allDecisions = (tx: Tx, caseId: string) =>
   rows<StoredDecision>(
     tx,
     sql`SELECT ${decisionColumns} FROM decisions d JOIN case_requirements cr ON cr.id = d.case_requirement_id
-         WHERE d.case_id = ${caseId} ORDER BY d.id`,
+          JOIN case_history h ON h.id = d.history_id
+         WHERE d.case_id = ${caseId} ORDER BY h.sequence, d.id`,
   );

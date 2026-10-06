@@ -5,7 +5,8 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AUDIT_PACKAGE_JOB } from "../../audit-package/job.ts";
 import { SOURCE_CHECK_JOB } from "../../documents/source-check.ts";
-import { SEND_NOTIFICATION_JOB } from "../../notifications/index.ts";
+import { RAISED_REQUIREMENT_PREFIX, SEND_NOTIFICATION_JOB } from "../../notifications/index.ts";
+import { rows } from "../../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../../testing/harness.ts";
 import { RECORD_JOB_FAILURE_JOB } from "../record-failure.ts";
 import { createWorker } from "../worker.ts";
@@ -89,5 +90,67 @@ describe.skipIf(!hasDatabase())("a job that runs out of attempts", () => {
     );
     for (let i = 0; i < 5 && (await worker.runOnce()) > 0; i++) {}
     expect(order).toEqual(["onFailed:test-on-failed:always fails", "failure"]);
+  });
+
+  it("raises a failure on its case while a command holds the case and waits for the events lock, without a deadlock", async () => {
+    const caseId = (await h.startPurchase({ amount: "10", vendor: "Locks" })).case.id;
+    const worker = createWorker({
+      ...h.deps,
+      id: `deadlock-${h.slug}`,
+      kinds: {
+        "test-raises": {
+          maxAttempts: 1,
+          leaseSeconds: 60,
+          async handler() {
+            throw new Error("always fails");
+          },
+          // Its subject records the failure with an event, as a Version that failed does.
+          async onFailed(ctx, job) {
+            ctx.emit([{ type: "record.updated", subjectId: job.id, projectId: null, payload: {} }]);
+          },
+          async failure() {
+            return { title: "Locks failed", what: "test the locks", caseId };
+          },
+        },
+      },
+    });
+    const jobId = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO jobs (id, organization_id, kind, payload, run_at, created_by_actor_id)
+            VALUES (${jobId}, ${h.organization.organizationId}, 'test-raises', '{}'::jsonb, ${h.clock.now()}, ${h.people.admin.id})`,
+      ),
+    );
+    expect(await worker.runOnce()).toBe(1);
+    // A command's transaction: it holds the Case, and its events wait for the follow-up's.
+    let followUp: Promise<number> = Promise.resolve(0);
+    await h.sql("admin", async (tx) => {
+      await tx.execute(sql`SELECT id FROM cases WHERE id = ${caseId} FOR UPDATE`);
+      followUp = worker.runOnce();
+      for (const end = Date.now() + 5000; ; ) {
+        const waiting = await h.db.execute(
+          sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        if (waiting.rows.length) break;
+        if (Date.now() > end) throw new Error("The follow-up never waited for the case.");
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${`events:${h.organization.organizationId}`}))`,
+      );
+    });
+    expect(await followUp).toBe(1);
+    const raised = await h.sql("admin", (tx) =>
+      rows<{ requirement_id: string }>(
+        tx,
+        sql`SELECT requirement_id FROM case_requirements WHERE case_id = ${caseId}
+             AND requirement_id = ${`${RAISED_REQUIREMENT_PREFIX}${jobId}`}`,
+      ),
+    );
+    expect(raised).toHaveLength(1);
+    const recorded = await h.sql("admin", (tx) =>
+      rows(tx, sql`SELECT id FROM events WHERE subject_id = ${jobId} AND type = 'record.updated'`),
+    );
+    expect(recorded).toHaveLength(1);
   });
 });

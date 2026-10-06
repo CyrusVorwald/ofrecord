@@ -168,6 +168,22 @@ export const refusals = {
       `Remove it there to archive ${attribute}.`,
     ].join(" "),
   }),
+  recordAttribute: (attribute: string): Refusal => ({
+    code: "record-attribute",
+    message: `${attribute} belongs to the record; change it on the record.`,
+  }),
+  versionNotReady: (): Refusal => ({
+    code: "version-not-ready",
+    message: "Only a ready version can be added as evidence.",
+  }),
+  documentArchived: (): Refusal => ({
+    code: "document-archived",
+    message: "An archived document cannot be added as evidence.",
+  }),
+  notNewer: (version: number): Refusal => ({
+    code: "not-newer",
+    message: `This case already runs under version ${version} or later.`,
+  }),
   projectArchived: (project: string): Refusal => ({
     code: "project-archived",
     message: `${project} is archived, so its cases can be read but nothing starts or changes in it.`,
@@ -177,6 +193,13 @@ export const refusals = {
     message: `${project} has ${open} open ${open === 1 ? "case. Close it" : "cases. Close them"} before archiving it.`,
   }),
 };
+
+/** What a 409 on a command says: the client sent a version of the case that is no longer current. */
+export const caseChanged = "The case changed since you last saw it.";
+
+/** An intake answer that differs from the record the case would read in its place, at its field. */
+export const intakeDiffers = (attribute: string): string =>
+  `This differs from the record's ${attribute}.`;
 
 /** How a status reads inside a refusal: "Budget review cannot be waived because it has been waived." */
 export const statusPhrase: Record<RequirementStatus, string> = {
