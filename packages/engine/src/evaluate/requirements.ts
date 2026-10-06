@@ -241,13 +241,18 @@ function analyzeBlocking(
   milestones: CaseAnalysis["milestones"],
 ): RequirementAnalysis {
   const pending = isPending(a.baseStatus);
+  const pendingReturns = pending ? pendingReturnsOf(a, state, requirements) : [];
+  // A dependency it returned is waited for as the Return, the more specific reason, and only so.
   const blockedByRequirements = pending
-    ? a.spec.requirementDependencies.filter((id) => !isHeld(requirements.get(id)?.baseStatus))
+    ? a.spec.requirementDependencies.filter(
+        (id) =>
+          !isHeld(requirements.get(id)?.baseStatus) &&
+          !pendingReturns.some((r) => r.requirementId === id),
+      )
     : [];
   const blockedByMilestones = pending
     ? a.spec.milestoneDependencies.filter((id) => !(milestones.get(id)?.reached ?? true))
     : [];
-  const pendingReturns = pending ? pendingReturnsOf(a, state, requirements) : [];
   const blocked =
     blockedByRequirements.length > 0 || blockedByMilestones.length > 0 || pendingReturns.length > 0;
   const status = blocked ? "blocked" : a.baseStatus;

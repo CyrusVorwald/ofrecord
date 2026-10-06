@@ -223,6 +223,26 @@ describe("decide", () => {
     expect(r.entry.detail.opened).toBeUndefined();
   });
 
+  it("names a returned dependency once, as the Return it waits for", () => {
+    const input = decideOn("budget", "Return", { rationale: "Quote is out of date." });
+    const p = preview(submitted(), input, actors.sam, now);
+    if (!p.ok) throw new Error(p.refusal.message);
+    expect(p.after.requirements.find((r) => r.id === "budget")?.blockedBy).toEqual(["documents"]);
+    expect(
+      consequence(p.before, p.after, {
+        caseName: "Case 35",
+        requirementId: "budget",
+        outcome: "Return",
+      }),
+    ).toBe(
+      "sends Quote and justification back for resubmission. Waiting on Ana Ruiz for Quote and justification.",
+    );
+    const r = ok(submitted(), input, actors.sam);
+    expect(refused(r.state, decideOn("budget", "Approve"), actors.sam, at(11)).message).toBe(
+      "Budget review cannot be decided yet because it waits for Quote and justification to be resubmitted.",
+    );
+  });
+
   it("rejects and ends the Case, after which every command is refused", () => {
     const r = ok(
       reviewed(),
@@ -297,10 +317,42 @@ describe("decide", () => {
     );
     if (!nothing.ok) throw new Error(nothing.refusal.message);
     expect(consequence(nothing.before, nothing.after, { caseName: "Case 35" })).toBe(
-      "requires Legal review to reconfirm. Quote and justification and Budget review remain valid. The Reviewed milestone would no longer be reached.",
+      "requires Legal review to reconfirm. Quote and justification and Budget review remain valid. The Reviewed milestone would no longer be reached. Waiting on Lee Park for Legal review.",
     );
     expect(consequence(nothing.before, nothing.before, { caseName: "Case 35" })).toBe(
       "changes nothing else.",
+    );
+    // A reopening that loses a milestone leads with the loss, not with "nothing else".
+    const reopening = preview(
+      reviewed(),
+      { command: "reopen-requirement", requirementId: "budget", reason: "Recheck." },
+      actors.kim,
+      now,
+    );
+    if (!reopening.ok) throw new Error(reopening.refusal.message);
+    expect(
+      consequence(reopening.before, reopening.after, {
+        caseName: "Case 35",
+        requirementId: "budget",
+      }),
+    ).toBe(
+      "means the Reviewed milestone would no longer be reached. Waiting on Sam Lee for Budget review.",
+    );
+    // A waiver that frees what waited on it opens those, and says whom the case then waits on.
+    const waiving = preview(
+      caseWith(),
+      { command: "waive-requirement", requirementId: "documents", reason: "Vendor on file." },
+      actors.kim,
+      now,
+    );
+    if (!waiving.ok) throw new Error(waiving.refusal.message);
+    expect(
+      consequence(waiving.before, waiving.after, {
+        caseName: "Case 35",
+        requirementId: "documents",
+      }),
+    ).toBe(
+      "opens Budget review and Legal review. Waiting on Sam Lee for Budget review and on Lee Park for Legal review.",
     );
   });
 
@@ -414,8 +466,18 @@ describe("reconfirm", () => {
     };
     const noPolicy = { ...state, policies: state.policies.filter((p) => p.versionId !== "pp-v2") };
     expect(refused(noPolicy, reconfirm, actors.sam).message).toBe(
-      "No version of Procurement policy is in force today, so Budget review cannot be decided yet.",
+      "No version of Procurement policy is in force today, so Budget review cannot be reconfirmed yet.",
     );
+    const reopened = ok(
+      state,
+      { command: "reopen-requirement", requirementId: "documents", reason: "Recheck." },
+      actors.kim,
+    );
+    expect(refused(reopened.state, reconfirm, actors.sam, at(11))).toEqual({
+      code: "blocked",
+      message:
+        "Budget review cannot be reconfirmed yet because it waits for Quote and justification.",
+    });
     const waived = ok(
       state,
       { command: "waive-requirement", requirementId: "budget", reason: "Covered." },
@@ -493,6 +555,53 @@ describe("add-evidence and facts", () => {
         actors.system,
       ).code,
     ).toBe("not-permitted");
+  });
+
+  it("refuses the version already bound toward the same requirement and role", () => {
+    const s = submitted();
+    const again: CommandInput = {
+      command: "add-evidence",
+      evidenceId: id("e"),
+      kind: "document",
+      requirementId: "documents",
+      documentId: "doc-quote",
+      documentVersionId: "v1",
+      documentCurrentVersionId: "v1",
+      documentTypeSlug: "quote",
+    };
+    expect(refused(s, again, actors.ana)).toEqual({
+      code: "evidence-already-added",
+      message: "The quote is already added to Quote and justification.",
+    });
+    const documents = evaluate(s, now).requirements.find((r) => r.id === "documents");
+    expect(documents?.status).toBe("satisfied");
+    expect(documents?.evidence.superseded).toEqual([]);
+    // An earlier version bound again after a newer one replaced it, and a second response to the
+    // same form, are new bindings.
+    const newer = ok(s, { ...again, documentVersionId: "v2" }, actors.ana);
+    expect(
+      ok(newer.state, { ...again, evidenceId: id("e") }, actors.ana, at(11)).supersedesEvidenceId,
+    ).toBe(newer.evidence?.id);
+    const response = (formResponseId: string): CommandInput => ({
+      command: "add-evidence",
+      evidenceId: id("e"),
+      kind: "form_response",
+      requirementId: "documents",
+      formId: "purchase-request",
+      formResponseId,
+    });
+    const first = ok(s, response("fr-1"), actors.ana);
+    expect(ok(first.state, response("fr-2"), actors.ana, at(11)).supersedesEvidenceId).toBe(
+      first.evidence?.id,
+    );
+    // The same version in another role, or toward no requirement, is another binding.
+    expect(ok(s, { ...again, role: "Signed" }, actors.ana).supersedesEvidenceId).toBeUndefined();
+    const { requirementId: _r, ...loose } = again;
+    const unbound = ok(s, loose, actors.ana);
+    expect(refused(unbound.state, { ...loose, evidenceId: id("e") }, actors.ana, at(11))).toEqual({
+      code: "evidence-already-added",
+      message: "The quote is already added to this case.",
+    });
   });
 
   it("adds evidence toward a requirement for those it is asked of and those who manage the route", () => {
@@ -612,7 +721,23 @@ describe("requirement changes", () => {
         },
         actors.kim,
       ).message,
-    ).toBe("Security review waits for itself. Security review cannot return itself.");
+    ).toBe("Security review waits for itself.");
+    // A dependency named twice is one dependency, named once.
+    const twice = preview(
+      caseWith({ eligibility: { ...caseWith().eligibility, x: ["lee"] } }),
+      {
+        command: "add-requirement",
+        requirement: { ...spec, id: "x", name: "X one", dependsOn: ["documents", "documents"] },
+        reason: "x",
+        references,
+      },
+      actors.kim,
+      now,
+    );
+    if (!twice.ok) throw new Error(twice.refusal.message);
+    const x = twice.after.requirements.find((r) => r.id === "x");
+    expect(x?.blockedBy).toEqual(["documents"]);
+    expect(x?.explanation).toBe("X one waits for Quote and justification.");
     expect(
       refused(
         s,
@@ -768,6 +893,23 @@ describe("requirement changes", () => {
     );
   });
 
+  it("removes a Requirement only once what it waits for holds, so a mandatory one is never passed by", () => {
+    const remove: CommandInput = {
+      command: "remove-requirement",
+      requirementId: "approval",
+      reason: "Skip it.",
+    };
+    expect(refused(caseWith(), remove, actors.kim)).toEqual({
+      code: "blocked",
+      message: "Approval cannot be removed yet because it waits for the Reviewed milestone.",
+    });
+    const p = preview(caseWith(), remove, actors.kim, now);
+    expect(p.ok).toBe(false);
+    const r = ok(reviewed(), remove, actors.kim);
+    expect(status(r, "approval")).toBe("withdrawn");
+    expect(r.ended).toEqual({ state: "approved" });
+  });
+
   it("waives, refuses a blocked or already waived Requirement, and reopens with a reset deadline", () => {
     expect(
       refused(
@@ -882,6 +1024,35 @@ describe("requirement changes", () => {
       actors.ana,
     );
     expect(handed.entry.authority).toBe("assignee");
+  });
+
+  it("stores each person asked once, and records nothing for a reassignment already in force", () => {
+    const s = caseWith({
+      ...submitted(),
+      eligibility: { ...submitted().eligibility, budget: ["sam", "lee"] },
+    });
+    const to = (actorIds: string[] | null): CommandInput => ({
+      command: "reassign",
+      requirementId: "budget",
+      actorIds,
+    });
+    const twice = ok(s, to(["lee", "lee"]), actors.kim);
+    expect(twice.state.reassignments.at(-1)?.actorIds).toEqual(["lee"]);
+    expect(twice.entry.detail.reassignment).toEqual({ actor_ids: ["lee"] });
+    expect(twice.after.requirements.find((r) => r.id === "budget")?.waitingOn).toEqual(["lee"]);
+    // Everyone eligible, when no one was reassigned, is the set in force already.
+    const pool = ok(s, to(null), actors.kim);
+    expect(pool.changed).toBe(false);
+    expect(pool.state.reassignments).toEqual([]);
+    const sam = ok(s, to(["sam"]), actors.kim);
+    expect(sam.changed).toBe(true);
+    const again = ok(sam.state, to(["sam", "sam"]), actors.kim, at(11));
+    expect(again.changed).toBe(false);
+    expect(again.state).toEqual(sam.state);
+    expect(ok(sam.state, to(["lee"]), actors.kim, at(11)).changed).toBe(true);
+    const both = ok(s, to(["sam", "lee"]), actors.kim);
+    expect(ok(both.state, to(["sam"]), actors.kim, at(11)).changed).toBe(true);
+    expect(ok(both.state, to(null), actors.kim, at(11)).changed).toBe(true);
   });
 
   it("closes the Case with a reason", () => {

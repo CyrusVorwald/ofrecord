@@ -2,7 +2,7 @@
 import type { Difference, Evaluation } from "@ofrecord/schemas";
 import { theMilestone } from "./evaluate/names.ts";
 import { milestoneDelta, reachedMilestones } from "./milestones.ts";
-import { isGone, isSettled, isWorkable } from "./status.ts";
+import { isGone, isPending, isSettled, isWorkable } from "./status.ts";
 import { capitalize, joinNames } from "./text.ts";
 
 /** The difference of a command that changes nothing, such as a migration to identical content. */
@@ -29,6 +29,7 @@ function changesOf(before: Evaluation, after: Evaluation) {
   const needsReconfirmation: string[] = [];
   const remainsValid: string[] = [];
   const unasked: string[] = [];
+  const opened: string[] = [];
   for (const r of after.requirements) {
     const p = prior.get(r.id);
     const wasPresent = p !== undefined && !isGone(p.status);
@@ -41,7 +42,7 @@ function changesOf(before: Evaluation, after: Evaluation) {
     } else if (wasPresent && !isPresent) withdrawn.push(r.id);
     else if (p && isSettled(p.status) && isWorkable(r.status) && !affected) {
       reopened.push(r.id);
-    }
+    } else if (p?.status === "blocked" && isPending(r.status)) opened.push(r.id);
     if (affected && !wasAffected) needsReconfirmation.push(r.id);
     if (p?.status === "satisfied" && r.status === "satisfied") remainsValid.push(r.id);
   }
@@ -66,6 +67,7 @@ function changesOf(before: Evaluation, after: Evaluation) {
     milestonesReached: reached,
     milestonesLost: lost,
     unasked,
+    opened,
     ended: after.ended && !before.ended ? after.ended.state : undefined,
     name: (id: string) => names.get(id) ?? id,
     milestone: (id: string) => theMilestone(milestoneNames.get(id) ?? id),
@@ -73,19 +75,21 @@ function changesOf(before: Evaluation, after: Evaluation) {
 }
 type Changes = ReturnType<typeof changesOf>;
 
-/** "introduces Legal review", "requires Budget review to reconfirm", leaving out `named`. */
-function requirementClauses(c: Changes, named: readonly string[] = []): string[] {
+/**
+ * "introduces Legal review", "requires Budget review to reconfirm", leaving out `named`; with
+ * `opened`, those a dependency held back, which only a confirmation names.
+ */
+function requirementClauses(c: Changes, named: readonly string[] = [], opened: string[] = []) {
   const list = (ids: string[]) => joinNames(ids.filter((id) => !named.includes(id)).map(c.name));
   return [
+    ["opens", list(opened)],
     ["introduces", list(c.introduced)],
     ["withdraws", list(c.withdrawn)],
     ["reopens", list(c.reopened)],
+    ["requires", list(c.needsReconfirmation), " to reconfirm"],
   ]
     .filter(([, names]) => names)
-    .map(([verb, names]) => `${verb} ${names}`)
-    .concat(
-      c.needsReconfirmation.length ? [`requires ${list(c.needsReconfirmation)} to reconfirm`] : [],
-    );
+    .map(([verb, names, rest = ""]) => `${verb} ${names}${rest}`);
 }
 
 const reachedClause = (c: Changes): string[] =>
@@ -105,11 +109,14 @@ const unaskedSentence = (c: Changes): string[] =>
     ? [`No one is currently able to act on ${joinNames(c.unasked.map(c.name))}.`]
     : [];
 
-/** "The Approved milestone would no longer be reached." */
-const lostSentence = (c: Changes): string[] =>
+/** "the Approved milestone would no longer be reached" */
+const lostPhrase = (c: Changes): string =>
   c.milestonesLost.length
-    ? [`${capitalize(joinNames(c.milestonesLost.map(c.milestone)))} would no longer be reached.`]
-    : [];
+    ? `${joinNames(c.milestonesLost.map(c.milestone))} would no longer be reached`
+    : "";
+
+const lostSentence = (c: Changes): string[] =>
+  lostPhrase(c) ? [`${capitalize(lostPhrase(c))}.`] : [];
 
 export function difference(before: Evaluation, after: Evaluation): Difference {
   const c = changesOf(before, after);
@@ -187,13 +194,17 @@ export function consequence(before: Evaluation, after: Evaluation, act: Act): st
   const named = [...(act.requirementId ? [act.requirementId] : []), ...(decided?.named ?? [])];
   const clauses = [
     ...(decided ? [decided.lead] : []),
-    ...requirementClauses(c, named),
+    ...requirementClauses(c, named, c.opened),
     ...reachedClause(c),
   ];
+  // With nothing else to say, a lost Milestone leads: "means the Reviewed milestone would ...".
+  const lost = lostPhrase(c);
+  const lead = clauses.length ? clauses : [lost ? `means ${lost}` : "changes nothing else"];
+  const waiting = act.outcome || after.headline !== before.headline ? after.headline : null;
   return [
-    clauses.length ? `${joinNames(clauses)}.` : "changes nothing else.",
+    `${joinNames(lead)}.`,
     ...remainsSentence(c),
-    ...lostSentence(c),
-    ...(act.outcome && after.headline ? [after.headline] : []),
+    ...(clauses.length ? lostSentence(c) : []),
+    ...(waiting ? [waiting] : []),
   ].join(" ");
 }

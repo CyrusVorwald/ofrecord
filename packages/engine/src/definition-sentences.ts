@@ -52,7 +52,8 @@ export function definitionSentences(
   const types = bySlug(references.documentTypes);
   const attributes = bySlug(references.attributes);
   const { milestone, part } = partNames([d]);
-  const parts = (ids: string[], conjunction?: string) => joinNames(ids.map(part), conjunction);
+  const parts = (ids: string[], conjunction?: string) =>
+    joinNames([...new Set(ids)].map(part), conjunction);
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   const requirement = (r: Requirement): string => {

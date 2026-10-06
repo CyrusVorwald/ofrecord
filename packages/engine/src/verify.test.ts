@@ -1,6 +1,6 @@
 import type { ProcessDefinition, Requirement, Test } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { attributeUses } from "./definition-sentences.ts";
+import { attributeUses, definitionSentences } from "./definition-sentences.ts";
 import {
   purchaseRequest,
   references,
@@ -419,6 +419,45 @@ describe("verify", () => {
     expect(messages(twice, "stage-membership")).toEqual([
       "Budget review is in more than one stage.",
     ]);
+  });
+
+  it("duplicate-id", () => {
+    const [, budget] = purchaseRequest.requirements;
+    const [review] = purchaseRequest.stages ?? [];
+    const [reviewed] = purchaseRequest.milestones;
+    const requirements = {
+      ...purchaseRequest,
+      requirements: [...purchaseRequest.requirements, { ...budget, name: "Other budget" }],
+    } as ProcessDefinition;
+    const stages = {
+      ...purchaseRequest,
+      stages: [...(purchaseRequest.stages ?? []), { ...review, name: "Other stage" }],
+    } as ProcessDefinition;
+    const milestones = {
+      ...purchaseRequest,
+      milestones: [...purchaseRequest.milestones, { ...reviewed, name: "Other reviewed" }],
+    } as ProcessDefinition;
+    for (const [definition, message] of [
+      [requirements, "Two requirements share the id budget."],
+      [stages, "Two stages share the id review."],
+      [milestones, "Two milestones share the id reviewed."],
+    ] as const) {
+      expect(verify(definition, references).blocking).toBe(true);
+      expect(messages(definition, "duplicate-id")).toEqual([message]);
+      expect(level(definition, "duplicate-id")).toBe("blocking");
+    }
+    expect(messages(purchaseRequest, "duplicate-id")).toEqual([]);
+    // A requirement and a milestone may share an id.
+    const shared = withMilestone("reviewed", { id: "budget" });
+    expect(messages({ ...shared, stages: [] }, "duplicate-id")).toEqual([]);
+  });
+
+  it("reads a dependency named twice as one", () => {
+    const twice = withRequirement("budget", { dependsOn: ["documents", "documents"] });
+    expect(verify(twice, references).blocking).toBe(false);
+    expect(definitionSentences(twice, references).requirements.budget).toBe(
+      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.",
+    );
   });
 
   it("test-type-mismatch", () => {

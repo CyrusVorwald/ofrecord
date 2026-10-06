@@ -531,6 +531,13 @@ describe("evaluate", () => {
       "Waived by Kim Chen on 1 May 2026: Covered by the framework agreement.",
     );
     expect(req(waived, "legal")?.waivedBy?.reason).toBe("Covered by the framework agreement.");
+    // A waived requirement waits on no one, and tells no one they may act on it.
+    expect(req(waived, "legal")?.waitingOn).toEqual([]);
+    expect(req(waived, "legal")?.remaining.pending).toBe(0);
+    const forLee = evaluate(waived, now, actors.lee, "lee").requirements.find(
+      (r) => r.id === "legal",
+    );
+    expect(forLee?.whyYouMayAct).toBeNull();
     const returned = caseWith({
       ...waived,
       changes: [
@@ -1153,6 +1160,20 @@ describe("evaluate", () => {
       ["not_entered", "The case ended before Review was complete."],
       ["not_entered", "The case ended before Decision was complete."],
     ]);
+  });
+
+  it("offers no removal or waiver of a requirement still waiting, as the command refuses it", () => {
+    const offered = (s: CaseState, id: string) =>
+      evaluate(s, now, actors.kim)
+        .actions.filter((a) => a.requirementId === id)
+        .map((a) => a.command);
+    // Approval waits for the Reviewed milestone; budget is open once the documents are decided.
+    expect(offered(caseWith(), "approval")).not.toContain("remove-requirement");
+    expect(offered(caseWith(), "approval")).not.toContain("waive-requirement");
+    const submitted = caseWith({ decisions: [decision(2, "documents", "ana")] });
+    expect(offered(submitted, "budget")).toEqual(
+      expect.arrayContaining(["remove-requirement", "waive-requirement"]),
+    );
   });
 
   it("lists the actions an Actor may take", () => {

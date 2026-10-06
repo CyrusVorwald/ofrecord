@@ -22,7 +22,9 @@ describe("evidenceStanding", () => {
     expect(of(current.id)).toEqual({ stale: null, supersededBy: null });
     expect(of(newer.id)).toEqual({ stale: "newer_version", supersededBy: null });
     expect(of(changed.id)).toEqual({ stale: "source_changed", supersededBy: null });
-    expect(of(replaced.id)).toEqual({ stale: "newer_version", supersededBy: replacement.id });
+    // Replaced by a bound newer version, it is superseded, not stale (docs/documents.md).
+    expect(of(replaced.id)).toEqual({ stale: null, supersededBy: replacement.id });
+    expect(standing.get(replaced.id)?.staleSentence).toBeNull();
     expect(of(replacement.id)).toEqual({ stale: null, supersededBy: null });
     expect(standing.size).toBe(5);
   });

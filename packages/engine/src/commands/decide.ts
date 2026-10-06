@@ -24,11 +24,11 @@ const citedVersionIds = (ctx: Context, a: RequirementAnalysis): string[] =>
 
 /** Why a Requirement takes no Decision now, whoever asks; `decide` and `reconfirm` both start here. */
 function gate(ctx: Context, a: RequirementAnalysis, verb: string): Refusal | null {
-  if (a.status === "blocked") return refusals.blocked(a.spec.name, waitsFor(ctx.analysis, a));
+  if (a.status === "blocked") return refusals.blocked(a.spec.name, verb, waitsFor(ctx.analysis, a));
   if (!isDecidable(a.status))
     return refusals.notWorkable(a.spec.name, verb, statusPhrase[a.status]);
   const missing = policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).missing[0];
-  return missing ? refusals.noPolicyVersion(missing, a.spec.name) : null;
+  return missing ? refusals.noPolicyVersion(missing, a.spec.name, verb) : null;
 }
 
 export const decide: Handler<Input<"decide">> = {

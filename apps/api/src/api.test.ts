@@ -208,6 +208,57 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     expect(evaluated.case.version).toBe(c.version);
   });
 
+  it("refuses with 422 a version bound twice and the removal of a requirement still waiting, changing nothing", async () => {
+    const started = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+      method: "POST",
+      headers: await t.headersFor("requester"),
+      body: startBody("Twice"),
+    });
+    const { case: c } = (await started.json()) as { case: { id: string } };
+    const casePath = `/api/v1/projects/${projectId}/cases/${c.id}`;
+    const quote = await t.harness.seedDocument({ name: "Quote", typeSlug: "quote", projectId });
+    const post = async (command: string, person: "requester" | "admin", body: object) =>
+      t.app.request(`${casePath}/${command}`, {
+        method: "POST",
+        headers: await t.headersFor(person),
+        body: JSON.stringify(body),
+      });
+    const bind = {
+      kind: "document",
+      document_version_id: quote.versionIds[0],
+      requirement_id: "documents",
+    };
+    expect((await post("add-evidence", "requester", bind)).status).toBe(200);
+    const again = await post("add-evidence", "requester", bind);
+    expect(again.status).toBe(422);
+    expect(((await again.json()) as { refusal: { code: string } }).refusal.code).toBe(
+      "evidence-already-added",
+    );
+    const evidence = await t.app.request(`${casePath}/evidence`, {
+      headers: { cookie: await t.cookieFor("requester") },
+    });
+    const items = ((await evidence.json()) as { items: { document_version_id: string | null }[] })
+      .items;
+    expect(items.filter((i) => i.document_version_id === quote.versionIds[0])).toHaveLength(1);
+
+    // Approval waits for the Reviewed milestone: removing it would end the case as approved.
+    const removed = await post("remove-requirement", "admin", {
+      requirement_id: "approval",
+      reason: "Skip it.",
+    });
+    expect(removed.status).toBe(422);
+    expect(
+      ((await removed.json()) as { refusal: { code: string; message: string } }).refusal,
+    ).toEqual({
+      code: "blocked",
+      message: "Approval cannot be removed yet because it waits for the Reviewed milestone.",
+    });
+    const read = await t.app.request(casePath, { headers: { cookie: await t.cookieFor("admin") } });
+    expect(
+      ((await read.json()) as { case: { final_state: string | null } }).case.final_state,
+    ).toBeNull();
+  });
+
   it("hides a project the caller holds nothing in, refuses a body that is not JSON, and refuses a form post from another site", async () => {
     const missing = await t.app.request(
       "/api/v1/projects/00000000-0000-7000-8000-000000000000/cases",

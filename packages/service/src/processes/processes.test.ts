@@ -150,6 +150,25 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     expect(unknownReport.findings.map((f) => f.code)).toContain("unknown-reference");
   });
 
+  it("refuses to save a definition in which two requirements share an id, and stores no version", async () => {
+    const [, budget] = purchaseRequest.requirements;
+    const twice = {
+      ...purchaseRequest,
+      requirements: [...purchaseRequest.requirements, { ...budget, name: "Other budget" }],
+    };
+    const path = { project_id: h.organization.projectId, process_id: installed.process.id };
+    const versions = () => h.run<{ items: unknown[] }>("list-process-versions", "admin", path);
+    const before = (await versions()).items.length;
+    await expect(
+      h.run("save-process-version", "admin", { ...path, definition: twice }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "refused") &&
+        (e.details.refusal as { code: string }).code === "blocking-findings",
+    );
+    expect((await versions()).items).toHaveLength(before);
+  });
+
   it("saves a second version, moves the pointer, and keeps every version", async () => {
     const v2Definition = { ...purchaseRequest, description: "Second version." };
     const v2 = await h.run<{ id: string; version_number: number }>(

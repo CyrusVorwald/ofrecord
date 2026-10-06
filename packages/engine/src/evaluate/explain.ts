@@ -506,7 +506,7 @@ export function blockers(
   for (const a of analysis.requirements.values()) {
     if (!isWorkable(a.status)) continue;
     for (const policy of policiesInForce(state, a.spec.cites ?? [], now).missing) {
-      out.push(refusals.noPolicyVersion(policy, a.spec.name).message);
+      out.push(refusals.noPolicyVersion(policy, a.spec.name, "decided").message);
     }
   }
   return out;

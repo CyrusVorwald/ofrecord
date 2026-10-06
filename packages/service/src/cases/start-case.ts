@@ -4,6 +4,7 @@ import {
   difference,
   emptyEvaluation,
   startCase as engineStart,
+  evaluate,
   historyCommand,
 } from "@ofrecord/engine";
 import {
@@ -241,15 +242,16 @@ async function start(
     ctx.now,
   );
   if (ctx.dryRun) {
-    const diff = difference(emptyEvaluation, started.evaluation);
+    // Read for the actor who previews, whom it calls "you", as a command's preview is.
+    const after = evaluate(started.state, ctx.now, undefined, actor.id);
     throw new PreviewOnly({
       dry_run: true,
       before: emptyEvaluation,
-      after: started.evaluation,
-      difference: diff,
+      after,
+      difference: difference(emptyEvaluation, after),
       confirmation: confirmationText(contracts.startCase.confirmation, {
         process: process.name,
-        difference: consequence(emptyEvaluation, started.evaluation, { caseName: "the case" }),
+        difference: consequence(emptyEvaluation, after, { caseName: "the case" }),
       }),
     });
   }

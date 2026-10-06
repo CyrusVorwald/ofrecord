@@ -152,7 +152,7 @@ export function evidenceStanding(state: CaseState): Map<string, EvidenceStanding
   const specOf = requirementSpecOf(state);
   return new Map(
     [...analysis.byId.values()].map((item) => {
-      const stale = analysis.stale.get(item.id) ?? null;
+      const stale = analysis.superseded.has(item.id) ? null : (analysis.stale.get(item.id) ?? null);
       return [
         item.id,
         {

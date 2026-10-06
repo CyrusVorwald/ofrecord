@@ -2,7 +2,7 @@ import type { Action, ActorKind, Authority, Refusal } from "@ofrecord/schemas";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
 import { isActive, isDecidable, isHeld, isPending, isSettled, isWorkable } from "../status.ts";
-import { actorName, requirementName } from "./names.ts";
+import { actorName, requirementName, waitsFor } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 
@@ -105,6 +105,23 @@ export function reassignRefusal(
   return refusals.reassignNotAllowed(actorName(state.names.actors, actor.id), a.spec.name);
 }
 
+/** Why a Requirement may not be waived now, or null; the command and the actions list both read it. */
+export function waiveRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): Refusal | null {
+  if (a.status === "blocked") return refusals.waiveBlocked(a.spec.name, waitsFor(analysis, a));
+  if (isPending(a.status)) return null;
+  return refusals.notWorkable(a.spec.name, "waived", statusPhrase[a.status]);
+}
+
+/**
+ * Why a Requirement may not be removed now, or null; the command and the actions list both read
+ * it. What it waits for holds first, so no mandatory Requirement is passed by.
+ */
+export function removeRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): Refusal | null {
+  if (a.spec.enforcement !== "standard") return refusals.mandatoryRemoval(a.spec.name);
+  if (a.status !== "blocked") return null;
+  return refusals.blocked(a.spec.name, "removed", waitsFor(analysis, a));
+}
+
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function actionsFor(
   analysis: CaseAnalysis,
@@ -135,7 +152,7 @@ export function actionsFor(
         out.push({ command: "reconfirm", requirementId: id, decisionId, authority: "eligibility" });
       }
     }
-    if (pending && has(permissions.waive)) {
+    if (has(permissions.waive) && !waiveRefusal(a, analysis)) {
       out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
     }
     if (
@@ -152,7 +169,7 @@ export function actionsFor(
     if (isSettled(a.status) && has(permissions.route)) {
       out.push({ command: "reopen-requirement", requirementId: id, authority: "route" });
     }
-    if (a.spec.enforcement === "standard" && has(permissions.route)) {
+    if (has(permissions.route) && !removeRefusal(a, analysis)) {
       out.push({ command: "remove-requirement", requirementId: id, authority: "route" });
     }
   }

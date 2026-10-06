@@ -485,10 +485,12 @@ function previewAnswer(
   mapped: Mapped,
 ): Output {
   const { input, confirmationVars: vars } = mapped;
-  // The Requirement the command names, by id or, for one written for the case, inline.
+  // The Requirement the command's template names, by id or, for one written for the case, inline;
+  // add-evidence's names the document, so its consequence names the Requirement.
   const requirementId =
-    ("requirementId" in input && input.requirementId) ||
-    ("requirement" in input && input.requirement?.id);
+    input.command !== "add-evidence" &&
+    (("requirementId" in input && input.requirementId) ||
+      ("requirement" in input && input.requirement?.id));
   const act = {
     caseName: String(vars.case),
     ...(requirementId ? { requirementId } : {}),

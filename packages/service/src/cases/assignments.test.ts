@@ -188,6 +188,45 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     ]);
   }
 
+  it("records nothing for a reassignment to the people already asked", async () => {
+    const c = await h.submittedPurchase({ vendor: "Reassign twice" });
+    const counts = () =>
+      h.sql("admin", async (tx) => {
+        const [found] = await rows<{ version: number; history: number; events: number }>(
+          tx,
+          sql`SELECT (SELECT version FROM cases WHERE id = ${c.id}) AS version,
+                     (SELECT count(*)::int FROM case_history WHERE case_id = ${c.id}) AS history,
+                     (SELECT count(*)::int FROM events
+                       WHERE case_id = ${c.id} AND type = 'case.command_applied') AS events`,
+        );
+        return found;
+      });
+    const reassign = (ids: string[] | null) =>
+      h.run<{ history_id: string | null; xid: string | null }>("reassign", "admin", {
+        project_id: projectId,
+        case_id: c.id,
+        requirement_id: "budget",
+        assignee_actor_ids: ids,
+      });
+    // Everyone eligible, when no one was reassigned, is the set asked already.
+    const before = await counts();
+    expect(await reassign(null)).toMatchObject({ history_id: null, xid: null });
+    expect(await counts()).toEqual(before);
+    const named = await reassign([h.people.reviewer.id, h.people.reviewer.id]);
+    expect(named.history_id).toBeTruthy();
+    const after = await counts();
+    expect(await reassign([h.people.reviewer.id])).toMatchObject({ history_id: null, xid: null });
+    expect(await counts()).toEqual(after);
+    const history = await h.run<{ items: { command: string; sentence: string }[] }>(
+      "get-case-history",
+      "admin",
+      { project_id: projectId, case_id: c.id },
+    );
+    expect(history.items.filter((e) => e.command === "reassign").map((e) => e.sentence)).toEqual([
+      "You reassigned Budget review to Rowan Reviewer through test.",
+    ]);
+  });
+
   it("closes the named rows a Requirement kept after a reassignment back to its pool once it is decided", async () => {
     const caseId = (await h.submittedPurchase()).id;
     await oldStyleRows(caseId, "budget");

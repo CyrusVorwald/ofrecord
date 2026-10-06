@@ -1,9 +1,10 @@
 import { addEvidenceRefusal, permissions } from "../evaluate/actions.ts";
-import { supersedes } from "../evaluate/evidence.ts";
+import { evidenceLabel, supersedes, the } from "../evaluate/evidence.ts";
 import { analyze } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { EvidenceItem } from "../state.ts";
 import {
+  type Context,
   type Handler,
   type Input,
   isRefusal,
@@ -11,22 +12,35 @@ import {
   requirePermission,
 } from "./context.ts";
 
+/** The current item a binding takes the place of: its Document's or Form's toward the same Requirement and role. */
+const replaced = (ctx: Context<Input<"add-evidence">>) =>
+  ctx.state.evidence.find(
+    (e) => !ctx.analysis.evidence.superseded.has(e.id) && supersedes(ctx.input, e),
+  );
+
 /** `add-evidence` is the only path from a Document onto a Case (docs/documents.md). */
 export const addEvidence: Handler<Input<"add-evidence">> = {
   check(ctx) {
     const denied = requirePermission(ctx, permissions.write, "add evidence");
-    if (denied || !ctx.input.requirementId) return denied;
-    const a = requirementOf(ctx, ctx.input.requirementId);
-    if (isRefusal(a)) return a;
-    if (!a.applies) return refusals.evidenceToward(a.spec.name, statusPhrase[a.status]);
-    return addEvidenceRefusal(a, ctx.actor, ctx.state);
+    if (denied) return denied;
+    const a = ctx.input.requirementId ? requirementOf(ctx, ctx.input.requirementId) : undefined;
+    if (a && isRefusal(a)) return a;
+    if (a && !a.applies) return refusals.evidenceToward(a.spec.name, statusPhrase[a.status]);
+    const ineligible = a && addEvidenceRefusal(a, ctx.actor, ctx.state);
+    if (ineligible) return ineligible;
+    // The Version bound in its place already is no newer Version (docs/documents.md).
+    const current = replaced(ctx);
+    if (!current?.documentVersionId || current.documentVersionId !== ctx.input.documentVersionId)
+      return null;
+    return refusals.evidenceAlreadyAdded(
+      the(evidenceLabel(current, ctx.state.names)),
+      a?.spec.name,
+    );
   },
   apply(ctx) {
     const { command, evidenceId, ...rest } = ctx.input;
     const item: EvidenceItem = { id: evidenceId, sequence: ctx.sequence, at: ctx.now, ...rest };
-    const superseded = ctx.state.evidence.find(
-      (e) => !ctx.analysis.evidence.superseded.has(e.id) && supersedes(item, e),
-    );
+    const superseded = replaced(ctx);
     return {
       command,
       state: { ...ctx.state, evidence: [...ctx.state.evidence, item], lastSequence: ctx.sequence },

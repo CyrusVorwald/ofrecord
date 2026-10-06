@@ -266,12 +266,12 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
       ["r".repeat(10_001), "A reason can be up to 10,000 characters."],
     ]) {
       await expect(
-        h.run("remove-requirement", "admin", { ...at, requirement_id: "budget", reason }),
+        h.run("remove-requirement", "admin", { ...at, requirement_id: "documents", reason }),
       ).rejects.toSatisfy(refusedAt("reason", message));
     }
     await h.run("remove-requirement", "admin", {
       ...at,
-      requirement_id: "budget",
+      requirement_id: "documents",
       reason: "  padded  ",
     });
     const history = await h.run<{

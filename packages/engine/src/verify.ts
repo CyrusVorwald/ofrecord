@@ -299,10 +299,24 @@ function report(list: Finding[]): VerificationReport {
   return { findings: sorted, blocking: sorted.some((f) => f.level === "blocking") };
 }
 
+/** Each id repeated within its own list, before `normalize` keeps only the last of them. */
+const duplicateIdFindings = (d: ProcessDefinition): Finding[] =>
+  Object.entries({
+    requirements: d.requirements,
+    stages: d.stages ?? [],
+    milestones: d.milestones,
+  }).flatMap(([parts, list]) =>
+    list
+      .map((x) => x.id)
+      .filter((id, i, ids) => ids.indexOf(id) !== i)
+      .map((id) => findings.duplicateId(parts, id)),
+  );
+
 /** Verification on `check-process` and `save-process-version` (docs/process-definition.md). */
 export function verify(definition: ProcessDefinition, references: References): VerificationReport {
   const n = normalize(definition);
   return report([
+    ...duplicateIdFindings(definition),
     ...referenceFindings(n, references),
     ...[...n.requirements.values()].flatMap((r) => requirementFindings(r, n, references)),
     ...structureFindings(n, references),

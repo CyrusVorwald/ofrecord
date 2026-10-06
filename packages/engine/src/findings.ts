@@ -113,6 +113,12 @@ export const findings = {
     message: `${requirement} is in more than one stage.`,
     requirementIds: [id],
   }),
+  /** `parts` as the list reads them: "requirements", "stages", or "milestones". */
+  duplicateId: (parts: string, id: string): Finding => ({
+    code: "duplicate-id",
+    level: "blocking",
+    message: `Two ${parts} share the id ${id}.`,
+  }),
   testTypeMismatch: (item: string, attribute: string, type: string, id: string): Finding => ({
     code: "test-type-mismatch",
     level: "blocking",

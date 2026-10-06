@@ -67,7 +67,7 @@ export function normalizeRequirement(
   const milestoneIds = new Set(definition.milestones.map((m) => m.id));
   const requirementIds = new Set(definition.requirements.map((r) => r.id));
   const stage = definition.stages?.find((s) => s.requirements.includes(requirement.id));
-  const dependsOn = requirement.dependsOn ?? [];
+  const dependsOn = [...new Set(requirement.dependsOn)];
   const requirementDependencies = dependsOn.filter(
     (d) => requirementIds.has(d) || !milestoneIds.has(d),
   );
@@ -82,7 +82,7 @@ export function normalizeRequirement(
     ...milestoneDependencies.flatMap(
       (id) => definition.milestones.find((m) => m.id === id)?.requires ?? [],
     ),
-  ].filter((id, i, all) => all.indexOf(id) === i);
+  ].filter((id, i, all) => id !== requirement.id && all.indexOf(id) === i);
   const outcomes = (
     requirement.outcomes ?? defaultOutcomes(requirement.kind, defaultReturns.length > 0)
   ).map((o) => ({

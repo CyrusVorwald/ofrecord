@@ -174,6 +174,7 @@ export const addEvidence = commandContract({
   errors: [
     "not-eligible",
     "evidence-target-closed",
+    "evidence-already-added",
     "version-not-ready",
     "document-archived",
     "case-ended",
@@ -224,6 +225,7 @@ export const removeRequirement = commandContract({
     "unknown-requirement",
     "requirement-removed",
     "mandatory",
+    "blocked",
     "reason-required",
     "case-ended",
   ],

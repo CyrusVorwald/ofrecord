@@ -1,6 +1,6 @@
 import { historyCommands, type ProcessDefinition, type Requirement } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { preview, run } from "./commands/run.ts";
+import { emptyEvaluation, preview, run } from "./commands/run.ts";
 import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
 import { consequence } from "./difference.ts";
@@ -144,6 +144,7 @@ describe("how the engine writes", () => {
       findings.returnEmpty(r.name, "r"),
       findings.returnSelf(r.name, "r"),
       findings.stageMembership(r.name, "r"),
+      findings.duplicateId("requirements", "r"),
       findings.testTypeMismatch(r.name, name.attribute, "text", "r"),
       findings.mandatoryHolds(r.name, "r"),
       findings.applicabilityExplained(
@@ -178,6 +179,7 @@ describe("how the engine writes", () => {
       ["return-empty", "warning", ["r"], []],
       ["return-self", "blocking", ["r"], []],
       ["stage-membership", "blocking", ["r"], []],
+      ["duplicate-id", "blocking", [], []],
       ["test-type-mismatch", "blocking", ["r"], []],
       ["mandatory-holds", "ok", ["r"], []],
       ["applicability-explained", "ok", ["r"], []],
@@ -498,14 +500,17 @@ describe("how the engine writes", () => {
       refusals.removedRequirement(r, at(1)),
       refusals.notWorkable(r, "decided", "is already satisfied"),
       refusals.evidenceToward(r, "no longer applies"),
-      refusals.blocked(r, [name.other, `the ${name.milestone} milestone`]),
+      refusals.blocked(r, "decided", [name.other, `the ${name.milestone} milestone`]),
+      refusals.blocked(r, "removed", [`the ${name.milestone} milestone`]),
       refusals.unknownOutcome(r, "Maybe", [name.outcome, "Return"]),
       refusals.rationaleRequired(name.outcome, r),
       refusals.reasonRequired("waive", r),
       refusals.evidenceReplaced(r),
       refusals.evidenceUnknown(r),
       refusals.evidenceMissing(r, name.outcome, ["The quote is missing."]),
-      refusals.noPolicyVersion(name.policy, r),
+      refusals.evidenceAlreadyAdded("The quote", r),
+      refusals.evidenceAlreadyAdded(name.other),
+      refusals.noPolicyVersion(name.policy, r, "reconfirmed"),
       refusals.unknownDecision(),
       refusals.reconfirmNotNeeded(r),
       refusals.decisionSuperseded(r),
@@ -563,6 +568,10 @@ describe("how the engine writes", () => {
         `${r} cannot be decided yet because it waits for ${name.other} and the ${name.milestone} milestone.`,
       ],
       [
+        "blocked",
+        `${r} cannot be removed yet because it waits for the ${name.milestone} milestone.`,
+      ],
+      [
         "unknown-outcome",
         `Maybe is not an outcome of ${r}. The outcomes are ${name.outcome} and Return.`,
       ],
@@ -574,9 +583,11 @@ describe("how the engine writes", () => {
       ],
       ["evidence-unknown", `The evidence cited for ${r} is not on this case.`],
       ["evidence-missing", `${r} is not ready for ${name.outcome}. The quote is missing.`],
+      ["evidence-already-added", `The quote is already added to ${r}.`],
+      ["evidence-already-added", `${name.other} is already added to this case.`],
       [
         "no-policy-version",
-        `No version of ${name.policy} is in force today, so ${r} cannot be decided yet.`,
+        `No version of ${name.policy} is in force today, so ${r} cannot be reconfirmed yet.`,
       ],
       ["unknown-decision", "There is no such decision on this case."],
       ["reconfirm-not-needed", `That decision on ${r} does not need to be reconfirmed.`],
@@ -763,6 +774,79 @@ describe("how the engine writes", () => {
     ]);
   });
 
+  it("says what a command does past what its own words name, by the rules", () => {
+    const quote = document(2, "documents", "doc-quote", "v1");
+    const justification = document(2, "documents", "doc-just", "v1", {
+      documentTypeSlug: "justification",
+    });
+    const submitted = caseWith({
+      evidence: [quote, justification],
+      decisions: [
+        decision(3, "documents", "ana", {
+          outcome: "Submit",
+          evidenceIds: [quote.id, justification.id],
+        }),
+      ],
+      lastSequence: 3,
+    });
+    const said = (s: CaseState, input: Parameters<typeof preview>[1], requirementId?: string) => {
+      const p = preview(s, input, actors.kim, at(9));
+      if (!p.ok) throw new Error(p.refusal.message);
+      return consequence(p.before, p.after, {
+        caseName: "Case 4",
+        ...(requirementId ? { requirementId } : {}),
+      });
+    };
+    // A new version of a submitted quote: the template names the document, not the requirement.
+    const newer = {
+      command: "add-evidence",
+      evidenceId: "e-new",
+      kind: "document",
+      requirementId: "documents",
+      documentId: "doc-quote",
+      documentVersionId: "v2",
+      documentCurrentVersionId: "v2",
+      documentTypeSlug: "quote",
+    } as const;
+    const sentences = [
+      said(submitted, newer),
+      said(submitted, newer, "documents"),
+      said(
+        caseWith({
+          ...submitted,
+          decisions: [
+            ...submitted.decisions,
+            decision(4, "budget", "sam"),
+            decision(5, "legal", "lee"),
+          ],
+          lastSequence: 5,
+        }),
+        { command: "reopen-requirement", requirementId: "budget", reason: "Recheck." },
+        "budget",
+      ),
+      said(
+        caseWith(),
+        { command: "waive-requirement", requirementId: "documents", reason: "On file." },
+        "documents",
+      ),
+    ];
+    expect(sentences).toEqual([
+      "requires Quote and justification to reconfirm. Waiting on Ana Ruiz for Quote and justification.",
+      "changes nothing else. Waiting on Ana Ruiz for Quote and justification.",
+      "means the Reviewed milestone would no longer be reached. Waiting on Sam Lee for Budget review.",
+      "opens Budget review and Legal review. Waiting on Sam Lee for Budget review and on Lee Park for Legal review.",
+    ]);
+    expectWritten(sentences, [...stateNames(caseWith())]);
+    // A start previewed by its requester, as the case reads to them.
+    const started = consequence(emptyEvaluation, evaluate(caseWith(), at(9), undefined, "ana"), {
+      caseName: "the case",
+    });
+    expect(started).toBe(
+      "introduces Quote and justification, Budget review, Legal review, and Approval. Waiting on you for Quote and justification.",
+    );
+    expectWritten([started], [...stateNames(caseWith()), "You", "you"]);
+  });
+
   it("says when a requirement a command introduces asks no one", () => {
     const requirement = {
       id: "insurance",
@@ -793,7 +877,10 @@ describe("how the engine writes", () => {
     expectWritten(unasked.unattended ?? [], ["Insurance Record Check"]);
     const asked = caseWith({ eligibility: { ...caseWith().eligibility, insurance: ["sam"] } });
     expect(adding(asked)).toEqual({
-      sentences: ["This introduces Insurance Record Check.", "changes nothing else."],
+      sentences: [
+        "This introduces Insurance Record Check.",
+        "changes nothing else. Waiting on Ana Ruiz for Quote and justification and on Sam Lee for Insurance Record Check.",
+      ],
       unattended: [],
     });
   });

@@ -112,7 +112,7 @@ export interface Result extends Preview {
   /** The Requirements a `reassign` moved to other Actors. */
   reassigned: string[];
   events: CaseEvent[];
-  /** False for a `reevaluate` that changed nothing; the service then writes no history row. */
+  /** False for a `reevaluate` or `reassign` that changed nothing; the service then writes no history row. */
   changed: boolean;
 }
 
@@ -272,7 +272,7 @@ function common(applied: Applied) {
     migration: applied.command === "migrate-case" ? applied.migration : undefined,
     reassignment: applied.command === "reassign" ? applied.reassignment : undefined,
     changedAttributes: applied.command === "reevaluate" ? applied.changedAttributes : undefined,
-    changed: applied.command === "reevaluate" ? applied.changed : true,
+    changed: applied.changed ?? true,
   };
 }
 

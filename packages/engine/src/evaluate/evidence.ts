@@ -46,7 +46,10 @@ export function analyzeEvidence(state: CaseState): EvidenceAnalysis {
 }
 
 /** A newer item for the same Document or Form toward the same Requirement and role supersedes the earlier one. */
-export function supersedes(later: EvidenceItem, earlier: EvidenceItem): boolean {
+export function supersedes(
+  later: Omit<EvidenceItem, "id" | "sequence" | "at">,
+  earlier: EvidenceItem,
+): boolean {
   if (later.kind !== earlier.kind) return false;
   if ((later.requirementId ?? null) !== (earlier.requirementId ?? null)) return false;
   if ((later.role ?? null) !== (earlier.role ?? null)) return false;

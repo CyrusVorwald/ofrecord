@@ -195,8 +195,10 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     const secondItem = second.evidence.find(
       (e) => e.document_id === plan.documentId && e.version_number === 2,
     ) as EvidenceItem;
+    // Replaced by a bound newer version, it is superseded and no longer stale.
     expect(second.evidence.find((e) => e.id === firstItem.id)).toMatchObject({
-      stale: "newer_version",
+      stale: null,
+      stale_sentence: null,
       superseded_by_evidence_id: secondItem.id,
     });
     expect(secondItem).toMatchObject({

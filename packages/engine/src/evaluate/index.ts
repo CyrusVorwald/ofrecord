@@ -79,7 +79,7 @@ export function render(
     const barred = active ? barredSentences(a, analysis, state, reader) : [];
     const barredIds = new Set(barred.map((b) => b.actorId));
     const changedBy = a.removedBy ?? (a.addedBy && !a.addedBy.byMigration ? a.addedBy : undefined);
-    const waiting = active ? waitingOn(a, state) : [];
+    const waiting = active && isWorkable(a.status) ? waitingOn(a, state) : [];
     const mayAct =
       (reader !== undefined && waiting.includes(reader)) ||
       actions.some(

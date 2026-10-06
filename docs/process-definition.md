@@ -23,7 +23,7 @@ type ProcessDefinition = {
 };
 
 type Requirement = {
-  id: string;                              // stable across versions
+  id: string;                              // unique among the requirements; stable across versions
   name: string;
   kind: "review" | "approval" | "submission" | "acknowledgement";
   description?: string;                    // shown as part of "why this is required"
@@ -106,7 +106,7 @@ type ConditionSpec = {                     // 2: created by a `satisfies_with_co
 };
 
 type Stage = {
-  id: string;
+  id: string;                              // unique among the stages
   name: string;
   requirements: string[];                  // each Requirement in at most one Stage
   entersWhen?: string;                     // Milestone id; absent = entered at start
@@ -114,7 +114,7 @@ type Stage = {
 };
 
 type Milestone = {
-  id: string;
+  id: string;                              // unique among the milestones
   name: string;
   requires: string[];                      // Requirement ids
   final?: "approved" | "closed";           // reaching a final Milestone ends the Case
@@ -168,7 +168,7 @@ Defaults are applied when a definition is verified or evaluated; the saved defin
 
 **Conditions** (Phase 2) become two Requirements on the Case, both `mandatory`: the owner's submission and the verifier's acknowledgement. `blocks: closure` means every final Milestone and the `close-case` command; `rejects` is unaffected.
 
-**Enforcement.** `mandatory`: cannot be removed; waivable under `waive` authority. `standard`: removable under `route`, waivable under `waive`. `strict` (Phase 2): neither removed nor waived.
+**Enforcement.** `mandatory`: cannot be removed; waivable under `waive` authority. `standard`: removable under `route`, waivable under `waive`. `strict` (Phase 2): neither removed nor waived. A Requirement is neither removed nor waived while its dependencies do not hold, so no mandatory Requirement is passed by.
 
 **Stages** answer "where is this case". A Stage is active from the moment its entry Milestone is reached until its completing Milestone is reached, both derived on every evaluation. Its entry Milestone is a dependency of every Requirement in it. Completing a Stage leaves its open Requirements open.
 
@@ -253,6 +253,7 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `return-empty` | warning | a `returns` Outcome resolves to no Requirement | "{requirement} has a return outcome that returns nothing." |
 | `return-self` | blocking | a `returns` Outcome names its own Requirement | "{requirement} cannot return itself." |
 | `stage-membership` | blocking | a Requirement in two Stages | "{requirement} is in more than one stage." |
+| `duplicate-id` | blocking | two requirements, two stages, or two milestones share an id; a requirement and a milestone may | "Two requirements share the id {id}.", and so for stages and milestones |
 | `test-type-mismatch` | blocking | a test literal's type differs from the Attribute's, or an ordered comparison on text or yes/no | "{item} compares {attribute} with {type}, which it is not.", where {type} is "text", "a number", or "yes or no" |
 | `rule-overlap`, `rule-conflict`, `rule-unreachable`, `rule-gap` | 2 | table rules that can both match under `unique`; match with different results under `any`; are unreachable under `first`; leave declared inputs uncovered with no `otherwise` | "In {table}, rules {i} and {j} can both apply to the same case." and kin |
 | `check-decides-judgement` | A, blocking | a `decide` Check on a review or approval | "{check} cannot decide {requirement}, which is {a kind} and must be decided by a person." |

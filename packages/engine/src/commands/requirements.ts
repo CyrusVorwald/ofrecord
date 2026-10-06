@@ -1,9 +1,16 @@
-import { permissions, reassignAuthority, reassignRefusal } from "../evaluate/actions.ts";
-import { actorName, waitsFor } from "../evaluate/names.ts";
+import {
+  permissions,
+  reassignAuthority,
+  reassignmentOf,
+  reassignRefusal,
+  removeRefusal,
+  waiveRefusal,
+} from "../evaluate/actions.ts";
+import { actorName } from "../evaluate/names.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Change } from "../state.ts";
-import { isPending, isSettled } from "../status.ts";
+import { isSettled } from "../status.ts";
 import { verifyRequirement } from "../verify.ts";
 import {
   countedDecisionIds,
@@ -73,7 +80,8 @@ export const removeRequirement: Handler<Input<"remove-requirement">> = {
     if (denied) return denied;
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
-    if (a.spec.enforcement !== "standard") return refusals.mandatoryRemoval(a.spec.name);
+    const refused = removeRefusal(a, ctx.analysis);
+    if (refused) return refused;
     if (!ctx.input.reason.trim()) return refusals.reasonRequired("remove", a.spec.name);
     return null;
   },
@@ -104,11 +112,8 @@ export const waiveRequirement: Handler<Input<"waive-requirement">> = {
     if (denied) return denied;
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
-    if (a.status === "blocked")
-      return refusals.waiveBlocked(a.spec.name, waitsFor(ctx.analysis, a));
-    if (!isPending(a.status)) {
-      return refusals.notWorkable(a.spec.name, "waived", statusPhrase[a.status]);
-    }
+    const refused = waiveRefusal(a, ctx.analysis);
+    if (refused) return refused;
     if (!ctx.input.reason.trim()) return refusals.reasonRequired("waive", a.spec.name);
     return null;
   },
@@ -184,24 +189,25 @@ export const reassign: Handler<Input<"reassign">> = {
     return null;
   },
   apply(ctx) {
+    const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
+    const actorIds = ctx.input.actorIds && [...new Set(ctx.input.actorIds)];
+    // A reassignment to the people already asked changes nothing.
+    const asked = (ids: string[] | null) => ids && [...ids].sort().join(" ");
+    const changed = asked(actorIds) !== asked(reassignmentOf(a, ctx.state)?.actorIds ?? null);
+    const entry = { requirementId: a.id, actorIds, sequence: ctx.sequence, at: ctx.now };
     return {
       command: "reassign",
-      state: {
-        ...ctx.state,
-        reassignments: [
-          ...ctx.state.reassignments,
-          {
-            requirementId: ctx.input.requirementId,
-            actorIds: ctx.input.actorIds,
-            sequence: ctx.sequence,
-            at: ctx.now,
-          },
-        ],
-        lastSequence: ctx.sequence,
-      },
+      state: changed
+        ? {
+            ...ctx.state,
+            reassignments: [...ctx.state.reassignments, entry],
+            lastSequence: ctx.sequence,
+          }
+        : ctx.state,
       authority: reassignAuthority(ctx.actor),
-      requirementId: ctx.input.requirementId,
-      reassignment: { actorIds: ctx.input.actorIds },
+      requirementId: a.id,
+      reassignment: { actorIds },
+      changed,
     };
   },
 };

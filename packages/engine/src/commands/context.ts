@@ -71,6 +71,8 @@ interface AppliedBase {
   changes?: Change[];
   /** Decisions a reset or removal superseded; empty when absent. */
   supersededDecisionIds?: string[];
+  /** False when the command changed nothing, so nothing is recorded; true when absent. */
+  changed?: boolean;
 }
 
 export interface Migration {
@@ -94,7 +96,7 @@ export type Applied =
       supersedesEvidenceId?: string;
     })
   | (AppliedBase & { command: "set-fact" })
-  | (AppliedBase & { command: "reevaluate"; changed: boolean; changedAttributes: string[] })
+  | (AppliedBase & { command: "reevaluate"; changedAttributes: string[] })
   | (AppliedBase & { command: "add-requirement" })
   | (AppliedBase & { command: "remove-requirement" })
   | (AppliedBase & { command: "waive-requirement" })

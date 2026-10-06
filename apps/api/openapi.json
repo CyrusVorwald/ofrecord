@@ -15711,6 +15711,7 @@
         "x-ofrecord-refusals": [
           "not-eligible",
           "evidence-target-closed",
+          "evidence-already-added",
           "version-not-ready",
           "document-archived",
           "case-ended",
@@ -18686,6 +18687,7 @@
           "unknown-requirement",
           "requirement-removed",
           "mandatory",
+          "blocked",
           "reason-required",
           "case-ended",
           "project-archived"

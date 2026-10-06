@@ -50,9 +50,9 @@ export const refusals = {
     code: "evidence-target-closed",
     message: `Evidence cannot be added toward ${requirement} because it ${status}.`,
   }),
-  blocked: (requirement: string, waitsFor: string[]): Refusal => ({
+  blocked: (requirement: string, verb: string, waitsFor: string[]): Refusal => ({
     code: "blocked",
-    message: `${requirement} cannot be decided yet because it waits for ${joinNames(waitsFor)}.`,
+    message: `${requirement} cannot be ${verb} yet because it waits for ${joinNames(waitsFor)}.`,
   }),
   unknownOutcome: (requirement: string, outcome: string, outcomes: string[]): Refusal => ({
     code: "unknown-outcome",
@@ -78,9 +78,14 @@ export const refusals = {
     code: "evidence-missing",
     message: `${requirement} is not ready for ${outcome}. ${missing.join(" ")}`,
   }),
-  noPolicyVersion: (policy: string, requirement: string): Refusal => ({
+  /** "The quote is already added to Budget review.", or "... to this case." toward none. */
+  evidenceAlreadyAdded: (item: string, requirement?: string): Refusal => ({
+    code: "evidence-already-added",
+    message: `${item} is already added to ${requirement ?? "this case"}.`,
+  }),
+  noPolicyVersion: (policy: string, requirement: string, verb: string): Refusal => ({
     code: "no-policy-version",
-    message: `No version of ${policy} is in force today, so ${requirement} cannot be decided yet.`,
+    message: `No version of ${policy} is in force today, so ${requirement} cannot be ${verb} yet.`,
   }),
   unknownDecision: (): Refusal => ({
     code: "unknown-decision",

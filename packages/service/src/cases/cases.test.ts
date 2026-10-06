@@ -199,6 +199,39 @@ describe.skipIf(!hasDatabase())("cases", () => {
     expect(after.case.version).toBe(4);
   });
 
+  it("names the requirement a new version asks to reconfirm, since add-evidence's template names the document", async () => {
+    const started = await h.startPurchase({ amount: "30000", vendor: "Reconfirm by name" });
+    const { quote } = await h.bindQuoteAndJustification(started.case.id);
+    const read = await h.run<{ decision_evidence_ids: string[] }>("get-case", "requester", {
+      project_id: projectId,
+      case_id: started.case.id,
+    });
+    await h.decide("requester", started.case.id, "documents", "Submit", {
+      evidence_ids: read.decision_evidence_ids,
+    });
+    const next = await h.seedDocument({
+      name: "Quote",
+      typeSlug: "quote",
+      projectId,
+      documentId: quote.documentId,
+    });
+    const preview = await h.run<Preview>(
+      "add-evidence",
+      "requester",
+      {
+        project_id: projectId,
+        case_id: started.case.id,
+        kind: "document",
+        document_version_id: next.versionIds.at(-1),
+        requirement_id: "documents",
+      },
+      { dryRun: true },
+    );
+    expect(preview.confirmation).toBe(
+      "Adding Quote requires Quote and justification to reconfirm. Waiting on you for Quote and justification.",
+    );
+  });
+
   it("refuses an ineligible decider with a plain reason and records the refusal in the audit log", async () => {
     await expect(
       h.decide<CommandResult>("approver", c.case.id, "budget", "Approve"),
