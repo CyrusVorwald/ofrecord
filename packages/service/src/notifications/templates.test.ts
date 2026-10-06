@@ -5,6 +5,7 @@ import {
   type AssignmentNotice,
   type CommentNotice,
   type FailureNotice,
+  failureSentence,
   type InvitationNotice,
   type NoticeCase,
   type NoticeContent,
@@ -20,6 +21,7 @@ const onCase: NoticeCase = {
   number: 12,
   processName: "Purchase request",
   title: "Northwind Traders",
+  untitled: false,
   started: "Started by Riley Requester on 1 June 2026.",
   facts: [
     { label: "Amount", value: "30,000.00 USD" },
@@ -28,7 +30,7 @@ const onCase: NoticeCase = {
     { label: "Reason for the purchase", value: "Three designers join in July." },
   ],
 };
-const untitled: NoticeCase = { ...onCase, title: "Case 12" };
+const untitled: NoticeCase = { ...onCase, title: "Case 12", untitled: true };
 const link = {
   url: "https://ofrecord.example.com/email/q3Jx0b5bJp7Yt2Vf1kZcQx9mWnR4sLhE8aGdUoTiPyA",
   expiresAt: new Date("2026-07-01T09:00:00Z"),
@@ -73,6 +75,8 @@ const comment = (kind: CommentNotice["kind"], quote: string[]): CommentNotice =>
   },
 });
 const returnedBy = { byName: "Ada Approver", fromName: "Approval" };
+/** What a raised acknowledgement's addition recorded as its reason (raise.ts). */
+const raised = failureSentence("track the deadline for Approval", 3);
 const toRequester = { recipientName: "Riley Requester" };
 
 const notices: Record<string, NoticeContent> = {
@@ -93,11 +97,11 @@ const notices: Record<string, NoticeContent> = {
   resent: assignment("resent"),
   raised: assignment("assigned", {
     ...toRequester,
-    requirement: { name: "Deadline tracking failed: Approval", raised: true },
+    requirement: { name: "Deadline tracking failed: Approval", raised },
   }),
   "raised-resent": assignment("resent", {
     ...toRequester,
-    requirement: { name: "Deadline tracking failed: Approval", raised: true },
+    requirement: { name: "Deadline tracking failed: Approval", raised },
   }),
   job_failed: failure({ case: onCase }),
   "job_failed-without-case": failure({ failure: { what: "process Signed quote", attempts: 1 } }),

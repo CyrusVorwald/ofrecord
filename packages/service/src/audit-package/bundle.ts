@@ -13,12 +13,12 @@ import { sql } from "drizzle-orm";
 import { assignmentsAsOf, decisionsAsOf } from "../cases/as-of.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
-import { evidenceColumns, historyColumns } from "../cases/rows.ts";
+import { evidenceColumns } from "../cases/rows.ts";
 import { commentsAsOf, commentVersionsAsOf } from "../comments/reads.ts";
 import { notFound } from "../errors.ts";
 import { grantsInForce } from "../permissions.ts";
 import { citedVersions } from "../policies/cited.ts";
-import { recordDisplayName } from "../records/display-name.ts";
+import { recordDisplayNames } from "../records/display-name.ts";
 import { recordValueHistory } from "../records/index.ts";
 import { type AttributeDef, valueTexter } from "../records/values.ts";
 import { serialize } from "../serialize.ts";
@@ -34,7 +34,7 @@ import { uuidArray } from "../sql.ts";
  * document type, Form, Policy, Attribute, and Actor) are today's. Every list has a fixed order that compares strings by
  * UTF-16 code unit, never by locale, so the same inputs give the same bytes.
  */
-export interface BuildInput {
+interface BuildInput {
   caseId: string;
   projectId: string;
   asOf: Date;
@@ -128,20 +128,17 @@ async function loadHeading(tx: Tx, projectId: string, processId: string) {
 }
 
 /**
- * The history by the instant, named by the version in force at each entry; every Process version
- * the Case ran under by then, oldest first; and a Requirement's name as of an entry.
+ * The history by the instant, as the Case was loaded with it, named by the version in force at each
+ * entry; every Process version the Case ran under by then, oldest first; and a Requirement's name as
+ * of an entry.
  */
-async function bundleHistory(tx: Tx, row: LoadedCase["row"], lastSequence: number) {
-  const historyRows = await rows<
-    Omit<
-      HistoryEntryPublic,
-      "requirement_name" | "open_requirements_after" | "milestone_names_after" | "sentence"
-    >
-  >(
-    tx,
-    sql`SELECT ${historyColumns} FROM case_history h LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id
-         WHERE h.case_id = ${row.id} AND h.sequence <= ${lastSequence} ORDER BY h.sequence, h.id`,
-  );
+async function bundleHistory(tx: Tx, loaded: LoadedCase) {
+  const row = loaded.row;
+  // Loaded `withHistory`, so each row carries every column a public entry has.
+  const historyRows = loaded.history as Omit<
+    HistoryEntryPublic,
+    "requirement_name" | "open_requirements_after" | "milestone_names_after" | "sentence"
+  >[];
   const versionIds = [
     ...new Set([...historyRows.map((h) => h.process_version_id), row.process_version_id]),
   ];
@@ -171,25 +168,30 @@ async function bundleHistory(tx: Tx, row: LoadedCase["row"], lastSequence: numbe
   );
   // Each entry is named by its own version's definition and the specs added by it or before.
   const changes: HistoryDetail["changes"] = [];
+  const catalogAt = RequirementCatalog.growing();
   const details: Details = historyRows.map((h) => {
     const detail = HistoryDetail.parse(h.detail);
     changes.push(...detail.changes);
-    const names = RequirementCatalog.of(definitions.get(h.process_version_id), changes);
+    const names = catalogAt(definitions.get(h.process_version_id), detail.changes);
     return { entry: { ...h, ...names.historyNames(h) }, detail };
   });
   const history = details.map((d) => d.entry);
   const bySequence = new Map(history.map((h) => [h.sequence, h]));
-  const nameIn = (definition: ProcessDefinition | undefined, id: string) =>
-    RequirementCatalog.of(definition, []).name(id);
+  // Each version's catalog with every change, and each definition alone, the Case's own first.
+  const withChanges = (id: string | undefined) =>
+    RequirementCatalog.of(id ? definitions.get(id) : undefined, changes);
+  const inForce = new Map(processVersionRows.map((v) => [v.id, withChanges(v.id)]));
+  const alone = [row.process_version_id, ...definitions.keys()].map((id) =>
+    RequirementCatalog.of(definitions.get(id), []),
+  );
   /** A Requirement's name in the version in force at an entry, else in any version the Case had. */
   const requirementNameAt = (sequence: number | null, id: string): string => {
     const entry = sequence === null ? undefined : bySequence.get(sequence);
-    const inForce = entry ? definitions.get(entry.process_version_id) : undefined;
+    const catalog = (entry && inForce.get(entry.process_version_id)) ?? withChanges(undefined);
     return (
-      RequirementCatalog.of(inForce, changes).name(id) ??
-      nameIn(definitions.get(row.process_version_id), id) ??
-      processVersionRows.map((v) => nameIn(definitions.get(v.id), id)).find(Boolean) ??
-      id
+      catalog.name(id) ??
+      alone.map((c) => c.name(id)).find(Boolean) ??
+      "A requirement no longer in any version"
     );
   };
   return { history, details, processVersionRows, requirementNameAt };
@@ -591,7 +593,12 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   await lockForRead(tx, input);
 
   const asOf = input.asOf;
-  const loaded = await loadCase(tx, { caseId: input.caseId, projectId: input.projectId, asOf });
+  const loaded = await loadCase(tx, {
+    caseId: input.caseId,
+    projectId: input.projectId,
+    asOf,
+    withHistory: true,
+  });
   const row = loaded.row;
   const lastSequence = loaded.state.lastSequence;
   const { organization, project, process, object } = await loadHeading(
@@ -601,8 +608,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   );
   const { history, details, processVersionRows, requirementNameAt } = await bundleHistory(
     tx,
-    row,
-    lastSequence,
+    loaded,
   );
 
   // The evaluation at the instant, without what today's grants decide.
@@ -670,13 +676,8 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   );
   const attributeHistory = namedValues(valueRows, attributeById, textOf);
 
-  // The Record's name: its values at the instant of its Object's text Attributes.
-  const textAttributes = new Set(
-    attributesAsOf.filter((a) => a.type === "text" && a.object_id !== null).map((a) => a.id),
-  );
-  const recordTexts = attributeHistory.filter(
-    (v) => v.case_id === null && v.active_until === null && textAttributes.has(v.attribute_id),
-  );
+  // The Record's name at the instant, by the rule every read as of an instant names it by.
+  const recordName = (await recordDisplayNames(tx, [row], asOf))(row);
   const caseItem = {
     id: row.id,
     number: row.number,
@@ -684,7 +685,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     record: {
       id: row.record_id,
       object: { id: object.id, name: object.name },
-      display_name: recordDisplayName(recordTexts, row.number),
+      display_name: recordName,
     },
     process: { id: process.id, name: process.name },
     process_version_id: row.process_version_id,

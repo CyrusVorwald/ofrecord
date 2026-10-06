@@ -5,7 +5,7 @@ import { fileName, MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, invalidFields, refused, ServiceError } from "../errors.ts";
-import { sha256Hex, sha256Of } from "../hash.ts";
+import { hashingStream, sha256Hex } from "../hash.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 
@@ -14,7 +14,8 @@ import { one, rows, type Tx } from "../session/index.ts";
  * bytes under `<organization>/<id>` with their hash; the same bytes within an Organization are one
  * File, found by lookup. An upload is a `pending_uploads` row from the signed URL until it is
  * confirmed, so the worker can remove one that never was. A File never sits in memory twice: bytes
- * that arrive as a stream are stored as they stream and hashed from the stored object.
+ * that arrive as a stream are stored as they stream, then read back once, through the hash into
+ * the text.
  */
 const UPLOAD_TTL_SECONDS = 15 * 60;
 /** A reserved upload outlives its signed URL by this much, so a slow confirm still finds it. */
@@ -87,40 +88,31 @@ export function versionText(item: {
 }
 
 /** Where a File's bytes are stored. */
-const fileKey = (organizationId: string, fileId: string) => `${organizationId}/${fileId}`;
+export const fileKey = (organizationId: string, fileId: string) => `${organizationId}/${fileId}`;
 
 /**
- * A File the session can see with these bytes' hash, the oldest first. The hash stays locked until
- * the transaction ends, so two writers of the same bytes at once record one File: the second waits,
- * then finds the first's.
+ * A File the session can see with these bytes' hash, the oldest first. The hash stays locked within
+ * the Organization until the transaction ends, so two writers of the same bytes at once record one
+ * File: the second waits, then finds the first's. Another Organization's same bytes never wait.
  */
-async function fileByHash(tx: Tx, sha256: string) {
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`file:${sha256}`}))`);
+async function fileByHash(ctx: OperationContext, sha256: string) {
+  const key = `file:${ctx.session.organizationId}:${sha256}`;
+  await ctx.tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key}))`);
   return one<{ id: string; storage_key: string }>(
-    tx,
+    ctx.tx,
     sql`SELECT id, storage_key FROM files WHERE sha256 = ${sha256} ORDER BY id LIMIT 1`,
   );
 }
 
 /**
- * The hash and size of stored bytes, read back once; null when nothing is stored under the key, or
- * nothing but an empty file, which the product never accepts.
+ * Uploaded bytes as read back before a transaction opens: their type, hash, size, and text; no text
+ * when its extraction is left to the processing job.
  */
-export async function hashStored(
-  storage: StoragePort,
-  key: string,
-): Promise<{ sha256: string; size: number } | null> {
-  const body = await storage.read(key);
-  const hashed = body && (await sha256Of(body));
-  return hashed?.size ? hashed : null;
-}
-
-/** Uploaded bytes as read back before a transaction opens: their type, hash, size, and text. */
 export interface ReadBack {
   contentType: string;
   sha256: string;
   size: number;
-  extracted: ExtractedText;
+  extracted?: ExtractedText | undefined;
 }
 
 /** Refuses an upload that is not there to add. */
@@ -128,18 +120,29 @@ export const uploadMissing = (message = "That upload was not found. Start the up
   refused({ code: "upload-missing", message });
 
 /**
- * Stored bytes read back, hashed, and their text extracted, outside any transaction, so a large or
- * slow file holds no lock; refused when nothing is stored under the key.
+ * Stored bytes read back once, outside any transaction, so a large or slow file holds no lock: the
+ * one read passes through the hash to the text, and the hash then reads what extraction left.
+ * Refused when nothing is stored under the key, or it is empty. Given `retryLater`, a failure worth
+ * trying again leaves the text to the processing job rather than refusing; a file bound in the
+ * same request needs its text now.
  */
 export async function readStoredFile(
   ports: Pick<Ports, "storage" | "documentProcessing">,
   key: string,
   contentType: string,
+  retryLater = false,
 ): Promise<ReadBack> {
-  const hashed = await hashStored(ports.storage, key);
-  const forText = hashed && (await ports.storage.read(key));
-  if (!hashed || !forText) throw uploadMissing("The upload has not arrived yet.");
-  const extracted = await ports.documentProcessing.extractText({ body: forText, contentType });
+  const body = await ports.storage.read(key);
+  if (!body) throw uploadMissing("The upload has not arrived yet.");
+  const read = hashingStream(body);
+  const extracted = await ports.documentProcessing
+    .extractText({ body: read.stream, contentType })
+    .catch((error: unknown) => {
+      if (retryLater && isPortError(error, "provider_error")) return undefined;
+      throw error;
+    });
+  const hashed = await read.rest();
+  if (!hashed.size) throw invalid("The file is empty.");
   return { contentType, ...hashed, extracted };
 }
 
@@ -158,7 +161,7 @@ export async function recordFile(
     originalName: string;
   },
 ): Promise<string> {
-  const existing = await fileByHash(ctx.tx, input.sha256);
+  const existing = await fileByHash(ctx, input.sha256);
   if (existing) {
     // The duplicate bytes go once the transaction holds; a rollback keeps them for the retry.
     if (existing.storage_key !== input.key)
@@ -173,31 +176,44 @@ export async function recordFile(
 }
 
 /**
- * Stores bytes as a File and answers it. Bytes in hand are hashed first, and a File with the same
- * hash is reused before anything is stored. A stream is stored as it arrives, then hashed from the
- * stored object, so it is never held in memory; a File with the same hash is then reused and the
- * duplicate bytes go once the transaction holds. The stored bytes go if the transaction rolls back.
+ * Stores bytes in hand as a File and answers it, reusing a File with the same hash before anything
+ * is stored. The stored bytes go if the transaction rolls back.
  */
 export async function storeFile(
   ctx: OperationContext,
-  body: Uint8Array | ReadableStream<Uint8Array>,
+  body: Uint8Array,
   meta: { contentType: string; originalName: string },
 ): Promise<{ id: string; sha256: string; size: number }> {
-  const inHand =
-    body instanceof Uint8Array ? { sha256: sha256Hex(body), size: body.byteLength } : null;
-  if (inHand) {
-    const existing = await fileByHash(ctx.tx, inHand.sha256);
-    if (existing) return { id: existing.id, ...inHand };
-  }
+  const hashed = { sha256: sha256Hex(body), size: body.byteLength };
+  const existing = await fileByHash(ctx, hashed.sha256);
+  if (existing) return { id: existing.id, ...hashed };
   const fileId = uuidv7();
   const key = fileKey(ctx.session.organizationId, fileId);
   ctx.onRollback(() => ctx.ports.storage.delete(key));
   await ctx.ports.storage.put(key, body, meta.contentType);
-  const hashed = inHand ?? (await hashStored(ctx.ports.storage, key));
-  // Just stored, so nothing read back means an empty file.
-  if (!hashed) throw invalid("The file is empty.");
   const id = await recordFile(ctx, { fileId, key, ...hashed, ...meta });
   return { id, ...hashed };
+}
+
+/**
+ * Stores a stream under `key` and reads it back once, outside any transaction, as `readStoredFile`
+ * does. If either fails the bytes are deleted; a delete that fails too leaves them to the sweep of
+ * unconfirmed uploads where a reserved upload names the key.
+ */
+export async function putAndReadBack(
+  ports: Pick<Ports, "storage" | "documentProcessing">,
+  key: string,
+  body: ReadableStream<Uint8Array>,
+  contentType: string,
+  retryLater = false,
+): Promise<ReadBack> {
+  try {
+    await ports.storage.put(key, body, contentType);
+    return await readStoredFile(ports, key, contentType, retryLater);
+  } catch (error) {
+    await ports.storage.delete(key).catch(() => {});
+    throw error;
+  }
 }
 
 /**
@@ -240,7 +256,7 @@ export function requireNotArchived(document: { archived_at: unknown }): void {
 /**
  * Reserves an upload before its bytes arrive (docs/documents.md, Processing: abandoned uploads are
  * cleaned up by a job). The row's id is the File id in the storage key; `documentId` is null for
- * an emailed upload, whose Document is created when it is attached. The row expires an hour after
+ * an emailed upload, whose Document is created when it is added. The row expires an hour after
  * the signed URL does.
  */
 export async function reservePendingUpload(
@@ -298,36 +314,39 @@ export async function reserveUpload(
 }
 
 /**
- * Marks the caller's own reserved upload confirmed, under its row lock, and answers its storage
- * key and type. Only its creator sees the row, so another person's upload is missing, as is one for another
- * Document, and so is an expired one: the worker's purge is about to remove it, and its bytes with
+ * The caller's own reserved upload, its storage key and type; given `confirm`, marked confirmed
+ * under its row lock, as a version or a file added to a case records it. Only its creator sees the
+ * row, so another person's upload is missing, as is one for another Document, and so is an expired
+ * one: the worker's purge is about to remove it, and its bytes with
  * it. The lock is what keeps the purge from treating a confirmed upload as abandoned: a purge that
  * reaches the row waits for this transaction and then sees it confirmed. Expiry is judged by the
  * clock that set `expires_at`; the purge judges it by the database's, an hour of grace later than
  * the signed URL, which covers any skew between the two.
  */
-export async function confirmPendingUpload(
+export async function pendingUpload(
   ctx: OperationContext,
   input: { fileId: string; documentId: string | null },
+  options: { confirm: boolean },
 ): Promise<{ key: string; contentType: string }> {
   const row = await one<{
-    id: string;
     document_id: string | null;
     storage_key: string;
     content_type: string;
     confirmed_at: Date | null;
   }>(
     ctx.tx,
-    sql`SELECT id, document_id, storage_key, content_type, confirmed_at FROM pending_uploads
-         WHERE id = ${input.fileId} AND expires_at > ${ctx.now} FOR UPDATE`,
+    sql`SELECT document_id, storage_key, content_type, confirmed_at FROM pending_uploads
+         WHERE id = ${input.fileId} AND expires_at > ${ctx.now}${options.confirm ? sql` FOR UPDATE` : sql``}`,
   );
   if (!row || row.document_id !== input.documentId) throw uploadMissing();
   if (row.confirmed_at) {
     throw refused({ code: "upload-confirmed", message: "That upload was already recorded." });
   }
-  await ctx.tx.execute(
-    sql`UPDATE pending_uploads SET confirmed_at = ${ctx.now} WHERE id = ${row.id}`,
-  );
+  if (options.confirm) {
+    await ctx.tx.execute(
+      sql`UPDATE pending_uploads SET confirmed_at = ${ctx.now} WHERE id = ${input.fileId}`,
+    );
+  }
   return { key: row.storage_key, contentType: row.content_type };
 }
 

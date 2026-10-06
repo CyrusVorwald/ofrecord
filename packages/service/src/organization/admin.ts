@@ -4,13 +4,6 @@ import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type AuditKind, audit } from "../audit/log.ts";
-import {
-  addGrants,
-  insertMember,
-  insertProject,
-  placeholder,
-  reprojectForGrants,
-} from "../bootstrap.ts";
 import { invalidFields, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
 import { pagedRows } from "../pagination.ts";
@@ -19,8 +12,15 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
+import {
+  addGrants,
+  insertMember,
+  insertProject,
+  placeholder,
+  reprojectForGrants,
+} from "./writes.ts";
 
-const memberColumns = sql`m.id, m.actor_id, m.email, a.display_name, m.status, m.created_at`;
+export const memberColumns = sql`m.id, m.actor_id, m.email, a.display_name, m.status, m.created_at`;
 const grantColumns = sql`id, member_id, role_id, project_id, created_at, revoked_at`;
 export const projectColumns = sql`id, name, slug, archived_at, created_at, updated_at`;
 

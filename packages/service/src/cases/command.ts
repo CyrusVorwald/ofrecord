@@ -38,7 +38,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import {
-  confirmPendingUpload,
+  pendingUpload,
   type ReadBack,
   readStoredFile,
   recordFile,
@@ -257,7 +257,8 @@ async function mapUploadedEvidence(
   const originalName = fileName(b.original_name);
   const target = fileTarget(loaded.state, b.requirement_id, b.document_type_slug);
   if ("code" in target) throw refused(target);
-  const { key } = await confirmPendingUpload(ctx, { fileId: b.file_id, documentId: null });
+  const upload = { fileId: b.file_id, documentId: null };
+  const { key } = await pendingUpload(ctx, upload, { confirm: true });
   const document = target.replaces
     ? await loadDocument(ctx.tx, target.replaces.documentId)
     : await insertDocument(ctx, {
@@ -273,6 +274,7 @@ async function mapUploadedEvidence(
     contentType: prepared.contentType,
     originalName,
   });
+  // Read without `retryLater`, so its text is there and the Version is ready now.
   const version = await insertVersion(ctx, document, {
     fileId,
     source: "upload",
@@ -593,7 +595,7 @@ async function refuseStaleVersion(
  * (docs/case-model.md, Execution core): lock, load, check authority, map the body, apply, evaluate
  * again, append history, rewrite projections, queue events; a refusal rolls back and is written to
  * the audit log afterwards. The registry entry runs it, and so do the service methods that record
- * a command of their own: attaching a file from the emailed page and raising a failed job on its
+ * a command of their own: adding a file from the emailed page and raising a failed job on its
  * Case, which refuse an archived Project first, as the registry does for its own.
  */
 export async function runCaseCommand(

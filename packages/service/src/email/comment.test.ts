@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ResolvedLink } from "../auth/magic-links.ts";
-import { ensureRole } from "../bootstrap.ts";
 import { isServiceError } from "../errors.ts";
+import { ensureRole } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 

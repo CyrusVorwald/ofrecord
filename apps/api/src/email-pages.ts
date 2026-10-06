@@ -253,7 +253,7 @@ ${
     ? html`<div class="flex flex-col gap-1"><p>Still needed:</p><ul class="list-disc space-y-1 pl-5">${r.missing.map((m) => html`<li>${m}</li>`)}</ul></div>`
     : ""
 }
-<p class="text-sm text-pretty text-muted-foreground">${[view.recipient.whyMayAct, r.whyRequired].filter(Boolean).join(" ")}</p>
+<p class="text-sm text-pretty text-muted-foreground">${[view.recipient.whyYouMayAct, r.whyRequired].filter(Boolean).join(" ")}</p>
 </section>`;
 }
 

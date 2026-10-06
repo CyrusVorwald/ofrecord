@@ -170,7 +170,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
           return {
             title: "Test failed",
             what: "run the test job",
-            ownerActorId: h.people.requester.id,
+            ownerActorIds: [h.people.requester.id],
             projectId: h.organization.projectId,
           };
         },

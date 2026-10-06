@@ -18,7 +18,7 @@ import { hashSecret, newSecret } from "./secrets.ts";
  * Emailed links (docs/security.md, magic links; DECISIONS.md, link lifetime): 32 random bytes in
  * the URL, only the SHA-256 hash stored, bound to one Actor and one Assignment, valid while the
  * Assignment is open and at most thirty days, used once by the decision it records. Reading the
- * page or attaching a file from it never uses a link, so a mail scanner that follows it changes
+ * page or adding a file from it never uses a link, so a mail scanner that follows it changes
  * nothing.
  */
 const EMAIL_LINK_TTL_DAYS = 30;
@@ -43,7 +43,7 @@ export const linkRejectionMessages: Record<LinkRejection, string> = {
   sign_in_required: "Sign in to decide.",
 };
 
-export interface IssuedLink {
+interface IssuedLink {
   id: string;
   /** The secret in the URL, shown once; only its hash is stored. */
   secret: string;
@@ -125,6 +125,7 @@ interface LinkRow {
   used_at: Date | null;
   revoked_at: Date | null;
 }
+const linkColumns = sql`id, organization_id, actor_id, assignment_id, expires_at, used_at, revoked_at`;
 
 /** The link stored under a secret's hash, read under a session bound to that hash. */
 export function linkBySecret(db: Db, secret: string) {
@@ -132,7 +133,7 @@ export function linkBySecret(db: Db, secret: string) {
   return withSession(db, { magicLinkHash }, (tx) =>
     one<LinkRow>(
       tx,
-      sql`SELECT id, organization_id, actor_id, assignment_id, expires_at, used_at, revoked_at FROM magic_links WHERE token_hash = ${magicLinkHash}`,
+      sql`SELECT ${linkColumns} FROM magic_links WHERE token_hash = ${magicLinkHash}`,
     ),
   );
 }
@@ -259,7 +260,7 @@ function rejected(
 }
 
 /** A link that passed every check under the Case lock, with the Requirement it is toward. */
-export interface CheckedLink {
+interface CheckedLink {
   id: string;
   actorId: string;
   assignmentId: string;
@@ -271,7 +272,7 @@ export interface CheckedLink {
  * Checks the link inside the caller's transaction without using it: locks the Case and then the
  * link row, checks the link is unused, unrevoked, unexpired, the caller's own, held by an active
  * Member with an enabled Actor, and toward an open Assignment on this Case and Requirement, and
- * applies the sign-in rule. Attaching a file from the emailed page checks the link this way and
+ * applies the sign-in rule. Adding a file from the emailed page checks the link this way and
  * leaves it usable for the decision.
  *
  * The Case is locked first because every other command locks the Case and then revokes links for
@@ -294,7 +295,7 @@ export async function checkMagicLink(
   await tx.execute(sql`SELECT 1 FROM cases WHERE id = ${input.caseId} FOR UPDATE`);
   const row = await one<LinkRow>(
     tx,
-    sql`SELECT id, organization_id, actor_id, assignment_id, expires_at, used_at, revoked_at FROM magic_links WHERE id = ${input.linkId} FOR UPDATE`,
+    sql`SELECT ${linkColumns} FROM magic_links WHERE id = ${input.linkId} FOR UPDATE`,
   );
   const reject = (reason: Exclude<LinkRejection, "unknown">) =>
     rejected(scope, input.channel, input.linkId, reason);

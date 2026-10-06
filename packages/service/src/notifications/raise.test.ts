@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { OutboundEmail } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PROCESS_VERSION_JOB, processVersion } from "../documents/processing.ts";
+import { documentProcessing, PROCESS_VERSION_JOB } from "../documents/processing.ts";
 import { deadline } from "../jobs/kinds/deadline.ts";
 import { enqueue } from "../jobs/queue.ts";
 import { RECORD_JOB_FAILURE_JOB } from "../jobs/record-failure.ts";
@@ -31,7 +31,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
       id: `raise-${h.slug}`,
       kinds: {
         deadline: broken(deadline),
-        [PROCESS_VERSION_JOB]: broken(processVersion),
+        [PROCESS_VERSION_JOB]: broken(documentProcessing),
       },
     });
   });
@@ -143,8 +143,9 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     );
     expect(mail).toHaveLength(1);
     const message = mail[0] as OutboundEmail;
+    // What failed first, then the acknowledgement's description.
     expect(message.text).toMatch(
-      /^An administrator can read the error in the audit log\. Acknowledge this once it is sorted out\.\n/,
+      /^OfRecord could not .+ after \d+ tr(?:y|ies)\.\nAn administrator can read the error in the audit log\. Acknowledge this once it is sorted out\.\n/,
     );
     // The error and the audit event stay in the audit log, out of what a person reads.
     expect(message.text).not.toContain(failed?.id as string);

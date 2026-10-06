@@ -12,11 +12,11 @@ import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { ensureRole } from "../bootstrap.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
 import { invalid, notFound, refused, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import { ensureForm, findIntakeForm, loadFormVersion } from "../forms/index.ts";
+import { ensureRole } from "../organization/writes.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
 import { asSystem } from "../permissions.ts";
 import { ensurePolicy } from "../policies/index.ts";
@@ -30,7 +30,7 @@ import { refuseStaleBase } from "../versions.ts";
 import { resolveReferences } from "./references.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
-const processColumns = sql`id, project_id, object_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
+const processColumns = sql`processes.id, processes.project_id, object_id, name, slug, current_version_id, archived_at, processes.created_at, updated_at`;
 const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, created_by_actor_id AS saved_by_actor_id, created_at`;
 
 /**
@@ -163,14 +163,12 @@ const listProcesses = implement(contracts.listProcesses, {
         tx,
         input,
         contracts.listProcesses.name,
-        sql`id`,
+        sql`processes.id`,
         (p) =>
-          sql`SELECT ${processColumns},
-                   (SELECT version_number FROM process_versions v WHERE v.id = processes.current_version_id) AS current_version_number,
-                   (SELECT definition->>'intake' FROM process_versions v WHERE v.id = processes.current_version_id) AS intake,
+          sql`SELECT ${processColumns}, cv.version_number AS current_version_number, cv.definition->>'intake' AS intake,
                    (SELECT count(*)::int FROM cases c WHERE c.process_id = processes.id AND c.final_state IS NULL) AS open_cases
-              FROM processes
-             WHERE project_id = ${input.project_id} AND ${input.startable ? startable : sql`true`} AND ${p.after} ${p.tail}`,
+              FROM processes LEFT JOIN process_versions cv ON cv.id = processes.current_version_id
+             WHERE processes.project_id = ${input.project_id} AND ${input.startable ? startable : sql`true`} AND ${p.after} ${p.tail}`,
       ),
     );
   },

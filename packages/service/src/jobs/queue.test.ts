@@ -13,12 +13,12 @@ vi.mock("./queue.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./queue.ts")>();
   return {
     ...actual,
-    enqueue: async (...args: Parameters<typeof actual.enqueue>) => {
-      if (args[2].kind === "record-job-failure" && faults.followUp > 0) {
+    enqueueAll: async (...args: Parameters<typeof actual.enqueueAll>) => {
+      if (args[2].some((j) => j.kind === "record-job-failure") && faults.followUp > 0) {
         faults.followUp--;
         throw new Error("The follow-up could not be written.");
       }
-      return actual.enqueue(...args);
+      return actual.enqueueAll(...args);
     },
   };
 });

@@ -28,7 +28,7 @@ import { textArray } from "../sql.ts";
 import { caseRowAsOf } from "./as-of.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { resolveEligibility } from "./eligibility.ts";
-import { caseColumns, historyCutAt } from "./rows.ts";
+import { caseColumns, historyColumns, historyCutAt } from "./rows.ts";
 
 /**
  * Everything the engine reads about one Case, assembled from the tables (docs/case-model.md,
@@ -50,6 +50,8 @@ export interface LoadedCase {
   state: CaseState;
   /** Definition Requirement id to the `case_requirements` row id. */
   requirementRowIds: Map<string, string>;
+  /** The history read, in order: with every public column when loaded `withHistory`. */
+  history: readonly unknown[];
 }
 
 interface HistoryRow {
@@ -72,6 +74,8 @@ export async function loadCase(
     asOf?: Date;
     /** The Organization's names, when a read of several Cases has read them once for all. */
     names?: OrganizationNames;
+    /** Reads every column of the history, which `history` answers, for the Audit package. */
+    withHistory?: boolean;
   },
 ): Promise<LoadedCase> {
   // The processes row is read, not locked.
@@ -97,10 +101,15 @@ export async function loadCase(
   if (asOf && asOf < row.started_at) throw notFound("That case was not found.");
   // As of an instant, the history is the prefix up to the last entry recorded by then: a cut by
   // sequence, so the entries, Decisions, and Evidence read below always agree with one another.
+  // With every column a public entry has, when the caller prints the history too.
+  const columns = input.withHistory
+    ? sql`${historyColumns}, h.case_requirement_id`
+    : sql`h.id, h.sequence::int AS sequence, h.command, h.process_version_id, h.case_requirement_id, h.occurred_at, h.detail`;
   const history = await rows<HistoryRow>(
     tx,
-    sql`SELECT h.id, h.sequence::int AS sequence, h.command, h.process_version_id, h.case_requirement_id, h.occurred_at, h.detail, a.slug AS attribute_slug
+    sql`SELECT ${columns}, a.slug AS attribute_slug
           FROM case_history h
+          LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id
           LEFT JOIN attribute_values v ON v.id = h.attribute_value_id
           LEFT JOIN attributes a ON a.id = v.attribute_id
          WHERE h.case_id = ${row.id} AND ${historyCutAt(row.id, asOf)}
@@ -184,6 +193,7 @@ export async function loadCase(
     values,
     state,
     requirementRowIds,
+    history,
   };
 }
 

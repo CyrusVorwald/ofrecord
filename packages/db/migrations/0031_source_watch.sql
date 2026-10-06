@@ -1,0 +1,1 @@
+CREATE INDEX "document_versions_watched_idx" ON "document_versions" USING btree ("id") WHERE "document_versions"."source" <> 'upload' and "document_versions"."source_changed_at" is null;

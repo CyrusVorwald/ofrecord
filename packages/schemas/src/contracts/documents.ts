@@ -19,7 +19,6 @@ export const DocumentTypeRow = z
     name: z.string(),
     archived_at: z.string().nullable(),
     created_at: z.string(),
-    updated_at: z.string(),
   })
   .meta({ id: "DocumentTypeRow" });
 

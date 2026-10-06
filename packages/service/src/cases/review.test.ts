@@ -142,11 +142,17 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       new TextEncoder().encode("abcd"),
       "text/plain",
     );
-    const pending = await h.run<{ id: string; status: string }>(
-      "confirm-document-version",
-      "requester",
-      { document_id: quote.id, file_id: started.file_id, original_name: "q.txt" },
-    );
+    // Its text could not be read in the request, so the Version waits for the processing job.
+    h.ports.documentProcessing.failing = true;
+    const pending = await h
+      .run<{ id: string; status: string }>("confirm-document-version", "requester", {
+        document_id: quote.id,
+        file_id: started.file_id,
+        original_name: "q.txt",
+      })
+      .finally(() => {
+        h.ports.documentProcessing.failing = false;
+      });
     expect(pending.status).toBe("processed");
     await expect(
       h.run("add-evidence", "requester", {

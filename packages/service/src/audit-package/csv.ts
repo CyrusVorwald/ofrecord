@@ -1,6 +1,5 @@
-import { byCodeUnit } from "@ofrecord/engine";
 import type { AuditBundle, AuditCase } from "@ofrecord/schemas";
-import { bundleIndex } from "./lookup.ts";
+import type { BundleIndex } from "./lookup.ts";
 
 /**
  * CSV for the Audit package (docs/audit-package.md, CSV): RFC 4180 with CRLF line ends, a UTF-8 byte
@@ -67,9 +66,9 @@ const everyVersion = (x: AuditCase["comments"][number]) =>
 export function bundleCsvFiles(
   bundle: AuditBundle,
   sentences: ReadonlyMap<string, { sentence: string; state: string }>,
+  index: BundleIndex,
 ): Record<string, string> {
   const cases = bundle.cases;
-  const index = bundleIndex(bundle);
   const onCases = <T>(pick: (c: AuditCase) => readonly T[]): OnCase<T>[] =>
     cases.flatMap((c) => pick(c).map((item) => ({ c, item })));
   type Requirement = OnCase<AuditCase["requirements_as_of"][number]>;
@@ -311,11 +310,13 @@ export function bundleCsvFiles(
           ),
         }
       : {}),
-    shares: `${CSV_BOM}case_number,id,scope,created_at,revoked_at\r\n`,
+    shares: csvFile(
+      ["case_number", "id", "scope", "created_at", "revoked_at"].map((name) =>
+        col(name, () => null),
+      ),
+      [],
+    ),
   };
-  return Object.fromEntries(
-    Object.entries(files)
-      .sort(([a], [b]) => byCodeUnit(a, b))
-      .map(([name, file]) => [`csv/${name}.csv`, file]),
-  );
+  // The manifest puts the files in path order.
+  return Object.fromEntries(Object.entries(files).map(([name, file]) => [`csv/${name}.csv`, file]));
 }

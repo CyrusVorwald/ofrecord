@@ -394,11 +394,17 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
       bytes,
       "text/plain",
     );
-    await h.run("confirm-document-version", "admin", {
-      document_id: quote.documentId,
-      file_id: upload.file_id,
-      original_name: "Quote-interleaved.txt",
-    });
+    // Its text could not be read in the request, so the processing job reads it.
+    h.ports.documentProcessing.failing = true;
+    await h
+      .run("confirm-document-version", "admin", {
+        document_id: quote.documentId,
+        file_id: upload.file_id,
+        original_name: "Quote-interleaved.txt",
+      })
+      .finally(() => {
+        h.ports.documentProcessing.failing = false;
+      });
     // Processing starts at T0 and waits in its extraction.
     let extracting: () => void = () => {};
     const entered = new Promise<void>((resolve) => {
@@ -591,6 +597,12 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
       case_id: started.case.id,
     });
     expect(read.facts.find((f) => f.slug === "supplier")?.text).toBe("Fabrikam Ltd");
+    const readThen = await h.run<{ facts: { slug: string; text: string }[] }>("get-case", "admin", {
+      project_id: s.projectId,
+      case_id: started.case.id,
+      as_of: at.toISOString(),
+    });
+    expect(readThen.facts.find((f) => f.slug === "supplier")?.text).toBe("Fabrikam");
     // The name as of the instant stays when the attribute that gave it is archived later, in the
     // package and in the case's history read as of the instant.
     const names = await h.run<{ items: { id: string; slug: string }[] }>(
@@ -614,5 +626,51 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
         .join("\n");
     expect(await told(at)).toContain("Fabrikam");
     expect(await told()).not.toContain("Fabrikam");
+  });
+
+  it("names the record by the rule every read as of an instant names it, so an attribute archived by then titles nothing", async () => {
+    const project = await h.run<{ id: string }>("create-project", "admin", { name: "Untitled" });
+    const enabled = await h.run<{ object_id: string; form_id: string; process: { id: string } }>(
+      "enable-template",
+      "admin",
+      { project_id: project.id, template: "purchase-request" },
+    );
+    const started = await h.run<{ case: { id: string; number: number } }>("start-case", "admin", {
+      project_id: project.id,
+      process_id: enabled.process.id,
+      intake_values: { amount: { amount: "5", currency: "USD" }, vendor: "Contoso", reason: "R" },
+    });
+    h.clock.advance(MINUTE);
+    const titled = h.clock.now();
+    // The intake form stops setting Vendor, so nothing uses it and it can be archived.
+    type Field = { slug: string; attribute?: string };
+    const { current_version: form } = await h.run<{
+      current_version: { id: string; schema: { schemaVersion: 1; fields: Field[] } };
+    }>("get-form", "admin", { form_id: enabled.form_id });
+    await h.run("save-form-version", "admin", {
+      form_id: enabled.form_id,
+      base_version_id: form.id,
+      schema: {
+        ...form.schema,
+        fields: form.schema.fields.map(({ attribute, ...f }) =>
+          attribute === "vendor" || attribute === undefined ? f : { ...f, attribute },
+        ),
+      },
+    });
+    const { items } = await h.run<{ items: { id: string; slug: string }[] }>(
+      "list-attribute-definitions",
+      "admin",
+      { object_id: enabled.object_id },
+    );
+    h.clock.advance(MINUTE);
+    await h.run("archive-attribute", "admin", {
+      attribute_id: items.find((a) => a.slug === "vendor")?.id,
+    });
+    h.clock.advance(MINUTE);
+    const untitled = h.clock.now();
+    const recordName = async (asOf: Date) =>
+      (await bundleAt(started.case.id, asOf, project.id)).cases[0]?.record.display_name;
+    expect(await recordName(titled)).toBe("Contoso");
+    expect(await recordName(untitled)).toBe(`Case ${started.case.number}`);
   });
 });

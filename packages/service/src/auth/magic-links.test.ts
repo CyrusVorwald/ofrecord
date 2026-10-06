@@ -343,7 +343,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     const { secret, link } = await h.linkFor("approver", "Contract sign-off is waiting on you.");
     const page = await h.service.emailLanding(link, secret);
     expect(page.signIn).toMatchObject({ required: true, satisfied: false });
-    expect(page.recipient.whyMayAct).toBe("You are named on this requirement.");
+    expect(page.recipient.whyYouMayAct).toBe("You are named on this requirement.");
     expect(page.signIn.href).toBe(
       `/auth/sign-in?organization=${h.slug}&return_to=%2Femail%2F${secret}&login_hint=approver%40example.com`,
     );
@@ -389,12 +389,12 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     const page = await h.service.emailLanding(reviewLink, secret);
     expect(page.requirement.missing.length).toBeGreaterThan(0);
     expect(page.requirement.missing.join(" ")).toMatch(/quote/i);
-    expect(page.recipient.whyMayAct).toBe("You hold the Approver role in Purchasing.");
+    expect(page.recipient.whyYouMayAct).toBe("You hold the Approver role in Purchasing.");
 
     const approval = await approvalLink();
     const named = await h.service.emailLanding(approval.link, approval.secret);
     expect(named.requirement.missing).toEqual([]);
-    expect(named.recipient.whyMayAct).toBe("You hold the Approver role in Purchasing.");
+    expect(named.recipient.whyYouMayAct).toBe("You hold the Approver role in Purchasing.");
   });
 
   it("stops working when the Assignment completes because another approver decided", async () => {

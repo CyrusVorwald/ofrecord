@@ -5,18 +5,20 @@ import {
   formatDateTime,
   preview,
 } from "@ofrecord/engine";
-import type { RequirementEvaluation } from "@ofrecord/schemas";
+import type { CommentRow, RequirementEvaluation } from "@ofrecord/schemas";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { threads } from "@ofrecord/schemas/comment-text";
+import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
+import type { z } from "zod";
 import type { Resolved, ResolvedLink } from "../auth/magic-links.ts";
 import { actorFor } from "../cases/actor.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { evidenceItems } from "../cases/evidence-items.ts";
 import { loadCase } from "../cases/load-state.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
-import { type CaseHeading, caseFacts, caseHeading } from "../cases/summary.ts";
-import { commentsAsOf } from "../comments/reads.ts";
+import { type CaseHeading, caseFacts, readCaseHeading } from "../cases/summary.ts";
+import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
 import { signedFile } from "../documents/files.ts";
 import { activeMembers } from "../members.ts";
 import { runInContext } from "../registry/context.ts";
@@ -24,7 +26,6 @@ import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { isUuid } from "../text.ts";
-import { EMAIL_UPLOAD_MAX_BYTES } from "./attach.ts";
 
 /**
  * The read model of the emailed page (docs/product-principles.md, 3 and 5): one screen with the
@@ -42,7 +43,7 @@ export interface LandingView {
     name: string;
     email: string;
     /** Why this person may act, from the engine: "You hold the Approver role in Purchasing." */
-    whyMayAct?: string;
+    whyYouMayAct?: string;
   };
   organization: { name: string; slug: string };
   case: CaseHeading & {
@@ -93,7 +94,7 @@ export interface LandingView {
   outcomes: RequirementEvaluation["outcomes"];
   reasonHelp: string;
   /**
-   * Attaching a file the Requirement asks for: `allowed` when the evaluation lets this person add a
+   * Adding a file the Requirement asks for: `allowed` when the evaluation lets this person add a
    * file toward it now, and the types it accepts, as the evaluation gives them.
    */
   upload: {
@@ -135,9 +136,23 @@ export interface LandingComment {
 
 const THREADS = 20;
 
-/** Every comment on the case as it is now, as threads; the latest 20 threads are kept. */
+/**
+ * The latest 20 threads on the case as it is now, read in SQL: the newest top-level comments and
+ * their replies; `earlier` counts the comments left out.
+ */
 async function latestThreads(tx: Tx, caseId: string, now: Date) {
-  const all = await commentsAsOf(tx, caseId, now);
+  const top = sql`SELECT id FROM comments WHERE case_id = ${caseId} AND parent_comment_id IS NULL AND ${createdBy(now)}
+                   ORDER BY created_at DESC, id DESC LIMIT ${THREADS}`;
+  const all = await rows<z.input<typeof CommentRow>>(
+    tx,
+    sql`SELECT ${columnsAsOf(now)} FROM ${commentsAt(now)}
+         WHERE case_id = ${caseId} AND ${createdBy(now)} AND (id IN (${top}) OR parent_comment_id IN (${top}))
+         ORDER BY created_at, id`,
+  );
+  const total = await one<{ n: number }>(
+    tx,
+    sql`SELECT count(*)::int AS n FROM comments WHERE case_id = ${caseId} AND ${createdBy(now)}`,
+  );
   const named = all.flatMap((c) => [
     c.author_actor_id,
     ...(c.deleted_by_actor_id ? [c.deleted_by_actor_id] : []),
@@ -162,11 +177,9 @@ async function latestThreads(tx: Tx, caseId: string, now: Date) {
       : {}),
     replies: [],
   });
-  const list = threads(all).map((t) => ({ ...item(t.comment), replies: t.replies.map(item) }));
-  const left = list.slice(0, Math.max(0, list.length - THREADS));
   return {
-    comments: list.slice(left.length),
-    earlier: left.reduce((n, t) => n + 1 + t.replies.length, 0),
+    comments: threads(all).map((t) => ({ ...item(t.comment), replies: t.replies.map(item) })),
+    earlier: (total?.n ?? 0) - all.length,
     names,
   };
 }
@@ -204,7 +217,7 @@ export async function emailLanding(
       link.requirementId,
     );
 
-    const heading = caseHeading(loaded);
+    const heading = await readCaseHeading(tx, loaded.row.id);
     const requirementNames = new Map(evaluation.requirements.map((r) => [r.id, r.name]));
     const items = new Map(
       (await evidenceItems(ctx, { caseId: link.caseId, state: loaded.state, asOf: null })).map(
@@ -242,7 +255,7 @@ export async function emailLanding(
         actorId: link.actor.id,
         name: link.actor.displayName,
         email: link.email,
-        ...(requirement.whyYouMayAct ? { whyMayAct: requirement.whyYouMayAct } : {}),
+        ...(requirement.whyYouMayAct ? { whyYouMayAct: requirement.whyYouMayAct } : {}),
       },
       organization: { name: link.organization.name, slug: link.organization.slug },
       case: {
@@ -263,7 +276,7 @@ export async function emailLanding(
         overdue: requirement.overdue,
         waitingOn: requirement.waitingOn
           .filter((id) => id !== link.actor.id)
-          .map((id) => names[id] ?? id),
+          .map((id) => names[id] ?? "Someone"),
         missing: requirement.evidence.missing,
       },
       // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
@@ -389,7 +402,7 @@ export async function emailUsedLink(
       );
       return {
         recipient: member.display_name,
-        case: caseHeading(loaded),
+        case: await readCaseHeading(tx, target.case_id),
         ...(decided
           ? {
               decided: decisionSentence(

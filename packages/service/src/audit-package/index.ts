@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { formatInstant } from "@ofrecord/engine";
 import { type AuditPackageRow, auditPackageFormats } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/audit";
 import { sql } from "drizzle-orm";
@@ -38,10 +39,9 @@ const generateAuditPackageOperation = implement(contracts.generateAuditPackage, 
     );
     if (!c) throw notFound("That case was not found.");
     const at = input.as_of ?? ctx.now;
-    if (at.getTime() > ctx.now.getTime())
-      throw invalid("The as-of time is in the future. Choose now or an earlier time.");
+    if (at.getTime() > ctx.now.getTime()) throw invalid("Choose a time no later than now.");
     if (at.getTime() < c.started_at.getTime())
-      throw invalid("The as-of time is before the case started.");
+      throw invalid(`Choose a time after the case started on ${formatInstant(c.started_at)}.`);
     const id = uuidv7();
     await generateAuditPackage.enqueue(ctx.tx, scopeOf(ctx), {
       audit_package_id: id,

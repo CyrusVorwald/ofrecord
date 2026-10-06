@@ -1,17 +1,17 @@
+import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { issueMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
-import { EMAIL_UPLOAD_MAX_BYTES } from "./attach.ts";
 
 /**
  * Attaching a file from the emailed page (docs/api-surface.md, Emailed pages): the file becomes a
  * Document whose Version is ready at once and is bound toward the link's Requirement on channel
  * email, and the link stays usable for the decision.
  */
-describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () => {
+describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
   let h: Harness;
   beforeAll(async () => {
     h = await createHarness();
@@ -130,7 +130,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
       ),
     );
 
-  it("offers the upload on the page, attaches a quote toward the submission on channel email, and leaves the link unused", async () => {
+  it("offers the upload on the page, adds a quote toward the submission on channel email, and leaves the link unused", async () => {
     const { link, secret } = await submissionLink();
     const before = await h.service.emailLanding(link, secret);
     expect(before.upload).toEqual({
@@ -143,12 +143,12 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     });
     expect(before.requirement.missing).toContain("The quote is missing.");
 
-    const attached = await h.service.emailAttachEvidence(link, {
+    const added = await h.service.emailAddEvidence(link, {
       file: file("Quote: six laptops, 700."),
       documentTypeSlug: "quote",
       name: "Laptop quote",
     });
-    expect(attached.name).toBe("Laptop quote");
+    expect(added.name).toBe("Laptop quote");
 
     const version = await h.sql(
       "admin",
@@ -162,7 +162,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
           }>(
             tx,
             sql`SELECT v.status, v.channel, v.created_by_actor_id, d.name FROM document_versions v JOIN documents d ON d.id = v.document_id
-               WHERE v.id = ${attached.documentVersionId}`,
+               WHERE v.id = ${added.documentVersionId}`,
           )
         )[0],
     );
@@ -173,7 +173,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
       name: "Laptop quote",
     });
     const text = await h.run<{ content: string }>("get-rendition", "reviewer", {
-      document_version_id: attached.documentVersionId,
+      document_version_id: added.documentVersionId,
       kind: "text",
     });
     expect(text.content).toBe("Quote: six laptops, 700.");
@@ -181,7 +181,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
       rows<{ command: string; channel: string; actor_id: string }>(
         tx,
         sql`SELECT h.command, h.channel, h.actor_id FROM case_history h JOIN evidence e ON e.history_id = h.id
-             WHERE e.id = ${attached.evidenceId}`,
+             WHERE e.id = ${added.evidenceId}`,
       ),
     );
     expect(history).toEqual([
@@ -200,7 +200,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
         name: "Quote",
         missing: false,
         replaces: {
-          id: attached.documentId,
+          id: added.documentId,
           name: "Laptop quote",
           sentence: "Any quote added becomes a new version of Laptop quote.",
         },
@@ -223,7 +223,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     expect(after.requirement.explanation).toBe("Waiting on you.");
 
     // The link still records the decision.
-    await h.service.emailAttachEvidence(link, {
+    await h.service.emailAddEvidence(link, {
       file: file("Why we need them.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
@@ -259,7 +259,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     const { link } = await linkFor(started.case.id, "documents", "reviewer");
     const objects = h.ports.storage.objects.size;
     await expect(
-      h.service.emailAttachEvidence(link, { file: file("A quote."), documentTypeSlug: "quote" }),
+      h.service.emailAddEvidence(link, { file: file("A quote."), documentTypeSlug: "quote" }),
     ).rejects.toSatisfy(
       (e) =>
         isServiceError(e, "refused") &&
@@ -276,7 +276,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     const objects = h.ports.storage.objects.size;
     const pending = (await pendingOf()).length;
     await expect(
-      h.service.emailAttachEvidence(link, {
+      h.service.emailAddEvidence(link, {
         file: file("A budget."),
         documentTypeSlug: "budget",
       }),
@@ -292,11 +292,11 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
 
   it("adds a file named with a tab and 300 characters under its name as the product stores it", async () => {
     const { link } = await submissionLink();
-    const attached = await h.service.emailAttachEvidence(link, {
+    const added = await h.service.emailAddEvidence(link, {
       file: file("Quote with a long name.", "text/plain", `quote\t${"q".repeat(300)}.txt`),
       documentTypeSlug: "quote",
     });
-    expect(attached.name).toBe(`quote${"q".repeat(246)}.txt`);
+    expect(added.name).toBe(`quote${"q".repeat(246)}.txt`);
   });
 
   it("reads the file with no lock on the Case, so a decision on the Case waits for nothing", async () => {
@@ -313,10 +313,10 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
       entered();
       await latch;
     };
-    let attaching: Promise<unknown> = Promise.resolve();
+    let adding: Promise<unknown> = Promise.resolve();
     let decided: string;
     try {
-      attaching = h.service.emailAttachEvidence(link, {
+      adding = h.service.emailAddEvidence(link, {
         file: file("Quote read slowly."),
         documentTypeSlug: "quote",
       });
@@ -346,16 +346,16 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
       h.ports.documentProcessing.hold = null;
       release();
     }
-    await attaching;
+    await adding;
     expect(decided).toBe("finished");
     const bound = await boundToward(link.caseId, "documents");
     expect(bound.map((b) => b.version_number)).toEqual([1]);
   });
 
-  it("refuses the attach when the link is used while the file is read, and keeps nothing", async () => {
+  it("refuses the add when the link is used while the file is read, and keeps nothing", async () => {
     const { link } = await submissionLink();
-    await h.service.emailAttachEvidence(link, { file: file("Quote."), documentTypeSlug: "quote" });
-    await h.service.emailAttachEvidence(link, {
+    await h.service.emailAddEvidence(link, { file: file("Quote."), documentTypeSlug: "quote" });
+    await h.service.emailAddEvidence(link, {
       file: file("Justification.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
@@ -375,9 +375,9 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
       entered();
       await latch;
     };
-    let attaching: Promise<unknown> = Promise.resolve();
+    let adding: Promise<unknown> = Promise.resolve();
     try {
-      attaching = h.service.emailAttachEvidence(link, {
+      adding = h.service.emailAddEvidence(link, {
         file: file("Quote, revised."),
         documentTypeSlug: "quote",
       });
@@ -396,7 +396,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
       h.ports.documentProcessing.hold = null;
       release();
     }
-    await expect(attaching).rejects.toSatisfy(
+    await expect(adding).rejects.toSatisfy(
       (e) => isServiceError(e, "conflict") && e.details.link_rejection === "used",
     );
     expect(h.ports.storage.objects.size).toBe(objects);
@@ -404,16 +404,16 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     expect(await evidence()).toHaveLength(before);
   });
 
-  it("adds a newer quote as a new version of the one attached, superseding it, and asks for reconfirmation", async () => {
+  it("adds a newer quote as a new version of the one added, superseding it, and asks for reconfirmation", async () => {
     const started = await h.startPurchase({ amount: "700", vendor: "Newer quote vendor" });
     const caseId = started.case.id;
     const first = await linkFor(caseId);
-    const quote = await h.service.emailAttachEvidence(first.link, {
+    const quote = await h.service.emailAddEvidence(first.link, {
       file: file("Quote: 700."),
       documentTypeSlug: "quote",
       name: "Desk quote",
     });
-    await h.service.emailAttachEvidence(first.link, {
+    await h.service.emailAddEvidence(first.link, {
       file: file("Why we need desks.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
@@ -451,7 +451,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     expect(changed((await requirementOf(caseId, "budget")).needsReconfirmation)).toEqual([]);
 
     const second = await linkFor(caseId);
-    const newer = await h.service.emailAttachEvidence(second.link, {
+    const newer = await h.service.emailAddEvidence(second.link, {
       file: file("Quote: 650 after all."),
       documentTypeSlug: "quote",
       name: "Ignored for a newer version",
@@ -498,7 +498,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     });
     const { link } = await linkFor(caseId, "two-quotes");
     const attach = (text: string) =>
-      h.service.emailAttachEvidence(link, { file: file(text), documentTypeSlug: "quote" });
+      h.service.emailAddEvidence(link, { file: file(text), documentTypeSlug: "quote" });
     const one = await attach("First quote.");
     const two = await attach("Second quote.");
     expect(two.documentId).not.toBe(one.documentId);
@@ -522,13 +522,13 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     const pending = (await pendingOf()).length;
     const objects = h.ports.storage.objects.size;
     await expect(
-      h.service.emailAttachEvidence(link, {
+      h.service.emailAddEvidence(link, {
         file: { ...file("x"), sizeBytes: 0 },
         documentTypeSlug: "quote",
       }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
     await expect(
-      h.service.emailAttachEvidence(link, {
+      h.service.emailAddEvidence(link, {
         file: { ...file("x"), sizeBytes: EMAIL_UPLOAD_MAX_BYTES + 1 },
         documentTypeSlug: "quote",
       }),
@@ -537,13 +537,13 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     expect(h.ports.storage.objects.size).toBe(objects);
   });
 
-  it("deletes the stored bytes when attaching fails after the upload, and leaves the row for the sweep", async () => {
+  it("deletes the stored bytes when adding fails after the upload, and leaves the row for the sweep", async () => {
     const { link } = await submissionLink();
     const objects = h.ports.storage.objects.size;
     h.ports.documentProcessing.failing = true;
     try {
       await expect(
-        h.service.emailAttachEvidence(link, {
+        h.service.emailAddEvidence(link, {
           file: file("Unreadable quote."),
           documentTypeSlug: "quote",
         }),
@@ -563,11 +563,11 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
 
   it("refuses through a link that was already used, and audits the rejection", async () => {
     const { link } = await submissionLink();
-    await h.service.emailAttachEvidence(link, {
+    await h.service.emailAddEvidence(link, {
       file: file("Quote."),
       documentTypeSlug: "quote",
     });
-    await h.service.emailAttachEvidence(link, {
+    await h.service.emailAddEvidence(link, {
       file: file("Justification.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
@@ -582,7 +582,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
       },
     );
     await expect(
-      h.service.emailAttachEvidence(link, { file: file("Late."), documentTypeSlug: "quote" }),
+      h.service.emailAddEvidence(link, { file: file("Late."), documentTypeSlug: "quote" }),
     ).rejects.toSatisfy(
       (e) => isServiceError(e, "conflict") && e.details.link_rejection === "used",
     );

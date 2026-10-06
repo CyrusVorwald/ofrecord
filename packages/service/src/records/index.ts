@@ -30,7 +30,7 @@ import { mayDefine, refuseArchived } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
+import { jsonb, orgOrProject } from "../sql.ts";
 import { recordDisplayNames, retitleCases } from "./display-name.ts";
 import {
   type AttributeDef,
@@ -157,8 +157,7 @@ const listObjects = implement(contracts.listObjects, {
       contracts.listObjects.name,
       sql`id`,
       (p) => sql`SELECT ${objectColumns} FROM objects
-           WHERE (${input.project_id ?? null}::uuid IS NULL OR project_id IS NULL OR project_id = ${input.project_id ?? null}::uuid)
-             AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
+           WHERE ${orgOrProject(input.project_id, ctx)}
              AND ${p.after} ${p.tail}`,
     );
   },
@@ -212,11 +211,11 @@ const createAttribute = implement(contracts.createAttribute, {
   scope: "handler",
   async handler(ctx, input) {
     const owner = await ownerOf(ctx, input);
+    await mayDefine(ctx, owner.projectId);
     // A Case's facts are one slug space: its Object's Attributes and its Process's own.
     await ctx.tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtext(${`attributes:${owner.objectId}`}))`,
     );
-    await mayDefine(ctx, owner.projectId);
     const a = {
       ...input,
       process_id: input.process_id ?? null,
@@ -239,7 +238,8 @@ const createAttribute = implement(contracts.createAttribute, {
         owner.projectId,
         input.object_id ? "of this object or its processes" : "of this process or its object",
       );
-    const id = await insertAttribute(ctx, owner.projectId, a);
+    const id = await insertAttribute(ctx.tx, scopeOf(ctx), owner.projectId, a);
+    definitionChanged(ctx, "attribute", id, owner.projectId);
     return loadAttributeRow(ctx, id);
   },
 });
@@ -299,9 +299,13 @@ async function insertObject(
   return inserted.id;
 }
 
-/** An Attribute of an Object or a Process, in a Project or the Organization. */
-async function insertAttribute(
-  ctx: OperationContext,
+/**
+ * An Attribute of an Object or a Process, in a Project or the Organization; the caller announces it,
+ * since an Organization's own built-in Attributes are written before it has events.
+ */
+export async function insertAttribute(
+  tx: Tx,
+  scope: { organizationId: string; actorId: string },
   projectId: string | null,
   input: {
     object_id?: string | undefined;
@@ -314,16 +318,16 @@ async function insertAttribute(
     is_multi_value?: boolean | undefined;
     default_value?: unknown;
     config?: Record<string, unknown> | undefined;
+    is_builtin?: boolean;
   },
 ): Promise<string> {
   const id = uuidv7();
-  await ctx.tx.execute(
-    sql`INSERT INTO attributes (id, organization_id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, default_value, config, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.object_id ? "object" : "process"}, ${input.object_id ?? null}, ${input.process_id ?? null},
+  await tx.execute(
+    sql`INSERT INTO attributes (id, organization_id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, is_builtin, default_value, config, created_by_actor_id)
+        VALUES (${id}, ${scope.organizationId}, ${projectId}, ${input.object_id ? "object" : "process"}, ${input.object_id ?? null}, ${input.process_id ?? null},
                 ${input.name}, ${input.slug}, ${input.type}, ${input.is_required ?? false}, ${input.is_unique ?? false}, ${input.is_multi_value ?? false},
-                ${input.default_value == null ? null : jsonb(input.default_value)}, ${jsonb(input.config ?? {})}, ${ctx.actor.id})`,
+                ${input.is_builtin ?? false}, ${input.default_value == null ? null : jsonb(input.default_value)}, ${jsonb(input.config ?? {})}, ${scope.actorId})`,
   );
-  definitionChanged(ctx, "attribute", id, projectId);
   return id;
 }
 
@@ -357,7 +361,7 @@ export async function ensureObject(
   if (existing) return existing.id;
   const id = await insertObject(ctx, { projectId, ...object });
   for (const a of object.attributes) {
-    await insertAttribute(ctx, projectId, {
+    const attributeId = await insertAttribute(ctx.tx, scopeOf(ctx), projectId, {
       object_id: id,
       name: a.name,
       slug: a.slug,
@@ -365,6 +369,7 @@ export async function ensureObject(
       is_required: a.required ?? false,
       ...(a.config ? { config: a.config } : {}),
     });
+    definitionChanged(ctx, "attribute", attributeId, projectId);
   }
   return id;
 }
@@ -445,14 +450,15 @@ function fixedConfig(
 const archiveAttribute = implement(contracts.archiveAttribute, {
   scope: "handler",
   async handler(ctx, input) {
-    const row = await loadAttributeRow(ctx, input.attribute_id);
+    // Locked, and the instant read after the lock, as every instant an `as_of` read compares is.
+    const row = await loadAttributeRow(ctx, input.attribute_id, sql`FOR UPDATE`);
     await mayDefine(ctx, row.project_id);
     if (row.is_builtin) throw invalid("A built-in attribute cannot be archived.");
     const uses = await usesOf(ctx, row);
     if (uses.processes.length || uses.forms.length)
       throw refused(refusals.attributeInUse(row.name, uses.processes, uses.forms));
     await ctx.tx.execute(
-      sql`UPDATE attributes SET archived_at = ${ctx.now} WHERE id = ${input.attribute_id} AND archived_at IS NULL`,
+      sql`UPDATE attributes SET archived_at = ${ctx.clock.now()} WHERE id = ${input.attribute_id} AND archived_at IS NULL`,
     );
     definitionChanged(ctx, "attribute", row.id, row.project_id);
     // A text attribute may title its object's open cases; the projections' repair titles them
@@ -583,14 +589,16 @@ const createRecord = implement(contracts.createRecord, {
     const issues = recordIssues(attributes, values);
     if (issues.length) throw invalidFields(issues);
     const id = uuidv7();
+    // Made at the instant its first values hold from, which `as_of` reads compare, read once the
+    // Project is held.
+    const now = ctx.clock.now();
     await ctx.tx.execute(
-      // Made at the instant its first values hold from, which `as_of` reads compare.
       sql`INSERT INTO records (id, organization_id, project_id, object_id, created_at, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${object.id}, ${ctx.now}, ${ctx.actor.id})`,
+          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${object.id}, ${now}, ${ctx.actor.id})`,
     );
     await setValues(
       ctx.tx,
-      { ...scopeOf(ctx), channel: ctx.channel, projectId },
+      { ...scopeOf(ctx), now, channel: ctx.channel, projectId },
       { record_id: id },
       attributes,
       values,

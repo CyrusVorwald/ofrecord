@@ -55,7 +55,7 @@ export async function execute(
     throw notPermitted("Only a person can do that.");
   }
   // An emailed link authorizes deciding its one Assignment through the registry and nothing else.
-  // Attaching a file from the emailed page is a service method of its own (email/attach.ts).
+  // Adding a file from the emailed page is a service method of its own (email/add-evidence.ts).
   if (caller.magicLink && (op.name !== "decide" || caller.dryRun)) {
     throw notPermitted("An emailed link can only record a decision.");
   }
@@ -157,7 +157,7 @@ async function checkScope(
 /**
  * Runs `fn` in one transaction as the caller, as `runInContext` does, with a unique violation
  * translated to a conflict and a ServiceError's own after-rollback work run. `execute` runs every
- * registry operation through it, and a service method outside the registry, such as attaching a
+ * registry operation through it, and a service method outside the registry, such as adding a
  * file from the emailed page, runs its transactions through it too.
  */
 export function runAs<T>(

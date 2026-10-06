@@ -134,8 +134,8 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     // The whole page as served uncompressed, its stylesheet included, stays small for a phone.
     expect(new TextEncoder().encode(page).byteLength).toBeLessThan(PAGE_LIMIT);
     const view = await t.service.emailLanding(link, secret);
-    expect(view.recipient.whyMayAct).toBe("You hold the Approver role in Purchasing.");
-    expect(page).toContain(escapeHtml(view.recipient.whyMayAct ?? ""));
+    expect(view.recipient.whyYouMayAct).toBe("You hold the Approver role in Purchasing.");
+    expect(page).toContain(escapeHtml(view.recipient.whyYouMayAct ?? ""));
     expect(page).toContain("For Ada Approver");
     expect(page).toContain(`>${escapeHtml(view.case.title)}</h1>`);
     // The vendor is the title, so its fact is not repeated, as on the decided page.
@@ -448,7 +448,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       expect(at).toBeGreaterThan(-1);
       expect(at).toBeLessThan(firstForm);
     }
-    expect(page).toContain(escapeHtml(view.recipient.whyMayAct ?? ""));
+    expect(page).toContain(escapeHtml(view.recipient.whyYouMayAct ?? ""));
   });
 
   it("answers a link that does not exist with a page", async () => {

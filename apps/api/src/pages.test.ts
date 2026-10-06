@@ -17,6 +17,7 @@ import { notice } from "./pages.ts";
  */
 const heading = {
   title: "Northwind Traders",
+  untitled: false,
   processName: "Purchase request",
   number: 12,
   started: "Started by Rowan Requester on 20 September 2026.",
@@ -27,7 +28,7 @@ const view: LandingView = {
     actorId: "a1",
     name: "Ada Approver",
     email: "ada@example.com",
-    whyMayAct: "You hold the Approver role in Purchasing.",
+    whyYouMayAct: "You hold the Approver role in Purchasing.",
   },
   organization: { name: "Acme", slug: "acme" },
   case: {

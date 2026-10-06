@@ -12,6 +12,7 @@ import {
   renderPackageHtml,
   timelineSentences,
 } from "./html.ts";
+import { bundleIndex } from "./lookup.ts";
 
 /** A small bundle written by hand: a Case that moved to a second version and lost an entry. */
 const id = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -254,16 +255,19 @@ const syntheticBundle = (): AuditBundle =>
 
 const FONT = "'Liberation Sans', 'DejaVu Sans', Arial, Helvetica, sans-serif";
 
-const meta = {
+/** The generation record, and the lookups and sentences the job builds once from `bundle`. */
+const metaOf = (bundle: AuditBundle) => ({
   generatedAt: "2026-05-09T12:30:00.000Z",
   generatedBy: "Ana Ruiz",
   packageHash: "a".repeat(64),
   files: [{ path: "package.json", sha256: "b".repeat(64), size_bytes: 1234 }],
-};
+  index: bundleIndex(bundle),
+  sentences: timelineSentences(bundle),
+});
 
 describe("the package HTML", () => {
   const bundle = syntheticBundle();
-  const html = renderPackageHtml(bundle, meta);
+  const html = renderPackageHtml(bundle, metaOf(bundle));
   const lines = htmlText(html);
   const text = lines.join("\n");
 
@@ -321,7 +325,7 @@ describe("the package HTML", () => {
       roles_as_of: [],
     };
     const more = { ...base, cases: [{ ...c, evidence: [item] }], actors: [...base.actors, system] };
-    const shown = htmlText(renderPackageHtml(more, meta)).join("\n");
+    const shown = htmlText(renderPackageHtml(more, metaOf(more))).join("\n");
     expect(shown).toContain("Distinct actors\n3");
     expect(shown).toContain("Requirement\nRole\nNone");
     expect(shown).not.toContain("The case");
@@ -359,16 +363,15 @@ describe("the package HTML", () => {
     const actors = base.actors.map((a) =>
       a.id === SAM ? { ...a, kind: "external_participant" as const } : a,
     );
-    const shown = htmlText(
-      renderPackageHtml({ ...base, actors, cases: [{ ...c, decisions: [decision] }] }, meta),
-    ).join("\n");
+    const withDecision = { ...base, actors, cases: [{ ...c, decisions: [decision] }] };
+    const shown = htmlText(renderPackageHtml(withDecision, metaOf(withDecision))).join("\n");
     expect(shown).toContain("Decided by\nSam Lee (external participant)");
   });
 
   it("names the package hash one way, says what it hashes once, and speaks of no later phase", () => {
     expect(text.match(/Package hash\n/g)).toHaveLength(2);
     expect(text).toContain("The package hash is the SHA-256 of package.json.");
-    expect(text).toContain("Shares\nNo shares by the as-of time.");
+    expect(text).toContain("Shares\nNo shares by 9 May 2026, 12:00:00 UTC.");
     expect(text).not.toMatch(/Hash of|later phase/);
   });
 
@@ -432,9 +435,8 @@ describe("the package HTML", () => {
     expect(text).toContain("Reply. [deleted by Sam Lee at 3 May 2026, 09:30 UTC]");
     const [c] = bundle.cases as [AuditBundle["cases"][number]];
     const own = c.comments.map((x) => ({ ...x, deleted_by_actor_id: x.deleted_at && ANA }));
-    const shown = htmlText(
-      renderPackageHtml({ ...bundle, cases: [{ ...c, comments: own }] }, meta),
-    );
+    const owned = { ...bundle, cases: [{ ...c, comments: own }] };
+    const shown = htmlText(renderPackageHtml(owned, metaOf(owned)));
     expect(shown.join("\n")).toContain("Reply. [deleted at 3 May 2026, 09:30 UTC]");
     expect(text).toContain("Purchase request version 1");
     expect(text).toContain("Purchase request version 2");
@@ -453,12 +455,12 @@ describe("the package HTML", () => {
     expect(htmlText(packageHeaderHtml(bundle))).toEqual([
       "Case 42 · As of 9 May 2026, 12:00:00 UTC",
     ]);
-    expect(packageFooterHtml(meta.packageHash)).toContain('<span class="pageNumber"></span>');
-    expect(htmlText(packageFooterHtml(meta.packageHash))).toEqual([
+    expect(packageFooterHtml("a".repeat(64))).toContain('<span class="pageNumber"></span>');
+    expect(htmlText(packageFooterHtml("a".repeat(64)))).toEqual([
       `Package hash ${"a".repeat(64)} · Page of`,
     ]);
     // Chromium darkens light text in the header and footer bands unless told not to.
-    for (const band of [packageHeaderHtml(bundle), packageFooterHtml(meta.packageHash)]) {
+    for (const band of [packageHeaderHtml(bundle), packageFooterHtml("a".repeat(64))]) {
       expect(band).toContain("-webkit-print-color-adjust:exact;print-color-adjust:exact;");
       expect(band).toContain(`color:${palette.light["muted-foreground"]};`);
       expect(band).toContain(`font-family:${FONT}`);

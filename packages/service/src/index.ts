@@ -21,7 +21,6 @@ import {
   ensureRoleGrants,
   findMemberByEmail,
   findOrganization,
-  type MemberInput,
   type SignedIn,
   signIn,
 } from "./bootstrap.ts";
@@ -31,7 +30,7 @@ import { startCase } from "./cases/start-case.ts";
 import { commentOperations } from "./comments/index.ts";
 import { unreadOperations } from "./comments/unread.ts";
 import { documentOperations } from "./documents/operations.ts";
-import { type EmailAttachInput, emailAttachEvidence } from "./email/attach.ts";
+import { type EmailEvidenceInput, emailAddEvidence } from "./email/add-evidence.ts";
 import { emailComment } from "./email/comment.ts";
 import {
   emailEvidenceUrl,
@@ -45,6 +44,7 @@ import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { organizationOperations } from "./organization/index.ts";
+import type { MemberInput } from "./organization/writes.ts";
 import { policyOperations } from "./policies/index.ts";
 import { processOperations } from "./processes/index.ts";
 import { dataOperations } from "./records/index.ts";
@@ -64,7 +64,6 @@ export { organizationSlug } from "./bootstrap.ts";
 export { type CaseHeading, startedSentence } from "./cases/summary.ts";
 export { commentHtml } from "./comments/html.ts";
 export { fileSizeText, fileTooLarge } from "./documents/files.ts";
-export { EMAIL_UPLOAD_MAX_BYTES } from "./email/attach.ts";
 export type { LandingComment, LandingView, RejectedLinkView } from "./email/landing.ts";
 export { isServiceError, ServiceError } from "./errors.ts";
 export { EVENTS_CHANNEL, EventNotification, type StoredEvent } from "./events.ts";
@@ -160,11 +159,11 @@ export function createService(options: ServiceDeps) {
     emailEvidenceUrl: (link: ResolvedLink, evidenceId: string) =>
       emailEvidenceUrl(options, link, evidenceId),
     /**
-     * Attaches a file the link's Requirement asks for as Evidence toward it, on channel email,
+     * Adds a file the link's Requirement asks for as Evidence toward it, on channel email,
      * leaving the link usable for the decision. Refuses as a decision through the link would.
      */
-    emailAttachEvidence: (link: ResolvedLink, input: EmailAttachInput) =>
-      emailAttachEvidence(executor, link, input),
+    emailAddEvidence: (link: ResolvedLink, input: EmailEvidenceInput) =>
+      emailAddEvidence(executor, link, input),
     /** Posts a top-level comment on the link's Case on channel email, leaving the link usable. */
     emailComment: (link: ResolvedLink, input: { signedInAs?: string; body: string }) =>
       emailComment(executor, link, input),

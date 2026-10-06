@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { byCodeUnit } from "@ofrecord/engine";
 import type { PolicyRow, PolicyVersionRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/policies";
 import { sql } from "drizzle-orm";
@@ -9,13 +10,13 @@ import { pagedRows } from "../pagination.ts";
 import { mayDefine } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
+import { orgOrProject } from "../sql.ts";
 import type { Template } from "../templates/purchase-request.ts";
 import { nextVersionNumber } from "../versions.ts";
+import { policyVersionColumns } from "./cited.ts";
 
 /** Policies (docs/api-surface.md): versioned governing texts with the dates each was in force. */
 const policyColumns = sql`id, project_id, name, slug, citation, current_version_id, archived_at, created_at, updated_at`;
-/** Dates come back as text so no time zone touches them. */
-const policyVersionColumns = sql`id, policy_id, version_number, text, effective_from::text AS effective_from, effective_until::text AS effective_until, source_url, created_by_actor_id AS saved_by_actor_id, created_at`;
 
 async function loadPolicy(tx: Tx, id: string) {
   const policy = await one<z.input<typeof PolicyRow>>(
@@ -35,8 +36,7 @@ const listPolicies = implement(contracts.listPolicies, {
       contracts.listPolicies.name,
       sql`id`,
       (p) => sql`SELECT ${policyColumns} FROM policies
-           WHERE (${input.project_id ?? null}::uuid IS NULL OR project_id IS NULL OR project_id = ${input.project_id ?? null}::uuid)
-             AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
+           WHERE ${orgOrProject(input.project_id, ctx)}
              AND ${p.after} ${p.tail}`,
     );
   },
@@ -49,7 +49,7 @@ const getPolicy = implement(contracts.getPolicy, {
     ctx.permissions.requireOn(policy.project_id, "read");
     const versions = await rows<z.input<typeof PolicyVersionRow>>(
       ctx.tx,
-      sql`SELECT ${policyVersionColumns} FROM policy_versions WHERE policy_id = ${policy.id} ORDER BY version_number`,
+      sql`SELECT ${policyVersionColumns} FROM policy_versions v WHERE v.policy_id = ${policy.id} ORDER BY v.version_number`,
     );
     const version = input.as_of
       ? (versions
@@ -60,8 +60,7 @@ const getPolicy = implement(contracts.getPolicy, {
           )
           .sort(
             (a, b) =>
-              b.effective_from.localeCompare(a.effective_from) ||
-              b.version_number - a.version_number,
+              byCodeUnit(b.effective_from, a.effective_from) || b.version_number - a.version_number,
           )[0] ?? null)
       : (versions.find((v) => v.id === policy.current_version_id) ?? null);
     return { policy, version, versions };
@@ -86,7 +85,7 @@ const savePolicyVersion = implement(contracts.savePolicyVersion, {
     const id = await insertPolicyVersion(ctx, policy, input);
     return exactlyOne<z.input<typeof PolicyVersionRow>>(
       ctx.tx,
-      sql`SELECT ${policyVersionColumns} FROM policy_versions WHERE id = ${id}`,
+      sql`SELECT ${policyVersionColumns} FROM policy_versions v WHERE v.id = ${id}`,
       "policy version",
     );
   },

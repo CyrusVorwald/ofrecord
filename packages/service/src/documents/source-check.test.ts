@@ -250,6 +250,16 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
     expect((await pendingChecks(h)).map((c) => c.run_at)).toEqual([
       nextSourceCheckAt(h.clock.now()),
     ]);
+    // With no case and no one person, those who manage the organization's definitions are told.
+    const told = await h.sql("admin", (tx) =>
+      rows<{ actor_id: string; project_id: string | null }>(
+        tx,
+        sql`SELECT n.actor_id, n.project_id FROM notifications n
+             JOIN jobs j ON n.key = 'job_failed:' || j.id || ':' || n.actor_id
+            WHERE j.kind = ${SOURCE_CHECK_JOB}`,
+      ),
+    );
+    expect(told).toEqual([{ actor_id: h.people.admin.id, project_id: null }]);
   });
 
   it("asks the sources outside any transaction, so a command in the organization never waits on one", async () => {

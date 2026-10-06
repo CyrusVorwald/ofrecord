@@ -8,21 +8,24 @@ import { invalid, notFound, slugTaken } from "../errors.ts";
 import { pagedRows } from "../pagination.ts";
 import { refuseArchived } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
+import { runAs } from "../registry/execute.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, type Tx } from "../session/index.ts";
+import { orgOrProject } from "../sql.ts";
 import { nextVersionNumber } from "../versions.ts";
 import {
-  confirmPendingUpload,
-  hashStored,
+  fileKey,
+  pendingUpload,
+  putAndReadBack,
+  type ReadBack,
+  readStoredFile,
   recordFile,
   requireNotArchived,
   reserveUpload,
   signedFile,
-  storeFile,
   UNKNOWN_CONTENT_TYPE,
-  uploadMissing,
 } from "./files.ts";
-import { processDocumentVersion, processVersion } from "./processing.ts";
+import { documentProcessing, processDocumentVersion } from "./processing.ts";
 import { scheduleSourceCheck } from "./source-check.ts";
 import { sourceNamed, translateSource } from "./sources.ts";
 
@@ -32,14 +35,14 @@ import { sourceNamed, translateSource } from "./sources.ts";
  * external version), is `processed` once its bytes and hash are recorded, and moves on to
  * processing.
  */
-const typeColumns = sql`id, slug, name, archived_at, created_at, created_at AS updated_at`;
+const typeColumns = sql`id, slug, name, archived_at, created_at`;
 const documentColumns = sql`id, project_id, document_type_slug, name, current_version_id, archived_at, created_at, updated_at, created_by_actor_id`;
 const versionColumns = sql`id, document_id, version_number, file_id, status, failure_reason, source, source_item_id, source_version, source_account, source_changed_at, ready_at, channel, note, created_at, created_by_actor_id`;
 
-export async function loadDocument(tx: Tx, id: string) {
+export async function loadDocument(tx: Tx, id: string, lock = false) {
   const d = await one<z.input<typeof DocumentRow>>(
     tx,
-    sql`SELECT ${documentColumns} FROM documents WHERE id = ${id}`,
+    sql`SELECT ${documentColumns} FROM documents WHERE id = ${id}${lock ? sql` FOR UPDATE` : sql``}`,
   );
   if (!d) throw notFound("That document was not found.");
   return d;
@@ -62,6 +65,18 @@ async function writableDocument(ctx: OperationContext, id: string) {
   return document;
 }
 
+/**
+ * A document that takes a new Version: writable and not archived. Given `lock`, it is read again
+ * `FOR UPDATE` and checked under that lock, so an `archive-document` that commits first is seen and
+ * one that comes later waits for the Version.
+ */
+async function documentForVersion(ctx: OperationContext, id: string, lock = false) {
+  const writable = await writableDocument(ctx, id);
+  const document = lock ? await loadDocument(ctx.tx, id, true) : writable;
+  requireNotArchived(document);
+  return document;
+}
+
 /** A version the caller may read: loaded, then held to its document's Project's read permission. */
 async function readableVersion(ctx: OperationContext, id: string) {
   const version = await loadVersion(ctx.tx, id);
@@ -71,9 +86,9 @@ async function readableVersion(ctx: OperationContext, id: string) {
 }
 
 /**
- * Inserts a `processed` Version and enqueues its processing, or, given the text already extracted
- * from its bytes outside the transaction, makes it ready now. Phase 1 document types accept every
- * content type.
+ * Inserts a `processed` Version and, given the text already extracted from its bytes outside the
+ * transaction, makes it ready now; otherwise enqueues its processing. Phase 1 document types accept
+ * every content type.
  */
 export async function insertVersion(
   ctx: OperationContext,
@@ -85,7 +100,7 @@ export async function insertVersion(
     sourceVersion?: string;
     sourceAccount?: string;
     note?: string;
-    extracted?: ExtractedText;
+    extracted?: ExtractedText | undefined;
   },
 ) {
   // The pointer moves when processing finishes, not here (docs/documents.md, processing states).
@@ -101,7 +116,7 @@ export async function insertVersion(
                 ${input.sourceItemId ?? null}, ${input.sourceVersion ?? null}, ${input.sourceAccount ?? null}, ${ctx.channel}, ${input.note ?? null}, ${ctx.actor.id})`,
   );
   if (input.extracted) await processDocumentVersion(ctx, id, input.extracted);
-  else await processVersion.enqueue(ctx.tx, scopeOf(ctx), { document_version_id: id });
+  else await documentProcessing.enqueue(ctx.tx, scopeOf(ctx), { document_version_id: id });
   return loadVersion(ctx.tx, id);
 }
 
@@ -128,7 +143,7 @@ export async function insertDocument(
     ctx.tx,
     sql`SELECT id FROM document_types WHERE slug = ${input.documentTypeSlug} AND archived_at IS NULL`,
   );
-  if (!type) throw invalid("There is no document type by that name.");
+  if (!type) throw invalid("There is no document type by that slug.");
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO documents (id, organization_id, project_id, document_type_slug, name, created_by_actor_id)
@@ -172,10 +187,9 @@ const listDocuments = implement(contracts.listDocuments, {
       contracts.listDocuments.name,
       sql`id`,
       (p) => sql`SELECT ${documentColumns} FROM documents
-           WHERE (${input.project_id ?? null}::uuid IS NULL OR project_id IS NULL OR project_id = ${input.project_id ?? null}::uuid)
+           WHERE ${orgOrProject(input.project_id, ctx)}
              AND (${input.document_type_slug ?? null}::text IS NULL OR document_type_slug = ${input.document_type_slug ?? null}::text)
              AND (${input.include_archived ?? false}::boolean OR archived_at IS NULL)
-             AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
              AND ${p.after} ${p.tail}`,
     );
   },
@@ -260,8 +274,7 @@ const getDocumentVersion = implement(contracts.getDocumentVersion, {
 const createDocumentVersion = implement(contracts.createDocumentVersion, {
   scope: "handler",
   async handler(ctx, input) {
-    const document = await writableDocument(ctx, input.document_id);
-    requireNotArchived(document);
+    const document = await documentForVersion(ctx, input.document_id);
     return reserveUpload(ctx, {
       documentId: document.id,
       projectId: document.project_id,
@@ -287,28 +300,42 @@ const createUpload = implement(contracts.createUpload, {
   },
 });
 
+/**
+ * The upload's bytes are read back, hashed, and their text extracted in `prepare`, outside the
+ * transaction, as a file added to a case is; the transaction locks the Document, checks it again,
+ * and records the Version, ready with that text.
+ */
 const confirmDocumentVersion = implement(contracts.confirmDocumentVersion, {
   scope: "handler",
-  async handler(ctx, input) {
-    const document = await writableDocument(ctx, input.document_id);
-    requireNotArchived(document);
-    const { key, contentType } = await confirmPendingUpload(ctx, {
-      fileId: input.file_id,
-      documentId: document.id,
+  async prepare(deps, caller, input) {
+    const upload = await runAs(deps, caller, contracts.confirmDocumentVersion.name, async (ctx) => {
+      await documentForVersion(ctx, input.document_id);
+      return pendingUpload(
+        ctx,
+        { fileId: input.file_id, documentId: input.document_id },
+        { confirm: false },
+      );
     });
-    const hashed = await hashStored(ctx.ports.storage, key);
-    if (!hashed) throw uploadMissing("The upload has not arrived yet.");
+    return readStoredFile(deps.ports, upload.key, upload.contentType, true);
+  },
+  async handler(ctx, input, prepared) {
+    const read = prepared as ReadBack;
+    const document = await documentForVersion(ctx, input.document_id, true);
+    const upload = { fileId: input.file_id, documentId: document.id };
+    const { key } = await pendingUpload(ctx, upload, { confirm: true });
     const fileId = await recordFile(ctx, {
       fileId: input.file_id,
       key,
-      contentType,
+      contentType: read.contentType,
       originalName: input.original_name,
-      ...hashed,
+      sha256: read.sha256,
+      size: read.size,
     });
     return insertVersion(ctx, document, {
       fileId,
       source: "upload",
       ...(input.note ? { note: input.note } : {}),
+      extracted: read.extracted,
     });
   },
 });
@@ -342,37 +369,49 @@ const listSourceItems = implement(contracts.listSourceItems, {
   },
 });
 
+/**
+ * The item is fetched, stored, and read back in `prepare`, so no network call or read holds the
+ * transaction; the transaction locks the Document, checks it again, and records the File and the
+ * Version, whose bytes go if it rolls back. The local source reads a file whole rather than
+ * streaming it, and refuses one over the upload maximum, so a fetch holds at most that much.
+ */
 const importSourceItem = implement(contracts.importSourceItem, {
   scope: "handler",
-  async handler(ctx, input) {
-    const document = await writableDocument(ctx, input.document_id);
-    requireNotArchived(document);
-    const source = sourceNamed(ctx, input.provider);
-    let fetched: Awaited<ReturnType<typeof source.fetch>>;
-    try {
-      fetched = await source.fetch({
-        account: ctx.actor.id,
-        itemId: input.item_id,
-        version: input.version,
+  async prepare(deps, caller, input) {
+    const source = sourceNamed(deps, input.provider);
+    await runAs(deps, caller, contracts.importSourceItem.name, (ctx) =>
+      documentForVersion(ctx, input.document_id),
+    );
+    const fetched = await source
+      .fetch({ account: caller.actor.id, itemId: input.item_id, version: input.version })
+      .catch((error: unknown) => {
+        throw translateSource(error);
       });
-    } catch (error) {
-      throw translateSource(error);
-    }
-    // Hashed from the stored object. The local source reads a file whole rather than streaming it,
-    // and refuses one over the upload maximum, so a fetch holds at most that much in memory.
-    const recorded = await storeFile(ctx, fetched.body, {
-      contentType: fetched.contentType,
-      originalName: fetched.name,
-    });
+    const fileId = uuidv7();
+    const key = fileKey(caller.session.organizationId, fileId);
+    const read = await putAndReadBack(deps.ports, key, fetched.body, fetched.contentType, true);
+    return { ...read, fileId, key, name: fetched.name, version: fetched.version };
+  },
+  async handler(ctx, input, prepared) {
+    const item = prepared as ReadBack & {
+      fileId: string;
+      key: string;
+      name: string;
+      version: string;
+    };
+    ctx.onRollback(() => ctx.ports.storage.delete(item.key));
+    const document = await documentForVersion(ctx, input.document_id, true);
+    const fileId = await recordFile(ctx, { ...item, originalName: item.name });
     // Where a provider sends no notifications, the item is polled for changes while it is bound.
     await scheduleSourceCheck(ctx.tx, scopeOf(ctx));
     return insertVersion(ctx, document, {
-      fileId: recorded.id,
-      source: source.provider,
+      fileId,
+      source: sourceNamed(ctx, input.provider).provider,
       sourceItemId: input.item_id,
-      sourceVersion: fetched.version,
+      sourceVersion: item.version,
       sourceAccount: ctx.actor.id,
       ...(input.note ? { note: input.note } : {}),
+      extracted: item.extracted,
     });
   },
 });

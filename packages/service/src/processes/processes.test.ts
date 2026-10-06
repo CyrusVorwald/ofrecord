@@ -1,8 +1,9 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import { purchaseRequest, withMilestone, withRequirement } from "@ofrecord/engine/fixtures";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ensureRole } from "../bootstrap.ts";
 import { isServiceError } from "../errors.ts";
+import { ensureRole } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
@@ -664,5 +665,25 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     expect(await counted()).toBeLessThan(all ?? 0);
     await h.grantRole("requester", "Definer");
     expect(await counted()).toBe(all);
+  });
+
+  it("names the process a template installed in a project, and only there", async () => {
+    type Templates = { items: { slug: string; enabled_process_id: string | null }[] };
+    const enabled = async (input: Record<string, unknown>) =>
+      (await h.run<Templates>("list-templates", "admin", input)).items.find(
+        (t) => t.slug === "purchase-request",
+      )?.enabled_process_id;
+    const other = await h.run<{ id: string }>("create-project", "admin", { name: "Templates" });
+    expect(await enabled({ project_id: other.id })).toBeNull();
+    const done = await h.run<{ process: { id: string } }>("enable-template", "admin", {
+      project_id: other.id,
+      template: "purchase-request",
+    });
+    expect(await enabled({ project_id: other.id })).toBe(done.process.id);
+    expect(await enabled({ project_id: h.organization.projectId })).toBe(installed.process.id);
+    expect(await enabled({})).toBeNull();
+    await expect(h.run("list-templates", "admin", { project_id: uuidv7() })).rejects.toSatisfy(
+      (e) => isServiceError(e, "not_found"),
+    );
   });
 });

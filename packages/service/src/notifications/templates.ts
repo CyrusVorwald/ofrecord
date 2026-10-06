@@ -1,4 +1,4 @@
-import { formatDate, stop } from "@ofrecord/engine";
+import { formatDate, noticeLead } from "@ofrecord/engine";
 import { type CaseHeading, startedSentence } from "../cases/summary.ts";
 import { palette, radius, type Token } from "../palette.ts";
 import { escapeHtml } from "../text.ts";
@@ -22,8 +22,11 @@ export interface AssignmentNotice extends Addressed {
   case: NoticeCase;
   requirement: {
     name: string;
-    /** An acknowledgement OfRecord added because a job failed (raise.ts). */
-    raised?: boolean;
+    /**
+     * Why OfRecord added this acknowledgement, for one raised because a job failed (raise.ts): the
+     * failure's sentence its addition recorded.
+     */
+    raised?: string;
     dueAt?: Date;
     overdue?: boolean;
   };
@@ -62,7 +65,7 @@ export interface CommentNotice extends Addressed {
 
 export type NoticeContent = AssignmentNotice | FailureNotice | InvitationNotice | CommentNotice;
 
-export interface RenderedNotice {
+interface RenderedNotice {
   subject: string;
   text: string;
   html: string;
@@ -100,29 +103,21 @@ export const ACKNOWLEDGE_FAILURE = `${ERROR_IN_AUDIT_LOG} Acknowledge this once 
 export const failureSentence = (what: string, attempts: number): string =>
   `OfRecord could not ${what} after ${tries(attempts)}.`;
 
-/** What each kind of Assignment notice says first; the `Record` fails the build for a new kind. */
-const leads: Record<AssignmentNotice["kind"], (c: AssignmentNotice, name: string) => string[]> = {
-  assigned: (_, name) => [`${name} is waiting on you.`],
-  reassigned: (_, name) => [`${name} was reassigned to you.`],
-  returned: (c, name) => [
-    ...(c.returned
-      ? [
-          `${c.returned.byName} returned Case ${c.case.number} to you from ${c.returned.fromName}${c.returned.rationale ? `: ${stop(c.returned.rationale)}` : "."}`,
-        ]
-      : []),
-    `${name} is open again.`,
-  ],
-  overdue: (_, name) => [`${name} is overdue.`],
-  resent: (_, name) => [`Here is a new link for ${name}.`],
-};
-
-/** The opening sentences; a raised acknowledgement's notices open with its description. */
+/**
+ * The opening sentences: the engine's lead by kind; a raised acknowledgement's notices, but for a
+ * new link, open with the failure and the acknowledgement's description.
+ */
 function leadOf(c: AssignmentNotice | FailureNotice): string[] {
   if (c.kind === "job_failed") {
     return [failureSentence(c.failure.what, c.failure.attempts), ERROR_IN_AUDIT_LOG];
   }
-  if (c.requirement.raised && c.kind !== "resent") return [ACKNOWLEDGE_FAILURE];
-  return leads[c.kind](c, c.requirement.name);
+  if (c.requirement.raised && c.kind !== "resent")
+    return [c.requirement.raised, ACKNOWLEDGE_FAILURE];
+  return noticeLead(c.kind, {
+    requirement: c.requirement.name,
+    caseNumber: c.case.number,
+    returned: c.returned,
+  });
 }
 
 /** A notice's parts in reading order, each plain text. */
@@ -138,13 +133,10 @@ interface NoticeParts {
 }
 
 /** A record with no title is headed by its case line, which the started sentence then leaves out. */
-function headingOf(k: CaseHeading) {
-  const untitled = k.title === `Case ${k.number}`;
-  return {
-    title: untitled ? `${k.processName}, Case ${k.number}` : k.title,
-    started: untitled ? k.started : startedSentence(k),
-  };
-}
+const headingOf = (k: CaseHeading) => ({
+  title: k.untitled ? `${k.processName}, Case ${k.number}` : k.title,
+  started: k.untitled ? k.started : startedSentence(k),
+});
 
 const caseSubject = (k: CaseHeading) => `${k.processName} (Case ${k.number})`;
 

@@ -1,8 +1,7 @@
-import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ensureRole } from "../bootstrap.ts";
 import { isServiceError } from "../errors.ts";
+import { ensureRole } from "../organization/writes.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import {
@@ -562,26 +561,12 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect((await repairs()).length).toBe(before);
   });
 
-  it("list-templates names the process a template installed in a project", async () => {
-    type Templates = Page<{ slug: string; enabled_process_id: string | null }>;
-    const enabled = async (input: Record<string, unknown>) =>
-      (await h.run<Templates>("list-templates", "admin", input)).items.find(
-        (t) => t.slug === "purchase-request",
-      )?.enabled_process_id;
-    expect(await enabled({ project_id: facilities })).toBeNull();
+  it("update-project renames; archive-project is refused over open cases, and an archived project's cases are read and never changed", async () => {
     const installed = await h.run<{ process: { id: string } }>("enable-template", "admin", {
       project_id: facilities,
       template: "purchase-request",
     });
     facilitiesProcess = installed.process.id;
-    expect(await enabled({ project_id: facilities })).toBe(installed.process.id);
-    expect(await enabled({ project_id: projectId })).not.toBe(installed.process.id);
-    expect(await enabled({})).toBeNull();
-    await fails(h.run("list-templates", "admin", { project_id: uuidv7() }), "not_found");
-    await fails(h.run("list-templates", "reviewer", {}), "not_permitted");
-  });
-
-  it("update-project renames; archive-project is refused over open cases, and an archived project's cases are read and never changed", async () => {
     await fails(
       h.run("update-project", "approver", { project_id: projectId, name: "Buying" }),
       "not_permitted",

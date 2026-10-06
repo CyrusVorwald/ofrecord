@@ -1,7 +1,7 @@
 import { explanationWithDue, isPending } from "@ofrecord/engine";
 import { CaseDetail, DecisionRow, Evaluation } from "@ofrecord/schemas";
+import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import {
-  EMAIL_UPLOAD_MAX_BYTES,
   fileSizeText,
   fileTooLarge,
   isServiceError,
@@ -23,7 +23,7 @@ import { notice, type PageStatus, pageHeaders, pagePolicy } from "./pages.ts";
 /**
  * The emailed pages (docs/product-principles.md, 5 and Surfaces; docs/api-surface.md, Emailed
  * pages): one server-rendered screen per link with the Case summary, the Evidence, the comments
- * and a form to add one, one decision form with a button per Outcome, and a form to attach a file
+ * and a form to add one, one decision form with a button per Outcome, and a form to add a file
  * when the Requirement asks for documents. No script; every action is a form post; every failure is a page, never JSON. The link names one Actor and
  * one Assignment, so the Project, the Case, and the Requirement come from the link and never from
  * the form.
@@ -148,7 +148,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     signedIn && signedIn.actor.id !== link.actor.id ? signedIn.actor.displayName : undefined;
 
   /**
-   * The page for a decision or an attachment the link itself refused: another post used it first,
+   * The page for a decision or an added file the link itself refused: another post used it first,
    * it needs the recipient's own sign-in on this browser, or it no longer opens. Nothing for any
    * other failure, which the caller answers. `nothing` says what was not done.
    */
@@ -183,7 +183,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   }
 
   /**
-   * The emailed page again, with why the file was not attached above the upload form
+   * The emailed page again, with why the file was not added above the upload form
    * (docs/product-principles.md, 5: one screen). The link is opened from the path, so this also
    * answers a request refused before its body was read.
    */
@@ -343,7 +343,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   });
 
   /**
-   * Attaches a file the Requirement asks for (docs/api-surface.md, Emailed pages), then sends the
+   * Adds a file the Requirement asks for (docs/api-surface.md, Emailed pages), then sends the
    * browser to the page, with the file listed and the decision form still there.
    */
   email.post("/:link/evidence", uploadLimit, async (c) => {
@@ -362,7 +362,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const slug = typeof body.document_type_slug === "string" ? body.document_type_slug : "";
     const name = typeof body.name === "string" ? body.name.trim() : "";
     try {
-      await service.emailAttachEvidence(link, {
+      await service.emailAddEvidence(link, {
         ...(signedIn ? { signedInAs: signedIn.actor.id } : {}),
         file: {
           body: file.stream(),

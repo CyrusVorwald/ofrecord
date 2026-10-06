@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { bigint, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, id, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
@@ -124,6 +124,10 @@ export const documentVersions = pgTable(
       c.unique(t.documentId, t.versionNumber),
       c.unique(t.organizationId, t.documentId, t.id),
       c.index(t.fileId),
+      // The source watch's candidates: Versions from a provider not yet changed at their source.
+      index("document_versions_watched_idx")
+        .on(t.id)
+        .where(sql`${t.source} <> 'upload' and ${t.sourceChangedAt} is null`),
     ];
   },
 );

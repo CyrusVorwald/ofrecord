@@ -21,6 +21,7 @@ import {
   renderPackageHtml,
   timelineSentences,
 } from "./html.ts";
+import { bundleIndex } from "./lookup.ts";
 import {
   AUDIT_PACKAGE_GENERATOR_VERSION,
   buildManifest,
@@ -74,8 +75,9 @@ export async function assemblePackage(input: {
   const { bundle } = input;
   const packageJson = `${canonical(bundle, 2)}\n`;
   const packageHash = sha256Hex(packageJson);
-  const sentences = timelineSentences(bundle);
-  const csv = input.formats.includes("csv") ? bundleCsvFiles(bundle, sentences) : {};
+  const index = bundleIndex(bundle);
+  const sentences = timelineSentences(bundle, index);
+  const csv = input.formats.includes("csv") ? bundleCsvFiles(bundle, sentences, index) : {};
   const before = packageFiles({ packageJson, pdf: null, csv });
   let html: string | null = null;
   let pdf: Uint8Array | null = null;
@@ -85,6 +87,8 @@ export async function assemblePackage(input: {
       generatedBy: input.generatedBy.display_name,
       packageHash,
       files: listedFiles(before),
+      index,
+      sentences,
     });
     pdf = await input.pdfRenderer.render(html, {
       format: PDF_FORMAT,
@@ -238,6 +242,8 @@ async function generateAuditPackageJob(
         projectId: row.project_id,
         caseId: row.case_id,
         payload: detail,
+        // Now, not when the job started reading: the package is ready once this commits.
+        at: ctx.clock.now(),
       },
     ]);
   });
@@ -273,7 +279,7 @@ export const generateAuditPackage = defineJobKind({
     return {
       title: `Audit package failed: Case ${row.number}`,
       what: `generate the audit package for Case ${row.number}`,
-      ownerActorId: row.generated_by_actor_id,
+      ownerActorIds: [row.generated_by_actor_id],
       projectId: row.project_id,
     };
   },

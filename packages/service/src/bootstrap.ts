@@ -1,48 +1,34 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { IdentityClaims } from "@ofrecord/ports";
-import { slugOf } from "@ofrecord/schemas/slug";
 import { sql } from "drizzle-orm";
-import { invalid, notFound, ServiceError, slugTaken } from "./errors.ts";
-import { reprojectOpenCases } from "./jobs/kinds/rebuild-projections.ts";
+import { invalid, notFound } from "./errors.ts";
 import { createNotice, noticeKey } from "./notifications/index.ts";
+import {
+  addGrants,
+  ensureRole,
+  insertMember,
+  insertProject,
+  type MemberInput,
+  placeholder,
+  reprojectForGrants,
+} from "./organization/writes.ts";
 import { builtinRoles } from "./permissions.ts";
-import type { Scope } from "./scope.ts";
-import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
-import { jsonb, textArray } from "./sql.ts";
+import { insertAttribute } from "./records/index.ts";
+import { type BoundSession, one, rows, withSession } from "./session/index.ts";
 
 /**
  * Creating an Organization and provisioning Members are not registry operations: the first happens
  * before any session exists and the second from sign-in claims (docs/tenancy-and-authorization.md).
  */
 
-/**
- * The Role with a name, created with `permissions` when the Organization has none; an existing
- * Role keeps its own. Answers its id.
- */
-export async function ensureRole(
-  tx: Tx,
-  scope: { organizationId: string; actorId: string },
-  name: string,
-  permissions: readonly string[],
-): Promise<string> {
-  const existing = await one<{ id: string }>(tx, sql`SELECT id FROM roles WHERE name = ${name}`);
-  if (existing) return existing.id;
-  const id = uuidv7();
-  await tx.execute(
-    sql`INSERT INTO roles (id, organization_id, name, permissions, created_by_actor_id)
-        VALUES (${id}, ${scope.organizationId}, ${name}, ${textArray(permissions)}, ${scope.actorId})`,
-  );
-  return id;
-}
-
 /** The built-in Party Object (docs/data-model.md). */
 const partyAttributes: {
   slug: string;
   name: string;
   type: string;
-  multi?: true;
-  config?: unknown;
+  is_multi_value?: true;
+  config?: Record<string, unknown>;
 }[] = [
   { slug: "name", name: "Name", type: "text" },
   {
@@ -56,8 +42,8 @@ const partyAttributes: {
       ],
     },
   },
-  { slug: "email", name: "Email", type: "email", multi: true },
-  { slug: "phone", name: "Phone", type: "phone", multi: true },
+  { slug: "email", name: "Email", type: "email", is_multi_value: true },
+  { slug: "phone", name: "Phone", type: "phone", is_multi_value: true },
   { slug: "address", name: "Address", type: "location" },
   { slug: "external_id", name: "External id", type: "text" },
 ];
@@ -104,13 +90,15 @@ export async function createOrganization(
       sql`INSERT INTO actors (id, organization_id, kind, display_name, created_by_actor_id)
           VALUES (${systemActorId}, ${organizationId}, 'system', 'System', ${by})`,
     );
+    const scope = { organizationId, actorId: by };
     const roles = {} as Record<keyof typeof builtinRoles, string>;
     for (const [name, permissions] of Object.entries(builtinRoles)) {
-      const id = uuidv7();
-      roles[name as keyof typeof builtinRoles] = id;
-      await tx.execute(
-        sql`INSERT INTO roles (id, organization_id, name, permissions, is_builtin, created_by_actor_id)
-            VALUES (${id}, ${organizationId}, ${name}, ${textArray(permissions)}, true, ${by})`,
+      roles[name as keyof typeof builtinRoles] = await ensureRole(
+        tx,
+        scope,
+        name,
+        permissions,
+        true,
       );
     }
     const partyObjectId = uuidv7();
@@ -119,14 +107,9 @@ export async function createOrganization(
           VALUES (${partyObjectId}, ${organizationId}, NULL, 'Party', 'Parties', 'party', true, ${by})`,
     );
     for (const a of partyAttributes) {
-      await tx.execute(
-        sql`INSERT INTO attributes (id, organization_id, project_id, owner_kind, object_id, name, slug, type, is_multi_value, is_builtin, config, created_by_actor_id)
-            VALUES (${uuidv7()}, ${organizationId}, NULL, 'object', ${partyObjectId}, ${a.name}, ${a.slug}, ${a.type}, ${a.multi === true}, true, ${jsonb(a.config ?? {})}, ${by})`,
-      );
+      await insertAttribute(tx, scope, null, { ...a, object_id: partyObjectId, is_builtin: true });
     }
-    const projectId = input.project
-      ? await insertProject(tx, { organizationId, actorId: by }, input.project)
-      : null;
+    const projectId = input.project ? await insertProject(tx, scope, input.project) : null;
     const { issuer, subject } = input.admin;
     const invited = !(issuer && subject);
     const admin = await insertMember(tx, {
@@ -159,58 +142,6 @@ export async function createOrganization(
   });
 }
 
-/** A Project, its slug derived from its name when none is given; a taken slug answers 409. */
-export async function insertProject(
-  tx: Tx,
-  scope: { organizationId: string; actorId: string },
-  input: { name: string; slug?: string | undefined },
-): Promise<string> {
-  const slug = input.slug ?? slugOf(input.name, "project");
-  const inserted = await one<{ id: string }>(
-    tx,
-    sql`INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id)
-        VALUES (${uuidv7()}, ${scope.organizationId}, ${input.name}, ${slug}, ${scope.actorId})
-        ON CONFLICT (organization_id, slug) DO NOTHING RETURNING id`,
-  );
-  if (!inserted) throw slugTaken("project", slug, null, "");
-  return inserted.id;
-}
-
-export interface MemberInput {
-  email: string;
-  displayName: string;
-  /** The clock's time, for the repair that tells an active Member of waiting work. */
-  now: Date;
-  issuer?: string;
-  subject?: string;
-  status?: "invited" | "active";
-  /** Role grants, Organization-wide when `projectId` is null. */
-  grants: { roleId: string; projectId: string | null }[];
-}
-
-/**
- * An invited Member has no claims yet; the placeholders keep `(issuer, subject)` unique per
- * Organization and stay non-empty, since the pre-session policy reads settings through NULLIF.
- */
-export const placeholder = (email: string) => ({ issuer: "invited", subject: email.toLowerCase() });
-
-/**
- * An active Member's grants re-project the open Cases they reach, every Project's when one grant is
- * Organization-wide, in a job run once the change commits. Nothing happens without grants.
- */
-export async function reprojectForGrants(
-  tx: Tx,
-  scope: Scope,
-  grants: { projectId: string | null }[],
-): Promise<void> {
-  if (grants.length === 0) return;
-  await reprojectOpenCases.enqueue(tx, scope, {
-    project_ids: grants.some((g) => g.projectId === null)
-      ? null
-      : grants.map((g) => g.projectId as string),
-  });
-}
-
 type ClaimedMember = {
   id: string;
   actor_id: string;
@@ -233,33 +164,6 @@ const memberByClaims = (
     ),
   );
 
-export async function insertMember(
-  tx: Tx,
-  input: MemberInput & { organizationId: string; by: string },
-): Promise<{ actorId: string; memberId: string }> {
-  const actorId = uuidv7();
-  const memberId = uuidv7();
-  const claims =
-    input.issuer && input.subject
-      ? { issuer: input.issuer, subject: input.subject }
-      : placeholder(input.email);
-  await tx.execute(
-    sql`INSERT INTO actors (id, organization_id, kind, display_name, created_by_actor_id)
-        VALUES (${actorId}, ${input.organizationId}, 'member', ${input.displayName}, ${input.by})`,
-  );
-  await tx.execute(
-    sql`INSERT INTO members (id, organization_id, actor_id, email, idp_issuer, idp_subject, status, created_by_actor_id)
-        VALUES (${memberId}, ${input.organizationId}, ${actorId}, ${input.email}, ${claims.issuer}, ${claims.subject}, ${input.status ?? "invited"}, ${input.by})`,
-  );
-  await addGrants(
-    tx,
-    { organizationId: input.organizationId, actorId: input.by, now: input.now },
-    memberId,
-    input.grants,
-  );
-  return { actorId, memberId };
-}
-
 /** Invites a Member under a bound session that holds `org.members.manage`; the API checks that. */
 export async function createMember(
   db: Db,
@@ -269,43 +173,6 @@ export async function createMember(
   return withSession(db, session, (tx) =>
     insertMember(tx, { ...input, organizationId: session.organizationId, by: session.actorId }),
   );
-}
-
-/**
- * Grants Roles to a Member where no identical grant is in force, and re-projects the open Cases the
- * new grants reach when the Member is active. Answers each grant's row, and whether it was added;
- * running it again adds none. Every grant is written here: inviting, the operations, and the seed.
- */
-export async function addGrants(
-  tx: Tx,
-  scope: Scope,
-  memberId: string,
-  grants: { roleId: string; projectId: string | null }[],
-): Promise<{ id: string; added: boolean }[]> {
-  const out: { id: string; added: boolean }[] = [];
-  const added: { projectId: string | null }[] = [];
-  for (const g of grants) {
-    const inserted = await one<{ id: string }>(
-      tx,
-      sql`INSERT INTO role_grants (id, organization_id, member_id, role_id, project_id, created_by_actor_id)
-          VALUES (${uuidv7()}, ${scope.organizationId}, ${memberId}, ${g.roleId}, ${g.projectId}, ${scope.actorId})
-          ON CONFLICT DO NOTHING RETURNING id`,
-    );
-    if (inserted) added.push(g);
-    const same = sql`member_id = ${memberId} AND role_id = ${g.roleId}
-      AND project_id IS NOT DISTINCT FROM ${g.projectId}::uuid AND revoked_at IS NULL`;
-    const id =
-      inserted?.id ??
-      (await one<{ id: string }>(tx, sql`SELECT id FROM role_grants WHERE ${same}`))?.id;
-    if (!id) throw new ServiceError("conflict", "That role grant changed. Try again.");
-    out.push({ id, added: inserted !== undefined });
-  }
-  const member = await one<{ status: string }>(
-    tx,
-    sql`SELECT status FROM members WHERE id = ${memberId}`,
-  );
-  if (member?.status === "active") await reprojectForGrants(tx, scope, added);
-  return out;
 }
 
 /** `addGrants` in a transaction of its own; answers how many were added. For the seed and tests. */

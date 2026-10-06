@@ -37,9 +37,11 @@ import {
   historySentence,
   historyStateSentence,
   openSentence,
+  standingSentence,
   startSentence,
 } from "./history-sentence.ts";
 import { evidenceStanding } from "./index.ts";
+import { noticeLead } from "./notices.ts";
 import { caseChanged, intakeDiffers, refusals, statusPhrase } from "./refusals.ts";
 import type { CaseState } from "./state.ts";
 import { capitalize } from "./text.ts";
@@ -1229,14 +1231,49 @@ describe("how the engine writes", () => {
       startSentence({}, "ghost", at(1)),
       openSentence([name.requirement, name.other]),
       openSentence([]),
+      standingSentence([name.other], [name.requirement, name.other]),
+      standingSentence([name.other, name.milestone], []),
+      standingSentence([], []),
     ];
     expect(lines).toEqual([
       `Started by ${name.actor} on 1 May 2026.`,
       "Started by Someone on 1 May 2026.",
       `Open: ${name.requirement} and ${name.other}.`,
       "Nothing open.",
+      `Active stage: ${name.other}. Open: ${name.other} and ${name.requirement}.`,
+      `Active stages: ${name.other} and ${name.milestone}. Nothing open.`,
+      "No active stage. Nothing open.",
     ]);
     expectWritten(lines, sampleNames);
+  });
+
+  it("opens each notice of an open assignment by its kind, by the rules", () => {
+    const of = { requirement: name.requirement, caseNumber: 12 };
+    const returned = { byName: name.actor, fromName: name.other };
+    const leads = [
+      ...noticeLead("assigned", of),
+      ...noticeLead("reassigned", of),
+      ...noticeLead("overdue", of),
+      ...noticeLead("resent", of),
+      ...noticeLead("returned", {
+        ...of,
+        returned: { ...returned, rationale: "Get a second quote" },
+      }),
+      ...noticeLead("returned", { ...of, returned }),
+      ...noticeLead("returned", of),
+    ];
+    expect(leads).toEqual([
+      `${name.requirement} is waiting on you.`,
+      `${name.requirement} was reassigned to you.`,
+      `${name.requirement} is overdue.`,
+      `Here is a new link for ${name.requirement}.`,
+      `${name.actor} returned Case 12 to you from ${name.other}: Get a second quote.`,
+      `${name.requirement} is open again.`,
+      `${name.actor} returned Case 12 to you from ${name.other}.`,
+      `${name.requirement} is open again.`,
+      `${name.requirement} is open again.`,
+    ]);
+    expectWritten(leads, sampleNames);
   });
 
   it("says a reconfirmation reconfirmed the decision, not that it chose an Outcome", () => {

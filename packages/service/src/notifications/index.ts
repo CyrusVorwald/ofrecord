@@ -9,7 +9,7 @@ import { z } from "zod";
 import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";
 import { caseReaders } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
-import { caseFacts, caseHeading } from "../cases/summary.ts";
+import { caseFacts, readCaseHeading } from "../cases/summary.ts";
 import { commentNow } from "../comments/reads.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { type ActiveMember, membersIn } from "../members.ts";
@@ -73,25 +73,41 @@ interface NoticeInput {
   detail?: Record<string, unknown>;
 }
 
+/**
+ * Records notices and enqueues their sends, two statements however many; a notice whose key already
+ * exists is left as it is. Answers the ids of the notices recorded.
+ */
+async function createNotices(
+  tx: Tx,
+  scope: Scope,
+  inputs: readonly NoticeInput[],
+): Promise<string[]> {
+  if (inputs.length === 0) return [];
+  const each = inputs.map((n) => ({ ...n, id: uuidv7(), sendAfter: n.sendAfter ?? scope.now }));
+  const inserted = await rows<{ id: string; send_after: Date }>(
+    tx,
+    sql`INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, send_after, detail, created_at, created_by_actor_id)
+        SELECT n.id, ${scope.organizationId}::uuid, n."projectId", n."caseId", n."assignmentId", n."actorId", n.kind, n.key, n."sendAfter", coalesce(n.detail, '{}'), ${scope.now}, ${scope.actorId}::uuid
+          FROM jsonb_to_recordset(${jsonb(each)}) AS n(id uuid, "projectId" uuid, "caseId" uuid, "assignmentId" uuid, "actorId" uuid, kind text, key text, "sendAfter" timestamptz, detail jsonb)
+        ON CONFLICT (organization_id, key) DO NOTHING
+        RETURNING id, send_after`,
+  );
+  const sendAfter = new Map(inserted.map((n) => [n.id, n.send_after]));
+  await sendNotification.enqueueAll(
+    tx,
+    scope,
+    inserted.map((n) => ({ notification_id: n.id })),
+    { runAt: (p) => sendAfter.get(p.notification_id) },
+  );
+  return inserted.map((n) => n.id);
+}
+
 /** Records a notice and enqueues its send; null when a notice with the key already exists. */
-export async function createNotice(
+export const createNotice = async (
   tx: Tx,
   scope: Scope,
   input: NoticeInput,
-): Promise<string | null> {
-  const id = uuidv7();
-  const sendAfter = input.sendAfter ?? scope.now;
-  const inserted = await rows<{ id: string }>(
-    tx,
-    sql`INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, send_after, detail, created_at, created_by_actor_id)
-        VALUES (${id}, ${scope.organizationId}, ${input.projectId}, ${input.caseId}, ${input.assignmentId}, ${input.actorId}, ${input.kind}, ${input.key}, ${sendAfter}, ${jsonb(input.detail ?? {})}, ${scope.now}, ${scope.actorId})
-        ON CONFLICT (organization_id, key) DO NOTHING
-        RETURNING id`,
-  );
-  if (!inserted[0]) return null;
-  await sendNotification.enqueue(tx, scope, { notification_id: id }, { runAt: sendAfter });
-  return id;
-}
+): Promise<string | null> => (await createNotices(tx, scope, [input]))[0] ?? null;
 
 /** An Assignment row a command opened, and how. */
 export interface OpenedAssignment {
@@ -120,7 +136,6 @@ const recipientsOf = (
  * opened it, to those its Requirement did not already wait on, `returned` when a Return reopened
  * its Requirement, else `assigned`. The Actor whose own command opened it is not told about it.
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export async function noticeOpenedAssignments(
   tx: Tx,
   scope: Scope,
@@ -139,37 +154,38 @@ export async function noticeOpenedAssignments(
     keyOf?: (kind: NoticeKind, assignmentId: string, actorId: string) => string;
   },
 ): Promise<number> {
-  let created = 0;
-  for (const o of input.opened) {
+  const notices = input.opened.flatMap((o) => {
     const requirement = input.after.requirements.find((r) => r.id === o.requirementId);
     const returned = input.returning?.requirementIds.includes(o.requirementId) === true;
     const kind: NoticeKind =
       o.via === "reassigned" ? "reassigned" : returned ? "returned" : "assigned";
     const asked = input.before?.requirements.find((r) => r.id === o.requirementId)?.waitingOn;
-    for (const actorId of recipientsOf(o.assigneeActorId, requirement)) {
-      if (actorId === input.skipActorId || input.skipRecipient?.(o.id, actorId)) continue;
-      if (kind === "reassigned" && asked?.includes(actorId)) continue;
-      const id = await createNotice(tx, scope, {
+    const detail =
+      kind === "returned" && input.returning
+        ? {
+            by_actor_id: input.returning.byActorId,
+            rationale: input.returning.rationale ?? null,
+            from_requirement_id: input.returning.fromRequirementId,
+          }
+        : undefined;
+    return recipientsOf(o.assigneeActorId, requirement)
+      .filter(
+        (actorId) =>
+          actorId !== input.skipActorId &&
+          !input.skipRecipient?.(o.id, actorId) &&
+          !(kind === "reassigned" && asked?.includes(actorId)),
+      )
+      .map((actorId) => ({
         kind,
         key: (input.keyOf ?? noticeKey.of)(kind, o.id, actorId),
         actorId,
         projectId: input.projectId,
         caseId: input.caseId,
         assignmentId: o.id,
-        ...(kind === "returned" && input.returning
-          ? {
-              detail: {
-                by_actor_id: input.returning.byActorId,
-                rationale: input.returning.rationale ?? null,
-                from_requirement_id: input.returning.fromRequirementId,
-              },
-            }
-          : {}),
-      });
-      if (id) created++;
-    }
-  }
-  return created;
+        ...(detail ? { detail } : {}),
+      }));
+  });
+  return (await createNotices(tx, scope, notices)).length;
 }
 
 /** The deadline job's reminder: one `overdue` notice per person each open Assignment asks. */
@@ -186,21 +202,17 @@ export async function noticeOverdue(
   const requirement = evaluate(loaded.state, ctx.now).requirements.find(
     (r) => r.id === input.requirementId,
   );
-  let created = 0;
-  for (const a of input.assignments) {
-    for (const actorId of recipientsOf(a.assignee_actor_id, requirement)) {
-      const id = await createNotice(ctx.tx, scopeOf(ctx), {
-        kind: "overdue",
-        key: noticeKey.of("overdue", a.id, actorId),
-        actorId,
-        projectId: loaded.projectId,
-        caseId: input.caseId,
-        assignmentId: a.id,
-      });
-      if (id) created++;
-    }
-  }
-  return created;
+  const notices = input.assignments.flatMap((a) =>
+    recipientsOf(a.assignee_actor_id, requirement).map((actorId) => ({
+      kind: "overdue" as const,
+      key: noticeKey.of("overdue", a.id, actorId),
+      actorId,
+      projectId: loaded.projectId,
+      caseId: input.caseId,
+      assignmentId: a.id,
+    })),
+  );
+  return (await createNotices(ctx.tx, scopeOf(ctx), notices)).length;
 }
 
 /**
@@ -258,7 +270,7 @@ const headerText = (text: string) => text.replace(/\p{Cc}/gu, "");
 /** The case as the notice names it, its facts read as `recipient`, so it names only what they may read. */
 async function noticeCase(tx: Tx, loaded: LoadedCase, recipient: string): Promise<NoticeCase> {
   const facts = await asActor(tx, recipient, (inner) => caseFacts(inner, loaded));
-  return { ...caseHeading(loaded), facts };
+  return { ...(await readCaseHeading(tx, loaded.row.id)), facts };
 }
 
 /** Why an Assignment notice no longer applies at send time, or null when it still does. */
@@ -309,7 +321,10 @@ async function assignmentDrop(
       case: await noticeCase(ctx.tx, loaded, notice.actor_id),
       requirement: {
         name: requirement.name,
-        raised: requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX),
+        // A raised acknowledgement's addition recorded the failure as its reason (raise.ts).
+        ...(requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
+          ? { raised: requirement.changedBy.reason }
+          : {}),
         ...(requirement.dueAt ? { dueAt: new Date(requirement.dueAt) } : {}),
         overdue: requirement.overdue,
       },
@@ -317,13 +332,13 @@ async function assignmentDrop(
   };
 }
 
-/** The display name of the Actor a notice's detail names. */
+/** The display name of the Actor a notice's detail names, "Someone" for one the session cannot see. */
 async function nameOf(tx: Tx, actorId: string): Promise<string> {
   const actor = await one<{ display_name: string }>(
     tx,
     sql`SELECT display_name FROM actors WHERE id = ${actorId}`,
   );
-  return actor?.display_name ?? "";
+  return actor?.display_name ?? "Someone";
 }
 
 /** The name of whoever returned a Case and of the Requirement they returned it from. */
@@ -337,7 +352,8 @@ async function returnedContent(
   const rationale = notice.detail.rationale;
   return {
     byName: await nameOf(ctx.tx, notice.detail.by_actor_id as string),
-    fromName: requirements.find((r) => r.id === from)?.name ?? from,
+    fromName:
+      requirements.find((r) => r.id === from)?.name ?? "a requirement no longer on the case",
     ...(typeof rationale === "string" && rationale ? { rationale } : {}),
   };
 }
@@ -380,7 +396,7 @@ async function commentContent(
     sql`SELECT r.actor_id FROM ${caseReaders(comment.case_id)} WHERE r.actor_id = ${notice.actor_id}`,
   );
   if (!reads) return { drop: "not_eligible" };
-  const loaded = await loadCase(ctx.tx, { caseId: comment.case_id });
+  const { projectId, ...heading } = await readCaseHeading(ctx.tx, comment.case_id);
   const names = new Map(
     (
       await rows<{ id: string; display_name: string }>(
@@ -391,12 +407,12 @@ async function commentContent(
   );
   const project = await one<{ slug: string }>(
     ctx.tx,
-    sql`SELECT slug FROM projects WHERE id = ${loaded.projectId}`,
+    sql`SELECT slug FROM projects WHERE id = ${projectId}`,
   );
   return {
     content: {
       kind,
-      case: await noticeCase(ctx.tx, loaded, notice.actor_id),
+      case: heading,
       byName: await nameOf(ctx.tx, notice.detail.by_actor_id as string),
       quote: commentPlainText(comment.body, (id) => names.get(id) ?? "Someone"),
     },

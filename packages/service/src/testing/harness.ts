@@ -4,9 +4,10 @@ import { databaseNow, databaseUrl } from "@ofrecord/db/testing";
 import type { OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import type { ResolvedLink } from "../auth/magic-links.ts";
-import { type CreatedOrganization, ensureRole } from "../bootstrap.ts";
+import type { CreatedOrganization } from "../bootstrap.ts";
 import type { ProjectionReport } from "../cases/projections.ts";
 import { createService, type Service, type Worker } from "../index.ts";
+import { ensureRole } from "../organization/writes.ts";
 import { runInContext } from "../registry/context.ts";
 import type {
   ActingActor,

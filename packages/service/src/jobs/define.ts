@@ -18,8 +18,16 @@ type DefinedJobKind<P> = JobKind & {
   name: string;
   /** Inserts the job in the caller's transaction; null when its key already has a pending job. */
   enqueue(tx: Tx, scope: Scope, payload: P, options?: { runAt?: Date }): Promise<string | null>;
-  /** Inserts one job per payload in one statement, for a kind with no key, such as one per open Case. */
-  enqueueAll(tx: Tx, scope: Scope, payloads: readonly P[]): Promise<void>;
+  /**
+   * Inserts one job per payload in one statement, such as one per open Case, each keyed as `enqueue`
+   * keys it and run at its `runAt` or now; answers the ids inserted.
+   */
+  enqueueAll(
+    tx: Tx,
+    scope: Scope,
+    payloads: readonly P[],
+    options?: { runAt?: (payload: P) => Date | undefined },
+  ): Promise<string[]>;
 };
 
 /**
@@ -43,6 +51,21 @@ export function defineJobKind<S extends z.ZodType>(
     const parsed = spec.payload.safeParse(job.payload);
     return parsed.success ? { ...job, payload: parsed.data } : null;
   };
+  const enqueueAll: DefinedJobKind<z.input<S>>["enqueueAll"] = (tx, scope, payloads, options) =>
+    queue.enqueueAll(
+      tx,
+      scope,
+      payloads.map((p) => {
+        const parsed = spec.payload.parse(p);
+        const runAt = options?.runAt?.(p);
+        return {
+          kind: spec.name,
+          payload: parsed as Record<string, unknown>,
+          ...(spec.key ? { key: spec.key(parsed, scope) } : {}),
+          ...(runAt ? { runAt } : {}),
+        };
+      }),
+    );
   const { failure, onFailed } = spec;
   const common = {
     name: spec.name,
@@ -64,22 +87,11 @@ export function defineJobKind<S extends z.ZodType>(
           },
         }
       : {}),
-    enqueue(tx: Tx, scope: Scope, payload: z.input<S>, options: { runAt?: Date } = {}) {
-      const parsed = spec.payload.parse(payload);
-      return queue.enqueue(tx, scope, {
-        kind: spec.name,
-        payload: parsed as Record<string, unknown>,
-        ...(spec.key ? { key: spec.key(parsed, scope) } : {}),
-        ...(options.runAt ? { runAt: options.runAt } : {}),
-      });
+    async enqueue(tx: Tx, scope: Scope, payload: z.input<S>, options: { runAt?: Date } = {}) {
+      const [id] = await enqueueAll(tx, scope, [payload], { runAt: () => options.runAt });
+      return id ?? null;
     },
-    async enqueueAll(tx: Tx, scope: Scope, payloads: readonly z.input<S>[]) {
-      const jobs = payloads.map((p) => ({
-        kind: spec.name,
-        payload: spec.payload.parse(p) as Record<string, unknown>,
-      }));
-      await queue.enqueueAll(tx, scope, jobs);
-    },
+    enqueueAll,
   };
   const { perform, handler } = spec;
   return perform

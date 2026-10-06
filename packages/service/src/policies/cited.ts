@@ -19,6 +19,10 @@ interface CitedVersion {
   policy_citation: string | null;
 }
 
+/** A Policy version's columns under `v`, its dates as text so no time zone touches them. */
+export const policyVersionColumns = sql`v.id, v.policy_id, v.version_number, v.text, v.effective_from::text AS effective_from,
+  v.effective_until::text AS effective_until, v.source_url, v.created_by_actor_id AS saved_by_actor_id, v.created_at`;
+
 /**
  * The Policy versions `ids` names, each once, in no set order: the one read of cited versions, for
  * the Audit package and the Case page.
@@ -28,8 +32,7 @@ export async function citedVersions(tx: Tx, ids: readonly string[]): Promise<Cit
   if (unique.length === 0) return [];
   return rows<CitedVersion>(
     tx,
-    sql`SELECT v.id, v.policy_id, v.version_number, v.text, v.effective_from::text AS effective_from, v.effective_until::text AS effective_until,
-               v.source_url, v.created_by_actor_id AS saved_by_actor_id, v.created_at, p.name AS policy_name, p.slug AS policy_slug, p.citation AS policy_citation
+    sql`SELECT ${policyVersionColumns}, p.name AS policy_name, p.slug AS policy_slug, p.citation AS policy_citation
           FROM policy_versions v JOIN policies p ON p.id = v.policy_id
          WHERE v.id = ANY(${uuidArray(unique)})`,
   );

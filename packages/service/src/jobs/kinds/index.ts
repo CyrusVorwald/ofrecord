@@ -1,5 +1,5 @@
 import { generateAuditPackage } from "../../audit-package/job.ts";
-import { processVersion } from "../../documents/processing.ts";
+import { documentProcessing } from "../../documents/processing.ts";
 import { checkSourceVersions } from "../../documents/source-check.ts";
 import { sendNotification } from "../../notifications/index.ts";
 import type { JobKind } from "../worker.ts";
@@ -21,7 +21,7 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     rebuildProjections,
     reprojectOpenCases,
     reevaluateCase,
-    processVersion,
+    documentProcessing,
     checkSourceVersions,
     generateAuditPackage,
     sendNotification,

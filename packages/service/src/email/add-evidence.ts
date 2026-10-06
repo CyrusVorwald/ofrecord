@@ -1,11 +1,12 @@
 import { refusals } from "@ofrecord/engine";
 import type { Requirement } from "@ofrecord/schemas";
+import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { checkMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import { caseCommands, runCaseCommand } from "../cases/command.ts";
 import {
   checkFileSize,
-  readStoredFile,
+  putAndReadBack,
   reservePendingUpload,
   UNKNOWN_CONTENT_TYPE,
 } from "../documents/files.ts";
@@ -17,7 +18,7 @@ import { scopeOf } from "../scope.ts";
 import { one } from "../session/index.ts";
 
 /**
- * Attaching a file from the emailed page (docs/api-surface.md, Emailed pages): the link's recipient
+ * Adding a file from the emailed page (docs/api-surface.md, Emailed pages): the link's recipient
  * adds a document the Requirement asks for, and it is bound toward that Requirement as Evidence on
  * channel `email`. The link authorizes it and stays unused, so the same page can then record the
  * decision. It is a service method, not a registry operation, since a link authorizes nothing else
@@ -31,10 +32,9 @@ import { one } from "../session/index.ts";
  * (cases/command.ts, `mapUploadedEvidence`). If anything after the reservation fails, the stored
  * bytes are deleted and the unconfirmed row is left for the worker's sweep.
  */
-export const EMAIL_UPLOAD_MAX_BYTES = 32 * 1024 * 1024;
-const EMAIL_ATTACH_OPERATION = "email-attach-evidence";
+const EMAIL_ADD_EVIDENCE_OPERATION = "email-add-evidence";
 
-export interface EmailAttachInput {
+export interface EmailEvidenceInput {
   /** The Actor of a signed-in session on the same browser, if any, for the sign-in rule. */
   signedInAs?: string;
   file: {
@@ -48,7 +48,7 @@ export interface EmailAttachInput {
   name?: string;
 }
 
-export interface EmailAttached {
+interface EmailAdded {
   documentId: string;
   documentVersionId: string;
   evidenceId: string;
@@ -83,11 +83,11 @@ export const checkEmailLink = (
     channel: "email",
   });
 
-export async function emailAttachEvidence(
+export async function emailAddEvidence(
   executor: ServiceDeps,
   link: ResolvedLink,
-  input: EmailAttachInput,
-): Promise<EmailAttached> {
+  input: EmailEvidenceInput,
+): Promise<EmailAdded> {
   const { file } = input;
   checkFileSize(file.sizeBytes, EMAIL_UPLOAD_MAX_BYTES);
   const contentType = file.contentType.trim() || UNKNOWN_CONTENT_TYPE;
@@ -95,7 +95,7 @@ export async function emailAttachEvidence(
   const caller: CallerContext = { session: link.session, actor: link.actor, channel: "email" };
   const check = (ctx: OperationContext) => checkEmailLink(ctx, executor, link, input.signedInAs);
 
-  const reserved = await runAs(executor, caller, EMAIL_ATTACH_OPERATION, async (ctx) => {
+  const reserved = await runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
     const checked = await check(ctx);
     ctx.require("project.write", link.projectId);
     await requireType(ctx, checked.spec, slug);
@@ -107,18 +107,10 @@ export async function emailAttachEvidence(
     });
   });
 
-  const storage = executor.ports.storage;
-  let stored: Awaited<ReturnType<typeof readStoredFile>>;
-  try {
-    await storage.put(reserved.key, file.body, contentType);
-    stored = await readStoredFile(executor.ports, reserved.key, contentType);
-  } catch (error) {
-    await storage.delete(reserved.key).catch(() => {});
-    throw error;
-  }
+  const stored = await putAndReadBack(executor.ports, reserved.key, file.body, contentType);
 
-  return runAs(executor, caller, EMAIL_ATTACH_OPERATION, async (ctx) => {
-    ctx.onRollback(() => storage.delete(reserved.key));
+  return runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
+    ctx.onRollback(() => ctx.ports.storage.delete(reserved.key));
     await check(ctx);
     await refuseArchived(ctx.tx, link.projectId);
     const answer = await runCaseCommand(ctx, caseCommands["add-evidence"], {

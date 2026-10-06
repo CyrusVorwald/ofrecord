@@ -1656,9 +1656,6 @@
           },
           "slug": {
             "type": "string"
-          },
-          "updated_at": {
-            "type": "string"
           }
         },
         "required": [
@@ -1666,8 +1663,7 @@
           "slug",
           "name",
           "archived_at",
-          "created_at",
-          "updated_at"
+          "created_at"
         ],
         "type": "object"
       },

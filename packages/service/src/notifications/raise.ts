@@ -9,7 +9,6 @@ import { inSavepoint } from "../registry/context.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
-import { uuidArray } from "../sql.ts";
 import { createNotice, noticeKey, RAISED_REQUIREMENT_PREFIX } from "./index.ts";
 import { ACKNOWLEDGE_FAILURE, failureSentence } from "./templates.ts";
 
@@ -29,9 +28,12 @@ export interface FailedJobSubject {
   /** What could not be done, as a verb phrase: "track the deadline for Budget review". */
   what: string;
   caseId?: string;
-  /** Who to tell when there is no Case: the uploader of a Document Version. */
-  ownerActorId?: string;
-  /** The Project of the owner's notice; null for an Organization-level Document. */
+  /**
+   * Who to tell when there is no Case: the uploader of a Document Version, the requester of an
+   * Audit package, or those who manage the Organization's definitions.
+   */
+  ownerActorIds?: string[];
+  /** The Project of the owners' notice; null for an Organization-level one. */
   projectId?: string | null;
 }
 
@@ -44,44 +46,33 @@ interface FailedJob {
 
 /**
  * Who a Case's failure goes to: the Actor who started it while that Member is active, else every
- * active Member holding `project.assignments.manage` in the Project or Organization-wide.
+ * active Member holding `project.assignments.manage` in the Project or Organization-wide; and of
+ * them, the assignees an Assignment can reach, since the send job drops a notice to anyone without
+ * `project.assignments.complete` in the Project. One read of the grants answers both.
  */
 async function caseRecipients(
   ctx: OperationContext,
   c: { created_by_actor_id: string; project_id: string },
-): Promise<ActiveMember[]> {
+): Promise<{ recipients: ActiveMember[]; assignees: ActiveMember[] }> {
   const starter = await activeMembers(ctx.tx, [c.created_by_actor_id]);
-  if (starter.length) return starter;
-  const managers = await rows<{ actor_id: string }>(
+  const grants = await rows<{ actor_id: string; manages: boolean; completes: boolean }>(
     ctx.tx,
-    sql`SELECT DISTINCT g.actor_id FROM ${activeGrants}
-         WHERE 'project.assignments.manage' = ANY(g.permissions)
-           AND (g.project_id IS NULL OR g.project_id = ${c.project_id})`,
+    sql`SELECT g.actor_id,
+               bool_or('project.assignments.manage' = ANY(g.permissions)) AS manages,
+               bool_or('project.assignments.complete' = ANY(g.permissions)) AS completes
+          FROM ${activeGrants}
+         WHERE (g.project_id IS NULL OR g.project_id = ${c.project_id})
+           ${starter.length ? sql`AND g.actor_id = ${c.created_by_actor_id}` : sql``}
+         GROUP BY g.actor_id`,
   );
-  return activeMembers(
-    ctx.tx,
-    managers.map((m) => m.actor_id),
-  );
-}
-
-/**
- * Those of `recipients` an Assignment in the Project can reach: the send job drops a notice to
- * anyone without `project.assignments.complete` there, so the acknowledgement names only them.
- */
-async function mayComplete(
-  ctx: OperationContext,
-  recipients: ActiveMember[],
-  projectId: string,
-): Promise<ActiveMember[]> {
-  const may = await rows<{ actor_id: string }>(
-    ctx.tx,
-    sql`SELECT DISTINCT g.actor_id FROM ${activeGrants}
-         WHERE g.actor_id = ANY(${uuidArray(recipients.map((r) => r.actor_id))})
-           AND 'project.assignments.complete' = ANY(g.permissions)
-           AND (g.project_id IS NULL OR g.project_id = ${projectId})`,
-  );
-  const ids = new Set(may.map((m) => m.actor_id));
-  return recipients.filter((r) => ids.has(r.actor_id));
+  const recipients = starter.length
+    ? starter
+    : await activeMembers(
+        ctx.tx,
+        grants.filter((g) => g.manages).map((g) => g.actor_id),
+      );
+  const completes = new Set(grants.filter((g) => g.completes).map((g) => g.actor_id));
+  return { recipients, assignees: recipients.filter((r) => completes.has(r.actor_id)) };
 }
 
 export async function raiseFailedJob(
@@ -102,14 +93,14 @@ export async function raiseFailedJob(
     );
     if (c) {
       projectId = c.project_id;
-      recipients = await caseRecipients(ctx, c);
+      const { assignees, ...reached } = await caseRecipients(ctx, c);
+      recipients = reached.recipients;
       // With nobody the Assignment could reach, the same people get a notice instead.
-      const assignees = await mayComplete(ctx, recipients, c.project_id);
       if (assignees.length && (await raiseOnCase(ctx, c, assignees, input))) return;
     }
   }
-  if (!subject.caseId && subject.ownerActorId) {
-    recipients = await activeMembers(ctx.tx, [subject.ownerActorId]);
+  if (!subject.caseId && subject.ownerActorIds) {
+    recipients = await activeMembers(ctx.tx, subject.ownerActorIds);
   }
   for (const r of recipients) {
     await createNotice(ctx.tx, scopeOf(ctx), {

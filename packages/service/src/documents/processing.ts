@@ -9,9 +9,10 @@ import { one, rows } from "../session/index.ts";
 import { staleEvent } from "./source-check.ts";
 
 /**
- * Processing a Version (docs/documents.md, Processing): a Version is `processed` once its content
- * type is accepted and the job is enqueued, and `ready` when the job has extracted its text, or
- * `failed` when the job ran out of attempts.
+ * Processing a Version (docs/documents.md, Processing): its text is extracted in the request that
+ * adds it, outside the transaction, and it is recorded `ready`. When that extraction failed in a way
+ * worth trying again, it is recorded `processed` and the job extracts it, or fails it once the job
+ * runs out of attempts.
  */
 export const PROCESS_VERSION_JOB = "process-document-version";
 /** What a Version that could not be processed says, on the Version and to its uploader. */
@@ -49,8 +50,8 @@ async function failDocumentVersion(ctx: OperationContext, versionId: string): Pr
  * pointer back. When the pointer moves, every Evidence item on an open Case still bound to an
  * earlier Version is stale, and each gets a `document_version.stale` event. A format without text
  * leaves the Version ready with no Rendition. A retryable failure throws, and the job runs again.
- * `extracted` is the text already taken from the Version's bytes outside the transaction, as the
- * emailed upload does before it takes the Case lock; the bytes are then not read again here.
+ * `extracted` is the text already taken from the Version's bytes outside the transaction, before
+ * any lock; the bytes are then not read again here.
  */
 export async function processDocumentVersion(
   ctx: OperationContext,
@@ -147,7 +148,7 @@ async function extractVersionText(
  * Processing a confirmed Version (docs/documents.md, Processing). A Version that could not be
  * processed is failed, so it is never left half done, and its uploader is told.
  */
-export const processVersion = defineJobKind({
+export const documentProcessing = defineJobKind({
   name: PROCESS_VERSION_JOB,
   payload: z.object({ document_version_id: z.string() }),
   key: (p) => `${PROCESS_VERSION_JOB}:${p.document_version_id}`,
@@ -173,7 +174,7 @@ export const processVersion = defineJobKind({
     return {
       title: `Processing failed: ${version.name}`,
       what: `process ${version.name}`,
-      ownerActorId: version.created_by_actor_id,
+      ownerActorIds: [version.created_by_actor_id],
       projectId: version.project_id,
     };
   },

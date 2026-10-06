@@ -18,7 +18,7 @@ export const SESSION_TTL_SECONDS = 12 * 60 * 60;
 /** `last_seen_at` is written at most this often, so a busy session does not write on every request. */
 const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 
-export interface CreatedSession {
+interface CreatedSession {
   id: string;
   /** The raw token, shown once; only its hash is stored. */
   token: string;

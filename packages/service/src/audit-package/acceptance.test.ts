@@ -135,7 +135,9 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
     const compact = pdfText.replace(/\s+/g, "");
     for (const x of c.evidence) if (x.document) expect(compact).toContain(x.document.file.sha256);
     for (const p of bundle.policy_versions) {
-      expect(pdfText).toContain(`${p.policy.name}, version ${p.version_number}`);
+      expect(pdfText).toContain(
+        `${p.policy.citation ?? p.policy.name}, version ${p.version_number}`,
+      );
       expect(pdfText).toContain(flat(p.text));
     }
     for (const [i, title] of SECTION_TITLES.entries())

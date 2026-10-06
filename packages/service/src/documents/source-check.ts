@@ -4,6 +4,7 @@ import { z } from "zod";
 import { currentEvidence } from "../cases/rows.ts";
 import type { OutboundEvent } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
+import { activeGrants } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -39,8 +40,12 @@ export async function scheduleSourceCheck(tx: Tx, scope: Scope, after?: string):
 /**
  * A Version the check asks about, under `v` joined as its Document `d`'s current Version: from a
  * source, not yet changed there, and bound as current Evidence to an open Case. The run selects by
- * it and the chain goes on only while one is left.
+ * it and the chain goes on only while one is left. `watched` reads the Versions from their partial
+ * index in id order and each Document by its key, so a run never scans the Organization's documents.
  */
+const watched = sql`document_versions v JOIN documents d ON d.id = v.document_id AND d.current_version_id = v.id`;
+const NIL_UUID = "00000000-0000-0000-0000-000000000000";
+
 const candidate = sql`v.source <> 'upload' AND v.source_changed_at IS NULL
   AND EXISTS (
         SELECT 1 FROM evidence e JOIN cases c ON c.id = e.case_id
@@ -76,9 +81,8 @@ export const checkSourceVersions = defineJobKind({
       candidates: await rows<Candidate>(
         ctx.tx,
         sql`SELECT v.id, v.document_id, v.source, v.source_item_id, v.source_version, v.source_account
-              FROM documents d
-              JOIN document_versions v ON v.id = d.current_version_id
-             WHERE ${candidate} AND (${after}::uuid IS NULL OR v.id > ${after}::uuid)
+              FROM ${watched}
+             WHERE ${candidate} AND v.id > ${after ?? NIL_UUID}::uuid
              ORDER BY v.id
              LIMIT ${SOURCE_CHECK_BATCH}`,
       ),
@@ -112,8 +116,7 @@ export const checkSourceVersions = defineJobKind({
       }
       const remaining = await one<{ id: string }>(
         ctx.tx,
-        sql`SELECT v.id FROM documents d JOIN document_versions v ON v.id = d.current_version_id
-             WHERE ${candidate} LIMIT 1`,
+        sql`SELECT v.id FROM ${watched} WHERE ${candidate} LIMIT 1`,
       );
       if (remaining) await scheduleSourceCheck(ctx.tx, scope);
     });
@@ -125,10 +128,18 @@ export const checkSourceVersions = defineJobKind({
   async onFailed(ctx) {
     await scheduleSourceCheck(ctx.tx, scopeOf(ctx));
   },
-  async failure() {
+  /** No Case and no one person: those who manage the Organization's definitions are told. */
+  async failure(ctx) {
+    const managers = await rows<{ actor_id: string }>(
+      ctx.tx,
+      sql`SELECT DISTINCT g.actor_id FROM ${activeGrants}
+           WHERE 'org.definitions.manage' = ANY(g.permissions) AND g.project_id IS NULL`,
+    );
     return {
       title: "Source watch failed",
       what: "look for changes to documents at their source",
+      ownerActorIds: managers.map((m) => m.actor_id),
+      projectId: null,
     };
   },
 });

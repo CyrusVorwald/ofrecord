@@ -59,7 +59,7 @@ export const optionsOf = (config: Record<string, unknown>): Options => {
  * What turning a value into text needs beside the value: a select's options, Actors' names, and,
  * where the read knows them, the display names of the Records it refers to.
  */
-export interface TextContext {
+interface TextContext {
   options: Options;
   actorName(id: string): string;
   recordName?(id: string): string | null;
@@ -313,8 +313,12 @@ export const attributeTypeNames = Object.keys(attributeTypes) as [
   ...AttributeTypeName[],
 ];
 
+/** The Attribute type of a type name; undefined for a name that is none. */
+const typeFor = (type: string): AttributeType | undefined =>
+  (attributeTypes as Record<string, AttributeType>)[type];
+
 const typeOf = (field: TypedField): AttributeType => {
-  const t = (attributeTypes as Record<string, AttributeType>)[field.type];
+  const t = typeFor(field.type);
   if (!t) throw bad(field, "a supported value");
   return t;
 };
@@ -469,8 +473,8 @@ type ValueScope = Scope & { channel: string; projectId: string | null };
 /** The column naming a value's owner, and the owner's id. */
 const ownerKey = (owner: { record_id: string } | { case_id: string }) =>
   "record_id" in owner
-    ? ([sql`record_id`, owner.record_id] as const)
-    : ([sql`case_id`, owner.case_id] as const);
+    ? (["record_id", owner.record_id] as const)
+    : (["case_id", owner.case_id] as const);
 
 /** Applies rules 1, 5, and 6; returns the slugs changed, each one's literal before, and the new row ids. */
 export async function setValues(
@@ -488,7 +492,8 @@ export async function setValues(
 ): Promise<{ changed: string[]; previous: Record<string, Fact>; valueIds: string[] }> {
   const bySlug = new Map(attributes.map((a) => [a.slug, a]));
   const named = Object.entries(values).map(([slug, raw]) => checkNamed(bySlug, slug, raw));
-  const [ownerColumn, ownerId] = ownerKey(owner);
+  const [column, ownerId] = ownerKey(owner);
+  const ownerColumn = sql.raw(column);
   const current = await readValues(tx, owner, attributes, null);
   const changed: string[] = [];
   const previous: Record<string, Fact> = {};
@@ -583,16 +588,12 @@ async function readOwners(
 export async function readValues(
   tx: Tx,
   owner: { record_id: string } | { case_id: string },
-  attributes: AttributeDef[],
+  attributes: readonly AttributeDef[],
   asOf: Date | null,
 ): Promise<Record<string, unknown>> {
-  const [ownerColumn, ownerId] = ownerKey(owner);
-  const found = await rows<{ attribute_id: string; value: unknown }>(
-    tx,
-    sql`SELECT attribute_id, value FROM attribute_values
-         WHERE ${ownerColumn} = ${ownerId} AND ${activeAt(asOf)} ORDER BY attribute_id, ordinal`,
-  );
-  return valuesBySlug(attributes, found);
+  const [column, id] = ownerKey(owner);
+  const [values = {}] = await readOwners(tx, column, [{ id, attributes }], asOf);
+  return values;
 }
 
 /** `readValues` for many Records in one query, each by its own Attributes. */
@@ -658,7 +659,7 @@ export function recordIssues(
 
 /** Facts reach the engine as literals (DECISIONS.md); arrays for multi-value Attributes; null when unset. */
 export function toLiteral(a: AttributeDef, value: unknown): Fact {
-  const type = (attributeTypes as Record<string, AttributeType>)[a.type];
+  const type = typeFor(a.type);
   const element = (v: unknown): Scalar | null =>
     v === null || v === undefined || !type ? null : type.literal(v);
   if (a.is_multi_value) {
@@ -717,6 +718,6 @@ export function valueText(type: string, value: unknown, context: TextContext): s
       .filter(Boolean)
       .join(", ");
   }
-  const t = (attributeTypes as Record<string, AttributeType>)[type];
+  const t = typeFor(type);
   return t ? t.text(value, context) : plainText(value);
 }

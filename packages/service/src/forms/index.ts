@@ -17,7 +17,7 @@ import { mayDefine } from "../projects.ts";
 import { checkElement, type TypedField } from "../records/values.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
+import { jsonb, orgOrProject } from "../sql.ts";
 import { refuseStaleBase } from "../versions.ts";
 
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
@@ -176,8 +176,7 @@ const listForms = implement(contracts.listForms, {
       contracts.listForms.name,
       sql`id`,
       (p) => sql`SELECT ${formColumns} FROM forms
-           WHERE (${input.project_id ?? null}::uuid IS NULL OR project_id IS NULL OR project_id = ${input.project_id ?? null}::uuid)
-             AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
+           WHERE ${orgOrProject(input.project_id, ctx)}
              AND ${p.after} ${p.tail}`,
     );
   },

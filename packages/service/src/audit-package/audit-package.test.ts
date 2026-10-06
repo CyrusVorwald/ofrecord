@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { formatInstant } from "@ofrecord/engine";
 import {
   AssignmentRow,
   AuditBundle,
@@ -227,12 +228,14 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
 
   it("refuses an as-of time in the future or before the case started", async () => {
     const future = new Date(h.clock.now().getTime() + HOUR).toISOString();
-    await expect(generate({ as_of: future })).rejects.toSatisfy((e) =>
-      isServiceError(e, "invalid"),
+    await expect(generate({ as_of: future })).rejects.toSatisfy(
+      (e) => isServiceError(e, "invalid") && e.message === "Choose a time no later than now.",
     );
     const before = new Date(s.at.started.getTime() - HOUR).toISOString();
-    await expect(generate({ as_of: before })).rejects.toSatisfy((e) =>
-      isServiceError(e, "invalid"),
+    await expect(generate({ as_of: before })).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "invalid") &&
+        e.message === `Choose a time after the case started on ${formatInstant(s.at.started)}.`,
     );
     await expect(generate({ as_of: "yesterday" })).rejects.toSatisfy((e) =>
       isServiceError(e, "invalid"),

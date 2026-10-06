@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sha256Hex } from "./hash.ts";
+import { hashingStream, sha256Hex } from "./hash.ts";
 
 describe("sha256Hex", () => {
   it("hashes bytes and the UTF-8 of a string the same way", () => {
@@ -8,5 +8,21 @@ describe("sha256Hex", () => {
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
     );
     expect(sha256Hex(new TextEncoder().encode("café"))).toBe(sha256Hex("café"));
+  });
+});
+
+describe("hashingStream", () => {
+  it("hashes the whole stream, read once, whatever its reader left", async () => {
+    const source = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const text of ["ab", "cd", "ef"]) controller.enqueue(new TextEncoder().encode(text));
+        controller.close();
+      },
+    });
+    const read = hashingStream(source);
+    const reader = read.stream.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe("ab");
+    await reader.cancel();
+    expect(await read.rest()).toEqual({ sha256: sha256Hex("abcdef"), size: 6 });
   });
 });

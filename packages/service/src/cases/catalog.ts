@@ -37,14 +37,28 @@ export class RequirementCatalog {
     definition: ProcessDefinition | undefined,
     changes: readonly SpecChange[],
   ): RequirementCatalog {
+    return RequirementCatalog.growing()(definition, changes);
+  }
+
+  /**
+   * A catalog that grows entry by entry, for a history read in order: each call adds that entry's
+   * changes to the ones before and answers the catalog under the entry's definition, reading no
+   * change twice. Every catalog it answers shares the growing specs, so each is read at once.
+   */
+  static growing(): (
+    definition: ProcessDefinition | undefined,
+    changes: readonly SpecChange[],
+  ) => RequirementCatalog {
     const specs = new Map<string, Requirement>();
     const added = new Map<string, Requirement>();
-    for (const c of changes) {
-      if (!c.spec || !c.requirementId) continue;
-      if (c.kind === "added" || c.kind === "removed") specs.set(c.requirementId, c.spec);
-      if (c.kind === "added") added.set(c.requirementId, c.spec);
-    }
-    return new RequirementCatalog(definition, specs, added);
+    return (definition, changes) => {
+      for (const c of changes) {
+        if (!c.spec || !c.requirementId) continue;
+        if (c.kind === "added" || c.kind === "removed") specs.set(c.requirementId, c.spec);
+        if (c.kind === "added") added.set(c.requirementId, c.spec);
+      }
+      return new RequirementCatalog(definition, specs, added);
+    };
   }
 
   spec(id: string): Requirement | undefined {

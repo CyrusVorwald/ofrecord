@@ -7,7 +7,7 @@ import { pagedRows } from "../pagination.ts";
 import { implement } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
 import { uuidArray, visibleProject } from "../sql.ts";
-import { adminOperations, projectColumns } from "./admin.ts";
+import { adminOperations, memberColumns, projectColumns } from "./admin.ts";
 
 /** Organization group (docs/api-surface.md, Organization). */
 const whoami = implement(contracts.whoami, {
@@ -43,7 +43,7 @@ const listMembers = implement(contracts.listMembers, {
       input,
       contracts.listMembers.name,
       sql`m.id`,
-      (p) => sql`SELECT m.id, m.actor_id, m.email, a.display_name, m.status, m.created_at
+      (p) => sql`SELECT ${memberColumns}
             FROM members m JOIN actors a ON a.id = m.actor_id WHERE ${p.after} ${p.tail}`,
     );
   },

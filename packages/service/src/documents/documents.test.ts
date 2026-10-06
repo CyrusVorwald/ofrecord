@@ -87,19 +87,11 @@ describe.skipIf(!hasDatabase())("document operations", () => {
       }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
 
+    // Read back and its text extracted before the transaction, so the Version is ready at once.
     const bytes = new TextEncoder().encode("Six laptops at 1200 each.");
     const version = await upload(bytes);
-    expect(version.status).toBe("processed");
-    expect(version.ready_at).toBeNull();
+    expect(version.status).toBe("ready");
     expect(version.version_number).toBe(1);
-    const stillNotCurrent = await h.run<{ document: { current_version_id: string | null } }>(
-      "get-document",
-      "requester",
-      { document_id: documentId },
-    );
-    expect(stillNotCurrent.document.current_version_id).toBeNull();
-    h.clock.advance(1000);
-    expect(await h.worker.runOnce()).toBe(1);
     const ready = await h.run<{
       document: { current_version_id: string | null };
       current_version: { status: string; ready_at: string | null };
@@ -305,7 +297,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
       source_item_id: "contract",
       source_version: item?.version,
       source_account: h.people.requester.id,
-      status: "processed",
+      status: "ready",
     });
     h.ports.source.files.contract = {
       name: "contract.txt",
@@ -527,6 +519,16 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
   const upload = async (documentId: string, bytes: Uint8Array, contentType: string) =>
     confirm(documentId, await start(documentId, bytes, contentType));
 
+  /** An upload whose text could not be read in the request, so it waits, processed, for the job. */
+  const uploadForTheJob = async (documentId: string, text: string) => {
+    h.ports.documentProcessing.failing = true;
+    try {
+      return await upload(documentId, new TextEncoder().encode(text), "text/plain");
+    } finally {
+      h.ports.documentProcessing.failing = false;
+    }
+  };
+
   const versionRow = (id: string) =>
     h.sql(
       "admin",
@@ -673,8 +675,8 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
 
   it("never moves the current Version back when an older one finishes last", async () => {
     const documentId = await newDocument("Quote in two drafts");
-    const first = await upload(documentId, new TextEncoder().encode("Draft one."), "text/plain");
-    const second = await upload(documentId, new TextEncoder().encode("Draft two."), "text/plain");
+    const first = await uploadForTheJob(documentId, "Draft one.");
+    const second = await uploadForTheJob(documentId, "Draft two.");
     // The newer Version is processed first, outside the worker.
     await runAs(h.deps, h.caller("admin"), "test", (ctx) => processDocumentVersion(ctx, second.id));
     expect((await versionRow(second.id))?.status).toBe("ready");
@@ -765,7 +767,7 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     const documentId = await newDocument("Raced quote");
     const first = await upload(documentId, new TextEncoder().encode("Raced one."), "text/plain");
     await h.drain();
-    const second = await upload(documentId, new TextEncoder().encode("Raced two."), "text/plain");
+    const second = await uploadForTheJob(documentId, "Raced two.");
     // The binding runs and holds its transaction open; processing the newer Version starts then.
     let bound!: () => void;
     const isBound = new Promise<void>((resolve) => {
@@ -814,7 +816,7 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
   it("refuses a Version still being processed at once, without waiting for its extraction", async () => {
     const open = await h.startPurchase({ amount: "500", vendor: "Patient vendor" });
     const documentId = await newDocument("Slow quote");
-    const version = await upload(documentId, new TextEncoder().encode("Slow."), "text/plain");
+    const version = await uploadForTheJob(documentId, "Slow.");
     let extracting: () => void = () => {};
     const entered = new Promise<void>((resolve) => {
       extracting = resolve;
@@ -868,7 +870,9 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
       new Uint8Array(0),
       "text/plain",
     );
-    await expect(confirm(documentId, fileId)).rejects.toSatisfy(refusedWith("upload-missing"));
+    await expect(confirm(documentId, fileId)).rejects.toSatisfy(
+      (e) => isServiceError(e, "invalid") && e.message === "The file is empty.",
+    );
     const left = await h.sql("admin", (tx) =>
       rows<{ current_version_id: string | null; versions: number }>(
         tx,
@@ -879,11 +883,63 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     expect(left).toEqual([{ current_version_id: null, versions: 0 }]);
   });
 
+  it("refuses a new version of a document archived after its bytes were read, and adds none", async () => {
+    const versionsOf = (documentId: string) =>
+      h.sql("admin", (tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`SELECT id FROM document_versions WHERE document_id = ${documentId}`,
+        ),
+      );
+    // An upload: archived once its bytes are read back in `prepare`, before its transaction.
+    const uploaded = await newDocument("Archived while read");
+    const fileId = await start(
+      uploaded,
+      new TextEncoder().encode("Read, then archived."),
+      "text/plain",
+    );
+    h.ports.documentProcessing.hold = async () => {
+      h.ports.documentProcessing.hold = null;
+      await h.run("archive-document", "requester", { document_id: uploaded });
+    };
+    await expect(confirm(uploaded, fileId)).rejects.toSatisfy(refusedWith("document-archived"));
+    expect(await versionsOf(uploaded)).toEqual([]);
+    expect((await pendingRow(fileId))?.confirmed_at).toBeNull();
+    // An import: archived once the item is fetched, stored, and read back; its bytes go again.
+    h.ports.source.files.archived = {
+      name: "archived.txt",
+      bytes: new TextEncoder().encode("Fetched, then archived."),
+      contentType: "text/plain",
+    };
+    const items = await h.run<{ items: { id: string; version?: string }[] }>(
+      "list-source-items",
+      "requester",
+      { provider: "memory" },
+    );
+    const imported = await newDocument("Archived while fetched");
+    const stored = h.ports.storage.objects.size;
+    h.ports.documentProcessing.hold = async () => {
+      h.ports.documentProcessing.hold = null;
+      await h.run("archive-document", "requester", { document_id: imported });
+    };
+    await expect(
+      h.run("import-source-item", "requester", {
+        document_id: imported,
+        provider: "memory",
+        item_id: "archived",
+        version: items.items.find((i) => i.id === "archived")?.version,
+      }),
+    ).rejects.toSatisfy(refusedWith("document-archived"));
+    expect(await versionsOf(imported)).toEqual([]);
+    expect(h.ports.storage.objects.size).toBe(stored);
+    delete h.ports.source.files.archived;
+  });
+
   it("keeps the newest Version current when an older one waited on the Document's lock", async () => {
     const documentId = await newDocument("Quote in four drafts");
     const drafts = [];
     for (const n of [1, 2, 3, 4]) {
-      drafts.push(await upload(documentId, new TextEncoder().encode(`Draft ${n}.`), "text/plain"));
+      drafts.push(await uploadForTheJob(documentId, `Draft ${n}.`));
     }
     const [first, , , fourth] = drafts as [{ id: string }, unknown, unknown, { id: string }];
     // The newest Version's run holds the Document while an older one reaches it.

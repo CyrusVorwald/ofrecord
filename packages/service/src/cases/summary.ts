@@ -1,6 +1,7 @@
 import { startSentence } from "@ofrecord/engine";
 import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { notFound } from "../errors.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import { valueTexter } from "../records/values.ts";
 import { one, type Tx } from "../session/index.ts";
@@ -36,7 +37,7 @@ export async function caseFacts(
       .filter((f) => !f.attribute)
       .map((f) => ({ ...f, config: { options: f.options ?? [] }, value: intake?.values[f.slug] })),
   ];
-  const textOf = await valueTexter(tx, held, null);
+  const textOf = await valueTexter(tx, held, asOf);
   return held.flatMap((f) => {
     const value = textOf(f, f.value);
     return value ? [{ slug: f.slug, label: f.label, value }] : [];
@@ -47,26 +48,35 @@ export async function caseFacts(
 export interface CaseHeading {
   /** The Record's display name (DECISIONS.md, a Record's display name is its first text value). */
   title: string;
+  /** No text value titles the Record, so the title is the Case's own label. */
+  untitled: boolean;
   processName: string;
   number: number;
   /** "Started by Riley Requester on 1 October 2026.", the engine's sentence. */
   started: string;
 }
 
-/** The Case's heading as the emailed pages and notices show it, its title the one stored on it. */
-export function caseHeading(
-  loaded: Pick<LoadedCase, "row" | "title" | "state" | "processName">,
-): CaseHeading {
-  return {
-    title: loaded.title,
-    processName: loaded.processName,
-    number: loaded.row.number,
-    started: startSentence(
-      loaded.state.names.actors,
-      loaded.row.created_by_actor_id,
-      new Date(loaded.row.started_at),
-    ),
-  };
+/**
+ * The Case's heading as the emailed pages and notices show it, its title the one stored on it, read
+ * without loading the Case: its row with its Process and starter, then whether its Record has text.
+ */
+export async function readCaseHeading(
+  tx: Tx,
+  caseId: string,
+): Promise<CaseHeading & { projectId: string }> {
+  type Row = Pick<CaseHeading, "title" | "processName" | "number"> & { projectId: string };
+  const c = await one<Row & { record_id: string; started_at: Date; by: string; starter?: string }>(
+    tx,
+    sql`SELECT c.title, p.name AS "processName", c.number, c.project_id AS "projectId", c.record_id, c.started_at,
+               c.created_by_actor_id AS by, a.display_name AS starter
+          FROM cases c JOIN processes p ON p.id = c.process_id LEFT JOIN actors a ON a.id = c.created_by_actor_id
+         WHERE c.id = ${caseId}`,
+  );
+  if (!c) throw notFound("That case was not found.");
+  const { record_id, started_at, by, starter, ...heading } = c;
+  const text = (await recordDisplayNames(tx, [c], null)).text(record_id);
+  const names = starter ? { [by]: starter } : {};
+  return { ...heading, untitled: text === null, started: startSentence(names, by, started_at) };
 }
 
 /** "Purchase request, Case 12. Started by Riley Requester on 1 October 2026." */

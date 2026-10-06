@@ -264,6 +264,13 @@ export function historySentence(
 export const openSentence = (open: string[]): string =>
   open.length ? `Open: ${joinNames(open)}.` : "Nothing open.";
 
+/**
+ * "Active stage: Review. Open: Budget review.": where a Case not yet ended stands, its active
+ * Stages, then its open Requirements in code-unit order; "No active stage. Nothing open." with none.
+ */
+export const standingSentence = (stages: string[], open: string[]): string =>
+  `${stages.length ? `Active stage${stages.length === 1 ? "" : "s"}: ${joinNames(stages)}.` : "No active stage."} ${openSentence([...open].sort(byCodeUnit))}`;
+
 /** "Started by Riley Requester on 1 October 2026.": who started a Case, and when. */
 export const startSentence = (actors: Record<string, string>, by: string, at: Date): string =>
   `Started by ${actorName(actors, by)} on ${formatDate(at)}.`;
