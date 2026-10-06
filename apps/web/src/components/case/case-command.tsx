@@ -32,27 +32,19 @@ export function CaseCommand({
     await closeAct(navigate, CASE_HEADING);
     onDone(result);
   };
-  const cancel = () => void closeAct(navigate, CASE_ACTIONS);
   return offered.act === "migrate" && newer ? (
-    <MigrateForm
-      row={detail.case}
-      version={newer}
-      label={offered.label}
-      onDone={done}
-      onCancel={cancel}
-    />
+    <MigrateForm row={detail.case} version={newer} label={offered.label} onDone={done} />
   ) : (
-    <CloseForm detail={detail} onDone={done} onCancel={cancel} />
+    <CloseForm detail={detail} onDone={done} />
   );
 }
 
 interface FormProps {
   onDone: (result: Result) => void;
-  onCancel: () => void;
 }
 
 /** Closing the case: a reason, then the act, in the destructive colour. */
-function CloseForm({ detail, onDone, onCancel }: FormProps & { detail: CaseDetail }) {
+function CloseForm({ detail, onDone }: FormProps & { detail: CaseDetail }) {
   const [reason, setReason] = useState("");
   const command = useRouteCommand("close-case", detail.case, { reason }, onDone);
   return (
@@ -60,7 +52,7 @@ function CloseForm({ detail, onDone, onCancel }: FormProps & { detail: CaseDetai
       label="Close case"
       reason={{ value: reason, onChange: setReason, problem: command.missingReason }}
       command={command}
-      onCancel={onCancel}
+      returnTo={CASE_ACTIONS}
     />
   );
 }
@@ -72,7 +64,15 @@ export function MigrateForm({
   label,
   onDone,
   onCancel,
-}: FormProps & { row: CaseRow; version: VersionRef; label: string }) {
+}: FormProps & {
+  row: CaseRow;
+  version: VersionRef;
+  label: string;
+  /** Where the form is not the address's, how it closes. */
+  onCancel?: () => void;
+}) {
   const command = useRouteCommand("migrate-case", row, { process_version_id: version.id }, onDone);
-  return <RouteCommandForm label={label} command={command} onCancel={onCancel} />;
+  return (
+    <RouteCommandForm label={label} command={command} returnTo={CASE_ACTIONS} onCancel={onCancel} />
+  );
 }

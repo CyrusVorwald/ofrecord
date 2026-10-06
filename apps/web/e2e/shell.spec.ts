@@ -1,7 +1,8 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { openSidebar } from "./support/page.ts";
+import { axe, openPalette, openSidebar, phone } from "./support/page.ts";
+import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
 
@@ -102,4 +103,182 @@ test.describe("with the system set to dark", () => {
       await person.ctx.dispose();
     }
   });
+});
+
+test("a project address the reader cannot see keeps the shell, a way back, and passes axe", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const requester = await signedInPage(
+    { playwright, page, baseURL: baseURL as string },
+    "requester",
+  );
+  try {
+    const nowhere = `no-such-project-${marker()}`;
+    for (const path of [
+      `/projects/${nowhere}/cases`,
+      `/projects/${nowhere}/cases/new`,
+      `/projects/${nowhere}/processes/x/edit`,
+    ]) {
+      await page.goto(path);
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1, name: "Not found" })).toBeVisible();
+      await expect(main).toHaveCount(1);
+      await openSidebar(page);
+      await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(main.getByRole("link", { name: "Back to my work" })).toBeVisible();
+      expect(await axe(page)).toEqual([]);
+    }
+  } finally {
+    await requester.ctx.dispose();
+  }
+});
+
+test("signed in, an unknown address offers the way to My work", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const requester = await signedInPage(
+    { playwright, page, baseURL: baseURL as string },
+    "requester",
+  );
+  try {
+    const answer = await page.goto(`/no-such-page-${marker()}`);
+    expect(answer?.status()).toBe(404);
+    await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
+    await page.getByRole("link", { name: "Go to my work" }).click();
+    await expect(page).toHaveURL(/\/work$/);
+    await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
+  } finally {
+    await requester.ctx.dispose();
+  }
+});
+
+test("on a phone the sheet's menus take the touch size", async ({
+  page,
+  playwright,
+  baseURL,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "The touch size is a phone's.");
+  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  // A second open project puts the switcher in the sheet.
+  const { slug } = await projectWithTemplate(admin.ctx, `Touch ${marker()}`);
+  try {
+    await page.goto("/projects/purchasing/cases");
+    await openSidebar(page);
+    const sheet = page.locator("[data-mobile=true]");
+    await sheet.getByRole("button", { name: "Purchasing" }).click();
+    const projects = page.getByRole("menuitemradio");
+    await expect(projects.first()).toBeVisible();
+    for (const item of await projects.all()) {
+      expect((await item.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+    await page.keyboard.press("Escape");
+    await sheet.getByRole("button", { name: new RegExp(admin.memberEmail) }).click();
+    const signOut = page.getByRole("menuitem", { name: "Sign out" });
+    await expect(signOut).toBeVisible();
+    expect((await signOut.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+  }
+});
+
+test("on a phone a place chosen in the sheet puts focus on the page, and Close on the toggle", async ({
+  page,
+  playwright,
+  baseURL,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "The sheet is a phone's.");
+  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const name = `Elsewhere ${marker()}`;
+  const { slug } = await projectWithTemplate(admin.ctx, name);
+  try {
+    await page.goto("/work");
+    const toggle = page.getByRole("button", { name: "Toggle sidebar" });
+    const sheet = page.locator("[data-mobile=true]");
+    await toggle.click();
+    await sheet.getByRole("link", { name: "Cases" }).press("Enter");
+    await expect(page).toHaveURL(/\/projects\/purchasing\/cases/);
+    await expect(page.locator("#main")).toBeFocused();
+
+    await toggle.click();
+    await sheet.getByRole("button", { name: "Purchasing" }).click();
+    await page.getByRole("menuitemradio", { name }).press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/projects/${slug}/cases`));
+    await expect(page.locator("#main")).toBeFocused();
+
+    await toggle.click();
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(toggle).toBeFocused();
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+  }
+});
+
+test("a navigation from the sidebar leaves focus on the page, not its body", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const requester = await signedInPage(
+    { playwright, page, baseURL: baseURL as string },
+    "requester",
+  );
+  try {
+    await page.goto("/work");
+    await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
+    await openSidebar(page);
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Cases" })
+      .press("Enter");
+    await expect(page).toHaveURL(/\/cases/);
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement !== document.body))
+      .toBe(true);
+  } finally {
+    await requester.ctx.dispose();
+  }
+});
+
+test("offline, Sign out is held with its reason and the drafts stay", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const requester = await signedInPage(
+    { playwright, page, baseURL: baseURL as string },
+    "requester",
+  );
+  const key = `ofrecord:draft:process:org:actor:${marker()}`;
+  try {
+    await page.goto("/work");
+    await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
+    await page.evaluate((k) => localStorage.setItem(k, "{}"), key);
+    await page.context().setOffline(true);
+    await openSidebar(page);
+    await page.getByRole("button", { name: new RegExp(requester.memberEmail) }).click();
+    const signOut = page.getByRole("menuitem", { name: "Sign out" });
+    await expect(signOut).toHaveAttribute("aria-disabled", "true");
+    await expect(signOut).toHaveAccessibleDescription(
+      "You are offline. Changes need a connection.",
+    );
+    await signOut.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    if (phone(page)) await page.keyboard.press("Escape");
+    const field = await openPalette(page);
+    await field.fill("sign");
+    await expect(page.getByRole("option", { name: "Sign out" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.context().setOffline(false);
+    expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe("{}");
+    expect(page.url()).toMatch(/\/work$/);
+  } finally {
+    await page.context().setOffline(false);
+    await requester.ctx.dispose();
+  }
 });

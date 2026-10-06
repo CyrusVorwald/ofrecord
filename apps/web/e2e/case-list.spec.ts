@@ -346,3 +346,96 @@ test("the list and the inbox pass an accessibility scan", async ({ page, atAppro
   await expect(page.getByRole("list", { name: "Waiting on you" })).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });
+
+test("an address the list cannot read falls back to the list's defaults", async ({
+  page,
+  person,
+}) => {
+  await page.context().addCookies((await (await person("reviewer")).ctx.storageState()).cookies);
+  const read = page.waitForRequest(
+    (r) => r.method() === "GET" && /\/api\/v1\/projects\/[^/]+\/cases\?/.test(r.url()),
+  );
+  await page.goto(
+    `${list}?sort=x&limit=999&process_id=notauuid&final_state=bogus&q=${"q".repeat(101)}`,
+  );
+  const sent = new URL((await read).url()).searchParams;
+  expect(sent.get("sort")).toBe("updated");
+  expect(sent.get("limit")).toBe("50");
+  expect(sent.has("process_id") || sent.has("final_state") || sent.has("q")).toBe(false);
+  await expect(page.getByRole("list", { name: "Cases" })).toBeVisible();
+  await expect(page.getByText("could not be loaded")).toHaveCount(0);
+});
+
+test("the empty list's clear puts focus on the Filter control", async ({ page, person }) => {
+  await page.context().addCookies((await (await person("reviewer")).ctx.storageState()).cookies);
+  const filter = phone(page)
+    ? page.getByRole("button", { name: /^Filter/ })
+    : page.getByRole("combobox", { name: "Filter", exact: true });
+  const nothing = "01900000-0000-7000-8000-000000000000";
+  for (const [address, words] of [
+    [`?q=${marker()}`, "Clear search"],
+    [`?overdue=true&process_id=${nothing}`, "Clear filters"],
+  ] as const) {
+    await page.goto(`${list}${address}`);
+    // On a desktop the bar has a Clear filters of its own, before the empty list's.
+    const clear = page.getByRole("button", { name: words }).last();
+    await clear.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("list", { name: "Cases" })).toBeVisible();
+    await expect(page.getByRole("button", { name: words })).toHaveCount(0);
+    await expect(filter).toBeFocused();
+  }
+});
+
+test("the open Display menu passes an accessibility scan and Escape returns to it", async ({
+  page,
+  person,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "On a phone the display is in the sheet.");
+  await page.context().addCookies((await (await person("reviewer")).ctx.storageState()).cookies);
+  await page.goto(list);
+  const display = page.getByRole("button", { name: "Display · Last changed first" });
+  await display.click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+});
+
+test("offline, a changed search fades the list shown and drops its count until it is read", async ({
+  page,
+  person,
+}) => {
+  await page.context().addCookies((await (await person("reviewer")).ctx.storageState()).cookies);
+  await page.goto(list);
+  const cases = page.getByRole("list", { name: "Cases" });
+  await expect(cases).toBeVisible();
+  await expect(page.locator("main header")).toContainText(/\d+ cases?/);
+  // The server's page shows the list before the scripts that hear "/" have run.
+  await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
+  await page.context().setOffline(true);
+  await page.keyboard.press("/");
+  await expect(page.getByRole("searchbox", { name: "Search cases" })).toBeFocused();
+  await page.keyboard.type(`zzqq-${marker()}`);
+  await expect(page).toHaveURL(/q=zzqq-/);
+  const busy = page.locator('[aria-busy="true"]').filter({ has: cases });
+  await expect(busy).toBeVisible();
+  await expect
+    .poll(() => busy.evaluate((element) => Number(getComputedStyle(element).opacity)))
+    .toBeLessThan(1);
+  await expect(page.locator("main header")).not.toContainText(/\d+ cases?/);
+  await page.context().setOffline(false);
+  await expect(page.getByRole("button", { name: "Clear search" })).toBeVisible();
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+});
+
+test("Enter on a case row opens the case with focus on the page, not its body", async ({
+  page,
+  atApproval,
+}) => {
+  await page.goto(`${list}?q=${atApproval.run}`);
+  await rowOf(page, atApproval.caseNumber).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/cases/${atApproval.caseId}$`));
+  await expect(page.locator("#main")).toBeFocused();
+});

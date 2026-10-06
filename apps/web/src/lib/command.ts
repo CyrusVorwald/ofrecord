@@ -89,5 +89,6 @@ export function useCommand<N extends CommandName>(
         .catch(() => null),
     isPending: mutation.isPending,
     error: mutation.error,
+    reset: mutation.reset,
   };
 }

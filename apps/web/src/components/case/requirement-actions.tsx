@@ -70,17 +70,10 @@ export function RequirementCommand({
     await closeAct(navigate);
     onDone(result);
   };
-  const cancel = () => void closeAct(navigate, MENU);
   return item.command === "reassign" ? (
-    <ReassignForm detail={detail} requirement={requirement} onDone={done} onCancel={cancel} />
+    <ReassignForm detail={detail} requirement={requirement} onDone={done} />
   ) : (
-    <ReasonForm
-      item={item}
-      detail={detail}
-      requirement={requirement}
-      onDone={done}
-      onCancel={cancel}
-    />
+    <ReasonForm item={item} detail={detail} requirement={requirement} onDone={done} />
   );
 }
 
@@ -88,7 +81,6 @@ interface FormProps {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   onDone: (result: CaseDetail) => Promise<void>;
-  onCancel: () => void;
 }
 
 /** Waive, reopen, or remove: a reason, then the act. */
@@ -97,7 +89,6 @@ function ReasonForm({
   detail,
   requirement,
   onDone,
-  onCancel,
 }: FormProps & { item: Exclude<Item, { act: "reassign" }> }) {
   const [reason, setReason] = useState("");
   const command = useRouteCommand(
@@ -111,7 +102,7 @@ function ReasonForm({
       label={item.label}
       reason={{ value: reason, onChange: setReason, problem: command.missingReason }}
       command={command}
-      onCancel={onCancel}
+      returnTo={MENU}
     />
   );
 }
@@ -121,7 +112,7 @@ function ReasonForm({
  * those a reassignment in force names. It is sent once something changed and someone is asked,
  * and its confirmation is asked for on open and on each change.
  */
-function ReassignForm({ detail, requirement, onDone, onCancel }: FormProps) {
+function ReassignForm({ detail, requirement, onDone }: FormProps) {
   const id = useId();
   const nameOf = useActorNames();
   // A pool's assignment names no one; one that names people, as a reassignment does, is in force.
@@ -176,7 +167,7 @@ function ReassignForm({ detail, requirement, onDone, onCancel }: FormProps) {
       }
       command={command}
       disabled={JSON.stringify(chosen) === JSON.stringify(named) || chosen?.length === 0}
-      onCancel={onCancel}
+      returnTo={MENU}
     />
   );
 }

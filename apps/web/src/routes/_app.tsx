@@ -1,9 +1,18 @@
+import { buttonVariants } from "@ofrecord/ui/components/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@ofrecord/ui/components/empty";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Outlet, useParams } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { createFileRoute, Link, Outlet, useParams } from "@tanstack/react-router";
+import { type ReactNode, useEffect, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { AppShell } from "@/components/shell/app-shell";
+import { PageHeader } from "@/components/shell/page-header";
 import { type StreamStatus, subscribeToEvents } from "@/lib/events";
 import { useOnline } from "@/lib/online";
 import { isSignedOut, sessionOptions, useSession, useSessionEnded } from "@/lib/session";
@@ -30,16 +39,31 @@ export const Route = createFileRoute("/_app")({
         <ErrorMessage error={error} />
       </main>
     ),
+  // In the shell, as every page is: a Project the reader cannot see, or one that does not exist.
   notFoundComponent: () => (
-    <div className="flex flex-col gap-1 p-6 text-sm">
-      <h1 className="font-medium">Not found</h1>
-      <p className="text-muted-foreground">This page does not exist, or you cannot see it.</p>
-    </div>
+    <AppLayout>
+      <PageHeader crumbs={[{ label: "Not found" }]} />
+      <div className="flex flex-1 p-6">
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>
+              <h1>Not found</h1>
+            </EmptyTitle>
+            <EmptyDescription>This page does not exist, or you cannot see it.</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Link to="/work" className={buttonVariants({ variant: "outline", touch: true })}>
+              Back to my work
+            </Link>
+          </EmptyContent>
+        </Empty>
+      </div>
+    </AppLayout>
   ),
   component: AppLayout,
 });
 
-function AppLayout() {
+function AppLayout({ children = <Outlet /> }: { children?: ReactNode }) {
   const queryClient = useQueryClient();
   const session = useSession();
   const { items: projects } = useSuspenseQuery(projectList).data;
@@ -68,7 +92,7 @@ function AppLayout() {
               : "live"
       }
     >
-      <Outlet />
+      {children}
     </AppShell>
   );
 }

@@ -4,7 +4,7 @@ import { notifyManager, useSuspenseQuery } from "@tanstack/react-query";
 import { expect, waitFor } from "storybook/test";
 import { caseOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
-import { commandResult, json } from "@/testing/fixtures";
+import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
   caseQueries,
@@ -52,6 +52,8 @@ export const EvidenceChanged: Story = {
   args: {
     detail: storyCase({ evidence: [changed], decision_evidence_ids: [changed.id] }),
     requirement: requirementOf(detail, "budget", {
+      // The engine's explanation carries what went stale.
+      explanation: "Sentinel the budget changed after it was added to Budget review.",
       evidence: {
         needs: [],
         missing: [],
@@ -202,18 +204,48 @@ export const WhileDocumentsAreMissing: Story = {
   name: "While documents are missing",
   args: {
     detail: submitting,
-    requirement: submission(["Sentinel the quote is missing."]),
+    requirement: {
+      ...submission(["Sentinel the quote is missing."]),
+      // The engine's explanation carries what is missing.
+      explanation: "Sentinel waiting on you. Sentinel the quote is missing.",
+    },
     facts: <p>Sentinel the case's facts.</p>,
   },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText("Sentinel the quote is missing.", { exact: true })).toBeVisible();
+  beforeEach: () => {
+    const notReady = () =>
+      json(
+        422,
+        failure("refused", "Sentinel not ready for Submit. Sentinel the quote is missing.", {
+          refusal: {
+            code: "evidence-missing",
+            message: "Sentinel not ready for Submit. Sentinel the quote is missing.",
+          },
+        }),
+      );
+    return mockApi([
+      [/\?dry_run=true$/, notReady],
+      [/POST .*\/decide$/, notReady],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    const missing = /Sentinel the quote is missing\./;
+    // Said once, in the explanation: no list of its own, nor the dry run's refusal under Submit.
+    await expect(canvas.getByText(missing)).toBeVisible();
+    await expect(canvas.queryByText("Still needed")).toBeNull();
     const add = canvas.getByRole("button", { name: "Choose file" });
     await expect(add).toHaveClass("bg-primary");
-    await expect(canvas.getByRole("button", { name: "Submit" })).not.toHaveClass("bg-primary");
+    const submit = canvas.getByRole("button", { name: "Submit" });
+    await expect(submit).not.toHaveClass("bg-primary");
     const facts = canvas.getByText("Sentinel the case's facts.");
     await expect(add.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
+    // A press says why once more, in one alert.
+    await userEvent.click(submit);
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(missing);
+    await expect(
+      canvas.getAllByText(missing).filter((e) => !e.closest('[role="alert"]')),
+    ).toHaveLength(1);
   },
 };
 

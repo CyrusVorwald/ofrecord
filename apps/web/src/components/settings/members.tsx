@@ -12,7 +12,6 @@ import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
 import { useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
-import { useOnline } from "@/lib/online";
 import { mayGrant, mayRun, useSession } from "@/lib/session";
 import {
   grantList,
@@ -24,13 +23,11 @@ import {
 } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { GrantFields, type Role, TextField, useProblems } from "./fields";
-import { SettingsLayout } from "./settings-layout";
+import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
 type Grant = Output<"list-role-grants">["items"][number];
 
 const rowId = (memberId: string) => `member-${memberId}`;
-/** Why the write buttons are disabled, which each names. */
-const OFFLINE = "members-offline";
 /** What shows only while a row is hovered or has focus, from 768 px. */
 const onRow = "md:opacity-0 md:group-hover/item:opacity-100 md:group-focus-within/item:opacity-100";
 
@@ -48,7 +45,6 @@ const grantOf = (data: FormData) => ({
  */
 export function MembersPage() {
   const session = useSession();
-  const online = useOnline();
   const members = useSuspenseQuery(memberList).data.items;
   const roles = [...useSuspenseQuery(roleList).data.items].sort((a, b) =>
     a.name.localeCompare(b.name),
@@ -90,11 +86,6 @@ export function MembersPage() {
         )
       }
     >
-      {!online && (
-        <p id={OFFLINE} className="text-sm text-muted-foreground">
-          You are offline. Changes to members need a connection.
-        </p>
-      )}
       {inviting && (
         <GrantForm
           roles={roles}
@@ -175,7 +166,7 @@ function MemberRow({
   onDone: (gone?: boolean) => void;
   item: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
 }) {
-  const online = useOnline();
+  const offline = useOfflineReason();
   const [mode, setMode] = useState<"idle" | "granting" | "removing">("idle");
   const remove = useWrite("remove-member", { invalidates: keys.administration() });
   const revoke = useWrite("revoke-role", { invalidates: keys.administration() });
@@ -211,7 +202,7 @@ function MemberRow({
                       variant="ghost"
                       size="xs"
                       aria-label={`Revoke ${line}`}
-                      aria-describedby={online ? undefined : OFFLINE}
+                      aria-describedby={offline}
                       pending={revoke.isPending && asked}
                       disabled={revoke.isPending}
                       onClick={() =>
@@ -275,7 +266,7 @@ function MemberRow({
             action="Remove member"
             pending={remove.isPending}
             error={remove.error}
-            describedBy={online ? undefined : OFFLINE}
+            describedBy={offline}
             onConfirm={() =>
               remove.mutateAsync({ member_id: member.id }).then(
                 () => onDone(true),
@@ -312,7 +303,7 @@ function GrantForm({
   onCancel: () => void;
 }) {
   const id = useId();
-  const online = useOnline();
+  const offline = useOfflineReason();
   const invite = useWrite("invite-member", { invalidates: keys.administration() });
   const grant = useWrite("grant-role", { invalidates: keys.administration() });
   const { error, isPending } = member ? grant : invite;
@@ -382,12 +373,7 @@ function GrantForm({
           autoFocus={member !== undefined}
         />
         <div className="flex gap-2">
-          <CommandButton
-            type="submit"
-            touch
-            pending={isPending}
-            aria-describedby={online ? undefined : OFFLINE}
-          >
+          <CommandButton type="submit" touch pending={isPending} aria-describedby={offline}>
             {member ? "Grant" : "Invite"}
           </CommandButton>
           <Button variant="ghost" touch onClick={onCancel}>

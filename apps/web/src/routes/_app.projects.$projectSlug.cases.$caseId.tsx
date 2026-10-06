@@ -1,9 +1,11 @@
+import type { RequirementEvaluation } from "@ofrecord/schemas";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { CaseActions } from "@/components/case/case-actions";
 import { CaseError, CaseNotFound, CasePageSkeleton } from "@/components/case/case-page-states";
 import { CaseView } from "@/components/case/case-view";
+import { closedSearch, closeRequirement } from "@/components/case/requirement-detail";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { ApiError } from "@/lib/api";
 import { caseOptions, validateCaseSearch } from "@/lib/case";
@@ -52,7 +54,7 @@ function CasePage() {
   return (
     <Page
       number={detail.case.number}
-      requirement={search.tab ? undefined : requirement?.name}
+      requirement={search.tab ? undefined : requirement}
       actions={<CaseActions detail={detail} />}
     >
       <CaseView detail={detail} />
@@ -68,32 +70,34 @@ function Page({
   children,
 }: {
   number?: number;
-  requirement?: string | undefined;
+  requirement?: RequirementEvaluation | undefined;
   actions?: ReactNode;
   children: ReactNode;
 }) {
   const project = useProject();
-  const caseCrumb =
+  const navigate = useNavigate();
+  const caseCrumbs =
     number === undefined
       ? []
-      : [
-          {
-            label: `Case ${number}`,
-            link: (
-              <Link to="." search={({ requirement: _requirement, act: _act, ...prev }) => prev} />
-            ),
-          },
-        ];
+      : requirement
+        ? [
+            {
+              label: `Case ${number}`,
+              // The way back closes the requirement onto its row.
+              link: (
+                <Link
+                  to="."
+                  search={closedSearch}
+                  onClick={closeRequirement(navigate, requirement.id)}
+                />
+              ),
+            },
+            { label: requirement.name },
+          ]
+        : [{ label: `Case ${number}` }];
   return (
     <>
-      <PageHeader
-        crumbs={[
-          ...casesCrumbs(project),
-          ...caseCrumb,
-          ...(requirement ? [{ label: requirement }] : []),
-        ]}
-        actions={actions}
-      />
+      <PageHeader crumbs={[...casesCrumbs(project), ...caseCrumbs]} actions={actions} />
       {children}
     </>
   );

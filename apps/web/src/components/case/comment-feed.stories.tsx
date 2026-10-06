@@ -1,6 +1,6 @@
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useQuery } from "@tanstack/react-query";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { commentList, commentVersions } from "@/lib/tables";
@@ -327,8 +327,10 @@ export const Failed: Story = {
     const textbox = await canvas.findByRole("textbox", { name: "Comment" });
     await userEvent.type(textbox, "Kept when refused");
     await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
-    await expect(await canvas.findByText("Sentinel the comment was not posted.")).toBeVisible();
-    await expect(canvas.getByText("req-1")).toBeVisible();
+    // The failure itself is waited for, as long as a loaded machine takes to show it.
+    const alert = await canvas.findByRole("alert", {}, { timeout: 30_000 });
+    await expect(alert).toHaveTextContent("Sentinel the comment was not posted.");
+    await expect(alert).toHaveTextContent("req-1");
     await waitFor(() => expect(textbox).toHaveTextContent("Kept when refused"));
     await expect(canvas.queryByRole("article", { name: "Comment by Ada Approver" })).toBeNull();
   },
@@ -501,6 +503,42 @@ export const EditFailed: Story = {
       ),
     );
     await expect(await canvas.findByText("Deleted")).toBeVisible();
+  },
+};
+
+/** The story's query client, so its play can stand in for a refetch. */
+let client: QueryClient | undefined;
+
+/** Deleted elsewhere while its author edits it: the field stays, with what was typed and focus, above the note. */
+export const DeletedWhileEditing: Story = {
+  name: "Deleted while editing",
+  args: { comments: [mine] },
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.session(), commenter()],
+      [listKey, { items: [mine], next_cursor: null }],
+    ],
+  },
+  render: function Render(args) {
+    client = useQueryClient();
+    const comments = useQuery(commentList({ case_id: CASE_ID })).data?.items ?? [];
+    return <CommentFeed {...args} comments={comments} />;
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", {
+        name: "Actions for the comment by Ada Approver",
+      }),
+    );
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Edit" }));
+    const textbox = await canvas.findByRole("textbox", { name: "Edit comment" });
+    await userEvent.type(textbox, " Unsaved");
+    client?.setQueryData(listKey, { items: [gone], next_cursor: null, read_through: null });
+    await expect(await canvas.findByText("Deleted")).toBeVisible();
+    const field = canvas.getByRole("textbox", { name: "Edit comment" });
+    await expect(field).toHaveTextContent("Sentinel my own comment. Unsaved");
+    await expect(field.contains(document.activeElement)).toBe(true);
   },
 };
 

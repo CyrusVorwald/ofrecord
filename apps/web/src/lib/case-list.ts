@@ -66,11 +66,12 @@ const id = (value: unknown) => (typeof value === "string" && uuid.test(value) ? 
 
 /**
  * Reads the list's search, each field falling back to its absence when it cannot be read, and
- * leaving out a value that is the default.
+ * leaving out a value that is the default. The result names every key, undefined where absent,
+ * because the router merges it over the raw search.
  */
 export function validateCasesSearch(search: Record<string, unknown>): CasesSearch {
   const limit = search.limit;
-  const fields: { [K in keyof CasesSearch]-?: CasesSearch[K] | undefined } = {
+  return {
     view: text(search.view),
     process_id: id(search.process_id),
     final_state: oneOf(search.final_state, caseStates),
@@ -98,10 +99,7 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
       typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit < PAGE
         ? limit
         : undefined,
-  };
-  return Object.fromEntries(
-    Object.entries(fields).filter(([, value]) => value !== undefined),
-  ) as CasesSearch;
+  } as CasesSearch;
 }
 
 export const hasFilters = (search: CasesSearch) =>
@@ -220,7 +218,7 @@ export function emptyTitle(
 }
 
 /** The search that opens a View: its list, named by its id, except All, the address with nothing. */
-export const openView = (id: string, search: CasesSearch): CasesSearch =>
+export const openView = (id: string, { view: _view, ...search }: CasesSearch): CasesSearch =>
   id === "all" ? search : { view: id, ...search };
 
 /** Where the sidebar and a case's page open the list: the first View, Active. */

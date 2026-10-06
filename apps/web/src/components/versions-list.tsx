@@ -39,7 +39,7 @@ export function VersionsList<V extends { id: string; version_number: number }>({
       <ul aria-label="Versions" className="-mx-3 flex flex-col">
         {versions.map((v) => (
           <Item key={v.id} render={<li />} className="items-start max-md:flex-col max-md:gap-1">
-            <div className="flex min-w-32 gap-2 max-md:py-3">
+            <div className="flex min-w-32 gap-2">
               {v.id === currentId ? (
                 <>
                   <span className="font-medium">Version {v.version_number}</span>
@@ -47,7 +47,8 @@ export function VersionsList<V extends { id: string; version_number: number }>({
                 </>
               ) : (
                 cloneElement(link(v), {
-                  className: "font-medium underline-offset-4 hover:underline",
+                  className:
+                    "font-medium underline-offset-4 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center",
                   children: `Version ${v.version_number}`,
                 })
               )}

@@ -50,6 +50,7 @@ import {
   savedOnlyKeys,
   withoutFilters,
 } from "@/lib/case-list";
+import { focusShown } from "@/lib/focus";
 import { caseStateLabels } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { actorDirectory, processList } from "@/lib/tables";
@@ -97,7 +98,6 @@ export function FilterBar({
     const { [key]: _gone, ...rest } = search;
     go(rest);
   };
-  const filterTrigger = useRef<HTMLButtonElement>(null);
   const options: Group[] = useMemo(
     () => [
       {
@@ -146,7 +146,7 @@ export function FilterBar({
   const savedOnly = savedOnlyKeys.some((key) => search[key] !== undefined);
   const clearAll = () => {
     go(withoutFilters(search));
-    filterTrigger.current?.focus();
+    focusFilter();
   };
   usePaletteGroups(
     useMemo(() => {
@@ -225,7 +225,7 @@ export function FilterBar({
           autoHighlight
         >
           <ComboboxTrigger
-            ref={filterTrigger}
+            id="filter"
             aria-label="Filter"
             render={<Button variant="ghost" size="sm" className="text-muted-foreground" />}
           >
@@ -261,7 +261,7 @@ export function FilterBar({
           clear={`Clear ${filterNames[key].toLowerCase()}`}
           onClear={() => {
             unset(key);
-            filterTrigger.current?.focus();
+            focusFilter();
           }}
         />
       ))}
@@ -288,6 +288,14 @@ export function FilterBar({
     </div>
   );
 }
+
+/** Puts focus on the Filter control shown, the bar's or the phone's sheet's, where a cleared filter leaves the reader. */
+export const focusFilter = () =>
+  focusShown(
+    ["filter", "filter-sheet"]
+      .map((id) => document.getElementById(id))
+      .find((e) => e?.checkVisibility()),
+  );
 
 /** A set filter: its name and value, and a control that clears it; a View's own is only named. */
 function Chip({ label, clear, onClear }: { label: string; clear?: string; onClear?: () => void }) {
@@ -497,7 +505,10 @@ function FilterSheet({
   const order = orderOf(search);
   return (
     <Sheet>
-      <SheetTrigger render={<Button variant="outline" size="touch" className="md:hidden" />}>
+      <SheetTrigger
+        id="filter-sheet"
+        render={<Button variant="outline" size="touch" className="md:hidden" />}
+      >
         <ListFilterIcon aria-hidden />
         Filter
         {count > 0 && <span className="text-muted-foreground tabular-nums">{count}</span>}

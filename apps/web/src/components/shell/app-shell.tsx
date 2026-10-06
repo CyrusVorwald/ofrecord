@@ -28,9 +28,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useMatchRoute, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { OFFLINE_REASON } from "@/components/command-button";
 import { SignInAgain } from "@/components/error-message";
 import { firstView } from "@/lib/case-list";
 import { clearAllDrafts } from "@/lib/drafts";
+import { focusShown } from "@/lib/focus";
 import { administers, type Session, useSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
 import { CommandPalette } from "./command-palette";
@@ -107,7 +109,7 @@ export function AppShell({
           </SidebarContent>
           <SidebarFooter>
             <ConnectionStatus connection={connection} />
-            <UserMenu session={session} />
+            <UserMenu session={session} offline={connection === "offline"} />
           </SidebarFooter>
         </Sidebar>
         <SidebarInset
@@ -262,16 +264,17 @@ function ProjectSwitcher({ projects, project }: { projects: Project[]; project: 
           value={project.slug}
           onValueChange={(slug: string) => {
             setOpenMobile(false);
+            // The open menu goes with the sheet, which would drop focus to the page's body.
             void navigate({
               to: "/projects/$projectSlug/cases",
               params: { projectSlug: slug },
               search: firstView,
-            });
+            }).then(() => focusShown(null));
           }}
         >
           <DropdownMenuLabel>Projects</DropdownMenuLabel>
           {projects.map((p) => (
-            <DropdownMenuRadioItem key={p.id} value={p.slug}>
+            <DropdownMenuRadioItem key={p.id} value={p.slug} className="max-md:min-h-11">
               {p.name}
             </DropdownMenuRadioItem>
           ))}
@@ -308,7 +311,8 @@ function ConnectionStatus({ connection }: { connection: Connection }) {
   );
 }
 
-function UserMenu({ session }: { session: Session }) {
+/** Who is signed in, and signing out, which needs a connection: offline it would clear the drafts and fail. */
+function UserMenu({ session, offline }: { session: Session; offline: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<SidebarMenuButton className="h-auto py-1.5 max-md:min-h-11" />}>
@@ -321,9 +325,20 @@ function UserMenu({ session }: { session: Session }) {
         <ChevronsUpDownIcon className="ml-auto text-muted-foreground" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" className="min-w-56">
-        <DropdownMenuItem render={<button type="submit" form="sign-out" />} nativeButton>
+        <DropdownMenuItem
+          render={<button type="submit" form="sign-out" />}
+          nativeButton
+          disabled={offline}
+          aria-describedby={offline ? "sign-out-offline" : undefined}
+          className="max-md:min-h-11"
+        >
           Sign out
         </DropdownMenuItem>
+        {offline && (
+          <p id="sign-out-offline" className="px-2 py-1.5 text-xs text-muted-foreground">
+            {OFFLINE_REASON}
+          </p>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

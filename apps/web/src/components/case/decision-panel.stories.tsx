@@ -124,24 +124,43 @@ export const Sending: Story = {
   },
 };
 
-/** A missing reason comes back at the field, marked invalid, with the text kept. */
+/**
+ * A missing reason comes back at the field, marked invalid, with the text kept, and is said there
+ * once; typing a reason clears the mark.
+ */
 export const MissingReason: Story = {
   name: "Missing reason",
-  beforeEach: decideAnswers(() =>
-    json(
-      422,
-      failure("refused", "Sentinel Reject needs a reason.", {
-        refusal: { code: "rationale-required", message: "Sentinel Reject needs a reason." },
-      }),
-    ),
-  ),
+  beforeEach: () => {
+    const refused = () =>
+      json(
+        422,
+        failure("refused", "Sentinel Reject needs a reason.", {
+          refusal: { code: "rationale-required", message: "Sentinel Reject needs a reason." },
+        }),
+      );
+    return mockApi([
+      [
+        /\?dry_run=true$/,
+        (request, body) => (body.outcome === "Reject" ? refused() : previews[1](request, body)),
+      ],
+      [/POST .*\/decide$/, refused],
+    ]);
+  },
   play: async ({ canvas, userEvent }) => {
     const reason = canvas.getByRole("textbox", { name: "Reason" });
     await userEvent.type(reason, "   ");
-    await userEvent.click(canvas.getByRole("button", { name: "Reject" }));
+    const reject = canvas.getByRole("button", { name: "Reject" });
+    reject.focus();
+    await expect(await canvas.findByText("Sentinel Reject needs a reason.")).toBeVisible();
+    await userEvent.click(reject);
     await waitFor(() => expect(reason).toHaveAttribute("aria-invalid", "true"));
     await expect(reason).toHaveAccessibleDescription(/Sentinel Reject needs a reason\./);
     await expect(reason).toHaveValue("   ");
+    await expect(canvas.getAllByText(/Sentinel Reject needs a reason\./)).toHaveLength(1);
+    await userEvent.type(reason, "x");
+    await expect(reason).not.toHaveAttribute("aria-invalid", "true");
+    await expect(reason).not.toHaveAccessibleDescription(/Sentinel Reject needs a reason\./);
+    await expect(reason).toHaveValue("   x");
   },
 };
 

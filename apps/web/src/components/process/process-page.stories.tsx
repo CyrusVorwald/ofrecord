@@ -282,6 +282,22 @@ export const OpenCasesLink: Story = {
   },
 };
 
+/** On a phone each version's link, and the count of its open cases, is a 44 px target. */
+export const OpenCasesLinkOnAPhone: Story = {
+  ...OpenCasesLink,
+  name: "Open cases link on a phone",
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    const list = within(canvas.getByRole("list", { name: "Versions" }));
+    for (const link of list.getAllByRole("link")) {
+      const box = link.getBoundingClientRect();
+      await expect(box.height).toBeGreaterThanOrEqual(44);
+      await expect(box.width).toBeGreaterThanOrEqual(44);
+      await expect(document.elementFromPoint(box.left + 2, box.top + 2)?.closest("a")).toBe(link);
+    }
+  },
+};
+
 /** A process created and never saved says so, and shows nothing else. */
 export const NoVersion: Story = {
   parameters: { queries: queries({ saved: false }) },

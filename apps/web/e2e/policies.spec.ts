@@ -33,7 +33,10 @@ test("an administrator creates a policy, saves a version in force today and one 
     await expect(page.getByText("Rule 7")).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Version 1" })).toBeVisible();
 
-    await page.getByRole("link", { name: "New version" }).click();
+    // The editor opens with focus on its name however it is reached, a link from the keyboard too.
+    await page.getByRole("link", { name: "New version" }).press("Enter");
+    await expect(page).toHaveURL(`${policyPage}/edit`);
+    await expect(page.locator("#editor-heading")).toBeFocused();
     await expect(page.getByRole("textbox", { name: "Text" })).toHaveValue(
       "Book travel through the desk.",
     );

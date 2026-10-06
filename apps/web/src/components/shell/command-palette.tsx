@@ -37,7 +37,8 @@ import {
   viewFrom,
 } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
-import { administers, mayRun, useSession } from "@/lib/session";
+import { useOnline } from "@/lib/online";
+import { administers, mayStartCase, useSession } from "@/lib/session";
 import { cases, type Project } from "@/lib/tables";
 import { viewList } from "@/lib/views";
 
@@ -238,6 +239,7 @@ function PaletteList({
   const onSettings = !!matchRoute({ to: "/settings", fuzzy: true });
   const onProjects = !!matchRoute({ to: "/settings/projects" });
   const session = useSession();
+  const online = useOnline();
   // What the palette lists is fixed as it opens, so nothing moves under a reader about to press Enter.
   const [fixed] = useState(() => ({
     registered,
@@ -257,7 +259,8 @@ function PaletteList({
     ...builtInViews,
     ...fixed.saved.map((row) => ({ id: row.id, name: row.name, search: searchOf(row) })),
   ];
-  const searching = typed !== "" && (typed !== q || found.isLoading);
+  // Pending covers a search waiting for a connection as well as one on its way.
+  const searching = typed !== "" && (typed !== q || found.isPending);
   // Nothing found for an earlier search can be chosen for this one.
   const rows = searching ? [] : (found.data?.pages[0]?.items ?? []);
   const failed = typed !== "" && !searching && found.error;
@@ -265,7 +268,7 @@ function PaletteList({
 
   const groups: PaletteGroup[] = [
     ...fixed.registered,
-    ...(project && !fixed.onNew && mayRun(session, "start-case", project.id)
+    ...(project && !fixed.onNew && mayStartCase(session, project)
       ? [
           {
             value: "Create",
@@ -340,22 +343,32 @@ function PaletteList({
           },
         ]
       : []),
-    {
-      value: "Account",
-      items: [
-        {
-          value: "sign-out",
-          label: "Sign out",
-          run: () => document.querySelector<HTMLFormElement>("form#sign-out")?.requestSubmit(),
-        },
-      ],
-    },
+    // Signing out needs a connection (UserMenu).
+    ...(online
+      ? [
+          {
+            value: "Account",
+            items: [
+              {
+                value: "sign-out",
+                label: "Sign out",
+                run: () =>
+                  document.querySelector<HTMLFormElement>("form#sign-out")?.requestSubmit(),
+              },
+            ],
+          },
+        ]
+      : []),
     ...(project && typed !== "" && (rows.length > 0 || searching)
       ? [
           {
             value: "Matching cases",
             unfiltered: true,
-            status: searching ? "Searching" : undefined,
+            status: searching
+              ? found.isPaused
+                ? "Waiting for a connection"
+                : "Searching"
+              : undefined,
             items: rows.map((row) => ({
               value: `case:${row.id}`,
               label: `Case ${row.number}`,

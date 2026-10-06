@@ -19,6 +19,7 @@ import {
   never,
   OBJECT_ID,
   objectRow,
+  offline,
   PROCESS_ID,
   PROJECT_ID,
   page,
@@ -268,8 +269,12 @@ export const ConfirmArchive: Story = {
   },
 };
 
-/** Open cases refuse the archive: the server's message and the way to the project's active cases. */
+/**
+ * Open cases refuse the archive: the server's message, brought into view, and the way to the
+ * project's active cases, at touch size on a phone.
+ */
 export const OpenCases: Story = {
+  globals: { viewport: { value: "phone" } },
   beforeEach: api([
     [
       archiving,
@@ -292,6 +297,11 @@ export const OpenCases: Story = {
     const link = canvas.getByRole("link", { name: "Active cases" });
     await expect(link.getAttribute("href")).toContain("/projects/purchasing/cases");
     await expect(link.getAttribute("href")).toContain("final_state=active");
+    await expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    const alert = canvas.getByRole("alert");
+    await waitFor(() =>
+      expect(alert.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight),
+    );
   },
 };
 
@@ -654,6 +664,26 @@ export const BlockingFindings: Story = {
     );
     await expect(purchase.getByText("Sentinel Approval is lost.")).toBeVisible();
     await expect(purchase.getByRole("button", { name: "Enable" })).toBeVisible();
+  },
+};
+
+/** Offline, the page says once why its writes are disabled, and each names it. */
+export const Offline: Story = {
+  beforeEach: offline,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const why = "You are offline. Changes need a connection.";
+    await expect(canvas.getAllByText(why)).toHaveLength(1);
+    await userEvent.click(canvas.getByRole("button", { name: "Rename" }));
+    const enable = row(canvasElement, "Purchase request").getByRole("button", { name: "Enable" });
+    for (const control of [canvas.getByRole("button", { name: "Save" }), enable]) {
+      await expect(control).toHaveAttribute("aria-disabled", "true");
+      await expect(control).toHaveAccessibleDescription(expect.stringContaining(why));
+    }
+    await userEvent.click(canvas.getByRole("button", { name: "Archive project" }));
+    const confirm = within(canvas.getByRole("group", { name: "Archive project" }));
+    const archive = confirm.getByRole("button", { name: "Archive project" });
+    await expect(archive).toHaveAttribute("aria-disabled", "true");
+    await expect(archive).toHaveAccessibleDescription(why);
   },
 };
 

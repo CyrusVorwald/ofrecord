@@ -10,6 +10,7 @@ import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { focusShown } from "@/lib/focus";
 import { TextField, useProblems } from "./fields";
+import { useOfflineReason } from "./settings-layout";
 
 /** A row of a definitions section, by the key its page is found by. */
 export interface DefinitionRow {
@@ -112,6 +113,7 @@ export function NewDefinition({
 }) {
   const own = useId();
   const id = given ?? own;
+  const offline = useOfflineReason();
   const [name, setName] = useState("");
   // Null while the slug follows the name.
   const [slug, setSlug] = useState<string | null>(null);
@@ -153,7 +155,7 @@ export function NewDefinition({
         />
         {after}
         <div className="flex gap-2 md:mt-7">
-          <CommandButton type="submit" touch pending={write.isPending}>
+          <CommandButton type="submit" touch pending={write.isPending} aria-describedby={offline}>
             {act}
           </CommandButton>
           <Button variant="ghost" touch onClick={onClose}>

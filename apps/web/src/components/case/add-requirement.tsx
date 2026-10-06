@@ -8,7 +8,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { problemAt, Select } from "@/components/settings/fields";
-import { closeAct } from "@/lib/case";
 import { kindLabels } from "@/lib/format";
 import { uniqueId } from "@/lib/process-draft";
 import { roleList } from "@/lib/tables";
@@ -22,16 +21,25 @@ const kinds = Object.keys(kindLabels) as Requirement["kind"][];
  * Adding a requirement to the case, when the engine offers it as the form opens; it stays while
  * open, so a refusal that ends the offer keeps its message.
  */
-export function AddRequirement({ detail }: { detail: CaseDetail }) {
-  const [offered] = useState(() => offeredCaseActs(detail).some((item) => item.act === "add"));
-  return offered ? <AddRequirementForm detail={detail} /> : null;
+export function AddRequirement(props: { detail: CaseDetail; onDone: (lines: string[]) => void }) {
+  const [offered] = useState(() =>
+    offeredCaseActs(props.detail).some((item) => item.act === "add"),
+  );
+  return offered ? <AddRequirementForm {...props} /> : null;
 }
 
 /**
  * One the process adds when needed, by name, or a new one with a name, a kind, and a role that
- * may complete it. A new one's id comes from its name, unique among the case's parts.
+ * may complete it. A new one's id comes from its name, unique among the case's parts. Once added,
+ * it opens and `onDone` is given its explanation to announce.
  */
-function AddRequirementForm({ detail }: { detail: CaseDetail }) {
+function AddRequirementForm({
+  detail,
+  onDone,
+}: {
+  detail: CaseDetail;
+  onDone: (lines: string[]) => void;
+}) {
   const id = useId();
   const navigate = useNavigate();
   const roles =
@@ -61,7 +69,11 @@ function AddRequirementForm({ detail }: { detail: CaseDetail }) {
     "add-requirement",
     detail.case,
     chosen ? { requirement_id: chosen, reason } : { requirement, reason },
-    () => void openRequirement(navigate, chosen || requirement.id, { replace: true }),
+    (result) => {
+      const added = chosen || requirement.id;
+      onDone([result.evaluation.requirements.find((r) => r.id === added)?.explanation ?? ""]);
+      void openRequirement(navigate, added, { replace: true });
+    },
   );
   const problems = {
     name: problemAt(command.error, "requirement.name"),
@@ -131,7 +143,7 @@ function AddRequirementForm({ detail }: { detail: CaseDetail }) {
       }
       reason={{ value: reason, onChange: setReason, problem: command.missingReason }}
       command={atField ? { ...command, error: null } : command}
-      onCancel={() => void closeAct(navigate, CASE_ACTIONS)}
+      returnTo={CASE_ACTIONS}
     />
   );
 }

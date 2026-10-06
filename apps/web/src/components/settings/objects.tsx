@@ -1,7 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { type LinkOptions, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
-import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import { bySlugProjectFirst, formList, objectList, type Project, policyList } from "@/lib/tables";
@@ -181,7 +180,6 @@ function CreateVersioned({
             onSuccess: async (created) => {
               const { to, params } = page("form" in created ? created.form.slug : created.slug);
               await navigate({ to: `${to}/edit`, params } as LinkOptions);
-              focusShown(document.getElementById("editor-heading"));
             },
           },
         );

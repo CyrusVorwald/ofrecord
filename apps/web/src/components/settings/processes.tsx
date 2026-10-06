@@ -2,7 +2,6 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
-import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import { objectList, type Project, processList } from "@/lib/tables";
@@ -119,7 +118,6 @@ function CreateProcess({
                 to: "/projects/$projectSlug/processes/$processSlug/edit",
                 params: { projectSlug: project.slug, processSlug: process.slug },
               });
-              focusShown(document.getElementById("editor-heading"));
             },
           },
         )

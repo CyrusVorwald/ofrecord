@@ -161,3 +161,40 @@ test("the admin reassigns, waives, reopens, adds, removes, and closes on a case"
     await cleanUp(admin.ctx, driven.casePath);
   }
 });
+
+test("Back from an open form returns focus to the control that opened it", async ({
+  page,
+  person,
+  playwright,
+  baseURL,
+}) => {
+  const requester = await person("requester");
+  await person("reviewer");
+  const driven = await driveToReviews({
+    requester: requester.ctx,
+    marker: marker(),
+    baseURL: baseURL as string,
+  });
+  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  try {
+    await page.goto(`/projects/purchasing/cases/${driven.caseId}?requirement=budget`);
+    const remove = await choose(page, "Budget review", "Remove");
+    await expect(remove.getByRole("textbox", { name: "Reason" })).toBeFocused();
+    await page.goBack();
+    await expect(page).not.toHaveURL(/act=/);
+    await expect(page.locator("[data-act-form]")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Actions for Budget review" })).toBeFocused();
+
+    await page.goto(`/projects/purchasing/cases/${driven.caseId}`);
+    await page.getByRole("button", { name: "Case actions" }).click();
+    await page.getByRole("menuitem", { name: "Close case" }).click();
+    const close = page.getByRole("group", { name: "Close case" });
+    await expect(close.getByRole("textbox", { name: "Reason" })).toBeFocused();
+    await page.goBack();
+    await expect(page).not.toHaveURL(/act=/);
+    await expect(close).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Case actions" })).toBeFocused();
+  } finally {
+    await cleanUp(admin.ctx, driven.casePath);
+  }
+});

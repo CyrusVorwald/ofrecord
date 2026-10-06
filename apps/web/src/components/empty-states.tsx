@@ -45,7 +45,9 @@ export function NoProcessToStart({ project, setUp }: { project: string; setUp?: 
   return (
     <Empty>
       <EmptyHeader>
-        <EmptyTitle>Cases cannot be started here yet</EmptyTitle>
+        <EmptyTitle>
+          <h1>Cases cannot be started here yet</h1>
+        </EmptyTitle>
         {!setUp && (
           <EmptyDescription>
             Ask an administrator of {project} to set up a process.
@@ -66,14 +68,26 @@ export function EnableTemplateLink({ projectSlug }: { projectSlug: string }) {
   );
 }
 
-/** A reader who may not start a case, and the way `back` to the list. */
-export function MayNotStartCases({ project, back }: { project: string; back: ReactNode }) {
+/** A reader who may not start a case, or a Project that is `archived`, and the way `back` to the list. */
+export function MayNotStartCases({
+  project,
+  archived,
+  back,
+}: {
+  project: string;
+  archived?: boolean;
+  back: ReactNode;
+}) {
   return (
     <Empty>
       <EmptyHeader>
-        <EmptyTitle>You cannot start cases in {project}</EmptyTitle>
+        <EmptyTitle>
+          <h1>You cannot start cases in {project}</h1>
+        </EmptyTitle>
         <EmptyDescription>
-          Ask an administrator of {project} for a role that can start cases.
+          {archived
+            ? `${project} is archived, so no case starts in it.`
+            : `Ask an administrator of ${project} for a role that can start cases.`}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>{back}</EmptyContent>

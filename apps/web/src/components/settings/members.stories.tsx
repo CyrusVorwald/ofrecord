@@ -469,7 +469,7 @@ export const LastAdministrator: Story = {
 export const Offline: Story = {
   beforeEach: offline,
   play: async ({ canvas, userEvent }) => {
-    const why = "You are offline. Changes to members need a connection.";
+    const why = "You are offline. Changes need a connection.";
     await expect(canvas.getByText(why)).toBeVisible();
     const revoke = canvas.getByRole("button", { name: "Revoke Approver in Purchasing" });
     await expect(revoke).toHaveAttribute("aria-disabled", "true");

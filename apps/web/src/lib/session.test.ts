@@ -7,6 +7,7 @@ import {
   managesProject,
   mayGrant,
   mayRun,
+  mayStartCase,
   type Session,
   signInUrl,
 } from "./session";
@@ -46,6 +47,13 @@ describe("the session", () => {
     // Without a project, only the organization's grants count.
     expect(mayRun(writes, "start-case")).toBe(false);
     expect(mayRun(everywhere, "start-case")).toBe(true);
+  });
+
+  it("starts no case in an archived project, whatever the reader holds", () => {
+    const writes = reader([], { p1: ["project.read", "project.write"] });
+    expect(mayStartCase(writes, { id: "p1", archived_at: null })).toBe(true);
+    expect(mayStartCase(writes, { id: "p1", archived_at: "2026-10-06T00:00:00Z" })).toBe(false);
+    expect(mayStartCase(reader([], {}), { id: "p1", archived_at: null })).toBe(false);
   });
 
   it("changes an organization's object's attributes only with definitions held across it", () => {

@@ -5,7 +5,7 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { message, search } from "./support/mailpit.ts";
 import { openSidebar } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
-import { cleanUp } from "./support/projects.ts";
+import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { type SignedIn, signedInPage } from "./support/session.ts";
 
@@ -194,9 +194,39 @@ test("a member who administers nothing has no settings", async ({ page, playwrig
     await expect(main.getByRole("link", { name: "Settings" })).toHaveCount(0);
     await page.goto("/settings/members");
     await expect(page.getByText("Settings are for administrators")).toBeVisible();
+    // A phone taps the way back at touch size.
+    const back = await page.getByRole("link", { name: "Back to my work" }).boundingBox();
+    if (page.viewportSize()?.width === 390) expect(back?.height).toBeGreaterThanOrEqual(44);
     await page.getByRole("link", { name: "Back to my work" }).click();
     await expect(page).toHaveURL("/work");
   } finally {
     await requester.ctx.dispose();
+  }
+});
+
+test("on a phone an archive refused for open cases is brought into view, its link at touch size", async ({
+  page,
+  playwright,
+  baseURL,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "The touch size is a phone's.");
+  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const name = `Archive refused ${marker()}`;
+  const { slug } = await projectWithTemplate(admin.ctx, name);
+  let started: Awaited<ReturnType<typeof startPurchase>> | undefined;
+  try {
+    started = await startPurchase({ requester: admin.ctx, marker: marker(), projectSlug: slug });
+    await page.goto(`/settings/projects/${slug}`);
+    await page.getByRole("button", { name: "Archive project" }).click();
+    await page
+      .getByRole("group", { name: "Archive project" })
+      .getByRole("button", { name: "Archive project" })
+      .click();
+    const alert = page.getByRole("alert").filter({ hasText: "has 1 open case" });
+    await expect(alert).toBeInViewport();
+    const link = await alert.getByRole("link", { name: "Active cases" }).boundingBox();
+    expect(link?.height).toBeGreaterThanOrEqual(44);
+  } finally {
+    await cleanUp(admin.ctx, started?.casePath, slug);
   }
 });

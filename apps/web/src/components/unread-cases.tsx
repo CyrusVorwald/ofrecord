@@ -1,6 +1,6 @@
 import type { UnreadCaseRow } from "@ofrecord/schemas";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { usePaletteGroups } from "@/components/shell/command-palette";
 import { type Pages, ShowMore } from "@/components/show-more";
 import type { useListNavigation } from "@/hooks/use-list-navigation";
@@ -145,10 +145,10 @@ export function WorkRow({
           {parts
             .filter((part) => part)
             .map((part) => (
-              <Fragment key={part}>
-                <span>{part}</span>
-                <span aria-hidden>·</span>
-              </Fragment>
+              // One item with its dot, so a wrapped part never leaves the dot to start a line.
+              <span key={part}>
+                {part} <span aria-hidden>·</span>
+              </span>
             ))}
           {when}
         </span>

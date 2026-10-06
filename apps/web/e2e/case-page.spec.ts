@@ -181,3 +181,14 @@ test("passes an accessibility scan with a requirement open", async ({ page, atAp
   await confirmed(page, "Approve");
   expect(await axe(page)).toEqual([]);
 });
+
+test("the case's crumb closes the requirement onto its row", async ({ page, atReviews }) => {
+  await page.goto(casePage(atReviews.caseId, "budget"));
+  await confirmed(page, "Approve");
+  const crumb = page.getByRole("link", { name: `Case ${atReviews.caseNumber}`, exact: true });
+  await crumb.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(page.locator("#requirement-budget")).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+});

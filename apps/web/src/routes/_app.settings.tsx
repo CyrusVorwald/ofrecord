@@ -17,7 +17,7 @@ function Settings() {
         <NotHere
           title="Settings are for administrators"
           back={
-            <Link to="/work" className={buttonVariants({ variant: "outline" })}>
+            <Link to="/work" className={buttonVariants({ variant: "outline", touch: true })}>
               Back to my work
             </Link>
           }

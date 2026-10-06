@@ -31,7 +31,7 @@ export function CaseRow({
       to="/projects/$projectSlug/cases/$caseId"
       params={{ projectSlug, caseId: row.id }}
       {...props}
-      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset md:flex-nowrap md:py-2"
+      className="@container flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset md:py-2"
     >
       <span className="relative w-22 shrink-0 text-muted-foreground tabular-nums">
         {/* In the row's gutter, so the dots line up down the list (Linear). */}
@@ -44,34 +44,36 @@ export function CaseRow({
         )}
         Case {row.number}
       </span>
-      <span className="flex min-w-0 flex-1 items-baseline gap-2 md:w-72 md:flex-none">
+      <span className="flex min-w-0 flex-1 items-baseline gap-2 @3xl:w-72 @3xl:flex-none">
         <span className={cn("min-w-0 truncate", ended ? "text-muted-foreground" : "font-medium")}>
           {row.title}
         </span>
         {marks && (
-          <span className="flex shrink-0 items-baseline gap-1 text-muted-foreground max-md:hidden">
+          <span className="flex shrink-0 items-baseline gap-1 text-muted-foreground @max-3xl:hidden">
             {marks}
           </span>
         )}
       </span>
       {/* After the title on a phone; from 768 px, after the process, as `order` places it. */}
-      <span className="max-w-1/3 shrink-0 truncate text-muted-foreground max-md:empty:hidden md:order-1 md:w-24 md:max-w-none">
+      <span className="max-w-1/3 shrink-0 truncate text-muted-foreground @max-3xl:empty:hidden @3xl:order-1 @3xl:w-24 @3xl:max-w-none">
         {summary.active_stages.map((stage) => stage.name).join(", ")}
       </span>
       <time
         dateTime={row.updated_at}
-        className="shrink-0 text-xs text-muted-foreground tabular-nums md:order-last md:w-8 md:text-right"
+        className="shrink-0 text-xs text-muted-foreground tabular-nums @3xl:order-last @3xl:w-8 @3xl:text-right"
       >
         <span aria-hidden>{formatAge(row.updated_at)}</span>
         <span className="sr-only">Last changed {formatDate(row.updated_at)}</span>
       </time>
-      {/* On a phone, one line: the requirements that do not fit it are left out of view. */}
-      <span className="flex max-h-5 w-full min-w-0 flex-wrap items-baseline gap-x-3 overflow-hidden text-muted-foreground md:contents">
-        {marks && <span className="flex items-baseline gap-1 md:hidden">{marks}</span>}
-        {showProcess && <span className="md:w-32 md:shrink-0 md:truncate">{row.process_name}</span>}
-        <span className="max-md:contents md:order-1 md:flex md:min-w-0 md:flex-1 md:flex-wrap md:items-baseline md:gap-x-4 md:gap-y-0.5">
+      {/* On a phone, one line: a requirement that does not fit it whole moves out of view, or ends in an ellipsis when it starts the line. */}
+      <span className="relative flex max-h-5 w-full min-w-0 flex-wrap items-baseline gap-x-3 overflow-hidden text-muted-foreground @3xl:contents">
+        {marks && <span className="flex items-baseline gap-1 @3xl:hidden">{marks}</span>}
+        {showProcess && (
+          <span className="@3xl:w-32 @3xl:shrink-0 @3xl:truncate">{row.process_name}</span>
+        )}
+        <span className="@max-3xl:contents @3xl:order-1 @3xl:flex @3xl:min-w-0 @3xl:flex-1 @3xl:flex-wrap @3xl:items-baseline @3xl:gap-x-4 @3xl:gap-y-0.5">
           {requirements.map((r) => (
-            <span key={r.id} className="min-w-0">
+            <span key={r.id} className="min-w-0 @max-3xl:truncate">
               <span className="text-foreground">{r.name}</span>
               <Separator />
               <span>{r.waiting_on}</span>

@@ -1,5 +1,5 @@
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AssignmentList, AssignmentListSkeleton } from "@/components/assignment-list";
@@ -13,11 +13,11 @@ import { inbox, unreadCases } from "@/lib/tables";
  * they have not read: the first page after sign-in.
  */
 export const Route = createFileRoute("/_app/work")({
-  loader: ({ context: { queryClient } }) =>
-    Promise.all([
-      queryClient.ensureInfiniteQueryData(inbox),
-      queryClient.ensureInfiniteQueryData(unreadCases),
-    ]),
+  // The comments are read beside it: a failure there leaves the assignments shown.
+  loader: ({ context: { queryClient } }) => {
+    void queryClient.prefetchInfiniteQuery(unreadCases);
+    return queryClient.ensureInfiniteQueryData(inbox);
+  },
   pendingComponent: () => (
     <Page>
       <AssignmentListSkeleton />
@@ -36,8 +36,8 @@ function WorkPage() {
   const work = useSuspenseInfiniteQuery(inbox);
   const rows = work.data.pages.flatMap((page) => page.items);
   const total = work.data.pages[0]?.total ?? rows.length;
-  const unread = useSuspenseInfiniteQuery(unreadCases);
-  const unreadRows = unread.data.pages.flatMap((page) => page.items);
+  const unread = useInfiniteQuery(unreadCases);
+  const unreadRows = unread.data?.pages.flatMap((page) => page.items) ?? [];
   return (
     <Page total={total}>
       <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
@@ -53,7 +53,7 @@ function WorkPage() {
           more={work}
           comments={{
             rows: unreadRows,
-            total: unread.data.pages[0]?.total ?? unreadRows.length,
+            total: unread.data?.pages[0]?.total ?? unreadRows.length,
             more: unread,
           }}
         />

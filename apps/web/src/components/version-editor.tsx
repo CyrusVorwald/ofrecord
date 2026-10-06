@@ -1,4 +1,5 @@
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
+import { cn } from "@ofrecord/ui/lib/utils";
 import {
   type ComponentProps,
   cloneElement,
@@ -126,7 +127,11 @@ export const EditRefusal = (props: {
     <NotHere
       title={props.refusal}
       back={cloneElement(props.back, {
-        className: buttonVariants({ variant: "outline", touch: true }),
+        // A long name wraps inside the screen; each size stays the least height.
+        className: cn(
+          buttonVariants({ variant: "outline", touch: true }),
+          "h-auto min-h-8 max-w-full py-1 whitespace-normal break-words max-md:h-auto max-md:min-h-11",
+        ),
         children: `Back to ${props.name}`,
       })}
     />

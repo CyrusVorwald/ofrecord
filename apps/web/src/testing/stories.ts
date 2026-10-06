@@ -1199,14 +1199,21 @@ export const formVersion = (n: number, schema: FormSchema = purchaseForm): FormV
  * the last of `versions`, oldest first; and the purchase request, which takes it in, and its
  * object's attributes.
  */
-export const formQueries = (options: { versions?: FormVersion[]; reader?: Session } = {}) => {
+export const formQueries = (
+  options: { versions?: FormVersion[]; reader?: Session; name?: string } = {},
+) => {
   const versions = options.versions ?? [formVersion(1), formVersion(2)];
   return [
     directoryQuery,
     [keys.session(), options.reader ?? definitionManager()],
     [
       formList(PROJECT_ID).queryKey,
-      page([formRow({ current_version_id: versions.at(-1)?.id ?? null })]),
+      page([
+        formRow({
+          current_version_id: versions.at(-1)?.id ?? null,
+          ...(options.name ? { name: options.name } : {}),
+        }),
+      ]),
     ],
     [formVersionList(FORM_ID).queryKey, page(versions)],
     [processList(PROJECT_ID).queryKey, page([processListItem()])],

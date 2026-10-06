@@ -43,7 +43,11 @@ export function ProjectPage({
   return (
     <>
       <PageHeader actions={actions} crumbs={crumbs} />
-      <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
+      <div
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls is reached by keyboard, even with nothing in it that takes focus.
+        tabIndex={0}
+        className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto"
+      >
         <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 text-sm md:px-8">
           {heading ? (
             <>

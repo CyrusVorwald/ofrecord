@@ -89,6 +89,23 @@ export const MayNotStart: StoryObj = {
   ),
 };
 
+/** An archived project starts no case, whoever reads it: no form, a way back. */
+export const MayNotStartArchived: StoryObj = {
+  name: "New case, in an archived project",
+  render: () => (
+    <MayNotStartCases
+      project="Closed"
+      archived
+      back={<Button variant="outline">Back to cases</Button>}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Closed is archived, so no case starts in it.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Back to cases" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Start case" })).toBeNull();
+  },
+};
+
 /** A built-in View with nothing in it says what is so, with nothing to clear. */
 export const EmptyView: StoryObj = {
   name: "An empty view",

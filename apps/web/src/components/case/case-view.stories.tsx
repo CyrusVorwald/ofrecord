@@ -487,6 +487,62 @@ export const TabWhileAdding: Story = {
   },
 };
 
+/** The routable case once a Security review is added, as the server answers it. */
+const withSecurity = storyCase({
+  case: { ...routable.case, version: routable.case.version + 1 },
+  evaluation: {
+    ...routable.evaluation,
+    requirements: [
+      ...routable.evaluation.requirements,
+      requirement({
+        id: "security-review",
+        name: "Security review",
+        origin: "added",
+        explanation: "Sentinel Security review was added by you.",
+      }),
+    ],
+  },
+});
+
+/**
+ * Adding a requirement opens it with focus on its name and announces its explanation, from a
+ * region that stays shown while the requirement covers the case's column.
+ */
+export const RequirementAdded: Story = {
+  name: "Requirement added",
+  render: () => <Cached />,
+  parameters: {
+    url: "/?act=add",
+    queries: [
+      ...meta.parameters.queries,
+      definitionQueries[0],
+      [keys.caseDetail(CASE_ID), routable],
+    ],
+  },
+  beforeEach: commandApi(
+    () => json(200, preview("Sentinel adding Security review.")),
+    () => json(200, commandResult(withSecurity)),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const form = canvas.getByRole("group", { name: "Add requirement" });
+    await userEvent.type(within(form).getByRole("textbox", { name: "Name" }), "Security review");
+    await userEvent.selectOptions(
+      within(form).getByRole("combobox", { name: "Who is asked" }),
+      "Finance",
+    );
+    await userEvent.type(within(form).getByRole("textbox", { name: "Reason" }), "Sentinel reason");
+    await userEvent.click(within(form).getByRole("button", { name: "Add requirement" }));
+    await waitFor(() =>
+      expect(canvas.getByRole("heading", { level: 2, name: "Security review" })).toHaveFocus(),
+    );
+    const status = canvas
+      .getAllByRole("status")
+      .find((s) => s.textContent?.includes("Sentinel Security review was added by you."));
+    await expect(status).toBeDefined();
+    await expect(status?.checkVisibility()).toBe(true);
+  },
+};
+
 /**
  * Each route command the engine offers is in the palette under the words a reader may type for
  * it; choosing one opens its form with focus in it.
@@ -881,7 +937,9 @@ export const ReturnedToTheRequester: Story = {
             id: "documents",
             name: "Quote and justification",
             kind: "submission",
-            explanation: "Sentinel Ada Approver returned it: the quote has expired.",
+            // The engine's explanation carries what is missing.
+            explanation:
+              "Sentinel Ada Approver returned it: the quote has expired. Sentinel a quote dated this month.",
             whyYouMayAct: "Sentinel you started this case.",
             waitingOn: [people.riley.id],
             evidence: {
@@ -903,9 +961,8 @@ export const ReturnedToTheRequester: Story = {
   play: async ({ canvas }) => {
     const panel = within(canvas.getByRole("region", { name: "Quote and justification" }));
     for (const sentence of [
-      "Sentinel Ada Approver returned it: the quote has expired.",
+      "Sentinel Ada Approver returned it: the quote has expired. Sentinel a quote dated this month.",
       "Sentinel you started this case.",
-      "Sentinel a quote dated this month.",
       "Sentinel optional.",
     ]) {
       await expect(panel.getByText(sentence, { exact: true })).toBeVisible();

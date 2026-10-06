@@ -410,6 +410,26 @@ export const NotPermitted: Story = {
   },
 };
 
+/** On a phone a long name wraps in the way back, which stays on the screen. */
+export const NotPermittedLongName: Story = {
+  globals: { viewport: { value: "phone" } },
+  parameters: {
+    queries: formQueries({
+      reader: session(),
+      name: "Sentinel purchase request form for the regional offices and their equipment suppliers",
+    }),
+  },
+  play: async ({ canvas }) => {
+    const back = canvas.getByRole("link", { name: /^Back to Sentinel purchase request form/ });
+    const { left, right, height } = back.getBoundingClientRect();
+    await expect(left).toBeGreaterThanOrEqual(0);
+    await expect(right).toBeLessThanOrEqual(390);
+    await expect(height).toBeGreaterThanOrEqual(44);
+    const page = document.documentElement;
+    await expect(page.scrollWidth).toBe(page.clientWidth);
+  },
+};
+
 /** In a card, any option is removable, Move up keeps focus, and Remove sends it to the next card. */
 export const CardActions: Story = {
   play: async ({ canvas }) => {

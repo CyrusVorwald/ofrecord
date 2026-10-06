@@ -77,17 +77,20 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await expect(vendors.last()).toContainText(`Northwind ${run}`);
     await expect(vendors.last()).toContainText("Until");
 
+    // Each way between now and then, followed from the keyboard, leaves focus on the record's name.
     await vendors
       .last()
       .getByRole("link", { name: /the record as of/ })
-      .click();
+      .press("Enter");
     await expect(page).toHaveURL(/as_of=/);
     await expect(heading).toHaveText(`Northwind ${run}`);
+    await expect(heading).toBeFocused();
     await expect(page.getByText(/^As of \d+ \w+ \d{4}, \d{2}:\d{2}:\d{2} UTC$/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
     await expect(history.getByRole("listitem").filter({ hasText: /^Vendor/ })).toHaveCount(1);
-    await page.getByRole("link", { name: "Back to now" }).click();
+    await page.getByRole("link", { name: "Back to now" }).press("Enter");
     await expect(heading).toHaveText(`Contoso ${run}`);
+    await expect(heading).toBeFocused();
 
     // The case takes the record's name, and its history says why its requirements changed.
     await page.goto(`/projects/${slug}/cases/${started.caseId}?tab=history`);
@@ -150,6 +153,35 @@ test("a requester may edit and comment on their own record and cannot open anoth
 
     await page.goto(`/projects/purchasing/objects/purchase-request/records/${hidden}`);
     await expect(page.getByText("This record does not exist")).toBeVisible();
+  } finally {
+    await cleanUp(requester.ctx, started?.casePath);
+  }
+});
+
+test("an as_of the API would refuse reads the record as it is now", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const requester = await signedInPage(
+    { playwright, page, baseURL: baseURL as string },
+    "requester",
+  );
+  const run = marker();
+  let started: Awaited<ReturnType<typeof startPurchase>> | undefined;
+  try {
+    started = await startPurchase({ requester: requester.ctx, marker: run });
+    const { record_id } = (await api(requester.ctx).get<CaseDetail>(started.casePath)).case;
+    const address = `/projects/purchasing/objects/purchase-request/records/${record_id}`;
+    for (const asOf of ["garbage", "2026-10-06T03:31:14", "2026-02-30T00:00:00Z"]) {
+      const read = page.waitForRequest((r) => r.url().endsWith("/records/by-ids"));
+      await page.goto(`${address}?as_of=${encodeURIComponent(asOf)}`);
+      expect((await read).postDataJSON()).not.toHaveProperty("as_of");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Northwind ${run}`);
+      await expect(page.getByText("30,000.00 USD").first()).toBeVisible();
+      await expect(page.getByText("The request is not valid.")).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Back to now" })).toHaveCount(0);
+    }
   } finally {
     await cleanUp(requester.ctx, started?.casePath);
   }

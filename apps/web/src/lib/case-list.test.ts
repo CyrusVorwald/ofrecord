@@ -76,6 +76,18 @@ describe("the case list's search", () => {
   it("reads a search of digits alone, which the address carries as a number, as text", () => {
     expect(validateCasesSearch({ q: 42 })).toEqual({ q: "42" });
   });
+
+  it("names every key, so the router's merge over the raw search drops what it cannot read", () => {
+    const raw = {
+      sort: "x",
+      limit: 999,
+      process_id: "notauuid",
+      final_state: "bogus",
+      q: "q".repeat(101),
+    };
+    const merged: Record<string, unknown> = { ...raw, ...validateCasesSearch(raw) };
+    for (const key of Object.keys(raw)) expect(merged[key]).toBeUndefined();
+  });
 });
 
 describe("a View and the list", () => {
@@ -145,7 +157,7 @@ describe("a View and the list", () => {
       limit: 10,
     });
     const filtered: CasesSearch = { final_state: "active" };
-    expect(openView("all", filtered)).toBe(filtered);
+    expect(openView("all", filtered)).toEqual(filtered);
     expect(openView("mine", filtered)).toEqual({ view: "mine", final_state: "active" });
     expect(viewOf({ overdue: false }).definition.filters).toEqual({ overdue: false });
   });

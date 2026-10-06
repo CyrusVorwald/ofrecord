@@ -7,9 +7,8 @@ import { IntakeForm } from "@/components/case/intake-form";
 import { EnableTemplateLink, MayNotStartCases, NoProcessToStart } from "@/components/empty-states";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { firstView } from "@/lib/case-list";
-import { focusShown } from "@/lib/focus";
 import { processOptions, startableProcesses } from "@/lib/intake";
-import { mayRun, useSession } from "@/lib/session";
+import { mayRun, mayStartCase, useSession } from "@/lib/session";
 import { useProject } from "@/lib/tables";
 
 /**
@@ -19,7 +18,7 @@ import { useProject } from "@/lib/tables";
  */
 export const Route = createFileRoute("/_app/projects/$projectSlug/cases/new")({
   loader: async ({ context: { queryClient, project, session } }) => {
-    if (!mayRun(session, "start-case", project.id)) return;
+    if (!mayStartCase(session, project)) return;
     const [process] = (await queryClient.ensureQueryData(startableProcesses(project.id))).items;
     if (process) await queryClient.ensureQueryData(processOptions(project.id, process.id));
   },
@@ -52,10 +51,10 @@ function NewCasePage() {
   );
   return (
     <Page>
-      {mayRun(useSession(), "start-case", project.id) ? (
+      {mayStartCase(useSession(), project) ? (
         <Start />
       ) : (
-        <MayNotStartCases project={project.name} back={list} />
+        <MayNotStartCases project={project.name} archived={!!project.archived_at} back={list} />
       )}
     </Page>
   );
@@ -94,14 +93,13 @@ function StartForm({ processId }: { processId: string }) {
         project={project}
         processId={process.id}
         schema={intake_form.schema}
-        onStarted={async (detail) => {
-          await navigate({
+        onStarted={(detail) =>
+          navigate({
             to: "/projects/$projectSlug/cases/$caseId",
             params: { projectSlug: project.slug, caseId: detail.case.id },
             replace: true,
-          });
-          focusShown(null);
-        }}
+          })
+        }
       />
     </>
   );

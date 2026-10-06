@@ -20,8 +20,9 @@ test("an administrator adds a required field, moves it above the last, keeps the
       .click();
     await expect(page).toHaveURL(`/projects/${slug}/forms/purchase-request`);
     await expect(page.getByRole("heading", { level: 1, name: "Purchase request" })).toBeVisible();
-    await page.getByRole("link", { name: "Edit" }).click();
+    await page.getByRole("link", { name: "Edit" }).press("Enter");
     await expect(page).toHaveURL(`/projects/${slug}/forms/purchase-request/edit`);
+    await expect(page.locator("#editor-heading")).toBeFocused();
 
     const cards = page.getByRole("list", { name: "Fields" });
     const card = (name: string) => cards.getByRole("button", { name: new RegExp(`^${name}`) });

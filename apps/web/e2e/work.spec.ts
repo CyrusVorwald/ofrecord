@@ -75,3 +75,46 @@ test("My work lists comments the approver has not read under Comments, and not b
   await row.click();
   await expect(page).toHaveURL(`/projects/purchasing/cases/${atApproval.caseId}?tab=history`);
 });
+
+test("a failing comments read leaves the assignments shown", async ({ page, atApproval }) => {
+  await onlyWorkOn(page, atApproval.caseId);
+  await page.route(/\/api\/v1\/unread-cases/, (route) =>
+    route.fulfill({ status: 500, contentType: "application/json", body: "{}" }),
+  );
+  await page.goto("/work");
+  await expect(inboxRow(page, atApproval.caseNumber)).toBeVisible();
+  await expect(page.getByText("Your work could not be loaded")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /^Comments/ })).toHaveCount(0);
+});
+
+test("Enter on a row opens it with focus on the page", async ({ page, person, atApproval }) => {
+  await onlyWorkOn(page, atApproval.caseId);
+  // A comment by the requester on a case the approver follows puts a second row under Comments.
+  await api(atApproval.approver.ctx).post("/api/v1/comments", {
+    case_id: atApproval.caseId,
+    body: `Is the quote current ${atApproval.run}?`,
+  });
+  await api((await person("requester")).ctx).post("/api/v1/comments", {
+    case_id: atApproval.caseId,
+    body: `It is ${atApproval.run}.`,
+  });
+  await page.goto("/work");
+  const row = inboxRow(page, atApproval.caseNumber);
+  const comments = page
+    .getByRole("list", { name: "Comments" })
+    .getByRole("link")
+    .filter({ hasText: new RegExp(`Case ${atApproval.caseNumber}(?!\\d)`) });
+  await expect(comments).toBeVisible();
+
+  // An assignment opens its requirement with focus on its name.
+  await row.press("Enter");
+  await expect(page).toHaveURL(/requirement=approval/);
+  await expect(page.locator("#requirement-heading")).toBeFocused();
+  await page.goBack();
+
+  // A case's comments opens its history with focus on the page.
+  await comments.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/tab=history/);
+  await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+});

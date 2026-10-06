@@ -19,6 +19,20 @@ export function focusShown(intended: HTMLElement | null | undefined) {
   target?.focus();
 }
 
+/** The names a page opens on when a link leaves focus on the body: a requirement's, an editor's, a record's. */
+const LANDINGS = ["requirement-heading", "editor-heading", "record-heading"];
+
+/**
+ * After a navigation that left focus on the page's body, or, to `another` page, in a menu or the
+ * phone's sheet as it closes on the link followed: puts it on the name the page opens on, else on
+ * its content. One that sets the search alone returns focus to its control as it closes.
+ */
+export function focusArrival(another: boolean) {
+  const active = document.activeElement;
+  if (active !== document.body && !(another && active?.closest("[data-ending-style]"))) return;
+  focusShown(LANDINGS.map((id) => document.getElementById(id)).find(Boolean));
+}
+
 /** Focuses the element a write or a cancel settled on, by its id, once the page shows it. */
 export function useFocusOn() {
   const [id, setId] = useState<string | null>(null);

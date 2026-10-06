@@ -1,6 +1,6 @@
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
@@ -14,6 +14,7 @@ import {
   mockApi,
   modK,
   never,
+  offline,
   openRequirement,
   PROJECT_ID,
   session,
@@ -404,6 +405,30 @@ export const SearchFailed: Story = {
       "Sentinel you cannot search.",
     );
     await expect(palette().queryByText("Nothing matches.")).toBeNull();
+  },
+};
+
+/**
+ * Offline a search waits for the connection and says so, never that nothing matches, and signing
+ * out, which needs the connection, is not offered.
+ */
+export const Offline: Story = {
+  beforeEach: () => {
+    const back = offline();
+    onlineManager.setOnline(false);
+    return () => {
+      onlineManager.setOnline(true);
+      back();
+    };
+  },
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    await expect(screen.queryByRole("option", { name: "Sign out" })).toBeNull();
+    await userEvent.keyboard("12");
+    const group = await palette().findByRole("group", { name: "Matching cases" });
+    await waitFor(() => expect(group).toHaveTextContent("Waiting for a connection"));
+    await expect(palette().queryByText("Nothing matches.")).toBeNull();
+    await expect(count()).toHaveTextContent("");
   },
 };
 

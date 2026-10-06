@@ -139,12 +139,71 @@ export const SeveralProjects: Story = {
   },
 };
 
+/** Offline the footer says so, and signing out, which needs the connection, is held with the reason. */
 export const Offline: Story = {
   args: { connection: "offline" },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await expect(
       await canvas.findByText("You are offline. What you see is what was loaded."),
     ).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("button", { name: new RegExp(`^${session().actor.display_name}`) }),
+    );
+    const signOut = await within(document.body).findByRole("menuitem", { name: "Sign out" });
+    await expect(signOut).toHaveAttribute("aria-disabled", "true");
+    await expect(signOut).toHaveAccessibleDescription(
+      "You are offline. Changes need a connection.",
+    );
+    // Held, so the drafts it would clear stay: the form is never sent.
+    let sent = false;
+    const hold = (event: Event) => {
+      sent = true;
+      event.preventDefault();
+    };
+    window.addEventListener("submit", hold);
+    try {
+      // A pointer cannot press it; Enter is tried.
+      signOut.focus();
+      await userEvent.keyboard("{Enter}");
+      await expect(sent).toBe(false);
+    } finally {
+      window.removeEventListener("submit", hold);
+    }
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull());
+  },
+};
+
+/** On a phone the sheet's menus take the touch size: the Projects to switch to, and Sign out. */
+export const MenusOnAPhone: Story = {
+  name: "Menus, phone",
+  globals: { viewport: { value: "phone" } },
+  args: { projects: [purchasing, project("Grants", "grants", 2)] },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Toggle sidebar" }));
+    const sheet = within(
+      await waitFor(() => {
+        const found = document.querySelector<HTMLElement>("[data-mobile=true]");
+        if (!found) throw new Error("The sheet is not open.");
+        return found;
+      }),
+    );
+    const tall = (items: HTMLElement[]) =>
+      waitFor(() => {
+        expect(items.length).toBeGreaterThan(0);
+        for (const item of items)
+          expect(item.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+      });
+    await userEvent.click(sheet.getByRole("button", { name: "Purchasing" }));
+    await tall(await within(document.body).findAllByRole("menuitemradio"));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(document.querySelector("[role=menuitemradio]")).toBeNull());
+    await userEvent.click(
+      sheet.getByRole("button", { name: new RegExp(`^${session().actor.display_name}`) }),
+    );
+    await tall([await within(document.body).findByRole("menuitem", { name: "Sign out" })]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull());
   },
 };
 

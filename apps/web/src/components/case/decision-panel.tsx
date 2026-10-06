@@ -80,7 +80,8 @@ export function DecisionPanel({
       ? judgement
         ? data.confirmation
         : data.difference.sentences.join(" ")
-      : error instanceof ApiError
+      : // While files are missing, the explanation and adding a file say why.
+        error instanceof ApiError && !fileLeads
         ? error.message
         : "";
 
@@ -155,7 +156,10 @@ export function DecisionPanel({
       <Textarea
         id={ids.reason}
         value={reason}
-        onChange={(event) => setReason(event.target.value)}
+        onChange={(event) => {
+          setReason(event.target.value);
+          if (missingReason) command.reset();
+        }}
         rows={3}
         aria-invalid={missingReason ? true : undefined}
         aria-describedby={[ids.help, missingReason && `${id}-error`].filter(Boolean).join(" ")}
@@ -176,7 +180,9 @@ export function DecisionPanel({
           </AlertDescription>
         </Alert>
       ) : (
-        error && !missingReason && <ErrorMessage error={error} />
+        error &&
+        !missingReason &&
+        error.message !== confirmation(primaryPreview) && <ErrorMessage error={error} />
       )}
       {!online && (
         <p id={ids.offline} className="text-sm text-muted-foreground">
@@ -197,9 +203,12 @@ export function DecisionPanel({
                 id={ids.confirmOther}
                 className="flex min-h-5 flex-col gap-2 text-sm text-pretty text-muted-foreground"
               >
-                {intent?.rationale === reason && confirmation(otherPreview)}
-                {intent?.rationale === reason && (
-                  <Unattended sentences={otherPreview.data?.difference.unattended} />
+                {/* A refusal at the field is said there, once. */}
+                {!missingReason && intent?.rationale === reason && (
+                  <>
+                    {confirmation(otherPreview)}
+                    <Unattended sentences={otherPreview.data?.difference.unattended} />
+                  </>
                 )}
               </div>
             )}

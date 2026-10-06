@@ -1,11 +1,12 @@
 import { Button } from "@ofrecord/ui/components/button";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 
 /**
  * A destructive write confirmed in place: the registry's confirmation, the act, and Cancel, which
- * has focus, as does Escape; the server's refusal, then `errorAction`, shows under it.
+ * has focus, as does Escape; the server's refusal, then `errorAction`, shows under it, scrolled
+ * into view while focus stays on the act.
  */
 export function InlineConfirm({
   text,
@@ -30,8 +31,13 @@ export function InlineConfirm({
   /** Cancel's id, for a confirmation opened from elsewhere to move focus to. */
   cancelId?: string;
 }) {
+  const group = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (error) group.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
   return (
     <fieldset
+      ref={group}
       aria-label={action}
       className="flex min-w-0 flex-col gap-2 text-sm"
       onKeyDown={(event) => {

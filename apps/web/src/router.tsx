@@ -7,6 +7,7 @@ import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { ErrorMessage } from "./components/error-message";
 import { retryTransient } from "./lib/api";
+import { focusArrival } from "./lib/focus";
 import { isSignedOut, loadFoundSignedOut, setSessionEnded, signInHere } from "./lib/session";
 import { routeTree } from "./routeTree.gen";
 
@@ -54,9 +55,11 @@ export function getRouter() {
   });
 
   setupRouterSsrQueryIntegration({ router, queryClient });
-  // Only a page's load sends the browser to sign in.
-  router.subscribe("onResolved", () => {
+  // Only a page's load sends the browser to sign in; from the second page on, focus never falls to
+  // the page's body.
+  router.subscribe("onResolved", ({ fromLocation, toLocation }) => {
     if (loadFoundSignedOut(router.state.matches)) window.location.assign(signInHere(queryClient));
+    else if (fromLocation) focusArrival(fromLocation.pathname !== toLocation.pathname);
   });
   return router;
 }

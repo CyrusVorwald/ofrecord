@@ -17,8 +17,19 @@ export async function axe(page: Page) {
         .map((a) => a.finished),
     ),
   );
-  const scan = await new AxeBuilder({ page }).analyze();
-  return scan.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`);
+  // Base UI's focus guards, tabbable and hidden from assistive technology, and an open popup it
+  // portals to the body, outside every landmark, are its design, not the page's (DECISIONS.md).
+  const scan = await new AxeBuilder({ page }).exclude("[data-base-ui-focus-guard]").analyze();
+  const portalled = await page.evaluate(
+    (targets) =>
+      targets.map((target) => !!document.querySelector(target)?.closest("[data-base-ui-portal]")),
+    scan.violations.flatMap((v) => v.nodes.map((n) => String(n.target[0]))),
+  );
+  let at = 0;
+  return scan.violations.flatMap((v) => {
+    const nodes = v.nodes.filter(() => !(portalled[at++] && v.id === "region"));
+    return nodes.length ? [`${v.id}: ${nodes.map((n) => n.target).join(", ")}`] : [];
+  });
 }
 
 /** Whether the page is at a phone's width, where the sidebar is a sheet. */

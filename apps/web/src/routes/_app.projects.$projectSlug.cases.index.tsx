@@ -8,7 +8,7 @@ import {
 import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useCallback } from "react";
 import { CaseList, CaseListSkeleton } from "@/components/cases/case-list";
-import { FilterBar } from "@/components/cases/filter-bar";
+import { FilterBar, focusFilter } from "@/components/cases/filter-bar";
 import { NewCaseLink } from "@/components/cases/new-case-link";
 import { ViewsBar } from "@/components/cases/views-bar";
 import { EnableTemplateLink, NoCases, NotHere } from "@/components/empty-states";
@@ -24,7 +24,7 @@ import {
   withoutFilters,
 } from "@/lib/case-list";
 import { startableProcesses } from "@/lib/intake";
-import { mayRun, useSession } from "@/lib/session";
+import { mayRun, mayStartCase, useSession } from "@/lib/session";
 import { cases, processList, useProject } from "@/lib/tables";
 import { viewList } from "@/lib/views";
 
@@ -110,7 +110,14 @@ function CasesPage() {
         level={2}
         back={
           clear && (
-            <Button variant="outline" onClick={() => go(clear.to)} touch>
+            <Button
+              variant="outline"
+              onClick={() => {
+                go(clear.to);
+                focusFilter();
+              }}
+              touch
+            >
               {clear.words}
             </Button>
           )
@@ -119,14 +126,14 @@ function CasesPage() {
     );
   };
   return (
-    <Page total={first?.total ?? undefined}>
+    <Page total={isPlaceholderData ? undefined : (first?.total ?? undefined)}>
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:block md:border-b-0 md:p-0">
         <ViewsBar projectId={project.id} search={search} go={go} />
         <FilterBar projectId={project.id} search={search} go={go} />
       </div>
       <div
         aria-busy={isPlaceholderData || undefined}
-        className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto"
+        className="flex flex-col transition-opacity aria-busy:opacity-60 md:min-h-0 md:flex-1 md:overflow-y-auto"
       >
         {rows.length > 0 ? (
           <CaseList
@@ -175,7 +182,7 @@ function useStart() {
   const session = useSession();
   const startable = useQuery(startableProcesses(project.id)).data?.items.length;
   return {
-    mayStart: !!startable && mayRun(session, "start-case", project.id),
+    mayStart: !!startable && mayStartCase(session, project),
     mayEnable: startable === 0 && mayRun(session, "enable-template", project.id),
   };
 }

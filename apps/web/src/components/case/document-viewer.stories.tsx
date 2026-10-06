@@ -607,6 +607,12 @@ export const Phone: Story = {
       await expect(control.getBoundingClientRect().height).toBeGreaterThanOrEqual(40);
       await expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
     }
+    // The switch's own triggers are the targets, each a thumb's size.
+    for (const tab of viewer.getAllByRole("tab")) {
+      const { height, width } = tab.getBoundingClientRect();
+      await expect(height).toBeGreaterThanOrEqual(44);
+      await expect(width).toBeGreaterThanOrEqual(44);
+    }
     // At the page's width the letter-size quote fills the screen less its margins.
     const { width } = page.getBoundingClientRect();
     await expect(width).toBeGreaterThan(window.innerWidth - 48);

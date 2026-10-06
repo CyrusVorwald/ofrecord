@@ -44,9 +44,12 @@ const meta = { title: "Process/Applicability", ...editorMeta(recording(fromAmoun
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Opens the budget review's card, read by its sentence, or by its name while a 400 stands. */
 const openBudget = async (canvas: ReturnType<typeof within>) => {
   await userEvent.click(
-    await canvas.findByRole("button", { name: "Sentinel budget review: sentinel review." }),
+    await canvas.findByRole("button", {
+      name: /^Sentinel budget review(: sentinel review\.)?$/,
+    }),
   );
   return within(canvas.getByRole("group", { name: "Sentinel budget review" }));
 };

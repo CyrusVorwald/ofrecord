@@ -1,6 +1,6 @@
 import type { Action, CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useSearch } from "@tanstack/react-router";
+import { type AnyRouter, useRouter, useSearch } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import type { CaseSearch } from "@/lib/case";
@@ -186,6 +186,31 @@ const reasonForm = (act: "waive" | "reopen" | "remove", label: string): Story =>
     );
   },
 });
+
+/** The router the story renders in, so its play can go Back. */
+let shown: AnyRouter | undefined;
+
+/** Back closes a form opened from the menu, and focus returns to the menu, as Cancel's does. */
+export const BackClosesTheForm: Story = {
+  name: "Back closes the form",
+  decorators: [
+    (Story) => {
+      shown = useRouter();
+      return <Story />;
+    },
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(menu());
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Waive" }));
+    const form = await canvas.findByRole("group", { name: "Waive" });
+    await waitFor(() =>
+      expect(within(form).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
+    );
+    shown?.history.back();
+    await waitFor(() => expect(canvas.queryByRole("group", { name: "Waive" })).toBeNull());
+    await waitFor(() => expect(menu()).toHaveFocus());
+  },
+};
 
 export const WaiveOpen: Story = { name: "Waive open", ...reasonForm("waive", "Waive") };
 export const ReopenOpen: Story = { name: "Reopen open", ...reasonForm("reopen", "Reopen") };

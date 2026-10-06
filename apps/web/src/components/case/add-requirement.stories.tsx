@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { expect, waitFor } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   caseQueries,
@@ -67,7 +67,7 @@ const meta = {
   title: "Case/Add requirement",
   component: AddRequirement,
   parameters: { queries: [...caseQueries(), definitionQueries[0]] },
-  args: { detail: withDiscretionary },
+  args: { detail: withDiscretionary, onDone: fn() },
   beforeEach: api(),
   decorators: [
     (Story) => (

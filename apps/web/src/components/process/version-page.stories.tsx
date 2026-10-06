@@ -1,3 +1,4 @@
+import type { CaseListItem } from "@ofrecord/schemas";
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
@@ -102,7 +103,7 @@ export const NotFound: Story = {
 };
 
 /** The open cases on version 1, as the section reads them, `rows` of them. */
-const openCases = (rows: number[]) =>
+const openCases = (rows: number[], fields: Partial<CaseListItem> = {}) =>
   [
     cases.infiniteListOptions({
       project_id: PROJECT_ID,
@@ -114,7 +115,7 @@ const openCases = (rows: number[]) =>
     {
       pages: [
         {
-          items: rows.map((n) => caseRow(n, { process_version_id: versionId(1) })),
+          items: rows.map((n) => caseRow(n, { process_version_id: versionId(1), ...fields })),
           next_cursor: null,
           total: rows.length,
           group_totals: null,
@@ -137,9 +138,43 @@ const moving = (request: Request) => {
   return json(200, preview(`Sentinel moving Case ${Number(n)} to version 2.`));
 };
 const api = (answer?: () => Response | Promise<Response>) => commandApi(moving, answer);
-const migrating = (rows: number[]) => ({
-  parameters: { queries: [...meta.parameters.queries, router, openCases(rows)] },
+const migrating = (rows: number[], fields?: Partial<CaseListItem>) => ({
+  parameters: { queries: [...meta.parameters.queries, router, openCases(rows, fields)] },
 });
+/** An open case as a real one reads: a title, and a requirement with whom it waits on. */
+const waitingOnFinance: Partial<CaseListItem> = {
+  title: "Office chairs",
+  summary: {
+    active_stages: [],
+    overdue: false,
+    open_requirements: [
+      {
+        id: "look",
+        name: "Look",
+        due_at: null,
+        overdue: false,
+        waiting_on_actor_ids: [],
+        waiting_on_role: "Finance",
+        waiting_on_you: false,
+        waiting_on: "waiting on anyone with the Finance role",
+      },
+    ],
+  },
+};
+/** A row's requirement on one line, inside the row's box and clear of its time, whole or with an ellipsis. */
+const requirementWhole = async (item: HTMLElement) => {
+  const requirement = within(item).getByText("Look").parentElement as HTMLElement;
+  const box = requirement.getBoundingClientRect();
+  const row = (item.querySelector("a") as HTMLElement).getBoundingClientRect();
+  const time = (item.querySelector("time") as HTMLElement).getBoundingClientRect();
+  await expect(box.height).toBeLessThanOrEqual(24);
+  // Whole, or marked as cut by an ellipsis: never cut without a mark.
+  if (requirement.scrollWidth > requirement.clientWidth)
+    await expect(getComputedStyle(requirement).textOverflow).toBe("ellipsis");
+  await expect(box.bottom).toBeLessThanOrEqual(row.bottom);
+  await expect(box.right).toBeLessThanOrEqual(row.right);
+  await expect(box.right <= time.left || box.top >= time.bottom).toBe(true);
+};
 
 /**
  * To a reader who may route, each open case on the earlier version by its number and title, a link
@@ -258,6 +293,46 @@ export const EmptyAfterMigration: Story = {
     await expect(
       within(canvas.getByRole("region", { name: "Open cases" })).getByRole("status"),
     ).toHaveTextContent("Sentinel Security review was added.");
+  },
+};
+
+/** At 1440 px a row beside its button keeps its requirement whole, on a line of its own. */
+export const OpenCasesBesideTheButton: Story = {
+  name: "Open cases beside the button",
+  globals: { viewport: { value: "desktop" } },
+  ...migrating([4], waitingOnFinance),
+  beforeEach: api(),
+  play: async ({ canvas }) => {
+    const item = within(canvas.getByRole("region", { name: "Open cases" })).getByRole("listitem");
+    await requirementWhole(item);
+    await expect(item.getBoundingClientRect().height).toBeLessThan(80);
+  },
+};
+
+/**
+ * On a phone the button says only "Migrate", so the title has room, and the requirement shows
+ * whole, or ends in an ellipsis where it cannot.
+ */
+export const OpenCasesOnAPhone: Story = {
+  name: "Open cases on a phone",
+  globals: { viewport: { value: "phone" } },
+  ...migrating([4, 5], waitingOnFinance),
+  beforeEach: api(),
+  play: async ({ canvas }) => {
+    const items = within(canvas.getByRole("region", { name: "Open cases" })).getAllByRole(
+      "listitem",
+    );
+    for (const item of items) {
+      const title = within(item).getByText("Office chairs");
+      await expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+      await requirementWhole(item);
+      const button = within(item).getByRole("button", { name: "Migrate to version 2" });
+      // "Migrate" alone shows; the rest of the name is for a screen reader.
+      await expect(button.getBoundingClientRect().width).toBeLessThan(100);
+      await expect(button.getBoundingClientRect().top).toBeLessThan(
+        title.getBoundingClientRect().bottom,
+      );
+    }
   },
 };
 

@@ -237,6 +237,12 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
         file ? "md:overflow-hidden" : "md:overflow-y-auto",
       )}
     >
+      {/* Outside both columns, so it speaks while either is hidden. */}
+      <div role="status" className="sr-only">
+        {announcement.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
       <div
         className={cn(
           "@container flex min-w-0 flex-col xl:flex-1 xl:overflow-y-auto",
@@ -272,11 +278,6 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
               }
             />
           )}
-          <div role="status" className="sr-only">
-            {announcement.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-          </div>
           <Facts facts={facts.slice(0, HEADING_FACTS)} />
           <Tabs
             value={tab}
@@ -302,7 +303,9 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
               <h2 className="sr-only">Requirements</h2>
               <div className="flex flex-col gap-4">
                 <RequirementList evaluation={evaluation} />
-                {search.act === "add" && <AddRequirement key={detail.case.id} detail={detail} />}
+                {search.act === "add" && (
+                  <AddRequirement key={detail.case.id} detail={detail} onDone={setAnnouncement} />
+                )}
               </div>
             </TabsContent>
             <TabsContent value="evidence" className={panel}>

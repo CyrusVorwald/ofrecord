@@ -74,11 +74,20 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
 
   const check = useProcessCheck(process, definition, base, !refusal);
   const problems = check.problems;
-  const report = check.answer;
-  const sentenceOf = (section: PartKind, id: string) =>
-    report?.sentences[section][id] ??
-    baseVersion?.sentences[section][id] ??
-    ((definition[section] ?? []).find((p) => p.id === id)?.name || unnamed[section]);
+  // An answer from before a 400 is about a draft that no longer stands.
+  const report = problems ? undefined : check.answer;
+  // A card reads the check's sentence, else its version's while the part is as saved, else its name.
+  const sentenceOf = (section: PartKind, id: string) => {
+    const part = (definition[section] ?? []).find((p) => p.id === id);
+    const saved = (baseVersion?.definition[section] ?? []).find((p) => p.id === id);
+    return (
+      report?.sentences[section][id] ??
+      (JSON.stringify(part) === JSON.stringify(saved)
+        ? baseVersion?.sentences[section][id]
+        : undefined) ??
+      (part?.name || unnamed[section])
+    );
+  };
   const leave = async () => {
     draft.clear();
     await navigate({ to: "/projects/$projectSlug/processes/$processSlug", params });

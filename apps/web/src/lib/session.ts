@@ -26,6 +26,12 @@ export function mayRun(session: Session, operation: OperationName, projectId?: s
   return operations[operation].permissions.every((permission) => held.has(permission));
 }
 
+/** Whether the reader may start a case in the Project, which none does once it is archived. */
+export const mayStartCase = (
+  session: Session,
+  project: { id: string; archived_at: string | null },
+) => !project.archived_at && mayRun(session, "start-case", project.id);
+
 const administering = ["org.manage", "org.members.manage", "org.definitions.manage"];
 
 /** Whether the reader holds a permission across the Organization or in some Project. */

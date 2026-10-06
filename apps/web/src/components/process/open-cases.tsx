@@ -105,7 +105,9 @@ export function OpenCases({
                       focusShown(item?.querySelector<HTMLElement>("fieldset button"));
                     }}
                   >
-                    Migrate to version {current.number}
+                    Migrate
+                    {/* On a phone the title takes the room; the name stays whole. */}
+                    <span className="max-md:sr-only"> to version {current.number}</span>
                   </Button>
                 )}
               </div>

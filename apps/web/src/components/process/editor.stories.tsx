@@ -217,6 +217,49 @@ export const FieldProblem: Story = {
   },
 };
 
+/**
+ * While a 400 stands, a card the reader changed reads its name: neither the last answer's sentence
+ * nor its version's says what the draft now holds.
+ */
+export const FieldProblemAfterAnEdit: Story = {
+  name: "Field problem after an edit",
+  beforeEach: () => {
+    let checks = 0;
+    return api([
+      [
+        checking,
+        () =>
+          checks++
+            ? json(
+                400,
+                failure("invalid", "Check the fields marked.", {
+                  issues: [
+                    {
+                      path: ["definition", "stages", 0, "name"],
+                      message: "Sentinel enter a name.",
+                    },
+                  ],
+                }),
+              )
+            : json(200, answer({ sentences: purchaseSentences })),
+      ],
+    ])();
+  },
+  play: async ({ canvas }) => {
+    const sentence = purchaseSentences.milestones.approved;
+    await waitFor(() => expect(report(canvas).getByText("No findings.")).toBeVisible());
+    await userEvent.click(canvas.getByRole("button", { name: sentence }));
+    const card = within(canvas.getByRole("group", { name: "Sentinel approved" }));
+    await userEvent.selectOptions(card.getByRole("combobox", { name: "Ends the case" }), "closed");
+    await expect(
+      await report(canvas).findByText("Fix the fields marked to see the report."),
+    ).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvas.queryByRole("button", { name: sentence })).toBeNull());
+    await expect(canvas.getByRole("button", { name: "Sentinel approved" })).toBeVisible();
+  },
+};
+
 /** The field problem in dark mode, its control's text still readable. */
 export const FieldProblemDark: Story = {
   ...FieldProblem,

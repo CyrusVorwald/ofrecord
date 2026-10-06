@@ -427,9 +427,9 @@ function CommentContent({
         <CommentBody body={comment.body} readerId={actor.id} />
       </div>
     );
-  // Deleted elsewhere while it was saved, it keeps what was typed and why, above the note.
+  // Deleted elsewhere while edited or saved, it keeps what was typed, and why, above the note.
   const deleted = comment.body === null && <DeletedNote comment={comment} />;
-  if (deleted && (refused === undefined || !editing)) return deleted;
+  if (deleted && !editing) return deleted;
   return (
     <>
       <CommentEditField

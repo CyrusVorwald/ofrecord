@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
   HeadContent,
+  Link,
   Outlet,
   ScriptOnce,
   Scripts,
@@ -23,6 +24,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     <main className="mx-auto flex max-w-md flex-col gap-2 p-6 pt-16 text-sm">
       <h1 className="text-base font-medium">Not found</h1>
       <p className="text-muted-foreground">There is no page at this address.</p>
+      {/* My work, or signing in first for a reader with no session. */}
+      <Link to="/" className="self-start underline underline-offset-4 max-md:py-3">
+        Go to my work
+      </Link>
     </main>
   ),
   shellComponent: RootDocument,

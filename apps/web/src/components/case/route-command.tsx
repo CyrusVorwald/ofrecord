@@ -4,13 +4,15 @@ import { Button } from "@ofrecord/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@ofrecord/ui/components/field";
 import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useQuery } from "@tanstack/react-query";
-import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt } from "@/components/settings/fields";
 import { ApiError, type Input } from "@/lib/api";
-import { casePreviewOptions } from "@/lib/case";
+import { casePreviewOptions, closeAct } from "@/lib/case";
 import { type Body, type Result, useCommand } from "@/lib/command";
+import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 
 /** The commands that change a case's route, each sent from this form. */
@@ -96,16 +98,30 @@ export function RouteCommandForm({
   reason,
   command,
   disabled,
-  onCancel,
+  returnTo,
+  onCancel: cancel,
 }: {
   label: string;
   fields?: ReactNode;
   reason?: { value: string; onChange: (value: string) => void; problem: string | undefined };
   command: RouteCommandState;
   disabled?: boolean;
-  onCancel: () => void;
+  /** The id of the control that opens the form. */
+  returnTo: string;
+  /** Closes the form; by default it leaves the address's form. */
+  onCancel?: (() => void) | undefined;
 }) {
   const id = useId();
+  const navigate = useNavigate();
+  const onCancel = cancel ?? (() => void closeAct(navigate));
+  // However the form closes, by Cancel, Escape, Back, or an answer, focus it leaves on the page's
+  // body returns to the control that opens it; an answer then moves it on.
+  useEffect(
+    () => () => {
+      if (document.activeElement === document.body) focusShown(document.getElementById(returnTo));
+    },
+    [returnTo],
+  );
   const online = useOnline();
   const { confirmation, unattended, error } = command;
   const conflict = error instanceof ApiError && error.code === "conflict" ? error : undefined;

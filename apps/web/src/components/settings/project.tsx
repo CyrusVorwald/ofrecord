@@ -22,7 +22,7 @@ import { useWrite } from "@/lib/writes";
 import { problemAt, TextField } from "./fields";
 import { Forms, Objects, Policies } from "./objects";
 import { Processes } from "./processes";
-import { SettingsLayout } from "./settings-layout";
+import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
 type Template = Output<"list-templates">["items"][number];
 
@@ -71,6 +71,7 @@ function ProjectSettings({ project }: { project: Project }) {
   const archive = useWrite("archive-project", { invalidates });
   const restore = useWrite("restore-project", { invalidates });
   const focusOn = useFocusOn();
+  const offline = useOfflineReason();
   const settle = (on: string) => {
     setMode("idle");
     focusOn(on);
@@ -127,7 +128,12 @@ function ProjectSettings({ project }: { project: Project }) {
             onFocus={(event) => event.currentTarget.select()}
           />
           <div className="flex gap-2">
-            <CommandButton type="submit" touch pending={rename.isPending}>
+            <CommandButton
+              type="submit"
+              touch
+              pending={rename.isPending}
+              aria-describedby={offline}
+            >
               Save
             </CommandButton>
             <Button variant="ghost" touch onClick={cancelRename}>
@@ -144,6 +150,7 @@ function ProjectSettings({ project }: { project: Project }) {
             <CommandButton
               id={RESTORE}
               pending={restore.isPending}
+              aria-describedby={offline}
               onClick={() =>
                 restore.mutate({ project_id: project.id }, { onSuccess: () => settle(ARCHIVE) })
               }
@@ -175,6 +182,7 @@ function ProjectSettings({ project }: { project: Project }) {
               text={operations["archive-project"].confirmation}
               action="Archive project"
               pending={archive.isPending}
+              describedBy={offline}
               error={archive.error}
               errorAction={
                 refusedOverCases && (
@@ -182,7 +190,7 @@ function ProjectSettings({ project }: { project: Project }) {
                     to="/projects/$projectSlug/cases"
                     params={{ projectSlug: project.slug }}
                     search={firstView}
-                    className="underline underline-offset-4"
+                    className="underline underline-offset-4 max-md:inline-flex max-md:min-h-11 max-md:items-center"
                   >
                     Active cases
                   </Link>
@@ -235,6 +243,7 @@ function Templates({ project }: { project: Project }) {
  */
 function TemplateRow({ template: t, project }: { template: Template; project: Project }) {
   const id = useId();
+  const offline = useOfflineReason();
   const enable = useWrite("enable-template", {
     invalidates: [
       templateList(project.id).queryKey,
@@ -283,7 +292,7 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
       ) : (
         <CommandButton
           pending={enable.isPending}
-          aria-describedby={`${id}-confirmation`}
+          aria-describedby={offline ? `${id}-confirmation ${offline}` : `${id}-confirmation`}
           onClick={() => enable.mutate({ project_id: project.id, template: t.slug })}
           touch
           className="max-md:w-full"

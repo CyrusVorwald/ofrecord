@@ -8,6 +8,7 @@ import {
   administrator,
   mockApi,
   never,
+  offline,
   PROJECT_ID,
   page,
   projectAdministrator,
@@ -193,6 +194,21 @@ export const SlugTaken: Story = {
     await userEvent.keyboard("field-office-east");
     await userEvent.type(form.getByRole("textbox", { name: "Name" }), " East");
     await expect(slug).toHaveValue("field-office-east");
+  },
+};
+
+/** Offline, the page says why Create project is disabled, and the button names it. */
+export const Offline: Story = {
+  beforeEach: offline,
+  play: async ({ canvas, userEvent }) => {
+    const why = "You are offline. Changes need a connection.";
+    await expect(canvas.getAllByText(why)).toHaveLength(1);
+    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+    const create = within(canvas.getByRole("form", { name: "New project" })).getByRole("button", {
+      name: "Create project",
+    });
+    await expect(create).toHaveAttribute("aria-disabled", "true");
+    await expect(create).toHaveAccessibleDescription(why);
   },
 };
 

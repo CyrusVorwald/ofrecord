@@ -1,3 +1,4 @@
+import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -5,6 +6,7 @@ import type { Fact } from "@/components/facts";
 import { AttributeList } from "@/components/objects/attribute-list";
 import { Section } from "@/components/section";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
+import { textLink } from "@/components/tab-link";
 import { useEditEntry, useSaveRefusal } from "@/components/version-editor";
 import { savedFacts, VersionSection, VersionsList } from "@/components/versions-list";
 import { mayRun, useSession } from "@/lib/session";
@@ -128,7 +130,7 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
                     to="/projects/$projectSlug/processes/$processSlug/versions/$number"
                     params={{ ...params, number: String(v.version_number) }}
                     hash="open-cases"
-                    className="underline underline-offset-4 max-md:py-3"
+                    className={cn(textLink, "max-md:min-w-11 max-md:justify-center")}
                   >
                     {v.open_cases}
                   </Link>

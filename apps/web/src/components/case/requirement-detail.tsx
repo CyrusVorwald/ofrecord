@@ -36,13 +36,25 @@ export async function openRequirement(
   focusShown(heading());
 }
 
+/** The case's address with no requirement open, nor a form on one. */
+export const closedSearch = ({ requirement: _requirement, act: _act, ...prev }: CaseSearch) => prev;
+
+/** Closes requirement `id`, by its close control, Escape, or the case's crumb, onto its row. */
+export function closeRequirement(navigate: UseNavigateResult<string>, id: string) {
+  return (event?: { preventDefault: () => void }) => {
+    event?.preventDefault();
+    void navigate({ to: ".", search: closedSearch }).then(() =>
+      focusShown(document.getElementById(requirementRowId(id))),
+    );
+  };
+}
+
 /**
  * One requirement in the emailed page's order: where it stands and why the reader may act, the
  * deadline, the evidence a decision cites, adding a file, `facts`, then the decision.
  * From 1280 px, beside the list, it has a close control; Escape closes it and returns to its row.
  * The case's intake form response is not listed, since its answers are the case's facts.
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function RequirementDetail({
   detail,
   requirement,
@@ -79,7 +91,8 @@ export function RequirementDetail({
   );
   const barredReader = requirement.barred.find((b) => b.actorId === reader);
   const others = requirement.waitingOn.filter((id) => id !== reader);
-  const { missing, stale, superseded } = requirement.evidence;
+  // What is missing or stale is in the explanation, so it is said there alone.
+  const { missing, superseded } = requirement.evidence;
   // While documents are missing, adding a file leads where the reader may add one.
   const fileLeads = addingFile && missing.length > 0;
 
@@ -102,20 +115,13 @@ export function RequirementDetail({
       target ? { version: result.case.version, target } : { version: result.case.version },
     );
   };
-  const close = async () => {
-    await navigate({
-      to: ".",
-      search: ({ requirement: _requirement, act: _act, ...prev }: CaseSearch) => prev,
-    });
-    focusShown(document.getElementById(requirementRowId(requirement.id)));
-  };
+  const close = closeRequirement(navigate, requirement.id);
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
     if (event.key !== "Escape" || target.isContentEditable || target.matches("input, textarea")) {
       return;
     }
-    event.preventDefault();
-    void close();
+    close(event);
   };
 
   return (
@@ -139,7 +145,8 @@ export function RequirementDetail({
           <RequirementMenu detail={detail} requirement={requirement} />
           <Link
             to="."
-            search={({ requirement: _requirement, act: _act, ...prev }) => prev}
+            search={closedSearch}
+            onClick={close}
             aria-label="Close"
             className={buttonVariants({
               variant: "ghost",
@@ -169,21 +176,6 @@ export function RequirementDetail({
             <Names ids={others} />
           </p>
         )}
-        {missing.length > 0 && (
-          <div className="flex flex-col gap-1 text-sm">
-            <p>Still needed</p>
-            <ul className="list-disc pl-5">
-              {missing.map((sentence) => (
-                <li key={sentence}>{sentence}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {stale.map((sentence) => (
-          <p key={sentence} className="text-sm text-pretty">
-            {sentence}
-          </p>
-        ))}
         <div role="status" className="sr-only">
           {announcement.map((line) => (
             <p key={line}>{line}</p>

@@ -154,6 +154,30 @@ export const LongFactsOnAPhone: Story = {
   },
 };
 
+/** At 390 px a part too long for its line wraps with its dot after its last word, never starting a line. */
+export const LongAskOnAPhone: Story = {
+  name: "Long ask, phone",
+  globals: { viewport: { value: "phone" } },
+  args: {
+    rows: [
+      assignmentRow(52, {
+        ask: "Sentinel add the quote and the justification to Quote and justification.",
+        facts: [{ label: "Sentinel amount", text: "30,000.00 USD" }],
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const dots = [...canvasElement.querySelectorAll<HTMLElement>("[aria-hidden]")].filter(
+      (dot) => dot.textContent === "·",
+    );
+    await expect(dots.length).toBeGreaterThan(0);
+    for (const dot of dots) {
+      const line = dot.closest(".flex-wrap")?.getBoundingClientRect().left ?? 0;
+      await expect(dot.getBoundingClientRect().left).toBeGreaterThan(line + 1);
+    }
+  },
+};
+
 /** The rows are one tab stop, moved through with the arrow keys. */
 export const Keyboard: Story = {
   play: async ({ canvas, userEvent }) => {

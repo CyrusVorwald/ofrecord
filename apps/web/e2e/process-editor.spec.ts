@@ -1,6 +1,7 @@
 import { api } from "./support/api.ts";
 import { add, addRequirement, choose, closed, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
+import { axe } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
@@ -129,8 +130,9 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
     await expect(row).toContainText("Version 1");
     await expect(row).toContainText("Open cases 1");
     await row.click();
-    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await page.getByRole("link", { name: "Edit", exact: true }).press("Enter");
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request/edit`);
+    await expect(page.locator("#editor-heading")).toBeFocused();
 
     const budgetBefore =
       "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.";
@@ -185,4 +187,19 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
   } finally {
     await cleanUp(admin.ctx, started?.casePath, slug);
   }
+});
+
+test("a read-only version page passes axe, its scrolling region reached by keyboard", async ({
+  page,
+  playwright,
+  baseURL,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop",
+    "The page scrolls in a region of its own from 768 px.",
+  );
+  await signedInPage({ playwright, page, baseURL: baseURL as string }, "requester");
+  await page.goto("/projects/purchasing/processes/purchase-request/versions/1");
+  await expect(page.getByRole("heading", { level: 2, name: "Version 1" })).toBeVisible();
+  expect(await axe(page)).toEqual([]);
 });
