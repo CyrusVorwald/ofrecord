@@ -38,6 +38,10 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
     keys.lists("processes", ofProject(event)),
     keys.lists("templates", ofProject(event)),
   ],
+  // A form's versions are read under the forms; its new fields are what the new case page asks.
+  "form_version.saved": (event) => [keys.lists("forms"), keys.lists("processes", ofProject(event))],
+  // A policy's own read is under the policies too.
+  "policy_version.saved": () => [keys.lists("policies")],
   "audit_package.generated": packagesOf,
   "audit_package.failed": packagesOf,
   "member.changed": keys.administration,

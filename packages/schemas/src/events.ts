@@ -22,6 +22,8 @@ export const eventTypes = [
   "comment.updated",
   "comment.deleted",
   "process_version.saved",
+  "form_version.saved",
+  "policy_version.saved",
   "audit_package.generated",
   "audit_package.failed",
   "member.changed",

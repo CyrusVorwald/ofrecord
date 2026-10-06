@@ -129,6 +129,7 @@ export async function caseDetail(
           actorId: d.actor_id,
           deciderId: d.on_behalf_of_actor_id ?? d.actor_id,
           outcome: d.outcome,
+          kind: d.reconfirms_decision_id ? "reconfirm" : "decide",
           at: new Date(d.occurred_at),
         },
         reader,

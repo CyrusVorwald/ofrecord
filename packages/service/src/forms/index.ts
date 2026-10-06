@@ -12,9 +12,11 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { mayDefine, refuseArchived } from "../cases/load-state.ts";
 import { invalid, invalidFields, isServiceError, notFound, slugTaken } from "../errors.ts";
+import { emitEvents } from "../events.ts";
 import { pagedRows } from "../pagination.ts";
 import { checkElement, type TypedField } from "../records/values.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 import { nextVersionNumber, refuseStaleBase } from "../versions.ts";
@@ -129,6 +131,14 @@ async function insertVersion(
         VALUES (${id}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${versionNumber}, ${jsonb(schema)}, ${schema.schemaVersion}, ${ctx.actor.id})`,
   );
   await ctx.tx.execute(sql`UPDATE forms SET current_version_id = ${id} WHERE id = ${form.id}`);
+  await emitEvents(ctx.tx, scopeOf(ctx), [
+    {
+      type: "form_version.saved",
+      subjectId: id,
+      projectId: form.project_id,
+      payload: { form_id: form.id, version_number: versionNumber },
+    },
+  ]);
   return loadFormVersion(ctx.tx, id);
 }
 

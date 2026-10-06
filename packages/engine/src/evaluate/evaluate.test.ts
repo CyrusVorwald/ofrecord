@@ -1162,6 +1162,19 @@ describe("evaluate", () => {
     ]);
   });
 
+  it("says a requirement ended with the case, not whom it waits on or what it still needs", () => {
+    const s = caseWith({ changes: [change(9, { kind: "ended", state: "closed", by: "kim" })] });
+    const documents = evaluate(s, now, actors.ana, "ana").requirements.find(
+      (r) => r.id === "documents",
+    );
+    expect(documents).toMatchObject({
+      status: "ended",
+      explanation: "Quote and justification ended with the case.",
+      waitingOn: [],
+      evidence: { missing: [] },
+    });
+  });
+
   it("ends what was still open with the case, and keeps what was satisfied or waived", () => {
     const s = caseWith({
       evidence: [document(2, "documents", "doc-quote", "v1")],

@@ -10,7 +10,7 @@ describe("a form field's currency", () => {
     for (const currency of ["XUSD", "USDX"]) {
       expect(FormField.safeParse({ ...amount, currency }).error?.issues[0]).toMatchObject({
         path: ["currency"],
-        message: "must be three capital letters",
+        message: "A currency is three capital letters, such as USD.",
       });
     }
   });

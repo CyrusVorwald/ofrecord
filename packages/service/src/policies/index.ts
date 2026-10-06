@@ -5,8 +5,10 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { mayDefine } from "../cases/load-state.ts";
 import { notFound, slugTaken } from "../errors.ts";
+import { emitEvents } from "../events.ts";
 import { pagedRows } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import type { Template } from "../templates/purchase-request.ts";
 import { nextVersionNumber } from "../versions.ts";
@@ -127,6 +129,14 @@ async function insertPolicyVersion(
         VALUES (${id}, ${ctx.session.organizationId}, ${policy.project_id}, ${policy.id}, ${versionNumber}, ${input.text}, ${input.effective_from}::date, ${input.effective_until ?? null}::date, ${input.source_url ?? null}, ${ctx.actor.id})`,
   );
   await ctx.tx.execute(sql`UPDATE policies SET current_version_id = ${id} WHERE id = ${policy.id}`);
+  await emitEvents(ctx.tx, scopeOf(ctx), [
+    {
+      type: "policy_version.saved",
+      subjectId: id,
+      projectId: policy.project_id,
+      payload: { policy_id: policy.id, version_number: versionNumber },
+    },
+  ]);
   return id;
 }
 

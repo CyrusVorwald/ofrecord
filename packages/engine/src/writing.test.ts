@@ -4,7 +4,7 @@ import { emptyEvaluation, preview, run } from "./commands/run.ts";
 import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
 import { consequence } from "./difference.ts";
-import { waitingOnPhrase } from "./evaluate/explain.ts";
+import { decisionSentence, waitingOnPhrase } from "./evaluate/explain.ts";
 import { asks, evaluate } from "./evaluate/index.ts";
 import { findings } from "./findings.ts";
 import {
@@ -23,6 +23,7 @@ import {
   document,
   policies,
   reassignment,
+  reconfirmation,
 } from "./fixtures/state.ts";
 import {
   type HistoryNames,
@@ -1108,6 +1109,17 @@ describe("how the engine writes", () => {
       "Someone",
       "You",
     ]);
+  });
+
+  it("says a reconfirmation reconfirmed the decision, not that it chose an Outcome", () => {
+    const budget = decision(4, "budget", "sam");
+    const d = reconfirmation(5, budget.id, "budget", "sam");
+    const names = { sam: name.actor };
+    expect(decisionSentence(names, d, "sam")).toBe("You reconfirmed the decision on 1 May 2026.");
+    expect(decisionSentence(names, d)).toBe(
+      `${name.actor} reconfirmed the decision on 1 May 2026.`,
+    );
+    expect(decisionSentence(names, budget, "sam")).toBe("You chose Approve on 1 May 2026.");
   });
 });
 

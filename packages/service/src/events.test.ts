@@ -92,6 +92,38 @@ describe.skipIf(!hasDatabase())("events carry their Project", () => {
     ).toEqual([projectId]);
   });
 
+  it("announces a saved form or policy version once, with its Project or none", async () => {
+    const schema = {
+      schemaVersion: 1,
+      fields: [{ slug: "reason", label: "Reason", type: "text" }],
+    };
+    const { form } = await h.run<{ form: { id: string } }>("create-form", "admin", {
+      project_id: projectId,
+      name: "Event form",
+      slug: "event-form",
+      schema,
+    });
+    const v2 = await h.run<{ id: string }>("save-form-version", "admin", {
+      form_id: form.id,
+      schema,
+    });
+    expect(await stored({ type: "form_version.saved", subjectId: v2.id })).toEqual([
+      { type: "form_version.saved", project_id: projectId },
+    ]);
+    const policy = await h.run<{ id: string }>("create-policy", "admin", {
+      name: "Event policy",
+      slug: "event-policy",
+    });
+    const v1 = await h.run<{ id: string }>("save-policy-version", "admin", {
+      policy_id: policy.id,
+      text: "Version one.",
+      effective_from: "2025-01-01",
+    });
+    expect(await stored({ type: "policy_version.saved", subjectId: v1.id })).toEqual([
+      { type: "policy_version.saved", project_id: null },
+    ]);
+  });
+
   it("names the Case's Project on every Case event", async () => {
     const started = await h.startPurchase({ amount: "900", vendor: "Event vendor" });
     await h.bindQuoteAndJustification(started.case.id);

@@ -47,18 +47,20 @@ export const decisionRef = (d: Decision): DecisionRef => ({
 
 /**
  * "Sam Lee chose Approve on 1 May 2026."; "Lee Park chose Approve on behalf of Sam Lee on 1 May
- * 2026."; to Sam Lee as the reader, "You chose Approve on 1 May 2026."
+ * 2026."; to Sam Lee as the reader, "You chose Approve on 1 May 2026." A reconfirmation chose no
+ * Outcome: "Sam Lee reconfirmed the decision on 1 May 2026."
  */
 export function decisionSentence(
   actors: Record<string, string>,
-  d: Pick<Decision, "actorId" | "deciderId" | "outcome" | "at">,
+  d: Pick<Decision, "actorId" | "deciderId" | "outcome" | "at"> & Partial<Pick<Decision, "kind">>,
   reader?: string,
 ): string {
   const by =
     d.deciderId === d.actorId
       ? actorName(actors, d.actorId, reader)
       : `${actorName(actors, d.actorId, reader)} on behalf of ${actorName(actors, d.deciderId, reader)}`;
-  return `${capitalize(by)} chose ${d.outcome} on ${formatDate(d.at)}.`;
+  const act = d.kind === "reconfirm" ? "reconfirmed the decision" : `chose ${d.outcome}`;
+  return `${capitalize(by)} ${act} on ${formatDate(d.at)}.`;
 }
 
 /** Why a Requirement applies, does not apply, was added, or was removed. */

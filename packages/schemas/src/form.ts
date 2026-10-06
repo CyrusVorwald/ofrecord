@@ -46,7 +46,7 @@ export const FormField = z
     /** A currency field's one currency, as an ISO 4217 code; a value in another is refused. */
     currency: z
       .string()
-      .regex(/^[A-Z]{3}$/, "must be three capital letters")
+      .regex(/^[A-Z]{3}$/, "A currency is three capital letters, such as USD.")
       .optional(),
   })
   .superRefine((f, ctx) => {

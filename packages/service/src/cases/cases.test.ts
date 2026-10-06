@@ -344,6 +344,13 @@ describe.skipIf(!hasDatabase())("cases", () => {
         decision_id: review?.id,
       });
     }
+    // A reconfirmation chose no Outcome, so its sentence says what it did.
+    const after = await h.run<{
+      decisions: { reconfirms_decision_id: string | null; sentence: string }[];
+    }>("get-case", "requester", { project_id: projectId, case_id: c.case.id });
+    expect(
+      after.decisions.find((d) => d.reconfirms_decision_id === submission?.id)?.sentence,
+    ).toMatch(/^You reconfirmed the decision on \d+ \w+ \d{4}\.$/);
     await expect(
       h.run("reconfirm", "requester", {
         project_id: projectId,

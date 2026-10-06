@@ -7,9 +7,13 @@ import { sessionOptions } from "./session";
 import {
   commentList,
   commentVersions,
+  formList,
+  formVersionList,
   grantList,
   memberList,
   packageList,
+  policyList,
+  policyOptions,
   projectList,
   recordHistory,
   recordOptions,
@@ -75,6 +79,9 @@ const expected: Record<Exclude<EventType, (typeof administration)[number]>, Quer
   "comment.deleted": commentChanged,
   // A template's row says whether it installed the process, so another tab shows it enabled.
   "process_version.saved": [projectProcesses, keys.lists("templates", { project_id: projectId })],
+  // A form's new fields are what the new case page asks, so the project's processes read it again.
+  "form_version.saved": [keys.lists("forms"), projectProcesses],
+  "policy_version.saved": [keys.lists("policies")],
   "audit_package.generated": [packages],
   "audit_package.failed": [packages],
 };
@@ -95,6 +102,20 @@ describe("invalidationsFor", () => {
       templateList(projectId).queryKey,
     ]) {
       expect(marked.some((key) => partialMatchKey(read, key))).toBe(true);
+    }
+  });
+
+  it("reaches another tab's forms and policies, their versions included, when a version is saved", () => {
+    const reaches = (type: EventType, read: QueryKey) =>
+      invalidationsFor(message(type, false)).some((key) => partialMatchKey(read, key));
+    for (const read of [formList(projectId).queryKey, formVersionList("form-1").queryKey]) {
+      expect(reaches("form_version.saved", read)).toBe(true);
+    }
+    for (const read of [
+      policyList(projectId).queryKey,
+      policyOptions("policy-1", "2026-10-06").queryKey,
+    ]) {
+      expect(reaches("policy_version.saved", read)).toBe(true);
     }
   });
 

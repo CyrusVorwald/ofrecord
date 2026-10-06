@@ -141,7 +141,8 @@ export function render(
       barred,
       evidence: {
         needs: a.evidence.needs,
-        missing: a.evidence.missing,
+        // A case that ended needs nothing more.
+        missing: analysis.ended ? [] : a.evidence.missing,
         stale: a.evidence.stale,
         superseded: a.evidence.superseded,
         accepts: a.evidence.accepts,
