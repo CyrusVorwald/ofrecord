@@ -77,6 +77,8 @@ const schemasOwned: Record<string, string> = {
   numericAttributeTypes:
     "The attribute types a comparison may test; the engine and the process editor read this one list.",
   processFilters: "The View filters that name part of a Process; a View stores them as JSON.",
+  refusalCodes:
+    "The codes the engine and the service refuse with; the scan in refusal-codes.test.ts holds each to an operation, and nothing stores them.",
   sortDirections: "The directions a sorted list offers; nothing stores them.",
   stageStatuses: "What the evaluation reports; nothing stores them.",
   staleReasons: "What the engine's evidence standing reports; nothing stores them.",

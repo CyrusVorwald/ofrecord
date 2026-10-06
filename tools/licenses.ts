@@ -71,8 +71,8 @@ for (const [flag, allowedHere] of [
   }
   counts.push(count);
 }
-if (counts[0] === 0) {
-  console.error("licenses: pnpm listed no production packages");
+if (counts.includes(0)) {
+  console.error("licenses: pnpm listed no packages");
   process.exit(1);
 }
 if (failures.length) {

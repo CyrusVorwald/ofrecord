@@ -44,7 +44,11 @@ if ("keepAliveTimeout" in server) {
   server.headersTimeout = 66_000;
 }
 
+// One shutdown, however many signals arrive: a SIGINT after a SIGTERM finds it under way.
+let stopping = false;
 const shutdown = async () => {
+  if (stopping) return;
+  stopping = true;
   try {
     server.close();
     await worker.stop();
@@ -57,5 +61,4 @@ const shutdown = async () => {
   }
   process.exit(0);
 };
-process.once("SIGTERM", () => void shutdown());
-process.once("SIGINT", () => void shutdown());
+for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => void shutdown());

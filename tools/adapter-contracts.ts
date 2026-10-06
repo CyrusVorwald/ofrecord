@@ -29,10 +29,10 @@ const exempt: Record<string, string> = {
 const ports = Object.keys(contracts).join("|");
 /**
  * `function name(...)` or `const name = (...)` typed `: Port`, `: Promise<Port>`, or `: Port & {...}`,
- * never across another function.
+ * within one declaration: never across another `function`, `const`, or `let`.
  */
 const signature = new RegExp(
-  `(?:function\\s+(\\w+)|(?:const|let)\\s+(\\w+)\\s*=\\s*(?:async\\s*)?)\\s*(?:<[^>]*>)?\\s*\\(((?!\\bfunction\\b)[\\s\\S])*?\\)\\s*:\\s*(?:Promise<\\s*)?(${ports})\\b`,
+  `(?:function\\s+(\\w+)|(?:const|let)\\s+(\\w+)\\s*=\\s*(?:async\\s*)?)\\s*(?:<[^>]*>)?\\s*\\(((?!\\b(?:function|const|let)\\b)[\\s\\S])*?\\)\\s*:\\s*(?:Promise<\\s*)?(${ports})\\b`,
   "g",
 );
 

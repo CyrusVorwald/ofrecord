@@ -2,6 +2,7 @@ import { explanationWithDue, isPending } from "@ofrecord/engine";
 import { CaseDetail, DecisionRow, Evaluation } from "@ofrecord/schemas";
 import {
   EMAIL_UPLOAD_MAX_BYTES,
+  fileSizeText,
   fileTooLarge,
   isServiceError,
   type LinkRejection,
@@ -100,16 +101,15 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     return notice(c, 500, "Something went wrong", "Something went wrong. Nothing was recorded.");
   });
 
-  const formLimit = bodyLimit({
-    maxSize: EMAIL_FORM_LIMIT,
-    onError: (c) =>
-      notice(c, 413, "The form is too large", "Nothing was recorded. It can be up to 64 KB."),
-  });
-  const commentLimit = bodyLimit({
-    maxSize: EMAIL_COMMENT_LIMIT,
-    onError: (c) =>
-      notice(c, 413, "The comment is too large", "Nothing was posted. It can be up to 256 KB."),
-  });
+  /** A body past `maxSize` is a page saying nothing was `done` and what the form takes. */
+  const limit = (maxSize: number, title: string, done: string) =>
+    bodyLimit({
+      maxSize,
+      onError: (c) =>
+        notice(c, 413, title, `Nothing was ${done}. It can be up to ${fileSizeText(maxSize)}.`),
+    });
+  const formLimit = limit(EMAIL_FORM_LIMIT, "The form is too large", "recorded");
+  const commentLimit = limit(EMAIL_COMMENT_LIMIT, "The comment is too large", "posted");
   // A file too large for the request is refused on the page itself, which the link still opens.
   const uploadLimit = bodyLimit({
     maxSize: EMAIL_UPLOAD_LIMIT,

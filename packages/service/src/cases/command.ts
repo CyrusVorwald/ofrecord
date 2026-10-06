@@ -536,7 +536,7 @@ function refusedWithAudit(
   ctx: OperationContext,
   caseId: string,
   command: string,
-  refusal: { code: string; message: string },
+  refusal: Refusal,
 ): ServiceError {
   const error = refused(refusal);
   const scope = scopeOf(ctx);

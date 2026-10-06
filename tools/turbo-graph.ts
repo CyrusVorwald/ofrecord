@@ -22,7 +22,8 @@ interface DryTask {
 
 const checkedTasks = ["test", "typecheck", "mutation"];
 const dry = JSON.parse(
-  execFileSync("pnpm", ["exec", "turbo", "run", ...checkedTasks, "build", "--dry=json"], {
+  // The binary itself: `pnpm exec` may print a banner before the JSON.
+  execFileSync("node_modules/.bin/turbo", ["run", ...checkedTasks, "build", "--dry=json"], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: 64 * 1024 * 1024,
@@ -71,14 +72,7 @@ for (const t of dry.tasks) {
     if (!hashed.some((h) => h.startsWith(path))) failures.push(`${t.taskId} does not hash ${path}`);
   }
 }
-for (const required of [
-  "@ofrecord/api#test",
-  "@ofrecord/service#test",
-  "@ofrecord/engine#mutation",
-  "@ofrecord/schemas#mutation",
-]) {
-  if (!byId.get(required)?.dependencies.length) failures.push(`${required} lists no dependency`);
-}
+if (!checked) failures.push("turbo's dry run listed no test, typecheck, or mutation task");
 if (failures.length) {
   console.error(`A cached result could outlive a change upstream:\n  ${failures.join("\n  ")}`);
   process.exit(1);

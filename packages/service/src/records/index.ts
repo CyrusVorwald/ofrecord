@@ -528,7 +528,8 @@ const getRecordsByIds = implement(contracts.getRecordsByIds, {
       sql`SELECT ${recordColumns} FROM records WHERE id IN (${sql.join(
         input.ids.map((i) => sql`${i}::uuid`),
         sql`, `,
-      )}) AND ${madeBy(input.as_of)} ORDER BY id`,
+      )}) AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
+         AND ${madeBy(input.as_of)} ORDER BY id`,
     );
     return { items: await withValues(ctx, items, input.as_of ?? null) };
   },

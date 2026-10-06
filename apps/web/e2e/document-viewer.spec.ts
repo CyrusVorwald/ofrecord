@@ -12,11 +12,8 @@ const quotePdf = readFileSync(new URL("../src/testing/quote.pdf", import.meta.ur
 
 const casePage = (caseId: string, search: string) =>
   `/projects/purchasing/cases/${caseId}?${search}`;
-/** PDFium itself; Vite's development server also answers `pdfium.wasm?import&url`, a module. */
-const isWasm = (url: string) => {
-  const { pathname, search } = new URL(url);
-  return pathname.endsWith(".wasm") && search === "";
-};
+/** PDFium itself. */
+const isWasm = (url: string) => new URL(url).pathname.endsWith(".wasm");
 const isViewer = (url: string) => /pdf-viewer/.test(url) || isWasm(url);
 
 async function addQuote(
@@ -151,10 +148,8 @@ test("a PDF opens beside the decision", async ({ page, atApproval, person, baseU
   const wasm = requests.filter((r) => isWasm(r.url()));
   expect(wasm.length).toBeGreaterThan(0);
   for (const request of wasm) expect(new URL(request.url()).origin).toBe(origin);
-  if (process.env.E2E_BASE_URL) {
-    const encoding = (await wasm[0]?.response())?.headers()["content-encoding"];
-    expect(["br", "gzip"]).toContain(encoding);
-  }
+  const encoding = (await wasm[0]?.response())?.headers()["content-encoding"];
+  expect(["br", "gzip"]).toContain(encoding);
   expect(await policyViolations(page)).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });

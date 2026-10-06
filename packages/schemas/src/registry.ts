@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { RefusalCode } from "./refusal.ts";
 
 /** One registry entry emits a REST route, an OpenAPI operation, and an MCP tool. See docs/api-surface.md. */
 export type SafetyTier = 1 | 2 | 3 | 4;
@@ -41,7 +42,7 @@ export interface OperationDefinition<
    */
   confirmation?: string;
   /** Refusal codes the operation can answer with 422, beyond the uniform errors. */
-  errors?: readonly string[];
+  errors?: readonly RefusalCode[];
   /** Reaches a port that can be away, such as a document source: answers 503 while it is. */
   unavailable?: true;
   /** Ends or removes something: MCP `destructiveHint`. */

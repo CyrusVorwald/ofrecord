@@ -27,16 +27,12 @@ test("a signed-in member lands in the app shell", async ({ page, playwright, bas
     // Hydration proves the scripts ran under the policy: the root layout marks it in an effect.
     await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
     const policy = response?.headers()["content-security-policy"];
-    // The production process always sends a policy; the Vite dev server sends none.
-    if (process.env.E2E_BASE_URL) expect(policy, "the page's Content Security Policy").toBeTruthy();
-    if (policy) {
-      const nonce = /'nonce-([^']+)'/.exec(policy)?.[1];
-      expect(nonce, "the policy names a nonce").toBeTruthy();
-      await expect(page.locator('meta[property="csp-nonce"]')).toHaveAttribute(
-        "content",
-        nonce as string,
-      );
-    }
+    const nonce = policy && /'nonce-([^']+)'/.exec(policy)?.[1];
+    expect(nonce, "the page's Content Security Policy names a nonce").toBeTruthy();
+    await expect(page.locator('meta[property="csp-nonce"]')).toHaveAttribute(
+      "content",
+      nonce as string,
+    );
     expect(await policyViolations(page)).toEqual([]);
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

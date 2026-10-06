@@ -7,18 +7,13 @@ import { startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
 
 test("an unsigned visit is sent to sign-in", async ({ page }) => {
-  // The production process answers the page request itself; the Vite dev server serves the shell,
-  // whose first read finds no session and sends the browser to sign in.
-  if (process.env.E2E_BASE_URL) {
-    const first = await page.request.get("/projects/purchasing/cases", {
-      headers: { accept: "text/html" },
-      maxRedirects: 0,
-    });
-    expect(first.status()).toBe(302);
-    expect(first.headers().location).toBe(
-      "/auth/sign-in?return_to=%2Fprojects%2Fpurchasing%2Fcases",
-    );
-  }
+  // The production process answers the page request itself.
+  const first = await page.request.get("/projects/purchasing/cases", {
+    headers: { accept: "text/html" },
+    maxRedirects: 0,
+  });
+  expect(first.status()).toBe(302);
+  expect(first.headers().location).toBe("/auth/sign-in?return_to=%2Fprojects%2Fpurchasing%2Fcases");
   await page.goto("/projects/purchasing/cases");
   await expect(page.locator("#kc-form-login")).toBeVisible();
 });

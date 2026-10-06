@@ -3,6 +3,12 @@ import { createDb } from "@ofrecord/db";
 import type { Service } from "@ofrecord/service";
 import { loadProfile, serviceFor } from "./profile.ts";
 
+const realmUsers = [
+  ["requester@example.com", "Riley Requester", ["Requester"]],
+  ["reviewer@example.com", "Rowan Reviewer", ["Finance", "Legal"]],
+  ["approver@example.com", "Ada Approver", ["Approver"]],
+] as const;
+
 /**
  * The development Organization `example`, matching the compose Keycloak realm (dev/keycloak). Each
  * realm user is invited under its realm name and becomes a Member on first sign-in. The purchase
@@ -11,12 +17,6 @@ import { loadProfile, serviceFor } from "./profile.ts";
  * part is safe to run again: what exists is left alone and what is missing is added, so a run that
  * stopped half way, or an older database, is completed by the next.
  */
-const realmUsers = [
-  ["requester@example.com", "Riley Requester", ["Requester"]],
-  ["reviewer@example.com", "Rowan Reviewer", ["Finance", "Legal"]],
-  ["approver@example.com", "Ada Approver", ["Approver"]],
-] as const;
-
 export async function seedDevelopment(service: Service, slug = "example") {
   const existing = await service.findOrganization(slug);
   const { organizationId, systemActorId } = existing

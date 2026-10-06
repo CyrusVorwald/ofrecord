@@ -3,6 +3,7 @@ import { commandBodies, StartCase } from "../commands.ts";
 import { Difference } from "../difference.ts";
 import { Evaluation } from "../evaluation.ts";
 import { rowId } from "../inputs.ts";
+import type { RefusalCode } from "../refusal.ts";
 import { contract } from "../registry.ts";
 import { CaseDetail } from "./cases.ts";
 
@@ -93,7 +94,7 @@ export function commandContract<const N extends CaseCommandName>(spec: {
   confirmation: string;
   description: string;
   destructive?: true;
-  errors?: readonly string[];
+  errors?: readonly RefusalCode[];
 }) {
   const body = commandBodies[spec.name] as z.ZodObject<(typeof commandBodies)[N]["shape"]>;
   return contract({
@@ -125,6 +126,7 @@ export const decide = commandContract({
   description:
     "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited.",
   errors: [
+    "not-a-person",
     "not-permitted",
     "not-eligible",
     "separation-of-duties",
@@ -134,6 +136,7 @@ export const decide = commandContract({
     "blocked",
     "unknown-outcome",
     "rationale-required",
+    "evidence-unknown",
     "evidence-replaced",
     "evidence-missing",
     "no-policy-version",
@@ -156,6 +159,7 @@ export const reconfirm = commandContract({
     "not-open",
     "blocked",
     "no-policy-version",
+    "not-a-person",
     "not-permitted",
     "not-eligible",
     "separation-of-duties",

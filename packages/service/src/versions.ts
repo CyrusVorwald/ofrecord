@@ -1,3 +1,4 @@
+import type { RefusalCode } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { notFound, refused } from "./errors.ts";
 import { exactlyOne, one, type Tx } from "./session/index.ts";
@@ -39,7 +40,7 @@ export async function refuseStaleBase(
   parent: { table: SQL; id: string; name: string },
   versions: Versions,
   base: string | null | undefined,
-  refusal: { code: string; missing: string },
+  refusal: { code: RefusalCode; missing: string },
 ): Promise<string | null> {
   if (
     base != null &&

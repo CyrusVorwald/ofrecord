@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-05",
+  "date": "2026-10-06",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -8,8 +8,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/adapter-local": {
-      "lines": 747,
-      "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
+      "lines": 745,
+      "reason": "Lowered by the architecture pass's fourth slice: the dynamic review's adapter pass removed more than it added."
     },
     "@ofrecord/adapter-oidc": {
       "lines": 146,

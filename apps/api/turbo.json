@@ -4,7 +4,7 @@
   "tags": ["app"],
   "tasks": {
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/dev/documents/**"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/dev/documents/**", "$TURBO_ROOT$/apps/web/src/**"]
     }
   }
 }

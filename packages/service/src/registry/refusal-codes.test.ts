@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { contracts as declared, type OperationDefinition } from "@ofrecord/schemas";
+import { contracts as declared, type OperationDefinition, refusalCodes } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -85,7 +85,7 @@ describe("refusal codes", () => {
   it("lists each code a registering module refuses with in one of its operations' errors", () => {
     const unlisted: string[] = [];
     for (const file of registering) {
-      const listed = new Set(
+      const listed = new Set<string>(
         implemented(file.text).flatMap((name) => [...(contractNamed.get(name)?.errors ?? [])]),
       );
       for (const code of refusedCodes(file.text)) {
@@ -96,7 +96,7 @@ describe("refusal codes", () => {
   });
 
   it("lists a code refused in a helper module in some operation's errors", () => {
-    const listed = new Set(contracts.flatMap((c) => [...(c.errors ?? [])]));
+    const listed = new Set<string>(contracts.flatMap((c) => [...(c.errors ?? [])]));
     const unlisted: string[] = [];
     for (const file of files.filter((f) => !registers(f.text))) {
       for (const code of refusedCodes(file.text)) {
@@ -115,5 +115,9 @@ describe("refusal codes", () => {
       (c.errors ?? []).filter((code) => !refusable.has(code)).map((code) => `${c.name}: ${code}`),
     );
     expect(never).toEqual([]);
+    // The closed list holds exactly the codes some operation lists.
+    expect([...refusalCodes]).toEqual(
+      [...new Set(contracts.flatMap((c) => c.errors ?? []))].sort(),
+    );
   });
 });

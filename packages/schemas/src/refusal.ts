@@ -1,5 +1,64 @@
 import { z } from "zod";
 
+/**
+ * Every code a refusal carries: the engine's and the service's, each listed in the `errors` of an
+ * operation that answers it (packages/service/src/registry/refusal-codes.test.ts).
+ */
+export const refusalCodes = [
+  "already-present",
+  "attribute-in-use",
+  "blocked",
+  "blocking-findings",
+  "case-ended",
+  "close-blocked",
+  "decision-superseded",
+  "document-archived",
+  "evidence-already-added",
+  "evidence-missing",
+  "evidence-replaced",
+  "evidence-target-closed",
+  "evidence-unknown",
+  "form-changed",
+  "invalid-requirement",
+  "last-administrator",
+  "mandatory",
+  "no-policy-version",
+  "not-a-person",
+  "not-discretionary",
+  "not-eligible",
+  "not-newer",
+  "not-open",
+  "not-permitted",
+  "process-changed",
+  "project-archived",
+  "project-has-open-cases",
+  "rationale-required",
+  "reason-required",
+  "reassign-all",
+  "reassign-no-one",
+  "reassign-not-allowed",
+  "reassign-not-eligible",
+  "reconfirm-not-needed",
+  "record-attribute",
+  "requirement-removed",
+  "requirement-unnamed",
+  "separation-of-duties",
+  "source-changed",
+  "source-missing",
+  "type-not-needed",
+  "unknown-attribute",
+  "unknown-decision",
+  "unknown-outcome",
+  "unknown-requirement",
+  "upload-confirmed",
+  "upload-missing",
+  "version-not-ready",
+  "waive-blocked",
+] as const;
+export type RefusalCode = (typeof refusalCodes)[number];
+
 /** Why a command was refused, in plain language (docs/api-surface.md: refusals return 422 with the reason). */
-export const Refusal = z.object({ code: z.string(), message: z.string() }).meta({ id: "Refusal" });
+export const Refusal = z
+  .object({ code: z.enum(refusalCodes), message: z.string() })
+  .meta({ id: "Refusal" });
 export type Refusal = z.infer<typeof Refusal>;

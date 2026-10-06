@@ -6,7 +6,11 @@ import { defineConfig, devices } from "@playwright/test";
 const envFile = fileURLToPath(new URL("../../.env", import.meta.url));
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
-const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${process.env.WEB_PORT ?? 3000}`;
+// The production process on the slot's port, 3100 + 10n (`pnpm dev:slot`), or on PORT where one is
+// set. It serves the web app built in apps/web/dist, so `pnpm --filter @ofrecord/web build` runs
+// first (turbo's test:e2e depends on it).
+const port = process.env.PORT || String(Number(process.env.WEB_PORT || 3000) + 100);
+const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -14,25 +18,17 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   // Enter animations off, so a scan or a screenshot sees the settled page.
   use: { baseURL, trace: "retain-on-failure", reducedMotion: "reduce" },
-  ...(process.env.E2E_BASE_URL
-    ? {}
-    : {
-        // The API first, then the web app whose dev server proxies to it.
-        webServer: [
-          {
-            command: "pnpm --filter @ofrecord/api dev",
-            url: `http://localhost:${process.env.API_PORT ?? 3001}/healthz`,
-            reuseExistingServer: !process.env.CI,
-            timeout: 120_000,
-          },
-          {
-            command: "pnpm dev",
-            url: baseURL,
-            reuseExistingServer: !process.env.CI,
-            timeout: 120_000,
-          },
-        ],
-      }),
+  // The runner owns the server it tests: started here and stopped after, never one already
+  // listening, so a server left on the port fails the run instead of being tested.
+  webServer: {
+    command: "node src/main.ts",
+    cwd: "../api",
+    env: { NODE_ENV: "production", PORT: port, OFRECORD_PUBLIC_URL: baseURL },
+    url: `${baseURL}/healthz`,
+    reuseExistingServer: false,
+    stdout: "pipe",
+    timeout: 120_000,
+  },
   projects: [
     {
       name: "desktop",

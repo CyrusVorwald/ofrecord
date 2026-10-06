@@ -2,6 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError, type ServiceError } from "../errors.ts";
+import { ensureRole } from "../permissions.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
@@ -874,6 +875,35 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       "areas: North, South",
       "tags: a, b",
     ]);
+  });
+
+  it("reads no record by id in a project where the caller holds no project.read", async () => {
+    const ledger = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: "Ledger",
+      plural_name: "Ledgers",
+      slug: "ledger",
+    });
+    const record = await h.run<{ id: string }>("create-record", "requester", {
+      object_id: ledger.id,
+      values: {},
+    });
+    // The approver reads every case of the project, which lets row security show the record, and
+    // holds nothing else there.
+    const scope = { organizationId: h.organization.organizationId, actorId: h.people.admin.id };
+    const roleId = await h.sql("admin", (tx) =>
+      ensureRole(tx, scope, "Case reader", ["project.cases.read_all"]),
+    );
+    await h.revokeGrants("approver");
+    await h.run("grant-role", "admin", {
+      member_id: h.people.approver.memberId,
+      role_id: roleId,
+      project_id: h.organization.projectId,
+    });
+    const read = (person: "approver" | "requester") =>
+      h.run<{ items: { id: string }[] }>("get-records-by-ids", person, { ids: [record.id] });
+    expect((await read("requester")).items.map((r) => r.id)).toEqual([record.id]);
+    expect(await read("approver")).toEqual({ items: [] });
   });
 
   it("answers an empty page for a filter naming an object the caller cannot see or that does not exist", async () => {

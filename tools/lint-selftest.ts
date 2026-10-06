@@ -200,14 +200,15 @@ const knipFixtures: Record<string, string> = {
 };
 /** Each issue lists its findings by kind. */
 type KnipIssue = Record<"files" | "exports" | "unlisted" | "unresolved", { name: string }[]>;
-const knipArgs = ["exec", "knip", "--workspace", "@ofrecord/engine", "--reporter", "json"];
+// The binary itself: `pnpm exec` may print a banner before the JSON.
+const knipArgs = ["--workspace", "@ofrecord/engine", "--reporter", "json", "--no-exit-code"];
 const knip = planted(
   knipFixtures,
   () =>
     (
-      JSON.parse(
-        spawnSync("pnpm", [...knipArgs, "--no-exit-code"], { encoding: "utf8" }).stdout,
-      ) as { issues: KnipIssue[] }
+      JSON.parse(spawnSync("node_modules/.bin/knip", knipArgs, { encoding: "utf8" }).stdout) as {
+        issues: KnipIssue[];
+      }
     ).issues,
 );
 const knipNames = (kind: keyof KnipIssue) => knip.flatMap((i) => i[kind].map((x) => x.name));
