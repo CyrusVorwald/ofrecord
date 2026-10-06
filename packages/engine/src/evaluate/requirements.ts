@@ -5,7 +5,7 @@ import {
   normalize,
   normalizeRequirement,
 } from "../definition.ts";
-import type { CaseState, Change } from "../state.ts";
+import type { CaseState, Change, Reassignment } from "../state.ts";
 import { isHeld, isPending, isWorkable } from "../status.ts";
 import { byCodeUnit } from "../text.ts";
 import { applies } from "./applicability.ts";
@@ -31,6 +31,11 @@ export interface RequirementAnalysis {
   decisions: DecisionAnalysis;
   /** Actors a separation-of-duties rule bars, with the Requirement they decided. */
   barred: Map<string, string>;
+  /**
+   * The reassignment in force: the latest since the Requirement was last reopened or removed. A
+   * Return keeps it, since it says who is asked and a Return is the ordinary cycle.
+   */
+  reassignment?: Reassignment;
   evidence: RequirementEvidence;
   /** Status before dependencies are considered: never `blocked`. */
   baseStatus: RequirementStatus;
@@ -66,6 +71,9 @@ export function ordered(state: CaseState): CaseState {
     ),
     factChanges: [...state.factChanges].sort(
       (a, b) => a.sequence - b.sequence || byCodeUnit(a.attribute, b.attribute),
+    ),
+    reassignments: [...state.reassignments].sort(
+      (a, b) => a.sequence - b.sequence || byCodeUnit(a.requirementId, b.requirementId),
     ),
   };
 }
@@ -184,6 +192,12 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
     openedAt !== undefined,
   );
   const dueAt = dueAtOf(openedAt, r.deadlineHours);
+  const reset = state.changes.findLast(
+    (c) => (c.kind === "reopened" || c.kind === "removed") && c.requirementId === r.id,
+  );
+  const reassignment = state.reassignments.findLast(
+    (x) => x.requirementId === r.id && x.sequence > (reset?.sequence ?? 0),
+  );
   return {
     ...base,
     applies: applicability.applies,
@@ -194,6 +208,7 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
     evidence: requirementEvidence(r, evidence, state),
     baseStatus,
     ...(dueAt ? { dueAt } : {}),
+    ...(reassignment ? { reassignment } : {}),
   };
 }
 
@@ -207,10 +222,7 @@ function analyzeMilestones(
     (a) => a.origin === "added" && a.present && !isHeld(a.baseStatus),
   );
   for (const m of n.milestones.values()) {
-    const blockedBy = m.requires.filter((id) => {
-      const a = requirements.get(id);
-      return a !== undefined && !isHeld(a.baseStatus);
-    });
+    const blockedBy = m.requires.filter((id) => !isHeld(requirements.get(id)?.baseStatus));
     if (m.final) for (const a of addedOpen) if (!blockedBy.includes(a.id)) blockedBy.push(a.id);
     milestones.set(m.id, { reached: blockedBy.length === 0, blockedBy });
   }
@@ -303,16 +315,4 @@ export function requirementSpecOf(
   const n = normalize(input.definition);
   const set = requirementSet(ordered(input), n);
   return (id) => set.get(id)?.spec ?? n.requirements.get(id);
-}
-
-/**
- * What the `case_requirements.status` column stores: `blocked`, `ended`, and `needs_reconfirmation`
- * are derived, so they store as `open`, `open`, and `satisfied` (docs/case-model.md, Execution core).
- */
-export function storedStatus(
-  status: RequirementStatus,
-): Exclude<RequirementStatus, "blocked" | "ended" | "needs_reconfirmation"> {
-  if (status === "blocked" || status === "ended") return "open";
-  if (status === "needs_reconfirmation") return "satisfied";
-  return status;
 }

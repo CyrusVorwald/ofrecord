@@ -10,14 +10,14 @@ import {
   type Handler,
   type Input,
   type Migration,
-  route,
+  requireRoute,
   stamp,
   withChanges,
 } from "./context.ts";
 
 export const closeCase: Handler<Input<"close-case">> = {
   check(ctx) {
-    const denied = route(ctx, "close this case");
+    const denied = requireRoute(ctx, "close this case");
     if (denied) return denied;
     if (!ctx.input.reason.trim()) return refusals.reasonRequired("close", "this case");
     const added = openAdditions(ctx.analysis);
@@ -32,7 +32,6 @@ export const closeCase: Handler<Input<"close-case">> = {
       ...stamp(ctx),
     };
     return {
-      command: "close-case",
       state: withChanges(ctx.state, [change]),
       authority: "route",
       changes: [change],
@@ -102,27 +101,16 @@ export function migrationPlan(
 
 export const migrateCase: Handler<Input<"migrate-case">> = {
   check(ctx) {
-    return route(ctx, "migrate this case");
+    return requireRoute(ctx, "migrate this case");
   },
   apply(ctx) {
     const plan = migrationPlan(ctx.state, ctx.analysis, ctx.input.definition);
     const base = { ...stamp(ctx), byMigration: true as const };
-    const snapshot = (id: string): Requirement | undefined => {
-      const spec = ctx.analysis.requirements.get(id)?.spec;
-      if (!spec) return undefined;
-      const {
-        stageId: _s,
-        requirementDependencies: _r,
-        milestoneDependencies: _m,
-        impact: _i,
-        ...rest
-      } = spec;
-      return rest;
-    };
     const changes: Change[] = [
       ...plan.added.map((requirementId): Change => ({ kind: "added", requirementId, ...base })),
       ...plan.removed.map((requirementId): Change => {
-        const spec = snapshot(requirementId);
+        // The Requirement as its version authored it, which the record keeps once it is gone.
+        const spec = ctx.state.definition.requirements.find((r) => r.id === requirementId);
         return { kind: "removed", requirementId, ...(spec ? { spec } : {}), ...base };
       }),
       ...(plan.migrated.length
@@ -134,7 +122,6 @@ export const migrateCase: Handler<Input<"migrate-case">> = {
       return a ? countedDecisionIds(a, ctx.state) : [];
     });
     return {
-      command: "migrate-case",
       state: {
         ...withChanges(ctx.state, changes),
         definition: ctx.input.definition,

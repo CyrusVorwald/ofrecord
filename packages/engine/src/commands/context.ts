@@ -60,8 +60,18 @@ export interface Context<I extends CommandInput = CommandInput> {
   sequence: number;
 }
 
-/** What every `apply` hands back for the service to persist, besides the new state. */
-interface AppliedBase {
+export interface Migration {
+  added: string[];
+  removed: string[];
+  migrated: string[];
+  notReAdded: string[];
+}
+
+/**
+ * What every `apply` hands back for the service to persist, besides the new state; a field the
+ * command cannot produce is absent.
+ */
+interface Applied {
   state: CaseState;
   authority: Authority;
   requirementId?: string;
@@ -73,41 +83,19 @@ interface AppliedBase {
   supersededDecisionIds?: string[];
   /** False when the command changed nothing, so nothing is recorded; true when absent. */
   changed?: boolean;
+  decision?: Decision;
+  /** A decision whose Outcome rejects, which ends the Case. */
+  rejects?: boolean;
+  evidence?: EvidenceItem;
+  supersedesEvidenceId?: string;
+  changedAttributes?: string[];
+  reassignment?: { actorIds: string[] | null };
+  migration?: Migration;
 }
-
-export interface Migration {
-  added: string[];
-  removed: string[];
-  migrated: string[];
-  notReAdded: string[];
-}
-
-/** What `apply` hands back, by command, so the run loop reads only what the command can produce. */
-export type Applied =
-  | (AppliedBase & {
-      command: "decide";
-      decision: Decision;
-      rejects: boolean;
-    })
-  | (AppliedBase & { command: "reconfirm"; decision: Decision })
-  | (AppliedBase & {
-      command: "add-evidence";
-      evidence: EvidenceItem;
-      supersedesEvidenceId?: string;
-    })
-  | (AppliedBase & { command: "set-fact"; changedAttributes?: string[] })
-  | (AppliedBase & { command: "reevaluate"; changedAttributes: string[] })
-  | (AppliedBase & { command: "add-requirement" })
-  | (AppliedBase & { command: "remove-requirement" })
-  | (AppliedBase & { command: "waive-requirement" })
-  | (AppliedBase & { command: "reassign"; reassignment: { actorIds: string[] | null } })
-  | (AppliedBase & { command: "reopen-requirement" })
-  | (AppliedBase & { command: "close-case" })
-  | (AppliedBase & { command: "migrate-case"; migration: Migration });
 
 export interface Handler<I extends CommandInput = CommandInput> {
   check(ctx: Context<I>): Refusal | null;
-  apply(ctx: Context<I>): Extract<Applied, { command: I["command"] }>;
+  apply(ctx: Context<I>): Applied;
 }
 
 /** Who recorded a change, in which entry, and when: the stamp every change a command records carries. */
@@ -119,7 +107,7 @@ export const stamp = (ctx: Context): { by: string; sequence: number; at: Date } 
 
 /** The refusal when the Actor lacks `permission`, or null; `verb` completes "does not have permission to". */
 export const requirePermission = (
-  ctx: Context,
+  ctx: Pick<Context, "actor" | "state">,
   permission: Permission,
   verb: string,
 ): Refusal | null =>
@@ -128,11 +116,14 @@ export const requirePermission = (
     : refusals.permission(actorName(ctx.state.names.actors, ctx.actor.id), verb);
 
 /** The refusal when the Actor lacks `project.route`, or null. */
-export const route = (ctx: Context, verb: string): Refusal | null =>
+export const requireRoute = (ctx: Context, verb: string): Refusal | null =>
   requirePermission(ctx, permissions.route, verb);
 
 /** The Requirement on the Case, or the refusal that explains why it is not there. */
-export function requirementOf(ctx: Context, id: string): RequirementAnalysis | Refusal {
+export function requirementOf(
+  ctx: Pick<Context, "analysis">,
+  id: string,
+): RequirementAnalysis | Refusal {
   const a = ctx.analysis.requirements.get(id);
   if (!a) return refusals.unknownRequirement();
   if (!a.present) {
@@ -149,12 +140,7 @@ export const isRefusal = (x: RequirementAnalysis | Refusal): x is Refusal => "co
 export function countedDecisionIds(a: RequirementAnalysis, state: CaseState): string[] {
   const ids = a.decisions.counted.map((d) => d.id);
   const reconfirmations = state.decisions
-    .filter(
-      (d) =>
-        d.kind === "reconfirm" &&
-        d.reconfirmsDecisionId !== undefined &&
-        ids.includes(d.reconfirmsDecisionId),
-    )
+    .filter((d) => ids.includes(d.reconfirmsDecisionId ?? ""))
     .map((d) => d.id);
   return [...ids, ...reconfirmations];
 }

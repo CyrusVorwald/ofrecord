@@ -1,6 +1,6 @@
-import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import { historyCommands, type ProcessDefinition, type Requirement } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { consequence, difference, noDifference } from "../difference.ts";
+import { consequence, difference } from "../difference.ts";
 import { evaluate } from "../evaluate/index.ts";
 import {
   purchaseRequest,
@@ -11,8 +11,9 @@ import {
 import { actors, at, caseWith, decision, document } from "../fixtures/state.ts";
 import { closedReason, reassignedRequirements } from "../projections.ts";
 import type { Actor, CaseState } from "../state.ts";
+import type { Command } from "./context.ts";
 import { tightened } from "./lifecycle.ts";
-import { type CommandInput, preview, run, startCase, targetsJudgement } from "./run.ts";
+import { type CommandInput, historyCommand, preview, run, startCase } from "./run.ts";
 
 const now = at(10);
 let n = 0;
@@ -975,6 +976,40 @@ describe("requirement changes", () => {
     expect(reopened.difference.sentences).toEqual(["This reopens Legal review."]);
   });
 
+  it("keeps a reassignment through a Return, and clears it when the requirement is reopened", () => {
+    const s = caseWith({
+      ...submitted(),
+      eligibility: { ...submitted().eligibility, budget: ["sam", "kim"] },
+    });
+    const budget = (r: { after: { requirements: { id: string; waitingOn: string[] }[] } }) =>
+      r.after.requirements.find((x) => x.id === "budget")?.waitingOn;
+    const moved = ok(
+      s,
+      { command: "reassign", requirementId: "budget", actorIds: ["kim"] },
+      actors.kim,
+    );
+    const back = { command: "decide", requirementId: "budget", decisionId: "d-back" } as const;
+    const returned = ok(
+      moved.state,
+      { ...back, outcome: "Return", rationale: "Old quote" },
+      actors.kim,
+    );
+    const resubmit = {
+      command: "decide",
+      requirementId: "documents",
+      decisionId: "d-again",
+    } as const;
+    const again = ok(returned.state, { ...resubmit, outcome: "Submit" }, actors.ana);
+    expect(budget(again)).toEqual(["kim"]);
+    const approve = { command: "decide", requirementId: "budget", decisionId: "d-ok" } as const;
+    const approved = ok(again.state, { ...approve, outcome: "Approve" }, actors.kim);
+    const reopen = { command: "reopen-requirement", requirementId: "budget" } as const;
+    expect(budget(ok(approved.state, { ...reopen, reason: "Check again" }, actors.kim))).toEqual([
+      "sam",
+      "kim",
+    ]);
+  });
+
   it("reassigns to eligible Actors only and emits the reassignment", () => {
     const s = caseWith({
       ...submitted(),
@@ -983,7 +1018,14 @@ describe("requirement changes", () => {
     expect(
       refused(s, { command: "reassign", requirementId: "budget", actorIds: ["kim"] }, actors.kim)
         .message,
-    ).toBe("Kim Chen is not eligible for Budget review.");
+    ).toBe("Kim Chen is not among the people asked on Budget review.");
+    // Separation of duties bars Ana from Approval, so a reassignment may not ask her.
+    expect(
+      refused(s, { command: "reassign", requirementId: "approval", actorIds: ["ana"] }, actors.kim),
+    ).toEqual({
+      code: "reassign-barred",
+      message: "Ana Ruiz cannot be asked on Approval because they decided Quote and justification.",
+    });
     expect(
       refused(s, { command: "reassign", requirementId: "budget", actorIds: ["lee"] }, actors.sam)
         .message,
@@ -1118,7 +1160,7 @@ describe("migrate-case", () => {
     });
     expect(r.after.requirements.find((x) => x.id === "security")?.origin).toBe("definition");
     const again = ok(r.state, { command: "migrate-case", definition: v2 }, actors.kim, at(11));
-    expect(again.difference.sentences).toEqual([]);
+    expect(again.difference.sentences).toEqual(["Nothing about this case changes."]);
     expect(again.entry.detail.changes).toEqual([]);
   });
 
@@ -1286,30 +1328,48 @@ describe("tightened", () => {
   });
 });
 
-describe("targetsJudgement", () => {
-  it("is true for a decide or reconfirm on a review or approval only", () => {
-    const s = reviewed();
-    const approval = decision(7, "approval", "kim");
-    const decided = caseWith({ ...s, decisions: [...s.decisions, approval], lastSequence: 7 });
-    const reconfirmOf = (decisionId: string): CommandInput => ({
-      command: "reconfirm",
-      decisionId: id("d"),
-      reconfirmsDecisionId: decisionId,
+describe("historyCommand", () => {
+  it("spells each command as the history stores it, one of the schema's commands", () => {
+    const commands: (Command | "start-case")[] = [
+      "start-case",
+      "decide",
+      "reconfirm",
+      "add-evidence",
+      "set-fact",
+      "reevaluate",
+      "add-requirement",
+      "remove-requirement",
+      "waive-requirement",
+      "reassign",
+      "reopen-requirement",
+      "close-case",
+      "migrate-case",
+    ];
+    const spelled = commands.map(historyCommand);
+    expect(spelled.filter((c) => !historyCommands.includes(c))).toEqual([]);
+    expect(spelled.slice(0, 4)).toEqual(["start_case", "decide", "reconfirm", "add_evidence"]);
+  });
+});
+
+describe("a judgement by a non-person", () => {
+  it("is refused as not a person before anything else, on a decision and a reconfirmation", () => {
+    // Approval still waits for the Reviewed milestone; a non-person hears first that it is not one.
+    expect(refused(caseWith(), decideOn("approval", "Approve"), actors.system)).toEqual({
+      code: "not-a-person",
+      message: "System is not a person, so it cannot decide Approval.",
     });
-    expect(targetsJudgement(s, decideOn("budget", "Approve"), now)).toBe(true);
-    expect(targetsJudgement(decided, reconfirmOf(approval.id), now)).toBe(true);
-    expect(targetsJudgement(s, decideOn("documents", "Submit"), now)).toBe(false);
-    expect(targetsJudgement(s, reconfirmOf("ghost"), now)).toBe(false);
-    expect(targetsJudgement(s, decideOn("ghost", "Approve"), now)).toBe(false);
-    expect(targetsJudgement(s, { command: "set-fact", attribute: "amount", value: 1 }, now)).toBe(
-      false,
+    const legal = decision(3, "legal", "lee");
+    const affected = caseWith({
+      decisions: [decision(2, "documents", "ana"), legal],
+      factChanges: [{ attribute: "amount", sequence: 4, at: at(4) }],
+      lastSequence: 4,
+    });
+    const again = { command: "reconfirm", decisionId: id("d"), reconfirmsDecisionId: legal.id };
+    expect(refused(affected, again as CommandInput, actors.system).code).toBe("not-a-person");
+    // A submission is no judgement: the non-person is refused for what it lacks.
+    expect(refused(caseWith(), decideOn("documents", "Submit"), actors.system).code).toBe(
+      "not-permitted",
     );
-    // A review the case has not added yet is still a judgement.
-    const unadded = caseWith({
-      ...s,
-      definition: withRequirement("legal", { discretionary: true }),
-    });
-    expect(targetsJudgement(unadded, decideOn("legal", "Approve"), now)).toBe(true);
   });
 });
 
@@ -1476,8 +1536,9 @@ describe("difference", () => {
     expect(
       ok(replaced, { command: "set-fact", attribute: "amount", value: 40000 }, actors.ana)
         .difference,
-    ).toEqual({ ...noDifference(), sentences: [] });
-    expect(noDifference().sentences).toEqual(["Nothing about this case changes."]);
+    ).toMatchObject({ introduced: [], withdrawn: [], needsReconfirmation: [], sentences: [] });
+    const same = evaluate(replaced, now);
+    expect(difference(same, same).sentences).toEqual(["Nothing about this case changes."]);
   });
 });
 
@@ -1503,7 +1564,8 @@ describe("start-case", () => {
       "legal",
       "approval",
     ]);
-    expect(s.evaluation.requirements.map((r) => r.status)).toEqual([
+    expect(s.before.requirements).toEqual([]);
+    expect(s.after.requirements.map((r) => r.status)).toEqual([
       "open",
       "blocked",
       "blocked",
@@ -1524,8 +1586,8 @@ describe("start-case", () => {
     });
     expect(s.entry.detail.opened).toHaveLength(4);
     expect(s.entry).toMatchObject({
-      evidenceId: s.evidence.id,
-      evidenceIds: [s.evidence.id],
+      evidenceId: s.evidence?.id,
+      evidenceIds: [s.evidence?.id],
       policyVersionIds: [],
       detail: { changes: [] },
     });
@@ -1542,9 +1604,7 @@ describe("start-case", () => {
     ]);
     expect(s.ended).toBeUndefined();
     const low = startCase(input({ amount: 100 }, "2"), actors.ana, now);
-    expect(low.evaluation.requirements.find((r) => r.id === "legal")?.status).toBe(
-      "not_applicable",
-    );
+    expect(low.after.requirements.find((r) => r.id === "legal")?.status).toBe("not_applicable");
     expect((low.entry.detail.opened ?? []).map((o) => o.requirement_id)).not.toContain("legal");
   });
 
@@ -1562,7 +1622,7 @@ describe("start-case", () => {
       now,
     );
     expect(s.ended).toEqual({ state: "approved" });
-    expect(s.evaluation.ended?.state).toBe("approved");
+    expect(s.after.ended?.state).toBe("approved");
     expect(s.entry.detail.changes.map((c) => c.kind)).toEqual(["ended"]);
   });
 });

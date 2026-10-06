@@ -25,8 +25,7 @@ const citedVersionIds = (ctx: Context, a: RequirementAnalysis): string[] =>
 /** Why a Requirement takes no Decision now, whoever asks; `decide` and `reconfirm` both start here. */
 function gate(ctx: Context, a: RequirementAnalysis, verb: string): Refusal | null {
   if (a.status === "blocked") return refusals.blocked(a.spec.name, verb, waitsFor(ctx.analysis, a));
-  if (!isDecidable(a.status))
-    return refusals.notWorkable(a.spec.name, verb, statusPhrase[a.status]);
+  if (!isDecidable(a.status)) return refusals.notOpen(a.spec.name, verb, statusPhrase[a.status]);
   const missing = policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).missing[0];
   return missing ? refusals.noPolicyVersion(missing, a.spec.name, verb) : null;
 }
@@ -35,10 +34,9 @@ export const decide: Handler<Input<"decide">> = {
   check(ctx) {
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
-    const closed = gate(ctx, a, "decided");
-    if (closed) return closed;
-    const eligibility = decideRefusal(a, ctx.actor, ctx.state, ctx.analysis);
-    if (eligibility) return eligibility;
+    // Who may decide comes before the Requirement's state, so a non-person hears that first.
+    const refused = decideRefusal(a, ctx.actor, ctx.state, ctx.analysis) ?? gate(ctx, a, "decided");
+    if (refused) return refused;
     const outcome = a.spec.outcomes.find((o) => o.name === ctx.input.outcome);
     if (!outcome) {
       return refusals.unknownOutcome(
@@ -99,7 +97,6 @@ export const decide: Handler<Input<"decide">> = {
       }
     }
     return {
-      command: "decide",
       state: {
         ...ctx.state,
         decisions: [...ctx.state.decisions, decision],
@@ -126,7 +123,7 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
     if (isRefusal(a)) return a;
     if (a.decisions.superseded.has(original.id)) return refusals.decisionSuperseded(a.spec.name);
     if (!a.decisions.affected.has(original.id)) return refusals.reconfirmNotNeeded(a.spec.name);
-    return gate(ctx, a, "reconfirmed") ?? decideRefusal(a, ctx.actor, ctx.state, ctx.analysis);
+    return decideRefusal(a, ctx.actor, ctx.state, ctx.analysis) ?? gate(ctx, a, "reconfirmed");
   },
   apply(ctx) {
     const original = ctx.state.decisions.find(
@@ -150,7 +147,6 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
       reconfirmsDecisionId: original.id,
     };
     return {
-      command: "reconfirm",
       state: {
         ...ctx.state,
         decisions: [...ctx.state.decisions, decision],

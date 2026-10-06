@@ -205,7 +205,11 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
         requirement_id: "budget",
         outcome: "Approve",
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "refused") &&
+        (e.details.refusal as { code: string }).code === "not-a-person",
+    );
     await expect(
       h.service.execute("waive-requirement", system, {
         project_id: projectId,

@@ -98,6 +98,7 @@ describe("canonical JSON", () => {
     const value = { at: new Date(0), gone: undefined, f: () => 1, list: [undefined, 1] };
     expect(canonical(value)).toBe(JSON.stringify({ at: new Date(0), list: [null, 1] }));
     expect(canonical(Object.assign(Object.create(null), { b: 1, a: 2 }))).toBe('{"a":2,"b":1}');
+    expect(() => canonical(undefined)).toThrow(TypeError);
   });
 });
 
@@ -109,12 +110,7 @@ describe("words", () => {
   });
 
   it("names a literal's type, lowers a name unless it opens with two capitals, and ends a sentence once", () => {
-    expect([null, 1, true, "x"].map(literalType)).toEqual([
-      "not set",
-      "a number",
-      "yes or no",
-      "text",
-    ]);
+    expect([1, true, "x"].map(literalType)).toEqual(["a number", "yes or no", "text"]);
     expect(lower("User GUIDE")).toBe("user GUIDE");
     expect(lower("NDA")).toBe("NDA");
     expect(stop("Done. Really")).toBe("Done. Really.");

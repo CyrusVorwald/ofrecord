@@ -57,12 +57,13 @@ export interface EmailAttached {
 
 /** Refuses a type the Requirement does not name, before any bytes are stored. */
 async function requireType(ctx: OperationContext, spec: Requirement | undefined, slug: string) {
-  if (spec?.requires?.documents?.some((e) => e.type === slug)) return;
+  if (!spec) throw refused(refusals.unknownRequirement());
+  if (spec.requires?.documents?.some((e) => e.type === slug)) return;
   const type = await one<{ name: string }>(
     ctx.tx,
     sql`SELECT name FROM document_types WHERE slug = ${slug}`,
   );
-  throw refused(refusals.typeNotNeeded(spec?.name ?? "This requirement", type?.name));
+  throw refused(refusals.typeNotNeeded(spec.name, type?.name));
 }
 
 /** The link a post from the emailed page acts under, checked and left unused, on channel email. */

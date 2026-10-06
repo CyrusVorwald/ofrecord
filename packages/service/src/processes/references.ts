@@ -22,7 +22,7 @@ export async function resolveReferences(
     sql`SELECT slug, name FROM policies WHERE archived_at IS NULL AND (project_id IS NULL OR project_id = ${scope.projectId})
          ORDER BY project_id NULLS FIRST`,
   );
-  const attributes = await rows<{ slug: string; name: string; type: string }>(
+  const attributes = await rows<References["attributes"][number]>(
     tx,
     sql`SELECT slug, name, type FROM attributes
          WHERE archived_at IS NULL AND (object_id = ${scope.objectId} OR process_id = ${scope.processId ?? null}::uuid)`,

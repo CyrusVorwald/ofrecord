@@ -35,6 +35,7 @@ export const refusalCodes = [
   "rationale-required",
   "reason-required",
   "reassign-all",
+  "reassign-barred",
   "reassign-no-one",
   "reassign-not-allowed",
   "reassign-not-eligible",

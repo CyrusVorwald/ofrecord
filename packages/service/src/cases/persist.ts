@@ -1,11 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import {
-  emptyEvaluation,
-  type HistoryEntry,
-  type Result,
-  type Started,
-  storedStatus,
-} from "@ofrecord/engine";
+import { type HistoryEntry, type Result, storedStatus } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { emitEvents, type OutboundEvent } from "../events.ts";
@@ -37,7 +31,7 @@ import { historyColumns } from "./rows.ts";
 export interface PersistInput {
   ctx: OperationContext;
   loaded: Pick<LoadedCase, "row" | "projectId" | "requirementRowIds">;
-  result: Result | Started;
+  result: Result;
   /** The history row's id, minted before the engine ran so the rows it creates can name it. */
   historyId: string;
   /** For `set-fact`, the value row's id, minted beforehand. */
@@ -61,38 +55,6 @@ export interface Persisted {
   emit(): Promise<void>;
 }
 
-/** What `run` and `startCase` produce, read the same way. */
-interface Outputs {
-  before: Evaluation;
-  after: Evaluation;
-  entry: HistoryEntry;
-  decision: Result["decision"];
-  evidence: Result["evidence"];
-  supersedesEvidenceId: string | undefined;
-  supersededDecisionIds: string[];
-}
-
-const outputsOf = (r: Result | Started): Outputs =>
-  "before" in r
-    ? {
-        before: r.before,
-        after: r.after,
-        entry: r.entry,
-        decision: r.decision,
-        evidence: r.evidence,
-        supersedesEvidenceId: r.supersedesEvidenceId,
-        supersededDecisionIds: r.supersededDecisionIds,
-      }
-    : {
-        before: emptyEvaluation,
-        after: r.evaluation,
-        entry: r.entry,
-        decision: undefined,
-        evidence: r.evidence,
-        supersedesEvidenceId: undefined,
-        supersededDecisionIds: [],
-      };
-
 interface Writer {
   tx: Tx;
   scope: Scope;
@@ -105,11 +67,10 @@ interface Writer {
 
 export async function persistResult(input: PersistInput): Promise<Persisted> {
   const { ctx, loaded, result } = input;
-  const out = outputsOf(result);
   const sequence = result.state.lastSequence;
   // Requirement rows that do not exist yet get their ids now: the history row may name one.
   const requirementRowIds = new Map(loaded.requirementRowIds);
-  for (const r of out.after.requirements) {
+  for (const r of result.after.requirements) {
     if (!requirementRowIds.has(r.id)) requirementRowIds.set(r.id, uuidv7());
   }
   const w: Writer = {
@@ -123,14 +84,21 @@ export async function persistResult(input: PersistInput): Promise<Persisted> {
       requirementId ? (requirementRowIds.get(requirementId) ?? null) : null,
   };
 
-  const xid = await insertHistory(w, input, out.entry, sequence);
-  await upsertCaseRequirements(w, result, out.after, loaded.requirementRowIds, requirementRowIds);
-  if (out.decision) await insertDecision(w, out, ctx.actor.displayName, result.state.names.actors);
-  if (out.evidence) await insertEvidence(w, out.evidence, out.supersedesEvidenceId);
-  if (out.supersededDecisionIds.length) {
+  const xid = await insertHistory(w, input, result.entry, sequence);
+  await upsertCaseRequirements(
+    w,
+    result,
+    result.after,
+    loaded.requirementRowIds,
+    requirementRowIds,
+  );
+  if (result.decision)
+    await insertDecision(w, result, ctx.actor.displayName, result.state.names.actors);
+  if (result.evidence) await insertEvidence(w, result.evidence, result.supersedesEvidenceId);
+  if (result.supersededDecisionIds.length) {
     await w.tx.execute(
       sql`UPDATE decisions SET superseded_by_history_id = ${w.historyId}
-           WHERE id = ANY(${uuidArray(out.supersededDecisionIds)}) AND superseded_by_history_id IS NULL`,
+           WHERE id = ANY(${uuidArray(result.supersededDecisionIds)}) AND superseded_by_history_id IS NULL`,
     );
   }
   await updateCaseRow(w, loaded.row.process_version_id, input.processVersionId, result.ended);
@@ -139,7 +107,7 @@ export async function persistResult(input: PersistInput): Promise<Persisted> {
     projectId: w.projectId,
     rowIdOf: w.rowIdOf,
     desired: result.assignments,
-    evaluation: out.after,
+    evaluation: result.after,
     reassigned: result.reassigned,
     historyId: w.historyId,
   };
@@ -148,20 +116,20 @@ export async function persistResult(input: PersistInput): Promise<Persisted> {
     projectId: w.projectId,
     caseId: w.caseId,
     opened: done.opened,
-    before: out.before,
-    after: out.after,
-    returning: returningOf(out.decision, result.state.changes),
+    before: result.before,
+    after: result.after,
+    returning: returningOf(result.decision, result.state.changes),
     skipActorId: w.scope.actorId,
   });
   return {
     xid,
-    emit: () => emitCaseEvents(w, input, out, result.events, done, reconcile),
+    emit: () => emitCaseEvents(w, input, result, result.events, done, reconcile),
   };
 }
 
 /** The Return a Decision recorded: who, why, from which Requirement, and what it reopened. */
 function returningOf(
-  decision: Outputs["decision"],
+  decision: Result["decision"],
   changes: Result["state"]["changes"],
 ): Returning | undefined {
   if (decision?.effect !== "returns") return undefined;
@@ -207,7 +175,7 @@ async function insertHistory(
  */
 async function upsertCaseRequirements(
   w: Writer,
-  result: Result | Started,
+  result: Result,
   after: Evaluation,
   existing: ReadonlyMap<string, string>,
   requirementRowIds: Map<string, string>,
@@ -251,11 +219,11 @@ async function upsertCaseRequirements(
 
 async function insertDecision(
   w: Writer,
-  out: Outputs,
+  out: Result,
   actorDisplayName: string,
   actorNames: Record<string, string>,
 ): Promise<void> {
-  const d = out.decision as NonNullable<Outputs["decision"]>;
+  const d = out.decision as NonNullable<Result["decision"]>;
   const requirement =
     out.before.requirements.find((r) => r.id === d.requirementId) ??
     out.after.requirements.find((r) => r.id === d.requirementId);
@@ -271,7 +239,7 @@ async function insertDecision(
 
 async function insertEvidence(
   w: Writer,
-  item: NonNullable<Outputs["evidence"]>,
+  item: NonNullable<Result["evidence"]>,
   supersedesEvidenceId: string | undefined,
 ): Promise<void> {
   await w.tx.execute(
@@ -303,7 +271,7 @@ async function updateCaseRow(
 async function emitCaseEvents(
   w: Writer,
   input: PersistInput,
-  out: Outputs,
+  out: Result,
   derived: Result["events"],
   assignments: Reconciled,
   reconcile: ReconcileInput,

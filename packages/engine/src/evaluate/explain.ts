@@ -14,14 +14,14 @@ import {
   byCodeUnit,
   capitalize,
   count,
-  daysBetween,
   describeTests,
   formatDate,
   joinNames,
   renderLiteral,
   stop,
+  theMilestone,
 } from "../text.ts";
-import { askedOf, reassignmentOf } from "./actions.ts";
+import { askedOf } from "./actions.ts";
 import { factOf, matchesTests } from "./applicability.ts";
 import { satisfyingDecisions, type Trigger } from "./decisions.ts";
 import { evidenceLabel, the } from "./evidence.ts";
@@ -31,7 +31,6 @@ import {
   milestoneName,
   nameOrId,
   requirementName,
-  theMilestone,
   waitsFor,
 } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
@@ -164,13 +163,16 @@ function waitingOnWords(input: {
   return named.length ? joinNames(named) : null;
 }
 
-/** What the Case page and a list row say of a Requirement no one is able to act on. */
-const NO_ONE_ABLE = "no one is currently able to act on this";
+/**
+ * The one wording of a Requirement no one is able to act on, which the Case page, a list row, the
+ * headline, the blockers, and a preview share: "No one is currently able to act on Budget review."
+ */
+const NO_ONE_ABLE = "no one is currently able to act on";
 
 /** A list row's "waiting on you and Sam Lee", which follows the Requirement's name. */
 export const waitingOnPhrase = (input: Parameters<typeof waitingOnWords>[0]): string => {
   const who = waitingOnWords(input);
-  return who ? `waiting on ${who}` : NO_ONE_ABLE;
+  return who ? `waiting on ${who}` : `${NO_ONE_ABLE} this`;
 };
 
 /** Whom a Requirement waits on as the evaluation reads it; null when no one can decide it. */
@@ -186,7 +188,7 @@ const whoIsAsked = (a: RequirementAnalysis, state: CaseState, reader?: string): 
 /** "Waiting on Sam Lee and Ada Approver."; to Ada Approver as the reader, "Waiting on you and Sam Lee." */
 function whoSentence(a: RequirementAnalysis, state: CaseState, reader?: string): string {
   const who = whoIsAsked(a, state, reader);
-  return who ? `Waiting on ${who}.` : `${capitalize(NO_ONE_ABLE)}.`;
+  return who ? `Waiting on ${who}.` : `${capitalize(NO_ONE_ABLE)} this.`;
 }
 
 /**
@@ -201,7 +203,7 @@ export function whyYouMayAct(
   mayAct: boolean,
 ): string | null {
   if (!reader || !mayAct) return null;
-  if (reassignmentOf(a, state)?.actorIds?.includes(reader)) {
+  if (a.reassignment?.actorIds?.includes(reader)) {
     return "This requirement was reassigned to you.";
   }
   const policy = a.spec.assignment;
@@ -223,7 +225,7 @@ export function reasonHelp(outcomes: readonly { name: string; effect: OutcomeEff
 /**
  * Who the Case waits on and for what, as one sentence addressed to the reader, with the
  * Requirements waiting on them: "Waiting on you for Approval and on Rowan Reviewer for Legal
- * review."; "No one is able to act on Budget review." Null once the Case has
+ * review."; "No one is currently able to act on Budget review." Null once the Case has
  * ended, whose end is its own sentence.
  */
 export function headline(
@@ -251,18 +253,9 @@ export function headline(
   const text = ordered.length
     ? `Waiting on ${joinNames(ordered.map(([who, names], i) => `${i ? "on " : ""}${who} for ${joinNames(names)}`))}.`
     : nobody.length
-      ? `No one is able to act on ${joinNames(nobody)}.`
+      ? `${capitalize(NO_ONE_ABLE)} ${joinNames(nobody)}.`
       : null;
   return { headline: text, waitingOnYou };
-}
-
-/** "It is due on 3 May 2026."; once passed, "It was due today." or "It was due 2 days ago." */
-function dueSentence(dueAt: Date, now: Date): string {
-  if (dueAt.getTime() < now.getTime()) {
-    const days = daysBetween(dueAt, now);
-    return days === 0 ? "It was due today." : `It was due ${count(days, "day")} ago.`;
-  }
-  return `It is due on ${formatDate(dueAt)}.`;
 }
 
 function returnSentences(
@@ -362,9 +355,16 @@ export function statusExplanation(
   return parts.join(" ");
 }
 
-/** The deadline of a Requirement still to be worked, as its own sentence; null otherwise. */
-export const dueSentenceOf = (a: RequirementAnalysis, now: Date): string | null =>
-  a.dueAt && isWorkable(a.status) ? dueSentence(a.dueAt, now) : null;
+/**
+ * The deadline of a Requirement still to be worked, as its own sentence: "It is due on 3 May
+ * 2026."; once passed, "It was due today." or "It was due 2 days ago." Null otherwise.
+ */
+export function dueSentenceOf(a: RequirementAnalysis, now: Date): string | null {
+  if (!a.dueAt || !isWorkable(a.status)) return null;
+  if (a.dueAt.getTime() >= now.getTime()) return `It is due on ${formatDate(a.dueAt)}.`;
+  const days = Math.floor((now.getTime() - a.dueAt.getTime()) / 86_400_000);
+  return days === 0 ? "It was due today." : `It was due ${count(days, "day")} ago.`;
+}
 
 /**
  * What a Requirement asks of the reader, by its kind and state and the actions open to them:
@@ -463,14 +463,15 @@ export function blockers(
   if (analysis.ended) return [refusals.ended(analysis.ended.state, analysis.ended.at).message];
   const out: string[] = [];
   const seen = new Set<string>();
-  /** Where a Requirement stands, after its name: "is waiting on you", "waits for Budget review". */
-  const standing = (a: RequirementAnalysis): string => {
+  /**
+   * Where a Requirement stands, after its name: "is waiting on you", "waits for Budget review";
+   * null when it is open and no one is able to act on it.
+   */
+  const standing = (a: RequirementAnalysis): string | null => {
     if (a.status === "blocked") return `waits for ${joinNames(waitsFor(analysis, a))}`;
-    if (a.status === "open") {
-      const who = whoIsAsked(a, state, reader);
-      return who ? `is waiting on ${who}` : "has no one able to act on it";
-    }
-    return statusPhrase[a.status];
+    if (a.status !== "open") return statusPhrase[a.status];
+    const who = whoIsAsked(a, state, reader);
+    return who && `is waiting on ${who}`;
   };
   /** What a blocked Requirement's own blockers wait on, each once. */
   const dependencies = (a: RequirementAnalysis) => {
@@ -485,7 +486,8 @@ export function blockers(
     const a = analysis.requirements.get(id);
     if (!a || seen.has(id)) return;
     seen.add(id);
-    out.push(`${a.spec.name} ${standing(a)}.`);
+    const phrase = standing(a);
+    out.push(phrase ? `${a.spec.name} ${phrase}.` : `${capitalize(NO_ONE_ABLE)} ${a.spec.name}.`);
     dependencies(a);
   };
   for (const m of analysis.normalized.milestones.values()) {
@@ -499,7 +501,7 @@ export function blockers(
         : undefined;
     if (only && !seen.has(only.id)) {
       seen.add(only.id);
-      out.push(`${subject} waits for ${only.spec.name}, which ${standing(only)}.`);
+      out.push(`${subject} waits for ${only.spec.name}, which ${standing(only) ?? NO_ONE_ABLE}.`);
       dependencies(only);
       continue;
     }

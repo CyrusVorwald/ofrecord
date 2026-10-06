@@ -1,8 +1,8 @@
 /** Pure engine. No I/O. See docs/case-model.md and docs/process-definition.md. */
 
 import type { ProcessDefinition, Refusal } from "@ofrecord/schemas";
+import { addEvidenceDenied } from "./commands/data.ts";
 import { migrationPlan as plan } from "./commands/lifecycle.ts";
-import { addEvidenceRefusal } from "./evaluate/actions.ts";
 import {
   analyzeEvidence,
   type DocumentTarget,
@@ -16,37 +16,18 @@ import { type Assignment, assignments as project } from "./projections.ts";
 import { refusals } from "./refusals.ts";
 import type { Actor, CaseState } from "./state.ts";
 
-export type {
-  CommandInput,
-  Ended,
-  HistoryEntry,
-  Opened,
-  Preview,
-  Refused,
-  Result,
-  Started,
-  StartInput,
-} from "./commands/run.ts";
-export {
-  emptyEvaluation,
-  historyCommand,
-  preview,
-  run,
-  startCase,
-  targetsJudgement,
-} from "./commands/run.ts";
+export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
+export { historyCommand, preview, run, startCase } from "./commands/run.ts";
 export { definitionChanges } from "./definition-changes.ts";
 export { attributeUses, definitionSentences } from "./definition-sentences.ts";
-export { consequence, difference, noDifference } from "./difference.ts";
+export { consequence, difference } from "./difference.ts";
 export { isPerson } from "./evaluate/actions.ts";
-export type { DocumentTarget, StaleReason } from "./evaluate/evidence.ts";
 /**
  * The sentence a page shows for a Decision, for a reader, an explanation with its deadline, and
  * whom a list row's Requirement waits on.
  */
 export { decisionSentence, explanationWithDue, waitingOnPhrase } from "./evaluate/explain.ts";
 export { asks, evaluate } from "./evaluate/index.ts";
-export { storedStatus } from "./evaluate/requirements.ts";
 export {
   type HistoryNameFields,
   type HistoryNames,
@@ -54,9 +35,11 @@ export {
   historyNameFields,
   historySentence,
   historyStateSentence,
+  openSentence,
+  startSentence,
 } from "./history-sentence.ts";
 export type { Assignment, ClosedReason } from "./projections.ts";
-export { closedReason } from "./projections.ts";
+export { closedReason, storedStatus } from "./projections.ts";
 export { refusals } from "./refusals.ts";
 export type * from "./state.ts";
 export { isPending, isWorkable } from "./status.ts";
@@ -121,21 +104,19 @@ export function fileTarget(
 }
 
 /**
- * Why the Actor may not add a file toward a Requirement, by `add-evidence`'s rule, so the service
- * refuses before it reads the file; null when they may.
+ * Why the Actor may not add a file toward a Requirement, by `add-evidence`'s own check, so the
+ * service refuses before it reads the file; null when they may.
  */
-export function addFileRefusal(
+export const addFileRefusal = (
   state: CaseState,
   requirementId: string,
   actor: Actor,
   now: Date,
-): Refusal | null {
-  const a = analyze(state, now).requirements.get(requirementId);
-  return a ? addEvidenceRefusal(a, actor, state) : refusals.unknownRequirement();
-}
+): Refusal | null =>
+  addEvidenceDenied({ state, analysis: analyze(state, now), actor }, requirementId);
 
 /** Where one Evidence item stands: why it is stale, if it is, and the item that superseded it. */
-export interface EvidenceStanding {
+interface EvidenceStanding {
   stale: StaleReason | null;
   /** Why it is stale as a person reads it, naming the Requirement it was bound toward, if any. */
   staleSentence: string | null;

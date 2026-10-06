@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { emptyEvaluation, preview, run } from "./commands/run.ts";
 import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
-import { consequence } from "./difference.ts";
+import { consequence, difference } from "./difference.ts";
 import { decisionSentence, waitingOnPhrase } from "./evaluate/explain.ts";
 import { asks, evaluate } from "./evaluate/index.ts";
 import { findings } from "./findings.ts";
@@ -30,6 +30,8 @@ import {
   type HistorySentenceEntry,
   historySentence,
   historyStateSentence,
+  openSentence,
+  startSentence,
 } from "./history-sentence.ts";
 import { evidenceStanding } from "./index.ts";
 import { refusals, statusPhrase } from "./refusals.ts";
@@ -132,7 +134,7 @@ describe("how the engine writes", () => {
       findings.unknownReference(r.name, name.role, "r"),
       findings.unknownCompletion(name.other),
       findings.unsatisfiable(r.name, "no one is asked to decide it", "r"),
-      findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: "mandatory" }),
+      findings.mandatoryBypass({ milestone: m, requirement: r }),
       findings.noFinal(),
       findings.neverSatisfies(r.name, "r"),
       findings.nonHumanJudgement(r.name, "approval", "r"),
@@ -269,7 +271,7 @@ describe("how the engine writes", () => {
     );
     expect(sampled.requirements).toEqual({
       r: `${name.requirement}: an acknowledgement by anyone with the ${name.role} role, needing 2 decisions, due within 1 hour, added only when needed.`,
-      o: `${name.other}: an acknowledgement by ana@example.org and sam@example.org, needing a decision from each person asked, asking for the Signed Form, 2 budget documents, and 1 evidence item.`,
+      o: `${name.other}: an acknowledgement by ana@example.org and sam@example.org, needing a decision from each person asked, asking for the Signed Form, 2 budget documents, and 1 piece of evidence.`,
       n: `${name.requirement}: an acknowledgement, with no one asked, after gone, by someone other than whoever decided gone.`,
     });
     const worded = definitionSentences(
@@ -499,8 +501,8 @@ describe("how the engine writes", () => {
       refusals.typeNotNeeded(r, "Budget"),
       refusals.typeNotNeeded(r, undefined),
       refusals.removedRequirement(r, at(1)),
-      refusals.notWorkable(r, "decided", "is already satisfied"),
-      refusals.evidenceToward(r, "no longer applies"),
+      refusals.notOpen(r, "decided", "is already satisfied"),
+      refusals.evidenceTargetClosed(r, "no longer applies"),
       refusals.blocked(r, "decided", [name.other, `the ${name.milestone} milestone`]),
       refusals.blocked(r, "removed", [`the ${name.milestone} milestone`]),
       refusals.unknownOutcome(r, "Maybe", [name.outcome, "Return"]),
@@ -516,12 +518,13 @@ describe("how the engine writes", () => {
       refusals.reconfirmNotNeeded(r),
       refusals.decisionSuperseded(r),
       refusals.waiveBlocked(r, [name.other]),
-      refusals.mandatoryRemoval(r),
+      refusals.mandatory(r),
       refusals.alreadyPresent(r),
-      refusals.nameTheRequirement(),
+      refusals.requirementUnnamed(),
       refusals.notDiscretionary("vendor-record-review"),
       refusals.invalidRequirement([`${r} waits for itself.`]),
       refusals.reassignNotEligible(name.actor, r),
+      refusals.reassignBarred(name.actor, r, name.other),
       refusals.reassignNoOne(r),
       refusals.reassignAll(r),
       refusals.reassignNotAllowed(name.actor, r),
@@ -605,7 +608,11 @@ describe("how the engine writes", () => {
         "vendor-record-review is not a requirement this process adds when needed.",
       ],
       ["invalid-requirement", `${r} waits for itself.`],
-      ["reassign-not-eligible", `${name.actor} is not eligible for ${r}.`],
+      ["reassign-not-eligible", `${name.actor} is not among the people asked on ${r}.`],
+      [
+        "reassign-barred",
+        `${name.actor} cannot be asked on ${r} because they decided ${name.other}.`,
+      ],
       ["reassign-no-one", `Name at least one person to reassign ${r} to.`],
       ["reassign-all", `${r} cannot be reassigned because everyone named must decide it.`],
       [
@@ -637,7 +644,7 @@ describe("how the engine writes", () => {
     ]);
     // How each status reads inside a refusal.
     const statuses = Object.values(statusPhrase).map(
-      (phrase) => refusals.notWorkable(r, "waived", phrase).message,
+      (phrase) => refusals.notOpen(r, "waived", phrase).message,
     );
     expect(statuses).toEqual(
       [
@@ -1109,6 +1116,54 @@ describe("how the engine writes", () => {
       "Someone",
       "You",
     ]);
+  });
+
+  it("words a requirement no one is able to act on one way everywhere, and says when nothing changes", () => {
+    const [documents] = purchaseRequest.requirements as [Requirement];
+    const alone = caseWith({
+      definition: {
+        ...purchaseRequest,
+        requirements: [documents],
+        stages: [],
+        milestones: [
+          { id: "approved", name: "Approved", requires: ["documents"], final: "approved" },
+        ],
+      },
+      eligibility: { documents: [] },
+    });
+    const e = evaluate(alone, at(9));
+    const pool = evaluate(
+      caseWith({ eligibility: { ...caseWith().eligibility, documents: [] } }),
+      at(9),
+    );
+    const sentences = [
+      e.headline ?? "",
+      ...e.blockers,
+      pool.blockers[1] ?? "",
+      ...difference(e, e).sentences,
+    ];
+    expect(sentences).toEqual([
+      "No one is currently able to act on Quote and justification.",
+      "The Approved milestone waits for Quote and justification, which no one is currently able to act on.",
+      "No one is currently able to act on Quote and justification.",
+      "Nothing about this case changes.",
+    ]);
+    expect(e.requirements[0]?.explanation).toMatch(/^No one is currently able to act on this\./);
+    expectWritten(sentences, stateNames(caseWith()));
+    // The start and standing lines the emailed pages and the Audit package print.
+    const lines = [
+      startSentence({ ana: name.actor }, "ana", at(1)),
+      startSentence({}, "ghost", at(1)),
+      openSentence([name.requirement, name.other]),
+      openSentence([]),
+    ];
+    expect(lines).toEqual([
+      `Started by ${name.actor} on 1 May 2026.`,
+      "Started by Someone on 1 May 2026.",
+      `Open: ${name.requirement} and ${name.other}.`,
+      "Nothing open.",
+    ]);
+    expectWritten(lines, sampleNames);
   });
 
   it("says a reconfirmation reconfirmed the decision, not that it chose an Outcome", () => {

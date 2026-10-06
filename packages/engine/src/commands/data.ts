@@ -1,3 +1,4 @@
+import type { Refusal } from "@ofrecord/schemas";
 import { addEvidenceRefusal, permissions } from "../evaluate/actions.ts";
 import { evidenceLabel, supersedes, the } from "../evaluate/evidence.ts";
 import { analyze } from "../evaluate/requirements.ts";
@@ -18,31 +19,42 @@ const replaced = (ctx: Context<Input<"add-evidence">>) =>
     (e) => !ctx.analysis.evidence.superseded.has(e.id) && supersedes(ctx.input, e),
   );
 
+/**
+ * Why the Actor may not add evidence toward the Requirement, or toward the Case when none is named,
+ * or null: `add-evidence`'s own check, which the service also runs before it reads a file.
+ */
+export function addEvidenceDenied(
+  ctx: Pick<Context, "state" | "analysis" | "actor">,
+  requirementId: string | undefined,
+): Refusal | null {
+  const denied = requirePermission(ctx, permissions.write, "add evidence");
+  if (denied || !requirementId) return denied;
+  const a = requirementOf(ctx, requirementId);
+  if (isRefusal(a)) return a;
+  if (!a.applies) return refusals.evidenceTargetClosed(a.spec.name, statusPhrase[a.status]);
+  return addEvidenceRefusal(a, ctx.actor, ctx.state);
+}
+
 /** `add-evidence` is the only path from a Document onto a Case (docs/documents.md). */
 export const addEvidence: Handler<Input<"add-evidence">> = {
   check(ctx) {
-    const denied = requirePermission(ctx, permissions.write, "add evidence");
+    const denied = addEvidenceDenied(ctx, ctx.input.requirementId);
     if (denied) return denied;
-    const a = ctx.input.requirementId ? requirementOf(ctx, ctx.input.requirementId) : undefined;
-    if (a && isRefusal(a)) return a;
-    if (a && !a.applies) return refusals.evidenceToward(a.spec.name, statusPhrase[a.status]);
-    const ineligible = a && addEvidenceRefusal(a, ctx.actor, ctx.state);
-    if (ineligible) return ineligible;
     // The Version bound in its place already is no newer Version (docs/documents.md).
     const current = replaced(ctx);
     if (!current?.documentVersionId || current.documentVersionId !== ctx.input.documentVersionId)
       return null;
+    const toward = ctx.input.requirementId;
     return refusals.evidenceAlreadyAdded(
       the(evidenceLabel(current, ctx.state.names)),
-      a?.spec.name,
+      toward && ctx.analysis.requirements.get(toward)?.spec.name,
     );
   },
   apply(ctx) {
-    const { command, evidenceId, ...rest } = ctx.input;
+    const { command: _, evidenceId, ...rest } = ctx.input;
     const item: EvidenceItem = { id: evidenceId, sequence: ctx.sequence, at: ctx.now, ...rest };
     const superseded = replaced(ctx);
     return {
-      command,
       state: { ...ctx.state, evidence: [...ctx.state.evidence, item], lastSequence: ctx.sequence },
       authority: "project.write",
       ...(ctx.input.requirementId ? { requirementId: ctx.input.requirementId } : {}),
@@ -65,7 +77,6 @@ export const setFact: Handler<Input<"set-fact">> = {
     // A cleared value leaves no row for the entry to name, so the entry names its Attribute.
     const cleared = value === null || (Array.isArray(value) && value.length === 0);
     return {
-      command: "set-fact",
       ...(cleared ? { changedAttributes: [attribute] } : {}),
       state: {
         ...ctx.state,
@@ -106,7 +117,6 @@ export const reevaluate: Handler<Input<"reevaluate">> = {
       );
     });
     return {
-      command: "reevaluate",
       state: changed ? next : ctx.state,
       authority: "system",
       changed,

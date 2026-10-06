@@ -47,7 +47,7 @@ Every change to a Case is a command with a `preview` that returns the evaluation
 | `add-requirement`, `remove-requirement` | changes the Requirement set; a discretionary Requirement by id, or an inline definition verified like a saved one, including for dependency cycles; a Requirement added by command, even one the definition knows, blocks every final Milestone and `close-case` until satisfied, waived, or withdrawn; `mandatory` and `strict` cannot be removed, and a Requirement is not removed while its dependencies do not hold | `route` |
 | `waive-requirement` | marks a Requirement waived, with a reason; refused for `strict` and while its dependencies do not hold | waive |
 | `override-veto` (2) | supersedes a veto, with a reason | override |
-| `reassign` | changes who is asked, without touching Decisions; the new assignee must be eligible; refused under `all`; cleared by `reopen-requirement` | `project.assignments.manage`, or the assignee where the Requirement allows (under a Role policy, any eligible Actor) |
+| `reassign` | changes who is asked, without touching Decisions; the new assignee must be eligible and not barred by separation of duties (`reassign-barred`); refused under `all`; kept through a Return, cleared by `reopen-requirement` or a removal | `project.assignments.manage`, or the assignee where the Requirement allows (under a Role policy, any eligible Actor) |
 | `reopen-requirement` | reopens a satisfied, waived, or vetoed Requirement; its Decisions become superseded; dependents follow the impact policy | `route` |
 | `close-case` | ends the Case as `closed`, with a reason | `route` |
 | `reopen-case` (2) | returns an ended Case to active, with a reason | `route` |

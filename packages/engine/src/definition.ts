@@ -8,6 +8,7 @@ import {
   type Requirement,
   type Stage,
 } from "@ofrecord/schemas";
+import { byCodeUnit } from "./text.ts";
 
 /** Defaults from docs/process-definition.md applied at verification and evaluation; the saved definition is as authored. */
 type ImpactTriggers = Required<Omit<ImpactPolicy, "perRequirement">>;
@@ -143,13 +144,13 @@ export function graph(n: Normalized): Map<Node, Node[]> {
   };
   for (const r of n.requirements.values()) {
     const node = requirementNode(r.id);
-    edges.set(node, edges.get(node) ?? []);
+    edges.set(node, []);
     for (const d of r.requirementDependencies) add(node, requirementNode(d));
     for (const m of r.milestoneDependencies) add(node, milestoneNode(m));
   }
   for (const m of n.milestones.values()) {
     const node = milestoneNode(m.id);
-    edges.set(node, edges.get(node) ?? []);
+    edges.set(node, []);
     for (const r of m.requires) add(node, requirementNode(r));
   }
   return edges;
@@ -178,7 +179,7 @@ export function findCycle(edges: Map<Node, Node[]>): Node[] | null {
     if (s === "open") return path.slice(path.indexOf(node));
     state.set(node, "open");
     path.push(node);
-    for (const next of [...(edges.get(node) ?? [])].sort()) {
+    for (const next of [...(edges.get(node) ?? [])].sort(byCodeUnit)) {
       const cycle = visit(next);
       if (cycle) return cycle;
     }
@@ -186,7 +187,7 @@ export function findCycle(edges: Map<Node, Node[]>): Node[] | null {
     state.set(node, "done");
     return null;
   };
-  for (const node of [...edges.keys()].sort()) {
+  for (const node of [...edges.keys()].sort(byCodeUnit)) {
     const cycle = visit(node);
     if (cycle) return cycle;
   }

@@ -1,8 +1,7 @@
 import type { staleReasons } from "@ofrecord/schemas";
 import type { NormalizedRequirement } from "../definition.ts";
-import { typeName } from "../definition-sentences.ts";
 import type { CaseState, EvidenceItem, Names } from "../state.ts";
-import { capitalize, count, lower } from "../text.ts";
+import { capitalize, count, documentAsk, lower, typeName } from "../text.ts";
 
 /** Evidence supersession, staleness, and document requirement matching (docs/documents.md). */
 export interface EvidenceAnalysis {
@@ -122,13 +121,12 @@ export function requirementEvidence(
   const short: string[] = [];
   const types = new Map<string, boolean>();
   for (const entry of requirement.requires?.documents ?? []) {
-    const min = entry.min ?? 1;
-    const label = entry.role ?? typeName(state.names.documentTypes, entry.type);
-    needs.push(min === 1 ? label : count(min, `${label} document`));
+    const { label, asks } = documentAsk(entry, state.names.documentTypes);
+    needs.push(asks);
     const lacking = lackingFor(entry, current);
     types.set(entry.type, (types.get(entry.type) ?? false) || lacking > 0);
     if (lacking > 0) {
-      const what = min === 1 ? `the ${label}` : count(lacking, `more ${label} document`);
+      const what = asks === label ? `the ${label}` : count(lacking, `more ${label} document`);
       short.push(what);
       missing.push(`${capitalize(what)} ${lacking === 1 ? "is" : "are"} missing.`);
     }

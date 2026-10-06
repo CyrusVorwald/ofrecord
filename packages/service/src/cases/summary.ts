@@ -1,4 +1,4 @@
-import { formatDate } from "@ofrecord/engine";
+import { startSentence } from "@ofrecord/engine";
 import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { recordDisplayNames } from "../records/display-name.ts";
@@ -49,8 +49,8 @@ export interface CaseHeading {
   title: string;
   processName: string;
   number: number;
-  startedBy: string;
-  startedAt: Date;
+  /** "Started by Riley Requester on 1 October 2026.", the engine's sentence. */
+  started: string;
 }
 
 /** The Case's heading as the emailed pages and notices show it, its title the one stored on it. */
@@ -61,13 +61,14 @@ export function caseHeading(
     title: loaded.title,
     processName: loaded.processName,
     number: loaded.row.number,
-    startedBy: loaded.state.names.actors[loaded.row.created_by_actor_id] ?? "Someone",
-    startedAt: new Date(loaded.row.started_at),
+    started: startSentence(
+      loaded.state.names.actors,
+      loaded.row.created_by_actor_id,
+      new Date(loaded.row.started_at),
+    ),
   };
 }
 
 /** "Purchase request, Case 12. Started by Riley Requester on 1 October 2026." */
-export const startedBy = (c: CaseHeading): string =>
-  `Started by ${c.startedBy} on ${formatDate(c.startedAt)}.`;
 export const startedSentence = (c: CaseHeading): string =>
-  `${c.processName}, Case ${c.number}. ${startedBy(c)}`;
+  `${c.processName}, Case ${c.number}. ${c.started}`;

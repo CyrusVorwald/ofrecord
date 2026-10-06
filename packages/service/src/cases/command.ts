@@ -6,16 +6,14 @@ import {
   canonical,
   consequence,
   decisionEvidenceIds,
+  difference,
   evaluate,
   fileTarget,
   historyCommand,
-  isPerson,
   migrationPlan,
-  noDifference,
   preview,
   refusals,
   run,
-  targetsJudgement,
 } from "@ofrecord/engine";
 import {
   type AddEvidence,
@@ -52,7 +50,6 @@ import {
   invalidRequest,
   isServiceError,
   notFound,
-  notPermitted,
   plainParse,
   refused,
   ServiceError,
@@ -334,12 +331,7 @@ async function mapSetFact(
   vars: ConfirmationVars,
 ): Promise<Mapped> {
   const attribute = loaded.attributes.find((a) => a.slug === b.attribute);
-  if (!attribute) {
-    throw refused({
-      code: "unknown-attribute",
-      message: `There is no attribute named ${b.attribute} on this case.`,
-    });
-  }
+  if (!attribute) throw refused(refusals.unknownAttribute(b.attribute));
   if (attribute.process_id === null) {
     throw refused({
       code: "record-attribute",
@@ -571,17 +563,10 @@ async function emptyMigration(
   if (!mapped.migration) return null;
   const plan = migrationPlan(loaded.state, mapped.migration.definition, now);
   if (plan.added.length || plan.removed.length || plan.migrated.length) return null;
-  const difference = noDifference();
+  const evaluation = evaluate(loaded.state, now, undefined, ctx.actor.id);
+  const same = difference(evaluation, evaluation);
   if (ctx.dryRun) {
-    const evaluation = evaluate(loaded.state, now, undefined, ctx.actor.id);
-    return previewAnswer(
-      evaluation,
-      evaluation,
-      difference,
-      command.confirmation,
-      mapped,
-      loaded.state,
-    );
+    return previewAnswer(evaluation, evaluation, same, command.confirmation, mapped, loaded.state);
   }
   await ctx.tx.execute(
     sql`UPDATE cases SET process_version_id = ${mapped.migration.versionId} WHERE id = ${loaded.row.id}`,
@@ -591,7 +576,7 @@ async function emptyMigration(
   });
   // Read again under the lock this command holds, so the answer names the new version.
   const moved = await loadCase(ctx.tx, { caseId: loaded.row.id });
-  const answer = await unchangedAnswer({ ctx, loaded: moved, now, difference });
+  const answer = await unchangedAnswer({ ctx, loaded: moved, now, difference: same });
   await repaired.emit();
   return answer;
 }
@@ -647,13 +632,6 @@ export async function runCaseCommand(
       throw refusedWithAudit(ctx, loaded.row.id, command.name, e.details.refusal as Refusal);
     });
   const state = mapped.state ?? loaded.state;
-  if (
-    command.tierByRequirementKind &&
-    !isPerson(ctx.actor.kind) &&
-    targetsJudgement(state, mapped.input, now)
-  ) {
-    throw notPermitted("Only a person can decide a review or an approval.");
-  }
 
   // The engine refuses first; a migration that changes nothing and a repeated value then answer
   // without an entry.
@@ -675,9 +653,10 @@ export async function runCaseCommand(
   if (!result.ok) throw refusedWithAudit(ctx, loaded.row.id, command.name, result.refusal);
   const migrated = await emptyMigration(ctx, loaded, mapped, command, now);
   if (migrated) return migrated;
-  if (mapped.unchanged) return unchangedAnswer({ ctx, loaded, now, difference: noDifference() });
-  if (!result.changed) {
-    return unchangedAnswer({ ctx, loaded, now, difference: result.difference });
+  if (mapped.unchanged || !result.changed) {
+    // A repeated value changes nothing, whatever the run would record for it.
+    const said = mapped.unchanged ? difference(result.before, result.before) : result.difference;
+    return unchangedAnswer({ ctx, loaded, now, difference: said });
   }
   const historyId = uuidv7();
   const persisted = await persistResult({
@@ -710,7 +689,6 @@ export async function runCaseCommand(
 export interface CaseCommand {
   name: string;
   confirmation: string;
-  tierByRequirementKind?: true;
   map: Mapper<Record<string, unknown>>;
   operation: Operation;
 }
@@ -733,7 +711,6 @@ function commandOperation<N extends CaseCommandName>(
   const command: CaseCommand = {
     name: contract.name,
     confirmation: contract.confirmation,
-    ...(contract.tierByRequirementKind ? { tierByRequirementKind: true as const } : {}),
     map: (ctx, loaded, raw, vars, prepared) => {
       // The registry parsed the body already; a service method's body, such as the emailed page's
       // file name, is refused here as the registry would refuse it.

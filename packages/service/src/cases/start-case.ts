@@ -1,13 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import {
-  canonical,
-  consequence,
-  difference,
-  emptyEvaluation,
-  startCase as engineStart,
-  evaluate,
-  historyCommand,
-} from "@ofrecord/engine";
+import { canonical, consequence, startCase as engineStart, historyCommand } from "@ofrecord/engine";
 import {
   type CaseRow,
   type CommandOutput,
@@ -258,18 +250,19 @@ async function start(
     },
     actor,
     ctx.now,
+    // Read for the actor who previews, whom it calls "you", as a command's preview is.
+    ctx.dryRun ? actor.id : undefined,
   );
   if (ctx.dryRun) {
-    // Read for the actor who previews, whom it calls "you", as a command's preview is.
-    const after = evaluate(started.state, ctx.now, undefined, actor.id);
+    const { before, after, difference } = started;
     throw new PreviewOnly({
       dry_run: true,
-      before: emptyEvaluation,
+      before,
       after,
-      difference: difference(emptyEvaluation, after),
+      difference,
       confirmation: confirmationText(contracts.startCase.confirmation, {
         process: process.name,
-        difference: consequence(emptyEvaluation, after, { caseName: "the case" }),
+        difference: consequence(before, after, { caseName: "the case" }),
       }),
     });
   }
@@ -304,6 +297,6 @@ async function start(
     ...detail,
     history_id: historyId,
     xid: persisted.xid,
-    difference: difference(emptyEvaluation, detail.evaluation),
+    difference: started.difference,
   };
 }

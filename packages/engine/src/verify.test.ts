@@ -8,7 +8,7 @@ import {
   withRequirement,
 } from "./fixtures/purchase-request.ts";
 import { refusals } from "./refusals.ts";
-import { verify, verifyRequirement } from "./verify.ts";
+import { memberKey, verify, verifyRequirement } from "./verify.ts";
 
 const messages = (definition: ProcessDefinition, code: string) =>
   verify(definition, references)
@@ -83,6 +83,14 @@ describe("verify", () => {
   });
 
   it("unknown-reference", () => {
+    // A member is matched by email without regard to case.
+    expect(memberKey("Sam@Example.ORG")).toBe("sam@example.org");
+    expect(
+      messages(
+        withRequirement("budget", { assignment: { members: ["SAM@example.org"] } }),
+        "unknown-reference",
+      ),
+    ).toEqual([]);
     expect(
       messages(withRequirement("budget", { assignment: { role: "Nobody" } }), "unknown-reference"),
     ).toEqual(["Budget review refers to Nobody, which does not exist."]);
@@ -300,6 +308,18 @@ describe("verify", () => {
       },
     });
     expect(messages(roles, "duplicate-document-role")).toEqual([]);
+    // A role tells entries apart whatever their types, so two types may not share one.
+    const shared = withRequirement("documents", {
+      requires: {
+        documents: [
+          { type: "quote", role: "signed copy" },
+          { type: "justification", role: "signed copy" },
+        ],
+      },
+    });
+    expect(messages(shared, "duplicate-document-role")).toEqual([
+      "Quote and justification asks for signed copy twice without telling them apart.",
+    ]);
   });
 
   it("sod-self-reference", () => {

@@ -7,6 +7,8 @@ import {
   historySentence,
   historyStateSentence,
   isWorkable,
+  openSentence,
+  refusals,
 } from "@ofrecord/engine";
 import {
   type AuditBundle,
@@ -239,12 +241,8 @@ function coverSection({ bundle, c, meta, index }: CaseView): string {
   const open = c.requirements_as_of.filter((r) => isWorkable(r.status)).map((r) => r.name);
   const activeStages = c.stages_as_of.filter((s) => s.status === "active").map((s) => s.name);
   const standing = c.final_state
-    ? `Ended as ${c.final_state} on ${when(c.ended_at)}.`
-    : `${activeStages.length ? `Active stage: ${activeStages.join(", ")}.` : "No active stage."} ${
-        open.length
-          ? `Open requirements: ${[...open].sort(byCodeUnit).join(", ")}.`
-          : "Nothing open."
-      }`;
+    ? refusals.ended(c.final_state, new Date(c.ended_at as string)).message
+    : `${activeStages.length ? `Active stage: ${activeStages.join(", ")}.` : "No active stage."} ${openSentence([...open].sort(byCodeUnit))}`;
   return `<section class="cover">
 <p class="muted">Audit package</p>
 <h1>${e(c.record.display_name === c.display_name ? c.display_name : `${c.display_name}: ${c.record.display_name}`)}</h1>

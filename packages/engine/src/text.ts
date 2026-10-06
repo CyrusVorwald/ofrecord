@@ -1,7 +1,5 @@
 import type { Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
 
-/** Sentence helpers. Every user-facing sentence in the engine is built here or in findings, refusals, explain, definition-sentences, and definition-changes. */
-
 /**
  * Compares strings by UTF-16 code unit: the one order for every tie-break and sorted list, which
  * never depends on a locale.
@@ -13,7 +11,7 @@ export const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b 
  * as JSON.stringify lays it out with `indent` spaces: equal values have equal text, which a hash, a
  * comparison, and the Audit package rely on. A round trip through JSON first applies `toJSON` and
  * drops what JSON drops; the members are then written by hand, since an object cannot hold their
- * order itself: it puts integer-like keys first.
+ * order itself: it puts integer-like keys first. A value JSON cannot hold, such as `undefined`, throws.
  */
 export function canonical(value: unknown, indent = 0): string {
   const write = (json: unknown, pad: string): string => {
@@ -32,7 +30,8 @@ export function canonical(value: unknown, indent = 0): string {
     return `${open}${line}${inner}${items.join(`,${line}${inner}`)}${line}${pad}${close}`;
   };
   const plain = JSON.stringify(value);
-  return plain === undefined ? plain : write(JSON.parse(plain), "");
+  if (plain === undefined) throw new TypeError("canonical: JSON cannot hold this value");
+  return write(JSON.parse(plain), "");
 }
 
 export function joinNames(names: string[], conjunction = "and"): string {
@@ -81,10 +80,6 @@ export function formatInstant(date: Date): string {
   return `${formatDate(date)}, ${two(date.getUTCHours())}:${two(date.getUTCMinutes())}:${two(date.getUTCSeconds())} UTC`;
 }
 
-export function daysBetween(from: Date, to: Date): number {
-  return Math.floor((to.getTime() - from.getTime()) / 86_400_000);
-}
-
 /**
  * "30,000.00", "-1,234,567.5": a decimal numeral with its whole part grouped in threes by commas.
  * Formatted by hand, not by a locale, so every host prints the same bytes; the fraction stays as
@@ -110,13 +105,7 @@ export function renderLiteral(value: unknown): string {
 }
 
 export const literalType = (value: unknown): string =>
-  value === null
-    ? "not set"
-    : typeof value === "number"
-      ? "a number"
-      : typeof value === "boolean"
-        ? "yes or no"
-        : "text";
+  typeof value === "number" ? "a number" : typeof value === "boolean" ? "yes or no" : "text";
 
 export const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -126,6 +115,30 @@ export const lower = (s: string): string =>
 
 /** Ends a sentence with a full stop unless it already ends with punctuation, as a typed reason may. */
 export const stop = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+/** "the Approved milestone": how every sentence names a Milestone. */
+export const theMilestone = (name: string): string => `the ${name} milestone`;
+
+/** Names by slug, from a list of references. */
+export const bySlug = (list: { slug: string; name: string }[]): Record<string, string> =>
+  Object.fromEntries(list.map((x) => [x.slug, x.name]));
+
+/** A document type by its name, lowercase, or by its slug when the project has none by it. */
+export const typeName = (types: Record<string, string>, slug: string): string =>
+  lower(types[slug] ?? slug);
+
+/**
+ * A document entry's label, its role or else its type's name, and what it asks for: the label, or
+ * "2 quote documents" for a minimum above one.
+ */
+export function documentAsk(
+  entry: { type: string; role?: string | undefined; min?: number | undefined },
+  types: Record<string, string>,
+): { label: string; asks: string } {
+  const label = entry.role ?? typeName(types, entry.type);
+  const min = entry.min ?? 1;
+  return { label, asks: min > 1 ? count(min, `${label} document`) : label };
+}
 
 /** "an approval", "a review". */
 export const withArticle = (noun: string): string =>
@@ -142,7 +155,7 @@ function describeUnary(test: UnaryTest): string {
         return `at most ${value}`;
       case ">":
         return `more than ${value}`;
-      default:
+      case ">=":
         return `at least ${value}`;
     }
   }

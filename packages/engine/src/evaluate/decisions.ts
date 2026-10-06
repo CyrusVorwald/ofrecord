@@ -40,19 +40,8 @@ function lastReset(state: CaseState, requirementId: string): number {
 }
 
 /** The latest reconfirmation of a Decision, which carries the Evidence it was affirmed against. */
-function latestReconfirm(state: CaseState, decisionId: string): Decision | undefined {
-  let latest: Decision | undefined;
-  for (const d of state.decisions) {
-    if (
-      d.kind === "reconfirm" &&
-      d.reconfirmsDecisionId === decisionId &&
-      (!latest || d.sequence > latest.sequence)
-    ) {
-      latest = d;
-    }
-  }
-  return latest;
-}
+const latestReconfirm = (state: CaseState, decisionId: string): Decision | undefined =>
+  state.decisions.findLast((d) => d.kind === "reconfirm" && d.reconfirmsDecisionId === decisionId);
 
 /** The item that currently stands in for a superseded one, following the chain; a loop stops at its first repeat. */
 export function currentOf(id: string, evidence: EvidenceAnalysis): string {
@@ -122,9 +111,8 @@ function triggersFor(
   return out.sort((a, b) => a.sequence - b.sequence);
 }
 
-// The Return Decision itself shares its reset's sequence and stays on the record; satisfying ones before it do not count.
-const unsuperseded = (d: Decision, reset: number) =>
-  d.sequence > reset || (d.sequence === reset && d.effect !== "satisfies");
+// The Return Decision itself shares its reset's sequence and stays on the record.
+const unsuperseded = (d: Decision, reset: number) => d.sequence >= reset;
 
 /** Which Decisions count, which are superseded, which are affected by impact (docs/case-model.md, Impact). */
 export function analyzeDecisions(
@@ -141,24 +129,20 @@ export function analyzeDecisions(
   );
   const counted = present ? own.filter((d) => unsuperseded(d, reset)) : [];
   const superseded = new Set(own.filter((d) => !counted.includes(d)).map((d) => d.id));
+  const rule = requirement.satisfiedBy;
+  // Under `all`, "every designated member" is the current designation: eligible and not barred.
+  const designated = (state.eligibility[requirement.id] ?? []).filter((id) => !barred.has(id));
+  const counts = (id: string) => !("all" in rule) || designated.includes(id);
   const affected = new Map<string, Trigger[]>();
   const deciders = new Set<string>();
   for (const d of counted) {
     if (d.effect !== "satisfies") continue;
     const triggers = triggersFor(d, requirement, state, evidence);
     if (triggers.length > 0) affected.set(d.id, triggers);
-    else deciders.add(d.deciderId);
+    else if (counts(d.deciderId)) deciders.add(d.deciderId);
   }
-  const rule = requirement.satisfiedBy;
   const needed =
-    "atLeast" in rule
-      ? rule.atLeast
-      : "all" in rule
-        ? Math.max(
-            1,
-            (state.eligibility[requirement.id] ?? []).filter((id) => !barred.has(id)).length,
-          )
-        : 1;
+    "atLeast" in rule ? rule.atLeast : "all" in rule ? Math.max(1, designated.length) : 1;
   return {
     counted,
     superseded,

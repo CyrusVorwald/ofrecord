@@ -9,7 +9,7 @@ import type {
 import { actorName, nameOrId } from "./evaluate/names.ts";
 import { milestoneDelta } from "./milestones.ts";
 import { isWorkable } from "./status.ts";
-import { byCodeUnit, capitalize, joinNames, stop } from "./text.ts";
+import { byCodeUnit, capitalize, formatDate, joinNames, stop } from "./text.ts";
 
 /**
  * The sentence of a history entry (docs/audit-package.md, PDF section 3; `get-case-history`): who
@@ -159,7 +159,7 @@ const acts: Partial<Record<HistoryCommand, Act>> = {
     const ids = entry.detail.reassignment?.actor_ids;
     const to = ids
       ? joinNames(ids.map((id) => actorName(names.actors, id, reader)))
-      : "everyone eligible";
+      : "everyone asked";
     return `reassigned ${requirement(names, entry.requirement_id)} to ${to}`;
   },
   migrate_case: (entry, names) =>
@@ -235,22 +235,27 @@ export function historySentence(
 }
 
 /**
- * Where the Case stood after the entry: "Open: Budget review and Legal review. Milestone reached:
- * Submitted. Milestone lost: Approved." The open Requirements and the Milestones reached are the
- * entry's own name fields; a lost Milestone is named from `names`.
+ * Where the Case stood after the entry: "Open: Budget review and Legal review. Reached the
+ * Submitted milestone. Lost the Approved milestone." The open Requirements and the Milestones
+ * reached are the entry's own name fields; a lost Milestone is named from `names`.
  */
+/** "Open: Budget review and Legal review.", or "Nothing open.": what a Case still has to work. */
+export const openSentence = (open: string[]): string =>
+  open.length ? `Open: ${joinNames(open)}.` : "Nothing open.";
+
+/** "Started by Riley Requester on 1 October 2026.": who started a Case, and when. */
+export const startSentence = (actors: Record<string, string>, by: string, at: Date): string =>
+  `Started by ${actorName(actors, by)} on ${formatDate(at)}.`;
+
 export function historyStateSentence(entry: HistorySentenceEntry, names: HistoryNames): string {
   const open = entry.open_requirements_after;
   const reached = entry.milestone_names_after;
   const lost = milestoneDelta(entry.milestones_before, entry.milestones_after).lost.map((id) =>
     nameOrId(names.milestones, id),
   );
-  const parts = [open.length ? `Open: ${joinNames(open)}.` : "Nothing open."];
-  if (reached.length)
-    parts.push(
-      `${reached.length === 1 ? "Milestone" : "Milestones"} reached: ${joinNames(reached)}.`,
-    );
-  if (lost.length)
-    parts.push(`${lost.length === 1 ? "Milestone" : "Milestones"} lost: ${joinNames(lost)}.`);
-  return parts.join(" ");
+  const milestones = (verb: string, list: string[]) =>
+    list.length ? [`${verb} the ${joinNames(list)} milestone${list.length === 1 ? "" : "s"}.`] : [];
+  return [openSentence(open), ...milestones("Reached", reached), ...milestones("Lost", lost)].join(
+    " ",
+  );
 }

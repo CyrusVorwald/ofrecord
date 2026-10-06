@@ -17,14 +17,19 @@ import {
   type NormalizedRequirement,
   nodeId,
   normalize,
-  normalizeRequirement,
   requirementNode,
 } from "./definition.ts";
-import { bySlug, typeName } from "./definition-sentences.ts";
 import { literalsOf, matchesTests } from "./evaluate/applicability.ts";
 import { findings } from "./findings.ts";
 import type { Fact, References, Scalar } from "./state.ts";
-import { byCodeUnit, count, describeApplicability, literalType } from "./text.ts";
+import {
+  byCodeUnit,
+  bySlug,
+  count,
+  describeApplicability,
+  documentAsk,
+  literalType,
+} from "./text.ts";
 
 /**
  * How a member email is matched: without regard to case. `verify` checks named members this way and
@@ -155,12 +160,13 @@ function requirementFindings(
     if (o.returns.includes(r.id)) out.push(findings.returnSelf(r.name, r.id));
     else if (o.returns.length === 0) out.push(findings.returnEmpty(r.name, r.id));
   }
+  // A role tells entries apart whatever their types; without one, the type must.
   const seen = new Set<string>();
   for (const doc of r.requires?.documents ?? []) {
-    const key = `${doc.type}::${doc.role ?? ""}`;
+    const key = doc.role ? `role:${doc.role}` : `type:${doc.type}`;
     if (seen.has(key)) {
-      const type = typeName(bySlug(references.documentTypes), doc.type);
-      out.push(findings.duplicateDocumentRole(r.name, type, r.id));
+      const { label } = documentAsk(doc, bySlug(references.documentTypes));
+      out.push(findings.duplicateDocumentRole(r.name, label, r.id));
     }
     seen.add(key);
   }
@@ -243,17 +249,15 @@ function structureFindings(n: Normalized, references: References): Finding[] {
     for (const r of mandatory) {
       if (!covered.has(r.id)) {
         holds.delete(r.id);
-        out.push(
-          findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: r.enforcement }),
-        );
+        out.push(findings.mandatoryBypass({ milestone: m, requirement: r }));
       }
     }
   }
   if (approved.length > 0) {
     for (const r of mandatory) if (holds.has(r.id)) out.push(findings.mandatoryHolds(r.name, r.id));
   }
-  const attributeNames = Object.fromEntries(references.attributes.map((a) => [a.slug, a.name]));
-  const policyNames = Object.fromEntries(references.policies.map((p) => [p.slug, p.name]));
+  const attributeNames = bySlug(references.attributes);
+  const policyNames = bySlug(references.policies);
   for (const r of n.requirements.values()) {
     if (!r.appliesWhen) continue;
     out.push(
@@ -277,7 +281,7 @@ function cycleFinding(cycle: Node[], n: Normalized): Finding {
   const ids = cycle.filter(isRequirementNode).map(nodeId);
   const first = cycle[0] as Node;
   if (cycle.length === 1) return findings.dependencyCycle(name(first), name(first), ids);
-  const start = cycle.indexOf([...cycle].sort()[0] as Node);
+  const start = cycle.indexOf([...cycle].sort(byCodeUnit)[0] as Node);
   const a = cycle[start] as Node;
   const b = cycle[(start + 1) % cycle.length] as Node;
   return findings.dependencyCycle(name(a), name(b), ids);
@@ -334,7 +338,7 @@ export function verifyRequirement(
     requirements: [...definition.requirements.filter((r) => r.id !== requirement.id), requirement],
   };
   const n = normalize(merged);
-  const r = normalizeRequirement(requirement, merged);
+  const r = n.requirements.get(requirement.id) as NormalizedRequirement;
   const cycle = findCycle(graph(n));
   return report([
     ...referenceFindings(n, references).filter((f) => f.requirementIds?.includes(requirement.id)),

@@ -42,7 +42,7 @@ type Requirement = {
   discretionary?: boolean;                 // defined but not in the initial set; added by command
   plannableBy?: string[];                  // 2: Roles that may add it; `route` always may
   outcomes?: Outcome[];                    // default by kind: Approve for review and approval, Submit for submission, Acknowledge
-                                           // for acknowledgement (all satisfies); plus Return (returns) when there is something to return to
+                                           // for acknowledgement (all satisfies); plus Return (returns) for every kind but acknowledgement, when there is something to return to
   reassignableByAssignee?: boolean;        // default true for submission and acknowledgement, false otherwise
   deadlineHours?: number;                  // from the moment the Requirement first opens
   escalation?: { afterHours: number; to: AssignmentPolicy };   // 2: an additional Assignment; never a state change
@@ -162,7 +162,7 @@ Defaults are applied when a definition is verified or evaluated; the saved defin
 
 **Rule tables** (Phase 2) hold shared logic. A rule matches when every `when` entry is satisfied; `otherwise` answers when none does. Each rule's `reason` appears in "why this is required".
 
-**Satisfaction** counts unsuperseded satisfying Decisions by distinct deciders, where the decider is the Actor acted for when acting on behalf. Under `all`, the designated Members a separation-of-duties rule bars are not counted, so no one is asked who would be refused. Once satisfied, a Requirement stays satisfied under further satisfying Decisions; later Decisions are recorded and their other effects apply.
+**Satisfaction** counts unsuperseded satisfying Decisions by distinct deciders, where the decider is the Actor acted for when acting on behalf. Under `all`, "every designated Member" is the current designation: only the deciders now eligible count, and the designated Members a separation-of-duties rule bars are not counted, so no one is asked who would be refused. Once satisfied, a Requirement stays satisfied under further satisfying Decisions; later Decisions are recorded and their other effects apply.
 
 **Outcomes.** `satisfies` counts toward satisfaction. `returns` reopens the named Requirements and supersedes their Decisions; the returning Requirement stays open. `rejects` ends the Case as rejected. `vetoes` (Phase 2) blocks every Milestone requiring the Requirement, however many satisfying Decisions exist, until an override or reopen supersedes it. `satisfies_with_condition` (Phase 2) counts and creates a Condition.
 
@@ -244,7 +244,7 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `no-final` | blocking | no Milestone is final and no Outcome rejects | "No milestone or outcome ends the case." |
 | `never-satisfies` | blocking | no Outcome has effect `satisfies` or `satisfies_with_condition` | "{requirement} has no outcome that satisfies it." |
 | `non-human-judgement` | blocking | `agent` or `automation` on a review or approval | "{requirement} is {a kind}, so it must be decided by a person." |
-| `duplicate-document-role` | blocking | two document entries on one Requirement share a role, or share a type with no role | "{requirement} asks for {type} twice without telling them apart." |
+| `duplicate-document-role` | blocking | two document entries on one Requirement share a role, or share a type with no role | "{requirement} asks for {role or type} twice without telling them apart." |
 | `sod-self-reference` | blocking | `distinctFrom` names itself | "{requirement} cannot require a different decider from itself." |
 | `sod-unordered` | warning | `distinctFrom` names a Requirement that may not be decided first | "{requirement} must be decided by someone other than the decider of {other}, but {other} may not be decided first." |
 | `sod-unverified` | ok | any `distinctFrom` | "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified." |

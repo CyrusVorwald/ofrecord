@@ -24,28 +24,18 @@ export const isPerson = (kind: ActorKind): boolean =>
 export const reassignAuthority = (actor: Actor): Authority =>
   actor.permissions.includes(permissions.manageAssignments) ? "assignments.manage" : "assignee";
 
-/** The reassignment in force since the Requirement's last reset, if any. */
-export const reassignmentOf = (a: RequirementAnalysis, state: CaseState) =>
-  [...state.reassignments]
-    .filter((r) => r.requirementId === a.id && r.sequence > a.decisions.lastReset)
-    .sort((x, y) => y.sequence - x.sequence)[0];
-
 /** Actor ids currently asked: reassignment first, else the eligible set. */
 export function askedOf(a: RequirementAnalysis, state: CaseState): string[] {
   const eligible = state.eligibility[a.id] ?? [];
-  const reassignment = reassignmentOf(a, state);
-  if (reassignment?.actorIds) return reassignment.actorIds.filter((id) => eligible.includes(id));
-  return eligible;
+  const named = a.reassignment?.actorIds;
+  return named ? named.filter((id) => eligible.includes(id)) : eligible;
 }
 
-/** A review or approval is a judgement, which only a person may make (docs/tenancy-and-authorization.md, Actors). */
-export const isJudgement = (kind: RequirementAnalysis["spec"]["kind"]): boolean =>
-  kind === "review" || kind === "approval";
-
 /**
- * Why an Actor may not decide a Requirement, or null when they may: a person for judgements, with the
- * permission, eligible, and not barred by separation of duties (docs/case-model.md, Authority). The
- * actions list and the `decide` refusal both come from here, so they cannot disagree.
+ * Why an Actor may not decide a Requirement, or null when they may: a person for a judgement (a
+ * review or approval, docs/tenancy-and-authorization.md, Actors), with the permission, eligible,
+ * and not barred by separation of duties (docs/case-model.md, Authority). The actions list and the
+ * `decide` refusal both come from here, so they cannot disagree.
  */
 export function decideRefusal(
   a: RequirementAnalysis,
@@ -54,7 +44,7 @@ export function decideRefusal(
   analysis: CaseAnalysis,
 ): Refusal | null {
   const name = actorName(state.names.actors, actor.id);
-  if (!isPerson(actor.kind) && isJudgement(a.spec.kind)) {
+  if (!isPerson(actor.kind) && (a.spec.kind === "review" || a.spec.kind === "approval")) {
     return refusals.notHuman(name, a.spec.name);
   }
   if (!actor.permissions.includes(permissions.complete)) {
@@ -97,7 +87,7 @@ export function reassignRefusal(
   state: CaseState,
 ): Refusal | null {
   if (!isWorkable(a.status)) {
-    return refusals.notWorkable(a.spec.name, "reassigned", statusPhrase[a.status]);
+    return refusals.notOpen(a.spec.name, "reassigned", statusPhrase[a.status]);
   }
   if ("all" in a.spec.satisfiedBy) return refusals.reassignAll(a.spec.name);
   if (actor.permissions.includes(permissions.manageAssignments)) return null;
@@ -109,7 +99,7 @@ export function reassignRefusal(
 export function waiveRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): Refusal | null {
   if (a.status === "blocked") return refusals.waiveBlocked(a.spec.name, waitsFor(analysis, a));
   if (isPending(a.status)) return null;
-  return refusals.notWorkable(a.spec.name, "waived", statusPhrase[a.status]);
+  return refusals.notOpen(a.spec.name, "waived", statusPhrase[a.status]);
 }
 
 /**
@@ -117,7 +107,7 @@ export function waiveRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): Re
  * it. What it waits for holds first, so no mandatory Requirement is passed by.
  */
 export function removeRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): Refusal | null {
-  if (a.spec.enforcement !== "standard") return refusals.mandatoryRemoval(a.spec.name);
+  if (a.spec.enforcement !== "standard") return refusals.mandatory(a.spec.name);
   if (a.status !== "blocked") return null;
   return refusals.blocked(a.spec.name, "removed", waitsFor(analysis, a));
 }

@@ -1,8 +1,13 @@
-import type { Evaluation, EventType } from "@ofrecord/schemas";
+import type {
+  assignmentStatuses,
+  Evaluation,
+  EventType,
+  RequirementStatus,
+} from "@ofrecord/schemas";
 import { askedOf } from "./evaluate/actions.ts";
 import type { CaseAnalysis } from "./evaluate/requirements.ts";
 import { reachedMilestones } from "./milestones.ts";
-import type { CaseState, Reassignment } from "./state.ts";
+import type { CaseState } from "./state.ts";
 import { isActive, isGone, isPending } from "./status.ts";
 import { byCodeUnit } from "./text.ts";
 
@@ -28,16 +33,8 @@ export function assignments(analysis: CaseAnalysis, state: CaseState): Assignmen
   for (const id of analysis.order) {
     const a = analysis.requirements.get(id);
     if (!a || !isActive(a) || !isPending(a.status)) continue;
-    // The latest reassignment since the last reset decides: one naming Actors names them, and one
-    // naming none returns the Requirement to its assignment policy.
-    const latest = state.reassignments
-      .filter((r) => r.requirementId === id && r.sequence > a.decisions.lastReset)
-      .reduce<Reassignment | undefined>(
-        (last, r) => (last && last.sequence > r.sequence ? last : r),
-        undefined,
-      );
-    const reassigned = latest !== undefined && latest.actorIds !== null;
-    const named = "members" in a.spec.assignment || reassigned;
+    // A reassignment naming Actors names them; one naming none returns the Requirement to its policy.
+    const named = "members" in a.spec.assignment || Boolean(a.reassignment?.actorIds);
     // The engine leaves barred Actors out of named Assignments; a pool names them so an inbox
     // never shows one what deciding would refuse (docs/product-principles.md, 3).
     const barred = new Set([...a.barred.keys(), ...a.decisions.deciders]);
@@ -63,7 +60,7 @@ export function assignments(analysis: CaseAnalysis, state: CaseState): Assignmen
   return out;
 }
 
-export type ClosedReason = "completed" | "no_longer_needed" | "cancelled";
+export type ClosedReason = Exclude<(typeof assignmentStatuses)[number], "open">;
 
 /** Derived-state events (docs/api-surface.md, Events). Payloads are the public shapes the stream carries. */
 export interface CaseEvent {
@@ -123,13 +120,10 @@ function stageEvents(before: Evaluation, after: Evaluation): CaseEvent[] {
  * said by `case.ended`, as its Stages are. Assignment events are the service's, derived from the
  * rows it opens and closes (packages/service, cases/projections.ts).
  */
-export function events(
-  before: { evaluation: Evaluation },
-  after: { evaluation: Evaluation },
-): CaseEvent[] {
+export function events(before: Evaluation, after: Evaluation): CaseEvent[] {
   const out: CaseEvent[] = [];
-  const prior = new Map(before.evaluation.requirements.map((r) => [r.id, r.status]));
-  for (const r of after.evaluation.requirements) {
+  const prior = new Map(before.requirements.map((r) => [r.id, r.status]));
+  for (const r of after.requirements) {
     const old = prior.get(r.id);
     if (old !== r.status && r.status !== "ended") {
       out.push({
@@ -138,16 +132,28 @@ export function events(
       });
     }
   }
-  out.push(...stageEvents(before.evaluation, after.evaluation));
+  out.push(...stageEvents(before, after));
   // In the order of the Milestones after; one no longer defined is not reported lost.
-  const was = new Set(reachedMilestones(before.evaluation));
-  for (const m of after.evaluation.milestones) {
+  const was = new Set(reachedMilestones(before));
+  for (const m of after.milestones) {
     if (m.reached === was.has(m.id)) continue;
     const type = m.reached ? "case.milestone_reached" : "case.milestone_lost";
     out.push({ type, payload: { milestone_id: m.id } });
   }
-  if (after.evaluation.ended && !before.evaluation.ended) {
-    out.push({ type: "case.ended", payload: { state: after.evaluation.ended.state } });
+  if (after.ended && !before.ended) {
+    out.push({ type: "case.ended", payload: { state: after.ended.state } });
   }
   return out;
+}
+
+/**
+ * What the `case_requirements.status` column stores: `blocked`, `ended`, and `needs_reconfirmation`
+ * are derived, so they store as `open`, `open`, and `satisfied` (docs/case-model.md, Execution core).
+ */
+export function storedStatus(
+  status: RequirementStatus,
+): Exclude<RequirementStatus, "blocked" | "ended" | "needs_reconfirmation"> {
+  if (status === "blocked" || status === "ended") return "open";
+  if (status === "needs_reconfirmation") return "satisfied";
+  return status;
 }

@@ -185,7 +185,7 @@ describe("historySentence per command", () => {
     expect(say({ command: "close_case", reason: "  " })).toBe("Ana Ruiz closed the case.");
   });
 
-  it("reassign to named people and back to everyone eligible", () => {
+  it("reassign to named people and back to everyone asked", () => {
     expect(
       say({
         command: "reassign",
@@ -199,7 +199,7 @@ describe("historySentence per command", () => {
         requirement_id: "approval",
         detail: { changes: [], reassignment: { actor_ids: null } },
       }),
-    ).toBe("Ana Ruiz reassigned Approval to everyone eligible.");
+    ).toBe("Ana Ruiz reassigned Approval to everyone asked.");
   });
 
   it("migrate_case", () => {
@@ -454,7 +454,7 @@ describe("historyStateSentence", () => {
         milestones_after: ["submitted"],
       }),
     ).toBe(
-      "Open: Approval, Budget review, and Legal review. Milestone reached: Submitted. Milestone lost: Reviewed.",
+      "Open: Approval, Budget review, and Legal review. Reached the Submitted milestone. Lost the Reviewed milestone.",
     );
   });
 
@@ -465,7 +465,9 @@ describe("historyStateSentence", () => {
         milestones_before: ["submitted", "reviewed", "approved"],
         milestones_after: ["submitted"],
       }),
-    ).toBe("Nothing open. Milestone reached: Submitted. Milestones lost: Reviewed and Approved.");
+    ).toBe(
+      "Nothing open. Reached the Submitted milestone. Lost the Reviewed and Approved milestones.",
+    );
   });
 
   it("names several Milestones reached and falls back to ids", () => {
@@ -474,13 +476,13 @@ describe("historyStateSentence", () => {
         requirement_statuses_after: { legal: "open" },
         milestones_after: ["submitted", "custom"],
       }),
-    ).toBe("Open: Legal review. Milestones reached: Submitted and custom.");
+    ).toBe("Open: Legal review. Reached the Submitted and custom milestones.");
     expect(
       state({
         requirement_statuses_after: {},
         milestones_before: ["custom"],
         milestones_after: [],
       }),
-    ).toBe("Nothing open. Milestone lost: custom.");
+    ).toBe("Nothing open. Lost the custom milestone.");
   });
 });

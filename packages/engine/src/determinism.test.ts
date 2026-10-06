@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { run } from "./commands/run.ts";
 import { evaluate } from "./evaluate/index.ts";
 import { withRequirement } from "./fixtures/purchase-request.ts";
-import { actors, at, caseWith, change, decision, document } from "./fixtures/state.ts";
+import {
+  actors,
+  at,
+  caseWith,
+  change,
+  decision,
+  document,
+  reassignment,
+} from "./fixtures/state.ts";
 
 function shuffled<T>(list: T[], seed: number): T[] {
   const out = [...list];
@@ -30,7 +38,9 @@ describe("determinism", () => {
     ],
     changes: [change(8, { kind: "reopened", requirementId: "legal", reason: "Recheck." })],
     factChanges: [{ attribute: "vendor", sequence: 9, at: at(9) }],
-    lastSequence: 9,
+    // The later reassignment decides whom Approval asks.
+    reassignments: [reassignment(10, "approval", ["kim"]), reassignment(11, "approval", ["ana"])],
+    lastSequence: 11,
   });
 
   // What one entry records together shares its sequence: two items, two fact changes, two Returns.
@@ -107,6 +117,7 @@ describe("determinism", () => {
           changes: shuffled(s.changes, seed + 20),
           factChanges: shuffled(s.factChanges, seed + 30),
           policies: shuffled(s.policies, seed + 40),
+          reassignments: shuffled(s.reassignments, seed + 50),
         };
         expect(evaluate(mixed, at(20), actors.kim)).toEqual(base);
         if (s !== state) continue;

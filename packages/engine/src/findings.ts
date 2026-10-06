@@ -1,6 +1,5 @@
 import type { Finding } from "@ofrecord/schemas";
-import { theMilestone } from "./evaluate/names.ts";
-import { capitalize, joinNames, withArticle } from "./text.ts";
+import { capitalize, joinNames, theMilestone, withArticle } from "./text.ts";
 
 /** A named thing a finding points at. */
 interface Named {
@@ -33,10 +32,10 @@ export const findings = {
     message: `${requirement} can never be satisfied: ${reason}.`,
     requirementIds: [id],
   }),
-  mandatoryBypass: (i: { milestone: Named; requirement: Named; enforcement: string }): Finding => ({
+  mandatoryBypass: (i: { milestone: Named; requirement: Named }): Finding => ({
     code: "mandatory-bypass",
     level: "blocking",
-    message: `A case can reach ${theMilestone(i.milestone.name)} without ${i.requirement.name}, which is marked as ${i.enforcement}.`,
+    message: `A case can reach ${theMilestone(i.milestone.name)} without ${i.requirement.name}, which is marked as mandatory.`,
     requirementIds: [i.requirement.id],
     milestoneIds: [i.milestone.id],
   }),

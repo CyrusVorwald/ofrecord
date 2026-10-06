@@ -20,8 +20,7 @@ const onCase: NoticeCase = {
   number: 12,
   processName: "Purchase request",
   title: "Northwind Traders",
-  startedBy: "Riley Requester",
-  startedAt: new Date("2026-06-01T09:00:00Z"),
+  started: "Started by Riley Requester on 1 June 2026.",
   facts: [
     { label: "Amount", value: "30,000.00 USD" },
     { label: "Urgent", value: "Yes" },

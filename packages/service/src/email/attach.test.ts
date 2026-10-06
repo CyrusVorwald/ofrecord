@@ -217,7 +217,7 @@ describe.skipIf(!hasDatabase())("attaching a file through an emailed link", () =
     expect(after.evidence[1]?.version).toBeUndefined();
     expect(after.case).toMatchObject({
       processName: "Purchase request",
-      startedBy: "Riley Requester",
+      started: expect.stringMatching(/^Started by Riley Requester on /),
     });
     // What is still missing is listed on its own; the explanation says no more about documents.
     expect(after.requirement.explanation).toBe("Waiting on you.");

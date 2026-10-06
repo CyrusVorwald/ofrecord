@@ -42,11 +42,11 @@ export const refusals = {
     code: "requirement-removed",
     message: `${requirement} was removed from this case on ${formatDate(at)}.`,
   }),
-  notWorkable: (requirement: string, verb: string, status: string): Refusal => ({
+  notOpen: (requirement: string, verb: string, status: string): Refusal => ({
     code: "not-open",
     message: `${requirement} cannot be ${verb} because it ${status}.`,
   }),
-  evidenceToward: (requirement: string, status: string): Refusal => ({
+  evidenceTargetClosed: (requirement: string, status: string): Refusal => ({
     code: "evidence-target-closed",
     message: `Evidence cannot be added toward ${requirement} because it ${status}.`,
   }),
@@ -103,7 +103,7 @@ export const refusals = {
     code: "waive-blocked",
     message: `${requirement} cannot be waived while it waits for ${joinNames(waitsFor)}.`,
   }),
-  mandatoryRemoval: (requirement: string): Refusal => ({
+  mandatory: (requirement: string): Refusal => ({
     code: "mandatory",
     message: `${requirement} is mandatory and cannot be removed.`,
   }),
@@ -111,7 +111,7 @@ export const refusals = {
     code: "already-present",
     message: `${requirement} is already on this case.`,
   }),
-  nameTheRequirement: (): Refusal => ({
+  requirementUnnamed: (): Refusal => ({
     code: "requirement-unnamed",
     message: "Name the requirement to add.",
   }),
@@ -125,7 +125,12 @@ export const refusals = {
   }),
   reassignNotEligible: (actor: string, requirement: string): Refusal => ({
     code: "reassign-not-eligible",
-    message: `${actor} is not eligible for ${requirement}.`,
+    message: `${actor} is not among the people asked on ${requirement}.`,
+  }),
+  /** Separation of duties bars whom a reassignment names, so no one is asked who would be refused. */
+  reassignBarred: (actor: string, requirement: string, other: string): Refusal => ({
+    code: "reassign-barred",
+    message: `${actor} cannot be asked on ${requirement} because they decided ${other}.`,
   }),
   reassignNoOne: (requirement: string): Refusal => ({
     code: "reassign-no-one",

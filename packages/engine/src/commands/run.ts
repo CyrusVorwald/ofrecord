@@ -12,7 +12,6 @@ import type {
   RequirementStatus,
 } from "@ofrecord/schemas";
 import { difference } from "../difference.ts";
-import { isJudgement } from "../evaluate/actions.ts";
 import { render } from "../evaluate/index.ts";
 import { analyze, type CaseAnalysis } from "../evaluate/requirements.ts";
 import { reachedMilestones } from "../milestones.ts";
@@ -35,7 +34,7 @@ import type {
   PolicyVersion,
 } from "../state.ts";
 import { isActive } from "../status.ts";
-import type { Applied, Command, CommandInput, Context, Handler } from "./context.ts";
+import type { Command, CommandInput, Context, Handler } from "./context.ts";
 import { addEvidence, reevaluate, setFact } from "./data.ts";
 import { decide, reconfirm } from "./decide.ts";
 import { closeCase, migrateCase } from "./lifecycle.ts";
@@ -82,24 +81,27 @@ export interface HistoryEntry {
   detail: HistoryDetail;
 }
 
-export interface Preview {
+interface Preview {
   ok: true;
   before: Evaluation;
   after: Evaluation;
   difference: Difference;
 }
 
-export interface Opened {
+interface Opened {
   requirementId: string;
   at: Date;
 }
 
-export interface Ended {
+interface Ended {
   state: FinalState;
   reason?: string;
 }
 
-/** What the service persists after a command: the new state, the history entry, and the projections. */
+/**
+ * What the service persists after a command or a start: the new state, the history entry, and the
+ * projections.
+ */
 export interface Result extends Preview {
   state: CaseState;
   entry: HistoryEntry;
@@ -116,30 +118,14 @@ export interface Result extends Preview {
   changed: boolean;
 }
 
-export type Refused = { ok: false; refusal: Refusal };
+type Refused = { ok: false; refusal: Refusal };
 
 const statuses = (e: Evaluation): Record<string, RequirementStatus> =>
   Object.fromEntries(e.requirements.map((r) => [r.id, r.status]));
 
 /** How `case_history.command` spells each command: the registry name with underscores. */
-const historyCommands: Record<Command | "start-case", HistoryCommand> = {
-  "start-case": "start_case",
-  decide: "decide",
-  reconfirm: "reconfirm",
-  "add-evidence": "add_evidence",
-  "set-fact": "set_fact",
-  reevaluate: "reevaluate",
-  "add-requirement": "add_requirement",
-  "remove-requirement": "remove_requirement",
-  "waive-requirement": "waive_requirement",
-  reassign: "reassign",
-  "reopen-requirement": "reopen_requirement",
-  "close-case": "close_case",
-  "migrate-case": "migrate_case",
-};
-
 export const historyCommand = (command: Command | "start-case"): HistoryCommand =>
-  historyCommands[command];
+  command.replaceAll("-", "_") as HistoryCommand;
 
 /** A JSON-safe copy of a change for the history row's detail column. */
 const serializeChange = (c: Change): HistoryChange => ({ ...c, at: c.at.toISOString() });
@@ -221,13 +207,11 @@ const asEnded = (change: Change & { kind: "ended" }): Ended => ({
   ...(change.reason ? { reason: change.reason } : {}),
 });
 
-/** The evaluation and the desired Assignments of a state, the pair the projections compare. */
-const projectionSet = (analysis: CaseAnalysis, state: CaseState, now: Date) => ({
-  evaluation: render(analysis, state, now),
+/** The evaluation, for `reader` when given, and the desired Assignments of a state. */
+const projectionSet = (analysis: CaseAnalysis, state: CaseState, now: Date, reader?: string) => ({
+  evaluation: render(analysis, state, now, undefined, reader),
   assignments: assignments(analysis, state),
 });
-
-type ProjectionSet = ReturnType<typeof projectionSet>;
 
 /** The before-and-after columns of a history row. */
 const transition = (before: Evaluation, after: Evaluation) => ({
@@ -237,73 +221,59 @@ const transition = (before: Evaluation, after: Evaluation) => ({
   milestonesAfter: reachedMilestones(after),
 });
 
-/** Runs the command on a copy and reports what it would change to the actor; nothing is written. */
+/**
+ * Runs the command on a copy and reports what it would change, read for the actor, whom the
+ * explanations and the difference call "you"; nothing is written.
+ */
 export function preview(
   state: CaseState,
   input: CommandInput,
   actor: Actor,
   now: Date,
 ): Preview | Refused {
-  const result = run(state, input, actor, now);
+  const result = run(state, input, actor, now, actor.id);
   if (!result.ok) return result;
-  // Read for the actor, whom the explanations call "you"; what the run persists names everyone.
-  const read = (s: CaseState) => render(analyze(s, now), s, now, undefined, actor.id);
-  return {
-    ok: true,
-    before: read(state),
-    after: read(result.state),
-    difference: result.difference,
-  };
+  const { before, after, difference } = result;
+  return { ok: true, before, after, difference };
 }
 
-/** What the run loop reads from any `apply`, whichever command produced it. */
-function common(applied: Applied) {
-  return {
-    changes: applied.changes ?? [],
-    supersededDecisionIds: applied.supersededDecisionIds ?? [],
-    rejects: applied.command === "decide" && applied.rejects,
-    decision:
-      applied.command === "decide" || applied.command === "reconfirm"
-        ? applied.decision
-        : undefined,
-    evidence: applied.command === "add-evidence" ? applied.evidence : undefined,
-    supersedesEvidenceId:
-      applied.command === "add-evidence" ? applied.supersedesEvidenceId : undefined,
-    migration: applied.command === "migrate-case" ? applied.migration : undefined,
-    reassignment: applied.command === "reassign" ? applied.reassignment : undefined,
-    changedAttributes:
-      applied.command === "reevaluate" || applied.command === "set-fact"
-        ? applied.changedAttributes
-        : undefined,
-    changed: applied.changed ?? true,
-  };
-}
-
-/** Checks, applies, settles opening and ending, and derives everything the service persists. */
+/**
+ * Checks, applies, settles opening and ending, and derives everything the service persists. The
+ * evaluations are read for `reader` when given, as a preview is; what the service persists names
+ * everyone.
+ */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function run(
   state: CaseState,
   input: CommandInput,
   actor: Actor,
   now: Date,
+  reader?: string,
 ): Result | Refused {
   const ctx = context(state, input, actor, now);
   const refusal = check(ctx);
   if (refusal) return { ok: false, refusal };
-  const applied = (handlers[input.command] as Handler).apply(ctx);
-  const a = common(applied);
+  const a = (handlers[input.command] as Handler).apply(ctx);
+  const recorded = a.changes ?? [];
 
-  const afterApply = analyze(applied.state, now);
-  const opening = openRequirements(applied.state, afterApply, now);
+  const afterApply = analyze(a.state, now);
+  const opening = openRequirements(a.state, afterApply, now);
   if (input.command === "reopen-requirement") {
     opening.opened.push({ requirementId: input.requirementId, at: now });
   }
-  const ending = recordEnding(opening.state, afterApply, a, actor, ctx.sequence, now);
+  const ending = recordEnding(
+    opening.state,
+    afterApply,
+    { changes: recorded, rejects: a.rejects ?? false },
+    actor,
+    ctx.sequence,
+    now,
+  );
   const next = ending.state;
-  const changes = ending.recorded && ending.ended ? [...a.changes, ending.ended] : a.changes;
+  const changes = ending.recorded && ending.ended ? [...recorded, ending.ended] : recorded;
 
-  const before = projectionSet(ctx.analysis, state, now);
-  const after = projectionSet(analyze(next, now), next, now);
+  const before = projectionSet(ctx.analysis, state, now, reader);
+  const after = projectionSet(analyze(next, now), next, now, reader);
   const diff = difference(before.evaluation, after.evaluation);
   const detail: HistoryDetail = {
     changes: changes.map(serializeChange),
@@ -321,12 +291,12 @@ export function run(
   };
   const entry: HistoryEntry = {
     command: historyCommand(input.command),
-    ...(applied.requirementId ? { requirementId: applied.requirementId } : {}),
+    ...(a.requirementId ? { requirementId: a.requirementId } : {}),
     ...(a.decision ? { decisionId: a.decision.id } : {}),
     ...(a.evidence ? { evidenceId: a.evidence.id } : {}),
-    authority: applied.authority,
-    ...(applied.reason ? { reason: applied.reason } : {}),
-    ...(applied.enforcement ? { enforcement: applied.enforcement } : {}),
+    authority: a.authority,
+    ...(a.reason ? { reason: a.reason } : {}),
+    ...(a.enforcement ? { enforcement: a.enforcement } : {}),
     ...transition(before.evaluation, after.evaluation),
     evidenceIds: a.decision?.evidenceIds ?? (a.evidence ? [a.evidence.id] : []),
     policyVersionIds: a.decision?.policyVersionIds ?? [],
@@ -342,38 +312,23 @@ export function run(
     ...(a.decision ? { decision: a.decision } : {}),
     ...(a.evidence ? { evidence: a.evidence } : {}),
     ...(a.supersedesEvidenceId ? { supersedesEvidenceId: a.supersedesEvidenceId } : {}),
-    supersededDecisionIds: a.supersededDecisionIds,
+    supersededDecisionIds: a.supersededDecisionIds ?? [],
     ...(ending.ended ? { ended: asEnded(ending.ended) } : {}),
-    ...projections(before, after, input.command === "reassign"),
+    assignments: after.assignments,
+    reassigned: a.reassignment ? reassignedRequirements(before.assignments, after.assignments) : [],
+    events: events(before.evaluation, after.evaluation),
     // Ending a Case is always worth recording, even from a re-evaluation that changed nothing else.
-    changed: a.changed || ending.recorded,
+    changed: (a.changed ?? true) || ending.recorded,
   };
 }
 
-const projections = (before: ProjectionSet, after: ProjectionSet, reassigning: boolean) => ({
-  assignments: after.assignments,
-  reassigned: reassigning ? reassignedRequirements(before.assignments, after.assignments) : [],
-  events: events(before, after),
-});
-
-export interface StartInput {
+interface StartInput {
   definition: ProcessDefinition;
   facts: Record<string, Fact>;
   intake: { formId: string; formResponseId: string; evidenceId: string };
   policies: PolicyVersion[];
   eligibility: Record<string, string[]>;
   names: Names;
-}
-
-export interface Started {
-  state: CaseState;
-  evaluation: Evaluation;
-  entry: HistoryEntry;
-  evidence: EvidenceItem;
-  ended?: Ended;
-  assignments: Assignment[];
-  reassigned: string[];
-  events: CaseEvent[];
 }
 
 /** The evaluation of a Case that does not exist yet: what `start-case` is compared against. */
@@ -388,26 +343,10 @@ export const emptyEvaluation: Evaluation = {
 };
 
 /**
- * Whether a command records a judgement: `decide` or `reconfirm` on a review or approval
- * Requirement (docs/api-surface.md, Safety tiers). The service refuses these to non-human Actors
- * before the engine runs.
+ * `start-case`: the initial Requirement set, the intake response as Evidence, and the first
+ * evaluation, compared against the empty one as a command's are, read for `reader` when given.
  */
-export function targetsJudgement(state: CaseState, input: CommandInput, now: Date): boolean {
-  if (input.command !== "decide" && input.command !== "reconfirm") return false;
-  const analysis = analyze(state, now);
-  const requirementId =
-    input.command === "decide"
-      ? input.requirementId
-      : state.decisions.find((d) => d.id === input.reconfirmsDecisionId)?.requirementId;
-  if (!requirementId) return false;
-  const kind =
-    analysis.requirements.get(requirementId)?.spec.kind ??
-    analysis.normalized.requirements.get(requirementId)?.kind;
-  return kind !== undefined && isJudgement(kind);
-}
-
-/** `start-case`: the initial Requirement set, the intake response as Evidence, and the first evaluation. */
-export function startCase(input: StartInput, actor: Actor, now: Date): Started {
+export function startCase(input: StartInput, actor: Actor, now: Date, reader?: string): Result {
   const evidence: EvidenceItem = {
     id: input.intake.evidenceId,
     sequence: 1,
@@ -442,11 +381,13 @@ export function startCase(input: StartInput, actor: Actor, now: Date): Started {
     now,
   );
   const state = ending.state;
-  const after = projectionSet(analyze(state, now), state, now);
-  const before = { evaluation: emptyEvaluation, assignments: [] };
+  const after = projectionSet(analyze(state, now), state, now, reader);
   return {
+    ok: true,
     state,
-    evaluation: after.evaluation,
+    before: emptyEvaluation,
+    after: after.evaluation,
+    difference: difference(emptyEvaluation, after.evaluation),
     entry: {
       command: historyCommand("start-case"),
       evidenceId: evidence.id,
@@ -463,16 +404,18 @@ export function startCase(input: StartInput, actor: Actor, now: Date): Started {
       },
     },
     evidence,
+    supersededDecisionIds: [],
     ...(ending.ended ? { ended: asEnded(ending.ended) } : {}),
     assignments: after.assignments,
     reassigned: [],
     // Diffed against an empty Case every Requirement and unentered Stage looks changed; a start
     // reports only the Stages it enters, the Milestones, and an end.
-    events: events(before, after).filter(
+    events: events(emptyEvaluation, after.evaluation).filter(
       (e) =>
         e.type !== "case.requirement_changed" &&
         !(e.type === "case.stage_changed" && e.payload.status === "not_entered"),
     ),
+    changed: true,
   };
 }
 

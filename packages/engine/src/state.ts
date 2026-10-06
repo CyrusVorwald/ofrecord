@@ -1,5 +1,7 @@
 import type {
   ActorKind,
+  AttributeTypeName,
+  Authority,
   EvidenceKind,
   HistoryChange,
   OutcomeEffect,
@@ -49,7 +51,7 @@ export interface Decision {
   evidenceIds: string[];
   policyVersionIds: string[];
   dueAt?: Date;
-  authority: string;
+  authority: Authority;
   reconfirmsDecisionId?: string;
 }
 
@@ -58,7 +60,7 @@ export interface Decision {
  * `at` as an instant. The union is defined once, in schemas; `Change` is derived from it so a kind
  * added there is a kind here.
  */
-export type WithInstant<T> = T extends { at: string } ? Omit<T, "at"> & { at: Date } : never;
+type WithInstant<T> = T extends { at: string } ? Omit<T, "at"> & { at: Date } : never;
 export type Change = WithInstant<HistoryChange>;
 
 export interface Reassignment {
@@ -114,7 +116,7 @@ export interface References {
   roles: string[];
   forms: string[];
   policies: { slug: string; name: string }[];
-  attributes: { slug: string; name: string; type: string }[];
+  attributes: { slug: string; name: string; type: AttributeTypeName }[];
   members: string[];
   documentTypes: { slug: string; name: string }[];
 }

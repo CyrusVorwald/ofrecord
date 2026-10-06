@@ -262,6 +262,7 @@ export const reassign = commandContract({
     "requirement-removed",
     "not-open",
     "reassign-not-eligible",
+    "reassign-barred",
     "reassign-no-one",
     "reassign-all",
     "reassign-not-allowed",

@@ -1,22 +1,8 @@
 /** What a command changes, structured and in sentences (docs/case-model.md, Commands). */
 import type { Difference, Evaluation } from "@ofrecord/schemas";
-import { theMilestone } from "./evaluate/names.ts";
 import { milestoneDelta, reachedMilestones } from "./milestones.ts";
 import { isGone, isPending, isSettled, isWorkable } from "./status.ts";
-import { capitalize, joinNames } from "./text.ts";
-
-/** The difference of a command that changes nothing, such as a migration to identical content. */
-export const noDifference = (): Difference => ({
-  introduced: [],
-  withdrawn: [],
-  reopened: [],
-  needsReconfirmation: [],
-  remainsValid: [],
-  milestonesReached: [],
-  milestonesLost: [],
-  sentences: ["Nothing about this case changes."],
-  unattended: [],
-});
+import { canonical, capitalize, joinNames, theMilestone } from "./text.ts";
 
 /** What changed between two evaluations, by id, with the names the sentences use. */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
@@ -118,12 +104,22 @@ const lostPhrase = (c: Changes): string =>
 const lostSentence = (c: Changes): string[] =>
   lostPhrase(c) ? [`${capitalize(lostPhrase(c))}.`] : [];
 
+/**
+ * What changed between two evaluations; "Nothing about this case changes." when the two are the
+ * same, as for a migration to identical content.
+ */
 export function difference(before: Evaluation, after: Evaluation): Difference {
   const c = changesOf(before, after);
   const clauses = requirementClauses(c);
   const milestoneClauses = [
     ...reachedClause(c),
     ...(c.ended ? [`ends the case as ${c.ended}`] : []),
+  ];
+  const sentences = [
+    ...(clauses.length ? [`This ${joinNames(clauses)}.`] : []),
+    ...remainsSentence(c),
+    ...(milestoneClauses.length ? [`This ${joinNames(milestoneClauses)}.`] : []),
+    ...lostSentence(c),
   ];
   return {
     introduced: c.introduced,
@@ -134,18 +130,14 @@ export function difference(before: Evaluation, after: Evaluation): Difference {
     milestonesReached: c.milestonesReached,
     milestonesLost: c.milestonesLost,
     ...(c.ended ? { ended: c.ended } : {}),
-    sentences: [
-      ...(clauses.length ? [`This ${joinNames(clauses)}.`] : []),
-      ...remainsSentence(c),
-      ...(milestoneClauses.length ? [`This ${joinNames(milestoneClauses)}.`] : []),
-      ...lostSentence(c),
-    ],
+    sentences:
+      canonical(before) === canonical(after) ? ["Nothing about this case changes."] : sentences,
     unattended: unaskedSentence(c),
   };
 }
 
 /** What a command acts on, for the confirmation that says what it does. */
-export interface Act {
+interface CommandAct {
   /** "Case 35", named when the command ends it. */
   caseName: string;
   /** The Requirement the command names, which its own words already say. */
@@ -184,7 +176,7 @@ function decisionLead(
  * Legal review.", or "changes nothing else." A decision leads with what it does to its own
  * Requirement and closes with whom the Case then waits on, as `after` addresses its reader.
  */
-export function consequence(before: Evaluation, after: Evaluation, act: Act): string {
+export function consequence(before: Evaluation, after: Evaluation, act: CommandAct): string {
   const c = changesOf(before, after);
   if (c.ended) return `ends ${act.caseName} as ${c.ended}.`;
   const decided =

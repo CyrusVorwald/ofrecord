@@ -1,5 +1,5 @@
 import { formatDate, stop } from "@ofrecord/engine";
-import { type CaseHeading, startedBy, startedSentence } from "../cases/summary.ts";
+import { type CaseHeading, startedSentence } from "../cases/summary.ts";
 import { palette, radius, type Token } from "../palette.ts";
 import { escapeHtml } from "../text.ts";
 import type { NoticeKind } from "./index.ts";
@@ -142,7 +142,7 @@ function headingOf(k: CaseHeading) {
   const untitled = k.title === `Case ${k.number}`;
   return {
     title: untitled ? `${k.processName}, Case ${k.number}` : k.title,
-    started: untitled ? startedBy(k) : startedSentence(k),
+    started: untitled ? k.started : startedSentence(k),
   };
 }
 

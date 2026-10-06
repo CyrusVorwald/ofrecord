@@ -1,16 +1,16 @@
 import {
   permissions,
   reassignAuthority,
-  reassignmentOf,
   reassignRefusal,
   removeRefusal,
   waiveRefusal,
 } from "../evaluate/actions.ts";
-import { actorName } from "../evaluate/names.ts";
+import { actorName, requirementName } from "../evaluate/names.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Change } from "../state.ts";
 import { isSettled } from "../status.ts";
+import { byCodeUnit } from "../text.ts";
 import { verifyRequirement } from "../verify.ts";
 import {
   countedDecisionIds,
@@ -19,17 +19,17 @@ import {
   isRefusal,
   requirementOf,
   requirePermission,
-  route,
+  requireRoute,
   stamp,
   withChanges,
 } from "./context.ts";
 
 export const addRequirement: Handler<Input<"add-requirement">> = {
   check(ctx) {
-    const denied = route(ctx, "add a requirement");
+    const denied = requireRoute(ctx, "add a requirement");
     if (denied) return denied;
     const id = ctx.input.requirement?.id ?? ctx.input.requirementId;
-    if (!id) return refusals.nameTheRequirement();
+    if (!id) return refusals.requirementUnnamed();
     const existing = ctx.analysis.requirements.get(id);
     if (existing?.present) return refusals.alreadyPresent(existing.spec.name);
     if (ctx.input.requirement) {
@@ -64,7 +64,6 @@ export const addRequirement: Handler<Input<"add-requirement">> = {
       ...stamp(ctx),
     };
     return {
-      command: "add-requirement",
       state: withChanges(ctx.state, [change]),
       authority: "route",
       requirementId: id,
@@ -76,7 +75,7 @@ export const addRequirement: Handler<Input<"add-requirement">> = {
 
 export const removeRequirement: Handler<Input<"remove-requirement">> = {
   check(ctx) {
-    const denied = route(ctx, "remove a requirement");
+    const denied = requireRoute(ctx, "remove a requirement");
     if (denied) return denied;
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
@@ -94,7 +93,6 @@ export const removeRequirement: Handler<Input<"remove-requirement">> = {
       ...stamp(ctx),
     };
     return {
-      command: "remove-requirement",
       state: withChanges(ctx.state, [change]),
       authority: "route",
       requirementId: ctx.input.requirementId,
@@ -126,7 +124,6 @@ export const waiveRequirement: Handler<Input<"waive-requirement">> = {
       ...stamp(ctx),
     };
     return {
-      command: "waive-requirement",
       state: withChanges(ctx.state, [change]),
       authority: "waive",
       requirementId: ctx.input.requirementId,
@@ -139,12 +136,12 @@ export const waiveRequirement: Handler<Input<"waive-requirement">> = {
 
 export const reopenRequirement: Handler<Input<"reopen-requirement">> = {
   check(ctx) {
-    const denied = route(ctx, "reopen a requirement");
+    const denied = requireRoute(ctx, "reopen a requirement");
     if (denied) return denied;
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
     if (!isSettled(a.status)) {
-      return refusals.notWorkable(a.spec.name, "reopened", statusPhrase[a.status]);
+      return refusals.notOpen(a.spec.name, "reopened", statusPhrase[a.status]);
     }
     if (!ctx.input.reason.trim()) return refusals.reasonRequired("reopen", a.spec.name);
     return null;
@@ -158,7 +155,6 @@ export const reopenRequirement: Handler<Input<"reopen-requirement">> = {
       ...stamp(ctx),
     };
     return {
-      command: "reopen-requirement",
       state: {
         ...withChanges(ctx.state, [change]),
         openedAt: { ...ctx.state.openedAt, [ctx.input.requirementId]: ctx.now },
@@ -182,9 +178,13 @@ export const reassign: Handler<Input<"reassign">> = {
       return refusals.reassignNoOne(a.spec.name);
     }
     for (const id of ctx.input.actorIds ?? []) {
+      const name = actorName(ctx.state.names.actors, id);
       if (!(ctx.state.eligibility[a.id] ?? []).includes(id)) {
-        return refusals.reassignNotEligible(actorName(ctx.state.names.actors, id), a.spec.name);
+        return refusals.reassignNotEligible(name, a.spec.name);
       }
+      const other = a.barred.get(id);
+      if (other)
+        return refusals.reassignBarred(name, a.spec.name, requirementName(ctx.analysis, other));
     }
     return null;
   },
@@ -192,11 +192,10 @@ export const reassign: Handler<Input<"reassign">> = {
     const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
     const actorIds = ctx.input.actorIds && [...new Set(ctx.input.actorIds)];
     // A reassignment to the people already asked changes nothing.
-    const asked = (ids: string[] | null) => ids && [...ids].sort().join(" ");
-    const changed = asked(actorIds) !== asked(reassignmentOf(a, ctx.state)?.actorIds ?? null);
+    const asked = (ids: string[] | null) => ids && [...ids].sort(byCodeUnit).join(" ");
+    const changed = asked(actorIds) !== asked(a.reassignment?.actorIds ?? null);
     const entry = { requirementId: a.id, actorIds, sequence: ctx.sequence, at: ctx.now };
     return {
-      command: "reassign",
       state: changed
         ? {
             ...ctx.state,

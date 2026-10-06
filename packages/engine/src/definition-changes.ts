@@ -1,13 +1,10 @@
 import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import {
-  askedOf,
-  bySlug,
+  askedWords,
   decisionsNeeded,
-  definitionSentences,
-  partNames,
-  typeName,
+  requirementClauses,
+  sentenceNames,
 } from "./definition-sentences.ts";
-import { theMilestone } from "./evaluate/names.ts";
 import type { References } from "./state.ts";
 import {
   canonical,
@@ -15,10 +12,13 @@ import {
   count,
   describeApplicability,
   joinNames,
+  theMilestone,
+  typeName,
   withArticle,
 } from "./text.ts";
 
-const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
+/** Canonical equality; a part a version leaves out is `undefined`, which an array holds as null. */
+const same = (a: unknown, b: unknown) => canonical([a]) === canonical([b]);
 
 /** What the editor does not set on a requirement, but its outcomes, which a change through the API may. */
 const settingsOf = (r: Requirement) => ({
@@ -39,11 +39,8 @@ export function definitionChanges(
   after: ProcessDefinition,
   references: Pick<References, "policies" | "attributes" | "documentTypes">,
 ): string[] {
-  const policies = bySlug(references.policies);
-  const types = bySlug(references.documentTypes);
-  const attributes = bySlug(references.attributes);
-  const sentences = definitionSentences(after, references).requirements;
-  const { milestone, part } = partNames(before ? [before, after] : [after]);
+  const names = sentenceNames(references, before ? [before, after] : [after]);
+  const { policies, types, attributes, milestone, part } = names;
   const out: string[] = [];
   /** What `now` names that `was` did not, and the reverse, each a sentence about `subject`. */
   const delta = (
@@ -93,7 +90,7 @@ export function definitionChanges(
       const r = q.name;
       if (p.kind !== q.kind) out.push(`${r} is now ${withArticle(q.kind)}.`);
       if (!same(p.assignment, q.assignment))
-        out.push(`${r} is now asked of ${askedOf(q) || "no one"}.`);
+        out.push(`${r} is now asked of ${askedWords(q) || "no one"}.`);
       if (!same(p.satisfiedBy, q.satisfiedBy)) out.push(`${r} now needs ${decisionsNeeded(q)}.`);
       delta(r, p.dependsOn, q.dependsOn, ["now waits for", "no longer waits for"]);
       if (!same(p.appliesWhen, q.appliesWhen))
@@ -129,7 +126,7 @@ export function definitionChanges(
       if (!same(p.outcomes, q.outcomes)) out.push(`The outcomes of ${r} changed.`);
       if (!same(settingsOf(p), settingsOf(q))) out.push(`Other settings of ${r} changed.`);
     },
-    (q) => `${q.name} added: ${sentences[q.id]?.slice(q.name.length + 2)}`,
+    (q) => `${q.name} added: ${requirementClauses(q, names)}.`,
   );
   each(before?.stages ?? [], after.stages ?? [], [" stage", "stages"], (p, q) => {
     const s = `The ${q.name} stage`;

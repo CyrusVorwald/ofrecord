@@ -273,7 +273,7 @@ async function readDecisions(tx: Tx, caseId: string, lastSequence: number): Prom
     evidence_ids: string[];
     policy_version_ids: string[];
     due_at_snapshot: Date | null;
-    authority: string;
+    authority: Decision["authority"];
     reconfirms_decision_id: string | null;
   }>(
     tx,

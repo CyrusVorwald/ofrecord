@@ -1,3 +1,4 @@
+import { theMilestone } from "../text.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 
 /**
@@ -17,9 +18,6 @@ export const requirementName = (analysis: CaseAnalysis, id: string): string =>
 
 export const milestoneName = (analysis: CaseAnalysis, id: string): string =>
   analysis.normalized.milestones.get(id)?.name ?? id;
-
-/** "the Approved milestone": how every sentence names a Milestone. */
-export const theMilestone = (name: string): string => `the ${name} milestone`;
 
 /** The Requirements and Milestones a blocked Requirement waits for, as names. */
 export function dependencyNames(analysis: CaseAnalysis, a: RequirementAnalysis): string[] {

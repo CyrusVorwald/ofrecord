@@ -12,11 +12,12 @@ import {
   reconfirmation,
 } from "../fixtures/state.ts";
 import { fileTarget } from "../index.ts";
-import type { Actor, CaseState } from "../state.ts";
+import { storedStatus } from "../projections.ts";
+import type { Actor, CaseState, Change } from "../state.ts";
 import { matchesTests } from "./applicability.ts";
+import { explanationWithDue } from "./explain.ts";
 import { asks, evaluate } from "./index.ts";
 import { policiesInForce } from "./policies.ts";
-import { storedStatus } from "./requirements.ts";
 
 const now = at(50);
 const status = (state: Parameters<typeof evaluate>[0], id: string) =>
@@ -100,7 +101,7 @@ describe("evaluate", () => {
       eligibility: { ...reviewing.eligibility, budget: [], legal: [] },
     });
     expect(evaluate(pool, now).headline).toBe(
-      "No one is able to act on Budget review and Legal review.",
+      "No one is currently able to act on Budget review and Legal review.",
     );
     const ended = caseWith({
       changes: [change(2, { kind: "ended", state: "closed", reason: "Done." })],
@@ -153,6 +154,73 @@ describe("evaluate", () => {
       evaluate(replaced, now, actor, reader).requirements.find((r) => r.id === "budget");
     expect(budget(actors.sam, "sam")?.whyYouMayAct).toBe("You hold the Finance role.");
     expect(budget(actors.lee, "lee")?.whyYouMayAct).toBeNull();
+    // A reader may act when their actions decide or reconfirm, though no one waits on them; another
+    // action, such as a waiver, is no reason.
+    const legal = (s: CaseState, actor: Actor) =>
+      evaluate(s, now, actor, actor.id).requirements.find((r) => r.id === "legal")?.whyYouMayAct;
+    const both = { ...caseWith().eligibility, legal: ["lee", "sam"] };
+    const elsewhere = caseWith({
+      decisions: [decision(2, "documents", "ana")],
+      eligibility: both,
+      reassignments: [reassignment(3, "legal", ["sam"])],
+    });
+    expect(legal(elsewhere, actors.lee)).toBe("You hold the Legal role.");
+    expect(legal(elsewhere, actors.kim)).toBeNull();
+    const affected = caseWith({
+      decisions: [
+        decision(2, "documents", "ana"),
+        decision(3, "legal", "lee"),
+        decision(5, "legal", "sam"),
+      ],
+      eligibility: both,
+      factChanges: [{ attribute: "amount", sequence: 4, at: at(4) }],
+    });
+    expect(req(affected, "legal")?.status).toBe("satisfied");
+    expect(legal(affected, actors.lee)).toBe("You hold the Legal role.");
+  });
+
+  it("counts a discretionary requirement not yet added as not applicable, for its milestone and its stage", () => {
+    const s = caseWith({
+      definition: withRequirement("legal", { discretionary: true }),
+      decisions: [decision(2, "documents", "ana")],
+    });
+    const e = evaluate(s, now);
+    expect(e.requirements.map((r) => r.id)).not.toContain("legal");
+    expect(e.stages.find((x) => x.id === "review")?.open).toEqual(["budget"]);
+    const reviewed = evaluate(
+      { ...s, decisions: [...s.decisions, decision(3, "budget", "sam")] },
+      now,
+    );
+    expect(reviewed.milestones.find((m) => m.id === "reviewed")?.reached).toBe(true);
+  });
+
+  it("names who added or removed a requirement, and no one for a migration", () => {
+    const by = (c: Change) => req(caseWith({ changes: [c] }), "legal")?.changedBy;
+    expect(by(change(3, { kind: "added", requirementId: "legal", reason: "Large order" }))).toEqual(
+      {
+        kind: "added",
+        actorId: "kim",
+        reason: "Large order",
+        at: at(3).toISOString(),
+      },
+    );
+    expect(
+      by(change(3, { kind: "added", requirementId: "legal", byMigration: true })),
+    ).toBeUndefined();
+    expect(by(change(3, { kind: "removed", requirementId: "legal" }))).toEqual({
+      kind: "removed",
+      actorId: "kim",
+      at: at(3).toISOString(),
+    });
+  });
+
+  it("prints an explanation and its deadline as one paragraph", () => {
+    expect(
+      explanationWithDue({ explanation: "Waiting on you.", dueSentence: "It was due today." }),
+    ).toBe("Waiting on you. It was due today.");
+    expect(explanationWithDue({ explanation: "Waiting on you.", dueSentence: null })).toBe(
+      "Waiting on you.",
+    );
   });
 
   it("gives each outcome whether it needs a reason, and one sentence for the reason field", () => {
@@ -276,6 +344,17 @@ describe("evaluate", () => {
     expect(status(s, "budget")).toBe("open");
     expect(status({ ...s, eligibility: { budget: ["sam"] } }, "budget")).toBe("satisfied");
     expect(status({ ...s, eligibility: { budget: ["sam", "lee", "kim"] } }, "budget")).toBe("open");
+    // The current designation counts: Sam decided, then the designation moved to Lee and Kim.
+    const moved: CaseState = {
+      ...s,
+      eligibility: { budget: ["lee", "kim"] },
+      decisions: [...s.decisions, decision(4, "budget", "kim")],
+    };
+    expect(status(moved, "budget")).toBe("open");
+    expect(req(moved, "budget")?.remaining.sentence).toBe("1 of 2 reviews; 1 pending");
+    expect(req(moved, "budget")?.waitingOn).toEqual(["lee"]);
+    const lee = { ...moved, decisions: [...moved.decisions, decision(5, "budget", "lee")] };
+    expect(status(lee, "budget")).toBe("satisfied");
   });
 
   it("excludes barred Actors from the count under all", () => {
@@ -898,6 +977,12 @@ describe("evaluate", () => {
     expect(evaluate(returned, now).blockers[0]).toBe(
       "The Approved milestone waits for Approval, which waits for the Reviewed milestone and Quote and justification to be resubmitted.",
     );
+    // Once resubmitted, it no longer says who returned it.
+    const again = {
+      ...returned,
+      decisions: [...returned.decisions, decision(6, "documents", "ana")],
+    };
+    expect(req(again, "documents")?.explanation).toBe("Ana Ruiz chose Approve on 1 May 2026.");
     const stale = document(2, "documents", "doc-quote", "v1", { documentCurrentVersionId: "v2" });
     expect(
       req(
@@ -918,7 +1003,7 @@ describe("evaluate", () => {
   it("says what blocks the case through each requirement it waits on, each once", () => {
     const blockers = (s: CaseState) => evaluate(s, now).blockers;
     const nobody = caseWith({ eligibility: { ...caseWith().eligibility, documents: [] } });
-    expect(blockers(nobody)[1]).toBe("Quote and justification has no one able to act on it.");
+    expect(blockers(nobody)[1]).toBe("No one is currently able to act on Quote and justification.");
     const onlyBudget = caseWith({
       definition: {
         ...purchaseRequest,

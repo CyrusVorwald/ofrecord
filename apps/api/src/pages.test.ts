@@ -19,8 +19,7 @@ const heading = {
   title: "Northwind Traders",
   processName: "Purchase request",
   number: 12,
-  startedBy: "Rowan Requester",
-  startedAt: new Date("2026-09-20T09:00:00Z"),
+  started: "Started by Rowan Requester on 20 September 2026.",
 };
 const view: LandingView = {
   link: { id: "l1", expiresAt: new Date("2026-10-27T00:00:00Z") },
