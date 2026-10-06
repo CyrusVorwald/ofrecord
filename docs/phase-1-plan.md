@@ -38,16 +38,15 @@ Mutation floors (Stryker, 2026-10-05): engine 93 percent and schemas 71 percent,
 
 ## After the consolidation
 
-The architecture pass (October 2026) applied the patterns the line-by-line consolidation named: committed samples of the stored shapes read by today's schemas, one canonical JSON, one table declaration rendering grants, policies, and the frozen-column guards, a database per test file, policies that evaluate each session function once, two partial indexes with read shapes that use them, refusal codes as one closed list, and the browser tests' server started and stopped by Playwright. It dropped four, with the reasons in [DECISIONS.md](../DECISIONS.md): plurals through ICU MessageFormat, module boundaries inside `packages/service`, an allow-list of redirect targets, and server events alone for the Views cache.
+The architecture pass (October 2026) applied the patterns the line-by-line consolidation named, and the two the dynamic review added (one guard for an archived Project at the registry, one event for a definition's change): committed samples of the stored shapes read by today's schemas, one canonical JSON, one table declaration rendering grants, policies, and the frozen-column guards, a database per test file, policies that evaluate each session function once, two partial indexes with read shapes that use them, refusal codes as one closed list, and the browser tests' server started and stopped by Playwright. It dropped four, with the reasons in [DECISIONS.md](../DECISIONS.md): plurals through ICU MessageFormat, module boundaries inside `packages/service`, an allow-list of redirect targets, and server events alone for the Views cache.
 
 The dynamic review ran on 5 and 6 October 2026: every registry operation as each role, and every screen at 1440 and 390 px in both modes, keyboard only, with axe. Of its 203 findings, 171 were confirmed and 4 were blocking; each fix is pinned by a test seen to fail first, in the browser tests (`apps/web/e2e`), the stories, and the service and API suites. Two conventions it named are stated where they bind: a rule for what a person sends goes on an input schema beside the schema that reads stored rows ([Data model](data-model.md), JSON columns), and a list filter is a condition, not an address ([API and MCP surface](api-surface.md), Errors).
 
 Left, each with what brings it forward:
 
-1. A generic changed-event, and one guard for an archived Project in the registry rather than in each handler (the architecture pass's slice E, next).
-2. `list-unread-cases` driven from the comments newer than the reader's markers, once a reader follows thousands of cases; today its cost grows with the cases followed.
-3. Re-projection in batches, once a grant change touches thousands of open cases.
-4. Module boundaries inside `packages/service`, when a second team or an extracted worker arrives.
+1. `list-unread-cases` driven from the comments newer than the reader's markers, once a reader follows thousands of cases; today its cost grows with the cases followed.
+2. Re-projection in batches, once a grant change touches thousands of open cases.
+3. Module boundaries inside `packages/service`, when a second team or an extracted worker arrives.
 
 Web items the fix passes left: My work reads projects from the route context, which the project pages no longer use; the palette's Edit process focus on the editor heading needs a browser test; `case-list.stories.tsx` repeats the titles `emptyTitle` owns; a render between Show more and loading can drop the focus request.
 
