@@ -51,7 +51,7 @@ Every change to a Case is a command with a `preview` that returns the evaluation
 | `reopen-requirement` | reopens a satisfied, waived, or vetoed Requirement; its Decisions become superseded; dependents follow the impact policy | `route` |
 | `close-case` | ends the Case as `closed`, with a reason | `route` |
 | `reopen-case` (2) | returns an ended Case to active, with a reason | `route` |
-| `migrate-case` | applies a newer Process version's difference | `route` |
+| `migrate-case` | applies a newer Process version's difference; a Requirement the newer version leaves out is withdrawn, one the Case added from the running version included, and its Decisions are superseded and kept in the history | `route` |
 
 Commands are idempotent by key, serialized per Case, and refused with a plain-language reason when authority or preconditions fail. A `decide` that cites superseded Evidence is refused. Share recipients' commands are executed by the service under the owning Organization's session after the Share scope and eligibility checks, and record the recipient as Actor.
 

@@ -62,7 +62,7 @@ jobs:
       - run: pnpm banned-words
       - run: pnpm licenses:check
       - run: pnpm audit --prod --audit-level=high
-      # The generated DDL must match the table definitions: no migration missing, none edited by hand.
+      # The generated DDL must match the table definitions: no migration missing. The hand-written parts are held by the schema suite.
       - run: pnpm --filter @ofrecord/db exec drizzle-kit generate && git diff --exit-code -- packages/db/migrations && test -z "$(git status --porcelain packages/db/migrations)"
       # The Audit package PDF renders in Chromium's headless shell; its tests fail without it.
       - uses: ./.github/actions/chromium-shell

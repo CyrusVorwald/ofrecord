@@ -91,9 +91,12 @@ export function migrationPlan(
   const removed: string[] = [];
   const migrated: string[] = [];
   for (const a of analysis.requirements.values()) {
-    if (!a.present || a.origin !== "definition") continue;
+    if (!a.present) continue;
     const after = next.requirements.get(a.id);
-    if (!after || after.discretionary) removed.push(a.id);
+    // One the case added from its version is withdrawn with the version that drops it.
+    if (a.origin === "added") {
+      if (!a.addedBy?.spec && !after) removed.push(a.id);
+    } else if (!after || after.discretionary) removed.push(a.id);
     else if (tightened(a.spec, after)) migrated.push(a.id);
   }
   return { added, removed, migrated, notReAdded };

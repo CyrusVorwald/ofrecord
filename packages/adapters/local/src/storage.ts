@@ -134,25 +134,23 @@ export function localStorage(options: LocalStorageOptions): StoragePort {
       () => false,
     );
 
+  /** The size and content type of a stored object, for the download surface. */
+  async function head(key: string): Promise<{ sizeBytes: number; contentType: string } | null> {
+    try {
+      const [s, meta] = await Promise.all([stat(objectPath(key)), readFile(metaPath(key), "utf8")]);
+      return {
+        sizeBytes: s.size,
+        contentType: (JSON.parse(meta) as { contentType: string }).contentType,
+      };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
+  }
+
   const storage: StoragePort = {
     async put(key, body, contentType) {
       await writeObject(okKey(key), body, okContentType(contentType));
-    },
-    async head(key) {
-      okKey(key);
-      try {
-        const [s, meta] = await Promise.all([
-          stat(objectPath(key)),
-          readFile(metaPath(key), "utf8"),
-        ]);
-        return {
-          sizeBytes: s.size,
-          contentType: (JSON.parse(meta) as { contentType: string }).contentType,
-        };
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw error;
-      }
     },
     async read(key) {
       okKey(key);
@@ -259,7 +257,7 @@ export function localStorage(options: LocalStorageOptions): StoragePort {
     // The stream is opened before the metadata is read, so an object removed in between never
     // answers with headers and no body.
     const body = request.method === "GET" ? await storage.read(key) : null;
-    const object = await storage.head(key);
+    const object = await head(key);
     if (!object || (request.method === "GET" && !body)) {
       await body?.cancel();
       return text(404, "Not found.");

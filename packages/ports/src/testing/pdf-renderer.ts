@@ -74,8 +74,7 @@ function wrap(line: string, width: number): string[] {
 /**
  * The PDF a fake renderer makes of `html` without a browser: its visible text, wrapped at
  * `wrapWidth` characters when given, laid out `linesPerPage` lines to a page, each page with its
- * header and footer filled in. The same HTML always gives the same bytes. The service's
- * `staticPdfRenderer` lays out the same way and can call this.
+ * header and footer filled in. The same HTML always gives the same bytes.
  */
 export function layoutTextPdf(
   html: string,

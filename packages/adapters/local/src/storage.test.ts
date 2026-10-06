@@ -22,7 +22,11 @@ async function make(clock: Clock = fakeClock()) {
   });
 }
 
-storageContract("local", () => make({ now: () => new Date() }));
+storageContract("local", async () => {
+  const clock = fakeClock();
+  const storage = await make(clock);
+  return { storage, clock, fetch: (request) => storage.http?.fetch(request) as Promise<Response> };
+});
 
 const put = (
   storage: StoragePort,
@@ -35,9 +39,8 @@ const put = (
   ) as Promise<Response>;
 
 describe("local storage over http", () => {
-  it("accepts a signed upload once, refuses a second, and serves a signed download", async () => {
-    const clock = fakeClock();
-    const storage = await make(clock);
+  it("serves a signed download as a sandboxed attachment", async () => {
+    const storage = await make();
     const upload = await storage.signedUploadUrl({
       key: "org/file",
       contentType: "text/plain",
@@ -45,12 +48,7 @@ describe("local storage over http", () => {
       ttlSeconds: 60,
     });
     expect(upload.url.startsWith("http://localhost:3000/storage/org/file?")).toBe(true);
-    const ok = await put(storage, upload.url, utf8("hello"), upload.headers);
-    expect(ok.status).toBe(204);
-    expect(await storage.head("org/file")).toEqual({ sizeBytes: 5, contentType: "text/plain" });
-    const again = await put(storage, upload.url, utf8("other"), upload.headers);
-    expect(again.status).toBe(409);
-    expect(await storage.head("org/file")).toEqual({ sizeBytes: 5, contentType: "text/plain" });
+    expect((await put(storage, upload.url, utf8("hello"), upload.headers)).status).toBe(204);
 
     const download = await storage.signedDownloadUrl({
       key: "org/file",
@@ -145,7 +143,7 @@ describe("local storage over http", () => {
     expect(stored).toEqual(utf8(bodies[answers.findIndex((a) => a.status === 204)] ?? ""));
   });
 
-  it("refuses the wrong content type and an oversized body", async () => {
+  it("refuses an oversized body, declared or streamed", async () => {
     const storage = await make();
     const upload = await storage.signedUploadUrl({
       key: "org/big",
@@ -153,9 +151,6 @@ describe("local storage over http", () => {
       maxSizeBytes: 10,
       ttlSeconds: 60,
     });
-    expect(
-      (await put(storage, upload.url, utf8("x"), { "Content-Type": "text/plain" })).status,
-    ).toBe(415);
     const declared = await put(storage, upload.url, new Uint8Array(11), upload.headers);
     expect(declared.status).toBe(413);
     const streamed = await put(
@@ -165,7 +160,7 @@ describe("local storage over http", () => {
       upload.headers,
     );
     expect(streamed.status).toBe(413);
-    expect(await storage.head("org/big")).toBeNull();
+    expect(await storage.read("org/big")).toBeNull();
     const fits = await put(storage, upload.url, streamOf(new Uint8Array(10), 3), upload.headers);
     expect(fits.status).toBe(204);
     expect(await collect((await storage.read("org/big")) as ReadableStream<Uint8Array>)).toEqual(
@@ -175,14 +170,13 @@ describe("local storage over http", () => {
 
   it("refuses a content type that could run into the next signed part", async () => {
     const storage = await make();
-    for (const contentType of ["text/plain\n1", "text", 'text/plain; charset="a\nb"', ""]) {
-      await expect(
-        storage.signedUploadUrl({ key: "org/x", contentType, maxSizeBytes: 5, ttlSeconds: 60 }),
-      ).rejects.toSatisfy((e) => isPortError(e, "invalid_input"));
-      await expect(storage.put("org/x", utf8("x"), contentType)).rejects.toSatisfy((e) =>
-        isPortError(e, "invalid_input"),
-      );
-    }
+    const contentType = 'text/plain; charset="a\nb"';
+    await expect(
+      storage.signedUploadUrl({ key: "org/x", contentType, maxSizeBytes: 5, ttlSeconds: 60 }),
+    ).rejects.toSatisfy((e) => isPortError(e, "invalid_input"));
+    await expect(storage.put("org/x", utf8("x"), contentType)).rejects.toSatisfy((e) =>
+      isPortError(e, "invalid_input"),
+    );
     const ok = await storage.signedUploadUrl({
       key: "org/x",
       contentType: 'text/plain; charset="utf-8"',

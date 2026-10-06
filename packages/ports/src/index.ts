@@ -29,12 +29,7 @@ export type { HttpSurface } from "./http.ts";
 export type { IdentityClaims, IdentityPort, SignInStart } from "./identity.ts";
 export type { KmsPort } from "./kms.ts";
 export type { PdfRendererPort, PdfRenderOptions } from "./pdf-renderer.ts";
-export {
-  isStorageKey,
-  type SignedUpload,
-  type StoragePort,
-  type StoredObject,
-} from "./storage.ts";
+export { isStorageKey, type SignedUpload, type StoragePort } from "./storage.ts";
 
 export interface Ports {
   clock: Clock;

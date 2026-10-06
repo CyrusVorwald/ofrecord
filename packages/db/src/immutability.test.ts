@@ -1,6 +1,6 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { TableName } from "./grants.ts";
+import { type TableName, tableGrants, tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
 import { appendOnlyTables } from "./policies.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
@@ -75,6 +75,33 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
 
   const freshLink = (hours: number) =>
     fresh("magic_links", rowOf.magicLink(fx.A, project(), { expires_at: inHours(hours) }));
+
+  // policies.test.ts holds each table's guard to grants.ts; here the guard refuses the owner. First,
+  // before any test deletes a fixture row.
+  it.each(tableNames.filter((t) => "freeze" in tableGrants[t]))(
+    "freezes %s but the granted columns, whatever the role",
+    async (table) => {
+      const row = fx.rows.find((r) => r.table === table && r.organizationId === fx.A.id);
+      if (!row) throw new Error(`no fixture row for ${table}`);
+      const { owner } = await admin().one<{ owner: string }>("SELECT session_user AS owner");
+      // The owner lifts row security, so only the guard can refuse the change.
+      const changed = actingAs(client, fx.A.admin, owner).tx(
+        async (c) => {
+          await c.query(`ALTER TABLE "${table}" NO FORCE ROW LEVEL SECURITY`);
+          const updated = await c.query(
+            `UPDATE "${table}" SET created_at = created_at - interval '1 second' WHERE id = $1`,
+            [row.id],
+          );
+          expect(updated.rowCount).toBe(1);
+        },
+        { commit: false },
+      );
+      await expect(changed).rejects.toMatchObject({
+        code: REFUSED,
+        message: expect.stringMatching(new RegExp(`row of ${table}\\b`)),
+      });
+    },
+  );
 
   it("completes a stored idempotency response once and never changes it", async () => {
     const set = admin().updater("idempotency_keys", fx.A.inFlightKeyId);
@@ -202,36 +229,6 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     const id = project().startHistoryId;
     expect(await admin().updater("case_history", id)("reason = 'edited'")).toBe(DENIED);
     expect(await admin().state("DELETE FROM case_history WHERE id = $1", [id])).toBe(DENIED);
-  });
-
-  // policies.test.ts holds each table's guard to grants.ts; here the guard refuses the owner.
-  it("freezes every column but the granted ones, whatever the role", async () => {
-    const { owner } = await admin().one<{ owner: string }>("SELECT session_user AS owner");
-    // Each change also makes a permitted transition, so only the frozen column refuses it.
-    const asOwner = actingAs(client, fx.A.admin, owner);
-    expect(
-      await asOwner.updater("decisions", project().decisionId)(
-        "outcome = 'x', superseded_by_history_id = $2",
-        [project().decideHistoryId],
-      ),
-    ).toBe(REFUSED);
-    expect(
-      await asOwner.updater(
-        "attribute_values",
-        fx.A.partyNameValueId,
-      )(`value = '"x"', active_until = now()`),
-    ).toBe(REFUSED);
-    // No policy lets anyone update a comment version, so the owner lifts row security first.
-    const rewritten = asOwner.tx(
-      async (c) => {
-        await c.query('ALTER TABLE "comment_versions" NO FORCE ROW LEVEL SECURITY');
-        await c.query(`UPDATE "comment_versions" SET body = 'x' WHERE id = $1`, [
-          project().commentVersionId,
-        ]);
-      },
-      { commit: false },
-    );
-    await expect(rewritten).rejects.toMatchObject({ code: REFUSED });
   });
 
   it("cannot change an attribute value's contents", async () => {
@@ -451,6 +448,21 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await set("revoked_at = now()")).toBe(REFUSED);
     expect(await set("revoked_at = NULL")).toBe(REFUSED);
     expect(await admin().state("DELETE FROM role_grants WHERE id = $1", [id])).toBe(DENIED);
+  });
+
+  it("moves a read marker forward only", async () => {
+    const marker = fx.rows.find(
+      (r) => r.table === "case_reads" && r.values.actor_id === fx.A.adminActorId,
+    );
+    if (!marker) throw new Error("no read marker of A's Admin");
+    const set = admin().updater("case_reads", marker.id);
+    expect(await set("read_through = read_through + interval '1 minute'")).toBeNull();
+    expect(await set("read_through = read_through")).toBeNull();
+    expect(await set("read_through = read_through - interval '1 second'")).toBe(REFUSED);
+  });
+
+  it("leaves a Case's version to its history", async () => {
+    expect(await admin().updater("cases", project().caseId)("version = version + 1")).toBe(DENIED);
   });
 
   it("deletes only completed jobs", async () => {

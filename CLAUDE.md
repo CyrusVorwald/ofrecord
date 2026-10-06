@@ -20,7 +20,7 @@ dev/           Keycloak realm import and the sample documents the local folder s
 packages/
   schemas/     zod definitions and the operation contracts (`src/contracts`); the single source for the router, OpenAPI, MCP, and client types.
   engine/      pure; no I/O; depends only on schemas. Definition, evaluate, commands with preview, verify.
-  ports/       interfaces: identity, email, storage, kms, document source, document processing, PDF renderer, model, clock; contract suites in src/testing.
+  ports/       interfaces: identity, email, storage, kms, document source, document processing, PDF renderer, model (A), clock; contract suites in src/testing.
   adapters/*   implement ports; never imported by core. oidc serves every profile; chromium renders PDFs in every profile; local is the dev set.
   db/          Drizzle schema, migrations, roles, grants, RLS, schema tests.
   service/     implements the operation contracts with handlers and services; owns transactions, projections, idempotency, the job queue, notifications and emailed links, and the read model of the emailed pages.

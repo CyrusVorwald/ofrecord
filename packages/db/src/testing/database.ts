@@ -27,5 +27,10 @@ if (template) {
   await run(`CREATE DATABASE ${name} TEMPLATE ${url.pathname.slice(1)} OWNER ofrecord_owner`);
   url.pathname = `/${name}`;
   useDatabase(url.href);
-  afterAll(() => run(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`));
+  // Under load the drop can wait on a session still closing; a second try after a pause is enough,
+  // and the global teardown sweeps whatever a file leaves.
+  afterAll(async () => {
+    const drop = `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`;
+    await run(drop).catch(() => new Promise((r) => setTimeout(r, 2000)).then(() => run(drop)));
+  }, 120_000);
 }

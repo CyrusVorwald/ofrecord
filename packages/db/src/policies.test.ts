@@ -192,7 +192,7 @@ const reviewedWidenings: Record<string, string> = {
   "role_grants.select":
     "A session reads its own Member's grants, which its visible Projects come from.",
   "idempotency_keys.delete":
-    "The settings class deletes nothing; an Organization deletes its in-flight and expired responses.",
+    "The home class deletes nothing; an Organization deletes its in-flight and expired responses.",
 };
 
 describe("policy extras", () => {

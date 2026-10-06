@@ -8,11 +8,6 @@ const storageKeyPattern = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0
 
 export const isStorageKey = (key: string): boolean => storageKeyPattern.test(key);
 
-export interface StoredObject {
-  sizeBytes: number;
-  contentType: string;
-}
-
 export interface SignedUpload {
   url: string;
   method: "PUT";
@@ -27,7 +22,6 @@ export interface StoragePort {
     body: Uint8Array | ReadableStream<Uint8Array>,
     contentType: string,
   ): Promise<void>;
-  head(key: string): Promise<StoredObject | null>;
   read(key: string): Promise<ReadableStream<Uint8Array> | null>;
   /** Absence is not an error. */
   delete(key: string): Promise<void>;

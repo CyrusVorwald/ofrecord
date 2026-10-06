@@ -1259,6 +1259,40 @@ describe("migrate-case", () => {
     expect(status(r, "approval")).toBe("open");
   });
 
+  it("withdraws a requirement the case added from its version when a newer version drops it", () => {
+    const optional = {
+      ...(purchaseRequest.requirements[1] as Requirement),
+      id: "insurance",
+      name: "Insurance check",
+      discretionary: true,
+    };
+    const withOptional = {
+      ...purchaseRequest,
+      requirements: [...purchaseRequest.requirements, optional],
+    };
+    const added = ok(
+      caseWith({ definition: withOptional }),
+      { command: "add-requirement", requirementId: "insurance", reason: "Large order." },
+      actors.kim,
+    ).state;
+    const decided = {
+      ...added,
+      decisions: [...added.decisions, decision(5, "insurance", "sam")],
+      lastSequence: 5,
+    };
+    const input = { command: "migrate-case", definition: purchaseRequest } as const;
+    const p = preview(decided, input, actors.kim, now);
+    expect(p.ok && p.difference.sentences).toEqual(["This withdraws Insurance check."]);
+    const r = ok(decided, input, actors.kim);
+    expect(r.entry.detail.migration?.removed).toEqual(["insurance"]);
+    expect(r.supersededDecisionIds).toEqual([decided.decisions.at(-1)?.id]);
+    expect(status(r, "insurance")).toBe("withdrawn");
+    expect(r.entry.detail.changes.find((c) => c.kind === "removed")).toMatchObject({
+      requirementId: "insurance",
+      spec: { id: "insurance", name: "Insurance check" },
+    });
+  });
+
   it("marks a tightened rule as needing reconfirmation and does not re-add a command-removed Requirement", () => {
     const s = caseWith({
       ...submitted(),
@@ -1668,7 +1702,7 @@ describe("reconfirm after a Return", () => {
 });
 
 describe("a command's contract", () => {
-  it("lists unknown-requirement on reconfirm: a decision on an addition the new version drops", () => {
+  it("lists requirement-removed on reconfirm: a decision on an addition the new version drops", () => {
     const security: Requirement = {
       id: "security",
       name: "Security review",
@@ -1699,7 +1733,7 @@ describe("a command's contract", () => {
       decisionId: id("d"),
       reconfirmsDecisionId: decided.decision?.id as string,
     };
-    expect(refused(migrated.state, again, actors.lee, at(13)).code).toBe("unknown-requirement");
+    expect(refused(migrated.state, again, actors.lee, at(13)).code).toBe("requirement-removed");
   });
 
   // Runs last: the refusals every test above drew.

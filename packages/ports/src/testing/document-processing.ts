@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   type DocumentProcessingPort,
@@ -6,6 +7,13 @@ import {
 } from "../document-processing.ts";
 import { streamOf, utf8 } from "./bytes.ts";
 import { minimalPdf } from "./pdf.ts";
+
+/**
+ * A one-page PDF laid out as `minimalPdf` lays one out, encrypted with the standard security
+ * handler, revision 2 (40-bit RC4), under the user password "secret", by a one-off script; it opens
+ * only with that password.
+ */
+const encryptedPdf = new Uint8Array(readFileSync(new URL("./encrypted.pdf", import.meta.url)));
 
 const textOf = (result: ExtractedText): string => {
   if (!("text" in result)) throw new Error("Expected text, got unsupported.");
@@ -96,6 +104,16 @@ export function documentProcessingContract(
       expect(
         await processing.extractText({
           body: streamOf(broken, 16),
+          contentType: "application/pdf",
+        }),
+      ).toEqual({ unsupported: true });
+    });
+
+    it("answers unsupported for a PDF that needs a password", async () => {
+      const processing = await make();
+      expect(
+        await processing.extractText({
+          body: streamOf(encryptedPdf, 256),
           contentType: "application/pdf",
         }),
       ).toEqual({ unsupported: true });

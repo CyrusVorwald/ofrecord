@@ -12,9 +12,9 @@ export interface TableGrant {
   policy: PolicyClass;
   /**
    * The columns `ofrecord_app` may update: exactly those the service writes, so identity, tenancy,
-   * authorship, and parent keys stay as inserted. `false`: append-only.
+   * authorship, and parent keys stay as inserted. None: append-only.
    */
-  update: false | readonly string[];
+  update: readonly string[];
   delete: boolean;
   /**
    * Present: a `guard_frozen_columns` trigger refuses a change to any other column, whatever the
@@ -24,21 +24,21 @@ export interface TableGrant {
 }
 
 export const tableGrants = {
-  organizations: { policy: "self", update: false, delete: false },
+  organizations: { policy: "self", update: [], delete: false },
   projects: {
-    policy: "settings",
+    policy: "home",
     update: ["next_case_number", "name", "archived_at"],
     delete: false,
   },
-  actors: { policy: "actors", update: false, delete: false },
+  actors: { policy: "actors", update: [], delete: false },
   members: {
-    policy: "settings",
+    policy: "home",
     update: ["idp_issuer", "idp_subject", "status"],
     delete: false,
   },
-  roles: { policy: "organization", update: false, delete: false },
+  roles: { policy: "organization", update: [], delete: false },
   /** `revoked_at` once, from null, by trigger: a grant is revoked and never restored. */
-  role_grants: { policy: "settings", update: ["revoked_at"], delete: false },
+  role_grants: { policy: "home", update: ["revoked_at"], delete: false, freeze: [] },
   objects: { policy: "nullable_project", update: ["name", "plural_name"], delete: false },
   attributes: {
     policy: "nullable_project",
@@ -58,15 +58,15 @@ export const tableGrants = {
     freeze: ["enforced_unique"],
   },
   processes: { policy: "project", update: ["current_version_id"], delete: false },
-  process_versions: { policy: "project", update: false, delete: false },
+  process_versions: { policy: "project", update: [], delete: false },
   cases: {
     policy: "project",
-    // `version` is written by the case_history numbering trigger, which runs as the invoker;
+    // `version` is written only by the case_history numbering trigger, which runs as the owner;
     // `title` is the Record's display name, kept by `insertCase` and `afterRecordChange`.
-    update: ["process_version_id", "version", "final_state", "ended_at", "title"],
+    update: ["process_version_id", "final_state", "ended_at", "title"],
     delete: false,
   },
-  case_participants: { policy: "settings", update: false, delete: false },
+  case_participants: { policy: "home", update: [], delete: false },
   case_requirements: {
     policy: "case",
     update: [
@@ -87,7 +87,7 @@ export const tableGrants = {
     update: ["assignee_role", "barred_actor_ids", "status", "completed_by_history_id", "closed_at"],
     delete: false,
   },
-  document_types: { policy: "organization", update: false, delete: false },
+  document_types: { policy: "organization", update: [], delete: false },
   documents: {
     policy: "nullable_project",
     update: ["name", "current_version_id", "archived_at"],
@@ -99,8 +99,8 @@ export const tableGrants = {
     delete: false,
     freeze: [],
   },
-  renditions: { policy: "nullable_project", update: false, delete: false },
-  files: { policy: "files", update: false, delete: false },
+  renditions: { policy: "nullable_project", update: [], delete: false },
+  files: { policy: "files", update: [], delete: false },
   pending_uploads: {
     policy: "creator_or_worker",
     update: ["confirmed_at"],
@@ -108,12 +108,12 @@ export const tableGrants = {
     freeze: [],
   },
   forms: { policy: "nullable_project", update: ["current_version_id"], delete: false },
-  form_versions: { policy: "nullable_project", update: false, delete: false },
-  form_responses: { policy: "project", update: false, delete: false },
-  evidence: { policy: "case", update: false, delete: false },
+  form_versions: { policy: "nullable_project", update: [], delete: false },
+  form_responses: { policy: "project", update: [], delete: false },
+  evidence: { policy: "case", update: [], delete: false },
   policies: { policy: "nullable_project", update: ["current_version_id"], delete: false },
-  policy_versions: { policy: "nullable_project", update: false, delete: false },
-  case_history: { policy: "case", update: false, delete: false },
+  policy_versions: { policy: "nullable_project", update: [], delete: false },
+  case_history: { policy: "case", update: [], delete: false },
   decisions: { policy: "case", update: ["superseded_by_history_id"], delete: false, freeze: [] },
   audit_packages: {
     policy: "case",
@@ -136,23 +136,24 @@ export const tableGrants = {
     delete: false,
     freeze: [],
   },
-  comment_versions: { policy: "nullable_project", update: false, delete: false, freeze: [] },
-  /** `read_through`, forward only by the service: how far a Member has read a Case's comments. */
-  case_reads: { policy: "settings", update: ["read_through"], delete: false },
+  comment_versions: { policy: "nullable_project", update: [], delete: false, freeze: [] },
+  /** `read_through`, forward only by trigger: how far a Member has read a Case's comments. */
+  case_reads: { policy: "home", update: ["read_through"], delete: false },
   views: {
     policy: "views",
     update: ["name", "process_id", "definition", "definition_schema_version", "is_shared"],
     delete: true,
   },
-  magic_links: { policy: "project", update: ["used_at", "revoked_at"], delete: true },
+  magic_links: { policy: "project", update: ["used_at", "revoked_at"], delete: true, freeze: [] },
   notifications: {
     policy: "nullable_project",
     update: ["sent_at", "dropped_at", "drop_reason", "provider_message_id"],
     delete: false,
+    freeze: [],
   },
-  sessions: { policy: "settings", update: ["last_seen_at", "revoked_at"], delete: true },
-  audit_events: { policy: "organization", update: false, delete: false },
-  events: { policy: "nullable_project", update: false, delete: false },
+  sessions: { policy: "home", update: ["last_seen_at", "revoked_at"], delete: true, freeze: [] },
+  audit_events: { policy: "organization", update: [], delete: false },
+  events: { policy: "nullable_project", update: [], delete: false },
   jobs: {
     policy: "jobs",
     update: ["run_at", "locked_at", "locked_by", "attempts", "last_error", "completed_at"],
@@ -160,7 +161,7 @@ export const tableGrants = {
     freeze: [],
   },
   idempotency_keys: {
-    policy: "settings",
+    policy: "home",
     update: ["state", "status", "response"],
     delete: true,
     freeze: [],

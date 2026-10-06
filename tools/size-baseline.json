@@ -8,8 +8,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/adapter-local": {
-      "lines": 745,
-      "reason": "Lowered by the architecture pass's fourth slice: the dynamic review's adapter pass removed more than it added."
+      "lines": 741,
+      "reason": "Lowered by the ports and db read's fix pass: storage's head left the port and stays private to the adapter."
     },
     "@ofrecord/adapter-oidc": {
       "lines": 146,
@@ -28,8 +28,8 @@
       "reason": "The paired read of the engine (6 October 2026): one Applied shape and no common(), historyCommand as a function, Started shaped like Result, the migrate snapshot as authored, the reassignment and the latest reconfirmation read once, one wording for no one able to act, and the service's second non-person check, start adaptation, and noDifference gone; schemas gains the reassign-barred refusal code."
     },
     "@ofrecord/ports": {
-      "lines": 235,
-      "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
+      "lines": 225,
+      "reason": "Lowered by the ports and db read's fix pass: storage's head and StoredObject left the port."
     },
     "@ofrecord/schemas": {
       "lines": 4671,

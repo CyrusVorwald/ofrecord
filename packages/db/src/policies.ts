@@ -116,7 +116,9 @@ const both = (using: string, check = using): PolicySpec => ({ using, check });
 const classPolicies = {
   /** `organizations`: its own id, or the pre-session slug. */
   self: {
-    select: read(`id = ${ORGANIZATION} OR slug = ${setting("organizationSlug")}`),
+    select: read(
+      `id = ${ORGANIZATION} OR (slug = ${setting("organizationSlug")} AND ${ACTOR} IS NULL)`,
+    ),
     insert: write(`id = ${ORGANIZATION} AND system_actor_id = ${ACTOR}`),
   },
   /** `actors`: the raw Organization setting, because the session binding is derived from it. */
@@ -126,8 +128,8 @@ const classPolicies = {
       `organization_id = ${ORGANIZATION} AND (${HOME} OR (id = ${ACTOR} AND id = (SELECT system_actor_id FROM organizations WHERE id = ${ORGANIZATION})))`,
     ),
   },
-  /** Grant tables, sessions, and idempotency keys: the bound session Organization, never a set function. */
-  settings: { select: read(HOME), insert: write(HOME), update: both(HOME) },
+  /** The bound session's home Organization, never a set function. */
+  home: { select: read(HOME), insert: write(HOME), update: both(HOME) },
   organization: { select: read(ORGANIZATIONS), insert: write(HOME) },
   nullable_project: {
     select: read(NULLABLE_READ),
@@ -196,8 +198,11 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
       `(${OWN_KEY} AND (state = 'in_flight' OR expires_at < now())) OR (${WORKER_EXPIRED})`,
     ),
   },
+  /** Before a session is bound, an event is written under its Organization's System Actor. */
   audit_events: {
-    insert: write(`${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION})`),
+    insert: write(
+      `${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION} AND created_by_actor_id = (SELECT system_actor_id FROM organizations WHERE id = ${ORGANIZATION}))`,
+    ),
   },
   /**
    * Read as the nullable-Project class, a Case's events as its Case; the worker reads events across
@@ -217,11 +222,15 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
       `(${COMMENT_DELETER}) AND deleted_by_actor_id = ${ACTOR} AND (${NULLABLE_WRITE})`,
     ),
   },
-  /** A Comment's versions are read as it is, and written by its author alone, on its subject, while it lives. */
+  /**
+   * A Comment's versions are read as it is, and written by its author alone, on its subject, while
+   * it lives. The subject is matched by its id, since a Case and a Record never share one, so the
+   * subquery reads no column of the new row and is planned once per statement.
+   */
   comment_versions: {
     select: read(ownedNullable(CASE_OR_RECORD)),
     insert: write(
-      `${CREATED} AND comment_id IN (SELECT c.id FROM comments c WHERE c.author_actor_id = ${ACTOR} AND c.deleted_at IS NULL AND c.case_id IS NOT DISTINCT FROM comment_versions.case_id AND c.record_id IS NOT DISTINCT FROM comment_versions.record_id) AND (${NULLABLE_WRITE})`,
+      `${CREATED} AND (comment_id, COALESCE(case_id, record_id)) IN (SELECT c.id, COALESCE(c.case_id, c.record_id) FROM comments c WHERE c.author_actor_id = ${ACTOR} AND c.deleted_at IS NULL) AND (${NULLABLE_WRITE})`,
     ),
   },
   /**
@@ -247,7 +256,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /** The participants trigger reads its Case before the starter's row exists. */
   cases: { select: read(owned(`${CREATED} OR ${ownCase("id")}`)) },
-  /** Each session function once per statement: an Admin may have started every Case. */
+  /** A session reads its own participant rows; only the participants trigger writes one. */
   case_participants: {
     select: read(`actor_id = ${ACTOR} AND (${HOME})`),
     insert: write(`pg_trigger_depth() > 0 AND (${HOME})`),
@@ -335,11 +344,10 @@ interface GrantShape {
 /** What `TableGrant.update` and `delete` grant; the one reading of `update`. */
 export function grantShape(table: TableName): GrantShape {
   const g: TableGrant = tableGrants[table];
-  const updateColumns = g.update === false ? [] : [...g.update];
   return {
     table: ["SELECT", "INSERT", ...(g.delete ? ["DELETE"] : [])],
-    updateColumns,
-    appendOnly: updateColumns.length === 0,
+    updateColumns: [...g.update],
+    appendOnly: g.update.length === 0,
   };
 }
 

@@ -27,10 +27,6 @@ describe("signed storage URLs through the app", () => {
       body: "hello from the browser",
     });
     expect(put.status).toBe(204);
-    expect(await profile.ports.storage.head("org-1/file-1")).toEqual({
-      sizeBytes: 22,
-      contentType: "text/plain",
-    });
 
     const download = await profile.ports.storage.signedDownloadUrl({
       key: "org-1/file-1",

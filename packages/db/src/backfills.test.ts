@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   attributeCurrencyBackfill,
   caseTitleBackfill,
+  commentDeleterBackfill,
+  commentVersionBackfill,
   eventProjectBackfill,
   formCurrencyBackfill,
   migrationText,
@@ -20,6 +22,8 @@ describe("backfills", () => {
     expect(migration("0015_read_all")).toContain(migrationText(readAllBackfill));
     expect(migration("0017_case_ownership_rls")).toContain(migrationText(ownershipBackfill));
     expect(migration("0021_case_title")).toContain(migrationText(caseTitleBackfill));
+    expect(migration("0024_comment_moderation")).toContain(migrationText(commentDeleterBackfill));
+    expect(migration("0025_comment_versions")).toContain(migrationText(commentVersionBackfill));
     expect(migration("0027_attribute_currency")).toContain(
       migrationText(attributeCurrencyBackfill),
     );

@@ -1,6 +1,7 @@
 /**
  * Every port refuses with a `PortError` carrying a stable code. Messages are plain language and never
- * echo credentials, signed URLs, or file contents; the service maps codes to user-facing responses.
+ * echo credentials, signed URLs, or file contents. The service maps the storage and source codes to
+ * user-facing responses; an identity code goes out as it is, as the API's error code.
  * `invalid_input` names an argument the caller shaped wrongly (a page size, a content type); the
  * key and item codes name the thing itself.
  */

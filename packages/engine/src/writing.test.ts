@@ -779,9 +779,37 @@ describe("how the engine writes", () => {
           : [r.refusal.message]),
       );
     }
+    // A requirement the case added from its version, withdrawn by a newer version that drops it.
+    const optional = {
+      ...(purchaseRequest.requirements[1] as Requirement),
+      id: "optional",
+      name: name.other,
+      discretionary: true,
+    };
+    const fuller = caseWith({
+      definition: { ...purchaseRequest, requirements: [...purchaseRequest.requirements, optional] },
+    });
+    const added = run(
+      fuller,
+      { command: "add-requirement", requirementId: "optional", reason: "Large order" },
+      actors.kim,
+      at(9),
+    );
+    const migrated = added.ok
+      ? run(
+          added.state,
+          { command: "migrate-case", definition: purchaseRequest },
+          actors.kim,
+          at(10),
+        )
+      : added;
+    const withdrawn = migrated.ok ? migrated.difference.sentences : [];
+    expect(withdrawn).toContain(`This withdraws ${name.other}.`);
+    sentences.push(...withdrawn);
     expect(sentences.length).toBeGreaterThan(100);
     expect(sentences).toContain("Zed Budget review ended with the case.");
     expectWritten(sentences, [
+      name.other,
       ...stateNames(states[0] as CaseState),
       "Zed Project Office",
       "you",

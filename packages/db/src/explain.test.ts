@@ -19,6 +19,14 @@ interface PlanNode {
   Plans?: PlanNode[];
 }
 
+const CONDITIONS = [
+  "Filter",
+  "Index Cond",
+  "Recheck Cond",
+  "Join Filter",
+  "One-Time Filter",
+] as const;
+
 function* walk(node: PlanNode): Generator<PlanNode> {
   yield node;
   for (const child of node.Plans ?? []) yield* walk(child);
@@ -73,7 +81,8 @@ function statements(table: TableName): Statement[] {
  * Policies wrap each session function in a scalar subquery so it is evaluated once per statement
  * (docs/tenancy-and-authorization.md). The plan must show each session function the exercised
  * policies call as an InitPlan, never one inside a per-row condition, and no subquery in a
- * condition that runs per row: a membership test must plan as a hashed subplan or a join.
+ * condition that runs per row: a membership test must plan as a hashed subplan or a join. A
+ * WITH CHECK condition is never printed, so a subplan that reads a column of the row fails too.
  */
 describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
   let client: Client;
@@ -145,19 +154,18 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
       expect(initPlanOutput, `${fn} as an InitPlan on ${table}`).toContain(`${fn}(`);
     }
     for (const n of nodes) {
-      for (const key of [
-        "Filter",
-        "Index Cond",
-        "Recheck Cond",
-        "Join Filter",
-        "One-Time Filter",
-      ] as const) {
+      for (const key of CONDITIONS) {
         const text = n[key];
         if (!text) continue;
         expect(text, `${key} on ${table}`).not.toMatch(sessionFunction);
         expect(text, `${key} on ${table}`).not.toMatch(PER_ROW_SUBPLAN);
         expect(text, `${key} on ${table}`).not.toMatch(perRowCall(table));
       }
+    }
+    const rowColumn = new RegExp(`\\b${table}\\.\\w+`);
+    for (const sub of nodes.filter((n) => n["Parent Relationship"] === "SubPlan")) {
+      const read = [...walk(sub)].flatMap((n) => CONDITIONS.map((key) => n[key] ?? "")).join(" ");
+      expect(read, `${sub["Subplan Name"]} on ${table}`).not.toMatch(rowColumn);
     }
   });
 });

@@ -7,21 +7,15 @@ import type {
   KmsPort,
   OutboundEmail,
   PdfRendererPort,
-  PdfRenderOptions,
   Ports,
   StoragePort,
 } from "@ofrecord/ports";
 import { cleanText, isStorageKey, isTextType, mediaType, PortError } from "@ofrecord/ports";
-import { layoutTextPdf, minimalPdfLines } from "@ofrecord/ports/testing";
+import { collect, layoutTextPdf, minimalPdfLines, streamOf } from "@ofrecord/ports/testing";
 import { sha256Hex } from "../hash.ts";
 
-const streamOf = (bytes: Uint8Array) =>
-  new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(bytes);
-      controller.close();
-    },
-  });
+/** The bytes as one chunk. */
+const whole = (bytes: Uint8Array) => streamOf(bytes, bytes.byteLength);
 
 export function fakeClock(start: Date) {
   let t = start.getTime();
@@ -37,50 +31,60 @@ export function fakeClock(start: Date) {
   return clock;
 }
 
-/** An in-memory store that refuses keys as every adapter does; its signed URLs are never fetched. */
-export function memoryStorage(
-  clock: Clock,
-): StoragePort & { objects: Map<string, { bytes: Uint8Array; contentType: string }> } {
+/**
+ * An in-memory store that refuses keys and content types as every adapter does. `fetch` takes a
+ * browser's PUT to a signed upload URL as an adapter's own surface would; its download URLs are
+ * never fetched.
+ */
+export function memoryStorage(clock: Clock): StoragePort & {
+  objects: Map<string, { bytes: Uint8Array; contentType: string }>;
+  fetch(request: Request): Promise<Response>;
+} {
   const objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
   const checked = (key: string) => {
     if (!isStorageKey(key)) throw new PortError("invalid_key", "That is not a storage key.");
     return key;
   };
-  const collect = async (body: Uint8Array | ReadableStream<Uint8Array>) => {
-    if (body instanceof Uint8Array) return body;
-    const chunks: Uint8Array[] = [];
-    for await (const c of body) chunks.push(c);
-    return new Uint8Array(Buffer.concat(chunks));
+  const typed = (contentType: string) => {
+    if (!/^[\w.+-]+\/[\w.+-]+(;\P{Cc}*)?$/u.test(contentType))
+      throw new PortError("invalid_input", "That content type is not valid.");
+    return contentType;
   };
   return {
     objects,
     async put(key, body, contentType) {
-      objects.set(checked(key), { bytes: await collect(body), contentType });
-    },
-    async head(key) {
-      const o = objects.get(checked(key));
-      return o ? { sizeBytes: o.bytes.byteLength, contentType: o.contentType } : null;
+      const bytes = body instanceof Uint8Array ? body : await collect(body);
+      objects.set(checked(key), { bytes, contentType: typed(contentType) });
     },
     async read(key) {
       const o = objects.get(checked(key));
-      return o ? streamOf(o.bytes) : null;
+      return o ? whole(o.bytes) : null;
     },
     async delete(key) {
       objects.delete(checked(key));
     },
-    async signedUploadUrl({ key, contentType, ttlSeconds }) {
-      checked(key);
-      return {
-        url: `memory://upload/${key}`,
-        method: "PUT",
-        headers: { "Content-Type": contentType },
-        expiresAt: new Date(clock.now().getTime() + ttlSeconds * 1000),
-      };
+    async signedUploadUrl({ key, contentType, maxSizeBytes, ttlSeconds }) {
+      const expiresAt = new Date(clock.now().getTime() + ttlSeconds * 1000);
+      const signed = { ct: typed(contentType), max: `${maxSizeBytes}`, exp: `${+expiresAt}` };
+      const url = `memory://upload/${checked(key)}?${new URLSearchParams(signed)}`;
+      return { url, method: "PUT", headers: { "Content-Type": contentType }, expiresAt };
+    },
+    async fetch(request) {
+      const { pathname, searchParams: signed } = new URL(request.url);
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      const contentType = request.headers.get("content-type") ?? "";
+      const taken =
+        Number(signed.get("exp")) >= clock.now().getTime() &&
+        contentType === signed.get("ct") &&
+        bytes.byteLength <= Number(signed.get("max")) &&
+        !objects.has(pathname.slice(1));
+      if (taken) objects.set(pathname.slice(1), { bytes, contentType });
+      return new Response(null, { status: taken ? 204 : 403 });
     },
     // Expires as the local adapter's links do: `exp` is the clock's second plus the time to live.
     async signedDownloadUrl({ key, ttlSeconds }) {
-      checked(key);
-      return `memory://download/${key}?exp=${Math.floor(clock.now().getTime() / 1000) + ttlSeconds}`;
+      const exp = Math.floor(clock.now().getTime() / 1000) + ttlSeconds;
+      return `memory://download/${checked(key)}?exp=${exp}`;
     },
   };
 }
@@ -189,7 +193,7 @@ export function memorySource(
         throw new PortError("version_changed", "The file has changed since that version.");
       }
       return {
-        body: streamOf(f.bytes),
+        body: whole(f.bytes),
         name: f.name,
         contentType: f.contentType,
         version: wanted,
@@ -210,27 +214,19 @@ export function fakeDocumentProcessing(): DocumentProcessingPort & {
   calls: number;
   hold: (() => Promise<void>) | null;
 } {
-  const fake = {
+  const fake: ReturnType<typeof fakeDocumentProcessing> = {
     failing: false,
     calls: 0,
-    hold: null as (() => Promise<void>) | null,
-    async extractText({
-      body,
-      contentType,
-    }: {
-      body: ReadableStream<Uint8Array>;
-      contentType: string;
-    }) {
+    hold: null,
+    async extractText({ body, contentType }) {
       fake.calls++;
       if (fake.hold) await fake.hold();
-      const chunks: Uint8Array[] = [];
-      for await (const c of body) chunks.push(c);
-      const bytes = Buffer.concat(chunks);
+      const bytes = Buffer.from(await collect(body));
       if (fake.failing) throw new PortError("provider_error", "The text service is away.");
       if (isTextType(contentType)) return { text: cleanText(bytes.toString("utf8")) };
-      if (mediaType(contentType) !== "application/pdf") return { unsupported: true as const };
+      if (mediaType(contentType) !== "application/pdf") return { unsupported: true };
       const lines = minimalPdfLines(bytes);
-      return lines.length ? { text: lines.join("\n") } : { unsupported: true as const };
+      return lines.length ? { text: lines.join("\n") } : { unsupported: true };
     },
   };
   return fake;
@@ -249,12 +245,12 @@ export function staticPdfRenderer(linesPerPage = 45): PdfRendererPort & {
   lastHtml: string | null;
   hold: (() => Promise<void>) | null;
 } {
-  const fake = {
+  const fake: ReturnType<typeof staticPdfRenderer> = {
     failing: false,
     calls: 0,
-    lastHtml: null as string | null,
-    hold: null as (() => Promise<void>) | null,
-    async render(html: string, options: PdfRenderOptions) {
+    lastHtml: null,
+    hold: null,
+    async render(html, options) {
       fake.calls++;
       fake.lastHtml = html;
       if (fake.hold) await fake.hold();

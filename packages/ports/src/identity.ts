@@ -1,7 +1,7 @@
 /**
  * Identity for Members: OpenID Connect only (ADR 0006). The adapter runs the authorization code
- * flow with PKCE; the service keeps `state`, `nonce`, and `codeVerifier` in a short-lived cookie
- * between the two calls and resolves the Member by `(issuer, subject)`.
+ * flow with PKCE; the API keeps `state`, `nonce`, and `codeVerifier` in a short-lived cookie
+ * between the two calls, and the service resolves the Member by `(issuer, subject)`.
  */
 export interface IdentityClaims {
   /** The validated `iss`, stored in `members.idp_issuer`. */

@@ -1,4 +1,4 @@
-/** Drizzle schema for the Phase 1 tables in docs/data-model.md. Each file imports only tables defined in earlier files, so the module graph never cycles. */
+/** Drizzle schema for the Phase 1 tables in docs/data-model.md. The import graph between the files is acyclic. */
 
 export * from "./attributes.ts";
 export * from "./audit.ts";

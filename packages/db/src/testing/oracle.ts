@@ -110,7 +110,7 @@ export function expectedVisible(
     switch (p) {
       case "self":
       case "actors":
-      case "settings":
+      case "home":
       case "organization":
       case "jobs":
         return home(r);

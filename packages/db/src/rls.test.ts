@@ -1,7 +1,10 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  attributeCurrencyBackfill,
   caseTitleBackfill,
+  commentDeleterBackfill,
+  commentVersionBackfill,
   eventProjectBackfill,
   formCurrencyBackfill,
   ownershipBackfill,
@@ -261,21 +264,26 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ]);
     expect(await visibleIds("members", s)).toEqual([]);
     expect(await visibleIds("projects", s)).toEqual([]);
+    // A bound session that also names another Organization's slug reads only its own.
+    expect(
+      await visibleIds("organizations", { ...fx.B.admin, organizationSlug: fx.A.slug }),
+    ).toEqual([fx.B.id]);
   });
 
   it("lets a sign-in find one Member by its identity provider claims, and nothing else", async () => {
     expect(await visibleIds("members", signIn())).toEqual([fx.A.adminMemberId]);
     expect(await visibleIds("members", { organizationId: fx.A.id })).toEqual([]);
-    // A failed sign-in is still recorded under the Organization's system Actor.
-    expect(
-      await as({ organizationId: fx.A.id }).insert("audit_events", {
+    // A failed sign-in is still recorded, under the Organization's system Actor and no other.
+    const failed = (createdBy: string) =>
+      as({ organizationId: fx.A.id }).insert("audit_events", {
         id: uuidv7(),
         organization_id: fx.A.id,
         kind: "sign_in.failed",
         channel: "web",
-        created_by_actor_id: fx.A.systemActorId,
-      }),
-    ).toBeNull();
+        created_by_actor_id: createdBy,
+      });
+    expect(await failed(fx.A.adminActorId)).toBe("42501");
+    expect(await failed(fx.A.systemActorId)).toBeNull();
   });
 
   it("lets an emailed link be redeemed by its hash alone, and reveals no other link", async () => {
@@ -1215,6 +1223,117 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         ...before,
         readAll,
       ]);
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  });
+
+  it("names its deleter, its author, on each comment deleted before deletions named one, once", async () => {
+    const [deleted, kept] = fx.B.projects.map((p) => p.commentId);
+    const state = async () =>
+      (
+        await client.query<{ id: string; deleted_by_actor_id: string | null; author: string }>(
+          "SELECT id, deleted_by_actor_id, author_actor_id AS author FROM comments WHERE id = ANY($1::uuid[]) ORDER BY id",
+          [[deleted, kept].sort()],
+        )
+      ).rows;
+    const backfill = async () => {
+      for (const statement of commentDeleterBackfill) await client.query(statement);
+      await client.query(`ALTER TABLE "comments" NO FORCE ROW LEVEL SECURITY`);
+    };
+    await client.query("BEGIN");
+    try {
+      // As before migration 0024: a deleted comment named no deleter.
+      await client.query(`ALTER TABLE "comments" NO FORCE ROW LEVEL SECURITY`);
+      await client.query("ALTER TABLE comments DROP CONSTRAINT comments_deleted_check");
+      await client.query("ALTER TABLE comments DISABLE TRIGGER comments_guard_update");
+      await client.query("ALTER TABLE comments DISABLE TRIGGER comments_owner_scope");
+      await client.query(
+        "UPDATE comments SET deleted_at = now(), deleted_by_actor_id = NULL WHERE id = $1",
+        [deleted],
+      );
+      await client.query("ALTER TABLE comments ENABLE TRIGGER comments_guard_update");
+      await client.query("ALTER TABLE comments ENABLE TRIGGER comments_owner_scope");
+      await backfill();
+      const after = await state();
+      expect(after.map((r) => [r.id, r.deleted_by_actor_id])).toEqual(
+        after.map((r) => [r.id, r.id === deleted ? r.author : null]),
+      );
+      // A second run changes nothing.
+      await backfill();
+      expect(await state()).toEqual(after);
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  });
+
+  it("keeps each comment written before versions as its first version", async () => {
+    const versions = async () =>
+      (
+        await client.query(
+          "SELECT id, organization_id, project_id, case_id, record_id, comment_id, body, created_at, created_by_actor_id FROM comment_versions ORDER BY id",
+        )
+      ).rows;
+    await client.query("BEGIN");
+    try {
+      // As before migration 0025: no versions, and no row security on their new table.
+      await client.query(`ALTER TABLE "comment_versions" NO FORCE ROW LEVEL SECURITY`);
+      await client.query(`ALTER TABLE "comments" NO FORCE ROW LEVEL SECURITY`);
+      await client.query("DELETE FROM comment_versions");
+      for (const statement of commentVersionBackfill) await client.query(statement);
+      await client.query(`ALTER TABLE "comments" NO FORCE ROW LEVEL SECURITY`);
+      const comments = await client.query(
+        "SELECT id, organization_id, project_id, case_id, record_id, id AS comment_id, body, created_at, author_actor_id AS created_by_actor_id FROM comments ORDER BY id",
+      );
+      expect(comments.rows.length).toBeGreaterThan(0);
+      expect(await versions()).toEqual(comments.rows);
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  });
+
+  it("names USD on each currency attribute made without its currency, once", async () => {
+    const [p] = fx.B.projects;
+    const made = [
+      { type: "currency", config: {} },
+      { type: "currency", config: { currency: "EUR" } },
+      { type: "text", config: {} },
+    ].map((a, i) => ({ ...a, id: uuidv7(), slug: `field-${i}` }));
+    const configs = async () =>
+      (
+        await client.query<{ config: unknown }>(
+          "SELECT config FROM attributes WHERE id = ANY($1::uuid[]) ORDER BY id",
+          [made.map((a) => a.id)],
+        )
+      ).rows.map((r) => r.config);
+    await client.query("BEGIN");
+    try {
+      await applySession(client, fx.B.admin);
+      for (const a of made) {
+        const { text, values } = insertStatement("attributes", {
+          id: a.id,
+          owner_kind: "object",
+          object_id: p.objectId,
+          name: a.slug,
+          slug: a.slug,
+          type: a.type,
+          config: a.config,
+          organization_id: fx.B.id,
+          project_id: p.id,
+          created_by_actor_id: fx.B.adminActorId,
+        });
+        await client.query(text, values);
+      }
+      const backfill = async () => {
+        for (const statement of attributeCurrencyBackfill) await client.query(statement);
+        await applySession(client, fx.B.admin);
+      };
+      await backfill();
+      const after = await configs();
+      expect(after).toEqual([{ currency: "USD" }, { currency: "EUR" }, {}]);
+      // A second run changes nothing.
+      await backfill();
+      expect(await configs()).toEqual(after);
     } finally {
       await client.query("ROLLBACK");
     }

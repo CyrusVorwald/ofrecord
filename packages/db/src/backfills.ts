@@ -125,6 +125,33 @@ export const caseTitleBackfill: readonly string[] = [
 ];
 
 /**
+ * Every Comment deleted before a deletion named its deleter was deleted by its author, the only one
+ * who could (migration 0024). Row-level security is lifted, as above, and the guard and the owner
+ * scope on `comments`, which would refuse the write and read the owner with no session, are disabled.
+ */
+const commentTriggers = ["comments_guard_update", "comments_owner_scope"] as const;
+
+export const commentDeleterBackfill: readonly string[] = [
+  `ALTER TABLE "comments" NO FORCE ROW LEVEL SECURITY;`,
+  ...commentTriggers.map((t) => `ALTER TABLE "comments" DISABLE TRIGGER ${t};`),
+  `UPDATE "comments" SET deleted_by_actor_id = author_actor_id WHERE deleted_at IS NOT NULL;`,
+  ...commentTriggers.map((t) => `ALTER TABLE "comments" ENABLE TRIGGER ${t};`),
+  `ALTER TABLE "comments" FORCE ROW LEVEL SECURITY;`,
+];
+
+/**
+ * Each Comment written before versions were kept has had one body, its first, kept as its version
+ * with the Comment's own id and time (migration 0025). Row-level security on `comments` is lifted,
+ * as above; `comment_versions` was new and had none yet.
+ */
+export const commentVersionBackfill: readonly string[] = [
+  `ALTER TABLE "comments" NO FORCE ROW LEVEL SECURITY;`,
+  `INSERT INTO "comment_versions" (id, organization_id, project_id, case_id, record_id, comment_id, body, created_at, created_by_actor_id)
+SELECT id, organization_id, project_id, case_id, record_id, id, body, created_at, author_actor_id FROM "comments";`,
+  `ALTER TABLE "comments" FORCE ROW LEVEL SECURITY;`,
+];
+
+/**
  * A currency Attribute made before one had to name its currency names USD (migration 0027), the
  * currency the purchase request template's amounts were in. Row-level security is lifted, as
  * above, and `attributes_owner_scope`, which would read the owner with no session, is disabled.

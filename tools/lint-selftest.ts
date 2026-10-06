@@ -190,8 +190,12 @@ if (bad?.status !== 1 || !description || missing.length)
   failures.push(`check-client passed the planted build: ${missing.join("; ")}`);
 if (good?.status !== 0) failures.push(`check-client refused the clean build: ${good?.output}`);
 
-/** knip reads the engine's Vitest entries: an orphan file, an unused export, an unlisted import. */
+/**
+ * knip reads the engine's Vitest entries: an orphan file, an unused export, an unlisted import; and
+ * with `includeEntryExports`, an export of a schemas module the package exports that nothing reads.
+ */
 const knipFixtures: Record<string, string> = {
+  "packages/schemas/src/zz_selftest_entry.ts": "export const zzSelftestEntryUnused = 1;\n",
   "packages/engine/src/zz_selftest_orphan.ts": "export const orphan = 1;\n",
   "packages/engine/src/zz_selftest_exports.ts":
     "export const used = 1;\nexport const zzSelftestUnused = 2;\n",
@@ -201,7 +205,10 @@ const knipFixtures: Record<string, string> = {
 /** Each issue lists its findings by kind. */
 type KnipIssue = Record<"files" | "exports" | "unlisted" | "unresolved", { name: string }[]>;
 // The binary itself: `pnpm exec` may print a banner before the JSON.
-const knipArgs = ["--workspace", "@ofrecord/engine", "--reporter", "json", "--no-exit-code"];
+const knipArgs = [
+  ...["--workspace", "@ofrecord/engine", "--workspace", "@ofrecord/schemas"],
+  ...["--reporter", "json", "--no-exit-code"],
+];
 const knip = planted(
   knipFixtures,
   () =>
@@ -215,6 +222,7 @@ const knipNames = (kind: keyof KnipIssue) => knip.flatMap((i) => i[kind].map((x)
 const knipMissed = [
   !knipNames("files").includes("packages/engine/src/zz_selftest_orphan.ts") && "the orphan file",
   !knipNames("exports").includes("zzSelftestUnused") && "the unused export",
+  !knipNames("exports").includes("zzSelftestEntryUnused") && "the unused export of an entry",
   knipNames("exports").includes("used") && "(reported) the used export",
   ![...knipNames("unlisted"), ...knipNames("unresolved")].includes("zz-selftest-unlisted") &&
     "the unlisted import",
