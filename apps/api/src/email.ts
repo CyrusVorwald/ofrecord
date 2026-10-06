@@ -302,19 +302,23 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       });
       if (!shown?.decided) throw new Error("The recorded decision is not readable.");
       const { evaluation } = body;
+      const next = evaluation.ended
+        ? { ended: evaluation.blockers[0] ?? "", open: [] }
+        : {
+            open: evaluation.requirements
+              .filter((r) => isPending(r.status))
+              .map((r) => ({ name: r.name, explanation: explanationWithDue(r) })),
+          };
+      // A Return's sentence already carries the reason, so the page says it once.
+      const oneLine = (text: string) => text.replace(/\s+/g, " ");
+      const said = oneLine([next.ended, ...next.open.map((r) => r.explanation)].join(" "));
       return decidedPage(c, {
         organization: link.organization.name,
         recipient: link.actor.displayName,
         case: shown.case,
         decided: shown.decided,
-        next: evaluation.ended
-          ? { ended: evaluation.blockers[0] ?? "", open: [] }
-          : {
-              open: evaluation.requirements
-                .filter((r) => isPending(r.status))
-                .map((r) => ({ name: r.name, explanation: explanationWithDue(r) })),
-            },
-        ...(rationale ? { rationale } : {}),
+        next,
+        ...(rationale && !said.includes(oneLine(rationale)) ? { rationale } : {}),
         facts: body.facts.map((f) => ({ label: f.label, value: f.text })),
       });
     } catch (error) {
@@ -379,7 +383,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         }),
       );
     }
-    return c.redirect(`/email/${secret}?done=file`, 303);
+    return c.redirect(`/email/${secret}?done=file#upload`, 303);
   });
 
   /**

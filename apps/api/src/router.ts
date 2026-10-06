@@ -1,4 +1,4 @@
-import type { OperationDefinition } from "@ofrecord/schemas";
+import { type OperationDefinition, queryBoolean } from "@ofrecord/schemas";
 import { type Service, unwrapped } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { z } from "zod";
@@ -7,7 +7,8 @@ import { ApiFailure, callerFrom, errorResponse, meta, notSignedIn } from "./call
 /**
  * Every registry entry becomes one route, mechanically (docs/api-surface.md, One registry, three
  * outputs): path fields from the path template, the rest from the query on GET and the JSON body
- * otherwise, `dry_run` from the query on commands, and the `Idempotency-Key` header on writes.
+ * otherwise, `dry_run` from the query (the service previews only a command), and the
+ * `Idempotency-Key` header on writes.
  */
 export const API_BASE = "/api/v1";
 
@@ -43,20 +44,20 @@ async function bodyInput(c: Context): Promise<Record<string, unknown>> {
       message: "Send the request body as JSON.",
     });
   }
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error("not an object");
-    }
-    return parsed as Record<string, unknown>;
+    parsed = JSON.parse(raw);
   } catch {
-    throw new ApiFailure({
-      status: 400,
-      code: "invalid",
-      message: "The request body is not valid JSON.",
-    });
+    parsed = undefined;
   }
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    return parsed as Record<string, unknown>;
+  }
+  throw invalidRequest("Send the request body as a JSON object.");
 }
+
+const invalidRequest = (message: string) =>
+  new ApiFailure({ status: 400, code: "invalid", message });
 
 /** Failures thrown here reach `app.onError`, which answers every route in one shape. */
 export function bindRegistry(app: Hono<Env>, service: Service): void {
@@ -68,13 +69,14 @@ export function bindRegistry(app: Hono<Env>, service: Service): void {
       const rest = op.method === "GET" ? queryInput(c, op) : await bodyInput(c);
       const input = { ...rest, ...c.req.param() };
       const idempotencyKey = c.req.header("idempotency-key");
-      const dryRun = op.kind === "command" && c.req.query("dry_run") === "true";
+      const dryRun = queryBoolean.safeParse(c.req.query("dry_run"));
+      if (!dryRun.success) throw invalidRequest("dry_run is true or false.");
       const result = await service.execute(
         op.name,
         {
           ...caller,
           ...(idempotencyKey ? { idempotencyKey } : {}),
-          ...(dryRun ? { dryRun } : {}),
+          ...(dryRun.data ? { dryRun: true } : {}),
         },
         input,
       );

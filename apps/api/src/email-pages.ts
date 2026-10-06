@@ -219,16 +219,17 @@ function actions(secret: string, view: LandingView, typed: Typed, signedInAs?: s
 ${signInButton(view.signIn.href)}</div>`;
   }
   const done = typed.done === "file" ? alert("success", "File added") : "";
-  if (view.cannotDecide || view.outcomes.length === 0) {
-    return html`<div class="flex flex-col gap-6">${done}${uploadForm(secret, view, typed)}
-${alert("default", "You cannot decide now", view.cannotDecide)}${commentForm(secret, view, typed)}</div>`;
-  }
   const refused =
     typed.refusal && typed.refusal.code !== "rationale-required"
       ? refusal("Not recorded", typed.refusal.message)
       : "";
-  return html`<div class="flex flex-col gap-6">${done}${uploadForm(secret, view, typed)}
-${refused}${decisionForm(secret, view, typed)}${commentForm(secret, view, typed)}</div>`;
+  const decide =
+    view.cannotDecide || view.outcomes.length === 0
+      ? alert("default", "You cannot decide now", view.cannotDecide)
+      : html`${refused}${decisionForm(secret, view, typed)}`;
+  // The upload's redirect lands here, so "File added" shows however long the page above it is.
+  return html`<div id="upload" class="flex flex-col gap-6">${done}${uploadForm(secret, view, typed)}
+${decide}${commentForm(secret, view, typed)}</div>`;
 }
 
 /** The facts as a list of labels and values, divided. */
@@ -271,7 +272,7 @@ function evidence(secret: string, view: LandingView) {
   const item = (e: (typeof shown)[number]) =>
     html`<li class="flex flex-col gap-0.5 wrap-anywhere">${
       e.downloadable
-        ? html`<a href="${base(secret)}/evidence/${e.id}" class="w-fit rounded-xs font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">${e.label}</a>`
+        ? html`<a href="${base(secret)}/evidence/${e.id}" class="flex min-h-11 w-fit items-center rounded-xs font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">${e.label}</a>`
         : html`<span class="font-medium">${e.label}</span>`
     }${
       e.file || e.version
@@ -284,7 +285,7 @@ ${
   shown.length
     ? groups.map(
         (g) =>
-          html`<div class="flex flex-col gap-2">${g.toward ? html`<h3 class="text-sm text-muted-foreground">${g.toward}</h3>` : ""}<ul class="flex flex-col gap-3">${g.items.map(item)}</ul></div>`,
+          html`<div class="flex flex-col gap-2">${g.toward ? html`<h3 class="text-sm text-muted-foreground">${g.toward}</h3>` : ""}<ul class="flex flex-col gap-1">${g.items.map(item)}</ul></div>`,
       )
     : html`<p class="text-muted-foreground">Nothing has been added to this case yet.</p>`
 }

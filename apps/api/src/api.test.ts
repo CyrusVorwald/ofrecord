@@ -19,11 +19,13 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
   let t: TestApp;
   let projectId: string;
   let processId: string;
+  let objectId: string;
   beforeAll(async () => {
     t = await testApp();
     const installed = await t.harness.installPurchaseRequest();
     projectId = installed.projectId;
     processId = installed.processId;
+    objectId = installed.objectId;
   });
   afterAll(async () => {
     await t.close();
@@ -225,6 +227,126 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     expect(listed.items.map((c) => c.title)).not.toContain(vendor);
   });
 
+  it("refuses a dry_run that is not true or false, running nothing, and false runs the command", async () => {
+    const vendor = `Spelled ${Date.now()}`;
+    const headers = await t.headersFor("requester");
+    for (const value of ["1", "TRUE", "yes", "banana", ""]) {
+      const response = await t.app.request(`/api/v1/projects/${projectId}/cases?dry_run=${value}`, {
+        method: "POST",
+        headers,
+        body: startBody(vendor),
+      });
+      expect(response.status, value).toBe(400);
+      const failure = (await response.json()) as Failure;
+      expect(failure.error).toMatchObject({
+        code: "invalid",
+        message: "dry_run is true or false.",
+      });
+    }
+    const started = await t.harness.startPurchase({ amount: "100", vendor: `${vendor} decide` });
+    const decided = await t.app.request(
+      `/api/v1/projects/${projectId}/cases/${started.case.id}/decide?dry_run=1`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ requirement_id: "documents", outcome: "Submit" }),
+      },
+    );
+    expect(decided.status).toBe(400);
+    const listed = await t.harness.run<{ items: { title: string; version: number; id: string }[] }>(
+      "list-cases",
+      "admin",
+      { project_id: projectId, limit: 100 },
+    );
+    expect(listed.items.map((c) => c.title)).not.toContain(vendor);
+    const real = await t.app.request(`/api/v1/projects/${projectId}/cases?dry_run=false`, {
+      method: "POST",
+      headers,
+      body: startBody(vendor),
+    });
+    expect(real.status).toBe(201);
+  });
+
+  it("refuses a preview of anything but a command, writing nothing", async () => {
+    const admin = await t.headersFor("admin");
+    const preview = async (method: string, path: string, body: object = {}) => {
+      const response = await t.app.request(`/api/v1${path}?dry_run=true`, {
+        method,
+        headers: admin,
+        body: JSON.stringify(body),
+      });
+      expect(response.status, path).toBe(400);
+      expect(((await response.json()) as Failure).error).toMatchObject({
+        code: "invalid",
+        message: "Only a command can be previewed.",
+      });
+    };
+    const objects = await t.harness.run<{ items: { id: string; name: string }[] }>(
+      "list-objects",
+      "admin",
+      { project_id: projectId },
+    );
+    const object = objects.items.find((o) => o.id === objectId);
+    if (!object) throw new Error("No object.");
+    await preview("PATCH", `/objects/${object.id}`, { name: "Changed" });
+
+    const attribute = await t.harness.run<{ id: string; name: string }>(
+      "create-attribute",
+      "admin",
+      {
+        object_id: object.id,
+        name: "Preview note",
+        slug: `preview-note-${Date.now()}`,
+        type: "text",
+      },
+    );
+    await preview("PATCH", `/attributes/${attribute.id}`, { name: "Changed" });
+    await preview("POST", `/attributes/${attribute.id}/archive`);
+    const attributes = await t.harness.run<{
+      items: { id: string; name: string; archived_at: string | null }[];
+    }>("list-attribute-definitions", "admin", { object_id: object.id });
+    expect(attributes.items.find((a) => a.id === attribute.id)).toMatchObject({
+      name: "Preview note",
+      archived_at: null,
+    });
+    const objectsAfter = await t.harness.run<{ items: { id: string; name: string }[] }>(
+      "list-objects",
+      "admin",
+      { project_id: projectId },
+    );
+    expect(objectsAfter.items.find((o) => o.id === object.id)?.name).toBe(object.name);
+
+    const started = await t.harness.startPurchase({ amount: "100", vendor: "Kept vendor" });
+    await preview("PATCH", `/records/${started.case.record_id}`, { values: { vendor: "Changed" } });
+    const record = await t.harness.run<{ items: { values: { vendor?: unknown } }[] }>(
+      "list-records",
+      "admin",
+      { object_id: object.id, limit: 100 },
+    );
+    expect(JSON.stringify(record.items)).not.toContain('"Changed"');
+
+    const document = await t.harness.seedDocument({
+      name: "Kept name",
+      typeSlug: "quote",
+      projectId,
+    });
+    await preview("PATCH", `/documents/${document.documentId}`, { name: "Changed" });
+    const kept = await t.harness.run<{ document: { name: string } }>("get-document", "admin", {
+      document_id: document.documentId,
+    });
+    expect(kept.document.name).toBe("Kept name");
+
+    const project = await t.harness.run<{ id: string }>("create-project", "admin", {
+      name: `Preview ${Date.now()}`,
+    });
+    await t.harness.run("archive-project", "admin", { project_id: project.id });
+    await preview("POST", `/projects/${project.id}/restore`);
+    const archived = await t.harness.run<{ archived_at: string | null }>("get-project", "admin", {
+      project_id: project.id,
+    });
+    expect(archived.archived_at).not.toBeNull();
+  });
+
   it("refuses text holding a NUL character as invalid at its field, a preview too, and never answers 500", async () => {
     type Issued = Failure & { issues: { path: unknown[]; message: string }[] };
     const send = async (path: string, body: unknown, method = "POST") => {
@@ -363,6 +485,21 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
       body: "{ not json",
     });
     expect(broken.status).toBe(400);
+    for (const body of ["[]", "null"]) {
+      const notObject = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+        method: "POST",
+        headers: await t.headersFor("requester"),
+        body,
+      });
+      expect(notObject.status, body).toBe(400);
+      expect(((await notObject.json()) as Failure).error).toMatchObject({
+        code: "invalid",
+        message: "Send the request body as a JSON object.",
+      });
+    }
+    expect(((await broken.json()) as Failure).error.message).toBe(
+      "Send the request body as a JSON object.",
+    );
     const crossSite = await t.app.request("/auth/sign-out", {
       method: "POST",
       headers: {

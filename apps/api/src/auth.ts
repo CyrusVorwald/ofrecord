@@ -107,10 +107,20 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
   const signInPath = (organization: string, fresh = false) =>
     `/auth/sign-in?organization=${encodeURIComponent(organization)}${fresh ? "&prompt=login" : ""}`;
 
+  /** No organization named, or a name no organization can have: the fallback, if any, is a way on. */
+  const whichOrganization = (c: Context, named: string | undefined) =>
+    failurePage(
+      c,
+      400,
+      "Which organization?",
+      named ? "That is not an organization's name." : "Name the organization to sign in to.",
+      { tryAgain: deps.defaultOrganizationSlug ? "/auth/sign-in" : undefined },
+    );
+
   app.get("/auth/sign-in", async (c) => {
-    const organization = c.req.query("organization") ?? deps.defaultOrganizationSlug;
+    const organization = c.req.query("organization") || deps.defaultOrganizationSlug;
     if (!organization || !organizationSlug.test(organization)) {
-      return failurePage(c, 400, "Which organization?", "Name the organization to sign in to.");
+      return whichOrganization(c, organization);
     }
     let start: SignInStart;
     try {

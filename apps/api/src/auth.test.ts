@@ -163,13 +163,21 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
     expect(await asked.text()).toContain('id="kc-form-login"');
     // The sign-in named its Organization, so the page does too.
     expect(failed).toMatch(/<header class="text-sm font-medium">[^<]+<\/header>/);
-    const audits = await t.harness.run<{ items: { kind: string }[] }>(
-      "list-audit-events",
-      "admin",
-      {
-        kind: "sign_in.failed",
-      },
-    );
-    expect(audits.items.length).toBeGreaterThan(0);
+    type Audits = { items: { id: string; occurred_at: string }[] };
+    const audits = await t.harness.run<Audits>("list-audit-events", "admin", {
+      kind: "sign_in.failed",
+    });
+    const recorded = audits.items[0];
+    if (!recorded) throw new Error("No sign-in was recorded as failed.");
+    // `from` is inclusive and `until` exclusive on `occurred_at` (docs/api-surface.md).
+    const bounded = async (bound: "from" | "until") =>
+      (
+        await t.harness.run<Audits>("list-audit-events", "admin", {
+          kind: "sign_in.failed",
+          [bound]: recorded.occurred_at,
+        })
+      ).items.map((e) => e.id);
+    expect(await bounded("from")).toContain(recorded.id);
+    expect(await bounded("until")).not.toContain(recorded.id);
   });
 });

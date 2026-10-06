@@ -291,6 +291,30 @@ describe.skipIf(!hasDatabase())("views", () => {
     ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
   });
 
+  it("saves, changes, and deletes Views in an archived project, whose cases are still read", async () => {
+    const project = await h.run<{ id: string }>("create-project", "admin", { name: "View shop" });
+    await h.run("archive-project", "admin", { project_id: project.id });
+    const view = await h.run<View>("create-view", "admin", {
+      project_id: project.id,
+      name: "Closed work",
+      definition: { ...definition, filters: {} },
+      is_shared: true,
+    });
+    const renamed = await h.run<View>("update-view", "admin", {
+      project_id: project.id,
+      view_id: view.id,
+      name: "Old work",
+    });
+    expect(renamed.name).toBe("Old work");
+    const listed = await h.run<{ items: View[] }>("list-views", "admin", {
+      project_id: project.id,
+    });
+    expect(listed.items.map((v) => v.id)).toEqual([view.id]);
+    await h.run("delete-view", "admin", { project_id: project.id, view_id: view.id });
+    const after = await h.run<{ items: View[] }>("list-views", "admin", { project_id: project.id });
+    expect(after.items).toEqual([]);
+  });
+
   it("lists Views by name, by code unit, then id, whatever instant a client's id carries", async () => {
     const names = ["b view", "B view", "a view", "B view"];
     const ids: string[] = [];

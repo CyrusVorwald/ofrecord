@@ -215,6 +215,12 @@ test("an approver approves from the emailed link at phone width with JavaScript 
         const size = await buttons.nth(i).boundingBox();
         expect(size?.height, `the ${outcome} button's height`).toBeGreaterThanOrEqual(44);
       }
+      const files = page.locator(`a[href^="${secretPath}/evidence/"]`);
+      expect(await files.count(), "the evidence links").toBeGreaterThan(0);
+      for (const file of await files.all()) {
+        const size = await file.boundingBox();
+        expect(size?.height, "an evidence link's height").toBeGreaterThanOrEqual(44);
+      }
 
       // Locators measure without page scripts, so this holds with JavaScript off.
       const box = await page.getByRole("button", { name: "Approve", exact: true }).boundingBox();

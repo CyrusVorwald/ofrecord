@@ -1,3 +1,4 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError, type ServiceError } from "../errors.ts";
@@ -873,6 +874,23 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       "areas: North, South",
       "tags: a, b",
     ]);
+  });
+
+  it("answers an empty page for a filter naming an object the caller cannot see or that does not exist", async () => {
+    const project = await h.run<{ id: string }>("create-project", "admin", { name: "Hidden data" });
+    const enabled = await h.run<{ object_id: string }>("enable-template", "admin", {
+      project_id: project.id,
+      template: "purchase-request",
+    });
+    const list = (person: "admin" | "requester", objectId: string) =>
+      h.run<{ items: unknown[]; next_cursor: string | null }>(
+        "list-attribute-definitions",
+        person,
+        { object_id: objectId },
+      );
+    expect((await list("admin", enabled.object_id)).items.length).toBeGreaterThan(0);
+    expect(await list("requester", enabled.object_id)).toEqual({ items: [], next_cursor: null });
+    expect(await list("admin", uuidv7())).toEqual({ items: [], next_cursor: null });
   });
 
   it("changes no object, attribute, or record in an archived project", async () => {

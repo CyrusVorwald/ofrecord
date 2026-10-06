@@ -149,6 +149,10 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(view.evidence).toHaveLength(3);
     expect(page).toContain("Not Ada Approver?");
 
+    // Each file's link is a phone's tap target, 44 px tall, as every control on the page is.
+    for (const [anchor] of page.matchAll(/<a href="[^"]*\/evidence\/[^"]*"[^>]*>/g)) {
+      expect(anchor).toContain("min-h-11");
+    }
     const evidenceId = new RegExp(`href="/email/${secret}/evidence/([^"]+)"`).exec(page)?.[1];
     expect(view.evidence.map((e) => e.id)).toContain(evidenceId);
     const download = await t.app.request(`/email/${secret}/evidence/${evidenceId}`);
@@ -360,8 +364,10 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(response.status).toBe(200);
     const done = await response.text();
     expect(done).toMatch(/>You chose Return on \d+ \w+ \d{4}\.</);
-    // What happens next: the returned submission waits on its requester again.
+    // What happens next: the returned submission waits on its requester again, and its sentence
+    // carries the reason, so the page says it once.
     expect(done).toContain(">What happens next</h2>");
+    expect(done.split("Needs a second quote.")).toHaveLength(2);
     expect(await decisions(other.case.id)).toEqual([
       {
         channel: "email",
@@ -810,10 +816,11 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
       document_type_slug: "quote",
     });
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe(`/email/${secret}?done=file`);
+    // The page opens at the form, where "File added" shows, however long the page above it is.
+    expect(response.headers.get("location")).toBe(`/email/${secret}?done=file#upload`);
     const page = await (await t.app.request(`/email/${secret}?done=file`)).text();
     // A new version of the quote the case already had, which keeps its name.
-    expect(page).toMatch(/role="status">[\s\S]*?>File added<\/div>/);
+    expect(page).toMatch(/id="upload"[^>]*>[^<]*<div[^>]*role="status">[\s\S]*?>File added<\/div>/);
     expect(page).toContain("Version 2, replaces version 1");
     const evidence = await documentEvidence();
     expect(evidence.map((e) => [e.name, e.channel])).toEqual([["Quote", "email"]]);

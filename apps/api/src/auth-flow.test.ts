@@ -73,6 +73,19 @@ describe("sign-in flow", async () => {
     expect(new URL(none.headers.get("location") as string).searchParams.get("prompt")).toBeNull();
     const bare = await app.request("/auth/sign-in?organization=Not%20A%20Slug");
     expect(bare.status).toBe(400);
+    // With an organization to fall back to, an empty one falls back, and a malformed one is
+    // named as such and offers a way on.
+    const single = createApp({
+      profile: { ...profile, defaultOrganizationSlug: "example" },
+      db: createDb(profile.databaseUrl).db,
+    }).app;
+    const malformed = await single.request("/auth/sign-in?organization=BAD_slug");
+    expect(malformed.status).toBe(400);
+    const malformedPage = await malformed.text();
+    expect(malformedPage).toContain("That is not an organization&#39;s name.");
+    expect(malformedPage).toContain('href="/auth/sign-in"');
+    const empty = await single.request("/auth/sign-in?organization=");
+    expect(empty.status).toBe(302);
   });
 
   it("answers 503 when the identity provider cannot be reached, at the start and at the callback", async () => {
