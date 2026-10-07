@@ -4,7 +4,6 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openPalette } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
-import { signedInPage } from "./support/session.ts";
 
 // The process editor against the running app, each test in a project of its own, so the shared
 // Purchasing process never gains a version under parallel workers.
@@ -17,11 +16,10 @@ const unverified =
 
 test("criterion 1: an administrator builds parallel reviews, a separation-of-duties rule, and a mandatory review, and the report names the milestone that bypasses it", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "The editor's walk is on the desktop.");
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const run = marker();
   const { slug } = await projectWithTemplate(admin.ctx, `Criterion ${run}`);
   try {
@@ -111,10 +109,9 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
 
 test("an administrator edits the purchase request, sees a bypass appear and survive a reload, fixes it, and saves version 2 while a case stays on version 1", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const calls = api(admin.ctx);
   const run = marker();
   const { slug } = await projectWithTemplate(admin.ctx, `Editing ${run}`);
@@ -199,14 +196,13 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
 
 test("a read-only version page passes axe, its scrolling region reached by keyboard", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }, testInfo) => {
   test.skip(
     testInfo.project.name !== "desktop",
     "The page scrolls in a region of its own from 768 px.",
   );
-  await signedInPage({ playwright, page, baseURL: baseURL as string }, "requester");
+  await signedIn("requester");
   await page.goto("/projects/purchasing/processes/purchase-request/versions/1");
   await expect(page.getByRole("heading", { level: 2, name: "Version 1" })).toBeVisible();
   expect(await axe(page)).toEqual([]);

@@ -5,7 +5,6 @@ import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { cleanUp } from "./support/projects.ts";
 import { driveToReviews } from "./support/purchase.ts";
-import { signedInPage } from "./support/session.ts";
 
 // Changing a case's route from its page as the admin: reassigning, waiving, reopening, adding a
 // requirement, removing it, and closing the case, each confirmed by the server before it is sent.
@@ -32,8 +31,8 @@ async function confirmWith(form: Locator, act: string, reason: string, line: Reg
 test("the admin reassigns, waives, reopens, adds, removes, and closes on a case", async ({
   page,
   person,
-  playwright,
-  baseURL,
+  signedIn,
+  origin,
 }) => {
   test.setTimeout(120_000);
   const requester = await person("requester");
@@ -43,9 +42,9 @@ test("the admin reassigns, waives, reopens, adds, removes, and closes on a case"
   const driven = await driveToReviews({
     requester: requester.ctx,
     marker: run,
-    baseURL: baseURL as string,
+    baseURL: origin,
   });
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const casePage = `/projects/purchasing/cases/${driven.caseId}`;
   try {
     // 1. Reassign the pool to Rowan Reviewer, whom the budget review asks now.
@@ -165,17 +164,17 @@ test("the admin reassigns, waives, reopens, adds, removes, and closes on a case"
 test("Back from an open form returns focus to the control that opened it", async ({
   page,
   person,
-  playwright,
-  baseURL,
+  signedIn,
+  origin,
 }) => {
   const requester = await person("requester");
   await person("reviewer");
   const driven = await driveToReviews({
     requester: requester.ctx,
     marker: marker(),
-    baseURL: baseURL as string,
+    baseURL: origin,
   });
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   try {
     await page.goto(`/projects/purchasing/cases/${driven.caseId}?requirement=budget`);
     const remove = await choose(page, "Budget review", "Remove");

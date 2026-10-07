@@ -3,17 +3,15 @@ import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
-import { signedInPage } from "./support/session.ts";
 
 // A policy's pages against the running app, with a policy of the test's own project, never the
 // organization's, which other workers' cases cite.
 
 test("an administrator creates a policy, saves a version in force today and one from a later day, and the page shows the first in force, lists both, and names the requirement that cites it in the engine's sentence", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const { id: projectId, slug } = await projectWithTemplate(admin.ctx, `Policies ${marker()}`);
   const policyPage = `/projects/${slug}/policies/travel-rule`;
   try {

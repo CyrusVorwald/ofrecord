@@ -16,11 +16,13 @@ import {
   definitionQueries,
   documentVersion,
   evidence,
+  generator,
   historyEntry,
   inPalette,
   mockApi,
   openPalette,
   PROJECT_ID,
+  pack,
   people,
   preview,
   previews,
@@ -29,7 +31,6 @@ import {
   requirement,
   requirementOf,
   sent,
-  session,
   storyCase,
   textRendition,
   watchEngines,
@@ -48,40 +49,11 @@ const packagesKey = packageList(PROJECT_ID, CASE_ID).queryKey;
 const packages = (n: number) =>
   [
     packagesKey,
-    {
-      items: Array.from({ length: n }, (_, i) => ({
-        id: `0190a000-0000-7000-8000-0000000a000${n - i}`,
-        project_id: PROJECT_ID,
-        case_id: CASE_ID,
-        as_of: `2026-09-2${n - i}T14:05:07.000Z`,
-        formats: ["json", "pdf", "csv"],
-        status: "ready",
-        failure_reason: null,
-        file_id: `0190a000-0000-7000-8000-0000000af00${n - i}`,
-        package_hash: "9f2c".repeat(16),
-        manifest_hash: "9f2c".repeat(16),
-        generator_version: "ofrecord-audit-package/6",
-        generated_at: `2026-09-2${n - i}T14:05:30.000Z`,
-        generated_by_actor_id: people.ada.id,
-        created_at: `2026-09-2${n - i}T14:05:07.000Z`,
-        updated_at: `2026-09-2${n - i}T14:05:30.000Z`,
-      })),
-      next_cursor: null,
-    },
+    { items: Array.from({ length: n }, (_, i) => pack(n - i)), next_cursor: null },
   ] as const;
 const noPackages = packages(0);
 const onePackage = packages(1);
-/** A reader who may generate an audit package. */
-const generator = [
-  keys.session(),
-  {
-    ...session(),
-    permissions: {
-      organization: [],
-      projects: { [PROJECT_ID]: ["project.read", "project.audit_package.generate"] },
-    },
-  },
-] as const;
+const generating = [keys.session(), generator()] as const;
 
 const meta = {
   title: "Case/Case page",
@@ -294,7 +266,7 @@ export const FromThePalette: Story = {
 export const AuditPackageFromThePalette: Story = {
   name: "Audit package from the command palette",
   decorators: [inPalette],
-  parameters: { queries: [...caseQueries(), noPackages, generator] },
+  parameters: { queries: [...caseQueries(), noPackages, generating] },
   beforeEach: () => {
     written.length = 0;
     return mockApi([
@@ -1196,7 +1168,7 @@ const threeFiles = storyCase({
 function files() {
   let reads = 0;
   const used = new Set<string>();
-  const restore = mockApi([
+  mockApi([
     previews,
     [/GET .*\/renditions\/text/, () => textRendition("Sentinel text of the file.")],
     [/GET .*\/document-versions\//, () => documentVersion(quote, `/storage/${++reads}`)],
@@ -1210,7 +1182,7 @@ function files() {
       },
     ],
   ]);
-  return { restore, reads: () => reads };
+  return { reads: () => reads };
 }
 let reading: ReturnType<typeof files>;
 /** The writes a story sent, which the palette must not. */
@@ -1218,7 +1190,6 @@ const written: string[] = [];
 
 const withFiles = () => {
   reading = files();
-  return reading.restore;
 };
 
 const region = (name: string) => screen.findByRole("region", { name });
@@ -1362,11 +1333,8 @@ let engines = { workers: new Set<Worker>(), blobs: new Set<string>() };
 const countWorkers = () => {
   const watched = watchEngines();
   engines = watched;
-  const restore = withFiles();
-  return () => {
-    watched.restore();
-    restore();
-  };
+  withFiles();
+  return watched.restore;
 };
 
 /**
@@ -1493,7 +1461,7 @@ export const HistoryWithFivePackages: Story = {
       ...caseQueries(),
       [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
       packages(5),
-      generator,
+      generating,
     ],
   },
   play: async ({ canvas }) => {

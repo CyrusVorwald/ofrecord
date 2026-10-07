@@ -431,7 +431,7 @@ let engines = { workers: new Set<Worker>(), blobs: new Set<string>() };
 const startingWith =
   (init?: Parameters<typeof watchEngines>[0], deadline = false) =>
   () => {
-    const restore = answers(pdf)();
+    answers(pdf)();
     const watched = watchEngines(init);
     engines = watched;
     const originalTimeout = window.setTimeout;
@@ -442,7 +442,6 @@ const startingWith =
     return () => {
       window.setTimeout = originalTimeout;
       watched.restore();
-      restore();
     };
   };
 /** Given up, the engine has ended and its blob URLs are revoked. */
@@ -530,7 +529,7 @@ export const WithoutWebAssembly: Story = {
   name: "Browser without WebAssembly",
   beforeEach: () => {
     requested.length = 0;
-    const restore = answers(pdf, [
+    answers(pdf, [
       [
         /GET \/storage\/file/,
         () => {
@@ -543,7 +542,6 @@ export const WithoutWebAssembly: Story = {
     Object.defineProperty(globalThis, "WebAssembly", { value: undefined, configurable: true });
     return () => {
       if (wasm) Object.defineProperty(globalThis, "WebAssembly", wasm);
-      restore();
     };
   },
   play: async () => {

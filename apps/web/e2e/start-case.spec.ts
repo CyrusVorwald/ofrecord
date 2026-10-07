@@ -3,7 +3,6 @@ import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
-import { signedInPage } from "./support/session.ts";
 
 // Starting a case from the purchase request's intake form, against the running app.
 
@@ -11,13 +10,9 @@ const list = "/projects/purchasing/cases";
 
 test("a requester starts a case from the list's header and lands on it", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  const requester = await signedInPage(
-    { playwright, page, baseURL: baseURL as string },
-    "requester",
-  );
+  const requester = await signedIn("requester");
   const run = marker();
   await page.goto(list);
   await page.locator("header").getByRole("link", { name: "New case" }).click();
@@ -68,10 +63,9 @@ test("a requester starts a case from the list's header and lands on it", async (
 
 test("the client hides the ways to start a case when whoami says the reader may not", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  await signedInPage({ playwright, page, baseURL: baseURL as string }, "reviewer");
+  await signedIn("reviewer");
   // The seed grants every person a role that may; this reader's session says they hold only what
   // reads the project. The server's own refusal is proved in packages/service (start-case.test.ts).
   await page.route(/\/api\/v1\/whoami$/, async (route) => {
@@ -99,10 +93,9 @@ test("the client hides the ways to start a case when whoami says the reader may 
 
 test("an archived project offers no new case, in its list or at its address", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const name = `Archived ${marker()}`;
   const { id, slug } = await projectWithTemplate(admin.ctx, name);
   try {

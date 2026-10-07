@@ -23,7 +23,9 @@ export async function onlyWorkOn(page: Page, caseId: string) {
  * a test opens is disposed of after it.
  */
 export const test = base.extend<{
-  person: (username: string) => Promise<SignedIn>;
+  origin: string;
+  person: (username: string, organization?: string) => Promise<SignedIn>;
+  signedIn: (username: string, organization?: string) => Promise<SignedIn & { page: Page }>;
   atApproval: DrivenCase & { approver: SignedIn; run: string };
   atReviews: DrivenCase & { reviewer: SignedIn; run: string };
 }>({
@@ -32,37 +34,47 @@ export const test = base.extend<{
     await use(page);
     await page.unrouteAll({ behavior: "ignoreErrors" });
   },
-  person: async ({ playwright, baseURL }, use) => {
+  origin: async ({ baseURL }, use) => {
+    if (!baseURL) throw new Error("The e2e projects set a baseURL.");
+    await use(baseURL);
+  },
+  person: async ({ playwright, origin }, use) => {
     const opened: APIRequestContext[] = [];
-    await use(async (username) => {
-      const signedIn = await signIn(playwright, baseURL as string, organizationSlug(), username);
+    await use(async (username, organization = organizationSlug()) => {
+      const signedIn = await signIn(playwright, origin, organization, username);
       opened.push(signedIn.ctx);
       return signedIn;
     });
     for (const ctx of opened) await ctx.dispose();
   },
-  atApproval: async ({ person, page, baseURL }, use) => {
+  // The page opens the app as the person, whose session is disposed of after the test.
+  signedIn: async ({ person, page }, use) => {
+    await use(async (username, organization) => {
+      const signedIn = await person(username, organization);
+      await page.context().addCookies((await signedIn.ctx.storageState()).cookies);
+      return { ...signedIn, page };
+    });
+  },
+  atApproval: async ({ person, signedIn, origin }, use) => {
     const [requester, reviewer] = [await person("requester"), await person("reviewer")];
-    const approver = await person("approver");
-    await page.context().addCookies((await approver.ctx.storageState()).cookies);
+    const approver = await signedIn("approver");
     const run = marker();
     const driven = await driveToApproval({
       requester: requester.ctx,
       reviewer: reviewer.ctx,
       marker: run,
-      baseURL: baseURL as string,
+      baseURL: origin,
     });
     await use({ ...driven, approver, run });
   },
-  atReviews: async ({ person, page, baseURL }, use) => {
+  atReviews: async ({ person, signedIn, origin }, use) => {
     const requester = await person("requester");
-    const reviewer = await person("reviewer");
-    await page.context().addCookies((await reviewer.ctx.storageState()).cookies);
+    const reviewer = await signedIn("reviewer");
     const run = marker();
     const driven = await driveToReviews({
       requester: requester.ctx,
       marker: run,
-      baseURL: baseURL as string,
+      baseURL: origin,
     });
     await use({ ...driven, reviewer, run });
   },

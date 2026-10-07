@@ -7,10 +7,11 @@ import { failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
   caseQueries,
+  generator,
   mockApi,
   offline,
   PROJECT_ID,
-  people,
+  pack,
   session,
   storyCase,
 } from "@/testing/stories";
@@ -18,26 +19,6 @@ import { AuditPackages } from "./audit-packages";
 
 type Row = Output<"list-audit-packages">["items"][number];
 
-const HASH = "9f2c4e1a7b3d5f60812a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d";
-
-const pack = (n: number, fields: Partial<Row> = {}): Row => ({
-  id: `0190a000-0000-7000-8000-0000000a000${n}`,
-  project_id: PROJECT_ID,
-  case_id: CASE_ID,
-  as_of: `2026-09-2${n}T14:05:0${n}.000Z`,
-  formats: ["json", "pdf", "csv"],
-  status: "ready",
-  failure_reason: null,
-  file_id: `0190a000-0000-7000-8000-0000000af00${n}`,
-  package_hash: HASH,
-  manifest_hash: HASH,
-  generator_version: "1",
-  generated_at: `2026-09-2${n}T14:05:30.000Z`,
-  generated_by_actor_id: people.ada.id,
-  created_at: `2026-09-2${n}T14:05:00.000Z`,
-  updated_at: `2026-09-2${n}T14:05:30.000Z`,
-  ...fields,
-});
 const queued = (n: number) =>
   pack(n, { status: "queued", file_id: null, package_hash: null, generated_at: null });
 const failed = (n: number) =>
@@ -53,25 +34,12 @@ const listKey = packageList(PROJECT_ID, CASE_ID).queryKey;
 const page = (items: Row[], next_cursor: string | null = null) => ({ items, next_cursor });
 
 /** The reads the section needs, with a reader who may generate a package unless `may` is false. */
-const seeded = (items: Row[] | null, may = true, next: string | null = null) => {
-  const reader = session();
-  return [
+const seeded = (items: Row[] | null, may = true, next: string | null = null) =>
+  [
     ...caseQueries(),
-    [
-      keys.session(),
-      may
-        ? {
-            ...reader,
-            permissions: {
-              organization: [],
-              projects: { [PROJECT_ID]: ["project.read", "project.audit_package.generate"] },
-            },
-          }
-        : reader,
-    ],
+    [keys.session(), may ? generator() : session()],
     ...(items ? [[listKey, page(items, next)] as const] : []),
   ] as const;
-};
 
 const meta = {
   title: "Case/Audit package",
@@ -224,7 +192,7 @@ export const Ready: Story = {
     ).toBeEnabled();
     await expect(canvas.queryByText(/You can leave this page/)).toBeNull();
     await expect(canvas.getByText("Package hash", { exact: true })).toBeVisible();
-    const hash = canvas.getByText(HASH);
+    const hash = canvas.getByText(String(pack(8).package_hash));
     await expect(getComputedStyle(hash).userSelect).toBe("all");
     await expect(getComputedStyle(hash).whiteSpace).toBe("nowrap");
     await expect(getComputedStyle(hash).textOverflow).toBe("ellipsis");

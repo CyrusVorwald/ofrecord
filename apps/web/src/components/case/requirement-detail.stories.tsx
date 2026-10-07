@@ -310,7 +310,7 @@ export const AddedUnderLoad: Story = {
   render: () => <FromCache />,
   parameters: { queries: [...caseQueries(), [keys.caseDetail(CASE_ID), adding]] },
   beforeEach: () => {
-    const restoreApi = mockApi([
+    mockApi([
       [
         /POST .*\/uploads$/,
         () =>
@@ -326,14 +326,10 @@ export const AddedUnderLoad: Story = {
       ],
       [/POST .*\/add-evidence$/, () => json(200, commandResult(added))],
     ]);
-    const restoreUploads = fakeUploads((r) => r.finish());
+    fakeUploads((r) => r.finish());
     // The cache tells the page of a change 50 ms late, after the next frame.
     notifyManager.setScheduler((callback) => setTimeout(callback, 50));
-    return () => {
-      notifyManager.setScheduler((callback) => setTimeout(callback, 0));
-      restoreUploads();
-      restoreApi();
-    };
+    return () => notifyManager.setScheduler((callback) => setTimeout(callback, 0));
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const input = canvasElement.querySelector<HTMLInputElement>('input[type="file"]');

@@ -116,5 +116,5 @@ test("Enter on a row opens it with focus on the page", async ({ page, person, at
   await comments.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/tab=history/);
-  await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+  await expect(page.locator("body")).not.toBeFocused();
 });

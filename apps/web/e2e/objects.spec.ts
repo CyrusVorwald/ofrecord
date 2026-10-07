@@ -1,7 +1,6 @@
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
-import { signedInPage } from "./support/session.ts";
 
 // An object's attributes against the running app, in a project of the test's own, so the shared
 // Purchasing object never gains or loses an attribute under parallel workers.
@@ -11,10 +10,9 @@ const inUse =
 
 test("an administrator creates an object, then adds a choice with two options, renames one and makes it required, keeps it across a reload, and archives it, while Amount, which the process uses, is refused", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const { slug } = await projectWithTemplate(admin.ctx, `Objects ${marker()}`);
   try {
     await page.goto(`/settings/projects/${slug}`);

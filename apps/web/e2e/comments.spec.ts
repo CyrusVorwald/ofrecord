@@ -8,7 +8,6 @@ import { axe } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
-import { signedInPage } from "./support/session.ts";
 
 // Comments on a case's History, between the admin and the requester, each on their own page: what
 // one posts shows on the other's page as it is posted, a reply nests under its comment, a deletion
@@ -22,17 +21,17 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
   page,
   browser,
   person,
-  playwright,
-  baseURL,
+  signedIn,
+  origin,
 }) => {
   test.setTimeout(120_000);
   const requester = await person("requester");
   const run = marker();
   const driven = await startPurchase({ requester: requester.ctx, marker: run });
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const history = `/projects/purchasing/cases/${driven.caseId}?tab=history`;
   const other = await browser.newContext({
-    baseURL: baseURL as string,
+    baseURL: origin,
     viewport: page.viewportSize(),
     reducedMotion: "reduce",
   });
@@ -141,8 +140,8 @@ test("a mention tells the person, an edit shows live with its history, and a rep
   page,
   browser,
   person,
-  playwright,
-  baseURL,
+  signedIn,
+  origin,
 }) => {
   test.setTimeout(180_000);
   const inbox = requireService("MAILPIT_URL");
@@ -156,11 +155,11 @@ test("a mention tells the person, an edit shows live with its history, and a rep
   await person("reviewer");
   const run = marker();
   const driven = await startPurchase({ requester: requester.ctx, marker: run });
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const history = `/projects/purchasing/cases/${driven.caseId}?tab=history`;
   const context = () =>
     browser.newContext({
-      baseURL: baseURL as string,
+      baseURL: origin,
       viewport: page.viewportSize(),
       reducedMotion: "reduce",
     });
@@ -254,16 +253,12 @@ test("a mention tells the person, an edit shows live with its history, and a rep
 test("a comment the requester has not read marks their case until they open it", async ({
   page,
   person,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
   test.setTimeout(120_000);
   const admin = await person("admin");
   const run = marker();
-  const requester = await signedInPage(
-    { playwright, page, baseURL: baseURL as string },
-    "requester",
-  );
+  const requester = await signedIn("requester");
   const driven = await startPurchase({ requester: requester.ctx, marker: run });
   try {
     // The admin answers the requester's own comment, which is not unread to them.

@@ -54,11 +54,10 @@ const drawn = (page: Page, name: string) =>
     page.getByRole("region", { name }).getByRole("img", { name: "Page 1" }).locator("img").first(),
   ).toBeVisible();
 
-test("a PDF opens beside the decision", async ({ page, atApproval, person, baseURL, isMobile }) => {
+test("a PDF opens beside the decision", async ({ page, atApproval, person, isMobile, origin }) => {
   const name = `Northwind quote ${atApproval.run}`;
-  await addQuote(await person("requester"), baseURL as string, atApproval, name);
+  await addQuote(await person("requester"), origin, atApproval, name);
   const { requests, consoleErrors } = await watch(page);
-  const origin = new URL(baseURL as string).origin;
 
   // Nothing of the viewer loads until a document opens.
   await page.goto(casePage(atApproval.caseId, "requirement=approval"));
@@ -158,10 +157,10 @@ test("a PDF whose engine cannot start says so at once, with a download", async (
   page,
   atApproval,
   person,
-  baseURL,
+  origin,
 }) => {
   const name = `Stalled quote ${atApproval.run}`;
-  await addQuote(await person("requester"), baseURL as string, atApproval, name);
+  await addQuote(await person("requester"), origin, atApproval, name);
   await page.route(
     (url) => url.pathname.endsWith(".wasm") && url.search === "",
     (route) => route.fulfill({ status: 404, body: "Not found" }),
@@ -180,11 +179,11 @@ test("with a document open, the session's end is said in view until a read succe
   page,
   atApproval,
   person,
-  baseURL,
   isMobile,
+  origin,
 }) => {
   const name = `Signed-out quote ${atApproval.run}`;
-  await addQuote(await person("requester"), baseURL as string, atApproval, name);
+  await addQuote(await person("requester"), origin, atApproval, name);
   if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(casePage(atApproval.caseId, "tab=evidence"));
   await page.getByRole("link", { name, exact: true }).click();
@@ -214,14 +213,14 @@ test("the sidebar opened beside a document stays as J moves on, and folded it ta
   page,
   atApproval,
   person,
-  baseURL,
   isMobile,
+  origin,
 }) => {
   test.skip(isMobile, "On a phone the sidebar is a sheet.");
   const requester = await person("requester");
   const [first, second] = [`First quote ${atApproval.run}`, `Second quote ${atApproval.run}`];
-  await addQuote(requester, baseURL as string, atApproval, first);
-  await addQuote(requester, baseURL as string, atApproval, second);
+  await addQuote(requester, origin, atApproval, first);
+  await addQuote(requester, origin, atApproval, second);
   const sidebar = page.locator('[data-slot="sidebar"][data-state]');
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto(casePage(atApproval.caseId, "tab=evidence"));
@@ -256,10 +255,10 @@ test("a reason typed is kept while a document opens, closes, and the window cros
   page,
   atApproval,
   person,
-  baseURL,
+  origin,
 }) => {
   const name = `Kept quote ${atApproval.run}`;
-  await addQuote(await person("requester"), baseURL as string, atApproval, name);
+  await addQuote(await person("requester"), origin, atApproval, name);
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.goto(casePage(atApproval.caseId, "requirement=approval"));
   const reason = page.getByRole("textbox", { name: "Reason" });
@@ -287,10 +286,10 @@ test("an open document keeps its view and its engine across 768 px, and the side
   page,
   atApproval,
   person,
-  baseURL,
+  origin,
 }) => {
   const name = `Resized quote ${atApproval.run}`;
-  await addQuote(await person("requester"), baseURL as string, atApproval, name);
+  await addQuote(await person("requester"), origin, atApproval, name);
   const { requests } = await watch(page);
   const sidebar = page.locator('[data-slot="sidebar"][data-state]');
   await page.setViewportSize({ width: 800, height: 900 });
@@ -320,9 +319,9 @@ test("an open document keeps its view and its engine across 768 px, and the side
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
 });
 
-test("text selected on a page copies", async ({ page, context, atApproval, person, baseURL }) => {
+test("text selected on a page copies", async ({ page, context, atApproval, person, origin }) => {
   const name = `Copied quote ${atApproval.run}`;
-  await addQuote(await person("requester"), baseURL as string, atApproval, name);
+  await addQuote(await person("requester"), origin, atApproval, name);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(casePage(atApproval.caseId, "tab=evidence"));
   await page.getByRole("link", { name, exact: true }).click();

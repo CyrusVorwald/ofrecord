@@ -20,8 +20,8 @@ export async function projectWithTemplate(
 
 /**
  * Closes the case at `casePath`, if one was started, first removing what a command added and left
- * open, which would block closing it; archives the project with this slug, if there is one; and
- * disposes of the context, so no later run or parallel worker finds either open.
+ * open, which would block closing it, and archives the project with this slug, if there is one, so
+ * no later run or parallel worker finds either open.
  */
 export async function cleanUp(
   ctx: APIRequestContext,
@@ -45,5 +45,4 @@ export async function cleanUp(
     const left = read?.items.find((p) => p.slug === slug);
     if (left) await calls.post(`/api/v1/projects/${left.id}/archive`).catch(() => {});
   }
-  await ctx.dispose();
 }

@@ -6,8 +6,8 @@ import {
   InvalidError,
   Meta,
   pathFields,
+  queryBoolean,
   RefusedError,
-  unwrapped,
 } from "@ofrecord/schemas";
 import { API_BODY_LIMIT } from "@ofrecord/schemas/limits";
 import { fileSizeText } from "@ofrecord/service";
@@ -94,7 +94,7 @@ const responseHeaders = z.object({
 
 /** A query string carries text, so a boolean read from it is documented as a boolean. */
 const forQuery = (schema: z.ZodType): z.ZodType =>
-  unwrapped(schema) instanceof z.ZodUnion ? z.boolean().optional() : schema;
+  schema === queryBoolean ? z.boolean().optional() : schema;
 
 /** Where an operation's input travels: path fields, the query on a read or `dry_run` on a command, a JSON body, and `Idempotency-Key` on a write. */
 function requestOf(op: OperationDefinition) {

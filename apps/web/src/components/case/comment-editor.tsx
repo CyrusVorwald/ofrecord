@@ -29,7 +29,7 @@ import {
   MarkdownSerializer,
   type MarkdownSerializerState,
 } from "prosemirror-markdown";
-import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import "./comment-editor.css";
 
 const classes = (key: keyof typeof commentClasses) => ({
@@ -218,14 +218,15 @@ export function CommentEditor({
   const [menu, setMenu] = useState<MentionMenu | null>(null);
   const [active, setActive] = useState(0);
   // The menu keeps what it showed while it closes.
-  const last = useRef(menu);
-  if (menu) last.current = menu;
-  const shown = last.current && people ? matching(people, last.current.query) : [];
+  const [shownMenu, setShownMenu] = useState(menu);
+  const shown = shownMenu && people ? matching(people, shownMenu.query) : [];
   const phone = useIsMobile();
   const listId = `${id}-people`;
   // The keys read the latest callbacks and menu without rebuilding the editor.
   const latest = useRef({ onSubmit, onEscape, onEmptyArrowUp, menu, shown, active });
-  latest.current = { onSubmit, onEscape, onEmptyArrowUp, menu, shown, active };
+  useLayoutEffect(() => {
+    latest.current = { onSubmit, onEscape, onEmptyArrowUp, menu, shown, active };
+  });
   /** Up and Down move through the menu, and Enter or Tab chooses; Escape is the suggestion's own. */
   const menuKey = (event: KeyboardEvent): boolean => {
     const now = latest.current;
@@ -255,13 +256,15 @@ export function CommentEditor({
         suggestion: {
           render: () => {
             const open = (props: SuggestionProps) => {
-              setActive(0);
-              setMenu({
+              const next: MentionMenu = {
                 query: props.query,
                 rect: () => props.clientRect?.() ?? null,
                 insert: (person) =>
                   props.command({ id: person.actor_id, label: person.display_name }),
-              });
+              };
+              setActive(0);
+              setMenu(next);
+              setShownMenu(next);
             };
             return {
               onStart: open,
@@ -338,7 +341,7 @@ export function CommentEditor({
       <EditorContent editor={editor} />
       <Popover open={menu !== null && people !== undefined} modal={false}>
         <PopoverContent
-          anchor={{ getBoundingClientRect: () => last.current?.rect() ?? new DOMRect() }}
+          anchor={{ getBoundingClientRect: () => shownMenu?.rect() ?? new DOMRect() }}
           // Above the caret on a phone, clear of the keyboard, as Slack's menu sits.
           side={phone ? "top" : "bottom"}
           align="start"

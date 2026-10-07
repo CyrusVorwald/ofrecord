@@ -1,3 +1,5 @@
+import { spyOn } from "storybook/test";
+
 /**
  * The browser's XMLHttpRequest for an upload, which records what is sent and is answered as each
  * test decides: `finish` with a status, `fail` as a dropped connection, `progress` for a share of
@@ -44,13 +46,15 @@ export class FakeUpload {
   }
 }
 
-/** Puts `FakeUpload` in place of XMLHttpRequest, answering with `answer`; returns the undo. */
+/**
+ * Puts `FakeUpload` in place of XMLHttpRequest, answering with `answer`; returns the undo, which
+ * Storybook does itself before the next story.
+ */
 export function fakeUploads(answer: (request: FakeUpload) => void = (r) => r.finish()) {
-  const original = window.XMLHttpRequest;
   FakeUpload.sent = [];
   FakeUpload.answer = answer;
-  window.XMLHttpRequest = FakeUpload as unknown as typeof XMLHttpRequest;
-  return () => {
-    window.XMLHttpRequest = original;
-  };
+  const spy = spyOn(window, "XMLHttpRequest").mockImplementation(
+    () => new FakeUpload() as unknown as XMLHttpRequest,
+  );
+  return () => spy.mockRestore();
 }

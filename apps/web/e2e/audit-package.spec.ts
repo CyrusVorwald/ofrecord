@@ -1,7 +1,6 @@
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openPalette } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
-import { signedInPage } from "./support/session.ts";
 
 // Generating a case's audit package from its History tab, against the running app, whose worker
 // renders the PDF with Chromium.
@@ -12,13 +11,12 @@ const READY_MS = 120_000;
 test("an admin generates a package, it turns ready with no reload, and a contributor downloads it", async ({
   page,
   person,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
   test.setTimeout(READY_MS + 60_000);
   const requester = await person("requester");
   const started = await startPurchase({ requester: requester.ctx, marker: marker() });
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  await signedIn("admin");
   const casePage = `/projects/purchasing/cases/${started.caseId}?tab=history`;
 
   await page.goto(casePage);
@@ -50,13 +48,9 @@ test("an admin generates a package, it turns ready with no reload, and a contrib
   expect((await saved).suggestedFilename()).toMatch(
     new RegExp(`^case-${started.caseNumber}-audit-\\d{4}-\\d{2}-\\d{2}-\\d{6}\\.zip$`),
   );
-  await admin.ctx.dispose();
 
   // A contributor may not generate one, but reads the list and downloads.
-  const contributor = await signedInPage(
-    { playwright, page, baseURL: baseURL as string },
-    "requester",
-  );
+  await signedIn("requester");
   await page.goto(casePage);
   await expect(section.getByRole("button", { name: /^Download/ })).toBeVisible();
   await expect(section.getByRole("button", { name: /Generate/ })).toHaveCount(0);
@@ -64,16 +58,14 @@ test("an admin generates a package, it turns ready with no reload, and a contrib
   await section.getByRole("button", { name: /^Download/ }).click();
   expect((await again).suggestedFilename()).toMatch(/\.zip$/);
   expect(await axe(page)).toEqual([]);
-  await contributor.ctx.dispose();
 });
 
 test("the palette's Audit package leaves focus on Generate, in view, once the history has loaded", async ({
   page,
   atApproval,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  await signedIn("admin");
   await page.goto(`/projects/purchasing/cases/${atApproval.caseId}`);
   await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
   await (await openPalette(page)).fill("audit");
@@ -83,5 +75,4 @@ test("the palette's Audit package leaves focus on Generate, in view, once the hi
   await expect(page.getByRole("button", { name: "Identifiers" }).first()).toBeVisible();
   await expect(generate).toBeFocused();
   await expect(generate).toBeInViewport();
-  await admin.ctx.dispose();
 });

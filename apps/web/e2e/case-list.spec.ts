@@ -70,12 +70,12 @@ test("the list shows each case's stage, every open requirement, whom each waits 
   page,
   person,
   atApproval,
-  baseURL,
+  origin,
 }) => {
   const atReviews = await driveToReviews({
     requester: (await person("requester")).ctx,
     marker: `${atApproval.run}b`,
-    baseURL: baseURL as string,
+    baseURL: origin,
   });
   await page.goto(`${list}?q=${atApproval.run}`);
 
@@ -107,12 +107,12 @@ test("a search and a filter change the URL, and Back restores the list", async (
   page,
   person,
   atApproval,
-  baseURL,
+  origin,
 }) => {
   const atReviews = await driveToReviews({
     requester: (await person("requester")).ctx,
     marker: `${atApproval.run}b`,
-    baseURL: baseURL as string,
+    baseURL: origin,
   });
   await page.goto(list);
   if (phone(page)) await page.getByRole("button", { name: "Search", exact: true }).click();
@@ -134,11 +134,10 @@ test("a search and a filter change the URL, and Back restores the list", async (
 
 test("a View is saved, reopened after a reload, changed, and saved again", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
   const run = marker();
-  const approver = await signedInPage({ playwright, page, baseURL: baseURL as string }, "approver");
+  const approver = await signedIn("approver");
   try {
     await page.goto(`${list}?view=active&final_state=active&q=${run}`);
     await chooseFilter(page, "Overdue", "Overdue");
@@ -171,7 +170,6 @@ test("a View is saved, reopened after a reload, changed, and saved again", async
     await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
   } finally {
     await deleteViews(approver.ctx, run);
-    await approver.ctx.dispose();
   }
 });
 
@@ -179,18 +177,13 @@ test("a shared View appears for another member and they cannot change it", async
   page,
   browser,
   playwright,
-  baseURL,
+  signedIn,
+  origin,
 }) => {
   const run = marker();
-  const requester = await signedInPage(
-    { playwright, page, baseURL: baseURL as string },
-    "requester",
-  );
+  const requester = await signedIn("requester");
   const other = await browser.newPage({ viewport: page.viewportSize() });
-  const approver = await signedInPage(
-    { playwright, page: other, baseURL: baseURL as string },
-    "approver",
-  );
+  const approver = await signedInPage({ playwright, page: other, baseURL: origin }, "approver");
   try {
     await page.goto(`${list}?view=active&final_state=active&overdue=true`);
     await page.getByRole("button", { name: "Save as new view" }).click();
@@ -237,21 +230,20 @@ test("a shared View appears for another member and they cannot change it", async
     await expect(page.getByRole("button", { name: `Actions for Team ${run}` })).toHaveCount(0);
   } finally {
     await deleteViews(requester.ctx, run);
-    await Promise.all([requester.ctx.dispose(), approver.ctx.dispose(), other.close()]);
+    await Promise.all([approver.ctx.dispose(), other.close()]);
   }
 });
 
 test("grouping by process counts each group and keeps it whole across Show more", async ({
   page,
   person,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
   const run = marker();
   const requester = await person("requester");
   for (const n of [1, 2, 3])
     await startPurchase({ requester: requester.ctx, marker: `${run}n${n}` });
-  const approver = await signedInPage({ playwright, page, baseURL: baseURL as string }, "approver");
+  await signedIn("approver");
   // Two a page, so the group spans the server's pages.
   await page.goto(`${list}?q=${run}&group=process&limit=2`);
   const group = page.getByRole("list", { name: "Purchase request" });
@@ -263,17 +255,12 @@ test("grouping by process counts each group and keeps it whole across Show more"
   await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
   // Focus waits on the first row Show more brought.
   await expect(group.getByRole("link").nth(2)).toBeFocused();
-  await approver.ctx.dispose();
 });
 
-test("focus stays on the control a person used", async ({
-  page,
-  playwright,
-  baseURL,
-}, testInfo) => {
+test("focus stays on the control a person used", async ({ page, signedIn }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "Focus is judged on the desktop.");
   const run = marker();
-  const approver = await signedInPage({ playwright, page, baseURL: baseURL as string }, "approver");
+  const approver = await signedIn("approver");
   try {
     await page.goto(`${list}?view=active&final_state=active&q=${run}`);
     const filter = page.getByRole("combobox", { name: "Filter", exact: true });
@@ -305,7 +292,6 @@ test("focus stays on the control a person used", async ({
     ).toBeFocused();
   } finally {
     await deleteViews(approver.ctx, run);
-    await approver.ctx.dispose();
   }
 });
 
@@ -363,9 +349,9 @@ test("the list and the inbox pass an accessibility scan", async ({ page, atAppro
 
 test("an address the list cannot read falls back to the list's defaults", async ({
   page,
-  person,
+  signedIn,
 }) => {
-  await page.context().addCookies((await (await person("reviewer")).ctx.storageState()).cookies);
+  await signedIn("reviewer");
   const read = page.waitForRequest(
     (r) => r.method() === "GET" && /\/api\/v1\/projects\/[^/]+\/cases\?/.test(r.url()),
   );
@@ -380,8 +366,8 @@ test("an address the list cannot read falls back to the list's defaults", async 
   await expect(page.getByText("could not be loaded")).toHaveCount(0);
 });
 
-test("the empty list's clear puts focus on the Filter control", async ({ page, person }) => {
-  await page.context().addCookies((await (await person("reviewer")).ctx.storageState()).cookies);
+test("the empty list's clear puts focus on the Filter control", async ({ page, signedIn }) => {
+  await signedIn("reviewer");
   const filter = phone(page)
     ? page.getByRole("button", { name: /^Filter/ })
     : page.getByRole("combobox", { name: "Filter", exact: true });
@@ -403,10 +389,10 @@ test("the empty list's clear puts focus on the Filter control", async ({ page, p
 
 test("the open Display menu passes an accessibility scan and Escape returns to it", async ({
   page,
-  person,
+  signedIn,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "On a phone the display is in the sheet.");
-  await page.context().addCookies((await (await person("reviewer")).ctx.storageState()).cookies);
+  await signedIn("reviewer");
   await page.goto(list);
   const display = page.getByRole("button", { name: "Display · Last changed first" });
   await display.click();
@@ -418,9 +404,9 @@ test("the open Display menu passes an accessibility scan and Escape returns to i
 
 test("offline, a changed search fades the list shown and drops its count until it is read", async ({
   page,
-  person,
+  signedIn,
 }) => {
-  await page.context().addCookies((await (await person("reviewer")).ctx.storageState()).cookies);
+  await signedIn("reviewer");
   await page.goto(list);
   const cases = page.getByRole("list", { name: "Cases" });
   await expect(cases).toBeVisible();

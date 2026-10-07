@@ -1,17 +1,15 @@
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
-import { signedInPage } from "./support/session.ts";
 
 // A form's editor against the running app, in a project of the test's own, so the shared
 // Purchasing form never gains a field under parallel workers.
 
 test("an administrator adds a required field, moves it above the last, keeps the draft across a reload, and saves version 2, which the new case page asks and version 1 does not", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const { slug } = await projectWithTemplate(admin.ctx, `Forms ${marker()}`);
   try {
     await page.goto(`/settings/projects/${slug}`);

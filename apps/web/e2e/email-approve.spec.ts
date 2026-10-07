@@ -1,10 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
 import type { Page } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { organizationSlug, requireService } from "./support/env.ts";
-import { marker as runMarker } from "./support/fixtures.ts";
+import { expect, marker as runMarker, test } from "./support/fixtures.ts";
 import {
   headers,
   htmlCheck,
@@ -62,13 +62,12 @@ test("an approver approves from the emailed link at phone width with JavaScript 
   page,
   browser,
   playwright,
-  baseURL,
+  origin,
 }) => {
   test.setTimeout(120_000);
   const mailpitUrl = requireService("MAILPIT_URL");
   test.skip(!mailpitUrl, "MAILPIT_URL is not set, so there is no inbox to read the email from.");
   const inbox = mailpitUrl as string;
-  const origin = new URL(baseURL as string).origin;
   const organization = organizationSlug();
   const marker = runMarker();
   const rationale = `Approved from phone ${marker}`;

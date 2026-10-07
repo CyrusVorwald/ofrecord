@@ -15,7 +15,7 @@ import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Decorator } from "@storybook/react-vite";
 import { onlineManager } from "@tanstack/react-query";
 import { createElement } from "react";
-import { expect, screen, waitFor, within } from "storybook/test";
+import { expect, screen, spyOn, waitFor, within } from "storybook/test";
 import { EditProcess } from "@/components/process/editor";
 import { CommandPalette } from "@/components/shell/command-palette";
 import type { Output } from "@/lib/api";
@@ -413,6 +413,38 @@ export const commenter = (reader = people.ada) =>
     projects: { [PROJECT_ID]: ["project.read", "project.write"] },
   });
 
+/** A reader who may generate an audit package, Ada Approver unless named. */
+export const generator = (reader = people.ada) =>
+  session(reader, {
+    organization: [],
+    projects: { [PROJECT_ID]: ["project.read", "project.audit_package.generate"] },
+  });
+
+const HASH = "9f2c4e1a7b3d5f60812a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d";
+
+/** Audit package `n` of the story's case, ready unless `fields` say otherwise. */
+export const pack = (
+  n: number,
+  fields: Partial<Output<"list-audit-packages">["items"][number]> = {},
+): Output<"list-audit-packages">["items"][number] => ({
+  id: `0190a000-0000-7000-8000-0000000a000${n}`,
+  project_id: PROJECT_ID,
+  case_id: CASE_ID,
+  as_of: `2026-09-2${n}T14:05:0${n}.000Z`,
+  formats: ["json", "pdf", "csv"],
+  status: "ready",
+  failure_reason: null,
+  file_id: `0190a000-0000-7000-8000-0000000af00${n}`,
+  package_hash: HASH,
+  manifest_hash: HASH,
+  generator_version: "1",
+  generated_at: `2026-09-2${n}T14:05:30.000Z`,
+  generated_by_actor_id: people.ada.id,
+  created_at: `2026-09-2${n}T14:05:00.000Z`,
+  updated_at: `2026-09-2${n}T14:05:30.000Z`,
+  ...fields,
+});
+
 /** One history entry, a decision on the budget review unless told otherwise. */
 export function historyEntry(fields: Partial<HistoryEntryPublic> = {}): HistoryEntryPublic {
   return {
@@ -465,12 +497,11 @@ export type Route = [pattern: RegExp, answer: Handler];
 
 /**
  * Answers the app's API calls for one story: the first handler whose pattern matches the method,
- * path, and query answers, and anything else is not found. Returns the function that restores
- * `fetch`, which a story's `beforeEach` returns.
+ * path, and query answers, and anything else is not found. Storybook restores `fetch` before the
+ * next story.
  */
 export function mockApi(handlers: Route[]) {
-  const original = window.fetch;
-  window.fetch = async (input, init) => {
+  spyOn(window, "fetch").mockImplementation(async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     const line = `${request.method} ${url.pathname}${url.search}`;
@@ -480,10 +511,7 @@ export function mockApi(handlers: Route[]) {
     return handler
       ? handler[1](request, body)
       : json(404, { error: { code: "not_found", message: "Not found.", request_id: "req-404" } });
-  };
-  return () => {
-    window.fetch = original;
-  };
+  });
 }
 
 /** Each dry run confirms its Outcome in a sentinel of its own. */
@@ -498,22 +526,41 @@ export const never = () => new Promise<Response>(() => {});
 
 /** Every dry run and command a story sent, by body, since its `commandApi` was set up. */
 export const sent: Record<string, unknown>[] = [];
-/** Answers each dry run with `preview` and each command with `answer`, recording both in `sent`. */
+/** The dry runs alone, and the commands alone. */
+export const asked: Record<string, unknown>[] = [];
+export const posted: Record<string, unknown>[] = [];
+/** Answers each dry run with `preview` and each command with `answer`, recording both. */
 export const commandApi =
   (preview: Handler, answer: Handler = never) =>
   () => {
-    sent.length = 0;
+    for (const list of [sent, asked, posted]) list.length = 0;
     const recorded =
-      (handler: Handler): Handler =>
+      (handler: Handler, into: Record<string, unknown>[]): Handler =>
       (request, body) => {
         sent.push(body);
+        into.push(body);
         return handler(request, body);
       };
-    return mockApi([
-      [/\?dry_run=true$/, recorded(preview)],
-      [/^POST /, recorded(answer)],
+    mockApi([
+      [/\?dry_run=true$/, recorded(preview, asked)],
+      [/^POST /, recorded(answer, posted)],
     ]);
   };
+
+let open = () => {};
+/** Lets what `held` holds answer. */
+export const release = () => open();
+/** `handler`, its first `count` answers held until `release` is called. */
+export function held(handler: Handler, count = Number.POSITIVE_INFINITY): Handler {
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  let calls = 0;
+  return async (request, body) => {
+    if (calls++ < count) await gate;
+    return handler(request, body);
+  };
+}
 
 export const PROCESS_ID = "0190a000-0000-7000-8000-0000000000bb";
 export const GRANT_ID = "0190a000-0000-7000-8000-0000000000b2";
@@ -1063,7 +1110,7 @@ export const editorApi =
           value: options.draft,
         }),
       );
-    const restore = mockApi([
+    mockApi([
       ...handlers,
       [
         /POST .*\/process-check$/,
@@ -1076,10 +1123,7 @@ export const editorApi =
           }),
       ],
     ]);
-    return () => {
-      restore();
-      localStorage.removeItem(draftKey());
-    };
+    return () => localStorage.removeItem(draftKey());
   };
 
 /** The shell around a page: the sidebar's context and the column it lays the page out in. */

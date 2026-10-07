@@ -4,7 +4,6 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openSidebar } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
-import { signedInPage } from "./support/session.ts";
 
 // A record against the running app, in a project of the test's own, so no other worker's case
 // changes under it: opened from its case, changed past a field's problem and a unique clash, read
@@ -13,10 +12,9 @@ import { signedInPage } from "./support/session.ts";
 
 test("an administrator opens a case's record, changes it, reads it as it was before, sees the case follow, and creates a party", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const calls = api(admin.ctx);
   const run = marker();
   const { id: projectId, slug } = await projectWithTemplate(admin.ctx, `Records ${run}`);
@@ -128,13 +126,9 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
 test("a requester may edit and comment on their own record and cannot open another's", async ({
   page,
   person,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  const requester = await signedInPage(
-    { playwright, page, baseURL: baseURL as string },
-    "requester",
-  );
+  const requester = await signedIn("requester");
   const admin = await person("admin");
   const run = marker();
   let started: Awaited<ReturnType<typeof startPurchase>> | undefined;
@@ -165,15 +159,8 @@ test("a requester may edit and comment on their own record and cannot open anoth
   }
 });
 
-test("an as_of the API would refuse reads the record as it is now", async ({
-  page,
-  playwright,
-  baseURL,
-}) => {
-  const requester = await signedInPage(
-    { playwright, page, baseURL: baseURL as string },
-    "requester",
-  );
+test("an as_of the API would refuse reads the record as it is now", async ({ page, signedIn }) => {
+  const requester = await signedIn("requester");
   const run = marker();
   let started: Awaited<ReturnType<typeof startPurchase>> | undefined;
   try {

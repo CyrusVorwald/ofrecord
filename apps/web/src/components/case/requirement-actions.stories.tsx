@@ -6,13 +6,16 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import type { CaseSearch } from "@/lib/case";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
+  asked,
   assignmentRow,
   caseQueries,
-  mockApi,
-  never,
+  commandApi,
+  held,
   offline,
   people,
+  posted,
   preview,
+  release,
   requirementOf,
   storyCase,
 } from "@/testing/stories";
@@ -36,9 +39,6 @@ const offering = (actions: Action[]) => storyCase({ evaluation: { actions } });
 const detail = offering(all);
 
 type Handler = (request: Request, body: Record<string, unknown>) => Response | Promise<Response>;
-/** Every dry run and every command sent, by body. */
-const asked: Record<string, unknown>[] = [];
-const posted: Record<string, unknown>[] = [];
 /** A refusal as the server words it, in a sentinel. */
 const refusal = (code: string, message: string) =>
   json(422, failure("refused", message, { refusal: { code, message } }));
@@ -59,41 +59,10 @@ const confirms: Handler = (request, body) => {
   );
 };
 /** Answers each dry run with `previewed` and each command with `answer`, recording both. */
-const api =
-  (answer: () => Response | Promise<Response> = never, previewed: Handler = confirms) =>
-  () => {
-    asked.length = 0;
-    posted.length = 0;
-    return mockApi([
-      [
-        /\?dry_run=true$/,
-        (request, body) => {
-          asked.push(body);
-          return previewed(request, body);
-        },
-      ],
-      [
-        /^POST /,
-        (_request, body) => {
-          posted.push(body);
-          return answer();
-        },
-      ],
-    ]);
-  };
-/** Lets a held dry run answer. */
-let release = () => {};
-/** Answers each dry run with `previewed`, the first `count` of them only once `release` is called. */
-const holding = (count: number) => () => {
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let calls = 0;
-  return api(never, async (request, body) => {
-    if (calls++ < count) await gate;
-    return confirms(request, body);
-  })();
-};
+const api = (answer?: () => Response | Promise<Response>, previewed: Handler = confirms) =>
+  commandApi(previewed, answer);
+/** Answers each dry run with `confirms`, the first `count` of them only once `release` is called. */
+const holding = (count: number) => () => commandApi(held(confirms, count))();
 
 const meta = {
   title: "Case/Requirement actions",

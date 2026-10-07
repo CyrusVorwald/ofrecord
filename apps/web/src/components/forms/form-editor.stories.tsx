@@ -50,11 +50,8 @@ const api =
           value: options.draft,
         }),
       );
-    const restore = mockApi(handlers);
-    return () => {
-      restore();
-      localStorage.removeItem(formDraftKey());
-    };
+    mockApi(handlers);
+    return () => localStorage.removeItem(formDraftKey());
   };
 
 const meta = {

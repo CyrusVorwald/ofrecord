@@ -4,7 +4,6 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openPalette, openSidebar, phone } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
-import { signedInPage } from "./support/session.ts";
 
 test("an unsigned visit is sent to sign-in", async ({ page }) => {
   // The production process answers the page request itself.
@@ -18,64 +17,46 @@ test("an unsigned visit is sent to sign-in", async ({ page }) => {
   await expect(page.locator("#kc-form-login")).toBeVisible();
 });
 
-test("the shell lists the project's cases and opens one", async ({ page, playwright, baseURL }) => {
-  const requester = await signedInPage(
-    { playwright, page, baseURL: baseURL as string },
-    "requester",
-  );
-  try {
-    const run = marker();
-    const started = await startPurchase({ requester: requester.ctx, marker: run });
-    const detail = await api(requester.ctx).get<CaseDetail>(started.casePath);
-    const requirement = detail.evaluation.requirements.find((r) => r.status !== "not_applicable");
-    // The run's own case alone, as the server finds it by its title.
-    await page.goto(`/projects/purchasing/cases?q=${run}`);
-    const row = page.getByRole("link", { name: new RegExp(run) });
-    await expect(row).toContainText(`Case ${started.caseNumber}`);
-    await row.click();
+test("the shell lists the project's cases and opens one", async ({ page, signedIn }) => {
+  const requester = await signedIn("requester");
+  const run = marker();
+  const started = await startPurchase({ requester: requester.ctx, marker: run });
+  const detail = await api(requester.ctx).get<CaseDetail>(started.casePath);
+  const requirement = detail.evaluation.requirements.find((r) => r.status !== "not_applicable");
+  // The run's own case alone, as the server finds it by its title.
+  await page.goto(`/projects/purchasing/cases?q=${run}`);
+  const row = page.getByRole("link", { name: new RegExp(run) });
+  await expect(row).toContainText(`Case ${started.caseNumber}`);
+  await row.click();
 
-    await expect(page).toHaveURL(`/projects/purchasing/cases/${started.caseId}`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(detail.title);
-    await expect(
-      page.getByText((requirement as { explanation: string }).explanation, { exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "breadcrumb" })).toContainText(
-      `Case ${started.caseNumber}`,
-    );
-  } finally {
-    await requester.ctx.dispose();
-  }
+  await expect(page).toHaveURL(`/projects/purchasing/cases/${started.caseId}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(detail.title);
+  await expect(
+    page.getByText((requirement as { explanation: string }).explanation, { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "breadcrumb" })).toContainText(
+    `Case ${started.caseNumber}`,
+  );
 });
 
-test("sign out ends the session", async ({ page, playwright, baseURL }) => {
-  const reviewer = await signedInPage({ playwright, page, baseURL: baseURL as string }, "reviewer");
-  try {
-    await page.goto("/projects/purchasing/cases");
-    await openSidebar(page);
-    await page.getByRole("button", { name: new RegExp(reviewer.memberEmail) }).click();
-    await page.getByRole("menuitem", { name: "Sign out" }).click();
-    // The server ends the session and sends the browser through the identity provider's sign-out,
-    // back to the app, which sends it to sign in.
-    await expect(page.locator("#kc-form-login")).toBeVisible();
-    expect((await reviewer.ctx.get("/api/v1/whoami")).status()).toBe(401);
-    expect((await page.request.get("/api/v1/whoami")).status()).toBe(401);
-  } finally {
-    await reviewer.ctx.dispose();
-  }
+test("sign out ends the session", async ({ page, signedIn }) => {
+  const reviewer = await signedIn("reviewer");
+  await page.goto("/projects/purchasing/cases");
+  await openSidebar(page);
+  await page.getByRole("button", { name: new RegExp(reviewer.memberEmail) }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  // The server ends the session and sends the browser through the identity provider's sign-out,
+  // back to the app, which sends it to sign in.
+  await expect(page.locator("#kc-form-login")).toBeVisible();
+  expect((await reviewer.ctx.get("/api/v1/whoami")).status()).toBe(401);
+  expect((await page.request.get("/api/v1/whoami")).status()).toBe(401);
 });
 
 test.describe("with the system set to dark", () => {
   test.use({ colorScheme: "dark" });
 
-  test("the app follows the system's dark setting, and its changes", async ({
-    page,
-    playwright,
-    baseURL,
-  }) => {
-    const person = await signedInPage(
-      { playwright, page, baseURL: baseURL as string },
-      "requester",
-    );
+  test("the app follows the system's dark setting, and its changes", async ({ page, signedIn }) => {
+    await signedIn("requester");
     const background = () =>
       page.evaluate(() => {
         const context = document.createElement("canvas").getContext("2d");
@@ -84,81 +65,54 @@ test.describe("with the system set to dark", () => {
         context.fillRect(0, 0, 1, 1);
         return context.getImageData(0, 0, 1, 1).data[0] ?? 255;
       });
-    try {
-      await page.goto("/work");
-      await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-      expect(await background()).toBeLessThan(60);
-      await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
-      // The script leaves no names behind.
-      expect(await page.evaluate("[typeof m, typeof s]")).toEqual(["undefined", "undefined"]);
-      await page.emulateMedia({ colorScheme: "light" });
-      await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
-      expect(await background()).toBeGreaterThan(200);
-    } finally {
-      await person.ctx.dispose();
-    }
+    await page.goto("/work");
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+    expect(await background()).toBeLessThan(60);
+    await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
+    // The script leaves no names behind.
+    expect(await page.evaluate("[typeof m, typeof s]")).toEqual(["undefined", "undefined"]);
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+    expect(await background()).toBeGreaterThan(200);
   });
 });
 
 test("a project address the reader cannot see keeps the shell, a way back, and passes axe", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  const requester = await signedInPage(
-    { playwright, page, baseURL: baseURL as string },
-    "requester",
-  );
-  try {
-    const nowhere = `no-such-project-${marker()}`;
-    for (const path of [
-      `/projects/${nowhere}/cases`,
-      `/projects/${nowhere}/cases/new`,
-      `/projects/${nowhere}/processes/x/edit`,
-    ]) {
-      await page.goto(path);
-      const main = page.getByRole("main");
-      await expect(main.getByRole("heading", { level: 1, name: "Not found" })).toBeVisible();
-      await expect(main).toHaveCount(1);
-      await openSidebar(page);
-      await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(main.getByRole("link", { name: "Back to my work" })).toBeVisible();
-      expect(await axe(page)).toEqual([]);
-    }
-  } finally {
-    await requester.ctx.dispose();
+  await signedIn("requester");
+  const nowhere = `no-such-project-${marker()}`;
+  for (const path of [
+    `/projects/${nowhere}/cases`,
+    `/projects/${nowhere}/cases/new`,
+    `/projects/${nowhere}/processes/x/edit`,
+  ]) {
+    await page.goto(path);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { level: 1, name: "Not found" })).toBeVisible();
+    await expect(main).toHaveCount(1);
+    await openSidebar(page);
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(main.getByRole("link", { name: "Back to my work" })).toBeVisible();
+    expect(await axe(page)).toEqual([]);
   }
 });
 
-test("signed in, an unknown address offers the way to My work", async ({
-  page,
-  playwright,
-  baseURL,
-}) => {
-  const requester = await signedInPage(
-    { playwright, page, baseURL: baseURL as string },
-    "requester",
-  );
-  try {
-    const answer = await page.goto(`/no-such-page-${marker()}`);
-    expect(answer?.status()).toBe(404);
-    await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
-    await page.getByRole("link", { name: "Go to my work" }).click();
-    await expect(page).toHaveURL(/\/work$/);
-    await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
-  } finally {
-    await requester.ctx.dispose();
-  }
+test("signed in, an unknown address offers the way to My work", async ({ page, signedIn }) => {
+  await signedIn("requester");
+  const answer = await page.goto(`/no-such-page-${marker()}`);
+  expect(answer?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
+  await page.getByRole("link", { name: "Go to my work" }).click();
+  await expect(page).toHaveURL(/\/work$/);
+  await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
 });
 
-test("on a phone the sheet's menus take the touch size", async ({
-  page,
-  playwright,
-  baseURL,
-}, testInfo) => {
+test("on a phone the sheet's menus take the touch size", async ({ page, signedIn }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "The touch size is a phone's.");
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   // A second open project puts the switcher in the sheet.
   const { slug } = await projectWithTemplate(admin.ctx, `Touch ${marker()}`);
   try {
@@ -183,11 +137,10 @@ test("on a phone the sheet's menus take the touch size", async ({
 
 test("on a phone a place chosen in the sheet puts focus on the page, and Close on the toggle", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "The sheet is a phone's.");
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const name = `Elsewhere ${marker()}`;
   const { slug } = await projectWithTemplate(admin.ctx, name);
   try {
@@ -215,39 +168,25 @@ test("on a phone a place chosen in the sheet puts focus on the page, and Close o
 
 test("a navigation from the sidebar leaves focus on the page, not its body", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  const requester = await signedInPage(
-    { playwright, page, baseURL: baseURL as string },
-    "requester",
-  );
-  try {
-    await page.goto("/work");
-    await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
-    await openSidebar(page);
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Cases" })
-      .press("Enter");
-    await expect(page).toHaveURL(/\/cases/);
-    await expect
-      .poll(() => page.evaluate(() => document.activeElement !== document.body))
-      .toBe(true);
-  } finally {
-    await requester.ctx.dispose();
-  }
+  await signedIn("requester");
+  await page.goto("/work");
+  await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
+  await openSidebar(page);
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Cases" })
+    .press("Enter");
+  await expect(page).toHaveURL(/\/cases/);
+  await expect(page.locator("body")).not.toBeFocused();
 });
 
 test("offline, Sign out is held with its reason and the drafts stay", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  const requester = await signedInPage(
-    { playwright, page, baseURL: baseURL as string },
-    "requester",
-  );
+  const requester = await signedIn("requester");
   const key = `ofrecord:draft:process:org:actor:${marker()}`;
   try {
     await page.goto("/work");
@@ -274,6 +213,5 @@ test("offline, Sign out is held with its reason and the drafts stay", async ({
     expect(page.url()).toMatch(/\/work$/);
   } finally {
     await page.context().setOffline(false);
-    await requester.ctx.dispose();
   }
 });

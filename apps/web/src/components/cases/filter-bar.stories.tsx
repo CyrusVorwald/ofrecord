@@ -38,14 +38,6 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const wide = { viewport: { value: "wide" } };
-const option = (name: string) =>
-  waitFor(() => {
-    const item = [...document.querySelectorAll<HTMLElement>("[role=option]")].find(
-      (el) => el.textContent === name,
-    );
-    if (!item) throw new Error(`No option ${name}.`);
-    return item;
-  });
 
 /** Nothing set: the search, one Filter control, and the display with its order. */
 export const NoFilters: Story = {
@@ -71,7 +63,7 @@ export const ChoosingAFilter: Story = {
     const find = await within(document.body).findByRole("combobox", { name: "Filter by" });
     await waitFor(() => expect(find).toHaveFocus());
     await userEvent.keyboard("Sam");
-    await waitFor(async () => expect(await option("Sam Lee")).toBeVisible());
+    await waitFor(() => expect(screen.getByRole("option", { name: "Sam Lee" })).toBeVisible());
     await waitFor(() =>
       expect([...document.querySelectorAll("[role=option]")].map((o) => o.textContent)).toEqual([
         "Sam Lee",
@@ -158,9 +150,7 @@ export const Display: Story = {
   globals: wide,
   play: async ({ canvas, args, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Display · Last changed first" }));
-    const menu = within(
-      await waitFor(() => document.querySelector<HTMLElement>("[role=menu]") ?? Promise.reject()),
-    );
+    const menu = within(await screen.findByRole("menu"));
     await userEvent.click(menu.getByRole("menuitemradio", { name: "Started, oldest first" }));
     await expect(args.go).toHaveBeenLastCalledWith(
       { sort: "created", direction: "asc" },
@@ -216,9 +206,7 @@ export const FilterSheet: Story = {
     const open = canvas.getByRole("button", { name: "Filter 2" });
     await expect(open.offsetHeight).toBe(44);
     await userEvent.click(open);
-    const sheet = within(
-      await waitFor(() => document.querySelector<HTMLElement>("[role=dialog]") ?? Promise.reject()),
-    );
+    const sheet = within(await screen.findByRole("dialog"));
     await expect(sheet.getByRole("combobox", { name: "State" })).toHaveDisplayValue("Active");
     await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Waiting on" }), "Me");
     await expect(args.go).toHaveBeenLastCalledWith(

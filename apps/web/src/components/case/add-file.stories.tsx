@@ -47,16 +47,12 @@ const reserved = () =>
     },
   });
 
-/** The API and the upload for one story; both are restored after it. */
+/** The API and the upload for one story, which Storybook restores before the next. */
 const answering =
   (handlers: Route[], upload: (request: FakeUpload) => void = (r) => r.finish()) =>
   () => {
-    const restoreApi = mockApi(handlers);
-    const restoreUpload = fakeUploads(upload);
-    return () => {
-      restoreUpload();
-      restoreApi();
-    };
+    mockApi(handlers);
+    fakeUploads(upload);
   };
 
 const quote = new File(["%PDF-1.7"], "northwind-quote.pdf", { type: "application/pdf" });

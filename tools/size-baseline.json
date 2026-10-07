@@ -44,8 +44,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 16794,
-      "reason": "stack audit: onlineManager, useWrite's patch, LinkRender, OfflineNote, textLink and rowLink, shared option and kind lists"
+      "lines": 16797,
+      "reason": "stack audit: the comment editor's menu is state and its latest props are set in an effect, not written to refs during render"
     },
     "tools": {
       "lines": 1084,

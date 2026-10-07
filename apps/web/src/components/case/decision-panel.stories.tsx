@@ -2,12 +2,17 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
 import { failure, json } from "@/testing/fixtures";
 import {
+  asked,
   caseQueries,
+  commandApi,
+  held,
   mockApi,
   never,
   offline,
+  posted,
   preview,
   previews,
+  release,
   requirement,
   requirementOf,
   storyCase,
@@ -130,41 +135,13 @@ export const Sending: Story = {
   },
 };
 
-/** Every dry run and every decision sent, by body. */
-const asked: Record<string, unknown>[] = [];
-const posted: Record<string, unknown>[] = [];
-let release = () => {};
-
 /**
  * A review or approval (tier 4) is never sent unseen: a press on Approve before its confirmation
  * shows, or Enter on Reject before its own returns, sends nothing; once each shows, a press sends.
  */
 export const DecideAsksFirst: Story = {
   name: "Decide asks first",
-  beforeEach: () => {
-    asked.length = 0;
-    posted.length = 0;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    return mockApi([
-      [
-        previews[0],
-        async (request, body) => {
-          asked.push(body);
-          await gate;
-          return previews[1](request, body);
-        },
-      ],
-      [
-        /POST .*\/decide$/,
-        (_request, body) => {
-          posted.push(body);
-          return never();
-        },
-      ],
-    ]);
-  },
+  beforeEach: () => commandApi(held(previews[1]))(),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
     await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Over budget.");

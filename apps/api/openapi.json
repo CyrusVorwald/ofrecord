@@ -14170,7 +14170,18 @@
             "name": "assignee_actor_id",
             "required": false,
             "schema": {
-              "type": "boolean"
+              "anyOf": [
+                {
+                  "enum": [
+                    "me"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              ]
             }
           },
           {

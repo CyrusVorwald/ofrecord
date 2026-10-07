@@ -7,7 +7,7 @@ import { axe, openSidebar } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
-import { type SignedIn, signedInPage } from "./support/session.ts";
+import type { SignedIn } from "./support/session.ts";
 
 async function openSettings(page: Page) {
   await openSidebar(page);
@@ -38,12 +38,11 @@ async function removeIfLeft(admin: SignedIn, email: string) {
 
 test("an administrator invites a member, grants and revokes a role, and removes them", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
   const inbox = requireService("MAILPIT_URL");
   test.skip(!inbox, "MAILPIT_URL is not set, so there is no inbox to read the invitation from.");
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const email = `${marker()}@example.com`;
   try {
     await page.goto("/work");
@@ -91,16 +90,14 @@ test("an administrator invites a member, grants and revokes a role, and removes 
     await expect(row).toHaveCount(0);
   } finally {
     await removeIfLeft(admin, email);
-    await admin.ctx.dispose();
   }
 });
 
 test("an administrator creates a project, renames it, enables a template, and archives and restores it", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const run = marker();
   const slug = `field-office-${run}`;
   const name = `Field office ${run}`;
@@ -183,36 +180,28 @@ test("an administrator creates a project, renames it, enables a template, and ar
   }
 });
 
-test("a member who administers nothing has no settings", async ({ page, playwright, baseURL }) => {
-  const requester = await signedInPage(
-    { playwright, page, baseURL: baseURL as string },
-    "requester",
-  );
-  try {
-    await page.goto("/work");
-    await openSidebar(page);
-    const main = page.getByRole("navigation", { name: "Main" });
-    await expect(main.getByRole("link", { name: "My work" })).toBeVisible();
-    await expect(main.getByRole("link", { name: "Settings" })).toHaveCount(0);
-    await page.goto("/settings/members");
-    await expect(page.getByText("Settings are for administrators")).toBeVisible();
-    // A phone taps the way back at touch size.
-    const back = await page.getByRole("link", { name: "Back to my work" }).boundingBox();
-    if (page.viewportSize()?.width === 390) expect(back?.height).toBeGreaterThanOrEqual(44);
-    await page.getByRole("link", { name: "Back to my work" }).click();
-    await expect(page).toHaveURL("/work");
-  } finally {
-    await requester.ctx.dispose();
-  }
+test("a member who administers nothing has no settings", async ({ page, signedIn }) => {
+  await signedIn("requester");
+  await page.goto("/work");
+  await openSidebar(page);
+  const main = page.getByRole("navigation", { name: "Main" });
+  await expect(main.getByRole("link", { name: "My work" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await page.goto("/settings/members");
+  await expect(page.getByText("Settings are for administrators")).toBeVisible();
+  // A phone taps the way back at touch size.
+  const back = await page.getByRole("link", { name: "Back to my work" }).boundingBox();
+  if (page.viewportSize()?.width === 390) expect(back?.height).toBeGreaterThanOrEqual(44);
+  await page.getByRole("link", { name: "Back to my work" }).click();
+  await expect(page).toHaveURL("/work");
 });
 
 test("on a phone an archive refused for open cases is brought into view, its link at touch size", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "The touch size is a phone's.");
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const name = `Archive refused ${marker()}`;
   const { slug } = await projectWithTemplate(admin.ctx, name);
   let started: Awaited<ReturnType<typeof startPurchase>> | undefined;

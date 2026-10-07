@@ -5,18 +5,16 @@ import { addRequirement, choose, closed, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
-import { signedInPage } from "./support/session.ts";
 
 // Moving an open case to a new version from the earlier version's page, in a project of the test's
 // own, so the shared Purchasing process never gains a version.
 
 test("criterion 5: an administrator saves version 2 with a new review and moves a case on version 1 to it, with its preview", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
 }) => {
   test.setTimeout(120_000);
-  const admin = await signedInPage({ playwright, page, baseURL: baseURL as string }, "admin");
+  const admin = await signedIn("admin");
   const run = marker();
   const { slug } = await projectWithTemplate(admin.ctx, `Migrate ${run}`);
   let started: Awaited<ReturnType<typeof startPurchase>> | undefined;

@@ -4,7 +4,6 @@ import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
-import { signedInPage } from "./support/session.ts";
 
 // Adding a file to a requirement from the case page, against the running app.
 
@@ -17,13 +16,10 @@ interface Read {
 
 test("a requester adds a PDF to the documents of a new case, and it opens in the page", async ({
   page,
-  playwright,
-  baseURL,
+  signedIn,
+  origin,
 }) => {
-  const requester = await signedInPage(
-    { playwright, page, baseURL: baseURL as string },
-    "requester",
-  );
+  const requester = await signedIn("requester");
   const run = marker();
   const started = await startPurchase({ requester: requester.ctx, marker: run });
   const read = () => api(requester.ctx).get<Read>(started.casePath);
@@ -79,7 +75,6 @@ test("a requester adds a PDF to the documents of a new case, and it opens in the
 
   // One reservation, one upload to the app's own origin, one command, and nothing about the case
   // asked again while the command was answered; other reads follow events from other tests.
-  const origin = new URL(baseURL as string).origin;
   const sent = (pattern: RegExp, method: string) =>
     requests.filter(({ request }) => request.method() === method && pattern.test(request.url()));
   expect(sent(/\/uploads$/, "POST")).toHaveLength(1);

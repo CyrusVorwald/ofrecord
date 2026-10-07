@@ -208,12 +208,11 @@ test("the case's crumb closes the requirement onto its row", async ({ page, atRe
 
 test("a decision whose document changed is reconfirmed in one press, its confirmation shown first", async ({
   page,
-  person,
+  signedIn,
   atReviews,
-  baseURL,
+  origin,
 }) => {
-  const requester = await person("requester");
-  await page.context().addCookies((await requester.ctx.storageState()).cookies);
+  const requester = await signedIn("requester");
   // A second version of the submitted quote, added toward the submission, asks it to reconfirm.
   const evidence = await api(requester.ctx).get<
     ListPage<{ document_id: string | null; document_type_slug: string | null }>
@@ -222,7 +221,7 @@ test("a decision whose document changed is reconfirmed in one press, its confirm
   await addFile({
     ...atReviews,
     requester: requester.ctx,
-    baseURL: baseURL as string,
+    baseURL: origin,
     type: "quote",
     name: "Quote",
     fileName: `quote-${atReviews.run}-2.txt`,

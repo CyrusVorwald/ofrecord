@@ -46,14 +46,13 @@ test("a new organization runs a purchase request through to an audit package", a
   page,
   browser,
   playwright,
-  baseURL,
+  origin,
 }) => {
   test.setTimeout(300_000);
   const databaseUrl = requireService("DATABASE_URL");
   const mailpitUrl = requireService("MAILPIT_URL");
   test.skip(!databaseUrl || !mailpitUrl, "The walk needs DATABASE_URL and MAILPIT_URL.");
   const inbox = mailpitUrl as string;
-  const origin = new URL(baseURL as string).origin;
   const runMarker = marker();
   const slug = `exit-${runMarker}`;
   const name = `Exit ${runMarker}`;

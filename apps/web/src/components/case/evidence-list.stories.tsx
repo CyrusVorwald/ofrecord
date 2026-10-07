@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, within } from "storybook/test";
 import { failure, json } from "@/testing/fixtures";
 import { caseQueries, documentVersion, evidence, mockApi } from "@/testing/stories";
 import { EvidenceList } from "./evidence-list";
@@ -111,9 +111,8 @@ export const DownloadFails: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Download Budget sheet" }));
-    const alert = await canvas.findByRole("alert");
-    await waitFor(() =>
-      expect(within(alert).getByText("Sentinel that version was not found.")).toBeVisible(),
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Sentinel that version was not found.",
     );
   },
 };
