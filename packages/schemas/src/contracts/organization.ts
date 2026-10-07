@@ -2,6 +2,7 @@ import { z } from "zod";
 import { actorKinds } from "../actors.ts";
 import { ActorRef } from "../envelope.ts";
 import { idOf, named, queryBoolean, rowId, slug } from "../inputs.ts";
+import { checksCeilings } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
@@ -324,6 +325,54 @@ export const revokeRole = contract({
     "Revokes a role grant; who the open cases ask changes at once. Refused when it would leave no active member who can manage members.",
 });
 
+const ceiling = z.enum(checksCeilings);
+
+/**
+ * The Organization's settings (docs/api-surface.md, Organization). `checks_ceiling` is as stored,
+ * null when unset; the rest are display fields: what unset means in this deployment, the profile's
+ * value, and the lowest of the three with the adapter's ceiling, which is in force.
+ */
+const OrganizationSettings = z
+  .object({
+    checks_ceiling: ceiling.nullable(),
+    checks_ceiling_default: ceiling,
+    checks_ceiling_profile: ceiling,
+    checks_ceiling_in_force: ceiling,
+  })
+  .meta({ id: "OrganizationSettings" });
+
+export const getOrganizationSettings = contract({
+  name: "get-organization-settings",
+  group: "organization",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/organization/settings",
+  input: z.object({}),
+  output: OrganizationSettings,
+  permissions: [],
+  description:
+    "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force.",
+});
+
+export const updateOrganizationSettings = contract({
+  name: "update-organization-settings",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  method: "PATCH",
+  path: "/organization/settings",
+  input: z.object({ checks_ceiling: ceiling.nullable() }),
+  output: OrganizationSettings,
+  permissions: ["org.manage"],
+  // No project is named.
+  archived: "allowed",
+  confirmation: "Change the check ceiling.",
+  errors: ["checks-ceiling-above-profile"],
+  description:
+    "Sets the check ceiling for the organization, never above the profile's; null unsets it, so the deployment's default applies.",
+});
+
 export const organizationContracts = [
   whoami,
   listMembers,
@@ -340,4 +389,6 @@ export const organizationContracts = [
   listRoleGrants,
   grantRole,
   revokeRole,
+  getOrganizationSettings,
+  updateOrganizationSettings,
 ];

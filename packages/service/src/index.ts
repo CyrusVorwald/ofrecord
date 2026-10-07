@@ -73,7 +73,7 @@ export type {
 export { isServiceError, ServiceError } from "./errors.ts";
 export { EVENTS_CHANNEL, EventNotification } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
-export type { CallerContext } from "./registry/definition.ts";
+export type { CallerContext, ServiceDefaults } from "./registry/definition.ts";
 
 /** Every Phase 1 operation, by group. */
 export const operations = [

@@ -3,6 +3,7 @@ export * from "./clock.ts";
 export * from "./document-processing.ts";
 export * from "./document-source.ts";
 export * from "./kms.ts";
+export * from "./model.ts";
 export * from "./pdf.ts";
 export * from "./pdf-renderer.ts";
 export * from "./pdf-text.ts";

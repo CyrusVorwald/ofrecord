@@ -5,8 +5,9 @@ import { z } from "zod";
 /**
  * Settings the adapters need, from the environment. The profile file selects adapters; these say
  * where they point. The dev profile has defaults that match compose.yaml and dev/keycloak; every
- * other profile must set each variable; only `OFRECORD_ORGANIZATION` (unless single-tree) and
- * `CHROMIUM_PATH` may be left unset. Relative directories resolve from the repository root.
+ * other profile must set each variable; only `OFRECORD_ORGANIZATION` (unless single-tree),
+ * `CHROMIUM_PATH`, and `MODEL_DECISIONS_URL` (unless the endpoint is selected) may be left unset.
+ * Relative directories resolve from the repository root.
  */
 export const repoRoot = resolve(import.meta.dirname, "../../..");
 
@@ -42,6 +43,8 @@ export const envSchema = z.object({
    * placed in its cache; playwright-core never downloads a browser itself.
    */
   CHROMIUM_PATH: z.string().min(1).optional(),
+  /** The `endpoint` adapter's address for typed decisions (A); read only when it is selected. */
+  MODEL_DECISIONS_URL: z.url().optional(),
   EMAIL_FROM: z
     .string()
     .transform(parseEmailAddress)

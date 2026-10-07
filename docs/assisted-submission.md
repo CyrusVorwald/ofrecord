@@ -68,7 +68,7 @@ The setting in force is the lowest of four values, in the order `off`, `advise`,
 | Source | Set by | Default |
 |---|---|---|
 | the Check's `setting` | the Process author, by saving a version | none; required |
-| Organization setting `checks_ceiling` | `org.manage`; never above the profile's value | the profile's value in SaaS, where an Organization opts out; `off` for a new Organization in a boundary profile, where an administrator opts in |
+| Organization setting `checks_ceiling` | `org.manage`; never above the profile's value | unset: the profile's value in dev and SaaS, where an Organization opts out; `off` where the customer runs the deployment, where an administrator opts in |
 | profile default `checks_ceiling` | the operator, in the profile file | per shape, in [Deployment profiles](deployment-profiles.md) |
 | the adapter's ceiling | the adapter: `advise` when its model reports no confidence | `decide` |
 
@@ -328,16 +328,16 @@ export type ModelDescription = {
 };
 ```
 
-- `answer` answers every question or `unsupported` for one it cannot, and throws only for a failure worth trying again: a timeout, a refused connection, a provider error. It reads nothing but its input and keeps nothing.
+- `answer` answers every question or `unsupported` for one it cannot, and throws only for a failure worth trying again: a timeout (`timeout`), a refused connection or a provider error (`provider_error`). Input outside the port's limits (no question, more than 16, a repeated question id, fewer than two choices, `min` not below `max`) is refused with `invalid_input`, which is never retried, and nothing is sent. It reads nothing but its input and keeps nothing, and no error it throws carries state text, the key, or a provider's body.
 - The service maps an answer to a result. With confidence below the threshold, or null, the result is not sure. Otherwise a yes or no answer is the side with probability at or above 0.5, a choice is the most probable one, and the result is clear when the answer is the expected one and a concern when it is not. A `value` answer is parsed and compared in code, and a value that is absent or does not parse is a concern.
-- A contract suite in `packages/ports/src/testing` holds every adapter to the shape: one answer per question, probabilities within 0 to 1 and summing to 1 over choices, the declared answer types, the time limit honoured, and submitted text sent as state only. `pnpm adapter-contracts` checks that each adapter runs it.
+- A contract suite in `packages/ports/src/testing` holds every adapter to the shape: one answer per question, probabilities within 0 to 1 and summing to 1 over choices within 1e-6 (an answer is stored as the model gave it, never renormalised), the declared answer types, the time limit honoured, and submitted text sent as state only. `pnpm adapter-contracts` checks that each adapter runs it.
 - An evaluation set of fixture questions with known answers, steering fixtures among them, is run against a candidate adapter before it is selected. The figures are recorded in `DECISIONS.md` with the selection.
 
 | Adapter | Profiles | Notes |
 |---|---|---|
-| `fixture` | dev, tests | in `packages/adapters/local`; answers from a committed file of inputs and answers, so tests are deterministic |
+| `fixture` | dev, tests | in `packages/adapters/local`; answers from a committed file of inputs and answers, so tests are deterministic (The fixture adapter) |
 | `jev` | SaaS only | the first candidate: Jev from TypeSafe AI. Selected only once its hosting region and retention are stated in writing and meet the SaaS model rule of zero retention. Never in a boundary profile |
-| `endpoint` | state and local, federal civilian, IL5 | an endpoint the customer or agency has authorized, inside its boundary; none by default |
+| `endpoint` | dev, state and local, federal civilian, IL5 | in `packages/adapters/endpoint`; an endpoint the customer or agency has authorized, inside its boundary; in dev, a translator for development; none by default |
 | `none` | any | Checks are unavailable |
 
 ### The endpoint adapter
@@ -345,10 +345,21 @@ export type ModelDescription = {
 The `endpoint` adapter speaks the port's own types over HTTP, so no provider's format reaches the product.
 
 - **Answer.** `answer` is one `POST` to `MODEL_DECISIONS_URL` with the `AnswerInput` as the JSON body, and the JSON answer is the `AnswerOutput`. The request carries `Authorization: Bearer` with the secret `model-decisions-key`, read through the KMS port, and `X-Request-Id` with a random id the adapter generates for each call. The request is aborted once `timeoutMs` has passed.
-- **Describe.** At startup the adapter sends one `GET` to the same URL, whose JSON answer is the `ModelDescription`; `describe` returns it from then on. One URL is one entry in a boundary profile's allowed calls. If the `GET` fails, the process starts with typed decisions absent, as `none`, and logs why.
-- **Failure.** A status other than 2xx, a body that does not parse to `AnswerOutput`, or the time limit passing is a failure `answer` throws for, which the service stores as `model_error` or `timeout` (Failure and latency).
+- **Describe.** At startup the adapter sends one `GET` to the same URL, with the same headers and 10 seconds to answer, whose JSON answer is the `ModelDescription`; `describe` returns it from then on, with `adapter` set to `endpoint`. One URL is one entry in a boundary profile's allowed calls. If the `GET` fails, the process starts with typed decisions absent, as `none`, and logs why; a restart brings them back once the endpoint answers.
+- **Failure.** The time limit passing is `timeout`. A refused connection, a redirect, a status other than 2xx, a body over 1 MB, and a body that does not parse or breaks the contract (an answer missing or extra, a value out of range) are `provider_error`. The service stores them as `timeout` or `model_error` (Failure and latency). The message names what happened, with the status, never the body, the key, or state text. Only the fields the port declares are kept from an answer or a description, and the adapter measures `latencyMs` itself.
 
 Any provider sits behind a thin translator the deployment owns, which takes these requests and calls its model. A translator for development may live under `dev/`; it is never shipped.
+
+### The fixture adapter
+
+The `fixture` adapter answers from `dev/model-answers.json`: a `describe` block, the model's name and version, a default answer per answer type, and entries keyed by question id. For each question the first entry in the file wins at the first level that matches:
+
+1. an entry with `state`, the SHA-256 in hex over the JSON of the state parts' texts in order, for exact replay in tests;
+2. an entry with `contains`, words that must each appear, ignoring case, in some state text, or in the text of the state part an item `{ "label": "Quote", "contains": ["Acme"] }` names, so a demo answers while someone types;
+3. an entry with the question id alone;
+4. the file's default for the answer type: a probability for yes or no, the first choice for a choice, the top of the range for a score, and for a value the first number or date written in the state, as written, an amount with a currency sign or a thousands separator before any other number, or none.
+
+An answer that breaks the contract throws, naming its question, so a bad file fails loudly. The file carries the steering probe's entries and the purchase request's vendor on the quote, since a default of yes would mark every run as steered. Usage counts the characters of state and questions in and the answers out, and the latency is the one configured, so runs are deterministic.
 
 Runtime imports follow ADR 0007. An adapter calls its provider over `fetch` and adds no import; a vendor SDK is imported only under reason 3 and recorded in `DECISIONS.md`.
 
@@ -365,8 +376,8 @@ Runtime imports follow ADR 0007. An adapter calls its provider over `fetch` and 
 | | Comments, the case history, Decisions, and Policy texts |
 
 - The Process author chooses what a Check reads, and the editor says so before saving: "{check} sends {inputs} to the model this deployment uses." (`check-reads`).
-- A provider is selected only under terms of zero retention and no training on what is sent, in a stated region. A boundary profile makes no outbound call outside its profile, and CI asserts it, so its adapter is `endpoint` inside the boundary or `none`.
-- The Organization setting `checks_ceiling` lets an Organization turn Checks off for itself in SaaS; in a boundary profile it starts at `off` and an administrator turns them on. An Organization is told before a profile raises its ceiling ([Deployment profiles](deployment-profiles.md)).
+- A provider is selected only under terms of zero retention and no training on what is sent, in a stated region. A boundary profile makes no outbound call outside its profile ([Security](security.md), Encryption and secrets), so its adapter is `endpoint` inside the boundary or `none`.
+- The Organization setting `checks_ceiling` lets an Organization turn Checks off for itself in SaaS; in a deployment the customer runs it starts at `off` and an administrator turns them on. An Organization is told before a profile raises its ceiling (A8) ([Deployment profiles](deployment-profiles.md)).
 - Run records hold hashes, answers, and figures, not submitted text. They are kept as long as the Case they belong to, and runs that never joined a Case as long as the audit log, never less than six months in either case, whatever the Organization's retention ([Security](security.md), Retention).
 - Usage is recorded per run, so cost per Process and per Check is a query, and no provider dashboard is needed to account for it.
 
@@ -380,7 +391,7 @@ Everything a requester writes or uploads is treated as written to steer the answ
 | each state part names its source and label | the model is told what is a field, what is a file, and what is a reviewer's reason |
 | only named inputs are sent | a planted field the Check does not read never reaches the model |
 | extracted text only | hidden layers, metadata, and scripts of a file are not sent; extraction is the document processing port's, with its own limits |
-| a fixed probe on every run over submitted text | one added yes or no question: whether the text addresses whoever is checking it. A yes at the threshold sets `steering_suspected`, makes the result a concern, and bars `decide` |
+| a fixed probe on every run over submitted text | one added yes or no question: whether the text addresses whoever is checking it. The probe's question id is `steering-probe`, reserved for it. A yes at the threshold sets `steering_suspected`, makes the result a concern, and bars `decide` |
 | cut text never decides | a run over text longer than the adapter accepts can advise or hold, never count as clear for `decide` |
 | comparisons in code | an amount, a count, or a date is compared by the service, so text cannot argue a number into matching |
 | hashes bind a run to its inputs | changing a file or a field after a clear run makes the run stale |
@@ -457,6 +468,7 @@ Operations of the slice are absent until built, not stubbed. They are contracts 
 | `suggest-return-asks` | write | 1 | A | `POST /projects/{project_id}/cases/{case_id}/return-asks`; body names the Requirement, the Outcome, and the reason as drafted; answers suggested asks; the caller must be eligible to decide the Requirement |
 | `get-check-accuracy` | read | 1 | A | `GET /projects/{project_id}/processes/{process_id}/check-accuracy?check_id=`; `as_of`; `project.read` |
 | `get-process-health` | read | 1 | A | `GET /projects/{project_id}/processes/{process_id}/health`; `as_of`; `project.read` |
+| `get-organization-settings`, `update-organization-settings` | read, write | 1, 2 | A | `GET` and `PATCH /organization/settings`; the Organization setting `checks_ceiling` ([API and MCP surface](api-surface.md), Organization) |
 | `start-case`, `decide` | command | 2, 3 or 4 | A | gain `check_overrides[]` (`check_run_id`, `reason_kind`, `reason`), confirmed at tier 4 when present; `decide` with a `returns` Outcome gains `asks[]`; refusals `check-held`, `check-stale` |
 | `get-case`, `get-assignment`, `get-evidence` | read | 1 | A | Evidence items gain their Check results; `get-assignment` gains the Checks the Requirement carries and the asks of the Return that reopened it |
 

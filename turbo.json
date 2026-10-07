@@ -10,7 +10,8 @@
     "OFRECORD_SECRET_*",
     "MAILPIT_URL",
     "EMAIL_FROM",
-    "CHROMIUM_PATH"
+    "CHROMIUM_PATH",
+    "MODEL_DECISIONS_URL"
   ],
   "tasks": {
     "build": {

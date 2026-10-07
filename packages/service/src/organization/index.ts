@@ -8,6 +8,7 @@ import { implement } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
 import { uuidArray, visibleProject } from "../sql.ts";
 import { adminOperations, memberColumns, projectColumns } from "./admin.ts";
+import { settingsOperations } from "./settings.ts";
 
 /** Organization group (docs/api-surface.md, Organization). */
 const whoami = implement(contracts.whoami, {
@@ -118,4 +119,5 @@ export const organizationOperations = [
   listProjects,
   getProject,
   ...adminOperations,
+  ...settingsOperations,
 ];

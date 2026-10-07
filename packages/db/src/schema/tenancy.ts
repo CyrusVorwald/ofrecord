@@ -23,6 +23,8 @@ export const actorKinds = [
   "system",
 ] as const;
 export const memberStatuses = ["invited", "active", "removed"] as const;
+/** A Check's setting as a ceiling caps it, lowest first (docs/assisted-submission.md). */
+export const checksCeilings = ["off", "advise", "require", "decide"] as const;
 
 export type Scoped = { organizationId: AnyPgColumn; id: AnyPgColumn };
 
@@ -137,6 +139,26 @@ export function constraints<T extends Constrained>(table: string, t: T) {
     scoped: () => [key(), createdBy(), ...(t.projectId ? [project()] : [])],
   };
 }
+
+/**
+ * An Organization's settings (A): one row at most, written the first time one is set. A null
+ * setting, like no row, means the deployment's default for it.
+ */
+export const organizationSettings = pgTable(
+  "organization_settings",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    checksCeiling: text("checks_ceiling", { enum: checksCeilings }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("organization_settings", t);
+    return [...c.scoped(), c.unique(t.organizationId), c.oneOf(t.checksCeiling, checksCeilings)];
+  },
+);
 
 export const projects = pgTable(
   "projects",

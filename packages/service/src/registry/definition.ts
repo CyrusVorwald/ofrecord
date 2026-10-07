@@ -1,6 +1,6 @@
 import type { Db } from "@ofrecord/db";
 import type { Clock, Ports } from "@ofrecord/ports";
-import type { ActorKind, Channel, OperationDefinition } from "@ofrecord/schemas";
+import type { ActorKind, Channel, ChecksCeiling, OperationDefinition } from "@ofrecord/schemas";
 import type { z } from "zod";
 import type { OutboundEvent } from "../events.ts";
 import type { EffectivePermissions } from "../permissions.ts";
@@ -17,6 +17,13 @@ export interface ActingActor {
 export interface ServiceDefaults {
   require_sign_in_for_decisions: boolean;
   mcp_tier4_enabled: boolean;
+  /** The highest setting any Check may have in force (A). */
+  checks_ceiling: ChecksCeiling;
+  /**
+   * What an Organization with no `checks_ceiling` of its own is at: the profile's value in dev and
+   * SaaS, `off` in a deployment the customer runs (docs/deployment-profiles.md, Checks per shape).
+   */
+  checks_organization_default: "profile" | "off";
 }
 
 /** What the service runs on: the database, the ports, the clock, the profile's defaults, and its public origin. */
@@ -51,6 +58,7 @@ export interface OperationContext extends CallerContext {
   now: Date;
   clock: Clock;
   ports: Ports;
+  defaults: ServiceDefaults;
   /** The public origin emailed links point at (`OFRECORD_PUBLIC_URL`). */
   publicUrl: string;
   /** Effective permissions of the acting Actor; see permissions.ts. */

@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { chromiumPdfRenderer } from "@ofrecord/adapter-chromium";
+import { endpointModel } from "@ofrecord/adapter-endpoint";
 import {
+  fixtureModel,
   localDocumentProcessing,
   localFolderSource,
   localKms,
@@ -10,11 +12,11 @@ import {
 } from "@ofrecord/adapter-local";
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
 import type { Db } from "@ofrecord/db";
-import type { Clock, HttpSurface, KmsPort, Ports } from "@ofrecord/ports";
+import type { Clock, HttpSurface, KmsPort, ModelPort, Ports } from "@ofrecord/ports";
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
-import { createService } from "@ofrecord/service";
-import { type Env, parseEnv } from "./env.ts";
-import { type ProfileFile, parseProfileFile } from "./profile-file.ts";
+import { createService, type ServiceDefaults } from "@ofrecord/service";
+import { type Env, parseEnv, repoRoot } from "./env.ts";
+import { type ProfileFile, parseProfileFile, shapes } from "./profile-file.ts";
 
 /**
  * The deployment profile selects adapters (docs/deployment-profiles.md, ADR 0006). This is the only
@@ -23,7 +25,8 @@ import { type ProfileFile, parseProfileFile } from "./profile-file.ts";
  */
 export interface Profile {
   name: string;
-  defaults: ProfileFile["defaults"];
+  /** The file's defaults, with the shape's filling what it leaves out. */
+  defaults: ServiceDefaults & ProfileFile["defaults"];
   /** Where the browser reaches the app; signed URLs, the sign-in callback, and emailed links are built on it. */
   publicUrl: string;
   databaseUrl: string;
@@ -114,6 +117,22 @@ async function buildDocumentSources(l: Loading): Promise<Ports["documentSources"
   return sources;
 }
 
+/**
+ * Typed decisions (A): none, the committed fixture, or an endpoint the deployment authorized; `jev`
+ * waits on its terms. An endpoint that does not describe its model leaves them absent.
+ */
+const buildModel = (l: Loading, kms: KmsPort) =>
+  build<ModelPort>("model_decisions", l.spec.adapters.model_decisions, {
+    none: () => ({}),
+    fixture: () => fixtureModel({ source: resolve(repoRoot, "dev/model-answers.json") }),
+    endpoint: async () => {
+      const url = l.settings.MODEL_DECISIONS_URL;
+      if (!url) throw new Error("The endpoint for model_decisions needs MODEL_DECISIONS_URL.");
+      const key = await kms.getSecret("model-decisions-key");
+      return (await endpointModel({ url, key })) ?? {};
+    },
+  });
+
 /** Extend is the planned hosted choice (docs/documents.md); no build includes it yet. */
 const buildDocumentProcessing = (l: Loading) =>
   build("document_processing", l.spec.adapters.document_processing, {
@@ -145,6 +164,12 @@ function readProfileFile(name: string, profilesDir: string): ProfileFile {
   if (spec.profile !== basename(file, ".json")) {
     throw new Error(`Profile ${file} names itself ${spec.profile}; the file name must match.`);
   }
+  // The dev allowances and secrets are the dev profile's alone.
+  if ((spec.shape === "dev") !== (spec.profile === "dev")) {
+    throw new Error(
+      `Profile ${spec.profile} cannot be of shape ${spec.shape}; only dev is, and dev is no other.`,
+    );
+  }
   return spec;
 }
 
@@ -163,13 +188,16 @@ export async function loadProfile({
       "A single-tree profile needs OFRECORD_ORGANIZATION, the slug of its one organization.",
     );
   }
-  // Plain HTTP to the identity provider is a development convenience and nothing else.
-  if (!dev && l.settings.OIDC_ISSUER.startsWith("http:")) {
-    throw new Error("OIDC_ISSUER must be an https address outside the dev profile.");
+  // Plain HTTP is a development convenience and nothing else; an address never carries a password.
+  for (const name of ["OIDC_ISSUER", "MODEL_DECISIONS_URL"] as const) {
+    const url = URL.parse(l.settings[name] ?? "");
+    if (url && ((!dev && url.protocol !== "https:") || url.username || url.password))
+      throw new Error(`${name} must be https outside dev, with no user name or password.`);
   }
 
   // Keys and secrets first: the other adapters take their secrets from there.
   const kms = await buildKms(l);
+  const model = await buildModel(l, kms);
   const identity = await buildIdentity(l, kms);
   const email = await buildEmail(l);
   const storage = await buildStorage(l, kms);
@@ -192,10 +220,16 @@ export async function loadProfile({
     documentSources,
     documentProcessing,
     pdfRenderer,
+    model,
   };
+  const shape = shapes[spec.shape];
   return {
     name: spec.profile,
-    defaults: spec.defaults,
+    defaults: {
+      ...spec.defaults,
+      checks_ceiling: spec.defaults.checks_ceiling ?? shape.checks_ceiling,
+      checks_organization_default: shape.organization_default,
+    },
     publicUrl: l.settings.OFRECORD_PUBLIC_URL,
     databaseUrl: l.settings.DATABASE_URL,
     defaultOrganizationSlug: l.settings.OFRECORD_ORGANIZATION,

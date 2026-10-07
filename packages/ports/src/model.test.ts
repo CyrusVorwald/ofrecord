@@ -1,0 +1,188 @@
+import { describe, expect, it } from "vitest";
+import { isPortError } from "./errors.ts";
+import {
+  type AnswerInput,
+  type AnswerOutput,
+  answerInputProblems,
+  answerOutputProblems,
+} from "./model.ts";
+import { modelDecisionsContract, scriptedModel } from "./testing/model.ts";
+
+modelDecisionsContract("scripted fake", () => {
+  const model = scriptedModel();
+  return { model, stalled: scriptedModel({ stall: true }), sent: () => model.calls };
+});
+
+const input: AnswerInput = {
+  state: [],
+  questions: [
+    { id: "a", question: "A?", type: "yes_no" },
+    {
+      id: "b",
+      question: "B?",
+      type: "choice",
+      choices: [
+        { id: "x", label: "X" },
+        { id: "y", label: "Y" },
+      ],
+    },
+    { id: "c", question: "C?", type: "score", min: 0, max: 10 },
+    { id: "d", question: "D?", type: "value", of: "date" },
+  ],
+  timeoutMs: 1000,
+};
+
+const output = (): AnswerOutput => ({
+  answers: [
+    { id: "a", type: "yes_no", yes: 0.4, confidence: null },
+    {
+      id: "b",
+      type: "choice",
+      choices: [
+        { id: "x", probability: 0.7 },
+        { id: "y", probability: 0.3 },
+      ],
+      confidence: 0.5,
+    },
+    { id: "c", type: "score", score: 10, confidence: 1 },
+    { id: "d", type: "unsupported" },
+  ],
+  model: { name: "m", version: "1" },
+  usage: { inputUnits: 3, outputUnits: 0 },
+  latencyMs: 0,
+});
+
+describe("answerInputProblems", () => {
+  const problems = (change: Partial<AnswerInput>) => answerInputProblems({ ...input, ...change });
+
+  it("accepts input within the limits", () => {
+    expect(answerInputProblems(input)).toEqual([]);
+  });
+
+  it("refuses no question, more than 16, and a repeated id", () => {
+    expect(problems({ questions: [] })).toHaveLength(1);
+    const yes = { id: "q", question: "Q?", type: "yes_no" } as const;
+    const many = Array.from({ length: 17 }, (_, i) => ({ ...yes, id: `q${i}` }));
+    expect(problems({ questions: many })).toHaveLength(1);
+    expect(problems({ questions: [yes, yes] })).toEqual(["Question q repeats."]);
+  });
+
+  it("refuses a choice with fewer than two different choices, and a score range that is empty", () => {
+    const one = [{ id: "x", label: "X" }];
+    const choice = { id: "b", question: "B?", type: "choice" as const };
+    expect(problems({ questions: [{ ...choice, choices: one }] })).toHaveLength(1);
+    expect(problems({ questions: [{ ...choice, choices: [...one, ...one] }] })).toHaveLength(1);
+    const score = { id: "c", question: "C?", type: "score" as const, min: 3, max: 3 };
+    expect(problems({ questions: [score] })).toHaveLength(1);
+  });
+
+  it("refuses a time limit of zero or one that never ends", () => {
+    expect(problems({ timeoutMs: 0 })).toHaveLength(1);
+    expect(problems({ timeoutMs: Number.POSITIVE_INFINITY })).toHaveLength(1);
+  });
+});
+
+describe("answerOutputProblems", () => {
+  const broken = (change: (o: AnswerOutput) => void) => {
+    const o = output();
+    change(o);
+    return answerOutputProblems(input, o);
+  };
+  const answer = <T>(o: AnswerOutput, i: number) => o.answers[i] as T;
+
+  it("accepts an output that keeps the contract", () => {
+    expect(answerOutputProblems(input, output())).toEqual([]);
+  });
+
+  it("refuses a missing, repeated, or extra answer", () => {
+    expect(broken((o) => o.answers.pop())).toEqual(["Question d has no answer."]);
+    expect(broken((o) => o.answers.push(o.answers[0] as never))).toEqual(["Answer a repeats."]);
+    expect(broken((o) => o.answers.push({ id: "z", type: "unsupported" }))).toEqual([
+      "Answer z answers no question.",
+    ]);
+  });
+
+  it("refuses an answer of another type", () => {
+    expect(broken((o) => (answer<{ type: string }>(o, 0).type = "score"))).toHaveLength(1);
+  });
+
+  it("refuses a probability or confidence out of range", () => {
+    expect(broken((o) => (answer<{ yes: number }>(o, 0).yes = 1.1))).toHaveLength(1);
+    expect(broken((o) => (answer<{ yes: unknown }>(o, 0).yes = "0.5"))).toHaveLength(1);
+    expect(broken((o) => (answer<{ confidence: number }>(o, 2).confidence = -0.1))).toHaveLength(1);
+  });
+
+  it("refuses choices that miss one, or sum away from 1 beyond 1e-6", () => {
+    type Choice = { choices: { id: string; probability: number }[] };
+    expect(broken((o) => answer<Choice>(o, 1).choices.pop())).toHaveLength(1);
+    expect(
+      broken(
+        (o) => ((answer<Choice>(o, 1).choices[0] as { probability: number }).probability = 0.8),
+      ),
+    ).toHaveLength(1);
+    expect(
+      broken(
+        (o) =>
+          ((answer<Choice>(o, 1).choices[0] as { probability: number }).probability = 0.7 + 5e-7),
+      ),
+    ).toEqual([]);
+  });
+
+  it("refuses a score outside its range or not a number", () => {
+    for (const score of [11, "3", true, [3]])
+      expect(broken((o) => (answer<{ score: unknown }>(o, 2).score = score))).toHaveLength(1);
+  });
+
+  it("refuses a value that is not text, or text over 1,000 characters", () => {
+    const value = (found: unknown) =>
+      broken((o) => {
+        o.answers[3] = { id: "d", type: "value", found: found as string, confidence: null };
+      });
+    expect(value("x".repeat(1000))).toEqual([]);
+    expect(value(12)).toHaveLength(1);
+    expect(value("x".repeat(1001))).toHaveLength(1);
+  });
+
+  it("refuses an unnamed model, usage that is not a count, and a latency that is not a duration", () => {
+    expect(broken((o) => (o.model.version = ""))).toHaveLength(1);
+    expect(broken((o) => (o.model = { name: { x: 1 }, version: 7 } as never))).toHaveLength(1);
+    expect(broken((o) => (o.usage.inputUnits = 1.5))).toHaveLength(1);
+    expect(broken((o) => (o.usage.outputUnits = -1))).toHaveLength(1);
+    expect(broken((o) => (o.latencyMs = Number.NaN))).toHaveLength(1);
+    expect(broken((o) => (o.latencyMs = Number.POSITIVE_INFINITY))).toHaveLength(1);
+  });
+});
+
+describe("scriptedModel", () => {
+  it("answers what is scripted, caps unsupported types, and reports no confidence when told", async () => {
+    const model = scriptedModel({
+      answers: {
+        a: { type: "yes_no", yes: 0.1, confidence: null },
+        c: (q) => ({ type: "score", score: q.type === "score" ? q.min : 0, confidence: null }),
+      },
+      describe: { answerTypes: ["yes_no", "choice", "score"], reportsConfidence: false },
+    });
+    const out = await model.answer(input);
+    expect(out.answers).toEqual([
+      { id: "a", type: "yes_no", yes: 0.1, confidence: null },
+      {
+        id: "b",
+        type: "choice",
+        choices: [
+          { id: "x", probability: 0.9 },
+          { id: "y", probability: 1 - 0.9 },
+        ],
+        confidence: null,
+      },
+      { id: "c", type: "score", score: 0, confidence: null },
+      { id: "d", type: "unsupported" },
+    ]);
+    expect(model.calls).toEqual([input]);
+  });
+
+  it("fails every call when told to", async () => {
+    await expect(scriptedModel({ fail: "provider_error" }).answer(input)).rejects.toSatisfy((e) =>
+      isPortError(e, "provider_error"),
+    );
+  });
+});

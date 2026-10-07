@@ -10,6 +10,7 @@ export const refusalCodes = [
   "blocked",
   "blocking-findings",
   "case-ended",
+  "checks-ceiling-above-profile",
   "close-blocked",
   "decision-superseded",
   "document-archived",

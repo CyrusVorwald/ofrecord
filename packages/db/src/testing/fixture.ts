@@ -5,7 +5,7 @@ import type { BoundSession } from "../session.ts";
 import { actingAs, insertStatement, type Queryable, type Row } from "./session.ts";
 
 /**
- * Two Organizations, A with one Project and B with two, each with a row in every Phase 1 table,
+ * Two Organizations, A with one Project and B with two, each with a row in every table,
  * written through `ofrecord_app` under the write policies. B also has two requesters whose only
  * grant is Project-level on its first Project and lacks `project.cases.read_all`, and the Cases
  * `Limited` names. Every row is recorded, with the participants the triggers wrote, so
@@ -573,6 +573,7 @@ async function seedOrganization(
     for (const [i, id] of projectIds.entries()) {
       await s.insert("projects", { id, name: `Project ${i + 1}`, slug: `p${i + 1}`, ...base });
     }
+    await s.insert("organization_settings", { id: uuidv7(), checks_ceiling: "advise", ...base });
   });
 
   // Phase 2, as the Admin: everything else.

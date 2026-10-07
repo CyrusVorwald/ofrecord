@@ -2,8 +2,8 @@
  * Every adapter that implements a port with a contract suite runs that suite (ADR 0006: ports are
  * designed to the least-capable provider, and the suite is what says an adapter meets the port).
  * A function declaration or arrow const under packages/adapters/<name>/src, or a fake under
- * packages/<name>/src/testing, whose return type is StoragePort, KmsPort, DocumentSourcePort, DocumentProcessingPort, or
- * PdfRendererPort (or a Promise of one, or one joined with more fields) must run the
+ * packages/<name>/src/testing, whose return type is StoragePort, KmsPort, DocumentSourcePort, DocumentProcessingPort,
+ * PdfRendererPort, or ModelPort (or a Promise of one, or one joined with more fields) must run the
  * matching contract in a test in the same package: one test file calls both. An exported function
  * named like a factory of one (`localStorage`, `memorySource`) must declare that return type, so
  * leaving the annotation off cannot drop it from the check.
@@ -18,6 +18,7 @@ const contracts: Record<string, string> = {
   DocumentSourcePort: "documentSourceContract",
   DocumentProcessingPort: "documentProcessingContract",
   PdfRendererPort: "pdfRendererContract",
+  ModelPort: "modelDecisionsContract",
 };
 
 /**

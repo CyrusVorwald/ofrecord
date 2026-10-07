@@ -100,3 +100,10 @@ export const permissionNames = [
   "project.audit_package.generate",
 ] as const;
 export type PermissionName = (typeof permissionNames)[number];
+
+/**
+ * A Check's setting as the ceiling caps it, lowest first (docs/assisted-submission.md, The dial and
+ * the ceiling): the setting in force is the lowest of the values in this order.
+ */
+export const checksCeilings = ["off", "advise", "require", "decide"] as const;
+export type ChecksCeiling = (typeof checksCeilings)[number];

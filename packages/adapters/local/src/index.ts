@@ -3,4 +3,5 @@ export { localDocumentProcessing } from "./document-processing.ts";
 export { localFolderSource } from "./folder-source.ts";
 export { localKms } from "./kms.ts";
 export { mailpitEmail } from "./mailpit.ts";
+export { fixtureModel } from "./model-fixture.ts";
 export { localStorage } from "./storage.ts";

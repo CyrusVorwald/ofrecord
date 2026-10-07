@@ -517,6 +517,9 @@ importers:
       '@ofrecord/adapter-chromium':
         specifier: workspace:*
         version: link:../../packages/adapters/chromium
+      '@ofrecord/adapter-endpoint':
+        specifier: workspace:*
+        version: link:../../packages/adapters/endpoint
       '@ofrecord/adapter-local':
         specifier: workspace:*
         version: link:../../packages/adapters/local
@@ -765,6 +768,25 @@ importers:
       playwright-core:
         specifier: 'catalog:'
         version: 1.63.0
+    devDependencies:
+      '@ofrecord/typescript-config':
+        specifier: workspace:*
+        version: link:../../typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.4
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.11(@types/node@24.13.4)(@vitest/browser-playwright@4.1.11)(jsdom@30.0.1)(vite@8.3.0(@types/node@24.13.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.1))
+
+  packages/adapters/endpoint:
+    dependencies:
+      '@ofrecord/ports':
+        specifier: workspace:*
+        version: link:../../ports
     devDependencies:
       '@ofrecord/typescript-config':
         specifier: workspace:*

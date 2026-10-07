@@ -11,7 +11,13 @@ import type {
   StoragePort,
 } from "@ofrecord/ports";
 import { cleanText, isStorageKey, isTextType, mediaType, PortError } from "@ofrecord/ports";
-import { collect, layoutTextPdf, minimalPdfLines, streamOf } from "@ofrecord/ports/testing";
+import {
+  collect,
+  layoutTextPdf,
+  minimalPdfLines,
+  scriptedModel,
+  streamOf,
+} from "@ofrecord/ports/testing";
 import { sha256Hex } from "../hash.ts";
 
 /** The bytes as one chunk. */
@@ -264,6 +270,7 @@ export function fakePorts(clock: Clock, options: { pdfRenderer?: PdfRendererPort
     documentSources: { memory: source },
     documentProcessing,
     pdfRenderer,
+    model: scriptedModel(),
   };
   /** `staticPdf` is the fake; `ports.pdfRenderer` is it unless the caller passed a real one. */
   return { ports, storage, email, source, documentProcessing, staticPdf };

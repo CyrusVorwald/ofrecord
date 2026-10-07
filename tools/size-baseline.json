@@ -8,36 +8,36 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/adapter-local": {
-      "lines": 742,
-      "reason": "stack audit: the stream/promises import that replaces a web TransformStream and its cast"
+      "lines": 859,
+      "reason": "A2: the fixture adapter for typed decisions (model-fixture.ts), which checks its own answers against the port"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 146,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 2080,
-      "reason": "stack audit: hono's except, z.prettifyError, the casts the types make needless"
+      "lines": 2161,
+      "reason": "assisted submission A2: the profile's shape, model_decisions and checks keys with the per-shape table, and the model port built after KMS"
     },
     "@ofrecord/db": {
-      "lines": 2262,
-      "reason": "stack audit: pg's escapeIdentifier"
+      "lines": 2280,
+      "reason": "assisted submission A2: organization_settings"
     },
     "@ofrecord/engine": {
       "lines": 4944,
       "reason": "assisted submission A1: the Check findings (findings, verify-checks), the Check environment and migration notes (checks, state), and the Check Actor's eligibility"
     },
     "@ofrecord/ports": {
-      "lines": 225,
-      "reason": "Lowered by the ports and db read's fix pass: storage's head and StoredObject left the port."
+      "lines": 354,
+      "reason": "A2: the model port's types; its input, output, and description checks; the default answer and usage the fixture and the fake share (model.ts); its error codes"
     },
     "@ofrecord/schemas": {
-      "lines": 4689,
-      "reason": "stack audit: the case command envelope is named so the service handler stops restating it (service -65)"
+      "lines": 4837,
+      "reason": "assisted submission A1 and A2: the Check schemas with their strict input shapes, the check ceilings list, and the organization settings contracts"
     },
     "@ofrecord/service": {
-      "lines": 14299,
-      "reason": "stack audit: lockTx, purgeExpired, actorNames, RETURNING, one array parameter, pg's timestamptz parser"
+      "lines": 14405,
+      "reason": "assisted submission A2: the ceiling in force, the organization settings operations, and the defaults on the context"
     },
     "@ofrecord/ui": {
       "lines": 3184,
@@ -48,8 +48,12 @@
       "reason": "stack audit: the comment editor's menu is state and its latest props are set in an effect, not written to refs during render"
     },
     "tools": {
-      "lines": 1084,
-      "reason": "The paired read of the tools (6 October 2026): lint-selftest proofs that the suppression, size, tree, and typed-adapter gates bite, the baselines recording what they hold, and one shared asset list."
+      "lines": 1085,
+      "reason": "assisted submission A2: the model port in adapter-contracts"
+    },
+    "@ofrecord/adapter-endpoint": {
+      "lines": 125,
+      "reason": "A2: the endpoint adapter for typed decisions, a new package, which keeps only the fields the port declares"
     }
   }
 }

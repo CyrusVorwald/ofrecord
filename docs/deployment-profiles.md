@@ -26,14 +26,14 @@ One codebase; installations differ only by configuration. A profile selects an a
 | Document processing | local | local, Extend later | local | local | local |
 | PDF renderer | Chromium headless shell | Chromium headless shell | Chromium headless shell | Chromium headless shell | Chromium headless shell |
 | Model gateway: text (3) | none | Vertex, US multi-region, zero retention | Vertex or none | agency-authorized endpoint or none | component endpoint or none |
-| Model gateway: typed decisions (A) | fixture | Jev (candidate), zero retention, or none | customer-authorized endpoint or none | agency-authorized endpoint or none | component endpoint or none |
+| Model gateway: typed decisions (A) | fixture, or an endpoint | Jev (candidate), zero retention, or none | customer-authorized endpoint or none | agency-authorized endpoint or none | component endpoint or none |
 | Logs | stdout | Cloud Logging via OTel | customer sink | agency SIEM via OTel | component SIEM |
 
 Every AI feature reports "unavailable in this deployment" when the gateway is absent. The model gateway is one port with two methods, each served by the adapter the profile selects for it: text completion (Phase 3) and typed decisions (A), which answer the Checks of [Assisted submission](assisted-submission.md). With no typed-decision adapter, Checks are unavailable and the product works on its deterministic rules. The application consumes OIDC only: one relying-party adapter (`packages/adapters/oidc`, on `oauth4webapi`) serves every profile, and Keycloak is the provider behind it in development. The remaining development adapters (`packages/adapters/local`) are Mailpit over its HTTP API, files on the local disk, one AES-256-GCM key on the local disk with secrets from the environment, a folder on the local disk as the document source, and text extraction on the local machine (text formats as they are, PDF through pdfjs-dist in a worker thread with memory, time, byte, and page limits). The PDF renderer (`packages/adapters/chromium`, on `playwright-core`) prints the Audit package's HTML in Chromium's headless shell, in the worker, for every profile: the browser starts on the first render, runs one render at a time in a fresh context with JavaScript off, offline, and every request aborted, and is started with flags that turn off background traffic, extensions, and updates. The worker image carries the headless shell (`playwright-core install --with-deps chromium-headless-shell`) and sets `CHROMIUM_PATH`; a deployment without it still starts, and its packages with a PDF fail with a plain reason while JSON and CSV packages generate.
 
 The PDF renderer runs in a worker image on a slim glibc base with fontconfig and the Liberation and DejaVu fonts, which is not distroless; the API image stays distroless (ADR 0004). Chromium opens no network connection: every request is refused, and a proxy to a closed port catches any that slip past, so its TLS module is never used and the FIPS posture rests on the API image and the database driver. The choice of image base is Phase 4 packaging. The local text extraction serves every profile in Phase 1; Extend's parse API is the planned SaaS adapter (Phase 2), offered with a VPC option but no FedRAMP path, so it is never selected in a boundary profile. Magic links, inbound mail, and logs select no adapter in Phase 1: magic links are built in the service, inbound mail is Phase 2, and logs go to stdout.
 
-Ports are written to the core's needs, not to a provider: identity begins and completes a sign-in and returns the validated issuer and subject; email sends one message; storage stores, reads, and deletes an object and signs upload and download URLs, whose uploads it takes once, of their content type and size, until they expire; keys encrypt and decrypt with a bound context and hand out secrets; a document source lists items, reports an item's current version, and fetches one exact version; the model gateway's typed decisions (A) take a state and typed questions and answer one typed answer per question with a probability or value, a confidence, the model's name and version, and usage, or answer unsupported; document processing extracts a file's text or answers unsupported; the PDF renderer prints one self-contained HTML document to a PDF of a given page size, with a header and footer on every page, and fetches nothing. Bodies travel as web streams, so a File never sits in memory twice, and every adapter that judges expiry takes the clock, so signed-URL tests are deterministic. Storage, keys, document sources, document processing, and the PDF renderer have contract suites in `packages/ports/src/testing` that every adapter runs, checked by `pnpm adapter-contracts`. Identity is proven against a fake provider in the adapter's tests and against Keycloak; email against Mailpit. The clock is a port for testability and lives in the loader.
+Ports are written to the core's needs, not to a provider: identity begins and completes a sign-in and returns the validated issuer and subject; email sends one message; storage stores, reads, and deletes an object and signs upload and download URLs, whose uploads it takes once, of their content type and size, until they expire; keys encrypt and decrypt with a bound context and hand out secrets; a document source lists items, reports an item's current version, and fetches one exact version; the model gateway's typed decisions (A) take a state and typed questions and answer one typed answer per question with a probability or value, a confidence, the model's name and version, and usage, or answer unsupported; document processing extracts a file's text or answers unsupported; the PDF renderer prints one self-contained HTML document to a PDF of a given page size, with a header and footer on every page, and fetches nothing. Bodies travel as web streams, so a File never sits in memory twice, and every adapter that judges expiry takes the clock, so signed-URL tests are deterministic. Storage, keys, document sources, document processing, the PDF renderer, and typed decisions (A) have contract suites in `packages/ports/src/testing` that every adapter runs, checked by `pnpm adapter-contracts`. Identity is proven against a fake provider in the adapter's tests and against Keycloak; email against Mailpit. The clock is a port for testability and lives in the loader.
 
 ## Allowed services
 
@@ -51,11 +51,12 @@ Adding a service to any column is a recorded decision.
 
 ## Profile file
 
-A profile is a committed JSON file, since a YAML parser would be a dependency for a trusted configuration file, under `apps/api/profiles`, selected by `OFRECORD_PROFILE` (a name, or a path ending in `.json`) and validated at startup. It selects an adapter for every port and sets the defaults; where each adapter points comes from the environment (below), never from the file.
+A profile is a committed JSON file, since a YAML parser would be a dependency for a trusted configuration file, under `apps/api/profiles`, selected by `OFRECORD_PROFILE` (a name, or a path ending in `.json`) and validated at startup. It names its shape (`dev`, `saas`, `state-local`, `federal-civilian`, or `il5`), selects an adapter for every port, and sets the defaults; where each adapter points comes from the environment (below), never from the file. The shape says which typed-decision adapters the file may select and fills the defaults it leaves out (Checks per shape). A profile is of shape `dev` exactly when it is named `dev`, so no other profile borrows the dev allowances or the dev secrets.
 
 ```json
 {
   "profile": "federal-civilian",
+  "shape": "federal-civilian",
   "organization_mode": "single-tree",
   "adapters": {
     "identity": "oidc",
@@ -68,6 +69,7 @@ A profile is a committed JSON file, since a YAML parser would be a dependency fo
     "document_processing": "local",
     "pdf_renderer": "chromium",
     "model_gateway": "none",
+    "model_decisions": "endpoint",
     "logs": "otel"
   },
   "defaults": {
@@ -78,7 +80,7 @@ A profile is a committed JSON file, since a YAML parser would be a dependency fo
 }
 ```
 
-Adapter names, per port: identity `oidc`, `workos`; identity_external `magic-link`, `none`; email_out `mailpit`, `postmark`, `ses`, `graph`, `smtp`; email_in `mailpit`, `graph`, `none`; storage `local`, `gcs`; kms `local`, `cloud-kms`; document_sources `local`, `graph`, `drive`, `box`; document_processing `local`, `extend`; pdf_renderer `chromium`; model_gateway `none`, `vertex`, `endpoint`; logs `stdout`, `otel`. The assisted submission slice (A) adds `adapters.model_decisions`, with the names `none`, `fixture`, `jev`, and `endpoint`, and three defaults: `checks_ceiling` (`off`, `advise`, `require`, or `decide`), `checks_timeout_ms` (2000), and `checks_sample_rate` (0.1). A name the file may use but the build does not include refuses to start. Phase 1 ships the loader and the `dev` profile; other profiles arrive with their adapters (roadmap; Phase 4 for the boundary shapes). Unselected adapters are excluded from the image at build time (Phase 4).
+Adapter names, per port: identity `oidc`, `workos`; identity_external `magic-link`, `none`; email_out `mailpit`, `postmark`, `ses`, `graph`, `smtp`; email_in `mailpit`, `graph`, `none`; storage `local`, `gcs`; kms `local`, `cloud-kms`; document_sources `local`, `graph`, `drive`, `box`; document_processing `local`, `extend`; pdf_renderer `chromium`; model_gateway `none`, `vertex`, `endpoint`; logs `stdout`, `otel`. The assisted submission slice (A) adds `adapters.model_decisions`, required, with the names `none`, `fixture`, `jev`, and `endpoint`, and three optional defaults: `checks_ceiling` (`off`, `advise`, `require`, or `decide`; the shape's when left out, and allowed above it), `checks_timeout_ms` (100 to 30000; 2000 when left out), and `checks_sample_rate` (0 to 1; 0.1 when left out). A name the file may use but the build does not include refuses to start. Phase 1 ships the loader and the `dev` profile; other profiles arrive with their adapters (roadmap; Phase 4 for the boundary shapes). Unselected adapters are excluded from the image at build time (Phase 4).
 
 ### Defaults per shape
 
@@ -94,7 +96,7 @@ Each is the default of an Organization setting. Sign-in to decide from an emaile
 
 ### Environment
 
-Defaults apply to the `dev` profile only. Every other profile must set each variable below; only `OFRECORD_ORGANIZATION` (unless single-tree) and `CHROMIUM_PATH` may be left unset. An `http:` issuer is accepted in `dev` only; any other profile refuses to start on one. Relative directories resolve from the repository root. `pnpm dev` reads `.env` at the repository root. The database login role must be a member of `ofrecord_app`: the service sets that role at the start of every transaction.
+Defaults apply to the `dev` profile only. Every other profile must set each variable below; only `OFRECORD_ORGANIZATION` (unless single-tree), `CHROMIUM_PATH`, and `MODEL_DECISIONS_URL` (unless `model_decisions` is `endpoint`) may be left unset. An `http:` issuer is accepted in `dev` only; any other profile refuses to start on one. Relative directories resolve from the repository root. `pnpm dev` reads `.env` at the repository root. The database login role must be a member of `ofrecord_app`: the service sets that role at the start of every transaction.
 
 | Variable | Default (dev profile) | Read by |
 |---|---|---|
@@ -107,6 +109,7 @@ Defaults apply to the `dev` profile only. Every other profile must set each vari
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | the dev Keycloak realm, `ofrecord-web` | the OIDC adapter |
 | `OFRECORD_SECRET_<NAME>` | dev defaults for `oidc-client-secret` and `storage-signing` | secrets through the KMS port |
 | `MAILPIT_URL`, `EMAIL_FROM` | `http://localhost:8025`, `OfRecord <no-reply@ofrecord.local>` | the Mailpit adapter |
+| `MODEL_DECISIONS_URL` (A) | unset; required when `model_decisions` is `endpoint`, and https outside `dev` | the `endpoint` adapter, with the secret `model-decisions-key` |
 | `CHROMIUM_PATH` | unset: the headless shell `playwright-core install` placed in its cache (playwright-core never downloads a browser itself) | the Chromium PDF renderer; points at the image's headless shell |
 
 ### Signed URLs in the local adapter
@@ -115,17 +118,19 @@ Object stores sign URLs on their own hosts. The local storage adapter has no hos
 
 ### Checks per shape (A)
 
-`checks_ceiling` caps the setting of every Check in the deployment, as `require_sign_in_for_decisions` floors sign-in. In SaaS an Organization starts at the profile's value and may lower it for itself; in the boundary shapes every new Organization starts at `off` and an administrator raises it, never above the profile's value. Before an operator raises a profile's ceiling, each Organization it reaches is told, and the change is recorded in its audit log as a settings change. The defaults are open question 11.
+`checks_ceiling` caps the setting of every Check in the deployment, as `require_sign_in_for_decisions` floors sign-in. The Organization setting `checks_ceiling` lowers it for one Organization, never above the profile's value, and is unset until an administrator sets it. A deployment the customer runs opts in: an unset Organization is at `off` there, and at the profile's value in dev and SaaS. Each change an Organization makes is recorded in its audit log as a settings change (`settings.changed`). Before an operator raises a profile's ceiling, each Organization it reaches is told, and the change is recorded in its audit log as a settings change (A8). The defaults are open question 11.
 
-| Shape | Typed-decision adapters allowed | `checks_ceiling` default |
-|---|---|---|
-| Dev | `fixture`, `none` | `decide` |
-| SaaS | `jev` once adopted, `none` | `require` |
-| State and local | `endpoint` the customer authorized, `none` | `advise` |
-| Federal civilian | `endpoint` inside the boundary, `none` | `require` |
-| IL5 | `endpoint` inside the boundary, `none` | `off`, since no endpoint is authorized there |
+| Shape | `shape` | Typed-decision adapters allowed | `checks_ceiling` default | An unset Organization |
+|---|---|---|---|---|
+| Dev | `dev` | `fixture`, `endpoint`, `none` | `decide` | the profile's value |
+| SaaS | `saas` | `jev` once adopted, `none` | `require` | the profile's value |
+| State and local | `state-local` | `endpoint` the customer authorized, `none` | `advise` | `off` |
+| Federal civilian | `federal-civilian` | `endpoint` inside the boundary, `none` | `require` | `off` |
+| IL5 | `il5` | `endpoint` inside the boundary, `none` | `off`, since no endpoint is authorized there | `off` |
 
-`jev` is never selected outside SaaS: it is reached over the public internet, and its hosting and retention are not yet stated. It is selected in SaaS only once both are stated in writing and meet the zero-retention rule of the model row. An `endpoint` adapter reads `MODEL_DECISIONS_URL` and the secret `model-decisions-key` through the KMS port, and speaks the wire format in [Assisted submission](assisted-submission.md), The endpoint adapter; a boundary profile lists the endpoint among its allowed calls, and CI asserts nothing else is called. An adapter whose model reports no confidence caps every Check at `advise`. With the slice (A), the contract suite for typed decisions joins `packages/ports/src/testing`, and `pnpm adapter-contracts` checks every adapter runs it.
+A profile that selects an adapter its shape does not allow refuses to start, and so does `jev` in every shape while no build includes it.
+
+`jev` is never selected outside SaaS: it is reached over the public internet, and its hosting and retention are not yet stated. It is selected in SaaS only once both are stated in writing and meet the zero-retention rule of the model row. An `endpoint` adapter reads `MODEL_DECISIONS_URL` and the secret `model-decisions-key` through the KMS port, and behaves as [Assisted submission](assisted-submission.md), The endpoint adapter, says, at startup too; in dev it fronts a translator for development. A boundary profile lists the endpoint among its allowed calls and calls nothing else ([Security](security.md), Encryption and secrets). An adapter whose model reports no confidence caps every Check at `advise`. The `fixture` adapter answers from `dev/model-answers.json` (Assisted submission, The fixture adapter). The contract suite for typed decisions is in `packages/ports/src/testing`, and `pnpm adapter-contracts` checks every adapter runs it.
 
 ## Deployment kit (boundary shapes)
 

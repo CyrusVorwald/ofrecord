@@ -60,6 +60,7 @@ export async function runInContext<T>(
         now,
         clock: deps.clock,
         ports: deps.ports,
+        defaults: deps.defaults,
         publicUrl: deps.publicUrl,
         permissions,
         require: permissions.require,

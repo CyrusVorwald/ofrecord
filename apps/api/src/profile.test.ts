@@ -2,9 +2,10 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isPortError } from "@ofrecord/ports";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseEmailAddress, parseEnv, repoRoot } from "./env.ts";
 import { loadProfile } from "./profile.ts";
+import { parseProfileFile, shapes } from "./profile-file.ts";
 
 const env = { OFRECORD_DATA_DIR: "" };
 
@@ -28,7 +29,12 @@ describe("profile loader", () => {
     expect(profile.defaults).toEqual({
       require_sign_in_for_decisions: false,
       mcp_tier4_enabled: true,
+      checks_ceiling: "decide",
+      checks_timeout_ms: 2000,
+      checks_sample_rate: 0.1,
+      checks_organization_default: "profile",
     });
+    expect(profile.ports.model.describe?.().adapter).toBe("fixture");
     expect(Object.keys(profile.ports).sort()).toEqual([
       "clock",
       "documentProcessing",
@@ -36,6 +42,7 @@ describe("profile loader", () => {
       "email",
       "identity",
       "kms",
+      "model",
       "pdfRenderer",
       "storage",
     ]);
@@ -87,6 +94,7 @@ describe("profile loader", () => {
       join(dir, "bad.json"),
       JSON.stringify({
         profile: "bad",
+        shape: "state-local",
         organization_mode: "single-tree",
         adapters: {
           identity: "oidc",
@@ -99,6 +107,7 @@ describe("profile loader", () => {
           document_processing: "local",
           pdf_renderer: "chromium",
           model_gateway: "none",
+          model_decisions: "none",
           logs: "stdout",
         },
         defaults: {
@@ -122,6 +131,7 @@ describe("profile loader", () => {
       join(dir, "federal-civilian.json"),
       JSON.stringify({
         profile: "federal-civilian",
+        shape: "federal-civilian",
         organization_mode: "single-tree",
         adapters: {
           identity: "oidc",
@@ -134,6 +144,7 @@ describe("profile loader", () => {
           document_processing: "local",
           pdf_renderer: "chromium",
           model_gateway: "none",
+          model_decisions: "endpoint",
           logs: "otel",
         },
         defaults: {
@@ -165,7 +176,7 @@ describe("profile loader", () => {
     const plain = { ...boundary, OIDC_ISSUER: "http://idp.agency.gov/realms/reviews" };
     await expect(
       loadProfile({ name: join(dir, "federal-civilian.json"), env: plain }),
-    ).rejects.toThrow(/OIDC_ISSUER must be an https address/);
+    ).rejects.toThrow(/OIDC_ISSUER must be https outside dev/);
     // Without its settings a non-dev profile refuses before any adapter is built.
     await expect(loadProfile({ name: join(dir, "federal-civilian.json"), env })).rejects.toThrow(
       /OIDC_ISSUER/,
@@ -199,7 +210,15 @@ describe("profile loader", () => {
     const dev = JSON.parse(
       await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
     );
-    await writeFile(join(dir, "staging.json"), JSON.stringify({ ...dev, profile: "staging" }));
+    await writeFile(
+      join(dir, "staging.json"),
+      JSON.stringify({
+        ...dev,
+        profile: "staging",
+        shape: "saas",
+        adapters: { ...dev.adapters, model_decisions: "none" },
+      }),
+    );
     const dataDir = await tempDir("ofrecord-profile-");
     const staging = {
       DATABASE_URL: "postgres://ofrecord@db.example/ofrecord",
@@ -284,5 +303,169 @@ describe("profile loader", () => {
       address: "no-reply@ofrecord.local",
     });
     expect(parseEmailAddress("<a@b>")).toEqual({ address: "a@b" });
+  });
+});
+
+describe("typed decisions per shape (A)", () => {
+  const devFile = () =>
+    readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8").then(JSON.parse);
+  /** Dev's file as `profile` of `shape`, selecting `model` for typed decisions. */
+  const file = async (profile: string, shape: string, model: string, defaults = {}) => {
+    const dev = await devFile();
+    return {
+      ...dev,
+      profile,
+      shape,
+      adapters: { ...dev.adapters, model_decisions: model },
+      defaults: { ...dev.defaults, ...defaults },
+    };
+  };
+  const parse = async (shape: string, model: string, defaults = {}) =>
+    parseProfileFile(JSON.stringify(await file(shape, shape, model, defaults)), `${shape}.json`);
+  const customerShapes = ["state-local", "federal-civilian", "il5"];
+  /** Every setting a profile other than dev must set, with its two secrets. */
+  const settings = async () => {
+    const dataDir = await tempDir("ofrecord-profile-");
+    return {
+      DATABASE_URL: "postgres://ofrecord@db.example/ofrecord",
+      OFRECORD_PUBLIC_URL: "https://reviews.example",
+      OFRECORD_DATA_DIR: dataDir,
+      OFRECORD_DOCUMENTS_DIR: dataDir,
+      OIDC_ISSUER: "https://idp.example/realms/reviews",
+      OIDC_CLIENT_ID: "ofrecord",
+      MAILPIT_URL: "https://mail.example",
+      EMAIL_FROM: "no-reply@reviews.example",
+      OFRECORD_SECRET_OIDC_CLIENT_SECRET: "s",
+      OFRECORD_SECRET_STORAGE_SIGNING: "s",
+    };
+  };
+  const load = async (profile: string, spec: object, extra: Record<string, string> = {}) => {
+    const dir = await tempDir("ofrecord-profiles-");
+    await writeFile(join(dir, `${profile}.json`), JSON.stringify(spec));
+    return loadProfile({
+      name: profile,
+      env: { ...(await settings()), ...extra },
+      profilesDir: dir,
+    });
+  };
+
+  it("refuses the fixture outside dev", async () => {
+    for (const shape of ["saas", ...customerShapes])
+      await expect(parse(shape, "fixture")).rejects.toThrow(
+        new RegExp(`Profile ${shape} is a ${shape} profile, which allows .* for model_decisions`),
+      );
+  });
+
+  it("refuses an endpoint in SaaS and accepts one where the customer runs the deployment, and in dev", async () => {
+    await expect(parse("saas", "endpoint")).rejects.toThrow(/allows jev, none for model_decisions/);
+    for (const shape of customerShapes)
+      expect((await parse(shape, "endpoint")).adapters.model_decisions).toBe("endpoint");
+    expect((await parse("dev", "endpoint")).adapters.model_decisions).toBe("endpoint");
+  });
+
+  it("refuses jev outside SaaS, and in SaaS while no build includes it", async () => {
+    for (const shape of ["dev", ...customerShapes])
+      await expect(parse(shape, "jev")).rejects.toThrow(/for model_decisions/);
+    await expect(load("saas", await file("saas", "saas", "jev"))).rejects.toThrow(
+      /Adapter jev for model_decisions is not included in this build/,
+    );
+  });
+
+  it("gives each shape its check defaults when the file sets none", async () => {
+    const expected = {
+      saas: ["require", "profile"],
+      "state-local": ["advise", "off"],
+      "federal-civilian": ["require", "off"],
+      il5: ["off", "off"],
+    };
+    for (const [shape, [ceiling, organization]] of Object.entries(expected)) {
+      const { defaults } = await load(shape, await file(shape, shape, "none"));
+      expect(defaults, shape).toMatchObject({
+        checks_ceiling: ceiling,
+        checks_timeout_ms: 2000,
+        checks_sample_rate: 0.1,
+        checks_organization_default: organization,
+      });
+    }
+    const set = { checks_ceiling: "advise", checks_timeout_ms: 500, checks_sample_rate: 0.5 };
+    const { defaults } = await load("saas", await file("saas", "saas", "none", set));
+    expect(defaults).toMatchObject(set);
+  });
+
+  it("lets only the profile named dev be of shape dev, and dev of no other", async () => {
+    await expect(load("staging", await file("staging", "dev", "none"))).rejects.toThrow(
+      /Profile staging cannot be of shape dev/,
+    );
+    await expect(load("dev", await file("dev", "saas", "none"))).rejects.toThrow(
+      /Profile dev cannot be of shape saas/,
+    );
+  });
+
+  it("refuses an endpoint without its address, on plain HTTP outside dev, with a password, or without its key", async () => {
+    const spec = await file("state-local", "state-local", "endpoint");
+    const at = (MODEL_DECISIONS_URL: string) => load("state-local", spec, { MODEL_DECISIONS_URL });
+    await expect(load("state-local", spec)).rejects.toThrow(/needs MODEL_DECISIONS_URL/);
+    for (const url of ["http://models.example/decide", "https://user:pass@models.example/decide"])
+      await expect(at(url)).rejects.toThrow(/MODEL_DECISIONS_URL must be https outside dev/);
+    for (const url of ["https://models.example/decide", "HTTPS://models.example/decide"])
+      await expect(at(url)).rejects.toThrow(/model-decisions-key/);
+  });
+
+  it("accepts plain HTTP in dev, and starts without typed decisions when the endpoint does not describe its model", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => logged.mockRestore());
+    const dataDir = await tempDir("ofrecord-profile-");
+    const dir = await tempDir("ofrecord-profiles-");
+    await writeFile(join(dir, "dev.json"), JSON.stringify(await file("dev", "dev", "endpoint")));
+    const profile = await loadProfile({
+      name: "dev",
+      env: {
+        OFRECORD_DATA_DIR: dataDir,
+        MODEL_DECISIONS_URL: "http://127.0.0.1:1/decide",
+        OFRECORD_SECRET_MODEL_DECISIONS_KEY: "k",
+      },
+      profilesDir: dir,
+    });
+    expect(profile.ports.model).toEqual({});
+    expect(String(logged.mock.calls[0]?.[0])).toMatch(/unavailable until a restart/);
+  });
+
+  it("refuses a time limit or a sample rate out of range", async () => {
+    for (const checks_timeout_ms of [50, 30_001, 1500.5])
+      await expect(parse("saas", "none", { checks_timeout_ms })).rejects.toThrow(
+        /checks_timeout_ms/,
+      );
+    for (const checks_sample_rate of [-0.1, 1.5])
+      await expect(parse("saas", "none", { checks_sample_rate })).rejects.toThrow(
+        /checks_sample_rate/,
+      );
+  });
+
+  it("accepts none in dev, and a file ceiling above its shape's, which is then the profile's", async () => {
+    expect((await parse("dev", "none")).adapters.model_decisions).toBe("none");
+    const { defaults } = await load(
+      "il5",
+      await file("il5", "il5", "none", { checks_ceiling: "decide" }),
+    );
+    expect(defaults.checks_ceiling).toBe("decide");
+  });
+
+  it("is the table docs/deployment-profiles.md prints", async () => {
+    const doc = await readFile(join(repoRoot, "docs/deployment-profiles.md"), "utf8");
+    const section = /### Checks per shape \(A\)([\s\S]*?)\n## /.exec(doc)?.[1] ?? "";
+    const ticked = (cell = "") => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+    const rows = section
+      .split("\n")
+      .filter((line) => /^\| [A-Z]/.test(line) && !line.startsWith("| Shape"))
+      .map((line) => line.split(" | "));
+    const printed = rows.map(([, shape, models, ceiling, organization]) => [
+      ticked(shape)[0],
+      {
+        model_decisions: ticked(models),
+        checks_ceiling: ticked(ceiling)[0],
+        organization_default: ticked(organization)[0] ?? "profile",
+      },
+    ]);
+    expect(Object.fromEntries(printed)).toEqual(shapes);
   });
 });

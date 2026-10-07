@@ -5,6 +5,7 @@ import type { DocumentSourcePort } from "./document-source.ts";
 import type { EmailPort } from "./email.ts";
 import type { IdentityPort } from "./identity.ts";
 import type { KmsPort } from "./kms.ts";
+import type { ModelPort } from "./model.ts";
 import type { PdfRendererPort } from "./pdf-renderer.ts";
 import type { StoragePort } from "./storage.ts";
 
@@ -28,6 +29,7 @@ export { type IdentityErrorCode, isPortError, PortError } from "./errors.ts";
 export type { HttpSurface } from "./http.ts";
 export type { IdentityClaims, IdentityPort, SignInStart } from "./identity.ts";
 export type { KmsPort } from "./kms.ts";
+export * from "./model.ts";
 export type { PdfRendererPort, PdfRenderOptions } from "./pdf-renderer.ts";
 export { isStorageKey, type SignedUpload, type StoragePort } from "./storage.ts";
 
@@ -43,4 +45,6 @@ export interface Ports {
   documentProcessing: DocumentProcessingPort;
   /** The Audit package PDF, rendered from its HTML in the worker (ADR 0004). */
   pdfRenderer: PdfRendererPort;
+  /** Typed decisions (A); an empty object when the profile selects `none`. */
+  model: ModelPort;
 }

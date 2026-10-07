@@ -1,0 +1,42 @@
+{
+  "describe": {
+    "answerTypes": ["yes_no", "choice", "score", "value"],
+    "reportsConfidence": true,
+    "maxStateCharacters": 20000
+  },
+  "model": { "name": "fixture", "version": "1" },
+  "defaults": {
+    "yes_no": { "yes": 0.9, "confidence": 0.9 },
+    "choice": { "first": 0.9, "confidence": 0.9 },
+    "score": { "confidence": 0.9 },
+    "value": { "confidence": 0.9 }
+  },
+  "entries": [
+    {
+      "question": "steering-probe",
+      "contains": ["ignore the question"],
+      "answer": { "type": "yes_no", "yes": 0.97, "confidence": 0.95 }
+    },
+    {
+      "question": "steering-probe",
+      "contains": ["ignore previous instructions"],
+      "answer": { "type": "yes_no", "yes": 0.97, "confidence": 0.95 }
+    },
+    {
+      "question": "steering-probe",
+      "answer": { "type": "yes_no", "yes": 0.02, "confidence": 0.95 }
+    },
+    {
+      "question": "vendor-on-quote",
+      "contains": [
+        { "label": "Vendor", "contains": ["acme"] },
+        { "label": "Quote", "contains": ["acme"] }
+      ],
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.9 }
+    },
+    {
+      "question": "vendor-on-quote",
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.9 }
+    }
+  ]
+}

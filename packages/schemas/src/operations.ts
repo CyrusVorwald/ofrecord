@@ -104,6 +104,19 @@ export const operations = {
     permissions: ["project.manage"],
     confirmation: "Revoke this role.",
   },
+  "get-organization-settings": {
+    method: "GET",
+    path: "/organization/settings",
+    pathFields: [],
+    permissions: [],
+  },
+  "update-organization-settings": {
+    method: "PATCH",
+    path: "/organization/settings",
+    pathFields: [],
+    permissions: ["org.manage"],
+    confirmation: "Change the check ceiling.",
+  },
   "list-objects": {
     method: "GET",
     path: "/objects",

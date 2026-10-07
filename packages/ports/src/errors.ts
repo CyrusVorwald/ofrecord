@@ -24,6 +24,8 @@ type SourceErrorCode =
 type DocumentProcessingErrorCode = "provider_error";
 /** `unavailable` when the renderer cannot start; `render_failed` when one document could not be rendered. */
 type PdfRendererErrorCode = "render_failed" | "unavailable";
+/** `timeout` and `provider_error` are worth trying again; `invalid_input` is never sent. */
+type ModelErrorCode = "timeout" | "provider_error" | "invalid_input";
 
 export type PortErrorCode =
   | IdentityErrorCode
@@ -32,7 +34,8 @@ export type PortErrorCode =
   | KmsErrorCode
   | SourceErrorCode
   | DocumentProcessingErrorCode
-  | PdfRendererErrorCode;
+  | PdfRendererErrorCode
+  | ModelErrorCode;
 
 export class PortError<C extends PortErrorCode = PortErrorCode> extends Error {
   readonly code: C;

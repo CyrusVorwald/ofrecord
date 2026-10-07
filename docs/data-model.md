@@ -20,6 +20,7 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 | Table | Key fields | Scope | Phase |
 |---|---|---|---|
 | `organizations` | `name`, `slug`, `system_actor_id` | self | 1 |
+| `organization_settings` | `organization_id` (unique), `checks_ceiling` (`off` \| `advise` \| `require` \| `decide`; no row, or a null `checks_ceiling`, means the shape's default) | org | A |
 | `organization_edges` | `parent_organization_id`, `child_organization_id`, `kind` (`ownership` \| `monitoring`), `accepted_at`, `revoked_at` | parent | 2 |
 | `projects` | `organization_id`, `name`, `slug`, `next_case_number`, `archived_at` | org | 1 |
 | `actors` | `organization_id`, `kind` (`member` \| `external_participant` \| `agent` \| `automation` \| `api_token` \| `system`; `check` is A), `display_name`, `disabled_at` | org | 1 |
@@ -239,6 +240,7 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `organizations`, `actors`, `roles`, `document_types` | yes | yes | no | no |
 | `role_grants` | yes | yes | `revoked_at`, once, from null only, by trigger | no |
 | `projects` | yes | yes | `next_case_number`, `name`, `archived_at` | no |
+| `organization_settings` (A) | in a visible Organization | its home Organization | `checks_ceiling`, in its home Organization | no |
 | `members` | yes | yes | `idp_issuer`, `idp_subject`, `status` | no |
 | `objects` | yes | yes | `name`, `plural_name` | no |
 | `attributes` | yes | yes | `name`, `is_required`, `is_unique`, `default_value`, `config`, `archived_at` | no |

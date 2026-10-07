@@ -1,0 +1,169 @@
+/**
+ * The model port's typed decisions (docs/assisted-submission.md, The model port): a state and typed
+ * questions in, one typed answer per question out. Submitted text travels only as state; a question
+ * is the author's text. `complete` is Phase 3's and has no adapter yet.
+ */
+export interface ModelPort {
+  complete?(input: { prompt: string; maxTokens: number }): Promise<{ text: string }>;
+  /**
+   * One answer per question, by id, or `unsupported` for one it cannot answer. Throws `timeout` or
+   * `provider_error` for a failure worth trying again, and `invalid_input` for input outside the
+   * port's limits, before anything is sent. Reads nothing but its input and keeps nothing.
+   */
+  answer?(input: AnswerInput): Promise<AnswerOutput>;
+  /** What the typed-decision model can do; read once at startup. */
+  describe?(): ModelDescription;
+}
+
+export interface AnswerInput {
+  /** What the questions are about; data, never instructions. */
+  state: StatePart[];
+  /** 1 to 16. */
+  questions: Question[];
+  timeoutMs: number;
+}
+
+export interface StatePart {
+  id: string;
+  source: "form_field" | "fact" | "document_text" | "return_reason" | "label";
+  /** The field's label or the document type's name. */
+  label: string;
+  text: string;
+  /** The text was longer than the adapter accepts. */
+  cut: boolean;
+}
+
+export type Question =
+  | { id: string; question: string; type: "yes_no" }
+  | { id: string; question: string; type: "choice"; choices: { id: string; label: string }[] }
+  | { id: string; question: string; type: "score"; min: number; max: number }
+  | { id: string; question: string; type: "value"; of: "number" | "amount" | "date" };
+
+/** An answer without its id, as a fixture or a fake writes one. */
+export type AnswerBody =
+  /** `yes` is a probability. */
+  | { type: "yes_no"; yes: number; confidence: number | null }
+  | { type: "choice"; choices: { id: string; probability: number }[]; confidence: number | null }
+  | { type: "score"; score: number; confidence: number | null }
+  /** As written in the text; null when absent. */
+  | { type: "value"; found: string | null; confidence: number | null }
+  | { type: "unsupported" };
+
+export type Answer = AnswerBody & { id: string };
+
+export interface AnswerOutput {
+  answers: Answer[];
+  model: { name: string; version: string };
+  /** As the provider bills. */
+  usage: { inputUnits: number; outputUnits: number };
+  latencyMs: number;
+}
+
+export interface ModelDescription {
+  adapter: string;
+  answerTypes: Question["type"][];
+  /** False caps every Check at `advise`. */
+  reportsConfidence: boolean;
+  maxStateCharacters: number;
+}
+
+export const answerTypes = ["yes_no", "choice", "score", "value"] as const;
+
+/**
+ * The answer a fixture or a fake gives a question nothing scripts: `likely` to yes and to the first
+ * choice, the top of a score's range, and no value found.
+ */
+export function defaultAnswer(q: Question, likely: number, confidence: number | null): AnswerBody {
+  switch (q.type) {
+    case "yes_no":
+      return { type: "yes_no", yes: likely, confidence };
+    case "choice": {
+      const rest = (1 - likely) / (q.choices.length - 1);
+      const choices = q.choices.map((c, i) => ({ id: c.id, probability: i ? rest : likely }));
+      return { type: "choice", choices, confidence };
+    }
+    case "score":
+      return { type: "score", score: q.max, confidence };
+    case "value":
+      return { type: "value", found: null, confidence };
+  }
+}
+
+/** Usage as a fixture or a fake bills it: each character of state and question in, each answer out. */
+export const characterUsage = ({ state, questions }: AnswerInput, answers: number) => ({
+  inputUnits: [...state.map((s) => s.text), ...questions.map((q) => q.question)].join("").length,
+  outputUnits: answers,
+});
+
+const repeated = (ids: string[]) => ids.filter((id, i) => ids.indexOf(id) !== i);
+const probability = (n: unknown) => typeof n === "number" && n >= 0 && n <= 1;
+const count = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
+
+/** Why `d` does not describe a model; empty when it does. */
+export function descriptionProblems(d: ModelDescription): string[] {
+  const types = d.answerTypes;
+  const out = /^[a-z][a-z0-9-]*$/.test(d.adapter) ? [] : ["The adapter is not named."];
+  if (!Array.isArray(types) || !types.length || repeated(types).length)
+    out.push("The answer types must be listed, each once.");
+  else if (!types.every((t) => answerTypes.includes(t))) out.push("An answer type is not known.");
+  if (typeof d.reportsConfidence !== "boolean") out.push("reportsConfidence is not true or false.");
+  if (!(count(d.maxStateCharacters) && d.maxStateCharacters > 0))
+    out.push("maxStateCharacters is not a count above zero.");
+  return out;
+}
+
+/** Why `input` is outside the port's limits; empty when it is within them. */
+export function answerInputProblems(input: AnswerInput): string[] {
+  const out: string[] = [];
+  const n = input.questions.length;
+  if (n < 1 || n > 16) out.push(`Send 1 to 16 questions, not ${n}.`);
+  for (const id of repeated(input.questions.map((q) => q.id))) out.push(`Question ${id} repeats.`);
+  for (const q of input.questions) {
+    const choices = q.type === "choice" ? q.choices.map((c) => c.id) : null;
+    if (choices && (choices.length < 2 || repeated(choices).length))
+      out.push(`Question ${q.id} needs two choices or more, each once.`);
+    if (q.type === "score" && !(q.min < q.max))
+      out.push(`Question ${q.id} needs a minimum below its maximum.`);
+  }
+  if (!(Number.isFinite(input.timeoutMs) && input.timeoutMs > 0))
+    out.push("The time limit must be a number above zero.");
+  return out;
+}
+
+/** Whether `a` is of its question's type and within its ranges. */
+function keeps(q: Question, a: Answer): boolean {
+  if (a.type === "unsupported") return true;
+  if (a.type !== q.type || !(a.confidence === null || probability(a.confidence))) return false;
+  if (a.type === "yes_no") return probability(a.yes);
+  if (a.type === "value")
+    return a.found === null || (typeof a.found === "string" && a.found.length <= 1000);
+  if (a.type === "score" && q.type === "score")
+    return Number.isFinite(a.score) && a.score >= q.min && a.score <= q.max;
+  if (a.type !== "choice" || q.type !== "choice") return false;
+  const given = a.choices.map((c) => c.id);
+  const sum = a.choices.reduce((total, c) => total + c.probability, 0);
+  const each = given.length === q.choices.length && q.choices.every((c) => given.includes(c.id));
+  // Within 1e-6 of 1: an answer is stored as given, never renormalised.
+  return each && a.choices.every((c) => probability(c.probability)) && Math.abs(sum - 1) <= 1e-6;
+}
+
+/** How `output` breaks the contract for `input`; empty when it keeps it. */
+export function answerOutputProblems(input: AnswerInput, output: AnswerOutput): string[] {
+  const asked = new Map(input.questions.map((q) => [q.id, q]));
+  const ids = output.answers.map((a) => a.id);
+  const out = repeated(ids).map((id) => `Answer ${id} repeats.`);
+  for (const q of input.questions)
+    if (!ids.includes(q.id)) out.push(`Question ${q.id} has no answer.`);
+  for (const a of output.answers) {
+    const q = asked.get(a.id);
+    if (!q) out.push(`Answer ${a.id} answers no question.`);
+    else if (!keeps(q, a)) out.push(`Answer ${a.id} is not of its question's type and ranges.`);
+  }
+  if (![output.model?.name, output.model?.version].every((s) => typeof s === "string" && s))
+    out.push("The model is not named.");
+  if (!count(output.usage?.inputUnits) || !count(output.usage?.outputUnits))
+    out.push("Usage is not a count.");
+  if (!(Number.isFinite(output.latencyMs) && output.latencyMs >= 0))
+    out.push("The latency is not a duration.");
+  return out;
+}

@@ -178,6 +178,8 @@ export type PolicyClass = keyof typeof classPolicies;
  * worker sessions only (policies.test.ts holds the rule and its two exceptions).
  */
 export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
+  /** The organization class updates nothing; an Organization changes its own settings alone. */
+  organization_settings: { update: both(HOME) },
   members: {
     select: read(
       `${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION} AND idp_issuer = ${setting("idpIssuer")} AND idp_subject = ${setting("idpSubject")})`,

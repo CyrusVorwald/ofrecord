@@ -189,6 +189,8 @@ const unboundOrWorker = (branch: string) =>
 
 /** Extras that widen access for a bound session, each reviewed. */
 const reviewedWidenings: Record<string, string> = {
+  "organization_settings.update":
+    "The organization class updates nothing; an Organization updates its own settings, as the home class does.",
   "role_grants.select":
     "A session reads its own Member's grants, which its visible Projects come from.",
   "idempotency_keys.delete":

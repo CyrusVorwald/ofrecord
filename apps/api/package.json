@@ -18,6 +18,7 @@
     "@hono/node-server": "catalog:",
     "@hono/zod-openapi": "catalog:",
     "@ofrecord/adapter-chromium": "workspace:*",
+    "@ofrecord/adapter-endpoint": "workspace:*",
     "@ofrecord/adapter-local": "workspace:*",
     "@ofrecord/adapter-oidc": "workspace:*",
     "@ofrecord/db": "workspace:*",

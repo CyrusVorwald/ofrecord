@@ -258,6 +258,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     defaults: {
       require_sign_in_for_decisions: false,
       mcp_tier4_enabled: true,
+      checks_ceiling: "decide",
+      checks_organization_default: "profile",
       ...options.defaults,
     },
     publicUrl,

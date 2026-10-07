@@ -27,6 +27,7 @@ export const auditKinds = [
   "role.revoked",
   "project.created",
   "project.updated",
+  "settings.changed",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

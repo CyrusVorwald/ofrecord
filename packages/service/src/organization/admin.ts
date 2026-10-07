@@ -38,11 +38,14 @@ const rowOf = <K extends keyof Rows>(tx: Tx, table: K, id: string) =>
     table,
   );
 
-/** The audit entry of an administration write (docs/security.md, Application audit log), and its event. */
-async function record(
+/**
+ * The audit entry of an administration write (docs/security.md, Application audit log), and its
+ * event; an Organization setting has none until a page shows it live.
+ */
+export async function record(
   ctx: OperationContext,
   kind: AuditKind,
-  subjectKind: "member" | "role_grant" | "project",
+  subjectKind: "member" | "role_grant" | "project" | "organization",
   subjectId: string,
   detail: Record<string, unknown>,
 ) {
@@ -55,7 +58,8 @@ async function record(
     subjectId,
     detail,
   });
-  ctx.emit([{ type: `${subjectKind}.changed`, subjectId, projectId: null, payload: {} }]);
+  if (subjectKind !== "organization")
+    ctx.emit([{ type: `${subjectKind}.changed`, subjectId, projectId: null, payload: {} }]);
   return entry;
 }
 

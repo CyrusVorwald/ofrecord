@@ -396,6 +396,34 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toBe("23503");
   });
 
+  it("lets an Organization alone set its settings, and no other Organization change them", async () => {
+    const row = (org: { id: string }) =>
+      fx.rows.find((r) => r.table === "organization_settings" && r.organizationId === org.id)?.id;
+    const set = (session: Session, id: string | undefined) =>
+      as(session).query(`UPDATE organization_settings SET checks_ceiling = 'off' WHERE id = $1`, [
+        id,
+      ]);
+    expect((await set(fx.A.admin, row(fx.B))).rowCount).toBe(0);
+    expect(
+      await as(fx.A.admin).insert("organization_settings", {
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        created_by_actor_id: fx.A.adminActorId,
+      }),
+    ).toBe("42501");
+    // Rolled back, so the fixture keeps its value.
+    const own = await as(fx.A.admin).tx(
+      async (c) =>
+        (
+          await c.query(`UPDATE organization_settings SET checks_ceiling = NULL WHERE id = $1`, [
+            row(fx.A),
+          ])
+        ).rowCount,
+      { commit: false },
+    );
+    expect(own).toBe(1);
+  });
+
   it("refuses a row that names a Project of another Organization", async () => {
     const s = as(fx.B.admin);
     const object = (organizationId: string, projectId: string) =>
