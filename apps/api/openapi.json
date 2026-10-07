@@ -1041,6 +1041,296 @@
           }
         ]
       },
+      "Check": {
+        "additionalProperties": false,
+        "properties": {
+          "advice": {
+            "type": "string"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/CheckAnswer"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "question": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "reads": {
+            "items": {
+              "$ref": "#/components/schemas/CheckInput"
+            },
+            "type": "array"
+          },
+          "sample": {
+            "type": "number"
+          },
+          "setting": {
+            "enum": [
+              "advise",
+              "require",
+              "decide"
+            ],
+            "type": "string"
+          },
+          "threshold": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "question",
+          "answer",
+          "reads",
+          "setting"
+        ],
+        "type": "object"
+      },
+      "CheckAnswer": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "expect": {
+                "enum": [
+                  "yes",
+                  "no"
+                ],
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "yes_no"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "choices": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "label": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "expect": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": {
+                "enum": [
+                  "choice"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "choices",
+              "expect"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "expectAtLeast": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "score"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "min",
+              "max",
+              "expectAtLeast"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "compare": {
+                "additionalProperties": false,
+                "properties": {
+                  "op": {
+                    "enum": [
+                      "=",
+                      "<",
+                      "<=",
+                      ">",
+                      ">="
+                    ],
+                    "type": "string"
+                  },
+                  "with": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "field": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "field"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "fact": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "fact"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "within": {
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "op",
+                  "with"
+                ],
+                "type": "object"
+              },
+              "of": {
+                "enum": [
+                  "number",
+                  "amount",
+                  "date"
+                ],
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "value"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "of",
+              "compare"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "CheckInput": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "field"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "fact": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "fact"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "document": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "role": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "document"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "returnReason": {
+                "enum": [
+                  true
+                ],
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "returnReason"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "CitedPolicyVersion": {
         "properties": {
           "citation": {
@@ -2255,6 +2545,12 @@
       },
       "Finding": {
         "properties": {
+          "checkIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "code": {
             "type": "string"
           },
@@ -3346,6 +3642,237 @@
         ],
         "type": "object"
       },
+      "NewCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "advice": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "answer": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "expect": {
+                    "enum": [
+                      "yes",
+                      "no"
+                    ],
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "yes_no"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "choices": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "label": {
+                          "maxLength": 100,
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  },
+                  "expect": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "type": {
+                    "enum": [
+                      "choice"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "choices",
+                  "expect"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "expectAtLeast": {
+                    "type": "number"
+                  },
+                  "max": {
+                    "type": "number"
+                  },
+                  "min": {
+                    "type": "number"
+                  },
+                  "type": {
+                    "enum": [
+                      "score"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "min",
+                  "max",
+                  "expectAtLeast"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "compare": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "op": {
+                        "enum": [
+                          "=",
+                          "<",
+                          "<=",
+                          ">",
+                          ">="
+                        ],
+                        "type": "string"
+                      },
+                      "with": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "field": {
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "field"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "fact": {
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "fact"
+                            ],
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "within": {
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "op",
+                      "with"
+                    ],
+                    "type": "object"
+                  },
+                  "of": {
+                    "enum": [
+                      "number",
+                      "amount",
+                      "date"
+                    ],
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "value"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "of",
+                  "compare"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reads": {
+            "items": {
+              "$ref": "#/components/schemas/CheckInput"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "sample": {
+            "type": "number"
+          },
+          "setting": {
+            "enum": [
+              "advise",
+              "require",
+              "decide"
+            ],
+            "type": "string"
+          },
+          "threshold": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "question",
+          "answer",
+          "reads",
+          "setting"
+        ],
+        "type": "object"
+      },
       "ObjectRow": {
         "properties": {
           "archived_at": {
@@ -3569,6 +4096,52 @@
           "description": {
             "type": "string"
           },
+          "documentTypes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "checks": {
+                  "items": {
+                    "$ref": "#/components/schemas/Check"
+                  },
+                  "type": "array"
+                },
+                "type": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "checks"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "forms": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "checks": {
+                  "items": {
+                    "$ref": "#/components/schemas/Check"
+                  },
+                  "type": "array"
+                },
+                "form": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "form",
+                "checks"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "impact": {
             "$ref": "#/components/schemas/ImpactPolicy"
           },
@@ -3591,6 +4164,22 @@
               "$ref": "#/components/schemas/Requirement"
             },
             "type": "array"
+          },
+          "returnAsks": {
+            "additionalProperties": false,
+            "properties": {
+              "setting": {
+                "enum": [
+                  "advise",
+                  "require"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "setting"
+            ],
+            "type": "object"
           },
           "schemaVersion": {
             "enum": [
@@ -4306,6 +4895,12 @@
                 "type": "object"
               }
             ]
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "type": "array"
           },
           "cites": {
             "items": {
@@ -15300,6 +15895,13 @@
                           }
                         ]
                       },
+                      "checks": {
+                        "items": {
+                          "$ref": "#/components/schemas/NewCheck"
+                        },
+                        "maxItems": 20,
+                        "type": "array"
+                      },
                       "cites": {
                         "items": {
                           "minLength": 1,
@@ -18902,6 +19504,54 @@
                       "description": {
                         "type": "string"
                       },
+                      "documentTypes": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "checks": {
+                              "items": {
+                                "$ref": "#/components/schemas/NewCheck"
+                              },
+                              "maxItems": 20,
+                              "type": "array"
+                            },
+                            "type": {
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "checks"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "forms": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "checks": {
+                              "items": {
+                                "$ref": "#/components/schemas/NewCheck"
+                              },
+                              "maxItems": 20,
+                              "type": "array"
+                            },
+                            "form": {
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "form",
+                            "checks"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
                       "impact": {
                         "$ref": "#/components/schemas/ImpactPolicy"
                       },
@@ -19144,6 +19794,13 @@
                                 }
                               ]
                             },
+                            "checks": {
+                              "items": {
+                                "$ref": "#/components/schemas/NewCheck"
+                              },
+                              "maxItems": 20,
+                              "type": "array"
+                            },
                             "cites": {
                               "items": {
                                 "minLength": 1,
@@ -19341,6 +19998,22 @@
                           "type": "object"
                         },
                         "type": "array"
+                      },
+                      "returnAsks": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "setting": {
+                            "enum": [
+                              "advise",
+                              "require"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "setting"
+                        ],
+                        "type": "object"
                       },
                       "schemaVersion": {
                         "enum": [
@@ -20393,6 +21066,54 @@
                       "description": {
                         "type": "string"
                       },
+                      "documentTypes": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "checks": {
+                              "items": {
+                                "$ref": "#/components/schemas/NewCheck"
+                              },
+                              "maxItems": 20,
+                              "type": "array"
+                            },
+                            "type": {
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "checks"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "forms": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "checks": {
+                              "items": {
+                                "$ref": "#/components/schemas/NewCheck"
+                              },
+                              "maxItems": 20,
+                              "type": "array"
+                            },
+                            "form": {
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "form",
+                            "checks"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
                       "impact": {
                         "$ref": "#/components/schemas/ImpactPolicy"
                       },
@@ -20635,6 +21356,13 @@
                                 }
                               ]
                             },
+                            "checks": {
+                              "items": {
+                                "$ref": "#/components/schemas/NewCheck"
+                              },
+                              "maxItems": 20,
+                              "type": "array"
+                            },
                             "cites": {
                               "items": {
                                 "minLength": 1,
@@ -20832,6 +21560,22 @@
                           "type": "object"
                         },
                         "type": "array"
+                      },
+                      "returnAsks": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "setting": {
+                            "enum": [
+                              "advise",
+                              "require"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "setting"
+                        ],
+                        "type": "object"
                       },
                       "schemaVersion": {
                         "enum": [

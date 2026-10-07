@@ -1,0 +1,270 @@
+{
+  "schemaVersion": 2,
+  "name": "Purchase request",
+  "intake": "purchase-request",
+  "requirements": [
+    {
+      "id": "documents",
+      "name": "Quote and justification",
+      "kind": "submission",
+      "satisfiedBy": {
+        "any": true
+      },
+      "assignment": {
+        "role": "Requester"
+      },
+      "requires": {
+        "documents": [
+          {
+            "type": "quote"
+          },
+          {
+            "type": "justification",
+            "role": "justification"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "quote-matches",
+          "name": "Quote matches the request",
+          "question": "Does the quote name the vendor and the items requested?",
+          "answer": {
+            "type": "choice",
+            "choices": [
+              {
+                "id": "match",
+                "label": "Matches"
+              },
+              {
+                "id": "differs",
+                "label": "Differs"
+              }
+            ],
+            "expect": ["match"]
+          },
+          "reads": [
+            {
+              "document": "quote"
+            },
+            {
+              "returnReason": true
+            }
+          ],
+          "setting": "decide",
+          "threshold": 0.9,
+          "sample": 0.2
+        },
+        {
+          "id": "justified",
+          "name": "Justification given",
+          "question": "Does the justification say why the purchase is needed?",
+          "answer": {
+            "type": "score",
+            "min": 1,
+            "max": 5,
+            "expectAtLeast": 3
+          },
+          "reads": [
+            {
+              "document": "justification",
+              "role": "justification"
+            },
+            {
+              "fact": "amount"
+            }
+          ],
+          "setting": "advise"
+        }
+      ]
+    },
+    {
+      "id": "budget",
+      "name": "Budget review",
+      "kind": "review",
+      "dependsOn": ["documents"],
+      "satisfiedBy": {
+        "any": true
+      },
+      "assignment": {
+        "role": "Finance"
+      },
+      "cites": ["procurement-policy"],
+      "deadlineHours": 72
+    },
+    {
+      "id": "legal",
+      "name": "Legal review",
+      "kind": "review",
+      "enforcement": "mandatory",
+      "appliesWhen": {
+        "all": [
+          {
+            "attribute": "amount",
+            "is": [
+              {
+                "op": ">=",
+                "value": 25000
+              }
+            ]
+          }
+        ]
+      },
+      "dependsOn": ["documents"],
+      "satisfiedBy": {
+        "any": true
+      },
+      "assignment": {
+        "role": "Legal"
+      },
+      "cites": ["procurement-policy"]
+    },
+    {
+      "id": "approval",
+      "name": "Approval",
+      "kind": "approval",
+      "dependsOn": ["reviewed"],
+      "satisfiedBy": {
+        "any": true
+      },
+      "assignment": {
+        "role": "Approver"
+      },
+      "distinctFrom": ["documents"],
+      "cites": ["delegation-of-authority"],
+      "outcomes": [
+        {
+          "name": "Approve",
+          "effect": "satisfies"
+        },
+        {
+          "name": "Return",
+          "effect": "returns",
+          "returns": ["documents"]
+        },
+        {
+          "name": "Reject",
+          "effect": "rejects"
+        }
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "id": "review",
+      "name": "Review",
+      "requirements": ["documents", "budget", "legal"],
+      "completesAt": "reviewed"
+    },
+    {
+      "id": "decision",
+      "name": "Decision",
+      "requirements": ["approval"],
+      "entersWhen": "reviewed",
+      "completesAt": "approved"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "reviewed",
+      "name": "Reviewed",
+      "requires": ["documents", "budget", "legal"]
+    },
+    {
+      "id": "approved",
+      "name": "Approved",
+      "requires": ["approval"],
+      "final": "approved"
+    }
+  ],
+  "forms": [
+    {
+      "form": "purchase-request",
+      "checks": [
+        {
+          "id": "vendor-named",
+          "name": "Vendor named",
+          "question": "Does the vendor field name a company?",
+          "answer": {
+            "type": "yes_no"
+          },
+          "reads": [
+            {
+              "field": "vendor"
+            }
+          ],
+          "setting": "advise",
+          "advice": "Name the company you are buying from."
+        },
+        {
+          "id": "not-personal",
+          "name": "Not for personal use",
+          "question": "Does the request describe a personal purchase?",
+          "answer": {
+            "type": "yes_no",
+            "expect": "no"
+          },
+          "reads": [
+            {
+              "field": "description"
+            }
+          ],
+          "setting": "require"
+        },
+        {
+          "id": "total-matches",
+          "name": "Total matches the units",
+          "question": "What total do the units come to?",
+          "answer": {
+            "type": "value",
+            "of": "number",
+            "compare": {
+              "op": "=",
+              "with": {
+                "field": "total"
+              }
+            }
+          },
+          "reads": [
+            {
+              "field": "units"
+            }
+          ],
+          "setting": "advise"
+        }
+      ]
+    }
+  ],
+  "documentTypes": [
+    {
+      "type": "quote",
+      "checks": [
+        {
+          "id": "quote-amount",
+          "name": "Amount on the quote",
+          "question": "What total does the quote give?",
+          "answer": {
+            "type": "value",
+            "of": "amount",
+            "compare": {
+              "op": "<=",
+              "with": {
+                "fact": "amount"
+              },
+              "within": 1
+            }
+          },
+          "reads": [
+            {
+              "document": "quote"
+            }
+          ],
+          "setting": "require"
+        }
+      ]
+    }
+  ],
+  "returnAsks": {
+    "setting": "require"
+  }
+}

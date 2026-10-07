@@ -18,6 +18,12 @@
         "code": "sod-unverified",
         "level": "ok",
         "message": "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified."
+      },
+      {
+        "code": "check-reads",
+        "level": "ok",
+        "message": "Vendor named sends Vendor name to the model this deployment uses.",
+        "checkIds": ["vendor-named"]
       }
     ]
   },

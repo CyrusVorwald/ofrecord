@@ -15,6 +15,10 @@ export const refusals = {
     code: "not-a-person",
     message: `${actor} is not a person, so it cannot decide ${requirement}.`,
   }),
+  noDecidingCheck: (actor: string, requirement: string): Refusal => ({
+    code: "not-eligible",
+    message: `${actor} cannot decide ${requirement} because no check on it is set to decide.`,
+  }),
   /** `act` as `permission` takes its verb: "decide Budget review", "add evidence toward Budget review". */
   notEligible: (actor: string, act: string): Refusal => ({
     code: "not-eligible",

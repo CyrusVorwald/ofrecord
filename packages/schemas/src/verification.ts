@@ -13,6 +13,7 @@ export const Finding = z
     message: z.string(),
     requirementIds: z.array(z.string()).optional(),
     milestoneIds: z.array(z.string()).optional(),
+    checkIds: z.array(z.string()).optional(),
   })
   .meta({ id: "Finding" });
 export type Finding = z.infer<typeof Finding>;

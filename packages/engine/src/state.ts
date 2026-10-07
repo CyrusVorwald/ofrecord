@@ -2,7 +2,10 @@ import type {
   ActorKind,
   AttributeTypeName,
   Authority,
+  Check,
+  CheckAnswer,
   EvidenceKind,
+  FormField,
   HistoryChange,
   OutcomeEffect,
   ProcessDefinition,
@@ -107,7 +110,8 @@ export interface CaseState {
 
 export interface Actor {
   id: string;
-  kind: ActorKind;
+  /** `check`: the Actor every Check of the Organization decides as (docs/assisted-submission.md, Deciding). */
+  kind: ActorKind | "check";
   permissions: string[];
 }
 
@@ -119,4 +123,35 @@ export interface References {
   attributes: { slug: string; name: string; type: AttributeTypeName }[];
   members: string[];
   documentTypes: { slug: string; name: string }[];
+  /** What the Check findings need about the deployment; absent, no Check runs. */
+  checks?: CheckEnvironment;
+  /** Each Form's fields, which a Check reads; a Form not listed has its field reads left unverified. */
+  formFields?: FormReference[];
+}
+
+export type CheckSetting = Check["setting"];
+export type CheckCeiling = "off" | CheckSetting;
+
+/** The typed-decision adapter as it describes itself (docs/assisted-submission.md, model port). */
+export interface CheckModel {
+  answerTypes: CheckAnswer["type"][];
+  reportsConfidence: boolean;
+}
+
+/** What verification reads about this deployment's Checks (docs/assisted-submission.md). */
+export interface CheckEnvironment {
+  /** The lower of the Organization's and the profile's `checks_ceiling`. */
+  ceiling: CheckCeiling;
+  /** Null when the deployment has no typed-decision adapter. */
+  model: CheckModel | null;
+  /** Each Check's setting in the current version, by id; a new Check is absent. */
+  current: Record<string, CheckSetting>;
+  /** Each Check's scored runs and the hits among them, by id; absent is none. */
+  figures: Record<string, { hits: number; scored: number }>;
+}
+
+export interface FormReference {
+  slug: string;
+  name: string;
+  fields: Pick<FormField, "slug" | "label" | "type">[];
 }

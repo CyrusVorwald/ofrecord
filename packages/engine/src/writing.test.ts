@@ -1,4 +1,5 @@
 import {
+  type Check,
   channels,
   historyCommands,
   type ProcessDefinition,
@@ -12,6 +13,7 @@ import { consequence, difference } from "./difference.ts";
 import { decisionSentence, dueText, waitingOnPhrase } from "./evaluate/explain.ts";
 import { asks, evaluate } from "./evaluate/index.ts";
 import { findings } from "./findings.ts";
+import { check, checkReferences, environment, withChecks } from "./fixtures/checks.ts";
 import {
   names,
   purchaseRequest,
@@ -117,6 +119,9 @@ const name = {
   actor: "Ada Organization",
   attribute: "Form Amount",
   project: "Case Purchasing",
+  check: "Quote Document Check",
+  form: "Intake Form",
+  field: "Vendor Record Name",
 };
 const sampleNames = Object.values(name);
 
@@ -136,6 +141,8 @@ describe("how the engine writes", () => {
     const r = { id: "r", name: name.requirement };
     const o = { id: "o", name: name.other };
     const m = { id: "m", name: name.milestone };
+    const c = { check: { id: "c", name: name.check } };
+    const onR = { ...c, requirement: r };
     const rendered = [
       findings.dependencyCycle(r.name, o.name, ["r", "o"]),
       findings.dependencyCycle(r.name, r.name, ["r"]),
@@ -165,40 +172,120 @@ describe("how the engine writes", () => {
         "r",
       ),
       findings.applicabilityExplained(r.name, `${name.attribute} is at least 25,000`, [], "r"),
+      findings.checkDecidesJudgement(onR, r.name, "review"),
+      findings.checkDecideMisplaced(c, name.form),
+      findings.checkCannotSatisfy(onR, r.name),
+      findings.checkUnknownInput(onR, name.field, name.form),
+      findings.checkNoInput(onR),
+      findings.checkThresholdRange(onR, "threshold", "1.5"),
+      findings.checkThresholdMissing(onR),
+      findings.checkExpectsUnknown(onR, "a and b"),
+      findings.checkTooFewChoices(onR),
+      findings.checkCompareType(onR, "an amount", name.field, "text"),
+      findings.checkReturnReason(c, name.form),
+      findings.checkNeverRuns(c, name.form),
+      findings.checkCapped(onR, "decide", "require"),
+      findings.checksUnavailable(c),
+      findings.checkUnsupportedAnswer(onR, "a score"),
+      findings.checkWeakensSeparation(onR, o),
+      findings.checkUnproven(onR, 12),
+      findings.checkSettingRaised(onR, "advise", "require", 40, 50),
+      findings.checkReads(onR, `${name.field}, quote, and the reviewer's reason`),
     ];
-    // unknown-reference has a second form, for a stage's Completes at.
-    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 1);
+    // unknown-reference has a second form, for a stage's Completes at, and check-expects-unknown
+    // one for too few choices.
+    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 2);
     // Each finding's level decides whether a version can be saved, and its ids what it points at.
     expect(
-      rendered.map((f) => [f.code, f.level, f.requirementIds ?? [], f.milestoneIds ?? []]),
+      rendered.map((f) => [
+        f.code,
+        f.level,
+        f.requirementIds ?? [],
+        f.milestoneIds ?? [],
+        f.checkIds ?? [],
+      ]),
     ).toEqual([
-      ["dependency-cycle", "blocking", ["r", "o"], []],
-      ["dependency-cycle", "blocking", ["r"], []],
-      ["unknown-reference", "blocking", ["r"], []],
-      ["unknown-reference", "blocking", [], []],
-      ["unsatisfiable", "blocking", ["r"], []],
-      ["mandatory-bypass", "blocking", ["r"], ["m"]],
-      ["no-final", "blocking", [], []],
-      ["never-satisfies", "blocking", ["r"], []],
-      ["non-human-judgement", "blocking", ["r"], []],
-      ["duplicate-document-role", "blocking", ["r"], []],
-      ["sod-self-reference", "blocking", ["r"], []],
-      ["sod-unordered", "warning", ["r", "o"], []],
-      ["sod-unverified", "ok", [], []],
-      ["unreachable-milestone", "warning", ["r"], ["m"]],
-      ["milestone-requires-discretionary", "warning", ["r"], ["m"]],
-      ["return-empty", "warning", ["r"], []],
-      ["return-self", "blocking", ["r"], []],
-      ["stage-membership", "blocking", ["r"], []],
-      ["duplicate-id", "blocking", [], []],
-      ["test-type-mismatch", "blocking", ["r"], []],
-      ["mandatory-holds", "ok", ["r"], []],
-      ["applicability-explained", "ok", ["r"], []],
-      ["applicability-explained", "ok", ["r"], []],
+      ["dependency-cycle", "blocking", ["r", "o"], [], []],
+      ["dependency-cycle", "blocking", ["r"], [], []],
+      ["unknown-reference", "blocking", ["r"], [], []],
+      ["unknown-reference", "blocking", [], [], []],
+      ["unsatisfiable", "blocking", ["r"], [], []],
+      ["mandatory-bypass", "blocking", ["r"], ["m"], []],
+      ["no-final", "blocking", [], [], []],
+      ["never-satisfies", "blocking", ["r"], [], []],
+      ["non-human-judgement", "blocking", ["r"], [], []],
+      ["duplicate-document-role", "blocking", ["r"], [], []],
+      ["sod-self-reference", "blocking", ["r"], [], []],
+      ["sod-unordered", "warning", ["r", "o"], [], []],
+      ["sod-unverified", "ok", [], [], []],
+      ["unreachable-milestone", "warning", ["r"], ["m"], []],
+      ["milestone-requires-discretionary", "warning", ["r"], ["m"], []],
+      ["return-empty", "warning", ["r"], [], []],
+      ["return-self", "blocking", ["r"], [], []],
+      ["stage-membership", "blocking", ["r"], [], []],
+      ["duplicate-id", "blocking", [], [], []],
+      ["test-type-mismatch", "blocking", ["r"], [], []],
+      ["mandatory-holds", "ok", ["r"], [], []],
+      ["applicability-explained", "ok", ["r"], [], []],
+      ["applicability-explained", "ok", ["r"], [], []],
+      ["check-decides-judgement", "blocking", ["r"], [], ["c"]],
+      ["check-decide-misplaced", "blocking", [], [], ["c"]],
+      ["check-cannot-satisfy", "blocking", ["r"], [], ["c"]],
+      ["check-unknown-input", "blocking", ["r"], [], ["c"]],
+      ["check-no-input", "blocking", ["r"], [], ["c"]],
+      ["check-threshold-range", "blocking", ["r"], [], ["c"]],
+      ["check-threshold-missing", "blocking", ["r"], [], ["c"]],
+      ["check-expects-unknown", "blocking", ["r"], [], ["c"]],
+      ["check-expects-unknown", "blocking", ["r"], [], ["c"]],
+      ["check-compare-type", "blocking", ["r"], [], ["c"]],
+      ["check-return-reason", "blocking", [], [], ["c"]],
+      ["check-never-runs", "warning", [], [], ["c"]],
+      ["check-capped", "warning", ["r"], [], ["c"]],
+      ["checks-unavailable", "warning", [], [], ["c"]],
+      ["check-unsupported-answer", "warning", ["r"], [], ["c"]],
+      ["check-weakens-separation", "warning", ["r", "o"], [], ["c"]],
+      ["check-unproven", "warning", ["r"], [], ["c"]],
+      ["check-setting-raised", "ok", ["r"], [], ["c"]],
+      ["check-reads", "ok", ["r"], [], ["c"]],
     ]);
+    const checked = withChecks({
+      forms: [
+        {
+          form: "supplier",
+          checks: [
+            check("f", "Vendor Form Check", {
+              setting: "decide",
+              reads: [{ fact: "amount" }, { returnReason: true }],
+            }),
+          ],
+        },
+      ],
+      documentTypes: [
+        {
+          type: "quote",
+          checks: [
+            check("q", name.check, {
+              answer: { type: "value", of: "date", compare: { op: "=", with: { fact: "amount" } } },
+            }),
+          ],
+        },
+      ],
+      requirements: {
+        budget: [
+          check("b", "Budget Review Check", {
+            setting: "decide",
+            reads: [],
+            answer: { type: "score", min: 1, max: 5, expectAtLeast: 9 },
+          }),
+        ],
+        documents: [check("d", "Record Decision Check", { setting: "decide", threshold: 2 })],
+      },
+    });
     const verified = [
       ...verify(withMilestone("reviewed", { requires: ["documents"] }), references).findings,
       ...verify(purchaseRequest, references).findings,
+      ...verify(checked, checkReferences(environment({ ceiling: "require" }))).findings,
+      ...verify(checked, references).findings,
     ];
     expectWritten(
       [...rendered, ...verified].map((f) => f.message),
@@ -207,6 +294,9 @@ describe("how the engine writes", () => {
         ...definitionNames(purchaseRequest),
         "Procurement policy",
         "Delegation of authority",
+        "Vendor Form Check",
+        "Budget Review Check",
+        "Record Decision Check",
       ],
     );
   });
@@ -504,6 +594,7 @@ describe("how the engine writes", () => {
       refusals.notHuman(name.actor, r),
       refusals.notEligible(name.actor, `decide ${r}`),
       refusals.notEligible(name.actor, `add evidence toward ${r}`),
+      refusals.noDecidingCheck(name.actor, r),
       refusals.separationOfDuties(name.actor, name.other, r),
       refusals.unknownRequirement(),
       refusals.typeNotNeeded(r, "Budget"),
@@ -552,7 +643,8 @@ describe("how the engine writes", () => {
       refusals.projectHasOpenCases(name.project, 1),
       refusals.projectHasOpenCases(name.project, 3),
     ];
-    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length);
+    // not-eligible has a second sentence, for the Check Actor where no check may decide.
+    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 1);
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
@@ -566,6 +658,7 @@ describe("how the engine writes", () => {
         "not-eligible",
         `${name.actor} may not add evidence toward ${r} because they are not among the people asked.`,
       ],
+      ["not-eligible", `${name.actor} cannot decide ${r} because no check on it is set to decide.`],
       [
         "separation-of-duties",
         `${name.actor} cannot decide ${r} because they decided ${name.other}.`,
@@ -1276,6 +1369,53 @@ describe("how the engine writes", () => {
       `${name.requirement} is open again.`,
     ]);
     expectWritten(leads, sampleNames);
+  });
+
+  it("says which checks a migration adds, removes, and changes, by the rules", () => {
+    const named = (...ids: string[]) => ids.map((id) => check(id, `${id} Record Check`));
+    const migrate = (from: Check[], to: Check[], onto = "documents") => {
+      const p = preview(
+        caseWith({ definition: withChecks({ requirements: { documents: from } }) }),
+        { command: "migrate-case", definition: withChecks({ requirements: { [onto]: to } }) },
+        actors.kim,
+        at(9),
+      );
+      return p.ok ? p.difference.sentences : [];
+    };
+    const sentences = [
+      migrate(named("Alpha", "Beta"), [
+        check("Alpha", "Alpha Record Check", { setting: "require" }),
+        ...named("Gamma", "Delta"),
+      ]),
+      migrate(named("Alpha"), named("Alpha", "Beta")),
+      migrate(named("Alpha", "Beta", "Gamma"), [
+        ...named("Alpha"),
+        check("Beta", "Beta Record Check", { question: "Is it signed?" }),
+      ]),
+      // A check moved to another requirement as it was reads and runs elsewhere, so it changes.
+      migrate(named("Alpha"), named("Alpha"), "budget"),
+    ];
+    expect(sentences).toEqual([
+      [
+        "Nothing about this case changes.",
+        "This adds the checks Gamma Record Check and Delta Record Check.",
+        "This removes the check Beta Record Check.",
+        "This changes the check Alpha Record Check.",
+      ],
+      ["Nothing about this case changes.", "This adds the check Beta Record Check."],
+      [
+        "Nothing about this case changes.",
+        "This removes the check Gamma Record Check.",
+        "This changes the check Beta Record Check.",
+      ],
+      ["Nothing about this case changes.", "This changes the check Alpha Record Check."],
+    ]);
+    expectWritten(sentences.flat(), [
+      "Alpha Record Check",
+      "Beta Record Check",
+      "Gamma Record Check",
+      "Delta Record Check",
+    ]);
   });
 
   it("says a reconfirmation reconfirmed the decision, not that it chose an Outcome", () => {

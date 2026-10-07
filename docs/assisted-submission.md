@@ -50,7 +50,7 @@ type CheckInput =
 - **Answer types.** Yes or no; one of named choices; a score in a declared range; a value the model extracts and code compares. `expect` names the answer that raises no concern.
 - **Comparisons run in code.** Amounts, counts, and dates are never compared inside the model. A `value` Check asks the model only to find the value in the text; the service parses it to the declared type and compares it with the named field or fact, within `within` when given. A count of attached Documents is already a rule of the Requirement (`requires.documents`) and needs no Check.
 - **Version.** A Check's version is the number of the Process version it is read from. Its `id` is stable across versions, so its runs and scores follow it. A change to `question`, `answer`, or `reads` starts its track record again; a change to `setting`, `threshold`, `sample`, `name`, or `advice` does not.
-- **Migration.** `migrate-case` lists Checks added, removed, or changed in its preview. Runs and Decisions recorded under the earlier version stand.
+- **Migration.** `migrate-case` lists Checks added, removed, or changed in its preview, a sentence each after what it does to the case, or after "Nothing about this case changes." when it does nothing else: "This adds the check {names}.", "This removes the check {names}.", "This changes the check {names}.", with "checks" for several. A version that changes only Checks records no history entry. Runs and Decisions recorded under the earlier version stand.
 - **Limits.** At most 20 Checks on one Form, document type, or Requirement. `question` and `advice` are at most 300 characters.
 
 ## The dial and the ceiling
@@ -169,7 +169,7 @@ One Actor of kind `check` exists per Organization, named "Automated check", crea
 - The job that runs a Requirement's Checks stores the runs, then issues `decide` when the Requirement is open, its required Evidence is complete, every `decide` Check on it is clear with confidence at or above its threshold, no `require` Check on it holds, no run read text that was cut, no run suspected steering, and the item is not in the sample.
 - The command runs like any other: one transaction under the Case row lock, with the input hashes compared again under the lock. It runs under a session bound to the Check Actor, never the System Actor's, and records the Check Actor as subject and as Actor, `check` as channel, and `check` as authority. Its idempotency key is built from the Case Requirement and the input hash, so a retried job never decides twice.
 - The Decision takes the Requirement's first Outcome whose effect is `satisfies`, cites the Evidence the runs read, names its runs in `decisions.check_run_ids`, and carries the engine's sentence as rationale. A Check never returns, rejects, reconfirms, waives, or overrides.
-- The service lists the Check Actor as eligible for a Requirement only while the setting in force of one of its Checks is `decide`. The engine also requires that the definition carries such a Check on that Requirement.
+- The service lists the Check Actor as eligible for a Requirement only while the setting in force of one of its Checks is `decide`. The engine also requires that the definition carries such a Check on that Requirement, and otherwise refuses the Check Actor with `not-eligible`: "{actor} cannot decide {requirement} because no check on it is set to decide."
 - Otherwise the Requirement waits on the people its assignment policy names, as before. The notice of an Assignment on such a Requirement is held for two minutes (`send_after`), and dropped if the Check decided first.
 - The impact policy applies to a Check's Decision as to any other. When Evidence it cited is superseded, the Checks run over the new Evidence and, if clear, a new Decision replaces the affected one; otherwise the Requirement waits on its people.
 
@@ -420,20 +420,19 @@ Runs with the rest of verification on `check-process` and `save-process-version`
 | `check-no-input` | blocking | `reads` is empty | "{check} reads nothing, so it has nothing to answer from." |
 | `check-threshold-range` | blocking | `threshold` or `sample` outside 0 to 1 | "{check} has a {field} of {value}, which is not between 0 and 1." |
 | `check-threshold-missing` | blocking | `decide` with no `threshold` | "{check} decides on its own, so it needs a threshold." |
-| `check-duplicate-id` | blocking | two Checks share an id | "Two checks share the id {id}." |
-| `check-expects-unknown` | blocking | `expect` names no declared choice, fewer than two choices, or `expectAtLeast` outside the range | "{check} expects {answer}, which is not one of its answers." |
-| `check-compare-type` | blocking | a `value` answer compared with a field or fact of another type | "{check} compares {a type} with {input}, which is {another type}." |
-| `check-return-reason` | blocking | `returnReason` read by a Check on a Form or document type, or on a Requirement no Outcome returns | "{check} reads the reviewer's reason, but nothing returns {item}." |
+| `check-expects-unknown` | blocking | `expect` names no declared choice, fewer than two choices, or `expectAtLeast` outside the range | "{check} expects {answer}, which is not one of its answers."; with fewer than two choices, "{check} needs at least two choices." |
+| `check-compare-type` | blocking | a `value` answer compared with a field or fact of another type: a number goes with a number or rating, an amount with a currency or number, a date with a date or timestamp | "{check} compares {a type} with {input}, which is {another type}." |
+| `check-return-reason` | blocking | `returnReason` read by a Check on a Form or document type, or on a Requirement no Requirement's `returns` Outcome names, the default from `dependsOn` included | "{check} reads the reviewer's reason, but nothing returns {item}." |
 | `check-never-runs` | warning | a Form or document type with Checks that the Process never asks for | "{check} is attached to {item}, which this process never asks for." |
 | `check-capped` | warning | the setting is above the ceiling in force | "{check} is set to {setting}, but this deployment allows {ceiling} at most." |
 | `checks-unavailable` | warning | the definition has Checks and the adapter is absent or the ceiling is `off` | "Checks are unavailable in this deployment, so {check} will not run." |
 | `check-unsupported-answer` | warning | the adapter lacks the answer type | "{check} asks for {an answer type}, which this deployment's model cannot give." |
-| `check-weakens-separation` | warning | a `decide` Check on a Requirement another names in `distinctFrom` | "{check} may decide {requirement}, so {other} will not be compared with a person's decision." |
+| `check-weakens-separation` | warning | a `decide` Check on a Requirement that names another, or is named by another, in `distinctFrom` | "{check} may decide {requirement}, so {other} will not be compared with a person's decision." |
 | `check-unproven` | warning | the setting rises to `decide` with fewer than 60 scored submissions | "{check} is set to decide but has {n} scored submissions." |
 | `check-setting-raised` | ok | the setting is higher than in the current version | "{check} moves from {old} to {new}. Reviewers agreed with it in {hits} of {scored} scored runs." |
 | `check-reads` | ok | any Check | "{check} sends {inputs} to the model this deployment uses." |
 
-`unknown-reference` covers a `forms[].form` or `documentTypes[].type` that does not exist. `non-human-judgement` is unchanged. Each message has a fixture asserting the banned-word check.
+`unknown-reference` covers a `forms[].form` or `documentTypes[].type` that does not exist. `duplicate-id` covers two Checks that share an id: "Two checks share the id {id}." `non-human-judgement` is unchanged. Each message has a fixture asserting the banned-word check.
 
 ## Audit package
 

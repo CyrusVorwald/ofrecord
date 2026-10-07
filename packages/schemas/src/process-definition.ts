@@ -2,11 +2,11 @@ import { z } from "zod";
 import { named } from "./inputs.ts";
 
 /**
- * Phase 1 Process definition (docs/process-definition.md, Schema). Objects are strict so every
- * field marked Phase 2 or 3 in the document is rejected. The engine applies defaults at
- * verification and evaluation, never these schemas, so a saved definition is exactly what the
- * author wrote; `defaultEnforcement` is held here only so the engine and the Audit package read
- * one value.
+ * Phase 1 Process definition (docs/process-definition.md, Schema), with the Checks of the assisted
+ * submission slice. Objects are strict so every field marked Phase 2 or 3 in the document is
+ * rejected. The engine applies defaults at verification and evaluation, never these schemas, so a
+ * saved definition is exactly what the author wrote; `defaultEnforcement` is held here only so the
+ * engine and the Audit package read one value.
  */
 export const requirementKinds = ["review", "approval", "submission", "acknowledgement"] as const;
 export const enforcements = ["mandatory", "standard"] as const;
@@ -67,6 +67,67 @@ export const Outcome = z
   .meta({ id: "Outcome" });
 export type Outcome = z.infer<typeof Outcome>;
 
+const checkSettings = ["advise", "require", "decide"] as const;
+const valueKinds = ["number", "amount", "date"] as const;
+const compareOps = ["=", "<", "<=", ">", ">="] as const;
+
+const key = z.string().min(1);
+const choice = z.strictObject({ id: key, label: key });
+
+/** A Check's answer, with the rule for its choices, which an author's input bounds. */
+const checkAnswer = <C extends z.ZodType<z.infer<typeof choice>[]>>(choices: C) =>
+  z.discriminatedUnion("type", [
+    z.strictObject({ type: z.literal("yes_no"), expect: z.enum(["yes", "no"]).optional() }),
+    z.strictObject({ type: z.literal("choice"), choices, expect: z.array(z.string()) }),
+    z.strictObject({
+      type: z.literal("score"),
+      min: z.number(),
+      max: z.number(),
+      expectAtLeast: z.number(),
+    }),
+    z.strictObject({
+      type: z.literal("value"),
+      of: z.enum(valueKinds),
+      compare: z.strictObject({
+        op: z.enum(compareOps),
+        with: z.union([z.strictObject({ field: key }), z.strictObject({ fact: key })]),
+        within: z.number().min(0).optional(),
+      }),
+    }),
+  ]);
+export const CheckAnswer = checkAnswer(z.array(choice)).meta({ id: "CheckAnswer" });
+export type CheckAnswer = z.infer<typeof CheckAnswer>;
+
+export const CheckInput = z
+  .union([
+    z.strictObject({ field: key }),
+    z.strictObject({ fact: key }),
+    z.strictObject({ document: key, role: key.optional() }),
+    z.strictObject({ returnReason: z.literal(true) }),
+  ])
+  .meta({ id: "CheckInput" });
+export type CheckInput = z.infer<typeof CheckInput>;
+
+/**
+ * A typed question a model answers (docs/assisted-submission.md, The Check). Structure only: an
+ * empty `reads`, a threshold outside 0 to 1, or `decide` where it cannot decide parse, so
+ * verification can say what is wrong.
+ */
+export const Check = z
+  .strictObject({
+    id: z.string().min(1),
+    name: z.string().min(1, "Enter a name."),
+    question: z.string().min(1, "Enter a question."),
+    answer: CheckAnswer,
+    reads: z.array(CheckInput),
+    setting: z.enum(checkSettings),
+    threshold: z.number().optional(),
+    advice: z.string().optional(),
+    sample: z.number().optional(),
+  })
+  .meta({ id: "Check" });
+export type Check = z.infer<typeof Check>;
+
 const DocumentRequirement = z.strictObject({
   type: z.string().min(1),
   min: z.int().min(1).optional(),
@@ -97,6 +158,7 @@ export const Requirement = z
     reassignableByAssignee: z.boolean().optional(),
     deadlineHours: z.number().positive("A deadline is a number of hours above 0.").optional(),
     requireSignIn: z.boolean().optional(),
+    checks: z.array(Check).optional(),
   })
   .meta({ id: "Requirement" });
 export type Requirement = z.infer<typeof Requirement>;
@@ -136,6 +198,9 @@ export const ImpactPolicy = z
   .meta({ id: "ImpactPolicy" });
 export type ImpactPolicy = z.infer<typeof ImpactPolicy>;
 
+const FormChecks = z.strictObject({ form: z.string().min(1), checks: z.array(Check) });
+const DocumentTypeChecks = z.strictObject({ type: z.string().min(1), checks: z.array(Check) });
+
 export const ProcessDefinition = z
   .strictObject({
     schemaVersion: z.literal(2),
@@ -146,6 +211,9 @@ export const ProcessDefinition = z
     stages: z.array(Stage).optional(),
     milestones: z.array(Milestone),
     impact: ImpactPolicy.optional(),
+    forms: z.array(FormChecks).optional(),
+    documentTypes: z.array(DocumentTypeChecks).optional(),
+    returnAsks: z.strictObject({ setting: z.enum(["advise", "require"]) }).optional(),
   })
   .meta({ id: "ProcessDefinition" });
 export type ProcessDefinition = z.infer<typeof ProcessDefinition>;
@@ -155,13 +223,52 @@ export type ProcessDefinition = z.infer<typeof ProcessDefinition>;
  * characters. A stored version is read by ProcessDefinition, so one saved before the rule still reads.
  */
 const authored = { name: named() };
+/** Whether no two of the keys are the same. */
+const distinct = (keys: string[]) => new Set(keys).size === keys.length;
+/**
+ * A Check's question and advice at most 300 characters, a blank advice none, each input read once,
+ * at most 20 reads and 20 choices, and at most 20 Checks in one place.
+ */
+const NewCheck = Check.extend({
+  ...authored,
+  question: named("question", 300),
+  answer: checkAnswer(
+    z
+      .array(choice.extend({ label: named("label", 100) }))
+      .max(20, "A check offers at most 20 choices."),
+  ),
+  reads: z
+    .array(CheckInput)
+    .max(20, "A check reads at most 20 inputs.")
+    .refine(
+      (reads) => distinct(reads.map((r) => JSON.stringify(r))),
+      "A check reads each input once.",
+    ),
+  advice: z
+    .string()
+    .trim()
+    .max(300, "Advice is at most 300 characters.")
+    .transform((advice) => advice || undefined)
+    .optional(),
+}).meta({ id: "NewCheck" });
+const newChecks = (place: string) =>
+  z.array(NewCheck).max(20, `A ${place} takes at most 20 checks.`);
 export const NewRequirement = Requirement.extend({
   ...authored,
   outcomes: z.array(Outcome.extend(authored)).min(1).optional(),
+  checks: newChecks("requirement").optional(),
 });
 export const NewProcessDefinition = ProcessDefinition.extend({
   ...authored,
   requirements: z.array(NewRequirement),
   stages: z.array(Stage.extend(authored)).optional(),
   milestones: z.array(Milestone.extend(authored)),
+  forms: z
+    .array(FormChecks.extend({ checks: newChecks("form") }))
+    .refine((list) => distinct(list.map((f) => f.form)), "Each form appears once.")
+    .optional(),
+  documentTypes: z
+    .array(DocumentTypeChecks.extend({ checks: newChecks("document type") }))
+    .refine((list) => distinct(list.map((t) => t.type)), "Each document type appears once.")
+    .optional(),
 });

@@ -1,4 +1,5 @@
 import {
+  type Check,
   commandContracts,
   historyCommands,
   type ProcessDefinition,
@@ -7,6 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { consequence, difference } from "../difference.ts";
 import { evaluate } from "../evaluate/index.ts";
+import { check, checkActor, withChecks } from "../fixtures/checks.ts";
 import {
   purchaseRequest,
   references,
@@ -1347,6 +1349,33 @@ describe("migrate-case", () => {
     expect(back.entry.detail.migration?.notReAdded).toEqual(["budget"]);
     expect(status(back, "budget")).toBe("withdrawn");
   });
+
+  it("a migration's preview lists the checks added, removed, and changed", () => {
+    const s = caseWith({
+      ...submitted(),
+      eligibility: { ...submitted().eligibility, security: ["lee"] },
+    });
+    const definition = withChecks({ requirements: { documents: [check("q", "Quote check")] } }, v2);
+    const p = preview(s, { command: "migrate-case", definition }, actors.kim, now);
+    expect(p.ok && p.difference.sentences).toEqual([
+      "This introduces Security review.",
+      "This adds the check Quote check.",
+    ]);
+  });
+
+  it("a migration that changes only checks records nothing on the case", () => {
+    const definition = withChecks({
+      forms: [{ form: "purchase-request", checks: [check("q", "Quote check")] }],
+    });
+    const r = ok(caseWith(), { command: "migrate-case", definition }, actors.kim);
+    expect(r.changed).toBe(false);
+    expect(r.entry.detail.changes).toEqual([]);
+    expect(r.state.definition).toBe(definition);
+    expect(r.difference.sentences).toEqual([
+      "Nothing about this case changes.",
+      "This adds the check Quote check.",
+    ]);
+  });
 });
 
 describe("tightened", () => {
@@ -1425,6 +1454,64 @@ describe("a judgement by a non-person", () => {
     expect(refused(caseWith(), decideOn("documents", "Submit"), actors.system).code).toBe(
       "not-permitted",
     );
+  });
+});
+
+describe("a decision by the Check Actor", () => {
+  const decider = check("q", "Quote check", { setting: "decide", threshold: 0.9 });
+  const on = (id: string, ...checks: Check[]) => withChecks({ requirements: { [id]: checks } });
+  const asked = (definition: ProcessDefinition, base = caseWith()) =>
+    caseWith({
+      ...base,
+      definition,
+      evidence: [quote, justification],
+      lastSequence: Math.max(base.lastSequence, 3),
+      eligibility: { ...base.eligibility, documents: ["ana", "check"], budget: ["sam", "check"] },
+      names: { ...base.names, actors: { ...base.names.actors, check: "Automated check" } },
+    });
+
+  it("satisfies a submission whose definition carries a decide check", () => {
+    const r = ok(asked(on("documents", decider)), decideOn("documents", "Submit"), checkActor);
+    expect(r.decision).toMatchObject({ deciderId: "check", effect: "satisfies" });
+    expect(status(r, "documents")).toBe("satisfied");
+  });
+
+  it("is refused a submission or acknowledgement with no decide check", () => {
+    const holds = [check("a", "Advise check"), check("r", "Require check", { setting: "require" })];
+    const acknowledgement = withRequirement("documents", {
+      kind: "acknowledgement",
+      checks: holds,
+    });
+    for (const definition of [on("documents", ...holds), acknowledgement, purchaseRequest]) {
+      const outcome = definition === acknowledgement ? "Acknowledge" : "Submit";
+      expect(refused(asked(definition), decideOn("documents", outcome), checkActor)).toEqual({
+        code: "not-eligible",
+        message:
+          "Automated check cannot decide Quote and justification because no check on it is set to decide.",
+      });
+    }
+  });
+
+  it("is refused a review or approval as not a person, even with a decide check", () => {
+    const s = asked(on("budget", decider), submitted());
+    expect(refused(s, decideOn("budget", "Approve"), checkActor)).toEqual({
+      code: "not-a-person",
+      message: "Automated check is not a person, so it cannot decide Budget review.",
+    });
+  });
+
+  it("is offered decide in the actions list only where it may decide", () => {
+    const decides = (definition: ProcessDefinition) =>
+      evaluate(asked(definition), now, checkActor).actions.filter((a) => a.command === "decide");
+    expect(decides(on("documents", decider))).toEqual([
+      {
+        command: "decide",
+        requirementId: "documents",
+        outcomes: ["Submit"],
+        authority: "eligibility",
+      },
+    ]);
+    expect(decides(on("documents", { ...decider, setting: "require" }))).toEqual([]);
   });
 });
 

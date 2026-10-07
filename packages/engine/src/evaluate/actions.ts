@@ -1,4 +1,4 @@
-import type { Action, ActorKind, Authority, Refusal } from "@ofrecord/schemas";
+import type { Action, Authority, Refusal } from "@ofrecord/schemas";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
 import { isActive, isDecidable, isHeld, isPending, isSettled, isWorkable } from "../status.ts";
@@ -17,7 +17,7 @@ export const permissions = {
 export type Permission = (typeof permissions)[keyof typeof permissions];
 
 /** Only a person may make a judgement (docs/tenancy-and-authorization.md, Actors). */
-export const isPerson = (kind: ActorKind): boolean =>
+export const isPerson = (kind: Actor["kind"]): boolean =>
   kind === "member" || kind === "external_participant";
 
 /** The authority a reassignment rests on: managing assignments, or being asked when the Requirement allows it. */
@@ -34,8 +34,9 @@ export function askedOf(a: RequirementAnalysis, state: CaseState): string[] {
 /**
  * Why an Actor may not decide a Requirement, or null when they may: a person for a judgement (a
  * review or approval, docs/tenancy-and-authorization.md, Actors), with the permission, eligible,
- * and not barred by separation of duties (docs/case-model.md, Authority). The actions list and the
- * `decide` refusal both come from here, so they cannot disagree.
+ * and not barred by separation of duties (docs/case-model.md, Authority). The Check Actor decides
+ * only a Requirement that carries a `decide` Check (docs/assisted-submission.md, Deciding). The
+ * actions list and the `decide` refusal both come from here, so they cannot disagree.
  */
 export function decideRefusal(
   a: RequirementAnalysis,
@@ -46,6 +47,9 @@ export function decideRefusal(
   const name = actorName(state.names.actors, actor.id);
   if (!isPerson(actor.kind) && (a.spec.kind === "review" || a.spec.kind === "approval")) {
     return refusals.notHuman(name, a.spec.name);
+  }
+  if (actor.kind === "check" && !a.spec.checks?.some((c) => c.setting === "decide")) {
+    return refusals.noDecidingCheck(name, a.spec.name);
   }
   if (!actor.permissions.includes(permissions.complete)) {
     return refusals.permission(name, `decide ${a.spec.name}`);

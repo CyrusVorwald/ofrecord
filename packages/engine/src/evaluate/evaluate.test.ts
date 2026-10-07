@@ -1,5 +1,6 @@
 import type { Refusal } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
+import { check, withChecks } from "../fixtures/checks.ts";
 import { purchaseRequest, withRequirement } from "../fixtures/purchase-request.ts";
 import {
   actors,
@@ -1461,6 +1462,50 @@ describe("evaluate", () => {
     expect(ids({ ...s, policies: [...s.policies, v2b] }, new Date("2025-06-01"))).toEqual([
       "pp-v2b",
     ]);
+  });
+});
+
+describe("evaluation reads no check", () => {
+  it("evaluates a state and its actions the same with and without checks (criterion A4)", () => {
+    const decides = check("q", "Quote check", { setting: "decide", threshold: 0.9 });
+    const checked = withChecks({
+      forms: [{ form: "purchase-request", checks: [check("f", "Form check")] }],
+      documentTypes: [
+        { type: "quote", checks: [check("t", "Total check", { setting: "require" })] },
+      ],
+      requirements: { documents: [decides], budget: [check("b", "Budget check")] },
+    });
+    const quote = document(2, "documents", "doc-quote", "v1");
+    const submitted = { evidence: [quote], decisions: [decision(3, "documents", "ana")] };
+    const ret = decision(4, "budget", "sam", { outcome: "Return", effect: "returns" });
+    const returned = change(4, {
+      kind: "returned",
+      requirementId: "documents",
+      byRequirementId: "budget",
+      decisionId: ret.id,
+      by: "sam",
+    });
+    // Open, satisfied, returned, and ended.
+    // A6 adds the comparison with and without runs, when runs exist.
+    for (const base of [
+      caseWith(),
+      caseWith({ evidence: [quote], lastSequence: 2 }),
+      caseWith({ ...submitted, lastSequence: 3 }),
+      caseWith({
+        ...submitted,
+        decisions: [...submitted.decisions, ret],
+        changes: [returned],
+        lastSequence: 4,
+      }),
+      caseWith({ changes: [change(2, { kind: "ended", state: "closed", by: "kim" })] }),
+    ]) {
+      for (const actor of [actors.ana, actors.kim]) {
+        expect(evaluate({ ...base, definition: checked }, now, actor, actor.id)).toEqual(
+          evaluate(base, now, actor, actor.id),
+        );
+        expect(asks({ ...base, definition: checked }, now, actor)).toEqual(asks(base, now, actor));
+      }
+    }
   });
 });
 

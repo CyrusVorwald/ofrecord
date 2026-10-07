@@ -1,11 +1,32 @@
 import type { Finding } from "@ofrecord/schemas";
-import { capitalize, joinNames, theMilestone, withArticle } from "./text.ts";
+import { capitalize, count, joinNames, theMilestone, withArticle } from "./text.ts";
 
 /** A named thing a finding points at. */
 interface Named {
   id: string;
   name: string;
 }
+
+/** A Check a finding points at, and the Requirement it is attached to, if any. */
+interface OnCheck {
+  check: Named;
+  requirement?: Named;
+}
+
+/** A finding factory for a Check: the message `say` writes from the Check's name and `a`. */
+const onCheck =
+  <A extends unknown[]>(
+    code: string,
+    level: Finding["level"],
+    say: (check: string, ...a: A) => string,
+  ) =>
+  (c: OnCheck, ...a: A): Finding => ({
+    code,
+    level,
+    message: say(c.check.name, ...a),
+    checkIds: [c.check.id],
+    ...(c.requirement ? { requirementIds: [c.requirement.id] } : {}),
+  });
 
 /** One sentence per finding code (docs/process-definition.md, Verification). Only `message` is shown. */
 export const findings = {
@@ -144,4 +165,111 @@ export const findings = {
         : `${requirement} applies when ${sentence}.`,
     requirementIds: [id],
   }),
+  checkDecidesJudgement: onCheck(
+    "check-decides-judgement",
+    "blocking",
+    (check, requirement: string, kind: string) =>
+      `${check} cannot decide ${requirement}, which is ${withArticle(kind)} and must be decided by a person.`,
+  ),
+  checkDecideMisplaced: onCheck(
+    "check-decide-misplaced",
+    "blocking",
+    (check, item: string) =>
+      `${check} is attached to ${item}, so it can advise or hold but not decide.`,
+  ),
+  checkCannotSatisfy: onCheck(
+    "check-cannot-satisfy",
+    "blocking",
+    (check, requirement: string) =>
+      `${check} cannot decide ${requirement}, which everyone named must decide.`,
+  ),
+  checkUnknownInput: onCheck(
+    "check-unknown-input",
+    "blocking",
+    (check, input: string, owner: string) =>
+      `${check} reads ${input}, which ${owner} does not have.`,
+  ),
+  checkNoInput: onCheck(
+    "check-no-input",
+    "blocking",
+    (check) => `${check} reads nothing, so it has nothing to answer from.`,
+  ),
+  checkThresholdRange: onCheck(
+    "check-threshold-range",
+    "blocking",
+    (check, field: string, value: string) =>
+      `${check} has a ${field} of ${value}, which is not between 0 and 1.`,
+  ),
+  checkThresholdMissing: onCheck(
+    "check-threshold-missing",
+    "blocking",
+    (check) => `${check} decides on its own, so it needs a threshold.`,
+  ),
+  checkExpectsUnknown: onCheck(
+    "check-expects-unknown",
+    "blocking",
+    (check, answer: string) => `${check} expects ${answer}, which is not one of its answers.`,
+  ),
+  checkTooFewChoices: onCheck(
+    "check-expects-unknown",
+    "blocking",
+    (check) => `${check} needs at least two choices.`,
+  ),
+  checkCompareType: onCheck(
+    "check-compare-type",
+    "blocking",
+    (check, type: string, input: string, other: string) =>
+      `${check} compares ${type} with ${input}, which is ${other}.`,
+  ),
+  checkReturnReason: onCheck(
+    "check-return-reason",
+    "blocking",
+    (check, item: string) => `${check} reads the reviewer's reason, but nothing returns ${item}.`,
+  ),
+  checkNeverRuns: onCheck(
+    "check-never-runs",
+    "warning",
+    (check, item: string) => `${check} is attached to ${item}, which this process never asks for.`,
+  ),
+  checkCapped: onCheck(
+    "check-capped",
+    "warning",
+    (check, setting: string, ceiling: string) =>
+      `${check} is set to ${setting}, but this deployment allows ${ceiling} at most.`,
+  ),
+  checksUnavailable: onCheck(
+    "checks-unavailable",
+    "warning",
+    (check) => `Checks are unavailable in this deployment, so ${check} will not run.`,
+  ),
+  checkUnsupportedAnswer: onCheck(
+    "check-unsupported-answer",
+    "warning",
+    (check, answer: string) =>
+      `${check} asks for ${answer}, which this deployment's model cannot give.`,
+  ),
+  checkWeakensSeparation: (c: Required<OnCheck>, other: Named): Finding => ({
+    code: "check-weakens-separation",
+    level: "warning",
+    message: `${c.check.name} may decide ${c.requirement.name}, so ${other.name} will not be compared with a person's decision.`,
+    checkIds: [c.check.id],
+    requirementIds: [c.requirement.id, other.id],
+  }),
+  checkUnproven: onCheck(
+    "check-unproven",
+    "warning",
+    (check, scored: number) =>
+      `${check} is set to decide but has ${count(scored, "scored submission")}.`,
+  ),
+  checkSettingRaised: onCheck(
+    "check-setting-raised",
+    "ok",
+    (check, from: string, to: string, hits: number, scored: number) =>
+      `${check} moves from ${from} to ${to}. Reviewers agreed with it in ${hits} of ${scored} scored runs.`,
+  ),
+  checkReads: onCheck(
+    "check-reads",
+    "ok",
+    (check, inputs: string) => `${check} sends ${inputs} to the model this deployment uses.`,
+  ),
 };

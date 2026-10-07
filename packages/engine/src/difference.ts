@@ -106,9 +106,13 @@ const lostSentence = (c: Changes): string[] =>
 
 /**
  * What changed between two evaluations; "Nothing about this case changes." when the two are the
- * same, as for a migration to identical content.
+ * same, as for a migration to identical content. `notes` follow, as a migration's Checks do.
  */
-export function difference(before: Evaluation, after: Evaluation): Difference {
+export function difference(
+  before: Evaluation,
+  after: Evaluation,
+  notes: string[] = [],
+): Difference {
   const c = changesOf(before, after);
   const clauses = requirementClauses(c);
   const milestoneClauses = [
@@ -130,8 +134,12 @@ export function difference(before: Evaluation, after: Evaluation): Difference {
     milestonesReached: c.milestonesReached,
     milestonesLost: c.milestonesLost,
     ...(c.ended ? { ended: c.ended } : {}),
-    sentences:
-      canonical(before) === canonical(after) ? ["Nothing about this case changes."] : sentences,
+    sentences: [
+      ...(canonical(before) === canonical(after)
+        ? ["Nothing about this case changes."]
+        : sentences),
+      ...notes,
+    ],
     unattended: unaskedSentence(c),
   };
 }

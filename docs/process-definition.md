@@ -4,7 +4,7 @@ The versioned template a Case runs under: which Requirements can apply, how each
 
 ## Schema
 
-A Process version's `definition` holds one `ProcessDefinition`. References to Roles, Forms, Policies, Attributes, Parties, document types, and Members are by slug, name, or email, so a definition is portable and templates create what they name. Fields marked `// 2` or `// 3` are absent from the Phase 1 schema; the Phase 1 validator rejects them. Fields marked `// A` belong to the assisted submission slice, which follows Phase 1 ([Assisted submission](assisted-submission.md)); the Phase 1 validator rejects them too.
+A Process version's `definition` holds one `ProcessDefinition`. References to Roles, Forms, Policies, Attributes, Parties, document types, and Members are by slug, name, or email, so a definition is portable and templates create what they name. Fields marked `// 2` or `// 3` are absent from the Phase 1 schema; the Phase 1 validator rejects them. Fields marked `// A` belong to the assisted submission slice, which follows Phase 1 ([Assisted submission](assisted-submission.md)); they are accepted and verified from its first package, A1.
 
 ```ts
 type ProcessDefinition = {
@@ -233,7 +233,7 @@ Removing `legal` from `reviewed` yields: "A case can reach 'Approved' without 'L
 
 ## Verification
 
-Runs on `check-process` and `save-process-version`; blocking findings prevent saving. Only `message` is shown. Both also render each requirement, stage, and milestone in one sentence (`sentences`, by id), which a saved version keeps as rendered then: "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory." The dependency graph has edges Requirement → Requirement and Requirement → Milestone from `dependsOn`, Milestone → Requirement from `requires`, and Requirement → entry Milestone for Stage members; any cycle is blocking.
+Runs on `check-process` and `save-process-version`; blocking findings prevent saving. Only `message` is shown; `requirementIds`, `milestoneIds`, and `checkIds` (A) point a finding at its part. Both also render each requirement, stage, and milestone in one sentence (`sentences`, by id), which a saved version keeps as rendered then: "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory." The dependency graph has edges Requirement → Requirement and Requirement → Milestone from `dependsOn`, Milestone → Requirement from `requires`, and Requirement → entry Milestone for Stage members; any cycle is blocking.
 
 | Code | Level | Condition | Message |
 |---|---|---|---|
@@ -253,7 +253,7 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `return-empty` | warning | a `returns` Outcome resolves to no Requirement | "{requirement} has a return outcome that returns nothing." |
 | `return-self` | blocking | a `returns` Outcome names its own Requirement | "{requirement} cannot return itself." |
 | `stage-membership` | blocking | a Requirement in two Stages | "{requirement} is in more than one stage." |
-| `duplicate-id` | blocking | two requirements, two stages, or two milestones share an id; a requirement and a milestone may | "Two requirements share the id {id}.", and so for stages and milestones |
+| `duplicate-id` | blocking | two requirements, two stages, two milestones, or two Checks (A) share an id; a requirement and a milestone may | "Two requirements share the id {id}.", and so for stages, milestones, and checks |
 | `test-type-mismatch` | blocking | a test literal's type differs from the Attribute's, or an ordered comparison on text or yes/no | "{item} compares {attribute} with {type}, which it is not.", where {type} is "text", "a number", or "yes or no" |
 | `rule-overlap`, `rule-conflict`, `rule-unreachable`, `rule-gap` | 2 | table rules that can both match under `unique`; match with different results under `any`; are unreachable under `first`; leave declared inputs uncovered with no `otherwise` | "In {table}, rules {i} and {j} can both apply to the same case." and kin |
 | `check-decides-judgement` | A, blocking | a `decide` Check on a review or approval | "{check} cannot decide {requirement}, which is {a kind} and must be decided by a person." |
@@ -263,15 +263,14 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `check-no-input` | A, blocking | `reads` is empty | "{check} reads nothing, so it has nothing to answer from." |
 | `check-threshold-range` | A, blocking | `threshold` or `sample` outside 0 to 1 | "{check} has a {field} of {value}, which is not between 0 and 1." |
 | `check-threshold-missing` | A, blocking | `decide` with no `threshold` | "{check} decides on its own, so it needs a threshold." |
-| `check-duplicate-id` | A, blocking | two Checks share an id | "Two checks share the id {id}." |
-| `check-expects-unknown` | A, blocking | `expect` names no declared choice, fewer than two choices, or `expectAtLeast` outside the range | "{check} expects {answer}, which is not one of its answers." |
-| `check-compare-type` | A, blocking | a `value` answer compared with a field or fact of another type | "{check} compares {a type} with {input}, which is {another type}." |
-| `check-return-reason` | A, blocking | `returnReason` read by a Check on a Form or document type, or on a Requirement no Outcome returns | "{check} reads the reviewer's reason, but nothing returns {item}." |
+| `check-expects-unknown` | A, blocking | `expect` names no declared choice, fewer than two choices, or `expectAtLeast` outside the range | "{check} expects {answer}, which is not one of its answers."; with fewer than two choices, "{check} needs at least two choices." |
+| `check-compare-type` | A, blocking | a `value` answer compared with a field or fact of another type: a number goes with a number or rating, an amount with a currency or number, a date with a date or timestamp | "{check} compares {a type} with {input}, which is {another type}." |
+| `check-return-reason` | A, blocking | `returnReason` read by a Check on a Form or document type, or on a Requirement no Requirement's `returns` Outcome names, the default from `dependsOn` included | "{check} reads the reviewer's reason, but nothing returns {item}." |
 | `check-never-runs` | A, warning | a Form or document type with Checks that the Process never asks for | "{check} is attached to {item}, which this process never asks for." |
 | `check-capped` | A, warning | the setting is above the ceiling in force | "{check} is set to {setting}, but this deployment allows {ceiling} at most." |
 | `checks-unavailable` | A, warning | the definition has Checks and the adapter is absent or the ceiling is `off` | "Checks are unavailable in this deployment, so {check} will not run." |
 | `check-unsupported-answer` | A, warning | the adapter lacks the answer type | "{check} asks for {an answer type}, which this deployment's model cannot give." |
-| `check-weakens-separation` | A, warning | a `decide` Check on a Requirement another names in `distinctFrom` | "{check} may decide {requirement}, so {other} will not be compared with a person's decision." |
+| `check-weakens-separation` | A, warning | a `decide` Check on a Requirement that names another, or is named by another, in `distinctFrom` | "{check} may decide {requirement}, so {other} will not be compared with a person's decision." |
 | `check-unproven` | A, warning | the setting rises to `decide` with fewer than 60 scored submissions | "{check} is set to decide but has {n} scored submissions." |
 | `check-setting-raised` | A, ok | the setting is higher than in the current version | "{check} moves from {old} to {new}. Reviewers agreed with it in {hits} of {scored} scored runs." |
 | `check-reads` | A, ok | any Check | "{check} sends {inputs} to the model this deployment uses." |

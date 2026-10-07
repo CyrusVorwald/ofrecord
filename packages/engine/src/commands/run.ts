@@ -282,7 +282,7 @@ export function run(
 
   const before = projectionSet(ctx.analysis, state, now, reader);
   const after = projectionSet(analyze(next, now), next, now, reader);
-  const diff = difference(before.evaluation, after.evaluation);
+  const diff = difference(before.evaluation, after.evaluation, a.notes);
   const detail: HistoryDetail = {
     changes: changes.map(serializeChange),
     ...(opening.opened.length

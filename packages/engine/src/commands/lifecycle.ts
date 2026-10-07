@@ -1,4 +1,5 @@
 import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import { checkNotes } from "../checks.ts";
 import { normalize } from "../definition.ts";
 import { openAdditions } from "../evaluate/actions.ts";
 import type { CaseAnalysis } from "../evaluate/requirements.ts";
@@ -131,6 +132,7 @@ export const migrateCase: Handler<Input<"migrate-case">> = {
       changes,
       supersededDecisionIds,
       migration: plan,
+      notes: checkNotes(ctx.state.definition, ctx.input.definition),
       // A version that adds, removes, and tightens nothing moves the pointer and records no entry.
       changed: plan.added.length + plan.removed.length + plan.migrated.length > 0,
     };

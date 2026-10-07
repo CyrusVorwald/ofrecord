@@ -6,6 +6,7 @@ import type {
   VerificationReport,
 } from "@ofrecord/schemas";
 import { numericAttributeTypes } from "@ofrecord/schemas/lists";
+import { checksOf } from "./checks.ts";
 import {
   ancestors,
   findCycle,
@@ -30,6 +31,7 @@ import {
   documentAsk,
   literalType,
 } from "./text.ts";
+import { checkFindings } from "./verify-checks.ts";
 
 /**
  * How a member email is matched: without regard to case. `verify` checks named members this way and
@@ -292,7 +294,7 @@ const levelRank = { blocking: 0, warning: 1, ok: 2 } as const;
 function report(list: Finding[]): VerificationReport {
   const seen = new Set<string>();
   const distinct = list.filter((f) => {
-    const key = `${f.code}|${f.message}`;
+    const key = `${f.code}|${f.message}|${f.checkIds}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -303,27 +305,28 @@ function report(list: Finding[]): VerificationReport {
   return { findings: sorted, blocking: sorted.some((f) => f.level === "blocking") };
 }
 
-/** Each id repeated within its own list, before `normalize` keeps only the last of them. */
-const duplicateIdFindings = (d: ProcessDefinition): Finding[] =>
-  Object.entries({
-    requirements: d.requirements,
-    stages: d.stages ?? [],
-    milestones: d.milestones,
-  }).flatMap(([parts, list]) =>
-    list
-      .map((x) => x.id)
-      .filter((id, i, ids) => ids.indexOf(id) !== i)
-      .map((id) => findings.duplicateId(parts, id)),
+/** Each id repeated within its own list, once, before `normalize` keeps only the last of them. */
+const duplicateIdFindings = (lists: Record<string, { id: string }[]>): Finding[] =>
+  Object.entries(lists).flatMap(([parts, list]) =>
+    [...new Set(list.map((x) => x.id).filter((id, i, ids) => ids.indexOf(id) !== i))].map((id) =>
+      findings.duplicateId(parts, id),
+    ),
   );
 
 /** Verification on `check-process` and `save-process-version` (docs/process-definition.md). */
 export function verify(definition: ProcessDefinition, references: References): VerificationReport {
   const n = normalize(definition);
   return report([
-    ...duplicateIdFindings(definition),
+    ...duplicateIdFindings({
+      requirements: definition.requirements,
+      stages: definition.stages ?? [],
+      milestones: definition.milestones,
+      checks: checksOf(definition).map((c) => c.check),
+    }),
     ...referenceFindings(n, references),
     ...[...n.requirements.values()].flatMap((r) => requirementFindings(r, n, references)),
     ...structureFindings(n, references),
+    ...checkFindings(n, references),
   ]);
 }
 
@@ -344,5 +347,8 @@ export function verifyRequirement(
     ...referenceFindings(n, references).filter((f) => f.requirementIds?.includes(requirement.id)),
     ...requirementFindings(r, n, references),
     ...(cycle?.includes(requirementNode(requirement.id)) ? [cycleFinding(cycle, n)] : []),
+    ...checkFindings(n, references).filter((f) => f.requirementIds?.includes(requirement.id)),
+    // The definition was verified when saved, so a Check id repeated now is on the added Requirement.
+    ...duplicateIdFindings({ checks: checksOf(merged).map((c) => c.check) }),
   ]);
 }

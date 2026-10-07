@@ -37,6 +37,11 @@ describe("stored shapes", () => {
     expect(FormSchema.parse(form)).toEqual(form);
   });
 
+  it("read a definition with checks as it was saved", () => {
+    const definition = sample("checks-definition");
+    expect(ProcessDefinition.parse(definition)).toEqual(definition);
+  });
+
   it("read the purchase request's saved version: its report, its sentences, and its changes", () => {
     const version = sample("purchase-request-version") as Record<string, unknown>;
     expect(VerificationReport.parse(version.verification_report)).toEqual(

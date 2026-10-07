@@ -93,6 +93,8 @@ interface Applied {
   changedAttributes?: string[];
   reassignment?: { actorIds: string[] | null };
   migration?: Migration;
+  /** Sentences the difference ends with: what a migration does to the Checks. */
+  notes?: string[];
 }
 
 export interface Handler<I extends CommandInput = CommandInput> {

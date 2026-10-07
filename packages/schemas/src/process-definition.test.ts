@@ -226,3 +226,308 @@ describe("a stored definition's names", () => {
     expect(Requirement.parse({ ...example.requirements[0], name: long }).name).toBe(long);
   });
 });
+
+const check = (patch: Record<string, unknown> = {}) => ({
+  id: "c",
+  name: "Vendor on the quote",
+  question: "Does the quote name the vendor?",
+  answer: { type: "yes_no" },
+  reads: [{ document: "quote" }],
+  setting: "advise",
+  ...patch,
+});
+const withChecks = (checks: unknown[], rest: Record<string, unknown> = {}) => ({
+  ...withRequirement({ checks }),
+  ...rest,
+});
+
+describe("checks on a process definition", () => {
+  it("accepts a check on a form, a document type, and a requirement, with every answer and input kind, and return asks", () => {
+    const definition = withChecks(
+      [
+        check({
+          answer: {
+            type: "choice",
+            choices: [
+              { id: "a", label: "Matches" },
+              { id: "b", label: "Differs" },
+            ],
+            expect: ["a"],
+          },
+          reads: [{ document: "quote", role: "primary" }, { returnReason: true }],
+          setting: "decide",
+          threshold: 0.9,
+          sample: 0.2,
+          advice: "Attach the signed quote.",
+        }),
+        check({ id: "s", answer: { type: "score", min: 1, max: 5, expectAtLeast: 3 } }),
+        check({
+          id: "v",
+          answer: { type: "value", of: "date", compare: { op: "=", with: { field: "due" } } },
+          reads: [{ fact: "amount" }],
+        }),
+      ],
+      {
+        forms: [
+          {
+            form: "purchase-request",
+            checks: [
+              check({ id: "f", answer: { type: "yes_no", expect: "no" }, reads: [{ field: "x" }] }),
+            ],
+          },
+        ],
+        documentTypes: [
+          {
+            type: "quote",
+            checks: [
+              check({
+                id: "d",
+                setting: "require",
+                answer: {
+                  type: "value",
+                  of: "amount",
+                  compare: { op: ">=", with: { fact: "amount" }, within: 0 },
+                },
+              }),
+            ],
+          },
+        ],
+        returnAsks: { setting: "advise" },
+      },
+    );
+    expect(ProcessDefinition.parse(definition)).toEqual(definition);
+    expect(NewProcessDefinition.parse(definition)).toEqual(definition);
+  });
+
+  it("leaves to verification what verification finds", () => {
+    const definition = withChecks(
+      [
+        check({ reads: [] }),
+        check({ setting: "decide", threshold: 1.5, sample: -1 }),
+        check({ setting: "decide" }),
+        check({ answer: { type: "choice", choices: [{ id: "a", label: "A" }], expect: ["z"] } }),
+        check({ answer: { type: "score", min: 5, max: 1, expectAtLeast: 9 } }),
+      ],
+      { forms: [{ form: "elsewhere", checks: [check({ setting: "decide" })] }] },
+    );
+    expect(ProcessDefinition.safeParse(definition).success).toBe(true);
+    expect(NewProcessDefinition.safeParse(definition).success).toBe(true);
+  });
+
+  it.each([
+    ["a setting of off", withChecks([check({ setting: "off" })])],
+    ["an unknown answer type", withChecks([check({ answer: { type: "text" } })])],
+    [
+      "an expected answer not offered",
+      withChecks([check({ answer: { type: "yes_no", expect: "maybe" } })]),
+    ],
+    [
+      "an operator not offered",
+      withChecks([
+        check({
+          answer: { type: "value", of: "number", compare: { op: "!=", with: { fact: "a" } } },
+        }),
+      ]),
+    ],
+    [
+      "a value of a kind not offered",
+      withChecks([
+        check({ answer: { type: "value", of: "text", compare: { op: "=", with: { fact: "a" } } } }),
+      ]),
+    ],
+    [
+      "a comparison with two sources",
+      withChecks([
+        check({
+          answer: {
+            type: "value",
+            of: "number",
+            compare: { op: "=", with: { fact: "a", field: "b" } },
+          },
+        }),
+      ]),
+    ],
+    [
+      "a negative within",
+      withChecks([
+        check({
+          answer: {
+            type: "value",
+            of: "number",
+            compare: { op: "=", with: { fact: "a" }, within: -1 },
+          },
+        }),
+      ]),
+    ],
+    [
+      "a choice with an empty id",
+      withChecks([
+        check({ answer: { type: "choice", choices: [{ id: "", label: "A" }], expect: [] } }),
+      ]),
+    ],
+    [
+      "a choice with an empty label",
+      withChecks([
+        check({ answer: { type: "choice", choices: [{ id: "a", label: "" }], expect: [] } }),
+      ]),
+    ],
+    ["an input with two keys", withChecks([check({ reads: [{ field: "a", fact: "b" }] })])],
+    ["an empty field", withChecks([check({ reads: [{ field: "" }] })])],
+    ["an empty fact", withChecks([check({ reads: [{ fact: "" }] })])],
+    ["an empty document type", withChecks([check({ reads: [{ document: "" }] })])],
+    ["an empty role", withChecks([check({ reads: [{ document: "quote", role: "" }] })])],
+    [
+      "a comparison with an empty field",
+      withChecks([
+        check({
+          answer: { type: "value", of: "number", compare: { op: "=", with: { field: "" } } },
+        }),
+      ]),
+    ],
+    [
+      "a comparison with an empty fact",
+      withChecks([
+        check({
+          answer: { type: "value", of: "number", compare: { op: "=", with: { fact: "" } } },
+        }),
+      ]),
+    ],
+    ["a return reason of false", withChecks([check({ reads: [{ returnReason: false }] })])],
+    ["an unknown key on a check", withChecks([check({ model: "x" })])],
+    ["an empty check id", withChecks([check({ id: "" })])],
+    ["return asks set to decide", { ...example, returnAsks: { setting: "decide" } }],
+    ["a forms entry without checks", { ...example, forms: [{ form: "purchase-request" }] }],
+    ["a forms entry with an empty form", { ...example, forms: [{ form: "", checks: [] }] }],
+    [
+      "a document type entry with an empty type",
+      { ...example, documentTypes: [{ type: "", checks: [] }] },
+    ],
+  ])("rejects %s", (_name, definition) => {
+    expect(ProcessDefinition.safeParse(definition).success).toBe(false);
+  });
+
+  it("says in plain words what an empty check name or question needs", () => {
+    const result = ProcessDefinition.safeParse(withChecks([check({ name: "", question: "" })]));
+    expect(result.error?.issues.map((i) => [i.path, i.message])).toEqual([
+      [["requirements", 0, "checks", 0, "name"], "Enter a name."],
+      [["requirements", 0, "checks", 0, "question"], "Enter a question."],
+    ]);
+  });
+});
+
+describe("a definition's checks as an author gives them", () => {
+  const issues = (definition: unknown) =>
+    NewProcessDefinition.safeParse(definition).error?.issues.map((i) => [i.path, i.message]);
+  const at = ["requirements", 0, "checks", 0];
+
+  it("trim the name, question, and advice, and hold them to their lengths", () => {
+    const parsed = NewProcessDefinition.parse(
+      withChecks([check({ name: "  Vendor  ", question: " Is it? ", advice: " Fix it. " })]),
+    );
+    expect(parsed.requirements[0]?.checks?.[0]).toMatchObject({
+      name: "Vendor",
+      question: "Is it?",
+      advice: "Fix it.",
+    });
+    expect(issues(withChecks([check({ name: "n".repeat(201) })]))).toEqual([
+      [[...at, "name"], "A name is at most 200 characters."],
+    ]);
+    expect(
+      issues(
+        withChecks([
+          check({ name: "n".repeat(200), question: "q".repeat(300), advice: "a".repeat(300) }),
+        ]),
+      ),
+    ).toBeUndefined();
+    expect(issues(withChecks([check({ question: "q".repeat(301) })]))).toEqual([
+      [[...at, "question"], "A question is at most 300 characters."],
+    ]);
+    expect(issues(withChecks([check({ advice: "a".repeat(301) })]))).toEqual([
+      [[...at, "advice"], "Advice is at most 300 characters."],
+    ]);
+    const blank = NewProcessDefinition.parse(withChecks([check({ advice: "  " })]));
+    expect(blank.requirements[0]?.checks?.[0]?.advice).toBeUndefined();
+  });
+
+  it("read each input once and offer at most 20 inputs and 20 choices, each label at most 100", () => {
+    const choices = (n: number, label = "A") =>
+      check({
+        answer: {
+          type: "choice",
+          choices: Array.from({ length: n }, (_, i) => ({ id: `c${i}`, label })),
+          expect: [],
+        },
+      });
+    const reads = (n: number) => Array.from({ length: n }, (_, i) => ({ field: `f${i}` }));
+    expect(issues(withChecks([check({ reads: reads(20) }), choices(20, "l".repeat(100))]))).toBe(
+      undefined,
+    );
+    expect(issues(withChecks([check({ reads: reads(21) })]))).toEqual([
+      [[...at, "reads"], "A check reads at most 20 inputs."],
+    ]);
+    expect(issues(withChecks([choices(21)]))).toEqual([
+      [[...at, "answer", "choices"], "A check offers at most 20 choices."],
+    ]);
+    expect(issues(withChecks([choices(2, "l".repeat(101))]))).toEqual([
+      [[...at, "answer", "choices", 0, "label"], "A label is at most 100 characters."],
+      [[...at, "answer", "choices", 1, "label"], "A label is at most 100 characters."],
+    ]);
+    const twice = [
+      { document: "quote", role: "signed" },
+      { field: "a" },
+      { role: "signed", document: "quote" },
+    ];
+    expect(issues(withChecks([check({ reads: twice })]))).toEqual([
+      [[...at, "reads"], "A check reads each input once."],
+    ]);
+    const stored = withChecks([check({ reads: twice }), choices(21, "l".repeat(101))]);
+    expect(ProcessDefinition.safeParse(stored).success).toBe(true);
+  });
+
+  it("name each form and each document type once, so 20 checks a place holds", () => {
+    const many = (prefix: string) =>
+      Array.from({ length: 20 }, (_, i) => check({ id: `${prefix}${i}` }));
+    const forms = [
+      { form: "f", checks: many("a") },
+      { form: "f", checks: many("b") },
+    ];
+    const types = [
+      { type: "t", checks: [] },
+      { type: "t", checks: [] },
+    ];
+    expect(issues({ ...example, forms, documentTypes: types })).toEqual([
+      [["forms"], "Each form appears once."],
+      [["documentTypes"], "Each document type appears once."],
+    ]);
+    expect(ProcessDefinition.safeParse({ ...example, forms, documentTypes: types }).success).toBe(
+      true,
+    );
+  });
+
+  it("say where a choice answer misses its expected choices", () => {
+    expect(
+      issues(
+        withChecks([check({ answer: { type: "choice", choices: [{ id: "a", label: "A" }] } })]),
+      ),
+    ).toEqual([[[...at, "answer", "expect"], "Invalid input: expected array, received undefined"]]);
+  });
+
+  it("take at most 20 checks on a requirement, a form, or a document type", () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => check({ id: `c${i}` }));
+    expect(issues(withChecks(many(20)))).toBeUndefined();
+    expect(issues(withChecks(many(21)))).toEqual([
+      [["requirements", 0, "checks"], "A requirement takes at most 20 checks."],
+    ]);
+    expect(issues({ ...example, forms: [{ form: "f", checks: many(21) }] })).toEqual([
+      [["forms", 0, "checks"], "A form takes at most 20 checks."],
+    ]);
+    expect(issues({ ...example, documentTypes: [{ type: "t", checks: many(21) }] })).toEqual([
+      [["documentTypes", 0, "checks"], "A document type takes at most 20 checks."],
+    ]);
+    const stored = {
+      ...withChecks([...many(20), check({ id: "long", question: "q".repeat(400) })]),
+      forms: [{ form: "f", checks: many(21) }],
+    };
+    expect(ProcessDefinition.parse(stored)).toEqual(stored);
+  });
+});
