@@ -50,7 +50,7 @@ export const EVENTS_CHANNEL = "ofrecord_events";
 /** What `pg_notify` carries on commit; the stream wakes the Organization it names. */
 export const EventNotification = z.object({
   organization_id: z.string(),
-  last_sequence: z.number().int(),
+  last_sequence: z.int(),
 });
 export type EventNotification = z.infer<typeof EventNotification>;
 

@@ -29,7 +29,11 @@ const MENTION = new RegExp(
   `^${MENTION_SCHEME}:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`,
   "i",
 );
-commentMarkdown.validateLink = (url) => /^(https?|mailto):/i.test(url) || MENTION.test(url);
+export const isCommentLink = (url: string) => /^(https?|mailto):/i.test(url);
+commentMarkdown.validateLink = (url) => isCommentLink(url) || MENTION.test(url);
+
+/** The Actor a `mention` token names. */
+export const mentionId = (t: Token): string => (t.meta as { id: string }).id;
 
 /**
  * A link to an Actor with the "@" typed before it becomes one `mention` token naming the Actor; a
@@ -131,7 +135,7 @@ function leaf(t: Token): CommentNode[] {
     case "hardbreak":
       return [{ tag: "br", children: [] }];
     case "mention":
-      return [{ mention: (t.meta as { id: string }).id }];
+      return [{ mention: mentionId(t) }];
     default:
       return [];
   }
@@ -145,7 +149,7 @@ export const mentionIds = (body: string): string[] => [
     commentMarkdown
       .parse(body, {})
       .flatMap((block) => block.children ?? [])
-      .flatMap((t) => (t.type === "mention" ? [(t.meta as { id: string }).id] : [])),
+      .flatMap((t) => (t.type === "mention" ? [mentionId(t)] : [])),
   ),
 ];
 

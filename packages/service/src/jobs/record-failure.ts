@@ -24,7 +24,7 @@ export const RECORD_JOB_FAILURE_JOB = "record-job-failure";
 export const RecordJobFailurePayload = z.object({
   job_id: z.string(),
   job_kind: z.string(),
-  attempts: z.number().int(),
+  attempts: z.int(),
   error: z.string(),
   payload: z.record(z.string(), z.unknown()),
 });

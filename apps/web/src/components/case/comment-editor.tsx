@@ -1,4 +1,4 @@
-import { commentMarkdown } from "@ofrecord/schemas/comment-markdown";
+import { commentMarkdown, isCommentLink, mentionId } from "@ofrecord/schemas/comment-markdown";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { commentClasses } from "@ofrecord/ui/classes/comment";
 import { textareaClasses } from "@ofrecord/ui/classes/textarea";
@@ -58,7 +58,7 @@ const content = [
     ...classes("a"),
     openOnClick: false,
     defaultProtocol: "https",
-    isAllowedUri: (url) => /^(https?|mailto):/i.test(url),
+    isAllowedUri: isCommentLink,
     shouldAutoLink: (url) => /^https?:\/\//i.test(url),
   }),
 ];
@@ -85,7 +85,7 @@ const tokens: ConstructorParameters<typeof MarkdownParser>[2] = {
   link: { mark: "link", getAttrs: (token) => ({ href: token.attrGet("href") }) },
   mention: {
     node: "mention",
-    getAttrs: (token) => ({ id: (token.meta as { id: string }).id, label: token.content }),
+    getAttrs: (token) => ({ id: mentionId(token), label: token.content }),
   },
 };
 

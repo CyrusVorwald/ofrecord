@@ -32,8 +32,8 @@
       "reason": "Lowered by the ports and db read's fix pass: storage's head and StoredObject left the port."
     },
     "@ofrecord/schemas": {
-      "lines": 4732,
-      "reason": "The paired read (6 October 2026): the closed lists for channels, permission names, and counted attribute types, the tier on the operations table, due_text, and the refinements the dynamic review's input rules required."
+      "lines": 4684,
+      "reason": "stack audit: audit rows derived from the contract rows, z.int, extend keeps checks"
     },
     "@ofrecord/service": {
       "lines": 14364,

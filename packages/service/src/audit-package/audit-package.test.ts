@@ -1,12 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { formatInstant } from "@ofrecord/engine";
 import {
-  AssignmentRow,
   AuditBundle,
   AuditManifest,
   CommentRow,
-  DecisionRow,
-  EvidenceRow,
   EvidenceStatus,
   FileInfo,
   FormResponseRow,
@@ -512,26 +509,8 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     };
     // The package prints each entry's sentence in its timeline, not beside the entry.
     drift(HistoryEntryPublic.omit({ sentence: true }), c.history);
-    // The package names each cited Policy version once, in `policy_versions`, not beside each
-    // Decision, and prints each Decision's sentence in its timeline.
-    drift(DecisionRow.omit({ policy_versions: true, sentence: true }), c.decisions);
-    drift(EvidenceRow, c.evidence);
     // The package prints a value's text as `value_text` and names each Case once, in `cases`.
     drift(ValueRow.omit({ text: true, case_number: true, project_id: true }), c.attribute_history);
-    // The package names a Case, a Requirement, and a Role once, elsewhere, so its Assignments carry
-    // the table's columns without the names a public list adds beside them.
-    drift(
-      AssignmentRow.omit({
-        project_id: true,
-        case_number: true,
-        case_title: true,
-        requirement_name: true,
-        requirement_kind: true,
-        assignee_role: true,
-        overdue: true,
-      }),
-      c.assignments,
-    );
     // A deleted Comment has no body here, as in the public read; an unedited one leaves out
     // `edited_at`, so a package with no edits keeps its bytes.
     drift(CommentRow.omit({ edited_at: true }), c.comments);

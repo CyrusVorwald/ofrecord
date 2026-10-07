@@ -18,7 +18,7 @@ export const PolicyVersionRow = z
   .object({
     id: z.string(),
     policy_id: z.string(),
-    version_number: z.number().int(),
+    version_number: z.int(),
     text: z.string(),
     effective_from: z.iso.date(),
     effective_until: z.iso.date().nullable(),

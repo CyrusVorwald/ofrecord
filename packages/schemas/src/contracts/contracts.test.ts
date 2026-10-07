@@ -36,10 +36,10 @@ describe("contracts", () => {
       const body = commandBodies[c.name];
       const fields = Object.keys(c.input.shape);
       expect(fields, c.name).toEqual([
+        ...Object.keys(body.shape),
         ...(c.name === "start-case"
           ? ["project_id"]
           : ["project_id", "case_id", "expected_version"]),
-        ...Object.keys(body.shape),
       ]);
     }
   });

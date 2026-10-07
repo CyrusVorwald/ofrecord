@@ -41,10 +41,7 @@ export const startCase = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/cases",
-  input: z
-    .object({ project_id: rowId })
-    .extend(StartCase.shape)
-    .check(...(StartCase.def.checks as never[])),
+  input: StartCase.extend({ project_id: rowId }),
   output: CommandOutput,
   status: 201,
   permissions: ["project.write"],
@@ -59,13 +56,7 @@ export type CaseCommandName = Exclude<keyof typeof commandBodies, "start-case">;
 
 /** A command's input: the Case it runs on, the version last seen, and its body, with its checks. */
 const commandInput = <B extends z.ZodRawShape>(body: z.ZodObject<B>) =>
-  z
-    .object({ project_id: rowId, case_id: rowId, expected_version: z.number().int().optional() })
-    .extend(body.shape)
-    .check(...((body.def.checks ?? []) as never[]));
-type CommandInput<N extends CaseCommandName> = ReturnType<
-  typeof commandInput<(typeof commandBodies)[N]["shape"]>
->;
+  body.extend({ project_id: rowId, case_id: rowId, expected_version: z.int().optional() });
 
 /**
  * Declares one command's contract once, all bound the same way (docs/api-surface.md, Processes and
@@ -84,7 +75,7 @@ function commandContract<const N extends CaseCommandName>(
     kind: "command",
     method: "POST",
     path: `/projects/{project_id}/cases/{case_id}/${spec.name}`,
-    input: commandInput(body) as CommandInput<N>,
+    input: commandInput(body),
     output: CommandOutput,
     // No case of an archived Project changes (DECISIONS.md).
     errors: [...(spec.errors ?? []), "project-archived"],

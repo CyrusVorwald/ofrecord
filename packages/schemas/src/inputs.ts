@@ -53,6 +53,10 @@ export const optionalInstant = instant.transform((d) => new Date(d)).optional();
 /** A day, `YYYY-MM-DD`. */
 export const isoDate = z.iso.date({ error: "Enter a date." });
 
+/** An ISO 4217 currency code. */
+const notCurrency = "A currency is three capital letters, such as USD.";
+export const currencyCode = z.string({ error: notCurrency }).regex(/^[A-Z]{3}$/, notCurrency);
+
 /**
  * A Project id; null or absent is the Organization level on a create, and every visible row on a
  * list.

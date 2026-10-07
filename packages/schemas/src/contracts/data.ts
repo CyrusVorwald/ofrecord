@@ -69,7 +69,7 @@ export const ValueRow = z
     value: z.unknown(),
     /** The value as a person reads it, as the Audit package prints it. */
     text: z.string(),
-    ordinal: z.number().int(),
+    ordinal: z.int(),
     active_from: z.string(),
     active_until: z.string().nullable(),
     channel: z.string(),
@@ -77,7 +77,7 @@ export const ValueRow = z
     created_by_actor_id: z.string(),
     /** Set when a Case on the Record held the value rather than the Record itself. */
     case_id: z.string().nullable(),
-    case_number: z.number().int().nullable(),
+    case_number: z.int().nullable(),
     /** The Project of the Case that held the value, or null when the Record held it. */
     project_id: z.string().nullable(),
   })

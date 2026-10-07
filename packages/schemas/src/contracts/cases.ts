@@ -27,8 +27,8 @@ export const CaseRow = z
     process_version_id: z.string(),
     record_id: z.string(),
     intake_form_response_id: z.string().nullable(),
-    number: z.number().int(),
-    version: z.number().int(),
+    number: z.int(),
+    version: z.int(),
     final_state: z.enum(finalStates).nullable(),
     started_at: z.string(),
     ended_at: z.string().nullable(),
@@ -49,7 +49,7 @@ export const AssignmentRow = z
     id: z.string(),
     project_id: z.string(),
     case_id: z.string(),
-    case_number: z.number().int(),
+    case_number: z.int(),
     case_title: z.string(),
     case_requirement_id: z.string(),
     requirement_id: z.string(),
@@ -74,7 +74,7 @@ const CitedPolicyVersion = z
     policy_id: z.string(),
     policy_name: z.string(),
     citation: z.string().nullable(),
-    version_number: z.number().int(),
+    version_number: z.int(),
     /** The day it took effect, `YYYY-MM-DD`. */
     effective_from: z.string(),
     /** The version as the Audit package cites it: "Delegation of authority, schedule A, version 1". */
@@ -143,7 +143,7 @@ export const EvidenceItem = EvidenceRow.extend({
   document_name: z.string().nullable(),
   document_type_slug: z.string().nullable(),
   document_type_name: z.string().nullable(),
-  version_number: z.number().int().nullable(),
+  version_number: z.int().nullable(),
   current_version_id: z.string().nullable(),
   version_status: z.enum(versionStatuses).nullable(),
   content_type: z.string().nullable(),
@@ -182,7 +182,7 @@ export const CaseDetail = z
     title: z.string(),
     process_name: z.string(),
     /** The number of the Process version the Case runs under, or ran under as of an instant. */
-    process_version_number: z.number().int(),
+    process_version_number: z.int(),
     facts: z.array(Fact),
     evaluation: Evaluation,
     assignments: z.array(AssignmentRow),
@@ -230,7 +230,7 @@ export const CaseListItem = CaseRow.extend({
   process_name: z.string(),
   summary: CaseListSummary,
   /** How many comments on the case the caller has not read; 0 unless they follow it. */
-  unread_comments: z.number().int(),
+  unread_comments: z.int(),
 }).meta({ id: "CaseListItem" });
 export type CaseListItem = z.infer<typeof CaseListItem>;
 
@@ -272,7 +272,7 @@ export const listCases = contract({
   output: countedPage(CaseListItem).extend({
     /** On the first page of a grouped list, how many cases each group holds, in group order. */
     group_totals: z
-      .array(z.object({ key: z.string(), name: z.string(), total: z.number().int() }))
+      .array(z.object({ key: z.string(), name: z.string(), total: z.int() }))
       .nullable(),
   }),
   permissions: ["project.read"],

@@ -47,7 +47,7 @@ const Applicability = z.strictObject({ all: z.array(Test).min(1) });
 const Satisfaction = z.union([
   z.strictObject({ any: z.literal(true) }),
   z.strictObject({ all: z.literal(true) }),
-  z.strictObject({ atLeast: z.number().int().min(1) }),
+  z.strictObject({ atLeast: z.int().min(1) }),
 ]);
 
 const AssignmentPolicy = z.union(
@@ -69,7 +69,7 @@ export type Outcome = z.infer<typeof Outcome>;
 
 const DocumentRequirement = z.strictObject({
   type: z.string().min(1),
-  min: z.number().int().min(1).optional(),
+  min: z.int().min(1).optional(),
   role: z.string().min(1).optional(),
 });
 
@@ -86,7 +86,7 @@ export const Requirement = z
     requires: z
       .strictObject({
         documents: z.array(DocumentRequirement).optional(),
-        evidence: z.strictObject({ min: z.number().int().min(1) }).optional(),
+        evidence: z.strictObject({ min: z.int().min(1) }).optional(),
       })
       .optional(),
     cites: z.array(z.string().min(1)).optional(),

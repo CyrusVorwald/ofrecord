@@ -8,7 +8,7 @@ import { Requirement } from "./process-definition.ts";
  * Case state is loaded (docs/data-model.md, History and Decisions). Dates are ISO strings.
  */
 const base = {
-  sequence: z.number().int(),
+  sequence: z.int(),
   at: z.string(),
   by: z.string(),
   reason: z.string().optional(),

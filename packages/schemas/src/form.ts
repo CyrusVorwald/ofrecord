@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Issue } from "./envelope.ts";
+import { currencyCode } from "./inputs.ts";
 import { formFieldTypes } from "./lists.ts";
 
 /** A select's options, by id and label, as a Form field and an Attribute's `config` hold them. */
@@ -45,10 +46,7 @@ export const FormField = z
     /** Attribute slug of the Process's Object the value is written to on `start-case`. */
     attribute: z.string().optional(),
     /** A currency field's one currency, as an ISO 4217 code; a value in another is refused. */
-    currency: z
-      .string()
-      .regex(/^[A-Z]{3}$/, "A currency is three capital letters, such as USD.")
-      .optional(),
+    currency: currencyCode.optional(),
   })
   .superRefine((f, ctx) => {
     if ((f.currency !== undefined) !== (f.type === "currency"))

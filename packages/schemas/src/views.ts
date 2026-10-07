@@ -75,7 +75,7 @@ export const ViewRow = z
     process_id: z.string().nullable(),
     object_id: z.string().nullable(),
     definition: CaseViewDefinition,
-    definition_schema_version: z.number().int(),
+    definition_schema_version: z.int(),
     owner_actor_id: z.string(),
     is_shared: z.boolean(),
     created_at: z.string(),

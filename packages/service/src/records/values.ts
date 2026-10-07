@@ -9,6 +9,7 @@ import {
 } from "@ofrecord/engine";
 import { type Issue, instant, isoDate, optionsIssue, SelectOptions } from "@ofrecord/schemas";
 import { minorUnits } from "@ofrecord/schemas/currency";
+import { currencyCode } from "@ofrecord/schemas/inputs";
 import { addressParts } from "@ofrecord/schemas/lists";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -210,7 +211,7 @@ const attributeTypes = {
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
     check(value, field) {
       const { amount, currency } = (value ?? {}) as { amount?: unknown; currency?: unknown };
-      if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency))
+      if (typeof currency !== "string" || !currencyCode.safeParse(currency).success)
         throw invalid(`${field.name} needs a three-letter currency code.`);
       const named = field.config.currency;
       if (typeof named === "string" && currency !== named)
@@ -239,10 +240,10 @@ const attributeTypes = {
       return { amount: fraction ? `${digits}.${fraction}` : digits, currency };
     },
     literal: (v) => Number((v as { amount: string }).amount),
-    config: ({ currency }) =>
-      typeof currency === "string" && /^[A-Z]{3}$/.test(currency)
-        ? null
-        : { path: ["currency"], message: "A currency is three capital letters, such as USD." },
+    config: ({ currency }) => {
+      const error = currencyCode.safeParse(currency).error;
+      return error ? { path: ["currency"], message: error.issues[0]?.message ?? "" } : null;
+    },
     // Shown with the currency's decimals; a longer fraction, stored before the check, as stored.
     text(v) {
       const { amount, currency } = v as { amount?: string; currency?: string };

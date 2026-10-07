@@ -22,9 +22,9 @@ export const ProcessVersionRow = z
   .object({
     id: z.string(),
     process_id: z.string(),
-    version_number: z.number().int(),
+    version_number: z.int(),
     definition: ProcessDefinition,
-    definition_schema_version: z.number().int(),
+    definition_schema_version: z.int(),
     verification_report: VerificationReport,
     /** Each part of the definition in a sentence, by id, naming what it cites as named when saved. */
     sentences: DefinitionSentences,
@@ -39,17 +39,17 @@ export const ProcessVersionRow = z
 /** A process as `list-processes` lists it, with what its settings row shows. */
 export const ProcessListItem = ProcessRow.extend({
   /** The current version's number; null before the first save. */
-  current_version_number: z.number().int().nullable(),
+  current_version_number: z.int().nullable(),
   /** The slug of the current version's intake form; null before the first save. */
   intake: z.string().nullable(),
   /** The open cases on any of its versions: every one for a caller who may save it, else those the caller reads. */
-  open_cases: z.number().int(),
+  open_cases: z.int(),
 }).meta({ id: "ProcessListItem" });
 
 /** A version as `list-process-versions` lists it. */
 export const ProcessVersionListItem = ProcessVersionRow.extend({
   /** The open cases on this version, counted as `list-processes` counts them; they stay on it until migrated. */
-  open_cases: z.number().int(),
+  open_cases: z.int(),
 }).meta({ id: "ProcessVersionListItem" });
 
 export const listProcesses = contract({

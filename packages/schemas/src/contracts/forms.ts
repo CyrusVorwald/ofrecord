@@ -23,9 +23,9 @@ export const FormVersionRow = z
   .object({
     id: z.string(),
     form_id: z.string(),
-    version_number: z.number().int(),
+    version_number: z.int(),
     schema: FormSchema,
-    schema_version: z.number().int(),
+    schema_version: z.int(),
     saved_by_actor_id: z.string(),
     created_at: z.string(),
   })

@@ -45,7 +45,7 @@ export const HistoryEntryPublic = z
   .object({
     id: z.string(),
     case_id: z.string(),
-    sequence: z.number().int(),
+    sequence: z.int(),
     command: z.enum(historyCommands),
     process_version_id: z.string(),
     requirement_id: z.string().nullable(),

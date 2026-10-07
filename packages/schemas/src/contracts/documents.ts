@@ -43,7 +43,7 @@ export const DocumentVersionRow = z
   .object({
     id: z.string(),
     document_id: z.string(),
-    version_number: z.number().int(),
+    version_number: z.int(),
     file_id: z.string(),
     status: z.enum(versionStatuses),
     failure_reason: z.string().nullable(),
@@ -265,7 +265,7 @@ export const createDocumentVersion = contract({
   input: z.object({
     document_id: rowId,
     content_type: z.string().min(1),
-    size_bytes: z.number().int(),
+    size_bytes: z.int(),
   }),
   output: UploadReserved,
   status: 201,
@@ -287,7 +287,7 @@ export const createUpload = contract({
     project_id: rowId,
     /** The file's type as the browser gives it; empty when it gives none. */
     content_type: z.string(),
-    size_bytes: z.number().int(),
+    size_bytes: z.int(),
   }),
   output: UploadReserved,
   status: 201,

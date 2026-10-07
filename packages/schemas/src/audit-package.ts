@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { actorKinds, authorities } from "./actors.ts";
-import { evidenceKinds } from "./commands.ts";
+import { actorKinds } from "./actors.ts";
+import { AssignmentRow, DecisionRow, EvidenceRow } from "./contracts/cases.ts";
 import {
   EvidenceStatus,
   MilestoneEvaluation,
@@ -8,21 +8,17 @@ import {
   StageEvaluation,
 } from "./evaluation.ts";
 import { HistoryEntryPublic } from "./history.ts";
-import {
-  assignmentStatuses,
-  attributeOwnerKinds,
-  attributeTypeNames,
-  finalStates,
-} from "./lists.ts";
+import { attributeOwnerKinds, attributeTypeNames, finalStates } from "./lists.ts";
 import { outcomeEffects, ProcessDefinition } from "./process-definition.ts";
 import { VerificationReport } from "./verification.ts";
 
 /**
  * The Audit package's `package.json` and `manifest.json` (docs/audit-package.md). The bundle is
- * self-contained: its record shapes carry the fields of the public API rows (`get-case-history`,
- * `get-evidence`, `get-record-history`, and the rest), which live in the service; a drift test there
- * proves each public row schema parses the matching bundle item. Every id has a name beside it or
- * resolves to one elsewhere in the same bundle.
+ * self-contained: its record shapes carry the fields of the public API rows (./contracts). Decisions,
+ * Evidence, and Assignments derive from those rows; for the other kinds a drift test in the service
+ * proves each public row schema parses the matching bundle item. A Decision's
+ * `superseded_by_history_id` is null when a command after `as_of` superseded it. Every id has a name
+ * beside it or resolves to one elsewhere in the same bundle.
  */
 export const auditPackageFormats = ["pdf", "json", "csv"] as const;
 export type AuditPackageFormat = (typeof auditPackageFormats)[number];
@@ -52,33 +48,18 @@ export const AuditRequirement = RequirementEvaluation.omit({
 });
 export type AuditRequirement = z.infer<typeof AuditRequirement>;
 
-export const AuditDecision = z.strictObject({
-  id: z.string(),
-  case_id: z.string(),
-  case_requirement_id: z.string(),
-  requirement_id: z.string(),
-  history_id: z.string(),
-  requirement_name_snapshot: z.string(),
-  outcome: z.string(),
-  effect: z.enum(outcomeEffects),
-  actor_id: z.string(),
-  actor_display_name_snapshot: z.string(),
-  authority: z.enum(authorities),
-  on_behalf_of_actor_id: z.string().nullable(),
-  channel: z.string(),
-  rationale: z.string().nullable(),
-  evidence_ids: z.array(z.string()),
-  policy_version_ids: z.array(z.string()),
-  due_at_snapshot: z.string().nullable(),
-  /** Null when a command after `as_of` superseded it. */
-  superseded_by_history_id: z.string().nullable(),
-  reconfirms_decision_id: z.string().nullable(),
-  occurred_at: z.string(),
-  sequence: z.number().int(),
-  superseded_by_sequence: z.number().int().nullable(),
-  /** Whether it came by its deadline; null when there was none. */
-  deadline_met: z.boolean().nullable(),
-});
+/**
+ * The package names each cited Policy version once, in `policy_versions`, and prints each Decision's
+ * sentence in its timeline.
+ */
+export const AuditDecision = DecisionRow.omit({ sentence: true, policy_versions: true })
+  .extend({
+    sequence: z.int(),
+    superseded_by_sequence: z.int().nullable(),
+    /** Whether it came by its deadline; null when there was none. */
+    deadline_met: z.boolean().nullable(),
+  })
+  .strict();
 export type AuditDecision = z.infer<typeof AuditDecision>;
 
 const AuditDocument = z.strictObject({
@@ -86,7 +67,7 @@ const AuditDocument = z.strictObject({
   name: z.string(),
   document_type_slug: z.string(),
   document_type_name: z.string(),
-  version: z.strictObject({ id: z.string(), version_number: z.number().int() }),
+  version: z.strictObject({ id: z.string(), version_number: z.int() }),
   file: z.strictObject({
     id: z.string(),
     sha256: z.string(),
@@ -98,24 +79,11 @@ const AuditDocument = z.strictObject({
   bytes_included: z.literal(false),
 });
 
-export const AuditEvidence = z.strictObject({
-  id: z.string(),
-  case_id: z.string(),
-  case_requirement_id: z.string().nullable(),
-  requirement_id: z.string().nullable(),
-  kind: z.enum(evidenceKinds),
-  document_version_id: z.string().nullable(),
-  form_response_id: z.string().nullable(),
-  role: z.string().nullable(),
-  supersedes_evidence_id: z.string().nullable(),
-  channel: z.string(),
-  history_id: z.string(),
-  created_at: z.string(),
-  created_by_actor_id: z.string(),
-  sequence: z.number().int(),
+export const AuditEvidence = EvidenceRow.extend({
+  sequence: z.int(),
   requirement_name: z.string().nullable(),
   document: AuditDocument.nullable(),
-});
+}).strict();
 export type AuditEvidence = z.infer<typeof AuditEvidence>;
 
 const AuditFormResponse = z.strictObject({
@@ -128,7 +96,7 @@ const AuditFormResponse = z.strictObject({
   submitted_at: z.string(),
   created_at: z.string(),
   form: IdName,
-  form_version: z.strictObject({ id: z.string(), version_number: z.number().int() }),
+  form_version: z.strictObject({ id: z.string(), version_number: z.int() }),
   /** Each field's label and its value as shown, in the Form version's field order. */
   fields: z.array(z.strictObject({ slug: z.string(), label: z.string(), value_text: z.string() })),
 });
@@ -146,7 +114,7 @@ const AuditAttributeValue = z.strictObject({
   attribute_id: z.string(),
   attribute: z.string(),
   value: z.unknown(),
-  ordinal: z.number().int(),
+  ordinal: z.int(),
   active_from: z.string(),
   /** Null when the value was still active at `as_of`. */
   active_until: z.string().nullable(),
@@ -157,21 +125,19 @@ const AuditAttributeValue = z.strictObject({
   case_id: z.string().nullable(),
   attribute_name: z.string(),
   value_text: z.string(),
-  history_sequence: z.number().int().nullable(),
+  history_sequence: z.int().nullable(),
 });
 
-const AuditAssignment = z.strictObject({
-  id: z.string(),
-  case_id: z.string(),
-  case_requirement_id: z.string(),
-  requirement_id: z.string(),
-  assignee_actor_id: z.string().nullable(),
-  due_at: z.string().nullable(),
-  status: z.enum(assignmentStatuses),
-  completed_by_history_id: z.string().nullable(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
+/** The package names a Case, a Requirement, and a Role once, elsewhere, so not beside each Assignment. */
+const AuditAssignment = AssignmentRow.omit({
+  project_id: true,
+  case_number: true,
+  case_title: true,
+  requirement_name: true,
+  requirement_kind: true,
+  assignee_role: true,
+  overdue: true,
+}).strict();
 
 const AuditComment = z.strictObject({
   id: z.string(),
@@ -194,7 +160,7 @@ const AuditComment = z.strictObject({
 
 const AuditMigration = z.strictObject({
   history_id: z.string(),
-  sequence: z.number().int(),
+  sequence: z.int(),
   occurred_at: z.string(),
   actor_id: z.string(),
   from_process_version_id: z.string(),
@@ -207,16 +173,16 @@ const AuditMigration = z.strictObject({
 });
 
 const AuditIntegrity = z.strictObject({
-  first_sequence: z.number().int().nullable(),
-  last_sequence: z.number().int().nullable(),
+  first_sequence: z.int().nullable(),
+  last_sequence: z.int().nullable(),
   /** True when the history holds every sequence number from 1 to the last. */
   contiguous: z.boolean(),
-  missing_sequences: z.array(z.number().int()),
+  missing_sequences: z.array(z.int()),
 });
 
 export const AuditCase = z.strictObject({
   id: z.string(),
-  number: z.number().int(),
+  number: z.int(),
   display_name: z.string(),
   record: z.strictObject({ id: z.string(), object: IdName, display_name: z.string() }),
   process: IdName,
@@ -257,7 +223,7 @@ const AuditActor = z.strictObject({
 const AuditPolicyVersion = z.strictObject({
   id: z.string(),
   policy_id: z.string(),
-  version_number: z.number().int(),
+  version_number: z.int(),
   text: z.string(),
   effective_from: z.string(),
   effective_until: z.string().nullable(),
@@ -275,9 +241,9 @@ const AuditPolicyVersion = z.strictObject({
 const AuditProcessVersion = z.strictObject({
   id: z.string(),
   process_id: z.string(),
-  version_number: z.number().int(),
+  version_number: z.int(),
   definition: ProcessDefinition,
-  definition_schema_version: z.number().int(),
+  definition_schema_version: z.int(),
   verification_report: VerificationReport,
   source: z.record(z.string(), z.unknown()).nullable(),
   saved_by_actor_id: z.string(),
@@ -314,8 +280,6 @@ export const AuditManifest = z.strictObject({
   /** SHA-256 of `package.json`. */
   package_hash: z.string(),
   /** Every other file in the ZIP with its SHA-256 and size, in ZIP order. */
-  files: z.array(
-    z.strictObject({ path: z.string(), sha256: z.string(), size_bytes: z.number().int() }),
-  ),
+  files: z.array(z.strictObject({ path: z.string(), sha256: z.string(), size_bytes: z.int() })),
 });
 export type AuditManifest = z.infer<typeof AuditManifest>;

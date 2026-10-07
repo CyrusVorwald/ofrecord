@@ -194,11 +194,11 @@ export const UnreadCaseRow = z
   .object({
     case_id: z.string(),
     project_id: z.string(),
-    number: z.number().int(),
+    number: z.int(),
     title: z.string(),
     process_name: z.string(),
     /** How many comments the caller has not read. */
-    unread: z.number().int(),
+    unread: z.int(),
     /** When the newest of them was posted, and by whom. */
     last_comment_at: z.string(),
     last_author_actor_id: z.string(),

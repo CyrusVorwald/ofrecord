@@ -38,9 +38,9 @@ export type DecisionRef = z.infer<typeof DecisionRef>;
 
 const Remaining = z
   .object({
-    needed: z.number().int(),
-    decided: z.number().int(),
-    pending: z.number().int(),
+    needed: z.int(),
+    decided: z.int(),
+    pending: z.int(),
     sentence: z.string(),
   })
   .meta({ id: "Remaining" });
