@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Client } from "pg";
 import { afterAll, inject } from "vitest";
 import { useDatabase } from "./connect.ts";
@@ -31,6 +32,6 @@ if (template) {
   // and the global teardown sweeps whatever a file leaves.
   afterAll(async () => {
     const drop = `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`;
-    await run(drop).catch(() => new Promise((r) => setTimeout(r, 2000)).then(() => run(drop)));
+    await run(drop).catch(() => sleep(2000).then(() => run(drop)));
   }, 120_000);
 }

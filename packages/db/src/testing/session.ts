@@ -1,4 +1,5 @@
 import type { Client, PoolClient, QueryResult, QueryResultRow } from "pg";
+import { DatabaseError, escapeIdentifier as quote } from "pg";
 import type { TableName } from "../grants.ts";
 import { type Session, sessionSettings } from "../session.ts";
 
@@ -16,8 +17,6 @@ export async function applySession(client: Queryable, session: Session): Promise
     [settings.map(([n]) => n), settings.map(([, v]) => v)],
   );
 }
-
-const quote = (name: string) => `"${name}"`;
 
 /** One parameterized INSERT of `row` into `table`. */
 export function insertStatement(table: TableName, row: Row): { text: string; values: unknown[] } {
@@ -65,12 +64,13 @@ async function failure(
   session: Session,
   text: string,
   values: unknown[],
-): Promise<(Error & { code?: string }) | null> {
+): Promise<DatabaseError | null> {
   try {
     await withRole(client, role, session, (c) => c.query(text, values));
     return null;
   } catch (error) {
-    return error as Error & { code?: string };
+    if (error instanceof DatabaseError) return error;
+    throw error;
   }
 }
 
@@ -109,7 +109,6 @@ export function actingAs(client: Queryable, session: Session, role = "ofrecord_a
     (await tx((c) => c.query<T>(text, values))).rows;
   const state = async (text: string, values: unknown[] = []) => {
     const error = await failure(client, role, session, text, values);
-    if (error && !error.code) throw error;
     return error?.code ?? null;
   };
   return {

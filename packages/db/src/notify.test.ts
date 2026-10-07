@@ -3,16 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listen } from "./notify.ts";
 import { databaseUrl } from "./testing/connect.ts";
 
-/** Polls `check` until it answers true or `ms` pass; whether it last answered true. */
-const waitFor = async (check: () => boolean | Promise<boolean>, ms = 10_000) => {
-  const until = Date.now() + ms;
-  while (!(await check())) {
-    if (Date.now() >= until) return false;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  return true;
-};
-
 describe.skipIf(!databaseUrl())("listen", () => {
   let client: Client;
   beforeAll(async () => {
@@ -40,30 +30,22 @@ describe.skipIf(!databaseUrl())("listen", () => {
           name,
         ])
         .then((r) => r.rows[0]?.pid);
-    let pid: number | undefined;
-    const up = async () => {
-      pid = await connected();
-      return pid !== undefined;
+    const pid = await expect.poll(connected, { timeout: 10_000 }).toBeDefined().then(connected);
+    // LISTEN takes effect a moment after the connection shows up, so each poll notifies again.
+    const delivered = (payload: string) => async () => {
+      await client.query("SELECT pg_notify('ofrecord_test', $1)", [payload]);
+      return seen;
     };
-    expect(await waitFor(up)).toBe(true);
-    // LISTEN takes effect a moment after the connection shows up.
-    await new Promise((r) => setTimeout(r, 200));
-    await client.query("SELECT pg_notify('ofrecord_test', 'one')");
-    expect(await waitFor(() => seen.includes("one"))).toBe(true);
+    await expect.poll(delivered("one"), { timeout: 10_000 }).toContain("one");
 
     await client.query("SELECT pg_terminate_backend($1)", [pid]);
-    const replaced = async () => {
-      const again = await connected();
-      return again !== undefined && again !== pid;
-    };
-    expect(await waitFor(replaced, 20_000)).toBe(true);
-    await new Promise((r) => setTimeout(r, 200));
-    await client.query("SELECT pg_notify('ofrecord_test', 'two')");
-    expect(await waitFor(() => seen.includes("two"))).toBe(true);
+    await expect
+      .poll(connected, { timeout: 20_000 })
+      .toSatisfy((again) => again !== undefined && again !== pid);
+    await expect.poll(delivered("two"), { timeout: 10_000 }).toContain("two");
     expect(errors.length).toBeGreaterThan(0);
 
     await listener.close();
-    await new Promise((r) => setTimeout(r, 200));
-    expect(await connected()).toBeUndefined();
+    await expect.poll(connected).toBeUndefined();
   });
 });

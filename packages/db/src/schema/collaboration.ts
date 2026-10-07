@@ -410,7 +410,7 @@ export const idempotencyKeys = pgTable(
     requestHash: text("request_hash").notNull(),
     state: text("state", { enum: idempotencyStates }).notNull().default("in_flight"),
     status: integer("status"),
-    response: jsonb("response").$type<unknown>(),
+    response: jsonb("response"),
     startedAt: timestamptz("started_at").notNull().defaultNow(),
     expiresAt: timestamptz("expires_at").notNull(),
     createdAt: createdAt(),

@@ -1,4 +1,4 @@
-import { Client } from "pg";
+import { Client, escapeIdentifier } from "pg";
 
 /**
  * One dedicated connection that listens on a Postgres channel and hands every payload to
@@ -54,7 +54,7 @@ export function listen({
     });
     try {
       await next.connect();
-      await next.query(`LISTEN ${quoteIdentifier(channel)}`);
+      await next.query(`LISTEN ${escapeIdentifier(channel)}`);
       attempt = 0;
     } catch (error) {
       onError(error);
@@ -86,5 +86,3 @@ export function listen({
     },
   };
 }
-
-const quoteIdentifier = (name: string) => `"${name.replace(/"/g, '""')}"`;
