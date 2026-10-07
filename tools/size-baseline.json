@@ -20,24 +20,24 @@
       "reason": "Lowered by the apps/api and tools read's fix pass: the emailed pages render markup only, the service's read carrying their sentences and the page after a decision; the routes share one again, one formRefused, and one opened; one header middleware serves every response; the script guards and the stream's timing defaults are spelled once."
     },
     "@ofrecord/db": {
-      "lines": 2243,
-      "reason": "The dynamic review (commits 0837b2e to 55bed1c, 5 to 6 October 2026) added the checks, refusals, and states 171 confirmed findings showed missing: strict inputs in schemas, the blocked-requirement and duplicate-id checks in the engine, the archived-project, NUL, visibility, and evidence rules in the service, the focus, not-found, and offline states in the web app, and the proofs in tools; the architecture pass's slice E then took the per-handler archived checks out."
+      "lines": 2263,
+      "reason": "The paired read of the database (6 October 2026): two backfills pinned as statement lists, the four freeze entries, and the source watch's index."
     },
     "@ofrecord/engine": {
-      "lines": 4439,
-      "reason": "The paired read of the engine (6 October 2026): one Applied shape and no common(), historyCommand as a function, Started shaped like Result, the migrate snapshot as authored, the reassignment and the latest reconfirmation read once, one wording for no one able to act, and the service's second non-person check, start adaptation, and noDifference gone; schemas gains the reassign-barred refusal code."
+      "lines": 4527,
+      "reason": "The paired read (6 October 2026) moved into the engine the sentences the service composed about a case: five refusals, the notice leads, the standing line, the history labels, and the due text."
     },
     "@ofrecord/ports": {
       "lines": 225,
       "reason": "Lowered by the ports and db read's fix pass: storage's head and StoredObject left the port."
     },
     "@ofrecord/schemas": {
-      "lines": 4671,
-      "reason": "The paired read of the engine (6 October 2026): one Applied shape and no common(), historyCommand as a function, Started shaped like Result, the migrate snapshot as authored, the reassignment and the latest reconfirmation read once, one wording for no one able to act, and the service's second non-person check, start adaptation, and noDifference gone; schemas gains the reassign-barred refusal code."
+      "lines": 4732,
+      "reason": "The paired read (6 October 2026): the closed lists for channels, permission names, and counted attribute types, the tier on the operations table, due_text, and the refinements the dynamic review's input rules required."
     },
     "@ofrecord/service": {
-      "lines": 14157,
-      "reason": "Lowered by the paired read of packages/schemas (6 October 2026): one upload limit checked where an upload is reserved, so create-upload's own check and its import go."
+      "lines": 14364,
+      "reason": "The paired read of the service (6 October 2026) added what the code was missing: events queued on the context and written last, the reevaluate-case job that took a record change's fan-out out of the request, authority checked before a command's mapper, file bytes read, hashed, and extracted before a version's transaction, the notice to the organization's definitions managers when a source watch fails, and writes batched one statement per kind; net of about 180 lines the same passes deleted."
     },
     "@ofrecord/ui": {
       "lines": 3184,
@@ -48,8 +48,8 @@
       "reason": "Lowered by the paired read of apps/web and packages/ui's fix pass (6 October 2026): one ActionsMenu, one DownloadButton, one TextareaField, AddButton reused, NotHere and LoadError absorbing the empty and failed states, one useSendKeys, the instant check, underscore slug, and two-digit pad spelled once, the search bound read from schemas, and the drafts' legacy shim gone, net of the tier-4 guards on a decision and a reconfirmation."
     },
     "tools": {
-      "lines": 990,
-      "reason": "The dynamic review (commits 0837b2e to 55bed1c, 5 to 6 October 2026) added the checks, refusals, and states 171 confirmed findings showed missing: strict inputs in schemas, the blocked-requirement and duplicate-id checks in the engine, the archived-project, NUL, visibility, and evidence rules in the service, the focus, not-found, and offline states in the web app, and the proofs in tools; the architecture pass's slice E then took the per-handler archived checks out."
+      "lines": 1084,
+      "reason": "The paired read of the tools (6 October 2026): lint-selftest proofs that the suppression, size, tree, and typed-adapter gates bite, the baselines recording what they hold, and one shared asset list."
     }
   }
 }
