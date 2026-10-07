@@ -17,6 +17,7 @@ Specifications are authoritative over code. New here: read the repository README
 | [Security](security.md) | product-specific threats and controls; audit log; immutability test |
 | [Deployment profiles](deployment-profiles.md) | adapters and allowed services per shape; the profile file |
 | [Assisted submission](assisted-submission.md) | Checks a Process author attaches to Forms, document types, and Requirements: the dial and the profile ceiling, stored runs, Return asks, scoring against what people decided, the model port's typed decisions |
+| [Assisted submission plan](assisted-submission-plan.md) | the slice's work packages, their order, and the tests that prove each |
 | [Phase 1 plan](phase-1-plan.md) | work packages and acceptance criteria mapped to tests |
 | [Roadmap](roadmap.md) | later-phase capabilities, one line each, with the requirements they must keep |
 

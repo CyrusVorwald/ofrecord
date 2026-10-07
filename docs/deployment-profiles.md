@@ -125,7 +125,7 @@ Object stores sign URLs on their own hosts. The local storage adapter has no hos
 | Federal civilian | `endpoint` inside the boundary, `none` | `require` |
 | IL5 | `endpoint` inside the boundary, `none` | `off`, since no endpoint is authorized there |
 
-`jev` is never selected outside SaaS: it is reached over the public internet, and its hosting and retention are not yet stated. It is selected in SaaS only once both are stated in writing and meet the zero-retention rule of the model row. An `endpoint` adapter reads `MODEL_DECISIONS_URL` and the secret `model-decisions-key` through the KMS port; a boundary profile lists the endpoint among its allowed calls, and CI asserts nothing else is called. An adapter whose model reports no confidence caps every Check at `advise`. With the slice (A), the contract suite for typed decisions joins `packages/ports/src/testing`, and `pnpm adapter-contracts` checks every adapter runs it.
+`jev` is never selected outside SaaS: it is reached over the public internet, and its hosting and retention are not yet stated. It is selected in SaaS only once both are stated in writing and meet the zero-retention rule of the model row. An `endpoint` adapter reads `MODEL_DECISIONS_URL` and the secret `model-decisions-key` through the KMS port, and speaks the wire format in [Assisted submission](assisted-submission.md), The endpoint adapter; a boundary profile lists the endpoint among its allowed calls, and CI asserts nothing else is called. An adapter whose model reports no confidence caps every Check at `advise`. With the slice (A), the contract suite for typed decisions joins `packages/ports/src/testing`, and `pnpm adapter-contracts` checks every adapter runs it.
 
 ## Deployment kit (boundary shapes)
 

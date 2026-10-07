@@ -131,7 +131,7 @@ Phase A is the assisted submission slice, which follows Phase 1 and precedes Pha
 | `suggest-return-asks` | 1 | A | a write; `POST /projects/{project_id}/cases/{case_id}/return-asks`; body names the Requirement, the Outcome, and the reason as drafted; answers suggested asks from a closed list; the caller must be eligible to decide the Requirement |
 | `get-check-accuracy` | 1 | A | `GET /projects/{project_id}/processes/{process_id}/check-accuracy?check_id=`; `as_of`; hits, misses, and false alarms per Check, Process version, and model; derived on read |
 | `get-process-health` | 1 | A | `GET /projects/{project_id}/processes/{process_id}/health`; `as_of`; time per Requirement, where Cases wait, how often submissions are returned |
-| `start-case`, `decide` | 2; 3 or 4 | A | gain `check_overrides[]` (`check_run_id`, `reason`); `decide` with a `returns` Outcome gains `asks[]`; refusals `check-held` and `check-stale` |
+| `start-case`, `decide` | 2; 3 or 4 | A | gain `check_overrides[]` (`check_run_id`, `reason_kind`, `reason`): `reason_kind` is required, one of `check_wrong`, `fix_later`, or `other`, and `reason` is at most 2,000 characters and required with `other`; `decide` with a `returns` Outcome gains `asks[]`; refusals `check-held` and `check-stale` |
 | `get-case`, `get-evidence`, `get-assignment` | 1 | A | Evidence items gain their Check results; `get-assignment` gains the Checks the Requirement carries and the asks of the Return that reopened it; the result of a sampled run is absent until the person's Decision is recorded |
 
 No operation submits past a held Check by itself: the reason travels on the submit, so an override exists only with the submission it released.

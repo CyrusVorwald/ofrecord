@@ -1,6 +1,6 @@
 # Assisted submission
 
-Much of the work on a Case is the exchange about what is needed and whether a Form or a Document is right. A Check is a typed question a Process author attaches to a Form, a document type, or a Requirement. A model answers it while the requester is still on the page, the answer is stored, and the reviewer sees it beside the Evidence. Rows and fields marked A belong to the assisted submission slice, which follows Phase 1 and precedes Phase 2 ([Roadmap](roadmap.md)). Nothing in this document is built.
+Much of the work on a Case is the exchange about what is needed and whether a Form or a Document is right. A Check is a typed question a Process author attaches to a Form, a document type, or a Requirement. A model answers it while the requester is still on the page, the answer is stored, and the reviewer sees it beside the Evidence. Rows and fields marked A belong to the assisted submission slice, which follows Phase 1 and precedes Phase 2 ([Roadmap](roadmap.md)). The slice is built package by package, in the order of the [Assisted submission plan](assisted-submission-plan.md).
 
 ## Principle
 
@@ -102,16 +102,16 @@ Sentences are rendered by the engine from stored runs, as it renders every other
 | on the Assignment, before work starts | "What you submit is checked for: {names}." |
 | the list has concerns | "Before you submit: {n} things a reviewer may send back." |
 | the list has none | "The checks found nothing a reviewer is likely to send back." |
-| a concern | "{advice}", or without one "The check '{name}' found a concern." |
-| a value differs | "The {document} says {found} and the request says {expected}." |
-| a value is not found | "The check '{name}' could not find a value in the {document}." |
+| a concern | "{advice}", or without one "The check {name} found a concern." |
+| a value differs | "The {document} says {found} and {field} says {expected}." {field} is the label of the field or Attribute the Check compares with |
+| a value is not found | "The check {name} could not find a value in the {document}." |
 | a held concern | "Fix this, or give a reason to submit anyway. The reviewer will see your reason." The reasons offered: "The check is wrong", "Fixing it later", "Other", with a field for more, needed for "Other" |
 | a Check could not run, `advise` | "A check could not run. You can still submit." |
 | a Check could not run, `require` | "A check could not run. Give a reason to submit without it." |
 | a file with no text Rendition | "This file has no readable text, so it could not be checked." |
 | text written to influence the Check | "This file needs a person to look at it." |
 | submit refused (`check-held`) | "This cannot be submitted yet. {n} checks need a fix or a reason." |
-| submit refused (`check-stale`) | "The request changed after it was checked. Check it again." |
+| submit refused (`check-stale`) | "This changed after it was checked. Check it again." |
 
 A result of not sure shows the requester nothing.
 
@@ -119,10 +119,10 @@ A result of not sure shows the requester nothing.
 
 | When | Sentence |
 |---|---|
-| clear | "The check '{name}' found no concern. Confidence {percent}." |
-| concern | "The check '{name}' found a concern. Confidence {percent}." |
-| not sure | "The check '{name}' was not sure." |
-| could not run | "The check '{name}' could not run when this was submitted." |
+| clear | "The check {name} found no concern. Confidence {percent}." |
+| concern | "The check {name} found a concern. Confidence {percent}." |
+| not sure | "The check {name} was not sure." |
+| could not run | "The check {name} could not run when this was submitted." |
 | submitted past a concern | "{person} submitted despite this concern. Reason: {reason kind}. {reason}" |
 | submitted past a Check that could not run | "{person} submitted without this check. Reason: {reason kind}. {reason}" |
 | track record | "Reviewers agreed with this check in {hits} of {scored} scored runs." or "This check has no track record yet." |
@@ -137,7 +137,7 @@ A result never selects an Outcome, never fills a rationale, and never hides the 
 | When | Sentence |
 |---|---|
 | the Requirement's explanation, before the run | "A check may complete this without a person." |
-| the history entry | "{requirement}: {outcome}, by the check '{name}' at confidence {percent}." |
+| the history entry | "{requirement}: {outcome}, by the check {name} at confidence {percent}." |
 | the history entry, several Checks | "{requirement}: {outcome}, by {n} checks, lowest confidence {percent}." |
 | the Check did not decide | "A check looked at this and left it to a person." |
 | why a sampled person is asked | "You are asked because this item was picked for a spot check." |
@@ -187,7 +187,7 @@ type ReturnAsk = {                         // A; stored on the Decision as `asks
 };
 ```
 
-**From reason to asks.** The candidates are a closed list: the Checks on each Requirement the Return names, the document entries those Requirements ask for, and the fields of the intake Form. `suggest-return-asks` asks one yes or no question per candidate, with the reviewer's reason and the candidate's label as state, and suggests the candidates answered yes at the default threshold. The model writes no text. Ask sentences come from templates: "Replace the {document}.", "Add the {document}.", "Change '{field}'.", and for a Check its `advice`, or "Fix: {name}." The reviewer sees "The requester will be asked for these. Remove any that are wrong.", removes or adds asks, may add one in their own words (`other`), and sends the Return. The asks are the reviewer's: they are written on the Decision in the `decide` transaction and are immutable with it.
+**From reason to asks.** The candidates are a closed list: the Checks on each Requirement the Return names, the document entries those Requirements ask for, and the fields of the intake Form. `suggest-return-asks` asks one yes or no question per candidate, with the reviewer's reason and the candidate's label as state, and suggests the candidates answered yes at the default threshold. The model writes no text. Ask sentences come from templates: "Replace the {document}.", "Add the {document}.", "Change {field}.", and for a Check its `advice`, or "Fix: {name}." The reviewer sees "The requester will be asked for these. Remove any that are wrong.", removes or adds asks, may add one in their own words (`other`), and sends the Return. The asks are the reviewer's: they are written on the Decision in the `decide` transaction and are immutable with it.
 
 **On the requester's side.** "{person} sent this back and asked for {n} things." Then the reason as written, and each ask as "Done: {ask}" or "Still to do: {ask}".
 
@@ -202,7 +202,7 @@ type ReturnAsk = {                         // A; stored on the Decision as `asks
 
 An ask is done when its test in code passes and the model's answer raised no concern. A concern reads "This may not answer what the reviewer asked: {ask}". Under `returnAsks.setting` `require`, an ask still to do holds the submit as a held Check does, with the same reason path. The reviewer of the resubmission sees "All {n} things you asked for were done." or "{m} of {n} things you asked for were done."
 
-**When the model is unavailable.** The reviewer sees "Suggestions are not available. Pick what the requester must fix." and names asks from the same closed list. The tests in code still run. An `other` ask reads "For the reviewer to judge: {ask}" and never holds. Naming asks by hand calls no model and works in every profile where the Process sets `returnAsks`.
+**When the model is unavailable.** The reviewer sees "Suggestions are not available. Pick what the requester must fix." and names asks from the same closed list. The tests in code still run. An `other` ask reads "For the reviewer to judge: {ask}" and never holds. Naming asks by hand calls no model and works in every profile where the Process sets `returnAsks`: `suggest-return-asks` then answers the candidates with none suggested.
 
 A Process without `returnAsks` returns exactly as in Phase 1.
 
@@ -340,6 +340,16 @@ export type ModelDescription = {
 | `endpoint` | state and local, federal civilian, IL5 | an endpoint the customer or agency has authorized, inside its boundary; none by default |
 | `none` | any | Checks are unavailable |
 
+### The endpoint adapter
+
+The `endpoint` adapter speaks the port's own types over HTTP, so no provider's format reaches the product.
+
+- **Answer.** `answer` is one `POST` to `MODEL_DECISIONS_URL` with the `AnswerInput` as the JSON body, and the JSON answer is the `AnswerOutput`. The request carries `Authorization: Bearer` with the secret `model-decisions-key`, read through the KMS port, and `X-Request-Id` with a random id the adapter generates for each call. The request is aborted once `timeoutMs` has passed.
+- **Describe.** At startup the adapter sends one `GET` to the same URL, whose JSON answer is the `ModelDescription`; `describe` returns it from then on. One URL is one entry in a boundary profile's allowed calls. If the `GET` fails, the process starts with typed decisions absent, as `none`, and logs why.
+- **Failure.** A status other than 2xx, a body that does not parse to `AnswerOutput`, or the time limit passing is a failure `answer` throws for, which the service stores as `model_error` or `timeout` (Failure and latency).
+
+Any provider sits behind a thin translator the deployment owns, which takes these requests and calls its model. A translator for development may live under `dev/`; it is never shipped.
+
 Runtime imports follow ADR 0007. An adapter calls its provider over `fetch` and adds no import; a vendor SDK is imported only under reason 3 and recorded in `DECISIONS.md`.
 
 ## Privacy and data handling
@@ -354,7 +364,7 @@ Runtime imports follow ADR 0007. An adapter calls its provider over `fetch` and 
 | | file bytes; only extracted text is sent |
 | | Comments, the case history, Decisions, and Policy texts |
 
-- The Process author chooses what a Check reads, and the editor says so before saving: "'{check}' sends {inputs} to the model this deployment uses." (`check-reads`).
+- The Process author chooses what a Check reads, and the editor says so before saving: "{check} sends {inputs} to the model this deployment uses." (`check-reads`).
 - A provider is selected only under terms of zero retention and no training on what is sent, in a stated region. A boundary profile makes no outbound call outside its profile, and CI asserts it, so its adapter is `endpoint` inside the boundary or `none`.
 - The Organization setting `checks_ceiling` lets an Organization turn Checks off for itself in SaaS; in a boundary profile it starts at `off` and an administrator turns them on. An Organization is told before a profile raises its ceiling ([Deployment profiles](deployment-profiles.md)).
 - Run records hold hashes, answers, and figures, not submitted text. They are kept as long as the Case they belong to, and runs that never joined a Case as long as the audit log, never less than six months in either case, whatever the Organization's retention ([Security](security.md), Retention).
@@ -403,25 +413,25 @@ Runs with the rest of verification on `check-process` and `save-process-version`
 
 | Code | Level | Condition | Message |
 |---|---|---|---|
-| `check-decides-judgement` | blocking | a `decide` Check on a review or approval | "'{check}' cannot decide '{requirement}', which is {a kind} and must be decided by a person." |
-| `check-decide-misplaced` | blocking | a `decide` Check on a Form or a document type | "'{check}' is attached to '{item}', so it can advise or hold but not decide." |
-| `check-cannot-satisfy` | blocking | a `decide` Check on a Requirement satisfied by `all` | "'{check}' cannot decide '{requirement}', which everyone named must decide." |
-| `check-unknown-input` | blocking | `reads` or `compare.with` names a field the Form lacks, an Attribute that does not exist, or a document type and role the Requirement does not ask for | "'{check}' reads '{input}', which '{owner}' does not have." |
-| `check-no-input` | blocking | `reads` is empty | "'{check}' reads nothing, so it has nothing to answer from." |
-| `check-threshold-range` | blocking | `threshold` or `sample` outside 0 to 1 | "'{check}' has a {field} of {value}, which is not between 0 and 1." |
-| `check-threshold-missing` | blocking | `decide` with no `threshold` | "'{check}' decides on its own, so it needs a threshold." |
-| `check-duplicate-id` | blocking | two Checks share an id | "Two checks share the id '{id}'." |
-| `check-expects-unknown` | blocking | `expect` names no declared choice, fewer than two choices, or `expectAtLeast` outside the range | "'{check}' expects '{answer}', which is not one of its answers." |
-| `check-compare-type` | blocking | a `value` answer compared with a field or fact of another type | "'{check}' compares {a type} with '{input}', which is {another type}." |
-| `check-return-reason` | blocking | `returnReason` read by a Check on a Form or document type, or on a Requirement no Outcome returns | "'{check}' reads the reviewer's reason, but nothing returns '{item}'." |
-| `check-never-runs` | warning | a Form or document type with Checks that the Process never asks for | "'{check}' is attached to '{item}', which this process never asks for." |
-| `check-capped` | warning | the setting is above the ceiling in force | "'{check}' is set to {setting}, but this deployment allows {ceiling} at most." |
-| `checks-unavailable` | warning | the definition has Checks and the adapter is absent or the ceiling is `off` | "Checks are unavailable in this deployment, so '{check}' will not run." |
-| `check-unsupported-answer` | warning | the adapter lacks the answer type | "'{check}' asks for {an answer type}, which this deployment's model cannot give." |
-| `check-weakens-separation` | warning | a `decide` Check on a Requirement another names in `distinctFrom` | "'{check}' may decide '{requirement}', so '{other}' will not be compared with a person's decision." |
-| `check-unproven` | warning | the setting rises to `decide` with fewer than 60 scored submissions | "'{check}' is set to decide but has {n} scored submissions." |
-| `check-setting-raised` | ok | the setting is higher than in the current version | "'{check}' moves from {old} to {new}. Reviewers agreed with it in {hits} of {scored} scored runs." |
-| `check-reads` | ok | any Check | "'{check}' sends {inputs} to the model this deployment uses." |
+| `check-decides-judgement` | blocking | a `decide` Check on a review or approval | "{check} cannot decide {requirement}, which is {a kind} and must be decided by a person." |
+| `check-decide-misplaced` | blocking | a `decide` Check on a Form or a document type | "{check} is attached to {item}, so it can advise or hold but not decide." |
+| `check-cannot-satisfy` | blocking | a `decide` Check on a Requirement satisfied by `all` | "{check} cannot decide {requirement}, which everyone named must decide." |
+| `check-unknown-input` | blocking | `reads` or `compare.with` names a field the Form lacks, an Attribute that does not exist, or a document type and role the Requirement does not ask for | "{check} reads {input}, which {owner} does not have." |
+| `check-no-input` | blocking | `reads` is empty | "{check} reads nothing, so it has nothing to answer from." |
+| `check-threshold-range` | blocking | `threshold` or `sample` outside 0 to 1 | "{check} has a {field} of {value}, which is not between 0 and 1." |
+| `check-threshold-missing` | blocking | `decide` with no `threshold` | "{check} decides on its own, so it needs a threshold." |
+| `check-duplicate-id` | blocking | two Checks share an id | "Two checks share the id {id}." |
+| `check-expects-unknown` | blocking | `expect` names no declared choice, fewer than two choices, or `expectAtLeast` outside the range | "{check} expects {answer}, which is not one of its answers." |
+| `check-compare-type` | blocking | a `value` answer compared with a field or fact of another type | "{check} compares {a type} with {input}, which is {another type}." |
+| `check-return-reason` | blocking | `returnReason` read by a Check on a Form or document type, or on a Requirement no Outcome returns | "{check} reads the reviewer's reason, but nothing returns {item}." |
+| `check-never-runs` | warning | a Form or document type with Checks that the Process never asks for | "{check} is attached to {item}, which this process never asks for." |
+| `check-capped` | warning | the setting is above the ceiling in force | "{check} is set to {setting}, but this deployment allows {ceiling} at most." |
+| `checks-unavailable` | warning | the definition has Checks and the adapter is absent or the ceiling is `off` | "Checks are unavailable in this deployment, so {check} will not run." |
+| `check-unsupported-answer` | warning | the adapter lacks the answer type | "{check} asks for {an answer type}, which this deployment's model cannot give." |
+| `check-weakens-separation` | warning | a `decide` Check on a Requirement another names in `distinctFrom` | "{check} may decide {requirement}, so {other} will not be compared with a person's decision." |
+| `check-unproven` | warning | the setting rises to `decide` with fewer than 60 scored submissions | "{check} is set to decide but has {n} scored submissions." |
+| `check-setting-raised` | ok | the setting is higher than in the current version | "{check} moves from {old} to {new}. Reviewers agreed with it in {hits} of {scored} scored runs." |
+| `check-reads` | ok | any Check | "{check} sends {inputs} to the model this deployment uses." |
 
 `unknown-reference` covers a `forms[].form` or `documentTypes[].type` that does not exist. `non-human-judgement` is unchanged. Each message has a fixture asserting the banned-word check.
 

@@ -259,7 +259,7 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `check-decides-judgement` | A, blocking | a `decide` Check on a review or approval | "{check} cannot decide {requirement}, which is {a kind} and must be decided by a person." |
 | `check-decide-misplaced` | A, blocking | a `decide` Check on a Form or a document type | "{check} is attached to {item}, so it can advise or hold but not decide." |
 | `check-cannot-satisfy` | A, blocking | a `decide` Check on a Requirement satisfied by `all` | "{check} cannot decide {requirement}, which everyone named must decide." |
-| `check-unknown-input` | A, blocking | a Check reads or compares with a field the Form lacks, an Attribute that does not exist, or a document type and role the Requirement does not ask for | "{check} reads {input}, which {owner} does not have." |
+| `check-unknown-input` | A, blocking | `reads` or `compare.with` names a field the Form lacks, an Attribute that does not exist, or a document type and role the Requirement does not ask for | "{check} reads {input}, which {owner} does not have." |
 | `check-no-input` | A, blocking | `reads` is empty | "{check} reads nothing, so it has nothing to answer from." |
 | `check-threshold-range` | A, blocking | `threshold` or `sample` outside 0 to 1 | "{check} has a {field} of {value}, which is not between 0 and 1." |
 | `check-threshold-missing` | A, blocking | `decide` with no `threshold` | "{check} decides on its own, so it needs a threshold." |
@@ -269,10 +269,10 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `check-return-reason` | A, blocking | `returnReason` read by a Check on a Form or document type, or on a Requirement no Outcome returns | "{check} reads the reviewer's reason, but nothing returns {item}." |
 | `check-never-runs` | A, warning | a Form or document type with Checks that the Process never asks for | "{check} is attached to {item}, which this process never asks for." |
 | `check-capped` | A, warning | the setting is above the ceiling in force | "{check} is set to {setting}, but this deployment allows {ceiling} at most." |
-| `checks-unavailable` | A, warning | the definition has Checks and the typed-decision adapter is absent or the ceiling is `off` | "Checks are unavailable in this deployment, so {check} will not run." |
+| `checks-unavailable` | A, warning | the definition has Checks and the adapter is absent or the ceiling is `off` | "Checks are unavailable in this deployment, so {check} will not run." |
 | `check-unsupported-answer` | A, warning | the adapter lacks the answer type | "{check} asks for {an answer type}, which this deployment's model cannot give." |
 | `check-weakens-separation` | A, warning | a `decide` Check on a Requirement another names in `distinctFrom` | "{check} may decide {requirement}, so {other} will not be compared with a person's decision." |
-| `check-unproven` | A, warning | the setting rises to `decide` with fewer than 30 scored submissions | "{check} is set to decide but has {n} scored submissions." |
+| `check-unproven` | A, warning | the setting rises to `decide` with fewer than 60 scored submissions | "{check} is set to decide but has {n} scored submissions." |
 | `check-setting-raised` | A, ok | the setting is higher than in the current version | "{check} moves from {old} to {new}. Reviewers agreed with it in {hits} of {scored} scored runs." |
 | `check-reads` | A, ok | any Check | "{check} sends {inputs} to the model this deployment uses." |
 | `mandatory-holds` | ok | enforcement verified | "Every approved case passes {requirement}." |
