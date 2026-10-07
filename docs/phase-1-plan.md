@@ -42,6 +42,8 @@ The architecture pass (October 2026) applied the patterns the line-by-line conso
 
 The dynamic review ran on 5 and 6 October 2026: every registry operation as each role, and every screen at 1440 and 390 px in both modes, keyboard only, with axe. Of its 203 findings, 171 were confirmed and 4 were blocking; each fix is pinned by a test seen to fail first, in the browser tests (`apps/web/e2e`), the stories, and the service and API suites. Two conventions it named are stated where they bind: a rule for what a person sends goes on an input schema beside the schema that reads stored rows ([Data model](data-model.md), JSON columns), and a list filter is a condition, not an address ([API and MCP surface](api-surface.md), Errors).
 
+The stack audit ran on 7 October 2026: one expert reader per library (zod, Hono, Drizzle and pg, React, TanStack Router and Query, Tailwind with Base UI, TipTap, EmbedPDF, Playwright, Vitest with Storybook, Node, oauth4webapi, and the toolchain), each finding checked against the pinned version's documentation and reproduced in a scratch copy before it was made. Of 366 findings, 173 were made and 193 dropped. The code is 233 lines shorter and its tests 894, with no change of behaviour but one defect fixed: the OpenAPI document described list-cases' `assignee_actor_id`, which takes `me` or a person, as a boolean. None of the items below moved.
+
 Left, each with what brings it forward:
 
 1. `list-unread-cases` driven from the comments newer than the reader's markers, once a reader follows thousands of cases; today its cost grows with the cases followed.
