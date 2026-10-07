@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { contracts as declared, type OperationDefinition, refusalCodes } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
@@ -19,11 +19,9 @@ const service = join(root, "service", "src");
 const engine = join(root, "engine", "src");
 
 const sources = (dir: string): string[] =>
-  readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) return sources(path);
-    return name.endsWith(".ts") && !name.endsWith(".test.ts") ? [path] : [];
-  });
+  readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+    .map((name) => join(dir, name));
 
 /** `refused({ code: "x" ... })` and a refusal built by hand, `refusal: { code: "x" ... }`. */
 const refusedCodes = (text: string): string[] =>

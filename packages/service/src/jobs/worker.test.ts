@@ -4,7 +4,7 @@ import { z } from "zod";
 import { systemActorOf } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import { rows, withSession } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, untilWaiting } from "../testing/harness.ts";
 import { jobById } from "../testing/jobs.ts";
 import { defineJobKind } from "./define.ts";
 import { enqueue } from "./queue.ts";
@@ -84,13 +84,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     });
     const id = await add("test-after-commit-fails");
     await worker.runOnce();
-    const audits = await h.sql("admin", (tx) =>
-      rows<{ detail: Record<string, unknown> }>(
-        tx,
-        sql`SELECT detail FROM audit_events WHERE kind = 'after_commit_failed' AND subject_id = ${id}`,
-      ),
-    );
-    expect(audits.map((a) => a.detail)).toEqual([
+    expect(await h.auditDetails("after_commit_failed", id)).toEqual([
       { kind: "test-after-commit-fails", error: "The bytes could not be removed." },
     ]);
   });
@@ -110,13 +104,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     });
     const id = await add("test-rollback-fails");
     await worker.runOnce();
-    const audits = await h.sql("admin", (tx) =>
-      rows<{ detail: Record<string, unknown> }>(
-        tx,
-        sql`SELECT detail FROM audit_events WHERE kind = 'rollback_failed' AND subject_id = ${id}`,
-      ),
-    );
-    expect(audits.map((a) => a.detail)).toEqual([
+    expect(await h.auditDetails("rollback_failed", id)).toEqual([
       { kind: "test-rollback-fails", error: "The stored bytes could not be removed." },
     ]);
     const job = await h.sql("admin", (tx) =>
@@ -180,13 +168,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     await worker.runOnce();
     h.clock.advance(120_000);
     await worker.runOnce();
-    const audits = await h.sql("admin", (tx) =>
-      rows<{ detail: Record<string, unknown> }>(
-        tx,
-        sql`SELECT detail FROM audit_events WHERE kind = 'job_failed' AND subject_id = ${id}`,
-      ),
-    );
-    expect(audits.map((a) => a.detail)).toEqual([
+    expect(await h.auditDetails("job_failed", id)).toEqual([
       {
         kind: "test-on-failed-throws",
         attempts: 1,
@@ -227,13 +209,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     await worker.runOnce();
     h.clock.advance(120_000);
     await worker.runOnce();
-    const audits = await h.sql("admin", (tx) =>
-      rows<{ detail: Record<string, unknown> }>(
-        tx,
-        sql`SELECT detail FROM audit_events WHERE kind = 'job_failed' AND subject_id = ${id}`,
-      ),
-    );
-    expect(audits.map((a) => a.detail)).toEqual([
+    expect(await h.auditDetails("job_failed", id)).toEqual([
       { kind: kind.name, attempts: 1, error: expect.stringMatching(/expected number/) },
     ]);
     expect(ran).toEqual([]);
@@ -249,18 +225,12 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
 
   it("writes one job_failed audit and runs onFailed once when two records of one failure race", async () => {
     let onFailedRuns = 0;
-    let entered: () => void = () => {};
-    const inside = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    let release: () => void = () => {};
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const inside = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
     const onFailed = async () => {
       onFailedRuns++;
-      entered();
-      await released;
+      inside.resolve();
+      await released.promise;
     };
     const organizationId = h.organization.organizationId;
     const id = await add("test-record-race");
@@ -282,11 +252,11 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
         (ctx) => recordFailureOnce(ctx, job, "always", detail, onFailed),
       );
     const first = record();
-    await inside;
+    await inside.promise;
     const second = record();
     // The second waits on the job's row while the first is inside onFailed.
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    release();
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`);
+    released.resolve();
     await Promise.all([first, second]);
     const audits = await h.sql("admin", (tx) =>
       rows<{ id: string }>(

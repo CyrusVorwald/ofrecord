@@ -106,8 +106,8 @@ async function resolveIntake(
     input.intake_values ?? {},
     "intake_values",
   );
-  const responseId = await insertFormResponse(ctx, input.project_id, formVersion.id, values);
-  return { formId: form.id, formVersion, responseId, values, issues };
+  const response = await insertFormResponse(ctx, input.project_id, formVersion.id, values);
+  return { formId: form.id, formVersion, responseId: response.id, values, issues };
 }
 
 /**

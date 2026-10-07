@@ -24,7 +24,7 @@ import { attributeRowColumns, ensureObject } from "../records/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { jsonb, visibleProject } from "../sql.ts";
+import { jsonb, lockTx, visibleProject } from "../sql.ts";
 import { type Template, templates } from "../templates/purchase-request.ts";
 import { refuseStaleBase } from "../versions.ts";
 import { resolveReferences } from "./references.ts";
@@ -362,9 +362,7 @@ async function insertProcess(
  */
 async function installTemplate(ctx: OperationContext, projectId: string, t: Template) {
   // Installs in one Organization take turns, so each ensure below sees the other's commit.
-  await ctx.tx.execute(
-    sql`SELECT pg_advisory_xact_lock(hashtext(${`templates:${ctx.session.organizationId}`}))`,
-  );
+  await lockTx(ctx.tx, "templates", ctx.session.organizationId);
   // Roles the template names exist as eligibility groups with the permissions it gives them (docs/tenancy-and-authorization.md).
   for (const [name, permissions] of Object.entries(t.roles))
     await ensureRole(ctx.tx, scopeOf(ctx), name, permissions);

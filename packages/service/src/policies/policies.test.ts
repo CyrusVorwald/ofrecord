@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, isNotPermitted } from "../testing/harness.ts";
 
 describe.skipIf(!hasDatabase())("policy operations", () => {
   let h: Harness;
@@ -74,43 +74,30 @@ describe.skipIf(!hasDatabase())("policy operations", () => {
     });
     expect((await asOf("2025-07-01")).version?.version_number).toBe(5);
     // An end on its start comes back with the other fields' problems in one answer.
-    await expect(
-      h.run("save-policy-version", "admin", {
-        policy_id: policy.id,
-        text: "x",
-        effective_from: "2025-01-01",
-        effective_until: "2025-01-01",
-        source_url: "example",
-      }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "invalid") &&
-        JSON.stringify(e.details.issues) ===
-          JSON.stringify([
-            {
-              path: ["source_url"],
-              message: "Enter a web address, such as https://example.gov/policy.",
-            },
-            { path: ["effective_until"], message: "The version must end after it starts." },
-          ]),
-    );
-    await expect(
-      h.run("save-policy-version", "admin", {
-        policy_id: policy.id,
-        text: "",
-        effective_from: "2025-02-30",
-      }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "invalid") &&
-        JSON.stringify(e.details.issues) ===
-          JSON.stringify([
-            { path: ["text"], message: "Enter the text." },
-            { path: ["effective_from"], message: "Enter a date." },
-          ]),
-    );
+    const ended = h.run("save-policy-version", "admin", {
+      policy_id: policy.id,
+      text: "x",
+      effective_from: "2025-01-01",
+      effective_until: "2025-01-01",
+      source_url: "example",
+    });
+    await expect(ended).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    await expect(ended).rejects.toHaveProperty("details.issues", [
+      { path: ["source_url"], message: "Enter a web address, such as https://example.gov/policy." },
+      { path: ["effective_until"], message: "The version must end after it starts." },
+    ]);
+    const empty = h.run("save-policy-version", "admin", {
+      policy_id: policy.id,
+      text: "",
+      effective_from: "2025-02-30",
+    });
+    await expect(empty).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    await expect(empty).rejects.toHaveProperty("details.issues", [
+      { path: ["text"], message: "Enter the text." },
+      { path: ["effective_from"], message: "Enter a date." },
+    ]);
     await expect(h.run("create-policy", "reviewer", { name: "x", slug: "x" })).rejects.toSatisfy(
-      (e) => isServiceError(e, "not_permitted"),
+      isNotPermitted,
     );
   });
 

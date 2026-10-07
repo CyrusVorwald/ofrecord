@@ -1,10 +1,10 @@
 import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isServiceError, type ServiceError } from "../errors.ts";
 import { one } from "../session/index.ts";
 import {
   createHarness,
+  failure,
   type Harness,
   hasDatabase,
   type PurchaseRequest,
@@ -14,17 +14,6 @@ type Started = {
   case: { id: string; record_id: string };
   evaluation: { requirements: { id: string; status: string }[] };
 };
-
-/** The error an operation answers with, or throws when it succeeds. */
-async function failure(run: Promise<unknown>): Promise<ServiceError> {
-  try {
-    await run;
-  } catch (error) {
-    if (isServiceError(error)) return error;
-    throw error;
-  }
-  throw new Error("expected the operation to fail");
-}
 
 describe.skipIf(!hasDatabase())("start-case, field by field", () => {
   let h: Harness;

@@ -4,7 +4,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError, type ServiceError } from "../errors.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  createHarness,
+  failure,
+  type Harness,
+  hasDatabase,
+  isNotPermitted,
+  untilWaiting,
+} from "../testing/harness.ts";
 
 describe.skipIf(!hasDatabase())("data operations", () => {
   let h: Harness;
@@ -105,7 +112,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         plural_name: "Xs",
         slug: "x",
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
+    ).rejects.toSatisfy(isNotPermitted);
     await expect(
       h.run("create-attribute", "admin", {
         object_id: objectId,
@@ -241,9 +248,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       input,
     );
     expect(record.project_id).toBeNull();
-    await expect(h.run("create-record", "requester", input)).rejects.toSatisfy((e) =>
-      isServiceError(e, "not_permitted"),
-    );
+    await expect(h.run("create-record", "requester", input)).rejects.toSatisfy(isNotPermitted);
   });
 
   it("refuses values of the wrong type, a missing required value, and a duplicate unique value", async () => {
@@ -254,22 +259,18 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       h.run("create-record", "requester", { object_id: objectId, values: {} }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && /required/.test(e.message));
     // Every problem at once, each at its value: those refused, then those missing.
-    await expect(
-      h.run("create-record", "requester", {
-        object_id: objectId,
-        values: { tier: { option_id: "bronze" }, tags: "one" },
-      }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "invalid") &&
-        e.message === "3 fields need changes." &&
-        JSON.stringify(e.details.issues) ===
-          JSON.stringify([
-            { path: ["values", "tier"], message: "Tier must be one of its options." },
-            { path: ["values", "tags"], message: "Tags takes a list of values." },
-            { path: ["values", "amount"], message: "Amount is required." },
-          ]),
+    const every = h.run("create-record", "requester", {
+      object_id: objectId,
+      values: { tier: { option_id: "bronze" }, tags: "one" },
+    });
+    await expect(every).rejects.toSatisfy(
+      (e) => isServiceError(e, "invalid") && e.message === "3 fields need changes.",
     );
+    await expect(every).rejects.toHaveProperty("details.issues", [
+      { path: ["values", "tier"], message: "Tier must be one of its options." },
+      { path: ["values", "tags"], message: "Tags takes a list of values." },
+      { path: ["values", "amount"], message: "Amount is required." },
+    ]);
     await expect(
       h.run("create-record", "requester", {
         object_id: objectId,
@@ -318,20 +319,15 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         is_multi_value: multi,
       });
     }
-    await expect(
-      h.run("create-record", "requester", {
-        object_id: object.id,
-        values: { name: "  ", areas: [] },
-      }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "invalid") &&
-        JSON.stringify(e.details.issues) ===
-          JSON.stringify([
-            { path: ["values", "name"], message: "Name is required." },
-            { path: ["values", "areas"], message: "Areas is required." },
-          ]),
-    );
+    const blank = h.run("create-record", "requester", {
+      object_id: object.id,
+      values: { name: "  ", areas: [] },
+    });
+    await expect(blank).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    await expect(blank).rejects.toHaveProperty("details.issues", [
+      { path: ["values", "name"], message: "Name is required." },
+      { path: ["values", "areas"], message: "Areas is required." },
+    ]);
     const record = await h.run<{ id: string }>("create-record", "requester", {
       object_id: object.id,
       values: { name: "North", areas: ["a"] },
@@ -395,16 +391,6 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     ]);
   });
 
-  /** The error an operation answers with, or throws when it succeeds. */
-  async function failure(run: Promise<unknown>): Promise<ServiceError> {
-    try {
-      await run;
-    } catch (error) {
-      if (isServiceError(error)) return error;
-      throw error;
-    }
-    throw new Error("expected the operation to fail");
-  }
   const issues = async (run: Promise<unknown>) =>
     ((await failure(run)).details.issues as { path: string[]; message: string }[]).map(
       (i) => `${i.path.join(".")}: ${i.message}`,
@@ -665,7 +651,12 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     await add("Parent", "record_reference", { config: { object_id: depot.id } });
     await add("Code", "text", { is_unique: true });
     await add("Site", "location");
-    const north = await h.run<{ id: string; title: string | null }>("create-record", "requester", {
+    const north = await h.run<{
+      id: string;
+      title: string | null;
+      title_slug: string | null;
+      created_at: string;
+    }>("create-record", "requester", {
       object_id: depot.id,
       values: {
         name: "North  depot",
@@ -677,7 +668,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       },
     });
     expect(north.title).toBe("North depot");
-    expect((north as { title_slug?: string }).title_slug).toBe("name");
+    expect(north.title_slug).toBe("name");
     const south = await h.run<{ id: string }>("create-record", "requester", {
       object_id: depot.id,
       values: { name: "South depot", parent: { record_id: north.id } },
@@ -769,7 +760,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       ).items.map((r) => r.facts.find((f) => f.slug === "budget")?.text);
     expect(await budgetAt(Date.parse(changed))).toEqual(["1,300.00 USD"]);
     expect(await budgetAt(Date.parse(changed) - 1)).toEqual(["1,250.00 USD"]);
-    const made = Date.parse((north as { created_at?: string }).created_at as string);
+    const made = Date.parse(north.created_at);
     expect(await budgetAt(made - 1)).toEqual([]);
     const before = await h.run<{ items: Read[] }>("list-records", "reviewer", {
       object_id: depot.id,
@@ -1257,28 +1248,22 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       },
     ]);
     const attribute_id = ids.size;
-    let release = () => {};
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let locked = () => {};
-    const isLocked = new Promise<void>((resolve) => {
-      locked = resolve;
-    });
+    const held = Promise.withResolvers<void>();
+    const isLocked = Promise.withResolvers<void>();
     const holding = h.sql("admin", async (tx) => {
       await tx.execute(sql`SELECT 1 FROM attributes WHERE id = ${attribute_id} FOR UPDATE`);
-      locked();
-      await held;
+      isLocked.resolve();
+      await held.promise;
     });
-    await isLocked;
+    await isLocked.promise;
     const options = ["a", "b", "c", "x"].map((id) => ({ id, label: id }));
     const changes = Promise.all([
       h.run("update-attribute", "admin", { attribute_id, config: { options } }),
       h.run("update-attribute", "admin", { attribute_id, name: "Renamed" }),
     ]);
-    // Both changes have read the attribute, or wait to, before the lock is let go.
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    release();
+    // Both changes wait on the lock before it is let go.
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`, 2);
+    held.resolve();
     await holding;
     await changes;
     const [stored] = await h.sql("admin", (tx) =>

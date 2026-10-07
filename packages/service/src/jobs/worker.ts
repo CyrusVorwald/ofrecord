@@ -1,6 +1,4 @@
 import { sql } from "drizzle-orm";
-import { purgeExpiredMagicLinks } from "../auth/magic-links.ts";
-import { purgeExpiredSessions } from "../auth/sessions.ts";
 import { purgeAbandonedUploads } from "../documents/files.ts";
 import { cleanError } from "../errors.ts";
 import type { FailedJobSubject } from "../notifications/raise.ts";
@@ -8,6 +6,7 @@ import { systemActorOf, systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { one, withSession } from "../session/index.ts";
+import { purgeExpired } from "../sql.ts";
 import { type ClaimedJob, claim, complete, fail, reclaim, retention } from "./queue.ts";
 import {
   failedJobOf,
@@ -322,8 +321,8 @@ export function createWorker(options: WorkerOptions): Worker {
       const deleted = await retention(tx, { now, days: options.retentionDays ?? 7 });
       // Expiry is judged by the database clock, as the policies that show the worker expired rows do.
       const keys = await tx.execute(sql`DELETE FROM idempotency_keys WHERE expires_at < now()`);
-      const sessions = await purgeExpiredSessions(tx);
-      const magicLinks = await purgeExpiredMagicLinks(tx);
+      const sessions = await purgeExpired(tx, "sessions");
+      const magicLinks = await purgeExpired(tx, "magic_links");
       const uploads = await purgeAbandonedUploads(tx, options.ports.storage);
       return { reclaimed, deleted, keys: keys.rowCount ?? 0, sessions, magicLinks, uploads };
     });

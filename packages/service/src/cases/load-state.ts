@@ -10,6 +10,7 @@ import type {
 import { historyCommand } from "@ofrecord/engine";
 import {
   type CaseRow,
+  type EvidenceKind,
   HistoryDetail,
   ProcessDefinition,
   type Requirement,
@@ -290,7 +291,7 @@ async function readEvidence(
     id: string;
     sequence: number;
     occurred_at: Date;
-    kind: "document" | "form_response";
+    kind: EvidenceKind;
     requirement_id: string | null;
     role: string | null;
     document_version_id: string | null;

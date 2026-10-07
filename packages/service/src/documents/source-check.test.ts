@@ -311,18 +311,12 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
       contentType: "text/plain",
     };
     const head = h.ports.source.head;
-    let asked: () => void = () => {};
-    const askingBeta = new Promise<void>((resolve) => {
-      asked = resolve;
-    });
-    let answer: () => void = () => {};
-    const answered = new Promise<void>((resolve) => {
-      answer = resolve;
-    });
+    const askingBeta = Promise.withResolvers<void>();
+    const answered = Promise.withResolvers<void>();
     h.ports.source.head = async (input) => {
       if (input.itemId === "beta") {
-        asked();
-        await answered;
+        askingBeta.resolve();
+        await answered.promise;
       }
       return head(input);
     };
@@ -331,7 +325,7 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
     try {
       h.clock.set(nextSourceCheckAt(h.clock.now()));
       draining = h.drain();
-      await askingBeta;
+      await askingBeta.promise;
       // Alpha is checked and found changed; a command that emits events must not wait for beta.
       let timer: NodeJS.Timeout | undefined;
       closed = await Promise.race([
@@ -347,7 +341,7 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
         }),
       ]).finally(() => clearTimeout(timer));
     } finally {
-      answer();
+      answered.resolve();
       await draining;
       h.ports.source.head = head;
     }

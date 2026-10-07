@@ -1,12 +1,12 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isServiceError } from "../errors.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import {
   createHarness,
   type Harness,
   hasDatabase,
+  isNotFound,
   type PurchaseRequest,
   type StartedCase,
 } from "../testing/harness.ts";
@@ -23,28 +23,11 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
   let purchase: PurchaseRequest;
   /** A second requester, holding the Requester Role as the first does. */
   let quinn: CallerContext;
-  const asQuinn = async <T>(operation: string, input: unknown) =>
-    (await h.service.execute(operation, quinn, input)).body as T;
 
   beforeAll(async () => {
     h = await createHarness();
     purchase = await h.installPurchaseRequest();
-    const requester = await h.sql("admin", (tx) =>
-      one<{ id: string }>(tx, sql`SELECT id FROM roles WHERE name = 'Requester'`),
-    );
-    const created = await h.service.createMember(h.caller("admin").session, {
-      email: "quinn@example.com",
-      displayName: "Quinn Requester",
-      issuer: "https://idp.test",
-      subject: "quinn",
-      status: "active",
-      grants: [{ roleId: requester?.id as string, projectId: purchase.projectId }],
-    });
-    quinn = {
-      session: { organizationId: h.organization.organizationId, actorId: created.actorId },
-      actor: { id: created.actorId, kind: "member", displayName: "Quinn Requester" },
-      channel: "api",
-    };
+    quinn = await h.addMember("quinn", "Quinn Requester");
   });
   afterAll(async () => {
     await h?.close();
@@ -53,19 +36,16 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
   /** A case the Admin starts, about `recordId` when given. */
   /** A case of its own record, or of the requester's, whose intake answers what it holds. */
   const startAsAdmin = (recordId?: string, amount = "100") =>
-    h.run<StartedCase>("start-case", "admin", {
-      project_id: purchase.projectId,
-      process_id: purchase.processId,
-      ...(recordId ? { record_id: recordId } : {}),
-      intake_values: {
-        amount: { amount, currency: "USD" },
-        vendor: recordId ? "Vendor" : "For Riley",
-        reason: "x",
-      },
+    h.startPurchase({
+      by: "admin",
+      recordId,
+      amount,
+      vendor: recordId ? "Vendor" : "For Riley",
+      reason: "x",
     });
 
   const startAsQuinn = () =>
-    asQuinn<StartedCase>("start-case", {
+    h.run<StartedCase>("start-case", quinn, {
       project_id: purchase.projectId,
       process_id: purchase.processId,
       intake_values: {
@@ -81,7 +61,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
     // The participants trigger reads the Case before Quinn's row exists.
     const theirs = await startAsQuinn();
     expect(theirs.case.id).toBeTruthy();
-    const theirDocument = await asQuinn<{ id: string }>("create-document", {
+    const theirDocument = await h.run<{ id: string }>("create-document", quinn, {
       project_id: purchase.projectId,
       document_type_slug: "quote",
       name: "Quinn's quote",
@@ -94,7 +74,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
     expect(cases.items.map((c) => c.id)).not.toContain(theirs.case.id);
     await expect(
       h.run("get-case", "requester", { project_id: purchase.projectId, case_id: theirs.case.id }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
     // A holder of read_all reads both.
     const all = await h.run<Page<{ id: string }>>("list-cases", "reviewer", {
       project_id: purchase.projectId,
@@ -113,10 +93,10 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
     expect(documents.items.length).toBeGreaterThan(0);
     expect(documents.items.map((d) => d.id)).not.toContain(theirDocument.id);
     expect(
-      (await asQuinn<Page<{ id: string }>>("list-documents", {})).items.map((d) => d.id),
+      (await h.run<Page<{ id: string }>>("list-documents", quinn, {})).items.map((d) => d.id),
     ).toEqual([theirDocument.id]);
 
-    const inbox = await asQuinn<Page<{ case_id: string }>>("list-assignments", { mine: true });
+    const inbox = await h.run<Page<{ case_id: string }>>("list-assignments", quinn, { mine: true });
     expect(inbox.items.map((a) => a.case_id)).toEqual([theirs.case.id]);
 
     const events = await h.service.events.after(h.caller("requester").session, null);
@@ -135,7 +115,6 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
         sql`SELECT document_version_id AS id FROM evidence WHERE case_id = ${mine.case.id} AND document_version_id IS NOT NULL LIMIT 1`,
       ),
     );
-    const notFound = (e: unknown) => isServiceError(e, "not_found");
     await h.run("create-attribute", "admin", {
       process_id: purchase.processId,
       name: "Note",
@@ -150,7 +129,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
         value: "Riley's note",
       });
     await note(mine.case.id);
-    await expect(note(theirs.case.id)).rejects.toSatisfy(notFound);
+    await expect(note(theirs.case.id)).rejects.toSatisfy(isNotFound);
     await expect(
       h.run("add-evidence", "requester", {
         project_id: purchase.projectId,
@@ -158,7 +137,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
         kind: "document",
         document_version_id: version?.id,
       }),
-    ).rejects.toSatisfy(notFound);
+    ).rejects.toSatisfy(isNotFound);
   });
 
   it("lets a member named on a case read it and open its emailed page without read_all", async () => {
@@ -187,7 +166,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
     if (!resolved.ok) throw new Error(`The link did not open: ${resolved.reason}.`);
     const page = await h.service.emailLanding(resolved.link, secret);
     expect(page.recipient.whyYouMayAct).toBe("You are named on this requirement.");
-    const seen = await asQuinn<{ case: { id: string } }>("get-case", {
+    const seen = await h.run<{ case: { id: string } }>("get-case", quinn, {
       project_id: purchase.projectId,
       case_id: mine.case.id,
     });
@@ -333,7 +312,6 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
       document_version_id: versionId,
     });
     const asked = await h.run<{ id: string }>("generate-audit-package", "admin", onTheirs);
-    const notFound = (e: unknown) => isServiceError(e, "not_found");
     const decide = { ...onTheirs, requirement_id: "documents", outcome: "Submit" };
     for (const [operation, input, extra] of [
       ["decide", decide],
@@ -360,7 +338,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
       ["get-audit-package", { project_id: projectId, audit_package_id: asked.id }],
     ] as const) {
       await expect(h.run(operation, "requester", input, extra), operation).rejects.toSatisfy(
-        notFound,
+        isNotFound,
       );
     }
     const packages = await h.run<Page<{ id: string }>>(

@@ -84,21 +84,25 @@ type PermissionScope = "project" | "organization" | "handler";
  * transaction or lock waits on it; what it answers reaches the handler. It runs once the
  * idempotency key is claimed, so a replay does none of it.
  */
-type Prepare<In> = (deps: ServiceDeps, caller: CallerContext, input: In) => Promise<unknown>;
+type Prepare<In, P = unknown> = (deps: ServiceDeps, caller: CallerContext, input: In) => Promise<P>;
 
 export interface Operation<In extends z.ZodType = z.ZodType, Out extends z.ZodType = z.ZodType>
   extends OperationDefinition<In, Out>,
-    Implementation<OperationDefinition<In, Out>> {}
+    Implementation<OperationDefinition<In, Out>, unknown, [prepared?: unknown]> {}
 
 /** What the service adds to a contract: where the permission check happens, and the handler. */
-interface Implementation<C extends OperationDefinition> {
+interface Implementation<
+  C extends OperationDefinition,
+  P = unknown,
+  Rest extends unknown[] = [prepared: P],
+> {
   /** Required for reads and writes; ignored for commands. */
   scope?: PermissionScope;
-  prepare?: Prepare<z.output<C["input"]>>;
+  prepare?: Prepare<z.output<C["input"]>, P>;
   handler(
     ctx: OperationContext,
     input: z.output<C["input"]>,
-    prepared?: unknown,
+    ...prepared: Rest
   ): Promise<z.output<C["output"]>>;
 }
 
@@ -106,9 +110,9 @@ interface Implementation<C extends OperationDefinition> {
  * Implements one contract from packages/schemas (contract first, as ts-rest and oRPC do): the
  * registry entry is the contract as declared, with the handler's input and output typed by it.
  */
-export function implement<C extends OperationDefinition>(
+export function implement<C extends OperationDefinition, P = unknown>(
   contract: C,
-  implementation: Implementation<C>,
+  implementation: Implementation<C, P>,
 ): Operation<C["input"], C["output"]> {
-  return { ...contract, ...implementation };
+  return { ...contract, ...(implementation as Operation<C["input"], C["output"]>) };
 }

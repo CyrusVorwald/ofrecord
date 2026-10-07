@@ -16,7 +16,7 @@ import { pagedRows } from "../pagination.ts";
 import { mayDefine } from "../projects.ts";
 import { checkElement, type TypedField } from "../records/values.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
-import { one, rows, type Tx } from "../session/index.ts";
+import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import { jsonb, orgOrProject } from "../sql.ts";
 import { refuseStaleBase } from "../versions.ts";
 
@@ -123,14 +123,18 @@ async function insertVersion(
     code: "form-changed",
     missing: "That form version was not found.",
   });
-  const id = uuidv7();
-  await ctx.tx.execute(
+  const version = await exactlyOne<z.input<typeof FormVersionRow>>(
+    ctx.tx,
     sql`INSERT INTO form_versions (id, organization_id, project_id, form_id, version_number, schema, schema_version, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${versionNumber}, ${jsonb(schema)}, ${schema.schemaVersion}, ${ctx.actor.id})`,
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${versionNumber}, ${jsonb(schema)}, ${schema.schemaVersion}, ${ctx.actor.id})
+        RETURNING ${versionColumns}`,
+    "form version",
   );
-  await ctx.tx.execute(sql`UPDATE forms SET current_version_id = ${id} WHERE id = ${form.id}`);
+  await ctx.tx.execute(
+    sql`UPDATE forms SET current_version_id = ${version.id} WHERE id = ${form.id}`,
+  );
   definitionChanged(ctx, "form", form.id, form.project_id, versionNumber);
-  return loadFormVersion(ctx.tx, id);
+  return version;
 }
 
 async function insertForm(
@@ -278,24 +282,24 @@ const submitForm = implement(contracts.submitForm, {
     const version = await loadFormVersion(ctx.tx, form.current_version_id);
     const { values, issues } = checkFormValues(version.schema, input.values, "values");
     if (issues.length) throw invalidFields(issues);
-    const id = await insertFormResponse(ctx, input.project_id, version.id, values);
-    return loadFormResponse(ctx.tx, id);
+    return insertFormResponse(ctx, input.project_id, version.id, values);
   },
 });
 
-/** A response to a Form version, as `submit-form` and a Case's intake store it. Answers its id. */
-export async function insertFormResponse(
+/** A response to a Form version, as `submit-form` and a Case's intake store it. Answers the row. */
+export function insertFormResponse(
   ctx: OperationContext,
   projectId: string,
   formVersionId: string,
   values: Record<string, unknown>,
-): Promise<string> {
-  const id = uuidv7();
-  await ctx.tx.execute(
+) {
+  return exactlyOne<z.input<typeof FormResponseRow>>(
+    ctx.tx,
     sql`INSERT INTO form_responses (id, organization_id, project_id, form_version_id, values, channel, submitted_at, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${formVersionId}, ${jsonb(values)}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${projectId}, ${formVersionId}, ${jsonb(values)}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})
+        RETURNING ${responseColumns}`,
+    "form response",
   );
-  return id;
 }
 
 async function loadFormResponse(tx: Tx, id: string) {

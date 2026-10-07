@@ -68,7 +68,7 @@ export function evidenceItemSelect(
 }
 
 /** One row with its file and version as text and its standing among the Case's. */
-const standingOf = (
+export const standingOf = (
   { replaces_version_number, ...item }: EvidenceItemRow,
   standing: ReturnType<typeof evidenceStanding>,
 ): z.input<typeof EvidenceItem> => {

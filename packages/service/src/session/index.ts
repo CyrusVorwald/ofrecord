@@ -1,6 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { type BoundSession, type Session, sessionSettings } from "@ofrecord/db/session";
 import { sql } from "drizzle-orm";
+import { types } from "pg";
 
 /**
  * The session the database binds a request or job to (docs/tenancy-and-authorization.md, Row-level
@@ -48,34 +49,15 @@ export async function rows<T = Record<string, unknown>>(
     const out = { ...row };
     for (const name of timestampColumns) {
       const v = out[name];
-      if (typeof v === "string") out[name] = parseTimestamp(v) ?? v;
+      if (typeof v === "string") out[name] = parseTimestamptz(v);
     }
     return out;
   }) as T[];
 }
 
 const TIMESTAMPTZ = 1184;
-
-const timestamptz =
-  /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}(?::?\d{2})?)?$/;
-
-/** Postgres text such as `2026-06-01 09:00:00.5+00` to an instant. */
-function parseTimestamp(text: string): Date | null {
-  const m = timestamptz.exec(text);
-  if (!m) return null;
-  const [, date, time, fraction = "", zone = "Z"] = m;
-  const millis = fraction ? fraction.slice(0, 4).padEnd(4, "0") : "";
-  const offset =
-    zone === "Z"
-      ? "Z"
-      : zone.length === 3
-        ? `${zone}:00`
-        : zone.includes(":")
-          ? zone
-          : `${zone.slice(0, 3)}:${zone.slice(3)}`;
-  const parsed = new Date(`${date}T${time}${millis}${offset}`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
+/** Drizzle's execute leaves timestamptz as text, so this applies pg's own parser. */
+const parseTimestamptz = types.getTypeParser(TIMESTAMPTZ, "text");
 
 export async function one<T = Record<string, unknown>>(
   tx: Tx,

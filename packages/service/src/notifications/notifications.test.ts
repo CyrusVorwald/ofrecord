@@ -370,16 +370,9 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   it("strips control characters from a name bound for a header", async () => {
-    // `ofrecord_app` may not rename an Actor, so the owner does, past row-level security.
-    const rename = (name: string) =>
-      h.db.transaction(async (tx) => {
-        await tx.execute(sql`ALTER TABLE actors NO FORCE ROW LEVEL SECURITY`);
-        await tx.execute(
-          sql`UPDATE actors SET display_name = ${name} WHERE id = ${h.people.approver.id}`,
-        );
-        await tx.execute(sql`ALTER TABLE actors FORCE ROW LEVEL SECURITY`);
-      });
-    await rename("Ada\r\nBcc: someone@example.com");
+    const restore = await h.updateActor(h.people.approver.id, {
+      display_name: "Ada\r\nBcc: someone@example.com",
+    });
     try {
       await h.purchaseToApproval();
       await h.drain();
@@ -388,7 +381,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
         { address: "approver@example.com", name: "AdaBcc: someone@example.com" },
       ]);
     } finally {
-      await rename("Ada Approver");
+      await restore();
     }
   });
 

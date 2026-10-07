@@ -3,7 +3,15 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase, type StartedCase } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotFound,
+  isNotPermitted,
+  refusedWith,
+  type StartedCase,
+} from "../testing/harness.ts";
 
 /** Scenarios the adversarial reviews asked for beyond the acceptance paths. */
 describe.skipIf(!hasDatabase())("review scenarios", () => {
@@ -80,10 +88,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     expect(types).toContain("record.updated");
     expect(types).toContain("comment.created");
     const applied = events.find((e) => e.type === "case.command_applied");
-    expect(() => HistoryEntryPublic.parse(applied?.payload)).not.toThrow();
-    expect((applied as unknown as { payload: { command: string } }).payload.command).toBe(
-      "start_case",
-    );
+    expect(HistoryEntryPublic.parse(applied?.payload).command).toBe("start_case");
     const created = events.find((e) => e.type === "assignment.created");
     const assignment = await h.sql("admin", (tx) =>
       rows<{ id: string }>(tx, sql`SELECT id FROM assignments WHERE id = ${created?.subject_id}`),
@@ -162,11 +167,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
         document_version_id: pending.id,
         requirement_id: "documents",
       }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "refused") &&
-        (e.details.refusal as { code: string }).code === "version-not-ready",
-    );
+    ).rejects.toSatisfy(refusedWith("version-not-ready"));
     const other = await createHarness();
     try {
       await other.run("enable-template", "admin", {
@@ -186,7 +187,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
           document_version_id: theirs.versionIds[0],
           requirement_id: "documents",
         }),
-      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+      ).rejects.toSatisfy(isNotFound);
     } finally {
       await other.close();
     }
@@ -211,11 +212,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
         requirement_id: "budget",
         outcome: "Approve",
       }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "refused") &&
-        (e.details.refusal as { code: string }).code === "not-a-person",
-    );
+    ).rejects.toSatisfy(refusedWith("not-a-person"));
     await expect(
       h.service.execute("waive-requirement", system, {
         project_id: projectId,
@@ -223,7 +220,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
         requirement_id: "budget",
         reason: "x",
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
+    ).rejects.toSatisfy(isNotPermitted);
   });
 
   it("records nothing for a set-fact that repeats the current value", async () => {
@@ -262,11 +259,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
         attribute: "note",
         value: "same",
       }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "refused") &&
-        (e.details.refusal as { code: string }).code === "case-ended",
-    );
+    ).rejects.toSatisfy(refusedWith("case-ended"));
   });
 
   it("refuses no value for a required or archived case attribute, however it is said", async () => {
@@ -285,7 +278,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       type: "text",
     });
     await h.run("archive-attribute", "admin", { attribute_id: archived.id });
-    const refusedWith = (attribute: string, value: unknown, message: string) =>
+    const invalidFact = (attribute: string, value: unknown, message: string) =>
       expect(
         h.run("set-fact", "requester", {
           project_id: projectId,
@@ -294,9 +287,9 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
           value,
         }),
       ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && e.message === message);
-    await refusedWith("cost_centre", null, "Cost centre is required.");
-    await refusedWith("cost_centre", "", "Cost centre is required.");
-    await refusedWith("old_note", null, "Old note is archived.");
+    await invalidFact("cost_centre", null, "Cost centre is required.");
+    await invalidFact("cost_centre", "", "Cost centre is required.");
+    await invalidFact("old_note", null, "Old note is archived.");
     const history = await h.sql("admin", (tx) =>
       rows(tx, sql`SELECT id FROM case_history WHERE case_id = ${c.case.id}`),
     );
@@ -395,23 +388,13 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       case_id: done.case.id,
       reason: "Not needed.",
     });
-    const page1 = await h.run<{ items: { id: string }[]; next_cursor: string | null }>(
+    const pages = await h.runAll<{ items: { id: string }[]; next_cursor: string | null }>(
       "list-cases",
       "admin",
       { project_id: projectId, stage_id: "review", limit: 2 },
     );
-    expect(page1.items).toHaveLength(2);
-    let cursor = page1.next_cursor;
-    const all = [...page1.items.map((i) => i.id)];
-    while (cursor) {
-      const next = await h.run<{ items: { id: string }[]; next_cursor: string | null }>(
-        "list-cases",
-        "admin",
-        { project_id: projectId, stage_id: "review", limit: 2, cursor },
-      );
-      all.push(...next.items.map((i) => i.id));
-      cursor = next.next_cursor;
-    }
+    expect(pages[0]?.items).toHaveLength(2);
+    const all = pages.flatMap((p) => p.items.map((i) => i.id));
     expect(all).not.toContain(done.case.id);
     expect(new Set(all).size).toBe(all.length);
     expect(all).toEqual(
@@ -463,10 +446,10 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     try {
       await expect(
         h.run("list-cases", "requester", { project_id: other.organization.projectId }),
-      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+      ).rejects.toSatisfy(isNotFound);
       await expect(
         h.run("list-cases", "admin", { project_id: other.organization.projectId }),
-      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+      ).rejects.toSatisfy(isNotFound);
     } finally {
       await other.close();
     }
@@ -475,25 +458,14 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
   });
 
   it("refuses a Viewer a record write and still lets it read objects", async () => {
-    const viewer = await h.service.createMember(h.caller("admin").session, {
-      email: "viewer@example.com",
-      displayName: "Val Viewer",
-      issuer: "https://idp.test",
-      subject: "viewer",
-      status: "active",
-      grants: [{ roleId: h.organization.roles.Viewer, projectId: projectId }],
-    });
-    const asViewer = h.caller("admin", {
-      actor: { id: viewer.actorId, kind: "member", displayName: "Val Viewer" },
-      session: { organizationId: h.organization.organizationId, actorId: viewer.actorId },
-    });
+    const viewer = await h.addMember("viewer", "Val Viewer", "Viewer");
     await expect(
-      h.service.execute("create-record", asViewer, {
+      h.run("create-record", viewer, {
         object_id: h.organization.partyObjectId,
         values: {},
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
-    expect((await h.service.execute("list-objects", asViewer, {})).status).toBe(200);
+    ).rejects.toSatisfy(isNotPermitted);
+    expect((await h.runFull("list-objects", viewer, {})).status).toBe(200);
   });
 
   it("fires a rescheduled deadline once and the stale one never", async () => {
@@ -526,7 +498,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     );
     expect(jobs).toHaveLength(2);
     h.clock.advance(80 * 3_600_000);
-    for (let i = 0; i < 10 && (await h.worker.runOnce()) > 0; i++) {}
+    await h.drain();
     const overdue = await h.sql("admin", (tx) =>
       rows<{ payload: { due_at: string } }>(
         tx,
@@ -543,7 +515,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
         sql`INSERT INTO jobs (id, organization_id, kind, payload, run_at, created_by_actor_id) VALUES (gen_random_uuid(), ${h.organization.organizationId}, 'future-kind', '{}', ${h.clock.now()}, ${h.people.admin.id}) RETURNING id`,
       ),
     );
-    for (let i = 0; i < 10 && (await h.worker.runOnce()) > 0; i++) {}
+    await h.drain();
     const row = await h.sql("admin", (tx) =>
       rows<{ locked_by: string | null; completed_at: Date | null }>(
         tx,
@@ -555,7 +527,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       id: "w2",
       kinds: { "future-kind": { maxAttempts: 1, leaseSeconds: 10, handler: async () => {} } },
     });
-    for (let i = 0; i < 10 && (await worker.runOnce()) > 0; i++) {}
+    await h.drain(worker);
     const done = await h.sql("admin", (tx) =>
       rows<{ completed_at: Date | null }>(
         tx,

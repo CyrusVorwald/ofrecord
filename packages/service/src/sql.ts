@@ -1,11 +1,9 @@
 import { type SQL, sql } from "drizzle-orm";
+import type { Tx } from "./session/index.ts";
 
-/** Array parameters: the `sql` template spreads a JS array into chunks, so arrays are built explicitly. */
+/** An array as one parameter; node-postgres sends a JS array as a Postgres array literal. */
 const array = (type: "text" | "uuid") => (values: readonly string[]) =>
-  sql`ARRAY[${sql.join(
-    values.map((v) => sql`${v}`),
-    sql`, `,
-  )}]::${sql.raw(type)}[]`;
+  sql`${sql.param(values)}::${sql.raw(type)}[]`;
 export const textArray = array("text");
 export const uuidArray = array("uuid");
 
@@ -22,3 +20,19 @@ export const orgOrProject = (projectId: string | null | undefined, ctx: Readable
   sql`(${projectId ?? null}::uuid IS NULL OR project_id IS NULL OR project_id = ${projectId ?? null}::uuid)
       AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})`;
 type Readable = { permissions: { projectFilter(permission: string): SQL } };
+
+/** Holds a lock on `kind:id` until the transaction ends. */
+export const lockTx = (tx: Tx, kind: string, id: string) =>
+  tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`${kind}:${id}`}))`);
+
+/**
+ * Removes rows a day past their expiry, for the worker's maintenance. The predicate reads the
+ * database clock, as the policies that show the worker an expired row do, so the purge never asks
+ * for a row the policy hides.
+ */
+export async function purgeExpired(tx: Tx, table: "magic_links" | "sessions"): Promise<number> {
+  const deleted = await tx.execute(
+    sql`DELETE FROM ${sql.identifier(table)} WHERE expires_at < now() - interval '1 day'`,
+  );
+  return deleted.rowCount ?? 0;
+}

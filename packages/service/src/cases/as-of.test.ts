@@ -125,19 +125,7 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
       });
     const before = await read();
     const renamed = before.decisions[0] as Decided;
-    // No operation renames an Actor and `ofrecord_app` may not, so the owner does, as a migration
-    // writes past row-level security.
-    const rename = (suffix: string | null) =>
-      h.db.transaction(async (tx) => {
-        await tx.execute(sql`ALTER TABLE actors NO FORCE ROW LEVEL SECURITY`);
-        await tx.execute(
-          suffix === null
-            ? sql`UPDATE actors SET display_name = regexp_replace(display_name, ' Renamed$', '') WHERE id = ${renamed.actor_id}`
-            : sql`UPDATE actors SET display_name = display_name || ${suffix} WHERE id = ${renamed.actor_id}`,
-        );
-        await tx.execute(sql`ALTER TABLE actors FORCE ROW LEVEL SECURITY`);
-      });
-    await rename(" Renamed");
+    const restore = await h.updateActor(renamed.actor_id, { display_name: "Someone Renamed" });
     try {
       const after = await read();
       expect(after.decisions.map((d) => d.sentence)).toEqual(
@@ -163,7 +151,7 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
       });
       expect(now.decisions.some((d) => d.sentence.includes("Renamed"))).toBe(true);
     } finally {
-      await rename(null);
+      await restore();
     }
   });
 

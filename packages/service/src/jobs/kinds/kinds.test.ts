@@ -7,7 +7,7 @@ import { AUDIT_PACKAGE_JOB } from "../../audit-package/job.ts";
 import { SOURCE_CHECK_JOB } from "../../documents/source-check.ts";
 import { RAISED_REQUIREMENT_PREFIX, SEND_NOTIFICATION_JOB } from "../../notifications/index.ts";
 import { rows } from "../../session/index.ts";
-import { createHarness, type Harness, hasDatabase } from "../../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, untilWaiting } from "../../testing/harness.ts";
 import { RECORD_JOB_FAILURE_JOB } from "../record-failure.ts";
 import { createWorker } from "../worker.ts";
 import { jobKinds } from "./index.ts";
@@ -88,7 +88,7 @@ describe.skipIf(!hasDatabase())("a job that runs out of attempts", () => {
             VALUES (${uuidv7()}, ${h.organization.organizationId}, 'test-on-failed', '{}'::jsonb, ${h.clock.now()}, ${h.people.admin.id})`,
       ),
     );
-    for (let i = 0; i < 5 && (await worker.runOnce()) > 0; i++) {}
+    await h.drain(worker);
     expect(order).toEqual(["onFailed:test-on-failed:always fails", "failure"]);
   });
 
@@ -127,14 +127,7 @@ describe.skipIf(!hasDatabase())("a job that runs out of attempts", () => {
     await h.sql("admin", async (tx) => {
       await tx.execute(sql`SELECT id FROM cases WHERE id = ${caseId} FOR UPDATE`);
       followUp = worker.runOnce();
-      for (const end = Date.now() + 5000; ; ) {
-        const waiting = await h.db.execute(
-          sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-        );
-        if (waiting.rows.length) break;
-        if (Date.now() > end) throw new Error("The follow-up never waited for the case.");
-        await new Promise((r) => setTimeout(r, 20));
-      }
+      await untilWaiting(h, sql`wait_event_type = 'Lock'`);
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(hashtext(${`events:${h.organization.organizationId}`}))`,
       );

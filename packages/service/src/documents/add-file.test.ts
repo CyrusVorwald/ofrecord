@@ -6,7 +6,15 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotFound,
+  isNotPermitted,
+  type Person,
+  refusedWith,
+} from "../testing/harness.ts";
 
 /**
  * Adding a file to a requirement from the web or the API (docs/documents.md, Versions on Cases):
@@ -24,8 +32,6 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
   });
 
   const project = () => h.organization.projectId;
-  const refusedWith = (code: string) => (e: unknown) =>
-    isServiceError(e, "refused") && (e.details.refusal as { code: string }).code === code;
   const invalidAt = (field: string) => (e: unknown) =>
     isServiceError(e, "invalid") &&
     (e.details.issues as { path: string[] }[]).some((i) => i.path.includes(field));
@@ -174,7 +180,7 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
         content_type: "text/plain",
         size_bytes: 1,
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
   });
 
   it("makes a short type a new document, ready with its text, and previews no file", async () => {
@@ -315,14 +321,12 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
     await h.grantRole("approver", "Viewer", project());
     const read = vi.spyOn(h.ports.storage, "read");
     try {
-      await expect(add(uuidv7(), mine, "quote", {}, {}, "approver")).rejects.toSatisfy((e) =>
-        isServiceError(e, "not_found"),
-      );
+      await expect(add(uuidv7(), mine, "quote", {}, {}, "approver")).rejects.toSatisfy(isNotFound);
       await expect(add(caseId, theirs, "quote", {}, {}, "admin")).rejects.toSatisfy(
         refusedWith("upload-missing"),
       );
-      await expect(add(caseId, mine, "quote", {}, {}, "approver")).rejects.toSatisfy((e) =>
-        isServiceError(e, "not_permitted"),
+      await expect(add(caseId, mine, "quote", {}, {}, "approver")).rejects.toSatisfy(
+        isNotPermitted,
       );
       expect(read).not.toHaveBeenCalled();
     } finally {
@@ -397,29 +401,23 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
     const started = await h.startPurchase({ amount: "700", vendor: "Slow read vendor" });
     const caseId = started.case.id;
     const fileId = await upload("Quote read slowly.");
-    let entered!: () => void;
-    const extracting = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    let release!: () => void;
-    const latch = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const extracting = Promise.withResolvers<void>();
+    const latch = Promise.withResolvers<void>();
     h.ports.documentProcessing.hold = async () => {
-      entered();
-      await latch;
+      extracting.resolve();
+      await latch.promise;
     };
     let adding: Promise<unknown> = Promise.resolve();
     try {
       adding = add(caseId, fileId, "quote");
-      await extracting;
+      await extracting.promise;
       await h.sql("admin", async (tx) => {
         await tx.execute(sql`SET LOCAL lock_timeout = '1s'`);
         await tx.execute(sql`SELECT id FROM cases WHERE id = ${caseId} FOR UPDATE`);
       });
     } finally {
       h.ports.documentProcessing.hold = null;
-      release();
+      latch.resolve();
     }
     await adding;
     expect(await boundOf(caseId)).toHaveLength(1);

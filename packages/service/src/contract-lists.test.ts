@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as stored from "@ofrecord/db/schema";
 import * as schemas from "@ofrecord/schemas";
@@ -14,11 +14,9 @@ import { attributeTypeNames as ruledAttributeTypes } from "./records/values.ts";
  */
 /** Every source file under `dir`, tests left out. */
 const sources = (dir: string): string[] =>
-  readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) return sources(path);
-    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
-  });
+  readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
+    .map((name) => join(dir, name));
 
 const same = (copy: readonly string[], origin: readonly string[]) => () =>
   expect([...copy]).toEqual([...origin]);

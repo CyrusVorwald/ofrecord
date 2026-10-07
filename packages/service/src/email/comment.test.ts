@@ -4,7 +4,7 @@ import type { ResolvedLink } from "../auth/magic-links.ts";
 import { isServiceError } from "../errors.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, refusedWith } from "../testing/harness.ts";
 
 /**
  * Commenting from the emailed page (docs/api-surface.md, Emailed pages) under the link's own rule:
@@ -110,11 +110,7 @@ describe.skipIf(!hasDatabase())("commenting through an emailed link", () => {
     try {
       await expect(
         h.service.emailComment(link, { ...signedIn(), body: "Too late." }),
-      ).rejects.toSatisfy(
-        (e) =>
-          isServiceError(e, "refused") &&
-          (e.details.refusal as { code: string }).code === "project-archived",
-      );
+      ).rejects.toSatisfy(refusedWith("project-archived"));
     } finally {
       await archive(null);
     }

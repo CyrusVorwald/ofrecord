@@ -141,6 +141,21 @@ export function linkBySecret(db: Db, secret: string) {
   );
 }
 
+/** The Assignment a link is toward, with its Requirement's definition id. */
+const assignmentTarget = (tx: Tx, assignmentId: string) =>
+  one<{
+    status: string;
+    project_id: string;
+    case_id: string;
+    requirement_id: string;
+    case_requirement_id: string;
+  }>(
+    tx,
+    sql`SELECT a.status, a.project_id, a.case_id, cr.requirement_id, a.case_requirement_id
+          FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+         WHERE a.id = ${assignmentId}`,
+  );
+
 /**
  * The link a secret names, or why it does not open. The row is found by its hash alone before any
  * Actor is bound; the page then binds the link's Actor and checks the Member is active, the Actor
@@ -157,20 +172,8 @@ export async function resolveMagicLink(db: Db, secret: string, now: Date): Promi
   const found = await withSession(db, session, async (tx) => {
     const [member] = await activeMembers(tx, [row.actor_id]);
     if (!member) return undefined;
-    const target = await one<{
-      slug: string;
-      project_id: string;
-      case_id: string;
-      requirement_id: string;
-    }>(
-      tx,
-      sql`SELECT o.slug, a.project_id, a.case_id, cr.requirement_id
-            FROM assignments a
-            JOIN case_requirements cr ON cr.id = a.case_requirement_id
-            JOIN organizations o ON o.id = a.organization_id
-           WHERE a.id = ${row.assignment_id} AND a.status = 'open'`,
-    );
-    return target ? { ...target, ...member } : undefined;
+    const target = await assignmentTarget(tx, row.assignment_id);
+    return target?.status === "open" ? { ...target, ...member } : undefined;
   });
   // A removed Member, a disabled Actor, a lost grant, or a closed Assignment: the link no longer works.
   if (!found) return { ok: false, reason: "revoked", ...known };
@@ -181,7 +184,11 @@ export async function resolveMagicLink(db: Db, secret: string, now: Date): Promi
       session,
       actor: { id: row.actor_id, kind: "member", displayName: found.display_name },
       email: found.email,
-      organization: { id: row.organization_id, slug: found.slug, name: found.organization },
+      organization: {
+        id: row.organization_id,
+        slug: found.organization_slug,
+        name: found.organization,
+      },
       assignmentId: row.assignment_id,
       projectId: found.project_id,
       caseId: found.case_id,
@@ -301,18 +308,7 @@ export async function checkMagicLink(
   if (row.expires_at.getTime() <= scope.now.getTime()) throw reject("expired");
   // A removed Member's or disabled Actor's link stops working (docs/security.md, magic links).
   if ((await activeMembers(tx, [row.actor_id])).length === 0) throw reject("revoked");
-  const target = await one<{
-    status: string;
-    case_id: string;
-    requirement_id: string;
-    case_requirement_id: string;
-  }>(
-    tx,
-    sql`SELECT a.status, a.case_id, cr.requirement_id, a.case_requirement_id
-          FROM assignments a
-          JOIN case_requirements cr ON cr.id = a.case_requirement_id
-         WHERE a.id = ${row.assignment_id}`,
-  );
+  const target = await assignmentTarget(tx, row.assignment_id);
   if (
     target?.status !== "open" ||
     target.case_id !== input.caseId ||
@@ -385,17 +381,4 @@ export async function revokeLinksForAssignments(
          RETURNING id`,
   );
   return revoked.length;
-}
-
-/**
- * Links past their expiry by a day, used or not, are removed by the worker's maintenance. The
- * predicate reads the database clock, not the service's: the policies that let the worker see and
- * delete an expired link compare with the database's `now()`, and one clock on both sides means
- * the purge never asks for a row the policy hides.
- */
-export async function purgeExpiredMagicLinks(tx: Tx): Promise<number> {
-  const deleted = await tx.execute(
-    sql`DELETE FROM magic_links WHERE expires_at < now() - interval '1 day'`,
-  );
-  return deleted.rowCount ?? 0;
 }

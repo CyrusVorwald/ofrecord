@@ -5,7 +5,13 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildBundle } from "../audit-package/bundle.ts";
 import { isServiceError } from "../errors.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotFound,
+  isNotPermitted,
+} from "../testing/harness.ts";
 
 describe.skipIf(!hasDatabase())("comments", () => {
   let h: Harness;
@@ -27,13 +33,12 @@ describe.skipIf(!hasDatabase())("comments", () => {
       h.run<{ id: string }>("create-record", person, { object_id: object.id, values: {} });
     const theirs = await record("admin");
     const mine = await record("requester");
-    const notFound = (e: unknown) => isServiceError(e, "not_found");
     await expect(h.run("list-comments", "requester", { record_id: theirs.id })).rejects.toSatisfy(
-      notFound,
+      isNotFound,
     );
     await expect(
       h.run("create-comment", "requester", { id: uuidv7(), record_id: theirs.id, body: "Hi." }),
-    ).rejects.toSatisfy(notFound);
+    ).rejects.toSatisfy(isNotFound);
     const posted = await h.run<{ id: string }>("create-comment", "requester", {
       id: uuidv7(),
       record_id: mine.id,
@@ -56,7 +61,7 @@ describe.skipIf(!hasDatabase())("comments", () => {
       body: "Org-wide.",
     });
     await expect(h.run("delete-comment", "admin", { comment_id: said.id })).rejects.toSatisfy(
-      notFound,
+      isNotFound,
     );
   });
 
@@ -175,7 +180,7 @@ describe.skipIf(!hasDatabase())("comments", () => {
         parent_comment_id: top.id,
         body: "Elsewhere.",
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
     const list = await h.run<{ items: { id: string }[] }>("list-comments", "reviewer", {
       record_id: record.id,
     });
@@ -185,7 +190,7 @@ describe.skipIf(!hasDatabase())("comments", () => {
     });
     expect(replies.items.map((c) => c.id)).toEqual([reply.id]);
     await expect(h.run("delete-comment", "reviewer", { comment_id: top.id })).rejects.toSatisfy(
-      (e) => isServiceError(e, "not_found"),
+      isNotFound,
     );
     const beforeDeletion = h.clock.now();
     h.clock.advance(60_000);
@@ -197,7 +202,7 @@ describe.skipIf(!hasDatabase())("comments", () => {
     expect(deleted.deleted_at).not.toBeNull();
     expect(deleted.body).toBeNull();
     await expect(h.run("delete-comment", "requester", { comment_id: top.id })).rejects.toSatisfy(
-      (e) => isServiceError(e, "not_found"),
+      isNotFound,
     );
     // A deleted Comment has no body in any read, as the Audit package shows it.
     type Listed = { items: { id: string; body: string | null; deleted_at: string | null }[] };
@@ -292,7 +297,7 @@ describe.skipIf(!hasDatabase())("comments", () => {
       body: "Off topic.",
     });
     await expect(h.run("delete-comment", "reviewer", { comment_id: mine.id })).rejects.toSatisfy(
-      (e) => isServiceError(e, "not_found"),
+      isNotFound,
     );
     const deleted = await h.run<{ deleted_by_actor_id: string; body: string | null }>(
       "delete-comment",
@@ -301,7 +306,7 @@ describe.skipIf(!hasDatabase())("comments", () => {
     );
     expect(deleted).toMatchObject({ deleted_by_actor_id: h.people.admin.id, body: null });
     await expect(h.run("delete-comment", "requester", { comment_id: mine.id })).rejects.toSatisfy(
-      (e) => isServiceError(e, "not_found"),
+      isNotFound,
     );
     const own = await h.run<{ id: string }>("create-comment", "requester", {
       case_id: caseId,
@@ -329,11 +334,11 @@ describe.skipIf(!hasDatabase())("comments", () => {
     for (const g of grants.items) await h.run("revoke-role", "admin", { role_grant_id: g.id });
     await h.grantRole("approver", "Viewer");
     await expect(h.run("delete-comment", "approver", { comment_id: mine.id })).rejects.toSatisfy(
-      (e) => isServiceError(e, "not_permitted"),
+      isNotPermitted,
     );
     await expect(
       h.run("create-comment", "approver", { case_id: caseId, body: "Read only." }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
+    ).rejects.toSatisfy(isNotPermitted);
   });
 
   it("posts, changes, and deletes no comment in an archived project", async () => {
@@ -408,10 +413,9 @@ describe.skipIf(!hasDatabase())("comments", () => {
     );
     expect(first.edited_at).toBeNull();
     const id = first.id;
-    const notFound = (e: unknown) => isServiceError(e, "not_found");
     await expect(
       h.run("update-comment", "admin", { comment_id: id, body: "Not mine." }),
-    ).rejects.toSatisfy(notFound);
+    ).rejects.toSatisfy(isNotFound);
     const before = h.clock.now();
     h.clock.advance(60_000);
     const same = await h.run<{ edited_at: string | null }>("update-comment", "requester", {
@@ -452,7 +456,7 @@ describe.skipIf(!hasDatabase())("comments", () => {
     await h.run("delete-comment", "requester", { comment_id: id });
     await expect(
       h.run("update-comment", "requester", { comment_id: id, body: "Too late." }),
-    ).rejects.toSatisfy(notFound);
+    ).rejects.toSatisfy(isNotFound);
     // Deleted, it shows no body and no earlier one; as of before, it reads whole.
     expect(
       (await h.run<Listed>("list-comments", "reviewer", { case_id: caseId })).items,

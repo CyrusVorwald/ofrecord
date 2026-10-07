@@ -3,7 +3,13 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { builtinRoles } from "../permissions.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotFound,
+  untilWaiting,
+} from "../testing/harness.ts";
 
 describe.skipIf(!hasDatabase())("organization operations", () => {
   let h: Harness;
@@ -13,17 +19,6 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
   afterAll(async () => {
     await h.close();
   });
-  /** Waits until a held statement of this database is in its `pg_sleep`. */
-  const untilSleeping = async () => {
-    for (const end = Date.now() + 5000; Date.now() < end; ) {
-      const held = await h.db.execute(
-        sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'PgSleep'`,
-      );
-      if (held.rows.length) return;
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    throw new Error("Nothing was held.");
-  };
 
   it("list-actors names every actor of the organization, the system included, or those asked for", async () => {
     const systemId = h.organization.systemActorId;
@@ -161,8 +156,8 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     );
     const projects = await h.run<{ items: { id: string }[] }>("list-projects", "requester", {});
     expect(projects.items.map((p) => p.id)).toEqual([h.organization.projectId]);
-    await expect(h.run("get-project", "requester", { project_id: hidden })).rejects.toSatisfy((e) =>
-      isServiceError(e, "not_found"),
+    await expect(h.run("get-project", "requester", { project_id: hidden })).rejects.toSatisfy(
+      isNotFound,
     );
   });
 
@@ -171,16 +166,14 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     try {
       await expect(
         h.run("get-project", "admin", { project_id: other.organization.projectId }),
-      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+      ).rejects.toSatisfy(isNotFound);
     } finally {
       await other.close();
     }
     await expect(h.run("list-members", "admin", { cursor: "nope" })).rejects.toSatisfy((e) =>
       isServiceError(e, "invalid"),
     );
-    await expect(h.run("no-such-operation", "admin", {})).rejects.toSatisfy((e) =>
-      isServiceError(e, "not_found"),
-    );
+    await expect(h.run("no-such-operation", "admin", {})).rejects.toSatisfy(isNotFound);
     await expect(h.run("get-project", "admin", { project_id: 5 })).rejects.toSatisfy((e) =>
       isServiceError(e, "invalid"),
     );
@@ -204,7 +197,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         organizationSlug: h.slug,
         claims: { issuer: "https://idp.test", subject: "nia" },
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
     const activated = await h.service.signIn({
       organizationSlug: h.slug,
       claims: {
@@ -241,7 +234,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
           );
       try {
         const first = signIn(subjects[0]);
-        await untilSleeping();
+        await untilWaiting(h, sql`wait_event = 'PgSleep'`);
         return await Promise.all([first, signIn(subjects[1])]);
       } finally {
         await h.db.execute(sql.raw(`DROP TRIGGER ${fn} ON members; DROP FUNCTION ${fn}();`));
@@ -280,7 +273,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         organizationSlug: h.slug,
         claims: { issuer: "https://idp.test", subject: "quinn", email: "quiet@example.com" },
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
     const again = await h.service.signIn({
       organizationSlug: h.slug,
       claims: { issuer: "https://idp.test", subject: "nia" },
@@ -291,7 +284,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         organizationSlug: "nope",
         claims: { issuer: "https://idp.test", subject: "x" },
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
   });
 
   it("emails the administrator a new organization invites, from no one", async () => {

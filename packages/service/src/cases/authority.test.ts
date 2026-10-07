@@ -8,6 +8,7 @@ import {
   type Harness,
   hasDatabase,
   type PurchaseRequest,
+  refusedWith,
 } from "../testing/harness.ts";
 
 /**
@@ -34,9 +35,7 @@ describe.skipIf(!hasDatabase())("authority before the body", () => {
 
   const at = () => ({ project_id: purchase.projectId, case_id: caseId });
   const notPermitted = (e: unknown) =>
-    (isServiceError(e, "refused") &&
-      (e.details.refusal as { code: string }).code === "not-permitted") ||
-    isServiceError(e, "not_permitted");
+    refusedWith("not-permitted")(e) || isServiceError(e, "not_permitted");
   /** What any of these commands would store. */
   const stored = () =>
     h.sql(

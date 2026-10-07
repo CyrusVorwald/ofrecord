@@ -8,6 +8,7 @@ import { invalid, invalidFields, refused, ServiceError } from "../errors.ts";
 import { hashingStream, sha256Hex } from "../hash.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
+import { lockTx } from "../sql.ts";
 
 /**
  * Files and the uploads that become them (docs/documents.md; docs/data-model.md). A File is stored
@@ -96,8 +97,7 @@ export const fileKey = (organizationId: string, fileId: string) => `${organizati
  * File: the second waits, then finds the first's. Another Organization's same bytes never wait.
  */
 async function fileByHash(ctx: OperationContext, sha256: string) {
-  const key = `file:${ctx.session.organizationId}:${sha256}`;
-  await ctx.tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key}))`);
+  await lockTx(ctx.tx, "file", `${ctx.session.organizationId}:${sha256}`);
   return one<{ id: string; storage_key: string }>(
     ctx.tx,
     sql`SELECT id, storage_key FROM files WHERE sha256 = ${sha256} ORDER BY id LIMIT 1`,

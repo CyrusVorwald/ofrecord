@@ -45,11 +45,6 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     now: h.clock.now(),
   });
 
-  /** Runs this file's worker until nothing is due; a failure is recorded on the round after it. */
-  const run = async () => {
-    for (let i = 0; i < 20 && (await worker.runOnce()) > 0; i++) {}
-  };
-
   /** A deadline job for a Case's Budget review, not yet run; returns the job's id. */
   const deadlineJob = async (caseId: string) => {
     const row = await h.sql("admin", (tx) =>
@@ -75,7 +70,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
   /** A failing deadline job for a Case's Budget review, run until recorded; returns the job's id. */
   const failDeadline = async (caseId: string) => {
     const jobId = await deadlineJob(caseId);
-    await run();
+    await h.drain(worker);
     return jobId;
   };
 
@@ -224,7 +219,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
         key: `test-process:${versionId}`,
       }),
     );
-    await run();
+    await h.drain(worker);
     const [failed] = await auditOf("job_failed", jobId as string);
     expect(failed).toBeDefined();
     const mail = (await h.mailTo("admin")).filter(
@@ -253,7 +248,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
         payload: { notification_id: uuidv7() },
       }),
     );
-    for (let i = 0; i < 20 && (await mailer.runOnce()) > 0; i++) {}
+    await h.drain(mailer);
     expect(await auditOf("job_failed", jobId as string)).toHaveLength(1);
     const raised = await h.sql("admin", (tx) =>
       rows<{ id: string }>(
@@ -284,7 +279,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
           key: `again-${n}:${jobId}`,
         }),
       );
-      await run();
+      await h.drain(worker);
     }
     expect(await auditOf("job_failed", jobId)).toHaveLength(1);
     expect(await addedRequirement(c.id, jobId)).toHaveLength(1);
@@ -327,7 +322,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     }
     // One claim takes both, and the worker runs them at once.
     const wide = h.service.worker({ id: `overlap-${h.slug}`, concurrency: 16 });
-    for (let i = 0; i < 20 && (await wide.runOnce()) > 0; i++) {}
+    await h.drain(wide);
     expect(await auditOf("job_failed", jobId as string)).toHaveLength(1);
     expect(await addedRequirement(c.id, jobId as string)).toHaveLength(1);
     const notices = await h.sql("admin", (tx) =>
@@ -369,7 +364,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
       );
     await setStatus("removed");
     try {
-      await run();
+      await h.drain(worker);
     } finally {
       await setStatus("active");
     }

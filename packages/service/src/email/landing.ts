@@ -9,7 +9,7 @@ import {
   joinNames,
   preview,
 } from "@ofrecord/engine";
-import type { CommentRow, RequirementEvaluation } from "@ofrecord/schemas";
+import type { CommentRow, EvidenceKind, RequirementEvaluation } from "@ofrecord/schemas";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { threads } from "@ofrecord/schemas/comment-text";
 import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
@@ -24,11 +24,10 @@ import { requiresSignIn } from "../cases/sign-in.ts";
 import { type CaseHeading, caseFacts, readCaseHeading } from "../cases/summary.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
 import { signedFile } from "../documents/files.ts";
-import { activeMembers } from "../members.ts";
+import { activeMembers, actorNames } from "../members.ts";
 import { runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
-import { uuidArray } from "../sql.ts";
 import { isUuid } from "../text.ts";
 
 /**
@@ -85,7 +84,7 @@ export interface LandingView {
     id: string;
     /** The Document's or the Form's name. */
     label: string;
-    kind: "document" | "form_response";
+    kind: EvidenceKind;
     /** The item's `version_text`: "Version 2, replaces version 1". */
     version?: string;
     /** The item's `file_text`: "PDF, 240 KB". */
@@ -168,14 +167,7 @@ async function latestThreads(tx: Tx, caseId: string, now: Date) {
     ...(c.deleted_by_actor_id ? [c.deleted_by_actor_id] : []),
     ...(c.body ? mentionIds(c.body) : []),
   ]);
-  const names = Object.fromEntries(
-    (
-      await rows<{ id: string; display_name: string }>(
-        tx,
-        sql`SELECT id, display_name FROM actors WHERE id = ANY(${uuidArray([...new Set(named)])})`,
-      )
-    ).map((a) => [a.id, a.display_name]),
-  );
+  const names = await actorNames(tx, [...new Set(named)]);
   const nameOf = (id: string) => names[id] ?? "Someone";
   const item = (c: (typeof all)[number]): LandingComment => ({
     id: c.id,
@@ -306,7 +298,7 @@ export async function emailLanding(
         const towardName = e.requirement_id ? requirementNames.get(e.requirement_id) : undefined;
         return {
           id: e.id,
-          kind: e.kind as "document" | "form_response",
+          kind: e.kind,
           label:
             e.kind === "document"
               ? (e.document_name ?? "Document")

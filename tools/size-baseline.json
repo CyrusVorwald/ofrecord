@@ -32,12 +32,12 @@
       "reason": "Lowered by the ports and db read's fix pass: storage's head and StoredObject left the port."
     },
     "@ofrecord/schemas": {
-      "lines": 4684,
-      "reason": "stack audit: audit rows derived from the contract rows, z.int, extend keeps checks"
+      "lines": 4689,
+      "reason": "stack audit: the case command envelope is named so the service handler stops restating it (service -65)"
     },
     "@ofrecord/service": {
-      "lines": 14364,
-      "reason": "The paired read of the service (6 October 2026) added what the code was missing: events queued on the context and written last, the reevaluate-case job that took a record change's fan-out out of the request, authority checked before a command's mapper, file bytes read, hashed, and extracted before a version's transaction, the notice to the organization's definitions managers when a source watch fails, and writes batched one statement per kind; net of about 180 lines the same passes deleted."
+      "lines": 14299,
+      "reason": "stack audit: lockTx, purgeExpired, actorNames, RETURNING, one array parameter, pg's timestamptz parser"
     },
     "@ofrecord/ui": {
       "lines": 3184,

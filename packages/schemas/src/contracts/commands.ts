@@ -54,9 +54,16 @@ export const startCase = contract({
 /** A command on a Case that exists: every one but `start-case`. */
 export type CaseCommandName = Exclude<keyof typeof commandBodies, "start-case">;
 
-/** A command's input: the Case it runs on, the version last seen, and its body, with its checks. */
+/** The Case a command runs on and the version last seen. */
+export const CaseCommandEnvelope = z.object({
+  project_id: rowId,
+  case_id: rowId,
+  expected_version: z.int().optional(),
+});
+
+/** A command's input: its body, with its checks, and the envelope. */
 const commandInput = <B extends z.ZodRawShape>(body: z.ZodObject<B>) =>
-  body.extend({ project_id: rowId, case_id: rowId, expected_version: z.int().optional() });
+  body.extend(CaseCommandEnvelope.shape);
 
 /**
  * Declares one command's contract once, all bound the same way (docs/api-surface.md, Processes and

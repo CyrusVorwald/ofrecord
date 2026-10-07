@@ -4,7 +4,7 @@ import type { ViewRow } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, isNotFound } from "../testing/harness.ts";
 
 /**
  * Views (docs/api-surface.md, Collaboration): a saved list-cases query in a Project, private or
@@ -88,7 +88,7 @@ describe.skipIf(!hasDatabase())("views", () => {
         process_id: uuidv7(),
         definition,
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
   });
 
   it("lists and gets the caller's own views and the shared ones, never another's private one", async () => {
@@ -111,7 +111,7 @@ describe.skipIf(!hasDatabase())("views", () => {
     ).toEqual({ ...shared, may_change: false, may_share: false });
     await expect(
       h.run("get-view", "reviewer", { project_id: projectId, view_id: mine.id }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
   });
 
   it("lets the owner change or delete a view, and refuses a Member who is neither the owner nor a definitions manager", async () => {
@@ -128,7 +128,7 @@ describe.skipIf(!hasDatabase())("views", () => {
       );
       await expect(
         h.run(operation, "reviewer", { project_id: projectId, view_id: mine.id, ...input }),
-      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+      ).rejects.toSatisfy(isNotFound);
     }
     await expect(
       h.run("update-view", "requester", {
@@ -136,7 +136,7 @@ describe.skipIf(!hasDatabase())("views", () => {
         view_id: shared.id,
         process_id: uuidv7(),
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
     const changed = await h.run<View>("update-view", "requester", {
       project_id: projectId,
       view_id: shared.id,
@@ -172,7 +172,7 @@ describe.skipIf(!hasDatabase())("views", () => {
     expect(deleted).toEqual({ id: mine.id, deleted: true });
     await expect(
       h.run("get-view", "requester", { project_id: projectId, view_id: mine.id }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
   });
 
   it("refuses a change sent against a view that changed since it was read, and changes nothing", async () => {
@@ -264,13 +264,13 @@ describe.skipIf(!hasDatabase())("views", () => {
     );
     await expect(
       h.run("get-view", "admin", { project_id: other, view_id: shared.id }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
-    await expect(h.run("list-views", "requester", { project_id: other })).rejects.toSatisfy((e) =>
-      isServiceError(e, "not_found"),
+    ).rejects.toSatisfy(isNotFound);
+    await expect(h.run("list-views", "requester", { project_id: other })).rejects.toSatisfy(
+      isNotFound,
     );
     await expect(
       h.run("create-view", "requester", { project_id: other, name: "No", definition }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
   });
 
   it("lists and reads only Views of Cases, so a stored View of Records, which arrive later, breaks nothing", async () => {
@@ -288,7 +288,7 @@ describe.skipIf(!hasDatabase())("views", () => {
     expect(listed.items.map((v) => v.id)).not.toContain(records);
     await expect(
       h.run("get-view", "requester", { project_id: projectId, view_id: records }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
   });
 
   it("saves, changes, and deletes Views in an archived project, whose cases are still read", async () => {
@@ -331,17 +331,12 @@ describe.skipIf(!hasDatabase())("views", () => {
         ).id,
       );
     }
-    const seen: View[] = [];
-    let cursor: string | null = null;
-    do {
-      const page: { items: View[]; next_cursor: string | null } = await h.run(
-        "list-views",
-        "reviewer",
-        { project_id: projectId, limit: 1, ...(cursor ? { cursor } : {}) },
-      );
-      seen.push(...page.items);
-      cursor = page.next_cursor;
-    } while (cursor);
+    const seen = (
+      await h.runAll<{ items: View[]; next_cursor: string | null }>("list-views", "reviewer", {
+        project_id: projectId,
+        limit: 1,
+      })
+    ).flatMap((p) => p.items);
     const ours = seen.filter((v) => ids.includes(v.id));
     const [bOne, bTwo] = [ids[1], ids[3]].sort();
     expect(ours.map((v) => v.id)).toEqual([bOne, bTwo, ids[2], ids[0]]);

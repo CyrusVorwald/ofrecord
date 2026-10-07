@@ -4,7 +4,13 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  type Person,
+  untilWaiting,
+} from "../testing/harness.ts";
 import { claimKey, requestHash } from "./idempotency.ts";
 
 it("hashes a request whatever its key order, with a Date as its instant", () => {
@@ -28,17 +34,6 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
   afterAll(async () => {
     await h.close();
   });
-  /** Waits until a held statement of this database is in its `pg_sleep`. */
-  const untilSleeping = async () => {
-    for (const end = Date.now() + 5000; Date.now() < end; ) {
-      const held = await h.db.execute(
-        sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'PgSleep'`,
-      );
-      if (held.rows.length) return;
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    throw new Error("Nothing was held.");
-  };
 
   /** A row an interrupted request left in flight, `ageMs` ago. */
   const inFlight = (
@@ -199,7 +194,7 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
           () => null,
           (e: unknown) => e,
         );
-      await untilSleeping();
+      await untilWaiting(h, sql`wait_event = 'PgSleep'`);
       const parsed = h.service.registry.get("create-document")?.input.parse(input);
       const taker = await claimKey(
         h.db,
@@ -294,7 +289,7 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
           now: h.clock.now(),
         },
       ).catch((e: unknown) => e);
-      await untilSleeping();
+      await untilWaiting(h, sql`wait_event = 'PgSleep'`);
       await h.sql("requester", (tx) =>
         tx.execute(
           sql`UPDATE idempotency_keys SET state = 'completed', status = 201, response = '{}'::jsonb WHERE key = ${key}`,

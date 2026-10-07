@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { findOrganization, type SignedIn } from "../bootstrap.ts";
 import type { ActingActor } from "../registry/definition.ts";
-import { type BoundSession, one, type Tx, withSession } from "../session/index.ts";
+import { type BoundSession, one, withSession } from "../session/index.ts";
 import { hashSecret, newSecret } from "./secrets.ts";
 
 /**
@@ -204,16 +204,4 @@ export async function recordSignInFailure(
       },
     ),
   );
-}
-
-/**
- * Sessions past their expiry by a day are of no use to anyone; the worker's maintenance removes
- * them. The predicate reads the database clock, as the policy that shows the worker an expired
- * session does, so the two never disagree about which rows are expired.
- */
-export async function purgeExpiredSessions(tx: Tx): Promise<number> {
-  const deleted = await tx.execute(
-    sql`DELETE FROM sessions WHERE expires_at < now() - interval '1 day'`,
-  );
-  return deleted.rowCount ?? 0;
 }

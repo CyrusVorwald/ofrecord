@@ -6,7 +6,7 @@ import type { z } from "zod";
 import { notFound } from "../errors.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { implement } from "../registry/definition.ts";
-import { one } from "../session/index.ts";
+import { exactlyOne, one } from "../session/index.ts";
 
 /**
  * Unread comments (docs/api-surface.md, Collaboration; DECISIONS.md, the unread model). A person
@@ -42,14 +42,15 @@ const markCaseRead = implement(contracts.markCaseRead, {
       sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
     );
     if (!found) throw notFound("That case was not found.");
-    const { read_through } = (await one<{ read_through: Date }>(
+    const { read_through } = await exactlyOne<{ read_through: Date }>(
       ctx.tx,
       sql`INSERT INTO case_reads (id, organization_id, project_id, case_id, actor_id, read_through, created_by_actor_id)
           VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.project_id}, ${found.id}, ${ctx.actor.id},
                   LEAST(${input.read_through}::timestamptz + interval '999 microseconds', ${ctx.now}::timestamptz), ${ctx.actor.id})
           ON CONFLICT (case_id, actor_id) DO UPDATE SET read_through = GREATEST(case_reads.read_through, EXCLUDED.read_through)
           RETURNING read_through`,
-    )) as { read_through: Date };
+      "case read",
+    );
     return { read_through: read_through.toISOString() };
   },
 });

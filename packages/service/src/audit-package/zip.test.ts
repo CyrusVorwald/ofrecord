@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -187,28 +187,24 @@ describe("writeZip", () => {
   });
 
   it.skipIf(spawnSync("unzip", ["-v"]).status !== 0)("passes unzip -t", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ofrecord-zip-"));
-    try {
-      const file = join(dir, "package.zip");
-      writeFileSync(
-        file,
-        writeZip(
-          [
-            { path: "manifest.json", data: text },
-            { path: "csv/données.csv", data: bytes("a,b\r\n") },
-            { path: "noise.bin", data: noise },
-            { path: "empty.txt", data: new Uint8Array() },
-          ],
-          { modifiedAt },
-        ),
-      );
-      const result = spawnSync("unzip", ["-tq", file], { encoding: "utf8" });
-      expect(result.stderr).toBe("");
-      expect(result.status).toBe(0);
-      expect(result.stdout).toMatch(/No errors detected/);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    using dir = mkdtempDisposableSync(join(tmpdir(), "ofrecord-zip-"));
+    const file = join(dir.path, "package.zip");
+    writeFileSync(
+      file,
+      writeZip(
+        [
+          { path: "manifest.json", data: text },
+          { path: "csv/données.csv", data: bytes("a,b\r\n") },
+          { path: "noise.bin", data: noise },
+          { path: "empty.txt", data: new Uint8Array() },
+        ],
+        { modifiedAt },
+      ),
+    );
+    const result = spawnSync("unzip", ["-tq", file], { encoding: "utf8" });
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/No errors detected/);
   });
 });
 

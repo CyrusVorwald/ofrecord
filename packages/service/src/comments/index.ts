@@ -341,11 +341,9 @@ const deleteComment = implement(contracts.deleteComment, {
       throw notFound("That comment was not found.");
     ctx.require("project.write", found.project_id);
     await refuseArchived(ctx.tx, found.project_id);
-    const updated = await rows<{ id: string }>(
-      ctx.tx,
-      sql`UPDATE comments SET deleted_at = ${after(ctx, input.comment_id, sql`interval '0'`)}, deleted_by_actor_id = ${ctx.actor.id} WHERE id = ${input.comment_id} AND deleted_at IS NULL RETURNING id`,
+    await ctx.tx.execute(
+      sql`UPDATE comments SET deleted_at = ${after(ctx, input.comment_id, sql`interval '0'`)}, deleted_by_actor_id = ${ctx.actor.id} WHERE id = ${input.comment_id}`,
     );
-    if (updated.length === 0) throw notFound("That comment was not found.");
     ctx.emit([
       commentEvent("comment.deleted", {
         id: input.comment_id,

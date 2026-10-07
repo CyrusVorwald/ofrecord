@@ -1,17 +1,22 @@
-import { createHash } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { minimalPdf } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { caseCommands, runCaseCommand } from "../cases/command.ts";
 import { isServiceError } from "../errors.ts";
+import { sha256Hex } from "../hash.ts";
 import { runAs } from "../registry/execute.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotFound,
+  isNotPermitted,
+  refusedWith,
+  untilWaiting,
+} from "../testing/harness.ts";
 import { PROCESSING_FAILED_REASON, processDocumentVersion } from "./processing.ts";
-
-const refusedWith = (code: string) => (e: unknown) =>
-  isServiceError(e, "refused") && (e.details.refusal as { code: string }).code === code;
 
 describe.skipIf(!hasDatabase())("document operations", () => {
   let h: Harness;
@@ -66,7 +71,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
     expect(created.slug).toBe("contract");
     await expect(
       h.run("create-document-type", "requester", { slug: "x", name: "X" }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
+    ).rejects.toSatisfy(isNotPermitted);
 
     const document = await h.run<{ id: string; current_version_id: string | null }>(
       "create-document",
@@ -107,7 +112,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
       file: { sha256: string; size_bytes: number; original_name: string };
       download_url: string;
     }>("get-document-version", "reviewer", { document_version_id: version.id });
-    expect(got.file.sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
+    expect(got.file.sha256).toBe(sha256Hex(bytes));
     expect(got.file.size_bytes).toBe(bytes.byteLength);
     expect(got.file.original_name).toBe("quote.txt");
     expect(got.download_url).toContain("memory://download/");
@@ -313,7 +318,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
       }),
     ).rejects.toSatisfy(refusedWith("source-changed"));
     await expect(h.run("list-source-items", "requester", { provider: "nope" })).rejects.toSatisfy(
-      (e) => isServiceError(e, "not_found"),
+      isNotFound,
     );
   });
 
@@ -346,9 +351,11 @@ describe.skipIf(!hasDatabase())("document operations", () => {
         },
       });
       // A body read whole into memory would call this; a streamed one never does.
-      (chunked as unknown as { arrayBuffer: () => never }).arrayBuffer = () => {
-        throw new Error("The import read the whole file into memory.");
-      };
+      Object.assign(chunked, {
+        arrayBuffer: () => {
+          throw new Error("The import read the whole file into memory.");
+        },
+      });
       return { ...fetched, body: chunked };
     };
     h.ports.storage.put = async (key, body, contentType) => {
@@ -369,7 +376,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
         { document_version_id: imported.id },
       );
       expect(got.file).toMatchObject({
-        sha256: createHash("sha256").update(bytes).digest("hex"),
+        sha256: sha256Hex(bytes),
         size_bytes: bytes.byteLength,
       });
     } finally {
@@ -595,7 +602,7 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     expect(renditions).toEqual([]);
     await expect(
       h.run("get-rendition", "requester", { document_version_id: version.id, kind: "text" }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
   });
 
   it("answers a Rendition only to someone who can see its Version", async () => {
@@ -605,11 +612,11 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     for (const person of ["admin", "reviewer"] as const) {
       await expect(
         other.run("get-rendition", person, { document_version_id: version.id, kind: "text" }),
-      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+      ).rejects.toSatisfy(isNotFound);
     }
     await expect(
       h.run("get-rendition", "reviewer", { document_version_id: version.id, kind: "summary" }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
     await expect(
       h.run("get-rendition", "reviewer", { document_version_id: version.id, kind: "nope" }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
@@ -769,31 +776,25 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     await h.drain();
     const second = await uploadForTheJob(documentId, "Raced two.");
     // The binding runs and holds its transaction open; processing the newer Version starts then.
-    let bound!: () => void;
-    const isBound = new Promise<void>((resolve) => {
-      bound = resolve;
-    });
-    let release!: () => void;
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const isBound = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
     const binding = runAs(h.deps, h.caller("requester"), "test-bind", async (ctx) => {
       await runCaseCommand(ctx, caseCommands["add-evidence"], {
         projectId: h.organization.projectId,
         caseId: open.case.id,
         body: { kind: "document", document_version_id: first.id, requirement_id: "documents" },
       });
-      bound();
-      await released;
+      isBound.resolve();
+      await released.promise;
     });
-    await isBound;
+    await isBound.promise;
     const processing = runAs(h.deps, h.caller("admin"), "test-process", (ctx) =>
       processDocumentVersion(ctx, second.id),
     );
     // Processing waits on the Document lock the binding holds. The single stale event below proves
     // it: without that lock, processing looks for stale Evidence before the binding commits and
     // finds none.
-    release();
+    released.resolve();
     await binding;
     await processing;
     expect((await versionRow(second.id))?.status).toBe("ready");
@@ -817,22 +818,16 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     const open = await h.startPurchase({ amount: "500", vendor: "Patient vendor" });
     const documentId = await newDocument("Slow quote");
     const version = await uploadForTheJob(documentId, "Slow.");
-    let extracting: () => void = () => {};
-    const entered = new Promise<void>((resolve) => {
-      extracting = resolve;
-    });
-    let release: () => void = () => {};
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const entered = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
     h.ports.documentProcessing.hold = async () => {
-      extracting();
-      await released;
+      entered.resolve();
+      await released.promise;
     };
     let draining: Promise<number> = Promise.resolve(0);
     try {
       draining = h.drain();
-      await entered;
+      await entered.promise;
       let timer: NodeJS.Timeout | undefined;
       const binding = h.run("add-evidence", "requester", {
         project_id: h.organization.projectId,
@@ -856,7 +851,7 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
       ).rejects.toSatisfy(refusedWith("version-not-ready"));
     } finally {
       h.ports.documentProcessing.hold = null;
-      release();
+      released.resolve();
       await draining;
     }
     expect((await versionRow(version.id))?.status).toBe("ready");
@@ -943,25 +938,19 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     }
     const [first, , , fourth] = drafts as [{ id: string }, unknown, unknown, { id: string }];
     // The newest Version's run holds the Document while an older one reaches it.
-    let release = () => {};
-    const held = new Promise<void>((r) => {
-      release = r;
-    });
-    let locked = () => {};
-    const holding = new Promise<void>((r) => {
-      locked = r;
-    });
+    const held = Promise.withResolvers<void>();
+    const holding = Promise.withResolvers<void>();
     const newest = runAs(h.deps, h.caller("admin"), "test", async (ctx) => {
       await processDocumentVersion(ctx, fourth.id);
-      locked();
-      await held;
+      holding.resolve();
+      await held.promise;
     });
-    await holding;
+    await holding.promise;
     const older = runAs(h.deps, h.caller("admin"), "test", (ctx) =>
       processDocumentVersion(ctx, first.id),
     );
-    await new Promise((r) => setTimeout(r, 300));
-    release();
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`);
+    held.resolve();
     await Promise.all([newest, older]);
     const got = await h.run<{ current_version: { version_number: number } }>(
       "get-document",

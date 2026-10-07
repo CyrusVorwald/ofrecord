@@ -6,7 +6,15 @@ import { isServiceError } from "../errors.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  createHarness,
+  fails,
+  type Harness,
+  hasDatabase,
+  isNotFound,
+  isNotPermitted,
+  refusedWith,
+} from "../testing/harness.ts";
 
 it("the template's definition is the engine fixture", () =>
   expect(purchaseRequestTemplate.process.definition).toEqual(purchaseRequest));
@@ -17,6 +25,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     object_id: string;
     process: { id: string; current_version_id: string };
     process_version: { id: string; version_number: number };
+    form_id: string;
   };
   beforeAll(async () => {
     h = await createHarness();
@@ -45,9 +54,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       },
     ]);
     // Only whoever may install one reads the list.
-    await expect(h.run("list-templates", "requester", {})).rejects.toSatisfy((e) =>
-      isServiceError(e, "not_permitted"),
-    );
+    await expect(h.run("list-templates", "requester", {})).rejects.toSatisfy(isNotPermitted);
   });
 
   it("installs the purchase request template once and reports what it created", async () => {
@@ -90,7 +97,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     });
     expect(process.process.slug).toBe("purchase-request");
     // What starting a Case asks for: the intake Form start-case checks, and the Record's Attributes.
-    expect(process.intake_form?.form_id).toBe((installed as { form_id?: string }).form_id);
+    expect(process.intake_form?.form_id).toBe(installed.form_id);
     expect(process.intake_form?.schema.fields.map((f) => f.slug)).toEqual([
       "amount",
       "vendor",
@@ -132,11 +139,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         process_id: installed.process.id,
         definition: bypass,
       }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "refused") &&
-        (e.details.refusal as { code: string }).code === "blocking-findings",
-    );
+    ).rejects.toSatisfy(refusedWith("blocking-findings"));
     const unknown = {
       ...purchaseRequest,
       requirements: purchaseRequest.requirements.map((r) =>
@@ -189,11 +192,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     const before = (await versions()).items.length;
     await expect(
       h.run("save-process-version", "admin", { ...path, definition: twice }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "refused") &&
-        (e.details.refusal as { code: string }).code === "blocking-findings",
-    );
+    ).rejects.toSatisfy(refusedWith("blocking-findings"));
     expect((await versions()).items).toHaveLength(before);
   });
 
@@ -247,7 +246,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         process_id: installed.process.id,
         definition: purchaseRequest,
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
+    ).rejects.toSatisfy(isNotPermitted);
   });
 
   it("keeps what each version changed from the one before it, and says what a draft changes from its base", async () => {
@@ -298,16 +297,14 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     expect(await check(v2.id)).toEqual(["Budget review is now due within 48 hours, not 72."]);
     expect(await check(null)).toEqual(added.map((c) => c.replace("72 hours", "48 hours")));
     expect(await check()).toEqual([]);
-    await expect(check(installed.object_id)).rejects.toSatisfy((e) =>
-      isServiceError(e, "not_found"),
-    );
+    await expect(check(installed.object_id)).rejects.toSatisfy(isNotFound);
     // A version of another process is no base for this one.
     const other = (
       await h.run<{ items: { id: string; slug: string }[] }>("list-processes", "admin", {
         project_id: h.organization.projectId,
       })
     ).items.find((p) => p.slug === "other") as { id: string };
-    await expect(check(v2.id, other.id)).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    await expect(check(v2.id, other.id)).rejects.toSatisfy(isNotFound);
   });
 
   it("lists the attributes of an object and of a process together", async () => {
@@ -394,13 +391,6 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     expect(sentences.requirements.legal).toContain("under Own procurement,");
   });
 
-  const fails = (promise: Promise<unknown>, code: string, message?: string) =>
-    expect(promise).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e) &&
-        (e.code === code || (e.details.refusal as { code?: string } | undefined)?.code === code) &&
-        (message === undefined || e.message === message),
-    );
   type Listed = {
     id: string;
     current_version_number: number | null;
@@ -449,19 +439,16 @@ describe.skipIf(!hasDatabase())("process operations", () => {
 
   it("answers a taken slug at its field", async () => {
     const message = "Another process in this project has the slug other.";
-    await expect(
-      h.run("create-process", "admin", {
-        project_id: h.organization.projectId,
-        object_id: installed.object_id,
-        name: "Other again",
-        slug: "other",
-      }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "conflict") &&
-        e.message === message &&
-        JSON.stringify(e.details.issues) === JSON.stringify([{ path: ["slug"], message }]),
+    const taken = h.run("create-process", "admin", {
+      project_id: h.organization.projectId,
+      object_id: installed.object_id,
+      name: "Other again",
+      slug: "other",
+    });
+    await expect(taken).rejects.toSatisfy(
+      (e) => isServiceError(e, "conflict") && e.message === message,
     );
+    await expect(taken).rejects.toHaveProperty("details.issues", [{ path: ["slug"], message }]);
   });
 
   it("refuses a save edited from a version that is no longer current", async () => {
@@ -683,7 +670,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     expect(await enabled({ project_id: h.organization.projectId })).toBe(installed.process.id);
     expect(await enabled({})).toBeNull();
     await expect(h.run("list-templates", "admin", { project_id: uuidv7() })).rejects.toSatisfy(
-      (e) => isServiceError(e, "not_found"),
+      isNotFound,
     );
   });
 });

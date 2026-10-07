@@ -30,7 +30,7 @@ import { mayDefine, refuseArchived } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { jsonb, orgOrProject } from "../sql.ts";
+import { jsonb, lockTx, orgOrProject, uuidArray } from "../sql.ts";
 import { recordDisplayNames, retitleCases } from "./display-name.ts";
 import {
   type AttributeDef,
@@ -213,9 +213,7 @@ const createAttribute = implement(contracts.createAttribute, {
     const owner = await ownerOf(ctx, input);
     await mayDefine(ctx, owner.projectId);
     // A Case's facts are one slug space: its Object's Attributes and its Process's own.
-    await ctx.tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtext(${`attributes:${owner.objectId}`}))`,
-    );
+    await lockTx(ctx.tx, "attributes", owner.objectId);
     const a = {
       ...input,
       process_id: input.process_id ?? null,
@@ -535,10 +533,7 @@ const getRecordsByIds = implement(contracts.getRecordsByIds, {
   async handler(ctx, input) {
     const items = await rows<RecordColumns>(
       ctx.tx,
-      sql`SELECT ${recordColumns} FROM records WHERE id IN (${sql.join(
-        input.ids.map((i) => sql`${i}::uuid`),
-        sql`, `,
-      )}) AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
+      sql`SELECT ${recordColumns} FROM records WHERE id = ANY(${uuidArray(input.ids)}) AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
          AND ${madeBy(input.as_of)} ORDER BY id`,
     );
     return { items: await withValues(ctx, items, input.as_of ?? null) };

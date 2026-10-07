@@ -2,7 +2,14 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotFound,
+  isNotPermitted,
+  refusedWith,
+} from "../testing/harness.ts";
 import { checkFormValues, findIntakeForm } from "./index.ts";
 
 describe("a required field left empty", () => {
@@ -131,24 +138,19 @@ describe.skipIf(!hasDatabase())("form operations", () => {
     });
     expect(fetched.id).toBe(response.id);
 
-    await expect(
-      h.run("submit-form", "requester", {
-        form_id: created.form.id,
-        project_id: h.organization.projectId,
-        values: { when: "tomorrow", amount: { amount: "1", currency: "USD" } },
-      }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "invalid") &&
-        JSON.stringify(e.details.issues) ===
-          JSON.stringify([
-            { path: ["values", "reason"], message: "Reason is required." },
-            { path: ["values", "when"], message: "When must be a date." },
-          ]),
-    );
+    const unfilled = h.run("submit-form", "requester", {
+      form_id: created.form.id,
+      project_id: h.organization.projectId,
+      values: { when: "tomorrow", amount: { amount: "1", currency: "USD" } },
+    });
+    await expect(unfilled).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    await expect(unfilled).rejects.toHaveProperty("details.issues", [
+      { path: ["values", "reason"], message: "Reason is required." },
+      { path: ["values", "when"], message: "When must be a date." },
+    ]);
     await expect(
       h.run("create-form", "requester", { name: "Org form", slug: "org-form" }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
+    ).rejects.toSatisfy(isNotPermitted);
   });
 
   it("answers a taken slug at the slug, and saves no form in an archived project", async () => {
@@ -160,14 +162,11 @@ describe.skipIf(!hasDatabase())("form operations", () => {
         slug,
       });
     const { form } = await create("intake");
-    await expect(create("intake")).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "conflict") &&
-        JSON.stringify(e.details.issues) ===
-          JSON.stringify([
-            { path: ["slug"], message: "Another form in this project has the slug intake." },
-          ]),
-    );
+    const taken = create("intake");
+    await expect(taken).rejects.toSatisfy((e) => isServiceError(e, "conflict"));
+    await expect(taken).rejects.toHaveProperty("details.issues", [
+      { path: ["slug"], message: "Another form in this project has the slug intake." },
+    ]);
     const org = () => h.run("create-form", "admin", { name: "Shared", slug: "shared-intake" });
     await org();
     await expect(org()).rejects.toSatisfy(
@@ -176,9 +175,7 @@ describe.skipIf(!hasDatabase())("form operations", () => {
         e.message === "Another form in the organization has the slug shared-intake.",
     );
     await h.run("archive-project", "admin", { project_id: project.id });
-    const archived = (e: unknown) =>
-      isServiceError(e, "refused") &&
-      (e.details.refusal as { code: string }).code === "project-archived";
+    const archived = refusedWith("project-archived");
     await expect(create("second")).rejects.toSatisfy(archived);
     await expect(
       h.run("save-form-version", "admin", {
@@ -208,16 +205,15 @@ describe.skipIf(!hasDatabase())("form operations", () => {
       });
     const v2 = await save(v1.id, "why", "when");
     expect(v2.version_number).toBe(2);
-    const changed = (e: unknown) =>
-      isServiceError(e, "refused") &&
-      JSON.stringify(e.details.refusal) ===
-        JSON.stringify({
-          code: "form-changed",
-          message:
-            "Version 2 of Bases was saved after the version you edited. Your changes were not saved.",
-        });
-    await expect(save(v1.id, "late")).rejects.toSatisfy(changed);
-    await expect(save(null, "late")).rejects.toSatisfy(changed);
+    for (const base of [v1.id, null]) {
+      const late = save(base, "late");
+      await expect(late).rejects.toSatisfy((e) => isServiceError(e, "refused"));
+      await expect(late).rejects.toHaveProperty("details.refusal", {
+        code: "form-changed",
+        message:
+          "Version 2 of Bases was saved after the version you edited. Your changes were not saved.",
+      });
+    }
     const other = await h.run<{ current_version: { id: string } }>("create-form", "admin", {
       project_id: h.organization.projectId,
       name: "Other",
@@ -386,7 +382,7 @@ describe.skipIf(!hasDatabase())("form operations", () => {
     const other = await h.run<{ id: string }>("create-project", "admin", { name: "Travel" });
     await expect(
       h.run("submit-form", "admin", { form_id: own.form.id, project_id: other.id, values: {} }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
     const empty = await make("empty", projectId, false);
     await expect(
       h.run("submit-form", "admin", { form_id: empty.form.id, project_id: projectId, values: {} }),
@@ -427,11 +423,7 @@ describe.skipIf(!hasDatabase())("form operations", () => {
         values: { note: "n" },
       });
     await h.run("archive-project", "admin", { project_id: project.id });
-    await expect(submit()).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "refused") &&
-        (e.details.refusal as { code: string }).code === "project-archived",
-    );
+    await expect(submit()).rejects.toSatisfy(refusedWith("project-archived"));
     const stored = await h.sql("admin", (tx) =>
       rows(tx, sql`SELECT 1 FROM form_responses WHERE project_id = ${project.id}`),
     );

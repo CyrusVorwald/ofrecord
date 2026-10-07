@@ -38,3 +38,19 @@ export const membersIn = (
  */
 export const activeMembers = (tx: Tx, actorIds: readonly string[]): Promise<ActiveMember[]> =>
   membersIn(tx, actorIds, ["active"]);
+
+/** Actors' display names by id, as the engine's sentences take them. */
+export const actorNames = async (
+  tx: Tx,
+  actorIds: readonly string[],
+): Promise<Record<string, string>> =>
+  actorIds.length === 0
+    ? {}
+    : Object.fromEntries(
+        (
+          await rows<{ id: string; display_name: string }>(
+            tx,
+            sql`SELECT id, display_name FROM actors WHERE id = ANY(${uuidArray(actorIds)})`,
+          )
+        ).map((a) => [a.id, a.display_name]),
+      );

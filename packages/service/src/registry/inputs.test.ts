@@ -42,6 +42,7 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
         )[0]?.n,
       ),
     );
+  const counts = (tables: string[]) => Promise.all(tables.map((t) => count(t)));
   const lineBreaks = "A name cannot hold tabs or line breaks.";
   const nul = "Text cannot hold a null character.";
 
@@ -94,16 +95,15 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
       document_type_slug: "quote",
       name: "Nul quote",
     });
-    const before = await Promise.all(
-      [
-        "objects",
-        "records",
-        "form_versions",
-        "policy_versions",
-        "pending_uploads",
-        "form_responses",
-      ].map((t) => count(t)),
-    );
+    const written = [
+      "objects",
+      "records",
+      "form_versions",
+      "policy_versions",
+      "pending_uploads",
+      "form_responses",
+    ];
+    const before = await counts(written);
     const cases: [string, "admin" | "requester", object, string][] = [
       ["create-object", "admin", { name: "a\u0000", plural_name: "As", slug: "nul-a" }, "name"],
       ["create-policy", "admin", { name: "a\u0000b", slug: "nul-b" }, "name"],
@@ -194,24 +194,14 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
         { dryRun: true },
       ),
     ).rejects.toSatisfy(refusedAt("reason", nul));
-    expect(
-      await Promise.all(
-        [
-          "objects",
-          "records",
-          "form_versions",
-          "policy_versions",
-          "pending_uploads",
-          "form_responses",
-        ].map((t) => count(t)),
-      ),
-    ).toEqual(before);
+    expect(await counts(written)).toEqual(before);
     expect(await count("comments", sql`id = ${comment.id} AND body = 'Fine.'`)).toBe(1);
   });
 
   it("answers a project that does not exist not found to an organization administrator, writing nothing", async () => {
     const project_id = uuidv7();
-    const before = await Promise.all(["objects", "forms", "policies"].map((t) => count(t)));
+    const written = ["objects", "forms", "policies"];
+    const before = await counts(written);
     for (const [operation, input] of [
       ["create-object", { project_id, name: "Ghost", plural_name: "Ghosts", slug: "ghost" }],
       ["create-form", { project_id, name: "Ghost", slug: "ghost" }],
@@ -222,9 +212,7 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
         message: "That project was not found.",
       });
     }
-    expect(await Promise.all(["objects", "forms", "policies"].map((t) => count(t)))).toEqual(
-      before,
-    );
+    expect(await counts(written)).toEqual(before);
   });
 
   it("answers a project the caller cannot see not found, whatever they hold across the organization", async () => {
@@ -477,12 +465,11 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
   it("asks list-comments for one subject the way create-comment does", async () => {
     const c = await h.startPurchase({ amount: "500" });
     for (const input of [{}, { case_id: c.case.id, record_id: c.case.record_id }]) {
-      await expect(h.run("list-comments", "requester", input)).rejects.toSatisfy(
-        (e) =>
-          isServiceError(e, "invalid") &&
-          JSON.stringify(e.details.issues) ===
-            JSON.stringify([{ path: [], message: "Name a case or a record." }]),
-      );
+      const listed = h.run("list-comments", "requester", input);
+      await expect(listed).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+      await expect(listed).rejects.toHaveProperty("details.issues", [
+        { path: [], message: "Name a case or a record." },
+      ]);
     }
   });
 

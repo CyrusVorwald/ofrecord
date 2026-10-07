@@ -141,19 +141,11 @@ describe.skipIf(!hasDatabase())("sessions", () => {
       ),
     );
     expect(await resolveSession(h.db, removed.token, h.clock.now())).not.toBeNull();
-    const disable = (at: Date | null) =>
-      h.db.transaction(async (tx) => {
-        await tx.execute(sql`ALTER TABLE actors NO FORCE ROW LEVEL SECURITY`);
-        await tx.execute(
-          sql`UPDATE actors SET disabled_at = ${at} WHERE id = ${h.people.reviewer.id}`,
-        );
-        await tx.execute(sql`ALTER TABLE actors FORCE ROW LEVEL SECURITY`);
-      });
-    await disable(h.clock.now());
+    const restore = await h.updateActor(h.people.reviewer.id, { disabled_at: h.clock.now() });
     try {
       expect(await resolveSession(h.db, removed.token, h.clock.now())).toBeNull();
     } finally {
-      await disable(null);
+      await restore();
     }
   });
 

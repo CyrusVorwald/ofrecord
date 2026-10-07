@@ -14,6 +14,7 @@ import { addressParts } from "@ofrecord/schemas/lists";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { databaseCode, invalid, invalidFields, isServiceError, ServiceError } from "../errors.ts";
+import { actorNames } from "../members.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
@@ -114,7 +115,10 @@ function optionsProblem(options: unknown): Issue | null {
   const parsed = SelectOptions.safeParse(Array.isArray(options) ? options : []);
   const first = parsed.error?.issues[0];
   if (first)
-    return { path: ["options", ...(first.path as (string | number)[])], message: first.message };
+    return {
+      path: ["options", ...first.path.filter((k): k is string | number => typeof k !== "symbol")],
+      message: first.message,
+    };
   return optionsIssue(parsed.data);
 }
 
@@ -686,13 +690,7 @@ export async function valueTexter(
       .flatMap((v) => (Array.isArray(v.value) ? v.value : [v.value]))
       .flatMap((v) => (typeof v?.[key] === "string" ? [v[key] as string] : []));
   const actorIds = named("actor_reference", "actor_id");
-  const actors = actorIds.length
-    ? await rows<{ id: string; display_name: string }>(
-        tx,
-        sql`SELECT id, display_name FROM actors WHERE id = ANY(${uuidArray(actorIds)})`,
-      )
-    : [];
-  const names = new Map(actors.map((a) => [a.id, a.display_name]));
+  const names = await actorNames(tx, actorIds);
   const records = await recordDisplayNames(
     tx,
     named("record_reference", "record_id").map((record_id) => ({ record_id, number: 0 })),
@@ -701,7 +699,7 @@ export async function valueTexter(
   return (a, value) =>
     valueText(a.type, value, {
       options: optionsOf(a.config),
-      actorName: (id) => names.get(id) ?? "Someone",
+      actorName: (id) => names[id] ?? "Someone",
       recordName: records.text,
     });
 }

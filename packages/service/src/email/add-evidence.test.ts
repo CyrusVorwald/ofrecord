@@ -4,7 +4,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { issueMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  type Person,
+  refusedWith,
+} from "../testing/harness.ts";
 
 /**
  * Attaching a file from the emailed page (docs/api-surface.md, Emailed pages): the file becomes a
@@ -263,10 +269,9 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       h.service.emailAddEvidence(link, { file: file("A quote."), documentTypeSlug: "quote" }),
     ).rejects.toSatisfy(
       (e) =>
-        isServiceError(e, "refused") &&
+        refusedWith("not-eligible")(e) &&
         e.message ===
-          "Rowan Reviewer may not add evidence toward Quote and justification because they are not among the people asked." &&
-        (e.details.refusal as { code: string }).code === "not-eligible",
+          "Rowan Reviewer may not add evidence toward Quote and justification because they are not among the people asked.",
     );
     expect(h.ports.storage.objects.size).toBe(objects);
     expect(await boundToward(started.case.id, "documents")).toEqual([]);
@@ -283,9 +288,8 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       }),
     ).rejects.toSatisfy(
       (e) =>
-        isServiceError(e, "refused") &&
-        e.message === "Quote and justification asks for no budget." &&
-        (e.details.refusal as { code: string }).code === "type-not-needed",
+        refusedWith("type-not-needed")(e) &&
+        e.message === "Quote and justification asks for no budget.",
     );
     expect(h.ports.storage.objects.size).toBe(objects);
     expect(await pendingOf()).toHaveLength(pending);
@@ -302,17 +306,11 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
 
   it("reads the file with no lock on the Case, so a decision on the Case waits for nothing", async () => {
     const { link } = await submissionLink();
-    let entered!: () => void;
-    const extracting = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    let release!: () => void;
-    const latch = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const extracting = Promise.withResolvers<void>();
+    const latch = Promise.withResolvers<void>();
     h.ports.documentProcessing.hold = async () => {
-      entered();
-      await latch;
+      extracting.resolve();
+      await latch.promise;
     };
     let adding: Promise<unknown> = Promise.resolve();
     let decided: string;
@@ -321,7 +319,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
         file: file("Quote read slowly."),
         documentTypeSlug: "quote",
       });
-      await extracting;
+      await extracting.promise;
       // The Case lock is free while the file is read: taking it does not wait.
       await h.sql("admin", async (tx) => {
         await tx.execute(sql`SET LOCAL lock_timeout = '1s'`);
@@ -345,7 +343,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       ]);
     } finally {
       h.ports.documentProcessing.hold = null;
-      release();
+      latch.resolve();
     }
     await adding;
     expect(decided).toBe("finished");
@@ -364,17 +362,11 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       h.sql("admin", (tx) => rows(tx, sql`SELECT id FROM evidence WHERE case_id = ${link.caseId}`));
     const before = (await evidence()).length;
     const objects = h.ports.storage.objects.size;
-    let entered!: () => void;
-    const extracting = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    let release!: () => void;
-    const latch = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const extracting = Promise.withResolvers<void>();
+    const latch = Promise.withResolvers<void>();
     h.ports.documentProcessing.hold = async () => {
-      entered();
-      await latch;
+      extracting.resolve();
+      await latch.promise;
     };
     let adding: Promise<unknown> = Promise.resolve();
     try {
@@ -382,7 +374,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
         file: file("Quote, revised."),
         documentTypeSlug: "quote",
       });
-      await extracting;
+      await extracting.promise;
       await h.service.execute(
         "decide",
         { session: link.session, actor: link.actor, channel: "email", magicLink: { id: link.id } },
@@ -395,7 +387,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       );
     } finally {
       h.ports.documentProcessing.hold = null;
-      release();
+      latch.resolve();
     }
     await expect(adding).rejects.toSatisfy(
       (e) => isServiceError(e, "conflict") && e.details.link_rejection === "used",
@@ -587,12 +579,10 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     ).rejects.toSatisfy(
       (e) => isServiceError(e, "conflict") && e.details.link_rejection === "used",
     );
-    const rejected = await h.sql("admin", (tx) =>
-      rows<{ detail: { reason: string } }>(
-        tx,
-        sql`SELECT detail FROM audit_events WHERE kind = 'magic_link.rejected' AND subject_id = ${link.id}`,
+    expect(
+      (await h.auditDetails<{ reason: string }>("magic_link.rejected", link.id)).map(
+        (d) => d.reason,
       ),
-    );
-    expect(rejected.map((r) => r.detail.reason)).toEqual(["used"]);
+    ).toEqual(["used"]);
   });
 });

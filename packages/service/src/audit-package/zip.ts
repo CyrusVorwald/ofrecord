@@ -94,13 +94,14 @@ export function writeZip(entries: readonly ZipEntry[], options: { modifiedAt: Da
   let offset = 0;
   for (const entry of entries) {
     const deflated = entry.data.byteLength > 0 ? deflateRawSync(entry.data, { level: 6 }) : null;
-    const useDeflate = deflated !== null && deflated.byteLength < entry.data.byteLength;
+    const body =
+      deflated !== null && deflated.byteLength < entry.data.byteLength ? deflated : entry.data;
     const p: Prepared = {
       name: Buffer.from(entry.path, "utf8"),
-      method: useDeflate ? DEFLATE : STORE,
+      method: body === entry.data ? STORE : DEFLATE,
       crc: crc32(entry.data),
       size: entry.data.byteLength,
-      body: useDeflate && deflated ? deflated : entry.data,
+      body,
       offset,
     };
     const header = Buffer.alloc(LOCAL_HEADER_SIZE);
@@ -155,11 +156,5 @@ export function writeZip(entries: readonly ZipEntry[], options: { modifiedAt: Da
   end.writeUInt16LE(0, 20); // comment length
   chunks.push(end);
 
-  const out = new Uint8Array(offset + END_SIZE);
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return out;
+  return Buffer.concat(chunks);
 }

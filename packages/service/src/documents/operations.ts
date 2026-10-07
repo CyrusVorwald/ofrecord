@@ -17,7 +17,6 @@ import {
   fileKey,
   pendingUpload,
   putAndReadBack,
-  type ReadBack,
   readStoredFile,
   recordFile,
   requireNotArchived,
@@ -104,7 +103,7 @@ export async function insertVersion(
   },
 ) {
   // The pointer moves when processing finishes, not here (docs/documents.md, processing states).
-  const versionNumber = await nextVersionNumber(
+  const { next: versionNumber } = await nextVersionNumber(
     ctx.tx,
     { table: sql`documents`, id: document.id },
     { table: sql`document_versions`, parentColumn: sql`document_id` },
@@ -120,18 +119,14 @@ export async function insertVersion(
   return loadVersion(ctx.tx, id);
 }
 
-/** Creates a document type unless the Organization has one with its slug; answers the new id. */
-export async function ensureDocumentType(
-  ctx: OperationContext,
-  input: { slug: string; name: string },
-): Promise<string | undefined> {
-  const created = await one<{ id: string }>(
+/** Creates a document type unless the Organization has one with its slug; answers the new row. */
+export function ensureDocumentType(ctx: OperationContext, input: { slug: string; name: string }) {
+  return one<z.input<typeof DocumentTypeRow>>(
     ctx.tx,
     sql`INSERT INTO document_types (id, organization_id, slug, name, created_by_actor_id)
         VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.slug}, ${input.name}, ${ctx.actor.id})
-        ON CONFLICT (organization_id, slug) DO NOTHING RETURNING id`,
+        ON CONFLICT (organization_id, slug) DO NOTHING RETURNING ${typeColumns}`,
   );
-  return created?.id;
 }
 
 /** Inserts a Document of a type that is not archived; refuses a type the Organization lacks. */
@@ -144,12 +139,13 @@ export async function insertDocument(
     sql`SELECT id FROM document_types WHERE slug = ${input.documentTypeSlug} AND archived_at IS NULL`,
   );
   if (!type) throw invalid("There is no document type by that slug.");
-  const id = uuidv7();
-  await ctx.tx.execute(
+  return exactlyOne<z.input<typeof DocumentRow>>(
+    ctx.tx,
     sql`INSERT INTO documents (id, organization_id, project_id, document_type_slug, name, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${input.projectId}, ${input.documentTypeSlug}, ${input.name}, ${ctx.actor.id})`,
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.projectId}, ${input.documentTypeSlug}, ${input.name}, ${ctx.actor.id})
+        RETURNING ${documentColumns}`,
+    "document",
   );
-  return loadDocument(ctx.tx, id);
 }
 
 const listDocumentTypes = implement(contracts.listDocumentTypes, {
@@ -168,13 +164,9 @@ const listDocumentTypes = implement(contracts.listDocumentTypes, {
 const createDocumentType = implement(contracts.createDocumentType, {
   scope: "organization",
   async handler(ctx, input) {
-    const id = await ensureDocumentType(ctx, input);
-    if (!id) throw slugTaken("document type", input.slug, null);
-    return exactlyOne<z.input<typeof DocumentTypeRow>>(
-      ctx.tx,
-      sql`SELECT ${typeColumns} FROM document_types WHERE id = ${id}`,
-      "document type",
-    );
+    const created = await ensureDocumentType(ctx, input);
+    if (!created) throw slugTaken("document type", input.slug, null);
+    return created;
   },
 });
 
@@ -224,8 +216,11 @@ const updateDocument = implement(contracts.updateDocument, {
   scope: "handler",
   async handler(ctx, input) {
     const document = await writableDocument(ctx, input.document_id);
-    await ctx.tx.execute(sql`UPDATE documents SET name = ${input.name} WHERE id = ${document.id}`);
-    return loadDocument(ctx.tx, document.id);
+    return exactlyOne<z.input<typeof DocumentRow>>(
+      ctx.tx,
+      sql`UPDATE documents SET name = ${input.name} WHERE id = ${document.id} RETURNING ${documentColumns}`,
+      "document",
+    );
   },
 });
 
@@ -318,8 +313,7 @@ const confirmDocumentVersion = implement(contracts.confirmDocumentVersion, {
     });
     return readStoredFile(deps.ports, upload.key, upload.contentType, true);
   },
-  async handler(ctx, input, prepared) {
-    const read = prepared as ReadBack;
+  async handler(ctx, input, read) {
     const document = await documentForVersion(ctx, input.document_id, true);
     const upload = { fileId: input.file_id, documentId: document.id };
     const { key } = await pendingUpload(ctx, upload, { confirm: true });
@@ -392,13 +386,7 @@ const importSourceItem = implement(contracts.importSourceItem, {
     const read = await putAndReadBack(deps.ports, key, fetched.body, fetched.contentType, true);
     return { ...read, fileId, key, name: fetched.name, version: fetched.version };
   },
-  async handler(ctx, input, prepared) {
-    const item = prepared as ReadBack & {
-      fileId: string;
-      key: string;
-      name: string;
-      version: string;
-    };
+  async handler(ctx, input, item) {
     ctx.onRollback(() => ctx.ports.storage.delete(item.key));
     const document = await documentForVersion(ctx, input.document_id, true);
     const fileId = await recordFile(ctx, { ...item, originalName: item.name });

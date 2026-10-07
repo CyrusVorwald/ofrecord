@@ -18,14 +18,18 @@ export async function nextVersionNumber(
   tx: Tx,
   parent: { table: SQL; id: string },
   versions: Versions,
-): Promise<number> {
-  await tx.execute(sql`SELECT id FROM ${parent.table} WHERE id = ${parent.id} FOR UPDATE`);
+): Promise<{ current: string | null; next: number }> {
+  // A locking select that waited returns the row as the previous save left it.
+  const locked = await one<{ id: string | null }>(
+    tx,
+    sql`SELECT current_version_id AS id FROM ${parent.table} WHERE id = ${parent.id} FOR UPDATE`,
+  );
   const last = await exactlyOne<{ n: number }>(
     tx,
     sql`SELECT COALESCE(MAX(version_number), 0)::int AS n FROM ${versions.table} WHERE ${versions.parentColumn} = ${parent.id}`,
     "version number",
   );
-  return last.n + 1;
+  return { current: locked?.id ?? null, next: last.n + 1 };
 }
 
 /**
@@ -51,18 +55,11 @@ export async function refuseStaleBase(
     ))
   )
     throw notFound(refusal.missing);
-  // The current version is read after the lock, so a save that waited on it sees the version the
-  // save before it made.
-  const next = await nextVersionNumber(tx, parent, versions);
-  const locked = await one<{ id: string | null }>(
-    tx,
-    sql`SELECT current_version_id AS id FROM ${parent.table} WHERE id = ${parent.id}`,
-  );
-  if (base === undefined || !locked?.id || locked.id === base)
-    return { current: locked?.id ?? null, next };
+  const locked = await nextVersionNumber(tx, parent, versions);
+  if (base === undefined || !locked.current || locked.current === base) return locked;
   const current = await one<{ n: number }>(
     tx,
-    sql`SELECT version_number AS n FROM ${versions.table} WHERE id = ${locked.id}`,
+    sql`SELECT version_number AS n FROM ${versions.table} WHERE id = ${locked.current}`,
   );
   throw refused({
     code: refusal.code,

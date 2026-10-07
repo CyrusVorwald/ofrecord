@@ -6,6 +6,7 @@ import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
+  fails,
   type Harness,
   hasDatabase,
   noticeIdOf,
@@ -42,13 +43,6 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
   let pat: Member;
   const roles: Record<string, string> = {};
 
-  const fails = (promise: Promise<unknown>, code: string, message?: string) =>
-    expect(promise).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e) &&
-        (e.code === code || (e.details.refusal as { code?: string } | undefined)?.code === code) &&
-        (message === undefined || e.message === message),
-    );
   const auditOf = (kind: string, subjectId: string) =>
     h.sql("admin", (tx) =>
       rows<{ detail: Record<string, unknown>; actor_id: string }>(
@@ -110,13 +104,6 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       role_id: roles[role],
       project_id: project,
     });
-  // `ofrecord_app` may not rename an Actor, so the owner does, past row-level security.
-  const rename = (actorId: string, name: string) =>
-    h.db.transaction(async (tx) => {
-      await tx.execute(sql`ALTER TABLE actors NO FORCE ROW LEVEL SECURITY`);
-      await tx.execute(sql`UPDATE actors SET display_name = ${name} WHERE id = ${actorId}`);
-      await tx.execute(sql`ALTER TABLE actors FORCE ROW LEVEL SECURITY`);
-    });
   const invite = (by: Person, email: string, role: string, project: string | null) =>
     h.run<Member>("invite-member", by, {
       email,
@@ -163,16 +150,14 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       { name: "Facilities and Grounds", slug: "facilities-and-grounds" },
     ]);
     expect(await eventsOf("project.changed", project.id)).toEqual([organizationEvent]);
-    await expect(
-      h.run("create-project", "admin", { name: "Facilities", slug: "facilities-and-grounds" }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "conflict") &&
-        JSON.stringify(e.details.issues) ===
-          JSON.stringify([
-            { path: ["slug"], message: "Another project has the slug facilities-and-grounds." },
-          ]),
-    );
+    const taken = h.run("create-project", "admin", {
+      name: "Facilities",
+      slug: "facilities-and-grounds",
+    });
+    await expect(taken).rejects.toSatisfy((e) => isServiceError(e, "conflict"));
+    await expect(taken).rejects.toHaveProperty("details.issues", [
+      { path: ["slug"], message: "Another project has the slug facilities-and-grounds." },
+    ]);
     expect(await h.run<Project>("create-project", "admin", { name: "2027 budget" })).toMatchObject({
       slug: "project-2027-budget",
     });
@@ -281,12 +266,14 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     await h.drain();
     expect(await invitationsTo(pat)).toEqual([invitationFrom("reviewer", "Pat@Example.com")]);
     // Still invited, Pat is invited again, under a hostile inviter's name that no header carries.
-    await rename(h.people.admin.id, "Avery\r\nBcc: someone@example.com");
+    const restore = await h.updateActor(h.people.admin.id, {
+      display_name: "Avery\r\nBcc: someone@example.com",
+    });
     try {
       expect((await invite("admin", "pat@example.com", "Viewer", projectId)).id).toBe(pat.id);
       await h.drain();
     } finally {
-      await rename(h.people.admin.id, h.people.admin.displayName);
+      await restore();
     }
     expect((await invitationsTo(pat)).map((m) => m.subject)).toEqual([
       `${h.people.reviewer.displayName} invited you to Org ${h.slug}`,
@@ -459,11 +446,9 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       (await noticesOf(signed.actor.id)).map((n) => `${n.kind}:${n.sent_at !== null}`),
     ).toEqual(["invited:true"]);
     const lee: CallerContext = { session: signed.session, actor: signed.actor, channel: "api" };
-    const asLee = async <T>(operation: string, input: unknown) =>
-      (await h.service.execute(operation, lee, input)).body as T;
     // Lee reads no case, yet granting the Approver role asks Pat on the open approval once the
     // repair runs.
-    const approverGrant = await asLee<Grant>("grant-role", {
+    const approverGrant = await h.run<Grant>("grant-role", lee, {
       member_id: pat.id,
       role_id: roles.Approver,
       project_id: projectId,
@@ -476,7 +461,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       { kind: "assigned", assignment_id: expect.any(String), sent_at: null, drop_reason: null },
     ]);
     // Revoked before it was sent, the notice is dropped and never sent.
-    await asLee("revoke-role", { role_grant_id: approverGrant.id });
+    await h.run("revoke-role", lee, { role_grant_id: approverGrant.id });
     await h.drain();
     expect(await assigned()).toEqual([
       {

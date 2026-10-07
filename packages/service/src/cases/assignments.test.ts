@@ -1,6 +1,6 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
-import type { ProcessDefinition } from "@ofrecord/schemas";
+import type { CaseListItem, CaseDetail as Detail, ProcessDefinition } from "@ofrecord/schemas";
 import { SQL, sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -35,38 +35,6 @@ type Row = {
   status: string;
 };
 type Page<T> = { items: T[]; next_cursor: string | null };
-type ListedCase = {
-  id: string;
-  process_name: string;
-  final_state: string | null;
-  summary: {
-    active_stages: { id: string }[];
-    open_requirements: { id: string }[];
-    overdue: boolean;
-  };
-};
-type Detail = {
-  case: { id: string; final_state: string | null };
-  evaluation: {
-    requirements: { id: string; status: string; overdue: boolean; explanation: string }[];
-    stages: { id: string; status: string }[];
-    ended?: unknown;
-  };
-  assignments: { id: string; requirement_id: string; status: string }[];
-  decisions: {
-    requirement_id: string;
-    policy_version_ids: string[];
-    policy_versions: {
-      policy_version_id: string;
-      policy_id: string;
-      policy_name: string;
-      citation: string | null;
-      version_number: number;
-      effective_from: string;
-      text: string;
-    }[];
-  }[];
-};
 
 const MINUTE = 60_000;
 
@@ -114,26 +82,37 @@ describe.skipIf(!hasDatabase())("assignments", () => {
              ORDER BY a.id`,
       ),
     );
+  /** The Case's events of `where`, the assignment events unless named, in order. */
+  const assignmentEvents = (caseId: string, where = sql`AND type LIKE 'assignment.%'`) =>
+    h.sql("admin", (tx) =>
+      rows<{ type: string; subject_id: string; payload: Record<string, unknown> }>(
+        tx,
+        sql`SELECT type, subject_id, payload FROM events WHERE case_id = ${caseId} ${where} ORDER BY sequence`,
+      ),
+    );
+  /** An open copy of an assignment row that no command wrote, opened `at` if given; answers its id. */
+  const insertDuplicate = async (tx: Tx, sourceId: string, at?: Date) => {
+    const id = uuidv7();
+    await tx.execute(
+      sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_role, status, ${at ? sql`created_at, updated_at, ` : sql``}created_by_actor_id)
+          SELECT ${id}, organization_id, project_id, case_id, case_requirement_id, assignee_role, 'open', ${at ? sql`${at}, ${at}, ` : sql``}${h.people.admin.id}
+            FROM assignments WHERE id = ${sourceId}`,
+    );
+    return id;
+  };
   const report = (caseId: string) =>
     h.sql("admin", (tx) => projectionReport(tx, { caseId, now: h.clock.now() }));
   const repair = (caseId: string) =>
     h.inContext("admin", (ctx) => repairProjections(ctx, scope(), caseId));
   const listCases = (person: Person, input: Record<string, unknown> = {}) =>
-    h.run<Page<ListedCase>>("list-cases", person, { project_id: projectId, limit: 200, ...input });
+    h.run<Page<CaseListItem>>("list-cases", person, {
+      project_id: projectId,
+      limit: 200,
+      ...input,
+    });
   /** Every open assignment waiting on the person, read page by page. */
-  const mine = async (person: Person) => {
-    const items: Row[] = [];
-    let cursor: string | null = null;
-    do {
-      const page: Page<Row> = await h.run("list-assignments", person, {
-        mine: true,
-        ...(cursor ? { cursor } : {}),
-      });
-      items.push(...page.items);
-      cursor = page.next_cursor;
-    } while (cursor);
-    return items;
-  };
+  const mine = async (person: Person) =>
+    (await h.runAll<Page<Row>>("list-assignments", person, { mine: true })).flatMap((p) => p.items);
   /** A purchase of 10, below Legal review's threshold, with its documents submitted. */
   async function smallSubmitted() {
     const started = await h.startPurchase({ amount: "10", vendor: "Fabrikam" });
@@ -253,12 +232,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     const after = await report(caseId);
     expect(isClean(after), JSON.stringify(after)).toBe(true);
     // The events name the rows the command closed and opened.
-    const events = await h.sql("admin", (tx) =>
-      rows<{ type: string; subject_id: string; payload: Record<string, unknown> }>(
-        tx,
-        sql`SELECT type, subject_id, payload FROM events WHERE case_id = ${caseId} AND type LIKE 'assignment.%' ORDER BY sequence`,
-      ),
-    );
+    const events = await assignmentEvents(caseId);
     expect(events).toContainEqual({
       type: "assignment.closed",
       subject_id: named?.id,
@@ -284,19 +258,12 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       process_id: process.id,
       definition: { ...base, name: "Purchase by approvers" },
     });
-    const started = await h.run<{ case: { id: string; number: number } }>(
-      "start-case",
-      "requester",
-      {
-        project_id: projectId,
-        process_id: process.id,
-        intake_values: {
-          amount: { amount: "10", currency: "USD" },
-          vendor: "Migrated",
-          reason: "Needed.",
-        },
-      },
-    );
+    const started = await h.startPurchase({
+      amount: "10",
+      vendor: "Migrated",
+      reason: "Needed.",
+      processId: process.id,
+    });
     const caseId = started.case.id;
     await h.bindQuoteAndJustification(caseId);
     await h.drain();
@@ -364,13 +331,9 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       { id: after?.id, assignee_role: "Approver" },
     ]);
     // The stream learns of it; the new Role's holders are told, and the acting Admin is not.
-    const events = await h.sql("admin", (tx) =>
-      rows<{ type: string; subject_id: string; payload: unknown }>(
-        tx,
-        sql`SELECT type, subject_id, payload FROM events
-             WHERE case_id = ${caseId} AND type LIKE 'assignment.%' AND sequence > ${eventsBefore[0]?.max ?? "0"}::bigint
-             ORDER BY sequence`,
-      ),
+    const events = await assignmentEvents(
+      caseId,
+      sql`AND type LIKE 'assignment.%' AND sequence > ${eventsBefore[0]?.max ?? "0"}::bigint`,
     );
     const [budgetRow] = await h.sql("admin", (tx) =>
       rows<{ id: string }>(
@@ -399,14 +362,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     const caseId = await smallSubmitted();
     const [pool] = await openRows(caseId, "budget");
     if (!pool) throw new Error("no budget pool");
-    const duplicate = uuidv7();
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_role, status, created_by_actor_id)
-            SELECT ${duplicate}, organization_id, project_id, case_id, case_requirement_id, assignee_role, 'open', ${h.people.admin.id}
-              FROM assignments WHERE id = ${pool.id}`,
-      ),
-    );
+    const duplicate = await h.sql("admin", (tx) => insertDuplicate(tx, pool.id));
     await h.run("add-requirement", "admin", {
       project_id: projectId,
       case_id: caseId,
@@ -421,12 +377,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     });
     expect((await openRows(caseId, "budget")).map((r) => r.id)).toEqual([pool.id]);
     expect(isClean(await report(caseId))).toBe(true);
-    const events = await h.sql("admin", (tx) =>
-      rows<{ type: string; subject_id: string; payload: Record<string, unknown> }>(
-        tx,
-        sql`SELECT type, subject_id, payload FROM events WHERE case_id = ${caseId} AND type = 'assignment.closed'`,
-      ),
-    );
+    const events = await assignmentEvents(caseId, sql`AND type = 'assignment.closed'`);
     expect(events).toContainEqual({
       type: "assignment.closed",
       subject_id: duplicate,
@@ -453,14 +404,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     });
     h.clock.advance(MINUTE);
     // A duplicate of the pool row, open from now, which no command has seen.
-    const duplicate = uuidv7();
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_role, status, created_at, updated_at, created_by_actor_id)
-            SELECT ${duplicate}, organization_id, project_id, case_id, case_requirement_id, assignee_role, 'open', ${h.clock.now()}, ${h.clock.now()}, ${h.people.admin.id}
-              FROM assignments WHERE id = ${pool.id}`,
-      ),
-    );
+    const duplicate = await h.sql("admin", (tx) => insertDuplicate(tx, pool.id, h.clock.now()));
     h.clock.advance(MINUTE);
     const between = h.clock.now();
     h.clock.advance(10 * MINUTE);
@@ -502,14 +446,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         ),
       );
       const last = latest?.at as Date;
-      const duplicate = uuidv7();
-      await h.sql("admin", (tx) =>
-        tx.execute(
-          sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_role, status, created_at, updated_at, created_by_actor_id)
-            SELECT ${duplicate}, organization_id, project_id, case_id, case_requirement_id, assignee_role, 'open', ${last}, ${last}, ${h.people.admin.id}
-              FROM assignments WHERE id = ${pool.id}`,
-        ),
-      );
+      const duplicate = await h.sql("admin", (tx) => insertDuplicate(tx, pool.id, last));
       const asOfLast = () =>
         h.run<Detail>("get-case", "admin", {
           project_id: projectId,
@@ -601,22 +538,18 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     const caseId = await smallSubmitted();
     const [older] = await openRows(caseId, "budget");
     if (!older) throw new Error("no budget pool");
-    const newer = uuidv7();
-    const link = await h.sql("admin", async (tx) => {
-      await tx.execute(
-        sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_role, status, created_by_actor_id)
-            SELECT ${newer}, organization_id, project_id, case_id, case_requirement_id, assignee_role, 'open', ${h.people.admin.id}
-              FROM assignments WHERE id = ${older.id}`,
-      );
+    const { newer, link } = await h.sql("admin", async (tx) => {
+      const newer = await insertDuplicate(tx, older.id);
       await tx.execute(
         sql`UPDATE magic_links SET revoked_at = ${h.clock.now()} WHERE assignment_id = ${older.id}`,
       );
-      return issueMagicLink(tx, scope(), {
+      const link = await issueMagicLink(tx, scope(), {
         actorId: h.people.reviewer.id,
         assignmentId: newer,
         projectId,
         publicUrl: h.publicUrl,
       });
+      return { newer, link };
     });
     const repaired = await repair(caseId);
     expect(repaired.assignments.closed.map((a) => a.id)).toEqual([older.id]);
@@ -778,25 +711,13 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         ),
       );
     }
-    const seen: Row[] = [];
-    let cursor: string | null = null;
-    let pages = 0;
-    do {
-      const page: Page<Row & { due_at: string | null }> = await h.run(
-        "list-assignments",
-        "approver",
-        {
-          case_id: caseId,
-          sort: "due",
-          limit: 2,
-          ...(cursor ? { cursor } : {}),
-        },
-      );
-      seen.push(...page.items);
-      cursor = page.next_cursor;
-      pages++;
-    } while (cursor);
-    expect(pages).toBeGreaterThan(1);
+    const pages = await h.runAll<Page<Row>>("list-assignments", "approver", {
+      case_id: caseId,
+      sort: "due",
+      limit: 2,
+    });
+    expect(pages.length).toBeGreaterThan(1);
+    const seen = pages.flatMap((p) => p.items);
     const [first, second, third, ...undated] = seen
       .filter((r) => ids.includes(r.id))
       .map((r) => r.id);
@@ -907,13 +828,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     });
 
     const startIn = async (processId: string, vendor: string, amount = "30000") =>
-      (
-        await h.run<{ case: { id: string } }>("start-case", "requester", {
-          project_id: projectId,
-          process_id: processId,
-          intake_values: { amount: { amount, currency: "USD" }, vendor, reason: "Needed." },
-        })
-      ).case.id;
+      (await h.startPurchase({ amount, vendor, reason: "Needed.", processId })).case.id;
 
     it("summarises active Stages, open Requirements, and overdue as the evaluation reads them", async () => {
       // Parallel Stages, both active once the documents are in.
@@ -1049,20 +964,15 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         reason: "Withdrawn.",
       });
       const all = await listCases("admin", { limit: 200 });
-      const seen: ListedCase[] = [];
-      let cursor: string | null = null;
-      do {
-        const page: Page<ListedCase> = await h.run("list-cases", "admin", {
+      const seen = (
+        await h.runAll<Page<CaseListItem>>("list-cases", "admin", {
           project_id: projectId,
           group: "process",
           sort: "updated",
           direction: "desc",
           limit: 25,
-          ...(cursor ? { cursor } : {}),
-        });
-        seen.push(...page.items);
-        cursor = page.next_cursor;
-      } while (cursor);
+        })
+      ).flatMap((p) => p.items);
       expect(seen.map((c) => c.id).sort()).toEqual(all.items.map((c) => c.id).sort());
       expect(new Set(seen.map((c) => c.id)).size).toBe(seen.length);
       // Each Process's rows are contiguous, the Processes by name.

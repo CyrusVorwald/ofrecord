@@ -29,7 +29,6 @@ import {
   type MigrateCase,
   ProcessDefinition,
   type Refusal,
-  type Requirement,
   type SetFact,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/commands";
@@ -386,7 +385,7 @@ async function mapAddRequirement(
       confirmationVars: vars,
     };
   }
-  const requirement = b.requirement as Requirement;
+  const requirement = b.requirement;
   const eligibility = await resolveEligibility(
     ctx.tx,
     loaded.projectId,
@@ -703,14 +702,8 @@ function commandOperation<N extends CaseCommandName>(
     operation: implement(contract, {
       ...(prepare ? { prepare } : {}),
       async handler(ctx, raw, prepared) {
-        const { project_id, case_id, expected_version, ...rest } = raw as Record<
-          string,
-          unknown
-        > & {
-          project_id: string;
-          case_id: string;
-          expected_version?: number;
-        };
+        const { project_id, case_id, expected_version, ...rest } = raw as Record<string, unknown> &
+          z.output<typeof contracts.CaseCommandEnvelope>;
         return runCaseCommand(ctx, command, {
           projectId: project_id,
           caseId: case_id,

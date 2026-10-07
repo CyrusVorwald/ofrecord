@@ -12,12 +12,12 @@ import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { caseFacts, readCaseHeading } from "../cases/summary.ts";
 import { commentNow } from "../comments/reads.ts";
 import { defineJobKind } from "../jobs/define.ts";
-import { type ActiveMember, membersIn } from "../members.ts";
+import { type ActiveMember, actorNames, membersIn } from "../members.ts";
 import { asActor, holds, systemActorOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
-import { jsonb, uuidArray } from "../sql.ts";
+import { jsonb } from "../sql.ts";
 import {
   type Addressed,
   type AssignmentNotice,
@@ -397,14 +397,7 @@ async function commentContent(
   );
   if (!reads) return { drop: "not_eligible" };
   const { projectId, ...heading } = await readCaseHeading(ctx.tx, comment.case_id);
-  const names = new Map(
-    (
-      await rows<{ id: string; display_name: string }>(
-        ctx.tx,
-        sql`SELECT id, display_name FROM actors WHERE id = ANY(${uuidArray(mentioned)})`,
-      )
-    ).map((a) => [a.id, a.display_name]),
-  );
+  const names = await actorNames(ctx.tx, mentioned);
   const project = await one<{ slug: string }>(
     ctx.tx,
     sql`SELECT slug FROM projects WHERE id = ${projectId}`,
@@ -414,7 +407,7 @@ async function commentContent(
       kind,
       case: heading,
       byName: await nameOf(ctx.tx, notice.detail.by_actor_id as string),
-      quote: commentPlainText(comment.body, (id) => names.get(id) ?? "Someone"),
+      quote: commentPlainText(comment.body, (id) => names[id] ?? "Someone"),
     },
     page: `/projects/${project?.slug}/cases/${comment.case_id}?tab=history#comment-${comment.id}`,
   };

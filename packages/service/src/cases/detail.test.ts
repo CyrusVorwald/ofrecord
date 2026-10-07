@@ -1,9 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type {
-  CaseDetail,
-  CaseListItem,
   CommandResult,
-  EvidenceItem as EvidenceRow,
+  CaseDetail as Detail,
+  EvidenceItem,
+  CaseListItem as ListedCase,
 } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -20,10 +20,7 @@ import { caseSearch } from "./reads.ts";
  * command, and a 409 answer; Evidence items with their Documents and standing; Assignments with
  * their names and Role; and the Case list's summary, sorts, and keyset pages.
  */
-type Detail = z.infer<typeof CaseDetail>;
 type Answer = z.infer<typeof CommandResult>;
-type ListedCase = z.infer<typeof CaseListItem>;
-type EvidenceItem = z.infer<typeof EvidenceRow>;
 type Page<T> = { items: T[]; next_cursor: string | null };
 type Counted<T> = Page<T> & { total: number | null };
 type Grouped = Counted<ListedCase> & {
@@ -48,11 +45,11 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
   });
 
   it("answers start-case and get-case with the same Case: title, process, facts, named Assignments, and Evidence", async () => {
-    const started = (await h.startPurchase({
+    const started = await h.startPurchase({
       amount: "30000",
       vendor: "Contoso",
       reason: "Replacement laptops",
-    })) as unknown as Answer;
+    });
     caseId = started.case.id;
     const read = await getCase("requester");
     expect(withoutCommand(started)).toEqual(read);
@@ -134,30 +131,23 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     const submitted = await h.decide<Answer>("requester", caseId, "documents", "Submit");
     expect(submitted.history_id).toBeTruthy();
     expect(withoutCommand(submitted)).toEqual(await getCase("requester"));
-    const refused = await h
-      .decide("reviewer", caseId, "budget", "Approve", { expected_version: 1 })
-      .then(
-        () => null,
-        (e: unknown) => e,
-      );
-    expect(isServiceError(refused, "conflict")).toBe(true);
-    const current = (refused as { details: { current: Detail } }).details.current;
-    expect(current).toEqual(await getCase("reviewer"));
+    const refused = h.decide("reviewer", caseId, "budget", "Approve", { expected_version: 1 });
+    await expect(refused).rejects.toSatisfy((e) => isServiceError(e, "conflict"));
+    const current = await getCase("reviewer");
+    await expect(refused).rejects.toHaveProperty("details.current", current);
     expect(current.case.version).toBe(submitted.case.version);
     // What changed since the version the client sent, as the history tells it to the reader.
-    const changes = (refused as { details: { changes: string[] } }).details.changes;
-    expect(changes).toHaveLength(5);
     const history = await h.run<{ items: { sequence: number; sentence: string }[] }>(
       "get-case-history",
       "reviewer",
       { project_id: projectId, case_id: caseId, limit: 200 },
     );
-    expect(changes).toEqual(
-      history.items
-        .filter((e) => e.sequence > 1)
-        .slice(-5)
-        .map((e) => e.sentence),
-    );
+    const changes = history.items
+      .filter((e) => e.sequence > 1)
+      .slice(-5)
+      .map((e) => e.sentence);
+    await expect(refused).rejects.toHaveProperty("details.changes", changes);
+    expect(changes).toHaveLength(5);
     expect(changes.at(-1)).toBe(
       "Riley Requester chose Submit on Quote and justification through the API.",
     );
@@ -643,22 +633,15 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       project_id: projectId,
       limit: 200,
     });
-    const seen: string[] = [];
-    let cursor: string | null = null;
-    let firstCursor: string | null = null;
-    do {
-      const page: Counted<ListedCase> = await h.run<Counted<ListedCase>>("list-cases", "admin", {
-        project_id: projectId,
-        sort: "updated",
-        direction: "desc",
-        limit: 2,
-        ...(cursor ? { cursor } : {}),
-      });
-      expect(page.total).toBe(cursor ? null : all.items.length);
-      firstCursor ??= page.next_cursor;
-      seen.push(...page.items.map((c) => c.id));
-      cursor = page.next_cursor;
-    } while (cursor);
+    const pages = await h.runAll<Counted<ListedCase>>("list-cases", "admin", {
+      project_id: projectId,
+      sort: "updated",
+      direction: "desc",
+      limit: 2,
+    });
+    expect(pages.map((p) => p.total)).toEqual(pages.map((_, i) => (i ? null : all.items.length)));
+    const firstCursor = pages[0]?.next_cursor;
+    const seen = pages.flatMap((p) => p.items.map((c) => c.id));
     expect(seen).toHaveLength(all.items.length);
     expect(new Set(seen)).toEqual(new Set(all.items.map((c) => c.id)));
     // Equal instants fall back to the id, descending.
@@ -708,20 +691,11 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
             VALUES (${pool}, ${h.organization.organizationId}, ${projectId}, ${caseId}, ${budgetRow[0]?.id}, NULL, 'Finance', 'open', ${h.people.admin.id})`,
       ),
     );
-    const mine: Detail["assignments"] = [];
-    let cursor: string | null = null;
-    do {
-      const page: Page<Detail["assignments"][number]> = await h.run(
-        "list-assignments",
-        "reviewer",
-        {
-          mine: true,
-          ...(cursor ? { cursor } : {}),
-        },
-      );
-      mine.push(...page.items);
-      cursor = page.next_cursor;
-    } while (cursor);
+    const mine = (
+      await h.runAll<Page<Detail["assignments"][number]>>("list-assignments", "reviewer", {
+        mine: true,
+      })
+    ).flatMap((p) => p.items);
     const ids = mine.map((a) => a.id);
     expect(ids).toContain(pool);
     expect(ids.some((id) => others.includes(id))).toBe(false);
@@ -791,11 +765,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
 
   // Last, since it saves a version every later start would run under.
   it("names the version a case runs under, as of an instant the one in force then, and lists a version's cases", async () => {
-    const started = (await h.startPurchase({
-      amount: "1000",
-      vendor: "Pens",
-      reason: "Pens",
-    })) as unknown as Answer & { case: { process_id: string; process_version_id: string } };
+    const started = await h.startPurchase({ amount: "1000", vendor: "Pens", reason: "Pens" });
     const { process_id, process_version_id: v1 } = started.case;
     expect(started.process_version_number).toBe(1);
     const { current_version } = await h.run<{

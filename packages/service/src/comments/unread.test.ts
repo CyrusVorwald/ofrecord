@@ -1,9 +1,14 @@
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotFound,
+  type Person,
+} from "../testing/harness.ts";
 
 /**
  * Unread comments (docs/api-surface.md, Collaboration): who follows a case, what counts as unread,
@@ -81,8 +86,7 @@ describe.skipIf(!hasDatabase())("unread comments", () => {
     const started = (await h.startPurchase({ amount: "10", vendor: "Followed" })).case;
     const caseId = started.id;
     // A follower who never read it has read nothing since it started; anyone else, nothing at all.
-    const startedAt = (started as unknown as { created_at: string }).created_at;
-    expect(await readThrough("requester", caseId)).toBe(startedAt);
+    expect(await readThrough("requester", caseId)).toBe(started.created_at);
     expect(await readThrough("reviewer", caseId)).toBeNull();
     const told = await comment(
       "admin",
@@ -180,9 +184,7 @@ describe.skipIf(!hasDatabase())("unread comments", () => {
         },
       })
     ).case.id;
-    await expect(markRead("requester", elsewhere, later)).rejects.toSatisfy((e) =>
-      isServiceError(e, "not_found"),
-    );
+    await expect(markRead("requester", elsewhere, later)).rejects.toSatisfy(isNotFound);
     // A case it can read, named under another project, is not found either.
     const project = await h.run<{ id: string }>("create-project", "admin", { name: "Elsewhere" });
     await expect(
@@ -191,7 +193,7 @@ describe.skipIf(!hasDatabase())("unread comments", () => {
         case_id: caseId,
         read_through: later,
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
     const listed = await h.run<{ read_through: string | null }>("list-comments", "approver", {
       case_id: caseId,
     });

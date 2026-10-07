@@ -51,12 +51,12 @@ const getPolicy = implement(contracts.getPolicy, {
       ctx.tx,
       sql`SELECT ${policyVersionColumns} FROM policy_versions v WHERE v.policy_id = ${policy.id} ORDER BY v.version_number`,
     );
-    const version = input.as_of
+    const asOf = input.as_of;
+    const version = asOf
       ? (versions
           .filter(
             (v) =>
-              v.effective_from <= (input.as_of as string) &&
-              (v.effective_until === null || v.effective_until > (input.as_of as string)),
+              v.effective_from <= asOf && (v.effective_until === null || v.effective_until > asOf),
           )
           .sort(
             (a, b) =>
@@ -118,7 +118,7 @@ async function insertPolicyVersion(
   },
 ): Promise<string> {
   const parent = { table: sql`policies`, id: policy.id };
-  const versionNumber = await nextVersionNumber(ctx.tx, parent, {
+  const { next: versionNumber } = await nextVersionNumber(ctx.tx, parent, {
     table: sql`policy_versions`,
     parentColumn: sql`policy_id`,
   });

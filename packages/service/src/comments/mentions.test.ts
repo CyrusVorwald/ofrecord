@@ -2,7 +2,14 @@ import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
-import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import { rows } from "../session/index.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotFound,
+  type Person,
+} from "../testing/harness.ts";
 
 /**
  * Who can read a case, whom a comment may mention, and the notices a mention or a reply sends
@@ -32,14 +39,13 @@ describe.skipIf(!hasDatabase())("mentions and their notices", () => {
       })
     ).items.map((r) => r.display_name);
   type Notice = { kind: string; key: string; actor_id: string; drop_reason: string | null };
-  const noticesOf = async (commentId: string) =>
-    (
-      await h.sql("admin", (tx) =>
-        tx.execute(
-          sql`SELECT kind, key, actor_id, drop_reason FROM notifications WHERE detail->>'comment_id' = ${commentId} ORDER BY key`,
-        ),
-      )
-    ).rows as unknown as Notice[];
+  const noticesOf = (commentId: string) =>
+    h.sql("admin", (tx) =>
+      rows<Notice>(
+        tx,
+        sql`SELECT kind, key, actor_id, drop_reason FROM notifications WHERE detail->>'comment_id' = ${commentId} ORDER BY key`,
+      ),
+    );
   const cannotSee = (name: string) => (e: unknown) =>
     isServiceError(e, "invalid") &&
     (e.details.issues as { path: string[]; message: string }[]).some(
@@ -181,12 +187,10 @@ describe.skipIf(!hasDatabase())("mentions and their notices", () => {
     // Someone outside the case learns nothing of it.
     const remark = await comment("requester", other.case.id, "Only us.");
     const outside = { project_id: h.organization.projectId, case_id: other.case.id };
-    await expect(h.run("list-case-readers", "reviewer", outside)).rejects.toSatisfy((e) =>
-      isServiceError(e, "not_found"),
-    );
+    await expect(h.run("list-case-readers", "reviewer", outside)).rejects.toSatisfy(isNotFound);
     await expect(
       h.run("list-comment-versions", "reviewer", { comment_id: remark.id }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
     // A removed member is offered nothing and cannot be mentioned.
     const restore = await h.removeMember("reviewer");
     expect(await readers(decided.id)).toEqual(["Avery Admin", "Riley Requester"]);
@@ -195,23 +199,15 @@ describe.skipIf(!hasDatabase())("mentions and their notices", () => {
     );
     await restore();
     expect(await readers(decided.id)).toEqual(everyone);
-    // A disabled Actor likewise. No operation disables one yet, and `ofrecord_app` may not.
-    const disable = (when: Date | null) =>
-      h.db.transaction(async (tx) => {
-        await tx.execute(sql`ALTER TABLE actors NO FORCE ROW LEVEL SECURITY`);
-        await tx.execute(
-          sql`UPDATE actors SET disabled_at = ${when} WHERE id = ${h.people.reviewer.id}`,
-        );
-        await tx.execute(sql`ALTER TABLE actors FORCE ROW LEVEL SECURITY`);
-      });
-    await disable(new Date());
+    // A disabled Actor likewise.
+    const enable = await h.updateActor(h.people.reviewer.id, { disabled_at: new Date() });
     try {
       expect(await readers(decided.id)).toEqual(["Avery Admin", "Riley Requester"]);
       await expect(comment("requester", decided.id, `Hi ${at("reviewer")}`)).rejects.toSatisfy(
         cannotSee("Rowan Reviewer"),
       );
     } finally {
-      await disable(null);
+      await enable();
     }
   });
 });

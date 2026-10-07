@@ -11,7 +11,7 @@ import { activeGrants, asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
-import { uuidArray } from "../sql.ts";
+import { lockTx, uuidArray } from "../sql.ts";
 import {
   addGrants,
   insertMember,
@@ -112,9 +112,7 @@ async function checkedGrants(
 
 /** Serializes the writes that could leave no administrator, and invitations, so each sees the other's commit. */
 const lockAdministrators = (ctx: OperationContext) =>
-  ctx.tx.execute(
-    sql`SELECT pg_advisory_xact_lock(hashtext(${`administrators:${ctx.session.organizationId}`}))`,
-  );
+  lockTx(ctx.tx, "administrators", ctx.session.organizationId);
 
 /** Refuses unless an active Member still holds `org.members.manage` across the Organization. */
 async function requireAnAdministrator(tx: Tx): Promise<void> {

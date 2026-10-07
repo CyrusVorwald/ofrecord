@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isServiceError } from "../errors.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, isNotPermitted } from "../testing/harness.ts";
 
 describe.skipIf(!hasDatabase())("the audit log", () => {
   let h: Harness;
@@ -44,8 +43,6 @@ describe.skipIf(!hasDatabase())("the audit log", () => {
       cursor: first.next_cursor,
     });
     expect(subjects(second)).toEqual([projects[1]]);
-    await expect(h.run("list-audit-events", "requester", {})).rejects.toSatisfy((e) =>
-      isServiceError(e, "not_permitted"),
-    );
+    await expect(h.run("list-audit-events", "requester", {})).rejects.toSatisfy(isNotPermitted);
   });
 });

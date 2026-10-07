@@ -220,12 +220,9 @@ describe("chromium PDF renderer with a stand-in browser", () => {
   });
 
   it("answers render_failed to a render that waits too long for its turn, and never starts it", async () => {
-    let release: (bytes: Buffer) => void = () => {};
-    const held = new Promise<Buffer>((resolve) => {
-      release = resolve;
-    });
+    const held = Promise.withResolvers<Buffer>();
     const fake = fakeBrowser(
-      () => held,
+      () => held.promise,
       async () => undefined,
     );
     const renderer = chromiumPdfRenderer({
@@ -239,7 +236,7 @@ describe("chromium PDF renderer with a stand-in browser", () => {
       isPortError(e, "render_failed"),
     );
     expect(Date.now() - began).toBeLessThan(1000);
-    release(Buffer.from("%PDF-1.7"));
+    held.resolve(Buffer.from("%PDF-1.7"));
     expect(new TextDecoder().decode(await first)).toBe("%PDF-1.7");
     // The abandoned render's turn passed straight on: one context, one page printed.
     expect(fake.calls.contexts).toBe(1);

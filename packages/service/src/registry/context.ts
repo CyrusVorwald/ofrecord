@@ -10,7 +10,7 @@ import {
 } from "../permissions.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
+import { jsonb, lockTx } from "../sql.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "./definition.ts";
 
 interface ContextOptions {
@@ -117,9 +117,7 @@ export async function inSavepoint<T>(
  */
 async function writeEvents(tx: Tx, scope: Scope, events: readonly OutboundEvent[]): Promise<void> {
   if (events.length === 0) return;
-  await tx.execute(
-    sql`SELECT pg_advisory_xact_lock(hashtext(${`events:${scope.organizationId}`}))`,
-  );
+  await lockTx(tx, "events", scope.organizationId);
   let lastSequence = 0;
   for (const e of events) {
     const [written] = await rows<{ sequence: string }>(

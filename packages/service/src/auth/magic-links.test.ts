@@ -7,7 +7,7 @@ import type { CallerContext } from "../registry/definition.ts";
 import { runAs } from "../registry/execute.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, isNotPermitted } from "../testing/harness.ts";
 import {
   checkMagicLink,
   type ResolvedLink,
@@ -256,9 +256,10 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       decideBy(h, link, "Approve"),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    const failed = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
-    expect(isServiceError(failed.reason, "conflict")).toBe(true);
-    expect((failed.reason as Error).message).toBe("This link was already used");
+    const failed = results.find((r) => r.status === "rejected");
+    expect(failed?.reason).toSatisfy(
+      (e) => isServiceError(e, "conflict") && e.message === "This link was already used",
+    );
     const lost = (await audits("magic_link.rejected")).filter((a) => a.subject_id === link.id);
     expect(lost.map((a) => a.detail.reason)).toEqual(["used"]);
     const decisions = await h.sql("admin", (tx) =>
@@ -441,13 +442,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
 
   it("stops working for a disabled Actor", async () => {
     const { link, secret } = await approvalLink();
-    const disable = (at: Date | null) =>
-      h.db.transaction(async (tx) => {
-        await tx.execute(sql`ALTER TABLE actors NO FORCE ROW LEVEL SECURITY`);
-        await tx.execute(sql`UPDATE actors SET disabled_at = ${at} WHERE id = ${link.actor.id}`);
-        await tx.execute(sql`ALTER TABLE actors FORCE ROW LEVEL SECURITY`);
-      });
-    await disable(h.clock.now());
+    const restore = await h.updateActor(link.actor.id, { disabled_at: h.clock.now() });
     try {
       expect(await h.service.resolveMagicLink(secret)).toMatchObject({
         ok: false,
@@ -455,7 +450,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
         linkId: link.id,
       });
     } finally {
-      await disable(null);
+      await restore();
     }
   });
 
@@ -529,6 +524,6 @@ describe.skipIf(!hasDatabase())("emailed links under a sign-in floor", () => {
         project_id: link.projectId,
         case_id: link.caseId,
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
+    ).rejects.toSatisfy(isNotPermitted);
   });
 });

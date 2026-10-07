@@ -3,6 +3,7 @@ import {
   byCodeUnit,
   dueText,
   evaluate,
+  evidenceStanding,
   explanationWithDue,
   type HistoryNameFields,
   refusals,
@@ -24,6 +25,7 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { unreadCount } from "../comments/unread.ts";
 import { notFound } from "../errors.ts";
+import { actorNames } from "../members.ts";
 import {
   idKey,
   instantKey,
@@ -44,6 +46,7 @@ import {
   type EvidenceItemRow,
   evidenceItemSelect,
   evidenceItems,
+  standingOf,
   withStanding,
 } from "./evidence-items.ts";
 import { withHistorySentences } from "./history-names.ts";
@@ -300,14 +303,7 @@ const listCases = implement(contracts.listCases, {
     const named = [
       ...new Set(found.items.flatMap((c) => c.open_requirements.flatMap((q) => q.actor_ids))),
     ];
-    const actors = Object.fromEntries(
-      (
-        await rows<{ id: string; display_name: string }>(
-          ctx.tx,
-          sql`SELECT id, display_name FROM actors WHERE id = ANY(${uuidArray(named)})`,
-        )
-      ).map((a) => [a.id, a.display_name]),
-    );
+    const actors = await actorNames(ctx.tx, named);
     return {
       ...found,
       total: counts ? counts.reduce((sum, g) => sum + g.total, 0) : null,
@@ -485,8 +481,7 @@ const getEvidence = implement(contracts.getEvidence, {
     if (!item) throw notFound("That evidence was not found.");
     const loaded = await loadCase(ctx.tx, { caseId: item.case_id });
     ctx.require("project.read", loaded.row.project_id);
-    const [standing] = withStanding([item], loaded.state);
-    return standing as NonNullable<typeof standing>;
+    return standingOf(item, evidenceStanding(loaded.state));
   },
 });
 

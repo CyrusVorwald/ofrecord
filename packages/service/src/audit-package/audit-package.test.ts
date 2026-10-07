@@ -27,7 +27,14 @@ import {
   unresolvedIds,
   zipText,
 } from "../testing/audit-scenario.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotFound,
+  isNotPermitted,
+  type Person,
+} from "../testing/harness.ts";
 import { buildBundle } from "./bundle.ts";
 import {
   AUDIT_PACKAGE_FAILED_REASON,
@@ -43,16 +50,13 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
   let h: Harness;
   let s: AuditScenario;
 
-  const generate = (
-    input: Record<string, unknown> = {},
-    person: "approver" | "requester" = "approver",
-  ) =>
-    h.runFull("generate-audit-package", person, {
+  const generate = (input: Record<string, unknown> = {}, person: Person = "approver") =>
+    h.runFull<PackageRow>("generate-audit-package", person, {
       project_id: s.projectId,
       case_id: s.caseId,
       ...input,
     });
-  const get = (id: string, person: Parameters<Harness["run"]>[1] = "approver") =>
+  const get = (id: string, person: Person = "approver") =>
     h.run<PackageRow>("get-audit-package", person, {
       project_id: s.projectId,
       audit_package_id: id,
@@ -93,12 +97,10 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
   });
 
   it("refuses a Contributor and queues a Viewer's request, with the requester recorded", async () => {
-    await expect(generate({}, "requester")).rejects.toSatisfy((e) =>
-      isServiceError(e, "not_permitted"),
-    );
+    await expect(generate({}, "requester")).rejects.toSatisfy(isNotPermitted);
     const queued = await generate({ as_of: s.at.approved.toISOString() });
     expect(queued.status).toBe(202);
-    const row = queued.body as PackageRow;
+    const row = queued.body;
     expect(row).toMatchObject({
       case_id: s.caseId,
       status: "queued",
@@ -207,9 +209,9 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
   });
 
   it("always includes json, in the order json, pdf, csv", async () => {
-    const pdfOnly = (await generate({ formats: ["pdf"] })).body as PackageRow;
+    const pdfOnly = (await generate({ formats: ["pdf"] })).body;
     expect(pdfOnly.formats).toEqual(["json", "pdf"]);
-    const csvJson = (await generate({ formats: ["csv", "json"] })).body as PackageRow;
+    const csvJson = (await generate({ formats: ["csv", "json"] })).body;
     expect(csvJson.formats).toEqual(["json", "csv"]);
     await expect(generate({ formats: [] })).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
     await expect(generate({ formats: ["docx"] })).rejects.toSatisfy((e) =>
@@ -248,13 +250,13 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
         )
       ).length;
     const before = await count();
-    const first = await h.runFull(
+    const first = await h.runFull<PackageRow>(
       "generate-audit-package",
       "approver",
       { project_id: s.projectId, case_id: s.caseId },
       { idempotencyKey: key },
     );
-    const again = await h.runFull(
+    const again = await h.runFull<PackageRow>(
       "generate-audit-package",
       "approver",
       { project_id: s.projectId, case_id: s.caseId },
@@ -262,8 +264,8 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     );
     expect(again.replayed).toBe(true);
     expect(again.status).toBe(202);
-    const id = (first.body as PackageRow).id;
-    expect((again.body as PackageRow).id).toBe(id);
+    const id = first.body.id;
+    expect(again.body.id).toBe(id);
     const jobs = await h.sql("admin", (tx) =>
       rows<{ id: string }>(tx, sql`SELECT id FROM jobs WHERE key = ${`audit-package:${id}`}`),
     );
@@ -274,7 +276,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
 
   it("lists the packages of a project and of one case", async () => {
     const made: string[] = [];
-    for (let i = 0; i < 4; i++) made.push(((await generate()).body as PackageRow).id);
+    for (let i = 0; i < 4; i++) made.push((await generate()).body.id);
     const all = await h.run<{ items: PackageRow[] }>("list-audit-packages", "reviewer", {
       project_id: s.projectId,
     });
@@ -322,10 +324,10 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     );
     await expect(
       h.run("get-audit-package", "admin", { project_id: otherProject, audit_package_id: id }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
     await expect(
       h.run("generate-audit-package", "admin", { project_id: otherProject, case_id: s.caseId }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    ).rejects.toSatisfy(isNotFound);
     const elsewhere = await createHarness();
     try {
       await expect(
@@ -333,13 +335,13 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
           project_id: s.projectId,
           audit_package_id: id,
         }),
-      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+      ).rejects.toSatisfy(isNotFound);
       await expect(
         elsewhere.run("get-audit-package", "admin", {
           project_id: elsewhere.organization.projectId,
           audit_package_id: id,
         }),
-      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+      ).rejects.toSatisfy(isNotFound);
     } finally {
       await elsewhere.close();
     }
@@ -356,8 +358,8 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     let failing: PackageRow;
     let jsonAndCsv: PackageRow;
     try {
-      failing = (await generate()).body as PackageRow;
-      jsonAndCsv = (await generate({ formats: ["json", "csv"] })).body as PackageRow;
+      failing = (await generate()).body;
+      jsonAndCsv = (await generate({ formats: ["json", "csv"] })).body;
       await settle();
     } finally {
       h.ports.staticPdf.failing = false;
@@ -415,7 +417,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
   });
 
   it("leaves a package that is no longer queued as it is, and announces no failure", async () => {
-    const ready = (await generate()).body as PackageRow;
+    const ready = (await generate()).body;
     await settle();
     const [job] = await h.sql("admin", (tx) =>
       rows<{ id: string }>(tx, sql`SELECT id FROM jobs WHERE key = ${`audit-package:${ready.id}`}`),
@@ -452,7 +454,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
   });
 
   it("fails at once, without retrying, when the requester lost the permission", async () => {
-    const queued = (await generate()).body as PackageRow;
+    const queued = (await generate()).body;
     await h.revokeGrants("approver", { role: "Viewer" });
     try {
       await h.drain();
@@ -575,13 +577,13 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       form_response_id: response.id,
     });
     h.clock.advance(60_000);
-    const queued = await h.runFull("generate-audit-package", "approver", {
+    const queued = await h.runFull<PackageRow>("generate-audit-package", "approver", {
       project_id: s.projectId,
       case_id: started.case.id,
       formats: ["json", "csv"],
     });
     await settle();
-    const ready = await get((queued.body as PackageRow).id);
+    const ready = await get(queued.body.id);
     expect(ready.status).toBe("ready");
     const files = zipText(await zipOf(ready.file_id as string));
     const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
@@ -607,13 +609,13 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       value: 12500,
     });
     h.clock.advance(60_000);
-    const queued = await h.runFull("generate-audit-package", "approver", {
+    const queued = await h.runFull<PackageRow>("generate-audit-package", "approver", {
       project_id: s.projectId,
       case_id: started.case.id,
       formats: ["json", "csv"],
     });
     await settle();
-    const ready = await get((queued.body as PackageRow).id);
+    const ready = await get(queued.body.id);
     const files = zipText(await zipOf(ready.file_id as string));
     const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
     const held = bundle.cases[0]?.attribute_history.find((v) => v.attribute === "quantity");
@@ -628,27 +630,21 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
   it("holds no lock on the case or its record while the PDF renders", async () => {
     const open = await h.purchaseToApproval({ vendor: "Fabrikam" });
     const asked = (
-      await h.runFull("generate-audit-package", "admin", {
+      await h.runFull<PackageRow>("generate-audit-package", "admin", {
         project_id: s.projectId,
         case_id: open.case.id,
       })
-    ).body as PackageRow;
-    let entered: () => void = () => {};
-    const rendering = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    let release: () => void = () => {};
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    ).body;
+    const rendering = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
     h.ports.staticPdf.hold = async () => {
-      entered();
-      await released;
+      rendering.resolve();
+      await released.promise;
     };
     let draining: Promise<number> = Promise.resolve(0);
     try {
       draining = h.drain();
-      await rendering;
+      await rendering.promise;
       // The rows a command locks are free while the render waits.
       await h.sql("admin", async (tx) => {
         await tx.execute(sql`SET LOCAL lock_timeout = '2s'`);
@@ -670,7 +666,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       expect(decided.case.final_state).toBe("approved");
     } finally {
       h.ports.staticPdf.hold = null;
-      release();
+      released.resolve();
       await draining;
     }
     const ready = await get(asked.id, "admin");
@@ -684,22 +680,16 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
 
   it("locks the record before the case, as a record change does, so the two never deadlock", async () => {
     const open = await h.purchaseToApproval({ vendor: "Wingtip" });
-    let recordLocked: () => void = () => {};
-    const holding = new Promise<void>((resolve) => {
-      recordLocked = resolve;
-    });
-    let proceed: () => void = () => {};
-    const proceeding = new Promise<void>((resolve) => {
-      proceed = resolve;
-    });
+    const holding = Promise.withResolvers<void>();
+    const proceeding = Promise.withResolvers<void>();
     // A record change: the Record, then its open Cases, as `update-record` locks them.
     const change = h.sql("admin", async (tx) => {
       await tx.execute(sql`SELECT id FROM records WHERE id = ${open.case.record_id} FOR UPDATE`);
-      recordLocked();
-      await proceeding;
+      holding.resolve();
+      await proceeding.promise;
       await tx.execute(sql`SELECT id FROM cases WHERE id = ${open.case.id} FOR UPDATE`);
     });
-    await holding;
+    await holding.promise;
     const bundle = h.sql("admin", (tx) =>
       buildBundle(tx, {
         caseId: open.case.id,
@@ -712,7 +702,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       bundle.then(() => "finished"),
       new Promise((resolve) => setTimeout(() => resolve("waiting"), 300)),
     ]);
-    proceed();
+    proceeding.resolve();
     const [changed, read] = await Promise.allSettled([change, bundle]);
     expect(early).toBe("waiting");
     expect(changed.status).toBe("fulfilled");
@@ -723,7 +713,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
   it("removes the stored ZIP when marking the package ready fails", async () => {
     // A later instant, so the ZIP is new bytes that must be stored.
     h.clock.advance(HOUR);
-    const asked = (await generate({ as_of: s.at.approved.toISOString() })).body as PackageRow;
+    const asked = (await generate({ as_of: s.at.approved.toISOString() })).body;
     const keys = () => [...h.ports.storage.objects.keys()].sort();
     const before = keys();
     const renders = h.ports.staticPdf.calls;

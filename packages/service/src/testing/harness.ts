@@ -3,10 +3,14 @@ import { createDb, type Db } from "@ofrecord/db";
 import { databaseNow, databaseUrl } from "@ofrecord/db/testing";
 import type { OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
 import { type FakeClock, fakeClock } from "@ofrecord/ports/testing";
-import { sql } from "drizzle-orm";
+import type { CommandResult, Refusal, RefusalCode } from "@ofrecord/schemas";
+import { type SQL, sql } from "drizzle-orm";
+import { expect, vi } from "vitest";
+import type { z } from "zod";
 import type { ResolvedLink } from "../auth/magic-links.ts";
 import type { CreatedOrganization } from "../bootstrap.ts";
 import type { ProjectionReport } from "../cases/projections.ts";
+import { isServiceError, type ServiceError } from "../errors.ts";
 import { createService, type Service, type Worker } from "../index.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { runInContext } from "../registry/context.ts";
@@ -17,7 +21,7 @@ import type {
   ServiceDefaults,
   ServiceDeps,
 } from "../registry/definition.ts";
-import { type Tx, withSession } from "../session/index.ts";
+import { exactlyOne, rows, type Tx, withSession } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { recordCovered } from "./coverage.ts";
 import { fakePorts } from "./ports.ts";
@@ -42,12 +46,20 @@ export interface Harness {
   caller(person: Person, extra?: Partial<CallerContext>): CallerContext;
   run<T = unknown>(
     operation: string,
-    person: Person,
+    person: Person | CallerContext,
     input: unknown,
     extra?: Partial<CallerContext>,
   ): Promise<T>;
+  /** Runs a list operation from its first page to its last, and returns every page in order. */
+  runAll<P extends { next_cursor: string | null }>(
+    operation: string,
+    person: Person | CallerContext,
+    input: Record<string, unknown>,
+  ): Promise<P[]>;
   /** Runs `fn` in a transaction under `person`'s session, for setup no operation covers. */
   sql<T>(person: Person, fn: (tx: Tx) => Promise<T>): Promise<T>;
+  /** The details of the audit events of one kind about one subject. */
+  auditDetails<T = Record<string, unknown>>(kind: string, subjectId: string): Promise<T[]>;
   /** Runs `fn` as a handler runs, as `person`: the events it queues are written last. */
   inContext<T>(person: Person, fn: (ctx: OperationContext) => Promise<T>): Promise<T>;
   /**
@@ -66,8 +78,11 @@ export interface Harness {
   }): Promise<{ documentId: string; versionIds: string[] }>;
   /** The service's worker over the test database; `runOnce` drains due jobs. */
   worker: Worker;
-  /** Runs due jobs until none is left (at most twenty rounds); returns how many ran. */
-  drain(): Promise<number>;
+  /**
+   * Runs a worker's due jobs (the harness's by default) until none is left, at most twenty rounds;
+   * returns how many ran.
+   */
+  drain(other?: Worker): Promise<number>;
   /** The messages sent to a person for this Organization's notices, oldest first. */
   mailTo(person: Person): Promise<OutboundEmail[]>;
   /** The emailed link's secret in a message's text, or throws. */
@@ -104,6 +119,16 @@ export interface Harness {
    * is given, and only the Organization-wide ones when `projectId` is null.
    */
   revokeGrants(person: Person, filter?: { role?: string; projectId?: null }): Promise<void>;
+  /** An active member granted `role` in the Organization's Project, as a caller for `run`. */
+  addMember(subject: string, displayName: string, role?: string): Promise<CallerContext>;
+  /**
+   * Renames or disables an Actor. No operation does either and `ofrecord_app` may not, so the owner
+   * writes past row-level security; answers the function that writes the old values back.
+   */
+  updateActor(
+    actorId: string,
+    set: { display_name?: string; disabled_at?: Date | null },
+  ): Promise<() => Promise<void>>;
   /** The public origin links point at. */
   publicUrl: string;
   /**
@@ -111,8 +136,15 @@ export interface Harness {
    * the reviewer Finance and Legal, the approver Approver; the requester holds Requester already.
    */
   installPurchaseRequest(): Promise<PurchaseRequest>;
-  /** Starts a purchase request from inline intake values. */
-  startPurchase(input: { amount: string; vendor?: string; reason?: string }): Promise<StartedCase>;
+  /** Starts a purchase request from inline intake values, as the requester unless `by` is named. */
+  startPurchase<T = StartedCase>(input: {
+    amount: string;
+    vendor?: string;
+    reason?: string;
+    by?: Person;
+    processId?: string;
+    recordId?: string | undefined;
+  }): Promise<T>;
   /** Seeds a quote and a justification and binds each toward the documents Requirement. */
   bindQuoteAndJustification(
     caseId: string,
@@ -124,12 +156,12 @@ export interface Harness {
    */
   purchaseToApproval(input?: { vendor?: string }): Promise<StartedCase>;
   /** As `run`, returning the status and the replay flag too. */
-  runFull(
+  runFull<T = unknown>(
     operation: string,
-    person: Person,
+    person: Person | CallerContext,
     input: unknown,
     extra?: Partial<CallerContext>,
-  ): Promise<{ status: number; body: unknown; replayed: boolean }>;
+  ): Promise<{ status: number; body: T; replayed: boolean }>;
   close(): Promise<void>;
 }
 
@@ -146,33 +178,8 @@ interface SeededDocument {
   versionIds: string[];
 }
 
-/** The shape every command answers with, as tests read it. */
-export interface StartedCase {
-  case: {
-    id: string;
-    number: number;
-    version: number;
-    final_state: string | null;
-    record_id: string;
-    process_version_id: string;
-  };
-  history_id: string | null;
-  xid: string | null;
-  evaluation: {
-    requirements: {
-      id: string;
-      status: string;
-      dueAt?: string;
-      eligible: string[];
-      explanation: string;
-    }[];
-    stages: { id: string; status: string }[];
-    milestones: { id: string; reached: boolean }[];
-    ended?: { state: string };
-    actions: { command: string; requirementId?: string }[];
-  };
-  difference: { sentences: string[]; introduced: string[]; needsReconfirmation: string[] };
-}
+/** The shape every command answers with. */
+export type StartedCase = z.infer<typeof CommandResult>;
 
 export const hasDatabase = () => databaseUrl() !== undefined;
 
@@ -183,6 +190,46 @@ export const isClean = (r: ProjectionReport) =>
   r.assignments.updated.length === 0 &&
   r.assignments.closed.length === 0 &&
   r.case.final_state === null;
+
+/** A refusal with `code`. */
+export const refusedWith =
+  (code: RefusalCode) =>
+  (e: unknown): e is ServiceError =>
+    isServiceError(e, "refused") && (e.details.refusal as Refusal).code === code;
+export const isNotFound = (e: unknown) => isServiceError(e, "not_found");
+export const isNotPermitted = (e: unknown) => isServiceError(e, "not_permitted");
+
+/** Expects `promise` to fail with a service error or refusal of `code`, and `message` if given. */
+export const fails = (promise: Promise<unknown>, code: string, message?: string) =>
+  expect(promise).rejects.toSatisfy(
+    (e) =>
+      isServiceError(e) &&
+      (e.code === code || (e.details.refusal as { code?: string } | undefined)?.code === code) &&
+      (message === undefined || e.message === message),
+  );
+
+/** The error an operation answers with, or throws when it succeeds. */
+export async function failure(run: Promise<unknown>): Promise<ServiceError> {
+  try {
+    await run;
+  } catch (error) {
+    if (isServiceError(error)) return error;
+    throw error;
+  }
+  throw new Error("expected the operation to fail");
+}
+
+/** Waits until at least `n` sessions of the test database match `where` in pg_stat_activity. */
+export const untilWaiting = (h: Harness, where: SQL, n = 1) =>
+  vi.waitFor(
+    async () => {
+      const waiting = await h.db.execute(
+        sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND ${where}`,
+      );
+      expect(waiting.rows.length).toBeGreaterThanOrEqual(n);
+    },
+    { timeout: 5000, interval: 20 },
+  );
 
 export interface HarnessOptions {
   defaults?: Partial<ServiceDefaults>;
@@ -277,17 +324,35 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     ...extra,
   });
   const runFull: Harness["runFull"] = async (operation, person, input, extra) => {
+    const context = typeof person === "string" ? caller(person, extra) : { ...person, ...extra };
     try {
-      const result = await service.execute(operation, caller(person, extra), input);
+      const result = await service.execute(operation, context, input);
       recordCovered(`${operation}:${result.status}`);
-      return result;
+      return result as never;
     } catch (error) {
-      const code = (error as { code?: string; details?: { refusal?: { code?: string } } }).code;
-      const refusal = (error as { details?: { refusal?: { code?: string } } }).details?.refusal
-        ?.code;
-      recordCovered(`${operation}:${refusal ? `refused:${refusal}` : (code ?? "error")}`);
+      const code = isServiceError(error) ? error.code : "error";
+      const refusal = isServiceError(error, "refused") && (error.details.refusal as Refusal).code;
+      recordCovered(`${operation}:${refusal ? `refused:${refusal}` : code}`);
       throw error;
     }
+  };
+  const runAll: Harness["runAll"] = async <P extends { next_cursor: string | null }>(
+    operation: string,
+    person: Person | CallerContext,
+    input: Record<string, unknown>,
+  ) => {
+    const pages: P[] = [];
+    let cursor: string | null = null;
+    do {
+      const { body }: { body: P } = await runFull<P>(
+        operation,
+        person,
+        cursor ? { ...input, cursor } : input,
+      );
+      pages.push(body);
+      cursor = body.next_cursor;
+    } while (cursor);
+    return pages;
   };
   const runSql: Harness["sql"] = (person, fn) => withSession(db, caller(person).session, fn);
   const roleIdNamed = async (name: string) => {
@@ -382,14 +447,18 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     amount,
     vendor = "Vendor",
     reason = "Because",
+    by = "requester",
+    processId,
+    recordId,
   }) => {
     const installed = purchase ?? (await installPurchaseRequest());
-    const started = await runFull("start-case", "requester", {
+    const started = await runFull("start-case", by, {
       project_id: installed.projectId,
-      process_id: installed.processId,
+      process_id: processId ?? installed.processId,
+      ...(recordId ? { record_id: recordId } : {}),
       intake_values: { amount: { amount, currency: "USD" }, vendor, reason },
     });
-    return started.body as StartedCase;
+    return started.body as never;
   };
   const bindQuoteAndJustification: Harness["bindQuoteAndJustification"] = async (caseId) => {
     const projectId = organization.projectId;
@@ -466,14 +535,51 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     }
     await drain();
   };
-  const drain: Harness["drain"] = async () => {
+  const drain: Harness["drain"] = async (other = worker) => {
     let ran = 0;
     for (let i = 0; i < 20; i++) {
-      const n = await worker.runOnce();
+      const n = await other.runOnce();
       ran += n;
       if (n === 0) break;
     }
     return ran;
+  };
+  const addMember: Harness["addMember"] = async (subject, displayName, role = "Requester") => {
+    const created = await service.createMember(session, {
+      email: `${subject}@example.com`,
+      displayName,
+      issuer: "https://idp.test",
+      subject,
+      status: "active",
+      grants: [{ roleId: await roleIdNamed(role), projectId: organization.projectId }],
+    });
+    return {
+      session: { organizationId: organization.organizationId, actorId: created.actorId },
+      actor: { id: created.actorId, kind: "member", displayName },
+      channel: "api",
+    };
+  };
+  type ActorValues = { display_name: string; disabled_at: Date | null };
+  const writeActor = (actorId: string, set: Partial<ActorValues>) =>
+    db.transaction(async (tx) => {
+      await tx.execute(sql`ALTER TABLE actors NO FORCE ROW LEVEL SECURITY`);
+      const was = await exactlyOne<ActorValues>(
+        tx,
+        sql`SELECT display_name, disabled_at FROM actors WHERE id = ${actorId} FOR UPDATE`,
+        "actor",
+      );
+      const to = { ...was, ...set };
+      await tx.execute(
+        sql`UPDATE actors SET display_name = ${to.display_name}, disabled_at = ${to.disabled_at} WHERE id = ${actorId}`,
+      );
+      await tx.execute(sql`ALTER TABLE actors FORCE ROW LEVEL SECURITY`);
+      return was;
+    });
+  const updateActor: Harness["updateActor"] = async (actorId, set) => {
+    const was = await writeActor(actorId, set);
+    return async () => {
+      await writeActor(actorId, was);
+    };
   };
   // The worker serves every Organization in the shared database, so a message counts as this
   // Organization's only when its Message-ID (`<notice>.<attempt>@host`) names one of its notices.
@@ -523,6 +629,15 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     caller,
     worker,
     sql: runSql,
+    auditDetails: async <T>(kind: string, subjectId: string) =>
+      (
+        await runSql("admin", (tx) =>
+          rows<{ detail: T }>(
+            tx,
+            sql`SELECT detail FROM audit_events WHERE kind = ${kind} AND subject_id = ${subjectId}`,
+          ),
+        )
+      ).map((a) => a.detail),
     inContext: (person, fn) =>
       runInContext(deps, caller(person), { auditSubject: { kind: "operation", detail: {} } }, fn),
     grantRole,
@@ -532,6 +647,9 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     bindQuoteAndJustification,
     purchaseToApproval,
     runFull,
+    runAll,
+    addMember,
+    updateActor,
     run: async (operation, person, input, extra) =>
       (await runFull(operation, person, input, extra)).body as never,
     close: () => pool.end(),
