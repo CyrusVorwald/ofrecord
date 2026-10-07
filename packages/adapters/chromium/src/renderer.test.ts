@@ -1,7 +1,7 @@
 import { isPortError } from "@ofrecord/ports";
 import { pdfRendererContract, pdfTextOf, requireService } from "@ofrecord/ports/testing";
 import type { Browser, LaunchOptions } from "playwright-core";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { chromiumPdfRenderer } from "./renderer.ts";
 
 const executablePath = requireService("CHROMIUM_PATH");
@@ -118,6 +118,11 @@ function fakeBrowser(answer: () => Promise<Buffer>, closed: () => Promise<void>)
 const never = <T>() => new Promise<T>(() => undefined);
 
 describe("chromium PDF renderer with a stand-in browser", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    return () => vi.useRealTimers();
+  });
+
   it("launches with the hardening flags and renders offline, without scripts, at the page margins", async () => {
     const launched: LaunchOptions[] = [];
     const fake = fakeBrowser(
@@ -189,17 +194,19 @@ describe("chromium PDF renderer with a stand-in browser", () => {
         return fakeBrowser(never, never).browser;
       },
     });
-    const began = Date.now();
-    const first = renderer.render(page("<p>One</p>"), { format: "A4" });
-    const second = renderer.render(page("<p>Two</p>"), { format: "A4" });
-    await expect(first).rejects.toSatisfy((e) => isPortError(e, "render_failed"));
-    await expect(second).rejects.toSatisfy((e) => isPortError(e, "render_failed"));
+    const settled: unknown[] = [];
+    for (const word of ["One", "Two"])
+      renderer.render(page(`<p>${word}</p>`), { format: "A4" }).catch((e) => settled.push(e));
     // Each render waits out its own time and no more; the wedged close is not waited on.
-    expect(Date.now() - began).toBeLessThan(2 * timeoutMs + 200);
+    await vi.advanceTimersByTimeAsync(timeoutMs - 1);
+    expect(settled).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(timeoutMs);
+    expect(settled).toHaveLength(2);
+    expect(settled.every((e) => isPortError(e, "render_failed"))).toBe(true);
     expect(launches).toBe(2);
-    const closing = Date.now();
     await renderer.close();
-    expect(Date.now() - closing).toBeLessThan(timeoutMs + 200);
   });
 
   it("closes a dropped browser once without waiting, and leaves ending the process to playwright", async () => {
@@ -210,11 +217,13 @@ describe("chromium PDF renderer with a stand-in browser", () => {
       closeTimeoutMs,
       launch: async () => fake.browser,
     });
-    await expect(renderer.render(page("<p>One</p>"), { format: "A4" })).rejects.toSatisfy((e) =>
-      isPortError(e, "render_failed"),
+    const refused = expect(renderer.render(page("<p>One</p>"), { format: "A4" })).rejects.toSatisfy(
+      (e) => isPortError(e, "render_failed"),
     );
+    await vi.advanceTimersByTimeAsync(100);
+    await refused;
     // The first close never settles; well past the close limit, nothing asks it again.
-    await new Promise((resolve) => setTimeout(resolve, 3 * closeTimeoutMs));
+    await vi.advanceTimersByTimeAsync(3 * closeTimeoutMs);
     expect(fake.calls.closes).toBe(1);
     await renderer.close();
   });
@@ -231,11 +240,11 @@ describe("chromium PDF renderer with a stand-in browser", () => {
       launch: async () => fake.browser,
     });
     const first = renderer.render(page("<p>One</p>"), { format: "A4" });
-    const began = Date.now();
-    await expect(renderer.render(page("<p>Two</p>"), { format: "A4" })).rejects.toSatisfy((e) =>
-      isPortError(e, "render_failed"),
+    const refused = expect(renderer.render(page("<p>Two</p>"), { format: "A4" })).rejects.toSatisfy(
+      (e) => isPortError(e, "render_failed"),
     );
-    expect(Date.now() - began).toBeLessThan(1000);
+    await vi.advanceTimersByTimeAsync(100);
+    await refused;
     held.resolve(Buffer.from("%PDF-1.7"));
     expect(new TextDecoder().decode(await first)).toBe("%PDF-1.7");
     // The abandoned render's turn passed straight on: one context, one page printed.
@@ -255,8 +264,11 @@ describe("chromium PDF renderer with a stand-in browser", () => {
         return fakeBrowser(async () => Buffer.from("%PDF-1.7"), never).browser;
       },
     });
-    await renderer.render(page("<p>One</p>"), { format: "A4" });
-    await renderer.render(page("<p>Two</p>"), { format: "A4" });
+    const rendered = Promise.all(
+      ["One", "Two"].map((word) => renderer.render(page(`<p>${word}</p>`), { format: "A4" })),
+    );
+    await vi.advanceTimersByTimeAsync(2 * 50);
+    await rendered;
     expect(launches).toBe(2);
     await renderer.close();
   });

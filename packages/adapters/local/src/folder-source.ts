@@ -1,7 +1,8 @@
-import { createHash } from "node:crypto";
+import { createHash, hash as digest } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, extname, join, posix, relative, resolve, sep } from "node:path";
+import { pipeline } from "node:stream/promises";
 import type { DocumentSourcePort, SourceItem } from "@ofrecord/ports";
 import { PortError } from "@ofrecord/ports";
 
@@ -39,7 +40,7 @@ const validId = (id: string) =>
 
 async function sha256(path: string): Promise<string> {
   const hash = createHash("sha256");
-  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
+  await pipeline(createReadStream(path), hash);
   return hash.digest("hex");
 }
 
@@ -150,7 +151,7 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
       }
       // The bytes checked are the bytes returned, so a write in between cannot pass as this version.
       const bytes = await readFile(real);
-      if (createHash("sha256").update(bytes).digest("hex") !== version) {
+      if (digest("sha256", bytes) !== version) {
         throw new PortError("version_changed", "The file has changed since that version.");
       }
       return {

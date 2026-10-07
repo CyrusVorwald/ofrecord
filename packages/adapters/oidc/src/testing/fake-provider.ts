@@ -1,6 +1,7 @@
 import { createHash, generateKeyPairSync, type KeyObject, randomBytes, sign } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { text } from "node:stream/consumers";
 
 /**
  * A minimal OpenID provider for tests: discovery, JWKS, an authorization endpoint that answers at
@@ -97,9 +98,7 @@ export async function startFakeProvider(): Promise<FakeProvider> {
       return res.end();
     }
     if (url.pathname === "/token") {
-      let raw = "";
-      for await (const chunk of req) raw += chunk;
-      const body = new URLSearchParams(raw);
+      const body = new URLSearchParams(await text(req));
       provider.requests.push({ path: url.pathname, body });
       if (provider.tokenError) {
         return json(provider.tokenError.status, { error: provider.tokenError.error });

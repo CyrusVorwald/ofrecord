@@ -134,7 +134,7 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
           params,
           redirectUri,
           codeVerifier,
-          http as oauth.TokenEndpointRequestOptions,
+          http,
         );
         const result = await oauth.processAuthorizationCodeResponse(as, c, response, {
           expectedNonce: nonce,
@@ -146,7 +146,7 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
         await oauth.validateApplicationLevelSignature(as, response, {
           ...http,
           [oauth.jwksCache]: jwks,
-        } as oauth.ValidateSignatureOptions);
+        });
         const claims = oauth.getValidatedIdTokenClaims(result);
         if (!claims) throw new PortError("invalid_token", messages.invalid_token);
         const out: IdentityClaims = { issuer: claims.iss, subject: claims.sub };

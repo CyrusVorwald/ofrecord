@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, stat, symlink, truncate, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isPortError } from "@ofrecord/ports";
@@ -137,8 +137,6 @@ describe("local folder source", () => {
     const source = localFolderSource({ root });
     const page = await source.list({ account: "local", parentId: "budget" });
     expect(page.items.map((i) => i.id)).toEqual(["budget/fy26.csv"]);
-    // Only a filesystem that folds case finds the folder under another spelling.
-    if (!(await stat(join(root, "BUDGET")).catch(() => null))) return;
     await expect(source.list({ account: "local", parentId: "BUDGET" })).rejects.toSatisfy((e) =>
       isPortError(e, "not_found"),
     );

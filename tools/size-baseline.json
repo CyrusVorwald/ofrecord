@@ -8,8 +8,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/adapter-local": {
-      "lines": 741,
-      "reason": "Lowered by the ports and db read's fix pass: storage's head left the port and stays private to the adapter."
+      "lines": 742,
+      "reason": "stack audit: the stream/promises import that replaces a web TransformStream and its cast"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 146,

@@ -102,15 +102,15 @@ export function localStorage(options: LocalStorageOptions): StoragePort {
         if (maxSizeBytes !== undefined && size > maxSizeBytes) throw new TooLarge();
         await writeFile(temp, body);
       } else {
-        const counter = new TransformStream<Uint8Array, Uint8Array>({
-          transform(chunk, controller) {
-            size += chunk.byteLength;
-            if (maxSizeBytes !== undefined && size > maxSizeBytes) throw new TooLarge();
-            controller.enqueue(chunk);
-          },
-        });
         await pipeline(
-          Readable.fromWeb(body.pipeThrough(counter) as never),
+          body,
+          async function* (source: AsyncIterable<Uint8Array>) {
+            for await (const chunk of source) {
+              size += chunk.byteLength;
+              if (maxSizeBytes !== undefined && size > maxSizeBytes) throw new TooLarge();
+              yield chunk;
+            }
+          },
           createWriteStream(temp),
         );
       }
