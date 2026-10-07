@@ -210,6 +210,8 @@ const CaseListSummary = z
         id: z.string(),
         name: z.string(),
         due_at: z.string().nullable(),
+        /** Its deadline, from the engine, to follow whom it waits on: "Due 3 May 2026". */
+        due_text: z.string().nullable(),
         overdue: z.boolean(),
         waiting_on_actor_ids: z.array(z.string()),
         waiting_on_role: z.string().nullable(),

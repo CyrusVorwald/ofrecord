@@ -773,6 +773,12 @@
                     "null"
                   ]
                 },
+                "due_text": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "id": {
                   "type": "string"
                 },
@@ -805,6 +811,7 @@
                 "id",
                 "name",
                 "due_at",
+                "due_text",
                 "overdue",
                 "waiting_on_actor_ids",
                 "waiting_on_role",

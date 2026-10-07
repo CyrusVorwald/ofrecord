@@ -39,10 +39,11 @@ const message = (type: EventType, caseScoped = true, payload = {}): EventMessage
 });
 
 const theCase = keys.case(caseId);
+const previews = keys.casePreviews(caseId);
 const projectCases = keys.lists("cases", { project_id: projectId });
 const everyAssignmentList = keys.lists("assignments");
 const projectProcesses = keys.lists("processes", { project_id: projectId });
-const caseChanged = [theCase, projectCases, projectProcesses];
+const caseChanged = [theCase, previews, projectCases, projectProcesses];
 const assignmentChanged = [...caseChanged, everyAssignmentList];
 const packages = packageList(projectId, caseId).queryKey;
 // A comment also changes the unread counts the case list and My work show.
@@ -71,8 +72,8 @@ const expected: Record<
   "assignment.overdue": assignmentChanged,
   "document_version.ready": [],
   "document_version.failed": [],
-  "document_version.stale": [theCase],
-  "evidence.added": [theCase],
+  "document_version.stale": [theCase, previews],
+  "evidence.added": [theCase, previews],
   "record.updated": [
     keys.everyCase(),
     projectCases,
@@ -164,6 +165,23 @@ describe("invalidationsFor", () => {
     expect(reaches(commentList({ record_id: "record-2" }).queryKey)).toBe(false);
   });
 
+  /** Another reader's comment, or a record's change, leaves every open confirmation where it is. */
+  it.each([
+    ["comment.created", true],
+    ["record.updated", false],
+  ] as const)("%s reads the case and its lists again, not its previews", (type, scoped) => {
+    const marked = invalidationsFor(message(type, scoped));
+    const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
+    expect(reaches(keys.caseDetail(caseId))).toBe(true);
+    expect(reaches(keys.list("history", { case_id: caseId }, "pages"))).toBe(true);
+    expect(reaches(keys.casePreview(caseId, "decide", { outcome: "Approve" }))).toBe(false);
+    // A change to the case itself asks them again.
+    const applied = invalidationsFor(message("case.command_applied"));
+    expect(
+      applied.some((key) => partialMatchKey(keys.casePreview(caseId, "decide", {}), key)),
+    ).toBe(true);
+  });
+
   it("marks nothing for a case it does not name", () => {
     expect(invalidationsFor(message("comment.created", false))).toEqual([]);
   });
@@ -235,6 +253,7 @@ describe("subscribeToEvents", () => {
     await vi.advanceTimersByTimeAsync(FLUSH_MS);
     expect(invalidate.mock.calls).toEqual([
       [{ queryKey: theCase }, { cancelRefetch: false }],
+      [{ queryKey: previews }, { cancelRefetch: false }],
       [{ queryKey: projectCases }, { cancelRefetch: false }],
       [{ queryKey: projectProcesses }, { cancelRefetch: false }],
     ]);

@@ -1,6 +1,7 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
+import { axe } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { signedInPage } from "./support/session.ts";
 
@@ -32,6 +33,7 @@ test("an administrator creates a policy, saves a version in force today and one 
     await expect(page.getByRole("heading", { level: 1, name: "Travel rule" })).toBeFocused();
     await expect(page.getByText("Rule 7")).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Version 1" })).toBeVisible();
+    expect(await axe(page)).toEqual([]);
 
     // The editor opens with focus on its name however it is reached, a link from the keyboard too.
     await page.getByRole("link", { name: "New version" }).press("Enter");

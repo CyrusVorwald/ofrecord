@@ -8,7 +8,12 @@ import { Section } from "@/components/section";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
 import { useEditEntry, useSaveRefusal } from "@/components/version-editor";
-import { savedFacts, VersionSection, VersionsList } from "@/components/versions-list";
+import {
+  CurrentVersionLink,
+  savedFacts,
+  VersionSection,
+  VersionsList,
+} from "@/components/versions-list";
 import { mayRun, useSession } from "@/lib/session";
 import {
   attributeList,
@@ -140,7 +145,7 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
           />
         </Version>
       ) : (
-        <p className="text-muted-foreground">No version yet</p>
+        <p className="text-muted-foreground">No version yet.</p>
       )}
       <Group
         level={2}
@@ -183,13 +188,10 @@ export function VersionPage({
     >
       <Version version={version}>
         {earlier && (
-          <Link
-            to="/projects/$projectSlug/processes/$processSlug"
-            params={params}
-            className="self-start underline underline-offset-4 max-md:py-3"
-          >
-            Current version: {currentNumber}
-          </Link>
+          <CurrentVersionLink
+            number={currentNumber}
+            link={<Link to="/projects/$projectSlug/processes/$processSlug" params={params} />}
+          />
         )}
         {earlier && migrates && currentId && currentNumber !== null && (
           <OpenCases

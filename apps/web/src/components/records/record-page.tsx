@@ -4,7 +4,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Comments } from "@/components/case/history-list";
+import { Comments } from "@/components/case/comments";
 import { ErrorMessage } from "@/components/error-message";
 import { Facts } from "@/components/facts";
 import { useMayChange, useObjectCrumbs } from "@/components/objects/object-page";
@@ -114,7 +114,7 @@ export function RecordPage({
           </Section>
         </div>
         <div className="flex flex-col gap-6 border-t px-4 py-6 md:px-8 xl:w-80 xl:overflow-y-auto xl:border-t-0 xl:border-l xl:px-6">
-          <OpenCases project={project} recordId={record.id} />
+          <RecordCases project={project} recordId={record.id} />
           <Section title="Comments">
             <Comments
               place={{
@@ -132,7 +132,7 @@ export function RecordPage({
 }
 
 /** The cases of this project still open about the record, which a change evaluates again. */
-function OpenCases({ project, recordId }: { project: Project; recordId: string }) {
+function RecordCases({ project, recordId }: { project: Project; recordId: string }) {
   const { data, error } = useQuery(
     cases.listOptions({
       project_id: project.id,

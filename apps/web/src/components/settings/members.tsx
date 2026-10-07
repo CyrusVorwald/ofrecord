@@ -1,12 +1,16 @@
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
+import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { Item } from "@ofrecord/ui/components/item";
+import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
+import { FieldProblem } from "@/components/field-problem";
+import { TextField, useProblems } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
@@ -22,10 +26,10 @@ import {
   roleList,
 } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
-import { GrantFields, type Role, TextField, useProblems } from "./fields";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
 type Grant = Output<"list-role-grants">["items"][number];
+type Role = Output<"list-roles">["items"][number];
 
 const rowId = (memberId: string) => `member-${memberId}`;
 /** What shows only while a row is hovered or has focus, from 768 px. */
@@ -130,16 +134,6 @@ export function MembersSkeleton() {
           <Skeleton key={n} className="h-12 w-full" />
         ))}
       </div>
-    </SettingsLayout>
-  );
-}
-
-/** The members page when its lists could not be read: why, with the request's reference. */
-export function MembersError({ error }: { error: unknown }) {
-  return (
-    <SettingsLayout section="Members">
-      <h2 className="text-sm font-medium">The members could not be loaded</h2>
-      <ErrorMessage error={error} />
     </SettingsLayout>
   );
 }
@@ -368,8 +362,8 @@ function GrantForm({
           id={id}
           roles={roles}
           projects={projects}
-          role={problems[`${under}role_id`]}
-          where={problems[`${under}project_id`]}
+          roleProblem={problems[`${under}role_id`]}
+          whereProblem={problems[`${under}project_id`]}
           autoFocus={member !== undefined}
         />
         <div className="flex gap-2">
@@ -383,5 +377,68 @@ function GrantForm({
       </div>
       {unshown && <ErrorMessage error={unshown} />}
     </form>
+  );
+}
+
+/** The role, from every role of the organization, and where: an open project or the organization. */
+function GrantFields({
+  id,
+  roles,
+  projects,
+  roleProblem,
+  whereProblem,
+  autoFocus,
+}: {
+  id: string;
+  roles: Role[];
+  projects: Project[];
+  roleProblem: string | undefined;
+  whereProblem: string | undefined;
+  autoFocus?: boolean;
+}) {
+  const open = projects.filter((p) => !p.archived_at);
+  const select = (problem: string | undefined, field: string) => ({
+    id: `${id}-${field}`,
+    "aria-invalid": problem ? true : undefined,
+    "aria-describedby": problem ? `${id}-${field}-error` : undefined,
+    "data-touch": true,
+  });
+  return (
+    <>
+      <Field data-invalid={roleProblem ? true : undefined} className="md:w-auto">
+        <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
+        <NativeSelect
+          name="role_id"
+          defaultValue=""
+          aria-required
+          autoFocus={autoFocus}
+          {...select(roleProblem, "role")}
+        >
+          <NativeSelectOption value="">Choose a role</NativeSelectOption>
+          {roles.map((r) => (
+            <NativeSelectOption key={r.id} value={r.id}>
+              {r.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <FieldProblem id={`${id}-role`} problem={roleProblem} />
+      </Field>
+      <Field data-invalid={whereProblem ? true : undefined} className="md:w-auto">
+        <FieldLabel htmlFor={`${id}-where`}>Where</FieldLabel>
+        <NativeSelect
+          name="project_id"
+          defaultValue={open[0]?.id ?? ""}
+          {...select(whereProblem, "where")}
+        >
+          {open.map((p) => (
+            <NativeSelectOption key={p.id} value={p.id}>
+              {p.name}
+            </NativeSelectOption>
+          ))}
+          <NativeSelectOption value="">Across the organization</NativeSelectOption>
+        </NativeSelect>
+        <FieldProblem id={`${id}-where`} problem={whereProblem} />
+      </Field>
+    </>
   );
 }

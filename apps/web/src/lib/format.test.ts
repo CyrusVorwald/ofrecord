@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatAge,
-  formatDate,
-  formatDateTime,
-  formatInstant,
-  formatShortDate,
-  utcDay,
-} from "./format";
+import { formatAge, formatDate, formatDateTime, formatInstant, utcDay } from "./format";
 
 describe("what the client words itself", () => {
   it("writes a day and an instant in UTC, as the engine does", () => {
@@ -17,13 +10,6 @@ describe("what the client words itself", () => {
     // A policy's day is UTC's, whatever the reader's zone, and prints as itself.
     expect(utcDay(new Date("2026-05-03T23:30:00.000-02:00"))).toBe("2026-05-04");
     expect(formatDate("2026-05-04")).toBe("4 May 2026");
-  });
-
-  it("writes a list's day without the year of the day it is read on", () => {
-    const now = new Date("2026-09-27T12:00:00.000Z");
-    expect(formatShortDate("2026-05-03T23:30:00.000Z", now)).toBe("3 May");
-    expect(formatShortDate("2025-12-31T23:30:00.000Z", now)).toBe("31 Dec 2025");
-    expect(formatShortDate("2026-09-27T12:00:00.000Z", now)).toBe("27 Sep");
   });
 
   it("writes how long ago an instant was in the list's short form", () => {

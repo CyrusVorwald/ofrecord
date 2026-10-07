@@ -4,7 +4,7 @@ import { useId } from "react";
 import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { ApiError } from "@/lib/api";
-import { casePreviewOptions } from "@/lib/case";
+import { awaitsConfirmation, casePreviewOptions } from "@/lib/case";
 import { useCommand } from "@/lib/command";
 import { useOnline } from "@/lib/online";
 
@@ -37,6 +37,8 @@ export function ReconfirmButton({
         pending={command.isPending}
         aria-describedby={`${id}-confirm${online ? "" : ` ${id}-offline`}`}
         onClick={async () => {
+          // Sent only while its confirmation shows; a press before asks for it.
+          if (awaitsConfirmation(preview)) return;
           const result = await command.send(
             { decision_id: decisionId },
             { expectedVersion: row.version },

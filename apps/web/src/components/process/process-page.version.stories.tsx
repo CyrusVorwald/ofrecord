@@ -152,6 +152,7 @@ const waitingOnFinance: Partial<CaseListItem> = {
         id: "look",
         name: "Look",
         due_at: null,
+        due_text: null,
         overdue: false,
         waiting_on_actor_ids: [],
         waiting_on_role: "Finance",

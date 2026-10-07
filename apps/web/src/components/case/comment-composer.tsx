@@ -1,16 +1,15 @@
 import { textareaClasses } from "@ofrecord/ui/classes/textarea";
 import { Button } from "@ofrecord/ui/components/button";
-import { Kbd } from "@ofrecord/ui/components/kbd";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, type Ref, Suspense, useId, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
-import { apple } from "@/components/shell/command-palette";
 import { ApiError, type Input } from "@/lib/api";
 import type { Page } from "@/lib/collections";
 import { COMPOSER, composerFocusWanted, useMentionable } from "@/lib/comments";
 import { uuidv7 } from "@/lib/ids";
+import { SEND_KEYS, SendKeyHint } from "@/lib/send-keys";
 import { useSession } from "@/lib/session";
 import { type Comment, type CommentSubject, commentList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
@@ -262,7 +261,7 @@ function CommentField({
           disabled={!sendable}
           focusableWhenDisabled
           onClick={onSend}
-          aria-keyshortcuts={apple ? "Meta+Enter" : "Control+Enter"}
+          aria-keyshortcuts={SEND_KEYS}
           className="max-md:w-full md:pointer-events-auto"
         >
           {words.send ?? label}
@@ -282,7 +281,7 @@ function CommentField({
           id={`${id}-hint`}
           className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground max-md:hidden @max-sm:sr-only"
         >
-          <Kbd aria-hidden>{apple ? "⌘ Enter" : "Ctrl Enter"}</Kbd>
+          <SendKeyHint />
           <span>
             {"case_id" in place.subject
               ? "Markdown for formatting, @ to mention"

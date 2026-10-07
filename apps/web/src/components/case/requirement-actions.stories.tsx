@@ -400,7 +400,6 @@ const conflictKept = async (context: Parameters<NonNullable<Story["play"]>>[0]) 
   const notice = await canvas.findByText("Sentinel the case changed since you last saw it.");
   await expect(notice.closest("[role=status]")).not.toBeNull();
   await expect(canvas.getByText("Sentinel Sam Lee chose Approve on Budget review.")).toBeVisible();
-  await expect(canvas.getByText("Check the case and try again.")).toBeVisible();
   await expect(canvas.queryByText(/Reference/)).toBeNull();
   await expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveValue(
     "Covered by annual budget",

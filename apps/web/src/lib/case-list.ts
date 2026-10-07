@@ -1,6 +1,8 @@
 import type { CaseViewDefinition, ViewRow } from "@ofrecord/schemas";
 import { caseGroups, caseSorts, caseStates, sortDirections } from "@ofrecord/schemas/lists";
+import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
 import type { Input } from "./api";
+import { readInstant } from "./format";
 
 // The case list's state in the URL, and the Views that save it (docs/client-architecture.md).
 
@@ -44,7 +46,6 @@ const viewKeys = [...filterKeys, ...savedOnlyKeys, "sort", "direction", "group"]
 
 /** How long a search waits after the last key before it is read. */
 export const SEARCH_MS = 250;
-export const SEARCH_MAX = 100;
 
 /** `rowId` in packages/schemas/src/inputs.ts, written out since zod stays out of the client. */
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -52,16 +53,10 @@ const PAGE = 50;
 /** The list's own order, last changed first; it differs from list-cases's (created, asc), so the list always sends it. */
 const listDefaults = { sort: "updated", direction: "desc", group: "none" } as const;
 
-const text = (value: unknown, max = SEARCH_MAX) =>
+const text = (value: unknown, max = MAX_SLUG_LENGTH) =>
   typeof value === "string" && value.length > 0 && value.length <= max ? value : undefined;
 const oneOf = <T>(value: unknown, allowed: readonly T[]) =>
   allowed.includes(value as T) ? (value as T) : undefined;
-const instant = (value: unknown) =>
-  typeof value === "string" &&
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(value) &&
-  !Number.isNaN(Date.parse(value))
-    ? value
-    : undefined;
 const id = (value: unknown) => (typeof value === "string" && uuid.test(value) ? value : undefined);
 
 /**
@@ -81,8 +76,8 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
     stage_id: text(search.stage_id),
     requirement_id: text(search.requirement_id),
     milestone_id: text(search.milestone_id),
-    started_from: instant(search.started_from),
-    started_until: instant(search.started_until),
+    started_from: readInstant(search.started_from),
+    started_until: readInstant(search.started_until),
     sort: oneOf(
       search.sort,
       caseSorts.filter((s) => s !== listDefaults.sort),

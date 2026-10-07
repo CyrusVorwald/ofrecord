@@ -3,7 +3,7 @@ import { expect, waitFor, within } from "storybook/test";
 import { setSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
 import { objectRow, partyObject, session } from "@/testing/stories";
-import { NoCases } from "../empty-states";
+import { NotHere } from "../empty-states";
 import { AppShell } from "./app-shell";
 import { PageHeader } from "./page-header";
 
@@ -31,7 +31,7 @@ const meta = {
       <>
         <PageHeader crumbs={[{ label: "Purchasing" }, { label: "Cases" }]} />
         <div className="flex flex-1 p-6">
-          <NoCases />
+          <NotHere title="No cases yet" level={2} />
         </div>
       </>
     ),

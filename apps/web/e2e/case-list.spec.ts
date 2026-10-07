@@ -141,7 +141,7 @@ test("a View is saved, reopened after a reload, changed, and saved again", async
   const approver = await signedInPage({ playwright, page, baseURL: baseURL as string }, "approver");
   try {
     await page.goto(`${list}?view=active&final_state=active&q=${run}`);
-    await chooseFilter(page, "Deadline", "Overdue");
+    await chooseFilter(page, "Overdue", "Overdue");
     await expect(page).toHaveURL(/overdue=true/);
     await page.getByRole("button", { name: "Save as new view" }).click();
     await page.getByRole("textbox", { name: "Name of the view" }).fill(`Late ${run}`);
@@ -204,7 +204,7 @@ test("a shared View appears for another member and they cannot change it", async
     const shared = page.waitForResponse(
       (r) => r.request().method() === "PATCH" && r.url().includes("/views/"),
     );
-    await page.getByRole("button", { name: `Options for Team ${run}` }).click();
+    await page.getByRole("button", { name: `Actions for Team ${run}` }).click();
     await page.getByRole("menuitemcheckbox", { name: "Shared with the project" }).click();
     expect((await shared).status()).toBe(200);
 
@@ -217,10 +217,24 @@ test("a shared View appears for another member and they cannot change it", async
       await openView(other, `Team ${run}`);
     }
     await expect(other).toHaveURL(/overdue=true/);
-    await expect(other.getByRole("button", { name: `Options for Team ${run}` })).toHaveCount(0);
+    await expect(other.getByRole("button", { name: `Actions for Team ${run}` })).toHaveCount(0);
     await other.goto(`${other.url()}&group=process`);
     await expect(other.getByRole("button", { name: "Save as new view" })).toBeVisible();
     await expect(other.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+
+    // Its owner deletes it, confirmed in place, and the list goes back to Active. Sharing left the
+    // menu open, as a checkbox item does.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    const deleted = page.waitForResponse(
+      (r) => r.request().method() === "DELETE" && r.url().includes("/views/"),
+    );
+    await page.getByRole("button", { name: `Actions for Team ${run}` }).click();
+    await page.getByRole("menuitem", { name: "Delete view" }).click();
+    await page.getByRole("button", { name: "Delete view" }).click();
+    expect((await deleted).status()).toBe(200);
+    await viewIsCurrent(page, "Active");
+    await expect(page.getByRole("button", { name: `Actions for Team ${run}` })).toHaveCount(0);
   } finally {
     await deleteViews(requester.ctx, run);
     await Promise.all([requester.ctx.dispose(), approver.ctx.dispose(), other.close()]);
@@ -268,7 +282,7 @@ test("focus stays on the control a person used", async ({
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/overdue=true/);
     await expect(filter).toBeFocused();
-    await page.getByRole("button", { name: "Clear deadline" }).click();
+    await page.getByRole("button", { name: "Clear overdue" }).click();
     await expect(page).not.toHaveURL(/overdue=true/);
     await expect(filter).toBeFocused();
 

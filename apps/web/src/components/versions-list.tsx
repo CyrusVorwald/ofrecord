@@ -13,6 +13,19 @@ export const savedFacts = (version: { created_at: string; saved_by_actor_id: str
 
 type LinkElement = ReactElement<{ className?: string; children?: string }>;
 
+/** The way from an earlier version's page to the current one, `link` a link with no text. */
+export const CurrentVersionLink = ({
+  link,
+  number,
+}: {
+  link: LinkElement;
+  number: number | null;
+}) =>
+  cloneElement(link, {
+    className: "self-start underline underline-offset-4 max-md:py-3",
+    children: `Current version: ${number}`,
+  });
+
 /**
  * Every version of a definition, in the order given, each "Version N" over its `facts`: the current
  * one marked, "Current" unless `mark` says otherwise, and not a link to the page it is on, each

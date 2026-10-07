@@ -4,6 +4,7 @@ import { requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { type MailpitMessage, message, search } from "./support/mailpit.ts";
 import { sendWaitingNotices } from "./support/notices.ts";
+import { axe } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
@@ -75,6 +76,7 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
     await expect(nested).toContainText(`Attached now ${run}`);
     await expect(posted.locator("xpath=..").getByRole("article")).toHaveCount(2);
     await expect(page.getByRole("tab", { name: "History 2" })).toBeVisible();
+    expect(await axe(page)).toEqual([]);
 
     // 4. The admin deletes their comment, confirmed in place; its place stays, with the reply.
     await posted.getByRole("button", { name: "Actions for the comment by Avery Admin" }).click();

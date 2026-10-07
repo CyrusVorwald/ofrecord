@@ -2,10 +2,11 @@ import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import { ActionsMenu } from "@/components/actions-menu";
 import { ReferencePicker } from "@/components/process/reference-picker";
 import { type Act, closeAct } from "@/lib/case";
 import { useActorNames } from "@/lib/tables";
-import { ActMenu } from "./case-actions";
+import { useActActions } from "./case-actions";
 import { type RouteCommand, RouteCommandForm, useRouteCommand } from "./route-command";
 
 const MENU = "requirement-actions";
@@ -35,14 +36,9 @@ export function RequirementMenu({
   detail: CaseDetail;
   requirement: RequirementEvaluation;
 }) {
-  const offered = offeredActs(detail, requirement.id);
-  return offered.length ? (
-    <ActMenu
-      id={MENU}
-      label={`Actions for ${requirement.name}`}
-      items={offered}
-      requirementId={requirement.id}
-    />
+  const actions = useActActions(offeredActs(detail, requirement.id), requirement.id);
+  return actions.length ? (
+    <ActionsMenu id={MENU} label={`Actions for ${requirement.name}`} actions={actions} />
   ) : null;
 }
 

@@ -1,17 +1,16 @@
 import type { CaseDetail, FormSchema, Issue } from "@ofrecord/schemas";
 import { FieldGroup } from "@ofrecord/ui/components/field";
-import { Kbd } from "@ofrecord/ui/components/kbd";
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { useProblems } from "@/components/settings/fields";
-import { apple } from "@/components/shell/command-palette";
+import { useProblems } from "@/components/fields";
 import { ValueControl } from "@/components/value-control";
 import { ApiError } from "@/lib/api";
 import { useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
 import { fieldOfForm, formValues } from "@/lib/intake";
 import { useOnline } from "@/lib/online";
+import { SEND_KEYS, SendKeyHint, useSendKeys } from "@/lib/send-keys";
 
 const OFFLINE = "You are offline. Starting a case needs a connection.";
 
@@ -60,12 +59,7 @@ export function IntakeForm({
     setStarted(true);
     await onStarted(detail);
   };
-  const sendByKeys = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
-    event.preventDefault();
-    // A press, so a disabled button sends nothing.
-    document.getElementById(`${id}-send`)?.click();
-  };
+  const sendByKeys = useSendKeys(`${id}-send`);
   const clear = (event: FormEvent<HTMLFormElement>) => {
     const { name } = event.target as HTMLInputElement;
     if (problems[`intake_values.${name}`] && !cleared.has(name))
@@ -108,15 +102,13 @@ export function IntakeForm({
             type="submit"
             pending={command.isPending || started}
             aria-describedby={online ? undefined : `${id}-offline`}
-            aria-keyshortcuts={apple ? "Meta+Enter" : "Control+Enter"}
+            aria-keyshortcuts={SEND_KEYS}
             touch
             className="max-md:w-full"
           >
             Start case
           </CommandButton>
-          <Kbd aria-hidden className="max-md:hidden">
-            {apple ? "⌘ Enter" : "Ctrl Enter"}
-          </Kbd>
+          <SendKeyHint className="max-md:hidden" />
         </div>
       </div>
     </form>

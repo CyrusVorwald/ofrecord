@@ -24,9 +24,14 @@ export { consequence, difference } from "./difference.ts";
 export { isPerson } from "./evaluate/actions.ts";
 /**
  * The sentence a page shows for a Decision, for a reader, an explanation with its deadline, and
- * whom a list row's Requirement waits on.
+ * whom a list row's Requirement waits on and by when.
  */
-export { decisionSentence, explanationWithDue, waitingOnPhrase } from "./evaluate/explain.ts";
+export {
+  decisionSentence,
+  dueText,
+  explanationWithDue,
+  waitingOnPhrase,
+} from "./evaluate/explain.ts";
 export { asks, evaluate } from "./evaluate/index.ts";
 export {
   type HistoryNameFields,

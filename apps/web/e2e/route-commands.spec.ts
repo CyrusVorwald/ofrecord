@@ -132,7 +132,7 @@ test("the admin reassigns, waives, reopens, adds, removes, and closes on a case"
       new RegExp(`^Removing ${name}`),
     );
     await removeButton.click();
-    await expect(opened(page, name).getByText("Withdrawn", { exact: true })).toBeVisible();
+    await expect(opened(page, name).getByText("No longer applies", { exact: true })).toBeVisible();
     await expect(heading(name)).toBeFocused();
 
     // 7. Close the case, now that nothing a command added is open.

@@ -1,14 +1,13 @@
 import type { CaseRow } from "@ofrecord/schemas";
+import { operations } from "@ofrecord/schemas/operations";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { Button } from "@ofrecord/ui/components/button";
-import { Field, FieldError, FieldLabel } from "@ofrecord/ui/components/field";
-import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { problemAt } from "@/components/settings/fields";
+import { problemAt, TextareaField } from "@/components/fields";
 import { ApiError, type Input } from "@/lib/api";
 import { casePreviewOptions, closeAct } from "@/lib/case";
 import { type Body, type Result, useCommand } from "@/lib/command";
@@ -69,8 +68,8 @@ export function useRouteCommand<N extends RouteCommand>(
     unattended,
     intent,
     send: async () => {
-      // A waiver (tier 4) is sent only while its confirmation shows; a press before asks for it.
-      if (name === "waive-requirement" && !confirmation && reason?.trim()) return intent();
+      // A judgement (tier 4) is sent only while its confirmation shows; a press before asks for it.
+      if (operations[name].tier === 4 && !confirmation && reason?.trim()) return intent();
       const versioned = name === "waive-requirement" || name === "reopen-requirement";
       const result = await sending.send(
         body,
@@ -138,19 +137,16 @@ export function RouteCommandForm({
         <legend className="mb-4 text-sm font-medium">{label}</legend>
         {fields}
         {reason && (
-          <Field data-invalid={reason.problem ? true : undefined}>
-            <FieldLabel htmlFor={`${id}-reason`}>Reason</FieldLabel>
-            <Textarea
-              id={`${id}-reason`}
-              value={reason.value}
-              onChange={(event) => reason.onChange(event.target.value)}
-              rows={3}
-              aria-required
-              aria-invalid={reason.problem ? true : undefined}
-              aria-describedby={reason.problem ? `${id}-reason-error` : undefined}
-            />
-            {reason.problem && <FieldError id={`${id}-reason-error`}>{reason.problem}</FieldError>}
-          </Field>
+          <TextareaField
+            id={`${id}-reason`}
+            label="Reason"
+            problem={reason.problem}
+            value={reason.value}
+            onChange={(event) => reason.onChange(event.target.value)}
+            rows={3}
+            aria-required
+            alert
+          />
         )}
         <div className="flex flex-wrap gap-2 max-md:flex-col">
           <CommandButton
@@ -191,7 +187,6 @@ export function RouteCommandForm({
               {conflict.changes?.map((sentence) => (
                 <p key={sentence}>{sentence}</p>
               ))}
-              <p>Check the case and try again.</p>
             </AlertDescription>
           </Alert>
         ) : (

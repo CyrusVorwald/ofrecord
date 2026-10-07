@@ -4,6 +4,7 @@ import { ApiError } from "./api";
 import {
   administers,
   loadFoundSignedOut,
+  managesDefinitions,
   managesProject,
   mayGrant,
   mayRun,
@@ -91,6 +92,10 @@ describe("the session", () => {
     const manager = reader([], { p1: ["project.read", "project.definitions.manage"] });
     expect(managesProject(manager, "p1")).toBe(true);
     expect(managesProject(manager, "p2")).toBe(false);
+    expect([managesDefinitions(manager, "p1"), managesDefinitions(manager, "p2")]).toEqual([
+      true,
+      false,
+    ]);
     expect(administers(manager)).toBe(true);
     expect(administers(reader(["project.definitions.manage"], {}))).toBe(true);
   });

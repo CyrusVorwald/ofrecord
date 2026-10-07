@@ -44,6 +44,12 @@ export const attributeTypeNames = [
 ] as const;
 export type AttributeTypeName = (typeof attributeTypeNames)[number];
 
+/**
+ * Attribute types whose number of values the type says, so none takes Multiple values: Choice,
+ * Yes or no, and an address hold one, and Choices several.
+ */
+export const countedAttributeTypes = ["select", "checkbox", "location", "multi_select"] as const;
+
 /** An address's parts, in the order it is written and its fields show them. */
 export const addressParts = ["line1", "line2", "city", "region", "postal_code", "country"] as const;
 

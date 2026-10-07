@@ -1,14 +1,19 @@
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
-import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { NativeSelect } from "@ofrecord/ui/components/native-select";
+import { Textarea } from "@ofrecord/ui/components/textarea";
 import { type ComponentProps, type ReactNode, useEffect } from "react";
 import { FieldProblem } from "@/components/field-problem";
-import { ApiError, type Output } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
-import type { Project } from "@/lib/tables";
 
-export type Role = Output<"list-roles">["items"][number];
+// The form kit every page's fields are drawn with, each problem as the server named it.
+
+/** What describes a field with its id: its `description` and its problem, when it has them. */
+const describedBy = (id: string, description: ReactNode, problem: string | undefined) =>
+  [description && `${id}-description`, problem && `${id}-error`].filter(Boolean).join(" ") ||
+  undefined;
 
 /** A labelled input whose `description` and problem, as the server named it, show under it and describe it. */
 export function TextField({
@@ -37,15 +42,46 @@ export function TextField({
         className="text-foreground"
         {...input}
         aria-invalid={problem ? true : undefined}
-        aria-describedby={
-          [description && `${id}-description`, problem && `${id}-error`]
-            .filter(Boolean)
-            .join(" ") || undefined
-        }
+        aria-describedby={describedBy(id, description, problem)}
         data-touch
       />
       {description && <FieldDescription id={`${id}-description`}>{description}</FieldDescription>}
       <FieldProblem id={id} problem={problem} />
+    </Field>
+  );
+}
+
+/**
+ * A labelled textarea, as `TextField` is an input: its `description` and problem show under it,
+ * the problem announced at once with `alert`, where focus does not move to the field.
+ */
+export function TextareaField({
+  id,
+  label,
+  problem,
+  description,
+  alert = false,
+  className,
+  ...textarea
+}: {
+  id: string;
+  label: string;
+  problem: string | undefined;
+  description?: ReactNode;
+  alert?: boolean;
+} & ComponentProps<typeof Textarea>) {
+  return (
+    <Field data-invalid={problem ? true : undefined} className={className}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Textarea
+        id={id}
+        className="text-foreground"
+        {...textarea}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={describedBy(id, description, problem)}
+      />
+      {description && <FieldDescription id={`${id}-description`}>{description}</FieldDescription>}
+      <FieldProblem id={id} problem={problem} alert={alert} />
     </Field>
   );
 }
@@ -132,67 +168,4 @@ export function useProblems(error: Error | null, fields: [path: string, id: stri
     if (first) focusShown(document.getElementById(first[1]));
   }, [error]);
   return { problems, unshown: Object.values(problems).some(Boolean) ? null : error };
-}
-
-/** The role, from every role of the organization, and where: an open project or the organization. */
-export function GrantFields({
-  id,
-  roles,
-  projects,
-  role,
-  where,
-  autoFocus,
-}: {
-  id: string;
-  roles: Role[];
-  projects: Project[];
-  role: string | undefined;
-  where: string | undefined;
-  autoFocus?: boolean;
-}) {
-  const open = projects.filter((p) => !p.archived_at);
-  const select = (problem: string | undefined, field: string) => ({
-    id: `${id}-${field}`,
-    "aria-invalid": problem ? true : undefined,
-    "aria-describedby": problem ? `${id}-${field}-error` : undefined,
-    "data-touch": true,
-  });
-  return (
-    <>
-      <Field data-invalid={role ? true : undefined} className="md:w-auto">
-        <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
-        <NativeSelect
-          name="role_id"
-          defaultValue=""
-          aria-required
-          autoFocus={autoFocus}
-          {...select(role, "role")}
-        >
-          <NativeSelectOption value="">Choose a role</NativeSelectOption>
-          {roles.map((r) => (
-            <NativeSelectOption key={r.id} value={r.id}>
-              {r.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-        <FieldProblem id={`${id}-role`} problem={role} />
-      </Field>
-      <Field data-invalid={where ? true : undefined} className="md:w-auto">
-        <FieldLabel htmlFor={`${id}-where`}>Where</FieldLabel>
-        <NativeSelect
-          name="project_id"
-          defaultValue={open[0]?.id ?? ""}
-          {...select(where, "where")}
-        >
-          {open.map((p) => (
-            <NativeSelectOption key={p.id} value={p.id}>
-              {p.name}
-            </NativeSelectOption>
-          ))}
-          <NativeSelectOption value="">Across the organization</NativeSelectOption>
-        </NativeSelect>
-        <FieldProblem id={`${id}-where`} problem={where} />
-      </Field>
-    </>
-  );
 }

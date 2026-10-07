@@ -685,15 +685,30 @@ function SearchField({
         )}
         {found && state.total > 0 && (
           <>
-            <InputGroupButton size="icon-xs" aria-label="Previous match" onClick={() => move(-1)}>
+            <InputGroupButton
+              size="icon-xs"
+              aria-label="Previous match"
+              className="max-md:size-11"
+              onClick={() => move(-1)}
+            >
               <ChevronUpIcon aria-hidden />
             </InputGroupButton>
-            <InputGroupButton size="icon-xs" aria-label="Next match" onClick={() => move(1)}>
+            <InputGroupButton
+              size="icon-xs"
+              aria-label="Next match"
+              className="max-md:size-11"
+              onClick={() => move(1)}
+            >
               <ChevronDownIcon aria-hidden />
             </InputGroupButton>
           </>
         )}
-        <InputGroupButton size="icon-xs" aria-label="Close search" onClick={onClose}>
+        <InputGroupButton
+          size="icon-xs"
+          aria-label="Close search"
+          className="max-md:size-11"
+          onClick={onClose}
+        >
           <XIcon aria-hidden />
         </InputGroupButton>
       </InputGroupAddon>

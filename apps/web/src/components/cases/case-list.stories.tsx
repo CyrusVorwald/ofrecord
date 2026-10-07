@@ -8,6 +8,7 @@ const budget = openRequirement({
   id: "budget",
   name: "Sentinel budget review",
   due_at: "2026-10-03T09:00:00.000Z",
+  due_text: "Sentinel due 3 October",
 });
 const approval = openRequirement({ id: "approval", name: "Sentinel approval" });
 const legal = openRequirement({ id: "legal", name: "Sentinel legal review" });
@@ -66,7 +67,7 @@ export const EveryOpenRequirement: Story = {
       "Sentinel budget review",
       "Sentinel approval",
       "sentinel waiting on whoever Sentinel budget review asks",
-      "Due 3 Oct",
+      "Sentinel due 3 October",
     ]) {
       await expect(within(row).getByText(text)).toBeVisible();
     }
@@ -128,7 +129,7 @@ export const Overdue: Story = {
   }),
   play: async ({ canvas }) => {
     await expect(canvas.getAllByText("Overdue")).toHaveLength(1);
-    await expect(canvas.queryByText(/^Due/)).toBeNull();
+    await expect(canvas.queryByText("Sentinel due 3 October")).toBeNull();
   },
 };
 
@@ -138,7 +139,7 @@ export const OverdueCaseOnly: Story = {
   args: oneRow({ summary: summary([budget], true) }),
   play: async ({ canvas }) => {
     await expect(shown(canvas.getAllByText("Overdue"))).toHaveLength(1);
-    await expect(canvas.getByText("Due 3 Oct")).toBeVisible();
+    await expect(canvas.getByText("Sentinel due 3 October")).toBeVisible();
   },
 };
 
@@ -147,7 +148,8 @@ export const Ended: Story = {
   name: "An ended case",
   args: oneRow({ final_state: "rejected" }),
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Sentinel case title 1234")).not.toHaveClass("font-medium");
+    const title = canvas.getByText("Sentinel case title 1234");
+    await expect(getComputedStyle(title).fontWeight).toBe("400");
     const [state] = shown(canvas.getAllByText("Rejected"));
     await expect(state?.closest("[data-slot=badge]")).toBeNull();
   },

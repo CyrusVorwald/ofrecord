@@ -9,7 +9,7 @@ import { emptyEvaluation, preview, run } from "./commands/run.ts";
 import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
 import { consequence, difference } from "./difference.ts";
-import { decisionSentence, waitingOnPhrase } from "./evaluate/explain.ts";
+import { decisionSentence, dueText, waitingOnPhrase } from "./evaluate/explain.ts";
 import { asks, evaluate } from "./evaluate/index.ts";
 import { findings } from "./findings.ts";
 import {
@@ -1089,6 +1089,8 @@ describe("how the engine writes", () => {
     );
     // A pool that asks no one, as the case page says of it.
     expect(phrase({})).toBe("no one is currently able to act on this");
+    // Its deadline follows it on the row, a label with no full stop.
+    expect(dueText(at(0))).toBe("Due 1 May 2026");
     // The same words as the case page's sentence for the same Actors.
     const approval = caseWith({
       evidence: [document(2, "documents", "doc-quote", "v1")],

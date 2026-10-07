@@ -9,6 +9,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
+import { problemAt, TextField } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { ProcessReport } from "@/components/process/report";
 import { Section } from "@/components/section";
@@ -16,11 +17,10 @@ import { ApiError, type Output } from "@/lib/api";
 import { firstView } from "@/lib/case-list";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
-import { managesProject, mayRun, useSession } from "@/lib/session";
+import { managesDefinitions, managesProject, mayRun, useSession } from "@/lib/session";
 import { type Project, projectList, templateList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
-import { problemAt, TextField } from "./fields";
-import { Forms, Objects, Policies } from "./objects";
+import { Forms, Objects, Policies } from "./definitions";
 import { Processes } from "./processes";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
@@ -163,7 +163,7 @@ function ProjectSettings({ project }: { project: Project }) {
           {restore.error && <ErrorMessage error={restore.error} />}
         </div>
       )}
-      {!archived && mayRun(session, "check-process", project.id) && (
+      {!archived && managesDefinitions(session, project.id) && (
         <>
           <Processes project={project} />
           <Objects project={project} />

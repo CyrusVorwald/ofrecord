@@ -84,6 +84,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
           id: "documents",
           name: "Quote and justification",
           due_at: null,
+          due_text: null,
           overdue: false,
           waiting_on_actor_ids: [],
           waiting_on_role: "Requester",

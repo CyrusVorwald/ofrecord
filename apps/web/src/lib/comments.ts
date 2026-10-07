@@ -37,18 +37,18 @@ export function useMentionable(subject: CommentSubject, projectId: string | unde
   return { people, want: () => setWanted(true) };
 }
 
-let wanted = false;
+let focusPending = false;
 
 /** Puts focus in the new comment's field, now if it is shown, else as soon as its editor is. */
 export function focusComposer() {
   const field = document.getElementById(COMPOSER);
-  wanted = !field;
+  focusPending = !field;
   focusShown(field);
 }
 
 /** Whether the field was asked for focus before it was shown; the asking is then spent. */
 export function composerFocusWanted(): boolean {
-  const was = wanted;
-  wanted = false;
+  const was = focusPending;
+  focusPending = false;
   return was;
 }

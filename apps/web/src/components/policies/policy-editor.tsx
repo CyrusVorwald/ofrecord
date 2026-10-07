@@ -1,11 +1,8 @@
 import { operations } from "@ofrecord/schemas/operations";
-import { Field, FieldLabel } from "@ofrecord/ui/components/field";
-import { Textarea } from "@ofrecord/ui/components/textarea";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
-import { FieldProblem } from "@/components/field-problem";
-import { TextField, useProblems } from "@/components/settings/fields";
+import { TextareaField, TextField, useProblems } from "@/components/fields";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
 import {
   EditRefusal,
@@ -112,20 +109,15 @@ export function EditPolicy({ project, slug }: { project: Project; slug: string }
         aria-labelledby="editor-heading"
         className="flex flex-col gap-6"
       >
-        <Field data-invalid={problems.text ? true : undefined}>
-          <FieldLabel htmlFor={fieldId("text")}>Text</FieldLabel>
-          <Textarea
-            id={fieldId("text")}
-            name="text"
-            rows={12}
-            defaultValue={base?.text ?? ""}
-            aria-required
-            aria-invalid={problems.text ? true : undefined}
-            aria-describedby={problems.text ? `${fieldId("text")}-error` : undefined}
-            className="text-foreground"
-          />
-          <FieldProblem id={fieldId("text")} problem={problems.text} />
-        </Field>
+        <TextareaField
+          id={fieldId("text")}
+          label="Text"
+          problem={problems.text}
+          name="text"
+          rows={12}
+          defaultValue={base?.text ?? ""}
+          aria-required
+        />
         <div className="flex flex-col gap-3 md:flex-row md:items-start">
           <TextField
             id={fieldId("effective_from")}

@@ -8,7 +8,7 @@ import {
   useCallback,
   useState,
 } from "react";
-import { TextField } from "@/components/settings/fields";
+import { TextField } from "@/components/fields";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 
 /**

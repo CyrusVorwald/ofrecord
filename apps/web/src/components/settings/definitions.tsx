@@ -1,12 +1,12 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { type LinkOptions, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
+import { problemAt, TextField } from "@/components/fields";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import { bySlugProjectFirst, formList, objectList, type Project, policyList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { DefinitionSection, NewDefinition } from "./definition-section";
-import { problemAt, TextField } from "./fields";
 
 /** A definition's name, its slug muted, and "Across the organization" for one of no project. */
 const scoped = (d: { name: string; slug: string; project_id: string | null }) => (

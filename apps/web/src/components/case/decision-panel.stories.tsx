@@ -35,6 +35,11 @@ type Story = StoryObj<typeof meta>;
 
 const decideAnswers = (answer: () => Response | Promise<Response>) => () =>
   mockApi([previews, [/POST .*\/decide$/, answer]]);
+/** Presses Approve once its confirmation shows, as a judgement is sent. */
+const approve = async ({ canvas, userEvent }: Parameters<NonNullable<Story["play"]>>[0]) => {
+  await canvas.findByText("Sentinel confirm Approve.");
+  await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+};
 
 /** The satisfying Outcome first and alone, its confirmation under it before the press. */
 export const Ready: Story = {
@@ -111,8 +116,9 @@ export const ASubmission: Story = {
 /** At once: "Sending", busy, disabled, the other Outcomes disabled too, and it is announced. */
 export const Sending: Story = {
   beforeEach: decideAnswers(never),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+  play: async (context) => {
+    const { canvas } = context;
+    await approve(context);
     const sending = canvas.getByRole("button", { name: "Sending" });
     await expect(sending).toHaveAttribute("aria-busy", "true");
     await expect(sending).toHaveAttribute("aria-disabled", "true");
@@ -121,6 +127,56 @@ export const Sending: Story = {
       "true",
     );
     await expect(canvas.getByRole("status")).toHaveTextContent("Sending");
+  },
+};
+
+/** Every dry run and every decision sent, by body. */
+const asked: Record<string, unknown>[] = [];
+const posted: Record<string, unknown>[] = [];
+let release = () => {};
+
+/**
+ * A review or approval (tier 4) is never sent unseen: a press on Approve before its confirmation
+ * shows, or Enter on Reject before its own returns, sends nothing; once each shows, a press sends.
+ */
+export const DecideAsksFirst: Story = {
+  name: "Decide asks first",
+  beforeEach: () => {
+    asked.length = 0;
+    posted.length = 0;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return mockApi([
+      [
+        previews[0],
+        async (request, body) => {
+          asked.push(body);
+          await gate;
+          return previews[1](request, body);
+        },
+      ],
+      [
+        /POST .*\/decide$/,
+        (_request, body) => {
+          posted.push(body);
+          return never();
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Over budget.");
+    canvas.getByRole("button", { name: "Reject" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(asked.map((body) => body.outcome)).toEqual(["Approve", "Reject"]));
+    await expect(posted).toEqual([]);
+    release();
+    await expect(await canvas.findByText("Sentinel confirm Reject.")).toBeVisible();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await expect(posted[0]).toMatchObject({ outcome: "Reject", rationale: "Over budget." });
   },
 };
 
@@ -174,9 +230,9 @@ export const Refused: Story = {
       }),
     ),
   ),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
-    const alert = await canvas.findByRole("alert");
+  play: async (context) => {
+    await approve(context);
+    const alert = await context.canvas.findByRole("alert");
     await expect(alert).toHaveTextContent("Sentinel the case has ended.");
     await expect(alert).not.toHaveTextContent("Reference");
   },
@@ -221,7 +277,6 @@ export const Conflict: Story = {
     await expect(
       canvas.getByText("Sentinel Sam Lee chose Approve on Budget review."),
     ).toBeVisible();
-    await expect(canvas.getByText("Check the case and decide again.")).toBeVisible();
     await expect(canvas.queryByText(/Reference/)).toBeNull();
     await expect(reason).toHaveValue("Within budget.");
     await waitFor(() => expect(confirmed).toHaveLength(2));
@@ -232,10 +287,11 @@ export const Conflict: Story = {
 export const SessionEnded: Story = {
   name: "Session ended",
   beforeEach: decideAnswers(() => json(401, failure("not_signed_in", "Sign in to continue."))),
-  play: async ({ canvas, userEvent }) => {
+  play: async (context) => {
+    const { canvas, userEvent } = context;
     const reason = canvas.getByRole("textbox", { name: "Reason" });
     await userEvent.type(reason, "Looks right.");
-    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+    await approve(context);
     const alert = await canvas.findByRole("alert");
     await expect(alert).toHaveTextContent("Your session ended. Sign in again, then try again.");
     await expect(canvas.getByRole("link", { name: "Sign in again" })).toHaveAttribute(

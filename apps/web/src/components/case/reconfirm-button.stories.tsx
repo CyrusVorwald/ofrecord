@@ -13,6 +13,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Presses Reconfirm once its confirmation shows. */
+const reconfirm = async ({ canvas, userEvent }: Parameters<NonNullable<Story["play"]>>[0]) => {
+  await canvas.findByText("Sentinel confirm reconfirm.");
+  await userEvent.click(canvas.getByRole("button", { name: "Reconfirm" }));
+};
+
 /** One press, no reason, with the server's confirmation read with the button. */
 export const Ready: Story = {
   play: async ({ canvas }) => {
@@ -24,9 +30,9 @@ export const Ready: Story = {
 };
 
 export const Sending: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Reconfirm" }));
-    await expect(canvas.getByRole("button", { name: "Sending" })).toHaveAttribute(
+  play: async (context) => {
+    await reconfirm(context);
+    await expect(context.canvas.getByRole("button", { name: "Sending" })).toHaveAttribute(
       "aria-busy",
       "true",
     );
@@ -37,9 +43,48 @@ export const Sending: Story = {
 export const Reconfirmed: Story = {
   beforeEach: () =>
     mockApi([previews, [/POST .*\/reconfirm$/, () => json(200, commandResult(storyCase()))]]),
-  play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Reconfirm" }));
-    await waitFor(() => expect(args.onDone).toHaveBeenCalledOnce());
+  play: async (context) => {
+    await reconfirm(context);
+    await waitFor(() => expect(context.args.onDone).toHaveBeenCalledOnce());
+  },
+};
+
+/** Every reconfirmation sent. */
+const posted: unknown[] = [];
+let release = () => {};
+
+/** Never sent unseen: a press before its confirmation shows sends nothing, and one after sends. */
+export const ReconfirmAsksFirst: Story = {
+  name: "Reconfirm asks first",
+  beforeEach: () => {
+    posted.length = 0;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return mockApi([
+      [
+        previews[0],
+        async (request, body) => {
+          await gate;
+          return previews[1](request, body);
+        },
+      ],
+      [
+        /POST .*\/reconfirm$/,
+        (_request, body) => {
+          posted.push(body);
+          return never();
+        },
+      ],
+    ]);
+  },
+  play: async (context) => {
+    await context.userEvent.click(context.canvas.getByRole("button", { name: "Reconfirm" }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect(posted).toEqual([]);
+    release();
+    await reconfirm(context);
+    await waitFor(() => expect(posted).toHaveLength(1));
   },
 };
 
@@ -59,8 +104,9 @@ export const Refused: Story = {
           ),
       ],
     ]),
-  play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Reconfirm" }));
+  play: async (context) => {
+    const { args, canvas } = context;
+    await reconfirm(context);
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
       "Sentinel the decision no longer needs it.",
     );

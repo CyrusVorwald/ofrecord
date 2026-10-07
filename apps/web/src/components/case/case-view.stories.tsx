@@ -2,7 +2,6 @@ import type { EvidenceItem } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useQuery } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
-import { ApiError } from "@/lib/api";
 import { caseOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
 import { commentList, history, packageList, processList } from "@/lib/tables";
@@ -36,7 +35,7 @@ import {
   watchEngines,
 } from "@/testing/stories";
 import { CaseActions } from "./case-actions";
-import { CaseError, CaseNotFound, CasePageSkeleton } from "./case-page-states";
+import { CaseNotFound, CasePageSkeleton } from "./case-page-states";
 import { CaseView } from "./case-view";
 
 const historyKey = history.infiniteListOptions({
@@ -184,8 +183,7 @@ export const RequirementOpen: Story = {
     await expect(await canvas.findByText("Sentinel confirm Approve.")).toBeVisible();
     const approve = canvas.getByRole("button", { name: "Approve" });
     await expect(approve.getBoundingClientRect().bottom).toBeLessThan(800);
-    // Sam Lee is asked beside the reader; who may decide folds away.
-    await expect(canvas.getByText("Sam Lee")).toBeVisible();
+    // Who may decide folds away.
     await expect(canvas.getByRole("button", { name: "Who may decide" })).toHaveAttribute(
       "aria-expanded",
       "false",
@@ -1265,7 +1263,9 @@ export const DocumentBesideTheDecision: Story = {
     await expect(document.querySelector('[role="dialog"], [aria-modal]')).toBeNull();
     const open = canvas.getByRole("link", { name: "Laptop quote" });
     await expect(open).toHaveAttribute("aria-current", "page");
-    await expect(open.closest("li")).toHaveClass("bg-muted");
+    // Its row is marked.
+    const row = open.closest("li") as HTMLElement;
+    await expect(getComputedStyle(row).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     await expect(canvas.getByRole("link", { name: "Why we need laptops" })).not.toHaveAttribute(
       "aria-current",
     );
@@ -1541,30 +1541,12 @@ export const Loading: StoryObj = {
 
 export const NotFound: StoryObj = {
   name: "Not found",
-  render: () => <CaseNotFound />,
+  render: () => <CaseNotFound projectSlug="purchasing" />,
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { level: 1, name: "Case not found" })).toBeVisible();
-  },
-};
-
-export const CouldNotLoad: StoryObj = {
-  name: "Could not load",
-  render: () => (
-    <CaseError
-      error={
-        new ApiError(500, {
-          error: {
-            code: "internal",
-            message: "Sentinel something went wrong on the server.",
-            request_id: "0190a8f2-5c1e-7a3b-9d4e-2f6a8b0c1d3e",
-          },
-        })
-      }
-    />
-  ),
-  play: async ({ canvas }) => {
-    const alert = canvas.getByRole("alert");
-    await expect(alert).toHaveTextContent("Sentinel something went wrong on the server.");
-    await expect(alert).toHaveTextContent("Reference 0190a8f2-5c1e-7a3b-9d4e-2f6a8b0c1d3e");
+    await expect(canvas.getByRole("link", { name: "Back to cases" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/projects/purchasing/cases"),
+    );
   },
 };

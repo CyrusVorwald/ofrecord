@@ -3,10 +3,11 @@ import { contracts } from "./contracts/index.ts";
 import { pathFields } from "./registry.ts";
 
 /**
- * `operations.ts` is the contracts' method, path, path fields, permissions, and a soft
- * write's confirmation template (a command's is taken from its dry run) as plain data, so the browser reads them without zod (docs/client-architecture.md). It
- * is written from the contracts and held equal to them here; `pnpm --filter @ofrecord/schemas
- * operations:write` writes it again.
+ * `operations.ts` is the contracts' method, path, path fields, permissions, a soft write's
+ * confirmation template (a command's is taken from its dry run), and a command's tier where it
+ * does not turn on the requirement's kind, as plain data, so the browser reads them without zod
+ * (docs/client-architecture.md). It is written from the contracts and held equal to them here;
+ * `pnpm --filter @ofrecord/schemas operations:write` writes it again.
  */
 const key = (name: string) => (/^[a-z]+$/.test(name) ? name : JSON.stringify(name));
 
@@ -24,15 +25,15 @@ function render(): string {
       c.kind === "write" && "confirmation" in c
         ? `\n    confirmation:${wrapped(JSON.stringify(c.confirmation))},`
         : ""
-    }
+    }${c.kind === "command" && !("tierByRequirementKind" in c) ? `\n    tier: ${c.tier},` : ""}
   },`,
   );
   return `/**
- * Each operation's method, path, the input fields its path names, the permissions it needs,
- * and a soft write's confirmation template, as plain data with no zod, for the browser. Written
- * from the contracts by \`pnpm --filter @ofrecord/schemas operations:write\` and held equal to
- * them by operations.test.ts. A client types an operation's input and output with \`InputOf\` and
- * \`OutputOf\` of its contract, which a bundler erases.
+ * Each operation's method, path, the input fields its path names, the permissions it needs, a
+ * soft write's confirmation template, and a command's tier where it is fixed, as plain data with
+ * no zod, for the browser. Written from the contracts by \`pnpm --filter @ofrecord/schemas
+ * operations:write\` and held equal to them by operations.test.ts. A client types an operation's
+ * input and output with \`InputOf\` and \`OutputOf\` of its contract, which a bundler erases.
  */
 export const operations = {
 ${entries.join("\n")}
@@ -43,7 +44,7 @@ export type OperationName = keyof typeof operations;
 }
 
 describe("the operation table", () => {
-  it("is the contracts' method, path, path fields, permissions, and confirmation", async () => {
+  it("is the contracts' method, path, path fields, permissions, confirmation, and tier", async () => {
     await expect(render()).toMatchFileSnapshot("./operations.ts");
   });
 });

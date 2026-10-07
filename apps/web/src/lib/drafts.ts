@@ -79,6 +79,5 @@ export const hasDraft = (session: Session, kind: Kind, id: string) =>
 export const clearAllDrafts = () =>
   safely(() => {
     for (const key of Object.keys(localStorage))
-      if (key.startsWith(PREFIX) || key.startsWith("ofrecord:process-draft:"))
-        localStorage.removeItem(key);
+      if (key.startsWith(PREFIX)) localStorage.removeItem(key);
   }, undefined);

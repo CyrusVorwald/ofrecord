@@ -1,6 +1,7 @@
 import {
   asks,
   byCodeUnit,
+  dueText,
   evaluate,
   explanationWithDue,
   type HistoryNameFields,
@@ -329,6 +330,7 @@ const listCases = implement(contracts.listCases, {
               id: q.id,
               name: rowCatalog(definition, q.id, q.spec).name(q.id) ?? q.id,
               due_at: dueAt ? dueAt.toISOString() : null,
+              due_text: dueAt ? dueText(dueAt) : null,
               overdue: dueAt !== null && dueAt.getTime() < ctx.now.getTime(),
               waiting_on_actor_ids: actorIds,
               waiting_on_role: q.role,

@@ -1,7 +1,8 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
-import { PlusIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
+import { AddButton } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
 import { useFocusOn } from "@/lib/focus";
 import { uniqueId } from "@/lib/process-draft";
@@ -94,17 +95,9 @@ export function OptionsEditor({
           </li>
         ))}
       </ul>
-      <Button
-        id={`${id}-add`}
-        variant="outline"
-        size="sm"
-        touch
-        onClick={add}
-        className="self-start"
-      >
-        <PlusIcon aria-hidden />
+      <AddButton id={`${id}-add`} onClick={add}>
         Add option
-      </Button>
+      </AddButton>
       <FieldProblem id={id} problem={problem} />
     </FieldSet>
   );

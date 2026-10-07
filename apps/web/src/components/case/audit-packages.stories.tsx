@@ -220,7 +220,7 @@ export const Ready: Story = {
     await expect(canvas.queryByText(/You can leave this page/)).toBeNull();
     await expect(canvas.getByText("Package hash", { exact: true })).toBeVisible();
     const hash = canvas.getByText(HASH);
-    await expect(hash).toHaveClass("select-all");
+    await expect(getComputedStyle(hash).userSelect).toBe("all");
     await expect(getComputedStyle(hash).whiteSpace).toBe("nowrap");
     await expect(getComputedStyle(hash).textOverflow).toBe("ellipsis");
   },

@@ -1,16 +1,8 @@
 import type { CaseDetail } from "@ofrecord/schemas";
-import { Button } from "@ofrecord/ui/components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@ofrecord/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { MoreHorizontalIcon } from "lucide-react";
-import { Fragment, useMemo, useRef } from "react";
+import { useMemo } from "react";
+import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
 import { type Act, openAct } from "@/lib/case";
 import { processList } from "@/lib/tables";
 
@@ -49,69 +41,28 @@ export function offeredCaseActs(
 
 /** The case's commands behind one control in the page's header. */
 export function CaseActions({ detail }: { detail: CaseDetail }) {
-  const offered = offeredCaseActs(detail, useNewerVersion(detail));
-  return offered.length ? <ActMenu id={CASE_ACTIONS} label="Case actions" items={offered} /> : null;
+  const actions = useActActions(offeredCaseActs(detail, useNewerVersion(detail)));
+  return actions.length ? (
+    <ActionsMenu id={CASE_ACTIONS} label="Case actions" actions={actions} />
+  ) : null;
 }
 
 /** Acts that end or take away, last in their menu below a separator, in the destructive colour. */
 const destructive: Act[] = ["remove", "close"];
 
 /**
- * Route commands behind one "..." control, each item opening its form in place, on the
+ * Route commands as a menu's actions, each opening its form in place, which takes focus, on the
  * requirement `requirementId` when it is a requirement's.
  */
-export function ActMenu({
-  id,
-  label,
-  items,
-  requirementId,
-}: {
-  id: string;
-  label: string;
-  items: { act: Act; label: string }[];
-  requirementId?: string;
-}) {
+export function useActActions(
+  items: readonly { act: Act; label: string }[],
+  requirementId?: string,
+): MenuAction[] {
   const navigate = useNavigate();
-  // An item opens a form that takes focus (openAct), so the menu must not return focus to its
-  // control then; Escape still does.
-  const opening = useRef(false);
-  return (
-    <DropdownMenu
-      onOpenChange={(open: boolean) => {
-        if (open) opening.current = false;
-      }}
-    >
-      <DropdownMenuTrigger
-        render={
-          <Button
-            id={id}
-            variant="ghost"
-            size="icon-sm"
-            touch
-            aria-label={label}
-            className="max-md:-my-2"
-          />
-        }
-      >
-        <MoreHorizontalIcon aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-44" finalFocus={() => !opening.current}>
-        {items.map((item, index) => (
-          <Fragment key={item.act}>
-            {destructive.includes(item.act) && index > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuItem
-              variant={destructive.includes(item.act) ? "destructive" : "default"}
-              className="max-md:min-h-11"
-              onClick={() => {
-                opening.current = true;
-                void openAct(navigate, item.act, requirementId);
-              }}
-            >
-              {item.label}
-            </DropdownMenuItem>
-          </Fragment>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  return items.map(({ act, label }) => ({
+    label,
+    opens: true,
+    destructive: destructive.includes(act),
+    run: () => void openAct(navigate, act, requirementId),
+  }));
 }

@@ -1,8 +1,7 @@
-import { Button } from "@ofrecord/ui/components/button";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { AddButton } from "@/components/card-stack";
 import { ErrorMessage } from "@/components/error-message";
 import { Facts } from "@/components/facts";
 import { usePaletteGroups } from "@/components/shell/command-palette";
@@ -105,17 +104,9 @@ export function RecordList({
             }}
           />
         ) : (
-          <Button
-            id={NEW}
-            variant="outline"
-            size="sm"
-            touch
-            className="self-start"
-            onClick={() => setCreating(true)}
-          >
-            <PlusIcon aria-hidden />
+          <AddButton id={NEW} onClick={() => setCreating(true)}>
             New record
-          </Button>
+          </AddButton>
         ))}
       {list}
       <ShowMore pages={query} onMore={focusFirstLoaded} />

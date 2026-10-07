@@ -1,4 +1,5 @@
 import { expect, marker, test } from "./support/fixtures.ts";
+import { axe } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { signedInPage } from "./support/session.ts";
 
@@ -48,6 +49,7 @@ test("an administrator creates an object, then adds a choice with two options, r
     await form.getByRole("button", { name: "Add attribute" }).click();
     await expect(row("Priority")).toBeFocused();
     await expect(row("Priority")).toHaveText("PriorityChoiceLow, High");
+    expect(await axe(page)).toEqual([]);
 
     await row("Priority").click();
     const open = page.getByRole("group", { name: "Priority" });

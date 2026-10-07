@@ -1,7 +1,7 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { FormVersionPage, loadFormPage } from "@/components/forms/form-page";
 import { projectPageStates, useDefinitionCrumbs } from "@/components/shell/page-header";
-import { useProject } from "@/lib/tables";
+import { useProject, versionOr404 } from "@/lib/tables";
 
 /** One version of a form by its number, read-only; a number no version has is not found. */
 export const Route = createFileRoute(
@@ -9,7 +9,7 @@ export const Route = createFileRoute(
 )({
   loader: async ({ context: { queryClient, project }, params }) => {
     const { versions } = await loadFormPage(queryClient, project.id, params.formSlug);
-    if (!versions.some((v) => String(v.version_number) === params.number)) throw notFound();
+    versionOr404(versions, params.number);
   },
   ...projectPageStates(useDefinitionCrumbs, "This form or version does not exist"),
   component: function Page() {

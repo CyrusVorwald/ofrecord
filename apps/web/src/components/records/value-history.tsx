@@ -25,7 +25,7 @@ export function ValueHistory({ recordId, asOf }: { recordId: string; asOf: strin
       limit: 50,
     }),
   );
-  const slugOf = useQuery({
+  const slugById = useQuery({
     ...projectList,
     select: (page) => new Map(page.items.map((p) => [p.id, p.slug])),
   }).data;
@@ -46,7 +46,7 @@ export function ValueHistory({ recordId, asOf }: { recordId: string; asOf: strin
         {data.pages
           .flatMap((page) => page.items)
           .map((v) => {
-            const projectSlug = v.project_id && slugOf?.get(v.project_id);
+            const projectSlug = v.project_id && slugById?.get(v.project_id);
             return (
               <li key={v.id} className="flex flex-col gap-0.5 py-2.5">
                 <p className="flex flex-wrap gap-x-2">

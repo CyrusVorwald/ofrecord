@@ -1,16 +1,13 @@
 import type { EvidenceItem } from "@ofrecord/schemas";
 import { Badge } from "@ofrecord/ui/components/badge";
-import { Button } from "@ofrecord/ui/components/button";
-import { Spinner } from "@ofrecord/ui/components/spinner";
-import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link, useSearch } from "@tanstack/react-router";
-import { DownloadIcon } from "lucide-react";
 import { ActorName } from "@/components/actor-name";
 import { ErrorMessage } from "@/components/error-message";
 import type { CaseSearch } from "@/lib/case";
 import { canOpen, useDownload, versionLink } from "@/lib/files";
 import { formatDate } from "@/lib/format";
+import { DownloadButton } from "./download-button";
 
 /**
  * Evidence grouped as the emailed page groups it: what was added toward no requirement first, then
@@ -128,21 +125,12 @@ function EvidenceRow({
         {download.error && <ErrorMessage error={download.error} />}
       </div>
       {openable && (
-        <Tip label="Download">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={download.isPending}
-            focusableWhenDisabled
-            aria-busy={download.isPending || undefined}
-            aria-label={`Download ${name}`}
-            onClick={() => download.mutate(versionLink(item.document_version_id))}
-            touch
-            className="shrink-0"
-          >
-            {download.isPending ? <Spinner aria-hidden /> : <DownloadIcon aria-hidden />}
-          </Button>
-        </Tip>
+        <DownloadButton
+          download={download}
+          read={versionLink(item.document_version_id)}
+          label={`Download ${name}`}
+          className="shrink-0"
+        />
       )}
     </li>
   );

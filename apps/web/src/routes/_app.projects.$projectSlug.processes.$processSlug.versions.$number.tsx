@@ -1,7 +1,7 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { loadProcessPage, VersionPage } from "@/components/process/process-page";
 import { projectPageStates, useDefinitionCrumbs } from "@/components/shell/page-header";
-import { useProject } from "@/lib/tables";
+import { useProject, versionOr404 } from "@/lib/tables";
 
 /** One version of a process by its number, read-only; a number no version has is not found. */
 export const Route = createFileRoute(
@@ -9,7 +9,7 @@ export const Route = createFileRoute(
 )({
   loader: async ({ context: { queryClient, project }, params }) => {
     const { versions } = await loadProcessPage(queryClient, project.id, params.processSlug);
-    if (!versions.some((v) => String(v.version_number) === params.number)) throw notFound();
+    versionOr404(versions, params.number);
   },
   ...projectPageStates(useDefinitionCrumbs, "This process or version does not exist"),
   component: function Page() {

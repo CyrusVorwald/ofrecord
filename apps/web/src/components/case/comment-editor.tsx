@@ -372,7 +372,7 @@ export function CommentEditor({
                     event.preventDefault();
                     menu?.insert(person);
                   }}
-                  className="flex min-h-8 cursor-default items-center rounded-md px-2 text-sm aria-selected:bg-accent aria-selected:text-accent-foreground max-md:min-h-11"
+                  className="relative flex min-h-8 cursor-default items-center rounded-md px-2 text-sm aria-selected:bg-accent aria-selected:text-accent-foreground aria-selected:before:absolute aria-selected:before:inset-y-1 aria-selected:before:left-0 aria-selected:before:w-0.5 aria-selected:before:rounded-full aria-selected:before:bg-ring max-md:min-h-11"
                 >
                   {person.display_name}
                 </div>

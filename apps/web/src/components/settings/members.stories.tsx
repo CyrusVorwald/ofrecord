@@ -1,7 +1,7 @@
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
-import { ApiError, type Output } from "@/lib/api";
+import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { grantList, memberList, projectList, roleList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
@@ -16,7 +16,7 @@ import {
   projectAdministrator,
   session,
 } from "@/testing/stories";
-import { MembersError, MembersPage, MembersSkeleton } from "./members";
+import { MembersPage, MembersSkeleton } from "./members";
 
 type Member = Output<"list-members">["items"][number];
 const id = (n: number) => `0190a000-0000-7000-8000-00000000a${String(n).padStart(3, "0")}`;
@@ -212,23 +212,6 @@ export const DefinitionsOnly: Story = {
 };
 
 export const Loading: StoryObj = { render: () => <MembersSkeleton /> };
-
-/** The lists could not be read: why, with the request's reference. */
-export const ReadFailed: StoryObj = {
-  render: () => (
-    <MembersError
-      error={
-        new ApiError(500, {
-          error: { code: "internal", message: "Sentinel the list failed.", request_id: "req-9" },
-        })
-      }
-    />
-  ),
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText("Sentinel the list failed.")).toBeVisible();
-    await expect(canvas.getByText("req-9")).toBeVisible();
-  },
-};
 
 let invited: Record<string, unknown> | undefined;
 /** Each problem the server names shows at its field, and focus goes to the first. */

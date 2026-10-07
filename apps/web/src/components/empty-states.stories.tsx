@@ -1,65 +1,36 @@
-import { Button, buttonVariants } from "@ofrecord/ui/components/button";
+import { Button } from "@ofrecord/ui/components/button";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Link } from "@tanstack/react-router";
 import { expect, fn } from "storybook/test";
-import { NewCaseLink } from "./cases/new-case-link";
-import {
-  EnableTemplateLink,
-  MayNotStartCases,
-  NoCases,
-  NoProcessToStart,
-  NoProjects,
-  NotHere,
-} from "./empty-states";
+import { EnableTemplateLink, NotHere } from "./empty-states";
 
 const meta = { title: "Empty states" } satisfies Meta;
 export default meta;
 
-export const NoProjectsYet: StoryObj = {
-  render: () => <NoProjects organization="Example" />,
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText(/An administrator of Example can add you/)).toBeVisible();
-  },
-};
-export const NoCasesYet: StoryObj = { render: () => <NoCases /> };
-export const NoCasesWithStart: StoryObj = {
-  name: "No cases, for a reader who may start one",
-  render: () => <NoCases start={<NewCaseLink projectSlug="purchasing" />} />,
-};
-export const NoProjectsToCreate: StoryObj = {
-  name: "No open projects, for a reader who may create one",
+/** The page's heading, with why and whom to ask, and nothing to press. */
+export const WithDescription: StoryObj = {
+  name: "With a description",
   render: () => (
-    <NoProjects
-      organization="Example"
-      create={
-        <Link to="/settings/projects" className={buttonVariants()}>
-          New project
-        </Link>
-      }
+    <NotHere
+      title="You are not in a project yet"
+      description="An administrator of Example can add you to one."
     />
   ),
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("No open projects")).toBeVisible();
-    await expect(canvas.queryByText(/An administrator of/)).toBeNull();
-    await expect(canvas.getByRole("link", { name: "New project" })).toHaveAttribute(
-      "href",
-      "/settings/projects",
-    );
+    await expect(
+      canvas.getByRole("heading", { level: 1, name: "You are not in a project yet" }),
+    ).toBeVisible();
+    await expect(canvas.getByText("An administrator of Example can add you to one.")).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
   },
 };
-export const NoProcess: StoryObj = {
-  name: "No process to start a case under",
-  render: () => <NoProcessToStart project="Purchasing" />,
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText(/Ask an administrator of Purchasing/)).toBeVisible();
-  },
-};
-export const NoProcessToEnable: StoryObj = {
-  name: "No process, for a reader who may enable a template",
+
+/** The way on, for a reader who may take it. */
+export const WithAction: StoryObj = {
+  name: "With a way on",
   render: () => (
-    <NoProcessToStart
-      project="Purchasing"
-      setUp={<EnableTemplateLink projectSlug="purchasing" />}
+    <NotHere
+      title="Cases cannot be started here yet"
+      action={<EnableTemplateLink projectSlug="purchasing" />}
     />
   ),
   play: async ({ canvas }) => {
@@ -67,62 +38,18 @@ export const NoProcessToEnable: StoryObj = {
       "href",
       "/settings/projects/purchasing",
     );
-    await expect(canvas.queryByText(/Ask an administrator/)).toBeNull();
-  },
-};
-export const ForAdministrators: StoryObj = {
-  name: "Settings, for a reader who administers nothing",
-  render: () => (
-    <NotHere
-      title="Settings are for administrators"
-      back={<Button variant="outline">Back to my work</Button>}
-    />
-  ),
-};
-export const MayNotStart: StoryObj = {
-  name: "New case, for a reader who may not start one",
-  render: () => (
-    <MayNotStartCases
-      project="Purchasing"
-      back={<Button variant="outline">Back to cases</Button>}
-    />
-  ),
-};
-
-/** An archived project starts no case, whoever reads it: no form, a way back. */
-export const MayNotStartArchived: StoryObj = {
-  name: "New case, in an archived project",
-  render: () => (
-    <MayNotStartCases
-      project="Closed"
-      archived
-      back={<Button variant="outline">Back to cases</Button>}
-    />
-  ),
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText("Closed is archived, so no case starts in it.")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Back to cases" })).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Start case" })).toBeNull();
-  },
-};
-
-/** A built-in View with nothing in it says what is so, with nothing to clear. */
-export const EmptyView: StoryObj = {
-  name: "An empty view",
-  render: () => <NotHere title="Nothing in Purchasing is waiting on you" />,
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole("button")).toBeNull();
   },
 };
 
 const clearSearch = fn();
-/** A search that finds nothing offers to clear it. */
-export const NoSearchMatches: StoryObj = {
-  name: "A search with no matches",
+/** Under a page that has its heading: a second-level one, and its action pressed. */
+export const UnderAHeading: StoryObj = {
+  name: "Under the page's heading",
   render: () => (
     <NotHere
       title="No cases match this search"
-      back={
+      level={2}
+      action={
         <Button variant="outline" onClick={clearSearch} touch>
           Clear search
         </Button>
@@ -130,6 +57,9 @@ export const NoSearchMatches: StoryObj = {
     />
   ),
   play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByRole("heading", { level: 2, name: "No cases match this search" }),
+    ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Clear search" }));
     await expect(clearSearch).toHaveBeenCalled();
   },

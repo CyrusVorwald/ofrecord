@@ -10,12 +10,13 @@ const underCaseOf = (params: Params) =>
 export const keys = {
   session: () => ["session"] as const,
   everyCase: () => ["case"] as const,
-  /** Everything one case's page reads: the case, its lists, and its previews. */
+  /** What one case's page reads but its previews: the case and its lists. */
   case: (id: string) => ["case", id] as const,
   caseDetail: (id: string) => ["case", id, "detail"] as const,
-  casePreviews: (id: string) => ["case", id, "preview"] as const,
+  /** A case's dry runs, apart, so a comment or a record's change does not ask them again. */
+  casePreviews: (id: string) => ["preview", id] as const,
   casePreview: (id: string, command: string, body: Params) =>
-    ["case", id, "preview", command, body] as const,
+    ["preview", id, command, body] as const,
   /** A table's lists outside any case, or those whose parameters include `params`. */
   lists: (table: string, params: Params = {}) => [table, params] as const,
   list: (table: string, params: Params, paging: "all" | "pages") => [
@@ -54,9 +55,9 @@ export const keys = {
 };
 
 export const filters = {
-  /** The lists under a case, less its detail and its previews. */
+  /** The lists under a case, less its detail. */
   caseLists: (id: string): QueryFilters => ({
     queryKey: keys.case(id),
-    predicate: ({ queryKey: key }) => key[2] !== "detail" && key[2] !== "preview",
+    predicate: ({ queryKey: key }) => key[2] !== "detail",
   }),
 };

@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { FieldProblem } from "@/components/field-problem";
-import { problemAt, Select } from "@/components/settings/fields";
+import { problemAt, Select } from "@/components/fields";
 import { kindLabels } from "@/lib/format";
 import { uniqueId } from "@/lib/process-draft";
 import { roleList } from "@/lib/tables";

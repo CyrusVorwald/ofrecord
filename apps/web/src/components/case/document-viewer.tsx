@@ -7,7 +7,7 @@ import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { CatchBoundary, Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronDownIcon, ChevronUpIcon, DownloadIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
 import {
   type KeyboardEvent,
   lazy,
@@ -36,6 +36,7 @@ import {
 } from "@/lib/files";
 import { DOCUMENT_HEADING, focusShown } from "@/lib/focus";
 import { focusDecision } from "./decision-panel";
+import { DownloadButton } from "./download-button";
 import type { MenuItem, PdfToolbarSlots, PdfViewerHandle } from "./pdf-viewer";
 
 /** The PDF viewer's code, asked for as a PDF opens so it arrives while the file's bytes do. */
@@ -354,20 +355,11 @@ function ItemFile({
             <p className="shrink-0 px-1 text-xs text-muted-foreground">No text in this PDF</p>
           ))}
         <span ref={setRotate} className={slotClass} />
-        <Tip label="Download">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={download.isPending}
-            focusableWhenDisabled
-            aria-busy={download.isPending || undefined}
-            aria-label="Download"
-            onClick={() => download.mutate(versionLink(item.document_version_id))}
-            touch
-          >
-            {download.isPending ? <Spinner aria-hidden /> : <DownloadIcon aria-hidden />}
-          </Button>
-        </Tip>
+        <DownloadButton
+          download={download}
+          read={versionLink(item.document_version_id)}
+          label="Download"
+        />
         {/* The page header is behind the document on a phone, so its control is here too. */}
         <PaletteButton className="md:hidden" />
         <Tip label="Close" shortcut="Esc">

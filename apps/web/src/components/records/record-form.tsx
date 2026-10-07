@@ -5,12 +5,12 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { useProblems } from "@/components/settings/fields";
-import { apple } from "@/components/shell/command-palette";
+import { useProblems } from "@/components/fields";
 import { ValueControl } from "@/components/value-control";
 import { focusShown } from "@/lib/focus";
 import { fieldOfAttribute, formValues, type ValueField } from "@/lib/intake";
 import { keys } from "@/lib/keys";
+import { SEND_KEYS, useSendKeys } from "@/lib/send-keys";
 import { attributeList, type RecordRow } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 
@@ -55,11 +55,10 @@ export function RecordForm({
     const values = Object.fromEntries([...dirty.current].map((slug) => [slug, sent[slug] ?? null]));
     save.mutate({ record_id: record.id, values }, { onSuccess: () => onDone() });
   };
+  const sendByKeys = useSendKeys(`${id}-save`);
   const byKeys = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key === "Escape") onDone();
-    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
-    event.preventDefault();
-    document.getElementById(`${id}-save`)?.click();
+    sendByKeys(event);
   };
   return (
     <form
@@ -88,7 +87,7 @@ export function RecordForm({
         <CommandButton
           id={`${id}-save`}
           type="submit"
-          aria-keyshortcuts={apple ? "Meta+Enter" : "Control+Enter"}
+          aria-keyshortcuts={SEND_KEYS}
           touch
           pending={write.isPending}
           aria-describedby={record ? `${id}-confirmation` : undefined}

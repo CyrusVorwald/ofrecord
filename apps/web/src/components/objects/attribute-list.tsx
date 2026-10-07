@@ -1,12 +1,16 @@
-import { type AttributeTypeName, attributeTypeNames } from "@ofrecord/schemas/lists";
+import {
+  type AttributeTypeName,
+  attributeTypeNames,
+  countedAttributeTypes,
+} from "@ofrecord/schemas/lists";
 import { operations } from "@ofrecord/schemas/operations";
-import { slugOf } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
+import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { PlusIcon } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import {
+  AddButton,
   type CardStack,
   ClosedCard,
   cardId,
@@ -16,11 +20,13 @@ import {
   useCardStack,
 } from "@/components/card-stack";
 import { CommandButton } from "@/components/command-button";
+import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
+import { Check, Select, TextField, useProblems } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
-import { Check, Select, TextField, useProblems } from "@/components/settings/fields";
 import { usePaletteGroups } from "@/components/shell/command-palette";
 import { useFocusOn } from "@/lib/focus";
+import { underscoreSlug } from "@/lib/form-draft";
 import { attributeTypeLabels } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { type Attribute, attributeList, type DataObject, objectList } from "@/lib/tables";
@@ -34,8 +40,7 @@ const NEW = "new-attribute";
 const ADD = "add-attribute";
 const invalidates = [keys.lists("attributes")];
 const choices = new Set<string>(["select", "multi_select"]);
-/** Types whose number of values the type says: one, or for Choices, several. */
-const counted = new Set<string>([...choices, "checkbox"]);
+const counted = new Set<string>(countedAttributeTypes);
 const flags = {
   is_required: "Required",
   is_unique: "Unique",
@@ -61,7 +66,6 @@ const draftOf = (a?: Attribute): Draft => ({
 const optionsOf = (config: Attribute["config"]) => (config.options as Option[] | undefined) ?? [];
 
 /** A new attribute's slug, following its name with its words joined by underscores, as the template's are. */
-const attributeSlug = (name: string) => slugOf(name, "attribute").replaceAll("-", "_");
 
 /** What an attribute is, in words: its type, as "Party record" for a record of Party. */
 const typeOf = (a: Attribute, objects: DataObject[]) => {
@@ -78,7 +82,7 @@ const madeOf = (a: Attribute | undefined, objects: DataObject[], name: string) =
         a.config.currency,
         a.is_multi_value && flags.is_multi_value,
       ]
-    : [name.trim() && `Key ${attributeSlug(name)}`];
+    : [name.trim() && `Key ${underscoreSlug(name, "attribute")}`];
 
 /** Words in a muted row. */
 const Words = ({ words }: { words: unknown[] }) => (
@@ -173,31 +177,23 @@ export function AttributeList({
         (stack.openId === NEW ? (
           <AttributeForm owner={owner} objects={objects} stack={stack} />
         ) : (
-          <Button
-            id={ADD}
-            variant="outline"
-            size="sm"
-            touch
-            className="self-start"
-            onClick={() => open(NEW)}
-          >
-            <PlusIcon aria-hidden />
+          <AddButton id={ADD} onClick={() => open(NEW)}>
             Add attribute
-          </Button>
+          </AddButton>
         ))}
       {archived.length > 0 && (
-        <details className="flex flex-col gap-2 text-muted-foreground">
-          <summary className="rounded-sm py-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11">
-            Archived ({archived.length})
-          </summary>
-          <ul aria-label="Archived attributes" className="flex flex-col gap-2">
+        <Collapsible className="flex flex-col gap-2 text-muted-foreground">
+          <DisclosureTrigger>Archived ({archived.length})</DisclosureTrigger>
+          <CollapsibleContent
+            render={<ul aria-label="Archived attributes" className="flex flex-col gap-2" />}
+          >
             {archived.map((a) => (
               <li key={a.id} className={staticRow}>
                 <Summary attribute={a} objects={objects} />
               </li>
             ))}
-          </ul>
-        </details>
+          </CollapsibleContent>
+        </Collapsible>
       )}
     </div>
   );
@@ -263,7 +259,7 @@ function AttributeForm({
           is_required,
           is_unique,
           config,
-          slug: attributeSlug(name),
+          slug: underscoreSlug(name, "attribute"),
           is_multi_value: !counted.has(type) && draft.is_multi_value,
         },
         done,

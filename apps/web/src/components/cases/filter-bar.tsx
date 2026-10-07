@@ -1,4 +1,5 @@
 import { caseGroups, caseStates } from "@ofrecord/schemas/lists";
+import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
 import { ButtonGroup, ButtonGroupText } from "@ofrecord/ui/components/button-group";
 import {
@@ -45,7 +46,6 @@ import {
   hasFilters,
   orderOf,
   orders,
-  SEARCH_MAX,
   SEARCH_MS,
   savedOnlyKeys,
   withoutFilters,
@@ -64,7 +64,7 @@ const filterNames: Record<FilterKey, string> = {
   process_id: "Process",
   final_state: "State",
   assignee_actor_id: "Waiting on",
-  overdue: "Deadline",
+  overdue: "Overdue",
 };
 const groupNames: Record<(typeof caseGroups)[number], string> = {
   none: "No grouping",
@@ -140,8 +140,13 @@ export function FilterBar({
     ],
     [processRows, actors, reader, search.assignee_actor_id],
   );
-  const labelOf = (key: FilterKey) =>
-    options.flatMap((group) => group.items).find((o) => o.patch[key] === search[key])?.label;
+  /** A set filter's name and value, said once where they are the same word. */
+  const chipOf = (key: FilterKey) => {
+    const value =
+      options.flatMap((group) => group.items).find((o) => o.patch[key] === search[key])?.label ??
+      search[key];
+    return value === filterNames[key] ? value : `${filterNames[key]}: ${value}`;
+  };
   const setKeys = filterKeys.filter((key) => search[key] !== undefined);
   const savedOnly = savedOnlyKeys.some((key) => search[key] !== undefined);
   const clearAll = () => {
@@ -255,9 +260,7 @@ export function FilterBar({
       {setKeys.map((key) => (
         <Chip
           key={key}
-          label={
-            key === "overdue" ? "Overdue" : `${filterNames[key]}: ${labelOf(key) ?? search[key]}`
-          }
+          label={chipOf(key)}
           clear={`Clear ${filterNames[key].toLowerCase()}`}
           onClear={() => {
             unset(key);
@@ -283,7 +286,7 @@ export function FilterBar({
         count={setKeys.length + (savedOnly ? 1 : 0)}
         set={set}
         unset={unset}
-        clearAll={() => go(withoutFilters(search))}
+        clearAll={clearAll}
       />
     </div>
   );
@@ -389,7 +392,7 @@ function SearchField({
           role="searchbox"
           aria-label="Search cases"
           placeholder="Search cases"
-          maxLength={SEARCH_MAX}
+          maxLength={MAX_SLUG_LENGTH}
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {

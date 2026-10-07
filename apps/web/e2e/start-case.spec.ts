@@ -108,7 +108,7 @@ test("an archived project offers no new case, in its list or at its address", as
   try {
     await api(admin.ctx).post(`/api/v1/projects/${id}/archive`);
     await page.goto(`/projects/${slug}/cases`);
-    await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();
+    await expect(page.getByRole("heading", { name: "Cases", exact: true })).toBeAttached();
     await expect(page.getByRole("link", { name: "New case" })).toHaveCount(0);
 
     await page.goto(`/projects/${slug}/cases/new`);

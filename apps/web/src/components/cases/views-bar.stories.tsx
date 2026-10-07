@@ -98,7 +98,7 @@ export const Changed: Story = {
     await expect(tab).toHaveAttribute("aria-current", "page");
     await expect(
       canvas.getAllByRole("button").map((button) => button.textContent || button.ariaLabel),
-    ).toEqual(["Reset", "Save changes", "Save as new view", "Options for Sentinel my open cases"]);
+    ).toEqual(["Reset", "Save changes", "Save as new view", "Actions for Sentinel my open cases"]);
   },
 };
 
@@ -123,7 +123,7 @@ export const SharedByAnother: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole("button", { name: "Save changes" })).toBeNull();
     await expect(canvas.getByRole("button", { name: "Save as new view" })).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: /Options for/ })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /Actions for/ })).toBeNull();
   },
 };
 
@@ -264,7 +264,7 @@ export const Deleting: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
-      canvas.getByRole("button", { name: "Options for Sentinel my open cases" }),
+      canvas.getByRole("button", { name: "Actions for Sentinel my open cases" }),
     );
     await userEvent.click(
       await within(document.body).findByRole("menuitem", { name: "Delete view" }),
@@ -295,7 +295,7 @@ export const DeleteFails: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
-      canvas.getByRole("button", { name: "Options for Sentinel my open cases" }),
+      canvas.getByRole("button", { name: "Actions for Sentinel my open cases" }),
     );
     await userEvent.click(
       await within(document.body).findByRole("menuitem", { name: "Delete view" }),
@@ -330,13 +330,13 @@ export const Offline: Story = {
       reason,
     );
     await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
-    for (const name of ["Save changes", "Save as new view", "Options for Sentinel my open cases"]) {
+    for (const name of ["Save changes", "Save as new view", "Actions for Sentinel my open cases"]) {
       await expect(canvas.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
     }
     await expect(canvas.getByRole("button", { name: "Reset" })).toBeEnabled();
     online();
     window.dispatchEvent(new Event("online"));
-    const options = { name: "Options for Sentinel my open cases" };
+    const options = { name: "Actions for Sentinel my open cases" };
     await waitFor(() => expect(canvas.getByRole("button", options)).toBeEnabled());
     await userEvent.click(canvas.getByRole("button", options));
     await userEvent.click(

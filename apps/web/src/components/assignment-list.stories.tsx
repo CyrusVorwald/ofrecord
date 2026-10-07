@@ -4,7 +4,6 @@ import { expect, waitFor, within } from "storybook/test";
 import type { Project } from "@/lib/tables";
 import { assignmentRow, PROJECT_ID } from "@/testing/stories";
 import { AssignmentList, AssignmentListSkeleton } from "./assignment-list";
-import { NothingWaiting } from "./empty-states";
 
 const project = (id: string, name: string, slug: string): Project => ({
   id,
@@ -187,15 +186,6 @@ export const Keyboard: Story = {
     await userEvent.keyboard("{ArrowDown}");
     await expect(links[1]).toHaveFocus();
   },
-};
-
-export const NothingWaitingOnYou: StoryObj = {
-  name: "Nothing waiting",
-  render: () => (
-    <div className="flex p-6">
-      <NothingWaiting />
-    </div>
-  ),
 };
 
 export const Loading: StoryObj = { render: () => <AssignmentListSkeleton /> };

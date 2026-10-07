@@ -73,7 +73,7 @@ export const List: Story = {
     await expect(list.getByText("Sentinel name")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Add attribute" })).toBeVisible();
     await expect(canvas.getByText("Archived (1)")).toBeVisible();
-    await expect(canvas.getByText("Sentinel fax")).not.toBeVisible();
+    await expect(canvas.queryByText("Sentinel fax")).toBeNull();
   },
 };
 

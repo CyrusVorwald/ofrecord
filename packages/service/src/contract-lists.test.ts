@@ -92,6 +92,8 @@ const schemasOwned: Record<string, string> = {
   caseStates: "finalStates, which is bound, with active first.",
   caseViewColumns: "A View's columns, stored as JSON under the View's own schema.",
   comparisons: "Part of the Process definition, stored as JSON under its own schema.",
+  countedAttributeTypes:
+    "The types the service holds to one value or makes several (`holdsOne` and Choices in records), which the web reads to offer Multiple values; nothing stores them.",
   errorCodes:
     "The codes an error body carries; the service and the API type theirs by it, and nothing stores them.",
   eventTypes:

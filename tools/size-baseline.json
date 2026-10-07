@@ -44,8 +44,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 16963,
-      "reason": "The dynamic review (commits 0837b2e to 55bed1c, 5 to 6 October 2026) added the checks, refusals, and states 171 confirmed findings showed missing: strict inputs in schemas, the blocked-requirement and duplicate-id checks in the engine, the archived-project, NUL, visibility, and evidence rules in the service, the focus, not-found, and offline states in the web app, and the proofs in tools; the architecture pass's slice E then took the per-handler archived checks out."
+      "lines": 16893,
+      "reason": "Lowered by the paired read of apps/web and packages/ui's fix pass (6 October 2026): one ActionsMenu, one DownloadButton, one TextareaField, AddButton reused, NotHere and LoadError absorbing the empty and failed states, one useSendKeys, the instant check, underscore slug, and two-digit pad spelled once, the search bound read from schemas, and the drafts' legacy shim gone, net of the tier-4 guards on a decision and a reconfirmation."
     },
     "tools": {
       "lines": 990,

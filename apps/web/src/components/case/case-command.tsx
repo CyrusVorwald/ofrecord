@@ -64,15 +64,18 @@ export function MigrateForm({
   label,
   onDone,
   onCancel,
+  returnTo = CASE_ACTIONS,
 }: FormProps & {
   row: CaseRow;
   version: VersionRef;
   label: string;
   /** Where the form is not the address's, how it closes. */
   onCancel?: () => void;
+  /** The id of the control that opens the form; the case's menu by default. */
+  returnTo?: string;
 }) {
   const command = useRouteCommand("migrate-case", row, { process_version_id: version.id }, onDone);
   return (
-    <RouteCommandForm label={label} command={command} returnTo={CASE_ACTIONS} onCancel={onCancel} />
+    <RouteCommandForm label={label} command={command} returnTo={returnTo} onCancel={onCancel} />
   );
 }

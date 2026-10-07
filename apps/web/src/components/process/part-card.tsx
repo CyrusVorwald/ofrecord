@@ -12,7 +12,7 @@ import {
   OpenCard,
   partActions,
 } from "@/components/card-stack";
-import { Select } from "@/components/settings/fields";
+import { Select } from "@/components/fields";
 import type { Problems } from "@/lib/process-check";
 import {
   movePart,

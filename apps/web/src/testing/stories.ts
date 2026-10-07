@@ -16,11 +16,12 @@ import type { Decorator } from "@storybook/react-vite";
 import { createElement } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { EditProcess } from "@/components/process/editor";
-import { apple, CommandPalette } from "@/components/shell/command-palette";
+import { CommandPalette } from "@/components/shell/command-palette";
 import type { Output } from "@/lib/api";
 import { utcDay } from "@/lib/format";
 import { processOptions } from "@/lib/intake";
 import { keys } from "@/lib/keys";
+import { apple } from "@/lib/send-keys";
 import type { Session } from "@/lib/session";
 import {
   type Attribute,
@@ -518,6 +519,7 @@ export const openRequirement = (
   fields: Partial<OpenRequirement> & Pick<OpenRequirement, "id" | "name">,
 ): OpenRequirement => ({
   due_at: null,
+  due_text: null,
   overdue: false,
   waiting_on_actor_ids: [],
   waiting_on_role: null,

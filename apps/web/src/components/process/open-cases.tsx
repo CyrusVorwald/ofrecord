@@ -117,6 +117,7 @@ export function OpenCases({
                     row={row}
                     version={current}
                     label={`Migrate Case ${row.number}`}
+                    returnTo={openerId(row.id)}
                     onDone={(result) => done(row, result)}
                     onCancel={() => {
                       setOpen(null);

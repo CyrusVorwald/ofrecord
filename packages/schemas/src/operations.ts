@@ -1,9 +1,9 @@
 /**
- * Each operation's method, path, the input fields its path names, the permissions it needs,
- * and a soft write's confirmation template, as plain data with no zod, for the browser. Written
- * from the contracts by `pnpm --filter @ofrecord/schemas operations:write` and held equal to
- * them by operations.test.ts. A client types an operation's input and output with `InputOf` and
- * `OutputOf` of its contract, which a bundler erases.
+ * Each operation's method, path, the input fields its path names, the permissions it needs, a
+ * soft write's confirmation template, and a command's tier where it is fixed, as plain data with
+ * no zod, for the browser. Written from the contracts by `pnpm --filter @ofrecord/schemas
+ * operations:write` and held equal to them by operations.test.ts. A client types an operation's
+ * input and output with `InputOf` and `OutputOf` of its contract, which a bundler erases.
  */
 export const operations = {
   whoami: {
@@ -247,6 +247,7 @@ export const operations = {
     path: "/projects/{project_id}/cases",
     pathFields: ["project_id"],
     permissions: ["project.write"],
+    tier: 2,
   },
   decide: {
     method: "POST",
@@ -265,54 +266,63 @@ export const operations = {
     path: "/projects/{project_id}/cases/{case_id}/add-evidence",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.write"],
+    tier: 2,
   },
   "set-fact": {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/set-fact",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.write"],
+    tier: 2,
   },
   "add-requirement": {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/add-requirement",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.route"],
+    tier: 3,
   },
   "remove-requirement": {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/remove-requirement",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.route"],
+    tier: 3,
   },
   "waive-requirement": {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/waive-requirement",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.waive"],
+    tier: 4,
   },
   reassign: {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/reassign",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.assignments.manage"],
+    tier: 2,
   },
   "reopen-requirement": {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/reopen-requirement",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.route"],
+    tier: 3,
   },
   "close-case": {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/close-case",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.route"],
+    tier: 3,
   },
   "migrate-case": {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/migrate-case",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.route"],
+    tier: 3,
   },
   "list-cases": {
     method: "GET",

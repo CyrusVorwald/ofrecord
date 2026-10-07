@@ -1,6 +1,5 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { Badge } from "@ofrecord/ui/components/badge";
-import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { useQuery } from "@tanstack/react-query";
@@ -17,6 +16,7 @@ import { useOnline } from "@/lib/online";
 import { mayRun, useSession } from "@/lib/session";
 import { packageList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
+import { DownloadButton } from "./download-button";
 
 type AuditPackageRow = Output<"list-audit-packages">["items"][number];
 
@@ -156,19 +156,12 @@ function PackageRow({ row }: { row: AuditPackageRow }) {
         )}
         {row.status === "failed" && <Badge variant="destructive">Failed</Badge>}
         {row.status === "ready" && (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={download.isPending}
-            focusableWhenDisabled
-            aria-busy={download.isPending || undefined}
-            aria-label={`Download the package as of ${asOf}`}
-            onClick={() => download.mutate(packageLink(row))}
-            touch
-          >
-            {download.isPending && <Spinner aria-hidden />}
-            Download
-          </Button>
+          <DownloadButton
+            download={download}
+            read={packageLink(row)}
+            label={`Download the package as of ${asOf}`}
+            text
+          />
         )}
       </div>
       {row.status === "queued" && (

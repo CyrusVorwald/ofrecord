@@ -1,15 +1,12 @@
 import type { Finding, ProcessDefinition } from "@ofrecord/schemas";
 import { operations } from "@ofrecord/schemas/operations";
-import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AddButton, useCardStack } from "@/components/card-stack";
 import { ErrorMessage } from "@/components/error-message";
-import { FieldProblem } from "@/components/field-problem";
+import { Select, TextareaField } from "@/components/fields";
 import { Section } from "@/components/section";
-import { Select } from "@/components/settings/fields";
 import { useDefinitionCrumbs } from "@/components/shell/page-header";
 import { useSaveRefusal, useVersionDraft, VersionEditor } from "@/components/version-editor";
 import { ApiError } from "@/lib/api";
@@ -24,6 +21,7 @@ import {
   mintId,
   type Part,
   type PartKind,
+  sameDefinition,
   setDescription,
   setIntake,
   stackOf,
@@ -34,7 +32,7 @@ import { DefinitionView } from "./definition-view";
 import { type Editing, milestoneFields, PartCard, stageFields, unnamed } from "./part-card";
 import { useProcess } from "./process-page";
 import { Changes, Findings, ProcessReport } from "./report";
-import { AddRequirement, RequirementCard } from "./requirement-card";
+import { AddRequirementButton, RequirementCard } from "./requirement-card";
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function EditProcess({ project, slug }: { project: Project; slug: string }) {
@@ -82,9 +80,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
     const saved = (baseVersion?.definition[section] ?? []).find((p) => p.id === id);
     return (
       report?.sentences[section][id] ??
-      (JSON.stringify(part) === JSON.stringify(saved)
-        ? baseVersion?.sentences[section][id]
-        : undefined) ??
+      (sameDefinition(part, saved) ? baseVersion?.sentences[section][id] : undefined) ??
       (part?.name || unnamed[section])
     );
   };
@@ -212,16 +208,13 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
               <NativeSelectOption value={definition.intake}>{definition.intake}</NativeSelectOption>
             )}
           </Select>
-          <Field data-invalid={problems?.process.description ? true : undefined}>
-            <FieldLabel htmlFor="process-description">Description</FieldLabel>
-            <Textarea
-              id="process-description"
-              value={definition.description ?? ""}
-              onChange={(event) => change((def) => setDescription(def, event.target.value))}
-              className="text-foreground"
-            />
-            <FieldProblem id="process-description" problem={problems?.process.description} />
-          </Field>
+          <TextareaField
+            id="process-description"
+            label="Description"
+            problem={problems?.process.description}
+            value={definition.description ?? ""}
+            onChange={(event) => change((def) => setDescription(def, event.target.value))}
+          />
         </>
       }
       stack={
@@ -250,7 +243,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
             )}
             after={(stageId) => (
               <>
-                <AddRequirement
+                <AddRequirementButton
                   stage={definition.stages?.find((s) => s.id === stageId) ?? null}
                   editing={editing}
                 />
@@ -286,7 +279,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
           </div>
           {problems ? (
             <>
-              <p>Fix the fields marked to see the report.</p>
+              <p>Fix the marked fields to see the report.</p>
               {problems.other.map((message) => (
                 <p key={message} className="text-destructive">
                   {message}

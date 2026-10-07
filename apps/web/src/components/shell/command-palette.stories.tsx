@@ -5,6 +5,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
+import { apple } from "@/lib/send-keys";
 import type { Project } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
@@ -20,7 +21,7 @@ import {
   session,
   viewRow,
 } from "@/testing/stories";
-import { apple, CommandPalette, type PaletteGroup, usePaletteGroups } from "./command-palette";
+import { CommandPalette, type PaletteGroup, usePaletteGroups } from "./command-palette";
 import { PageHeader } from "./page-header";
 
 // cmdk's tests (test/*.test.ts) as stories of the palette, which is cmdk's component on Base UI:

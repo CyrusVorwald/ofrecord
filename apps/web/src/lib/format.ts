@@ -11,17 +11,20 @@ const day = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 export const formatDate = (instant: string): string => day.format(new Date(instant));
+/** An instant with its offset, as the API reads one: its date part, then the rest. */
+const instant = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+/** `value` when it is an instant the API would read, a day the calendar has among what it asks. */
+export function readInstant(value: unknown): string | undefined {
+  const [, y, m, d] = (typeof value === "string" && instant.exec(value)) || [];
+  // Date.parse takes 30 February, which this day rolls into March.
+  const day = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+  return day.getUTCDate() === Number(d) && !Number.isNaN(Date.parse(String(value)))
+    ? String(value)
+    : undefined;
+}
+
 /** Today as a UTC day, `YYYY-MM-DD`, the day a policy's versions are in force by. */
 export const utcDay = (now: Date = new Date()): string => now.toISOString().slice(0, 10);
-
-/** Written out, since ICU words some months differently: "Sept" or "Sep". */
-const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
-/** A list's day: "3 May", with its year when that is not this one, in UTC. */
-export const formatShortDate = (instant: string, now: Date = new Date()): string => {
-  const date = new Date(instant);
-  const year = date.getUTCFullYear();
-  return `${date.getUTCDate()} ${months[date.getUTCMonth()]}${year === now.getUTCFullYear() ? "" : ` ${year}`}`;
-};
 
 /** How long ago an instant was, as a list's right edge says it: "now", "5m", "2h", "3d", "4mo", "2y". */
 export function formatAge(instant: string, now: Date = new Date()): string {
@@ -36,7 +39,8 @@ export function formatAge(instant: string, now: Date = new Date()): string {
   return `${Math.floor(days / 365)}y`;
 }
 
-const two = (n: number) => String(n).padStart(2, "0");
+/** A number of two digits, as a time's parts are written. */
+export const two = (n: number) => String(n).padStart(2, "0");
 /** "3 May 2026, 14:05 UTC": a day and the time to the minute, as the engine's `formatDateTime`. */
 export const formatDateTime = (instant: string): string => {
   const date = new Date(instant);
@@ -68,12 +72,12 @@ export const requirementStatusLabels: Record<RequirementStatus, string> = {
   waived: "Waived",
   vetoed: "Vetoed",
   needs_reconfirmation: "Needs reconfirmation",
-  withdrawn: "Withdrawn",
+  withdrawn: "No longer applies",
   ended: "Ended",
 };
 
 export const stageStatusLabels: Record<StageEvaluation["status"], string> = {
-  not_entered: "Not active",
+  not_entered: "Not started",
   active: "Active",
   complete: "Complete",
   ended: "Ended",

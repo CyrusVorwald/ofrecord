@@ -1,13 +1,12 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@ofrecord/ui/components/field";
-import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
+import { TextareaField } from "@/components/fields";
 import { ApiError } from "@/lib/api";
-import { casePreviewOptions, type Preview } from "@/lib/case";
+import { awaitsConfirmation, casePreviewOptions, type Preview } from "@/lib/case";
 import { useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
@@ -92,7 +91,17 @@ export function DecisionPanel({
       : undefined;
   const conflict = error instanceof ApiError && error.code === "conflict" ? error : undefined;
 
+  /** The dry run for the body a press on `outcome` would send, once it was asked for. */
+  const askedFor = (outcome: string) =>
+    outcome === primary?.name
+      ? primaryPreview
+      : intent?.outcome === outcome && intent.rationale === reason
+        ? otherPreview
+        : undefined;
   const choose = async (outcome: string) => {
+    // A review or approval (tier 4) is sent only while its confirmation shows; a press before asks.
+    const ask = () => setIntent({ outcome, rationale: reason });
+    if (judgement && awaitsConfirmation(askedFor(outcome), ask)) return;
     setChosen(outcome);
     const result = await command.send(body(outcome, reason), { expectedVersion: row.version });
     setChosen(null);
@@ -106,7 +115,7 @@ export function DecisionPanel({
     confirm: `${id}-confirm`,
     confirmOther: `${id}-confirm-other`,
     reason: `${id}-reason`,
-    help: `${id}-help`,
+    help: `${id}-reason-description`,
     offline: `${id}-offline`,
   };
   const button = (o: Outcome) => (
@@ -149,22 +158,19 @@ export function DecisionPanel({
     </div>
   );
   const reasonField = (
-    <Field data-invalid={missingReason ? true : undefined}>
-      <FieldLabel htmlFor={ids.reason}>Reason</FieldLabel>
-      <FieldDescription id={ids.help}>{requirement.reasonHelp}</FieldDescription>
-      {missingReason && <FieldError id={`${id}-error`}>{missingReason}</FieldError>}
-      <Textarea
-        id={ids.reason}
-        value={reason}
-        onChange={(event) => {
-          setReason(event.target.value);
-          if (missingReason) command.reset();
-        }}
-        rows={3}
-        aria-invalid={missingReason ? true : undefined}
-        aria-describedby={[ids.help, missingReason && `${id}-error`].filter(Boolean).join(" ")}
-      />
-    </Field>
+    <TextareaField
+      id={ids.reason}
+      label="Reason"
+      description={requirement.reasonHelp}
+      problem={missingReason}
+      value={reason}
+      onChange={(event) => {
+        setReason(event.target.value);
+        if (missingReason) command.reset();
+      }}
+      rows={3}
+      alert
+    />
   );
 
   return (
@@ -176,7 +182,6 @@ export function DecisionPanel({
             {conflict.changes?.map((sentence) => (
               <p key={sentence}>{sentence}</p>
             ))}
-            <p>Check the case and decide again.</p>
           </AlertDescription>
         </Alert>
       ) : (

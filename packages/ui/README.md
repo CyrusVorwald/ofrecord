@@ -4,14 +4,14 @@ shadcn's components on Base UI (`base-nova`), the design tokens (`src/styles/the
 
 ## Adding or updating a component
 
-1. From this package, run the catalog's CLI: `pnpm exec shadcn add <name>`, or `--overwrite` to take an update. The CLI also rewrites the components it depends on; keep the recipes below as they are here.
-2. Read the diff. A component other than the eight lands exactly as shadcn ships it, but for the divergences listed below.
+1. From this package, and only here, since `components.json` is this package's alone, run the catalog's CLI: `pnpm exec shadcn add <name>`, or `--overwrite` to take an update. The CLI also rewrites the components it depends on; keep the recipes below as they are here.
+2. Read the diff. A component other than those of the nine recipes lands exactly as shadcn ships it, but for the divergences listed below.
 3. Run `pnpm check`, then this package's tests: `classes.test.ts` fails on a palette colour, or on an arbitrary value shadcn does not ship (the list of shipped ones is in the test).
 4. Delete a component nothing imports.
 
-## The eight recipes
+## The nine recipes
 
-alert, badge, button, card, input, label, native select, and textarea keep their class strings in `src/classes`, because the server pages import them through `apps/api/src/styles/classes.gen.ts`. Their components import the recipe, but for card, which has no component and is the server pages' own surface. After changing one, run `pnpm --filter @ofrecord/api render`. The recipes differ from upstream on purpose:
+alert, badge, button, card, comment, input, label, native select, and textarea keep their class strings in `src/classes`, because the server pages import them through `apps/api/src/styles/classes.gen.ts`. Their components import the recipe, but for card, which has no component and is the server pages' own surface, and comment, the comment body's and the mention's classes, which the web app's comment field and body import. After changing one, run `pnpm --filter @ofrecord/api render`. The recipes differ from upstream on purpose:
 
 - token values raised for contrast, and the destructive button's hover at `/15` and `/25` where upstream has `/20` and `/30`; the dark destructive badge keeps its 10% tint (DECISIONS.md, the palette);
 - `success` on the alert, and `success` and `warning` on the badge;

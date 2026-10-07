@@ -16,7 +16,7 @@ function Settings() {
       <div className="flex flex-1 p-6">
         <NotHere
           title="Settings are for administrators"
-          back={
+          action={
             <Link to="/work" className={buttonVariants({ variant: "outline", touch: true })}>
               Back to my work
             </Link>

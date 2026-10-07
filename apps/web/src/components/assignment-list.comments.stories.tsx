@@ -10,7 +10,6 @@ import {
   purchasing as purchasingProject,
 } from "@/testing/stories";
 import { AssignmentList } from "./assignment-list";
-import { NothingWaiting } from "./empty-states";
 
 const purchasing: Project = purchasingProject();
 const grants: Project = {
@@ -93,23 +92,14 @@ export const WithAssignments: Story = {
   },
 };
 
-/** Nothing waits on the reader, and their comments follow the empty state. */
+/** Nothing waits on the reader: their comments alone. */
 export const CommentsOnly: Story = {
   name: "Comments only",
   args: {
     projects: [purchasing, grants],
     comments: { rows: [unreadRow(23, { project_id: grants.id })], total: 1 },
   },
-  render: (args) => (
-    <>
-      <div className="flex p-6">
-        <NothingWaiting />
-      </div>
-      <AssignmentList {...args} />
-    </>
-  ),
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Nothing is waiting on you")).toBeVisible();
     const row = canvas.getByRole("link");
     await expect(row).toHaveTextContent("Sentinel grants");
     await expect(row).toHaveAttribute("href", expect.stringContaining("/projects/grants/"));

@@ -1,8 +1,6 @@
 import type { FormSchema } from "@ofrecord/schemas";
 import { type AttributeTypeName, formFieldTypes } from "@ofrecord/schemas/lists";
-import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { Textarea } from "@ofrecord/ui/components/textarea";
 import {
   type CardStack,
   ClosedCard,
@@ -12,9 +10,8 @@ import {
   OpenCard,
   partActions,
 } from "@/components/card-stack";
-import { FieldProblem } from "@/components/field-problem";
+import { Check, Select, TextareaField, TextField } from "@/components/fields";
 import { OptionsEditor } from "@/components/objects/options-editor";
-import { Check, Select, TextField } from "@/components/settings/fields";
 import {
   type Field as FormField,
   type FormProblems,
@@ -131,20 +128,14 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
         checked={field.required ?? false}
         onChange={(required) => update({ required })}
       />
-      <Field data-invalid={marked.description ? true : undefined} className="md:col-span-2">
-        <FieldLabel htmlFor={fieldId(slug, "description")}>Description</FieldLabel>
-        <Textarea
-          id={fieldId(slug, "description")}
-          value={field.description ?? ""}
-          onChange={(event) => update({ description: event.target.value })}
-          aria-invalid={marked.description ? true : undefined}
-          aria-describedby={
-            marked.description ? `${fieldId(slug, "description")}-error` : undefined
-          }
-          className="text-foreground"
-        />
-        <FieldProblem id={fieldId(slug, "description")} problem={marked.description} />
-      </Field>
+      <TextareaField
+        id={fieldId(slug, "description")}
+        label="Description"
+        problem={marked.description}
+        value={field.description ?? ""}
+        onChange={(event) => update({ description: event.target.value })}
+        className="md:col-span-2"
+      />
       {/* Any option is removable, since an earlier answer reads its labels through its own version. */}
       {ownTo[field.type] === "options" && (
         <OptionsEditor

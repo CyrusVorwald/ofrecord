@@ -38,6 +38,7 @@ import {
 } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
+import { apple } from "@/lib/send-keys";
 import { administers, mayStartCase, useSession } from "@/lib/session";
 import { cases, type Project } from "@/lib/tables";
 import { viewList } from "@/lib/views";
@@ -86,7 +87,6 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-export const apple = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 const shortcut = apple ? "⌘K" : "Ctrl K";
 
 if (typeof document !== "undefined") {

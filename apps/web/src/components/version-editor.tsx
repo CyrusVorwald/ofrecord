@@ -126,7 +126,7 @@ export const EditRefusal = (props: {
     <PageHeader crumbs={props.crumbs} />
     <NotHere
       title={props.refusal}
-      back={cloneElement(props.back, {
+      action={cloneElement(props.back, {
         // A long name wraps inside the screen; each size stays the least height.
         className: cn(
           buttonVariants({ variant: "outline", touch: true }),

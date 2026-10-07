@@ -3,7 +3,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { Overdue, WaitingOnYou } from "@/components/status";
 import type { useListNavigation } from "@/hooks/use-list-navigation";
-import { caseStateLabels, formatAge, formatDate, formatShortDate } from "@/lib/format";
+import { caseStateLabels, formatAge, formatDate } from "@/lib/format";
 
 /**
  * One case (product principle 1): its number and title, its process when the list holds several,
@@ -77,14 +77,10 @@ export function CaseRow({
               <span className="text-foreground">{r.name}</span>
               <Separator />
               <span>{r.waiting_on}</span>
-              {r.due_at && (
+              {r.due_text && (
                 <>
                   <Separator />
-                  {r.overdue ? (
-                    <Overdue />
-                  ) : (
-                    <span className="tabular-nums">Due {formatShortDate(r.due_at)}</span>
-                  )}
+                  {r.overdue ? <Overdue /> : <span className="tabular-nums">{r.due_text}</span>}
                 </>
               )}
             </span>

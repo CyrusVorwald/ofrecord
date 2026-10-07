@@ -2,12 +2,12 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import { problemAt, Select } from "@/components/fields";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import { objectList, type Project, processList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { DefinitionSection, NewDefinition } from "./definition-section";
-import { problemAt, Select } from "./fields";
 
 /**
  * The project's processes, by name, each a link to its page with its current version and open

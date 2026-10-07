@@ -366,6 +366,9 @@ export function dueSentenceOf(a: RequirementAnalysis, now: Date): string | null 
   return days === 0 ? "It was due today." : `It was due ${count(days, "day")} ago.`;
 }
 
+/** A deadline as a list row prints it after a requirement's name: "Due 3 May 2026". */
+export const dueText = (dueAt: Date): string => `Due ${formatDate(dueAt)}`;
+
 /**
  * What a Requirement asks of the reader, by its kind and state and the actions open to them:
  * "Decide on Approval.", "Add the quote to Quote and justification.", "Submit Quote and

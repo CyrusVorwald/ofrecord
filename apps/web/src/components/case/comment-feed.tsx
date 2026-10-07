@@ -1,22 +1,15 @@
 import type { HistoryEntryPublic } from "@ofrecord/schemas";
 import { operations } from "@ofrecord/schemas/operations";
-import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@ofrecord/ui/components/dropdown-menu";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
-import { MoreHorizontalIcon } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { ActionsMenu } from "@/components/actions-menu";
 import { ActorName } from "@/components/actor-name";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
+import { FieldProblem } from "@/components/field-problem";
 import { InlineConfirm } from "@/components/inline-confirm";
 import type { Page } from "@/lib/collections";
 import { useMayComment } from "@/lib/comments";
@@ -289,12 +282,16 @@ function CommentRow({
   const waiting = waitingLabel(comment, online);
   const name = nameOf(comment.author_actor_id) ?? "Unknown";
   const focusRow = () => focusShown(document.getElementById(rowId(comment.id)));
-  const copy = async () => {
+  // A browser that refuses the clipboard says so at the row.
+  const [copyProblem, setCopyProblem] = useState<string>();
+  const copy = () => {
     const url = new URL(window.location.href);
     if ("case_id" in place.subject) url.searchParams.set("tab", "history");
     url.hash = rowId(comment.id);
-    await navigator.clipboard.writeText(url.toString());
-    onCopied();
+    setCopyProblem(undefined);
+    navigator.clipboard
+      .writeText(url.toString())
+      .then(onCopied, () => setCopyProblem("The link could not be copied."));
   };
   const endEdit = () => {
     onEditEnd();
@@ -333,13 +330,15 @@ function CommentRow({
           )}
         </span>
         {live && (
-          <CommentActions
-            name={name}
+          <ActionsMenu
+            label={`Actions for the comment by ${name}`}
+            // Kept in its place but hidden while the comment is edited.
             hidden={editing}
+            className={onRow}
             actions={[
               ...(onReply ? [{ label: "Reply", run: onReply, opens: true }] : []),
               ...(editable ? [{ label: "Edit", run: onEdit, opens: true }] : []),
-              { label: "Copy link", run: () => void copy() },
+              { label: "Copy link", run: copy },
               ...(deletable
                 ? [
                     {
@@ -366,6 +365,7 @@ function CommentRow({
           {history && <EarlierBodies place={place} comment={comment} />}
         </CollapsibleContent>
       )}
+      <FieldProblem id={`${rowId(comment.id)}-copy`} problem={copyProblem} alert />
       {confirming && (
         <InlineConfirm
           text={operations["delete-comment"].confirmation}
@@ -502,61 +502,6 @@ function EarlierBodies({ place, comment }: { place: CommentPlace; comment: Comme
         </li>
       ))}
     </ol>
-  );
-}
-
-/**
- * A comment's actions behind one control, kept in its place but hidden while the comment is edited.
- * One that `opens` something in the row keeps focus there, not on the control; a destructive one
- * comes last, after a separator.
- */
-function CommentActions({
-  name,
-  hidden,
-  actions,
-}: {
-  name: string;
-  hidden: boolean;
-  actions: { label: string; run: () => void; opens?: boolean; destructive?: boolean }[];
-}) {
-  const opening = useRef(false);
-  return (
-    <DropdownMenu
-      onOpenChange={(open: boolean) => {
-        if (open) opening.current = false;
-      }}
-    >
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            touch
-            aria-label={`Actions for the comment by ${name}`}
-            className={cn("max-md:-my-2", onRow, hidden && "invisible")}
-          />
-        }
-      >
-        <MoreHorizontalIcon aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-36" finalFocus={() => !opening.current}>
-        {actions.map((action) => (
-          <Fragment key={action.label}>
-            {action.destructive && <DropdownMenuSeparator />}
-            <DropdownMenuItem
-              variant={action.destructive ? "destructive" : "default"}
-              className="max-md:min-h-11"
-              onClick={() => {
-                opening.current = action.opens === true;
-                action.run();
-              }}
-            >
-              {action.label}
-            </DropdownMenuItem>
-          </Fragment>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 

@@ -4,7 +4,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { IntakeForm } from "@/components/case/intake-form";
-import { EnableTemplateLink, MayNotStartCases, NoProcessToStart } from "@/components/empty-states";
+import { EnableTemplateLink, NotHere } from "@/components/empty-states";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { firstView } from "@/lib/case-list";
 import { processOptions, startableProcesses } from "@/lib/intake";
@@ -54,7 +54,15 @@ function NewCasePage() {
       {mayStartCase(useSession(), project) ? (
         <Start />
       ) : (
-        <MayNotStartCases project={project.name} archived={!!project.archived_at} back={list} />
+        <NotHere
+          title={`You cannot start cases in ${project.name}`}
+          description={
+            project.archived_at
+              ? `${project.name} is archived, so no case starts in it.`
+              : `Ask an administrator of ${project.name} for a role that can start cases.`
+          }
+          action={list}
+        />
       )}
     </Page>
   );
@@ -67,8 +75,7 @@ function Start() {
   return process ? (
     <StartForm processId={process.id} />
   ) : (
-    <NoProcessToStart
-      project={project.name}
+    <NoProcess
       setUp={
         mayRun(session, "enable-template", project.id) && (
           <EnableTemplateLink projectSlug={project.slug} />
@@ -78,11 +85,23 @@ function Start() {
   );
 }
 
+/** No process to start a case under: the way to `setUp` one, or whom to ask. */
+function NoProcess({ setUp }: { setUp?: ReactNode }) {
+  const project = useProject();
+  return (
+    <NotHere
+      title="Cases cannot be started here yet"
+      description={!setUp && `Ask an administrator of ${project.name} to set up a process.`}
+      action={setUp}
+    />
+  );
+}
+
 function StartForm({ processId }: { processId: string }) {
   const project = useProject();
   const navigate = Route.useNavigate();
   const { process, intake_form } = useSuspenseQuery(processOptions(project.id, processId)).data;
-  if (!intake_form) return <NoProcessToStart project={project.name} />;
+  if (!intake_form) return <NoProcess />;
   return (
     <>
       <h1 className="text-xl font-semibold tracking-tight">New case</h1>

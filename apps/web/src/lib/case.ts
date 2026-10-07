@@ -1,7 +1,7 @@
 import type { CaseCommandName, CaseDetail } from "@ofrecord/schemas";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { UseNavigateResult } from "@tanstack/react-router";
-import { apiFetch, type Input, type Output } from "./api";
+import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { focusShown } from "./focus";
 import { keys } from "./keys";
 
@@ -49,6 +49,22 @@ export const casePreviewOptions = <N extends CaseCommandName>(
     queryFn: ({ signal }) => apiFetch(command, input, { dryRun: true, signal }) as Promise<Preview>,
     staleTime: 0,
   });
+
+/**
+ * Whether a judgement (tier 4) must wait for its confirmation, which is never sent before it is
+ * seen: it may go once its dry run's `preview` is in hand, or was refused, as the command would
+ * be. A press before asks for the dry run: `ask` when none was asked for, again when it failed.
+ */
+export function awaitsConfirmation(
+  preview: { data?: unknown; error: unknown; isError: boolean; refetch: () => unknown } | undefined,
+  ask: () => void = () => {},
+): boolean {
+  if (preview?.data !== undefined) return false;
+  if (preview?.error instanceof ApiError && preview.error.refusal) return false;
+  if (!preview) ask();
+  else if (preview.isError) void preview.refetch();
+  return true;
+}
 
 /** The forms that change a requirement, each opened on the requirement in `requirement`. */
 const requirementActs = ["reassign", "waive", "reopen", "remove"] as const;

@@ -3,7 +3,7 @@ import { useInfiniteQuery, useSuspenseInfiniteQuery } from "@tanstack/react-quer
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AssignmentList, AssignmentListSkeleton } from "@/components/assignment-list";
-import { NothingWaiting } from "@/components/empty-states";
+import { NotHere } from "@/components/empty-states";
 import { LoadError } from "@/components/error-message";
 import { PageHeader } from "@/components/shell/page-header";
 import { inbox, unreadCases } from "@/lib/tables";
@@ -44,7 +44,11 @@ function WorkPage() {
         {rows.length === 0 && (
           // With comments below it, it takes only its own room.
           <div className={cn("flex p-6", unreadRows.length === 0 && "flex-1")}>
-            <NothingWaiting />
+            <NotHere
+              title="Nothing is waiting on you"
+              description="When a case needs you to decide or add something, it appears here."
+              level={2}
+            />
           </div>
         )}
         <AssignmentList

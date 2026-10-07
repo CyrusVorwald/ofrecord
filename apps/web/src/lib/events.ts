@@ -37,7 +37,7 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "document_version.stale": ofCase,
   "evidence.added": ofCase,
   // A Record's values are the facts and title of every case of it, and the event names none; its
-  // own reads, and every list of records, which may show it, read it again.
+  // own reads, and every list of records, which may show it, read it again, but no case's previews.
   "record.updated": (event) => [
     keys.everyCase(),
     keys.lists("cases", ofProject(event)),
@@ -55,8 +55,9 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "project.changed": () => [keys.lists("projects")],
 };
 
+/** A change to the case itself also changes what its commands would do. */
 function ofCase(event: Event): QueryKey[] {
-  return event.case_id ? [keys.case(event.case_id)] : [];
+  return event.case_id ? [keys.case(event.case_id), keys.casePreviews(event.case_id)] : [];
 }
 /** A package's events change the case's list of packages and nothing else it shows. */
 function packagesOf(event: Event): QueryKey[] {
@@ -77,7 +78,11 @@ function caseChanged(event: Event): QueryKey[] {
  */
 function commentChanged(event: Event): QueryKey[] {
   if (event.case_id)
-    return [...ofCase(event), keys.lists("cases", ofProject(event)), keys.lists("unread-cases")];
+    return [
+      keys.case(event.case_id),
+      keys.lists("cases", ofProject(event)),
+      keys.lists("unread-cases"),
+    ];
   const record = (event.payload as { record_id?: unknown }).record_id;
   return typeof record === "string"
     ? [

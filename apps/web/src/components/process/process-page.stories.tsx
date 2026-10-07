@@ -302,7 +302,7 @@ export const OpenCasesLinkOnAPhone: Story = {
 export const NoVersion: Story = {
   parameters: { queries: queries({ saved: false }) },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("No version yet")).toBeVisible();
+    await expect(canvas.getByText("No version yet.")).toBeVisible();
     await expect(canvas.queryByRole("heading", { name: "Verification report" })).toBeNull();
     await expect(canvas.queryByRole("list", { name: "Versions" })).toBeNull();
   },

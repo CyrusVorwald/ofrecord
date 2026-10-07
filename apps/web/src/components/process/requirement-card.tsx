@@ -1,7 +1,5 @@
 import type { Requirement } from "@ofrecord/schemas";
-import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import {
@@ -14,8 +12,7 @@ import {
   partActions,
 } from "@/components/card-stack";
 import { Facts } from "@/components/facts";
-import { FieldProblem } from "@/components/field-problem";
-import { Check, Select, TextField } from "@/components/settings/fields";
+import { Check, Select, TextareaField, TextField } from "@/components/fields";
 import { kindLabels } from "@/lib/format";
 import {
   decisionsOf,
@@ -256,25 +253,19 @@ function OpenRequirement({
           onChange={(on) => update({ discretionary: on })}
         />
       </div>
-      <Field data-invalid={problems.description ? true : undefined} className="md:col-span-2">
-        <FieldLabel htmlFor={fieldId(id, "description")}>Description</FieldLabel>
-        <Textarea
-          id={fieldId(id, "description")}
-          value={r.description ?? ""}
-          onChange={(event) => update({ description: event.target.value })}
-          aria-invalid={problems.description ? true : undefined}
-          aria-describedby={
-            problems.description ? `${fieldId(id, "description")}-error` : undefined
-          }
-          className="text-foreground"
-        />
-        <FieldProblem id={fieldId(id, "description")} problem={problems.description} />
-      </Field>
+      <TextareaField
+        id={fieldId(id, "description")}
+        label="Description"
+        problem={problems.description}
+        value={r.description ?? ""}
+        onChange={(event) => update({ description: event.target.value })}
+        className="md:col-span-2"
+      />
     </OpenCard>
   );
 }
 
-export function AddRequirement({
+export function AddRequirementButton({
   stage,
   editing,
 }: {

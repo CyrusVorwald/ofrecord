@@ -1,6 +1,8 @@
-import { Empty, EmptyDescription, EmptyHeader } from "@ofrecord/ui/components/empty";
+import { buttonVariants } from "@ofrecord/ui/components/button";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
-import { ErrorMessage } from "@/components/error-message";
+import { Link } from "@tanstack/react-router";
+import { NotHere } from "@/components/empty-states";
+import { firstView } from "@/lib/case-list";
 
 export function CasePageSkeleton() {
   return (
@@ -43,27 +45,24 @@ export function CasePageSkeleton() {
   );
 }
 
-export function CaseNotFound() {
+/** A case that does not exist or is hidden, with the way back to the project's cases. */
+export function CaseNotFound({ projectSlug }: { projectSlug: string }) {
   return (
     <div className="flex flex-1 p-6">
-      <Empty>
-        <EmptyHeader>
-          <h1 className="text-sm font-medium">Case not found</h1>
-          <EmptyDescription>
-            This case does not exist, or you cannot see it. Check the link, or find the case in the
-            list.
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    </div>
-  );
-}
-
-export function CaseError({ error }: { error: unknown }) {
-  return (
-    <div className="flex flex-col gap-2 px-4 py-6 md:px-8">
-      <h1 className="text-sm font-medium">The case could not be loaded</h1>
-      <ErrorMessage error={error} />
+      <NotHere
+        title="Case not found"
+        description="This case does not exist, or you cannot see it. Check the link, or find the case in the list."
+        action={
+          <Link
+            to="/projects/$projectSlug/cases"
+            params={{ projectSlug }}
+            search={firstView}
+            className={buttonVariants({ variant: "outline", touch: true })}
+          >
+            Back to cases
+          </Link>
+        }
+      />
     </div>
   );
 }

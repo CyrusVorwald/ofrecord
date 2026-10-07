@@ -1,8 +1,9 @@
 import type { OperationName } from "@ofrecord/schemas/operations";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { useRouteContext } from "@tanstack/react-router";
+import { notFound, useRouteContext } from "@tanstack/react-router";
 import { apiFetch, type Input, type Output } from "./api";
 import { defineCollection } from "./collections";
+import { readInstant } from "./format";
 import { keys } from "./keys";
 
 export type Project = Output<"list-projects">["items"][number];
@@ -20,6 +21,10 @@ export function useProject(): Project {
     ...projectList,
     select: (page) => page.items.find((p) => p.id === project.id) ?? project,
   }).data;
+}
+/** A version page's loader: a number no version of the definition has is not found. */
+export function versionOr404(versions: { version_number: number }[], number: string) {
+  if (!versions.some((v) => String(v.version_number) === number)) throw notFound();
 }
 /** The Organization's members, Roles, and grants in force, each read whole for the settings. */
 export const memberList = defineCollection("members", "list-members").listOptions({ limit: 200 });
@@ -99,20 +104,13 @@ const readUnder = <N extends OperationName>(
     queryKey: keys.list(table, params, paging),
     queryFn: ({ signal }) => apiFetch(operation, params, { signal }),
   });
-/** An instant with its offset, as the API reads `as_of`: its date part, then the rest. */
-const instant = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
-
 /**
  * As of an instant, the record as it was then; an instant the API would refuse, a day the calendar
  * lacks among them, is now. The key is always named, since the router lays it over the raw search.
  */
-export const asOfSearch = ({ as_of }: Record<string, unknown>): { as_of?: string | undefined } => {
-  const [, y, m, d] = (typeof as_of === "string" && instant.exec(as_of)) || [];
-  // Date.parse takes 30 February, which this day rolls into March.
-  const day = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
-  const read = day.getUTCDate() === Number(d) && !Number.isNaN(Date.parse(String(as_of)));
-  return { as_of: read ? String(as_of) : undefined };
-};
+export const asOfSearch = ({ as_of }: Record<string, unknown>): { as_of?: string | undefined } => ({
+  as_of: readInstant(as_of),
+});
 
 /** One record, now or as of an instant, under the records so a change reaches it. */
 export const recordOptions = (id: string, asOf?: string) =>

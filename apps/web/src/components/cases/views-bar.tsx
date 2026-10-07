@@ -12,10 +12,11 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, EllipsisIcon, UsersIcon } from "lucide-react";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { usePaletteGroups } from "@/components/shell/command-palette";
@@ -31,6 +32,7 @@ import {
   viewFrom,
   viewOf,
 } from "@/lib/case-list";
+import { useFocusOn } from "@/lib/focus";
 import { uuidv7 } from "@/lib/ids";
 import { useOnline } from "@/lib/online";
 import { useSession } from "@/lib/session";
@@ -38,6 +40,8 @@ import { pendingRow, useViewWrites, viewList } from "@/lib/views";
 
 /** How many saved Views show as tabs; the rest, and the current one's neighbours, are under More views. */
 const SAVED_TABS = 3;
+const VIEW_SELECT = "view-select";
+const tabId = (viewId: string) => `view-tab-${viewId}`;
 
 /**
  * The Views of the list: the built-in ones, then those saved in the Project, as tabs on a wide
@@ -63,20 +67,11 @@ export function ViewsBar({
   const offlineId = useId();
   const writes = useViewWrites(projectId, session);
   const [mode, setMode] = useState<"idle" | "naming" | "deleting">("idle");
-  const tabs = useRef(new Map<string, HTMLElement>());
-  const focusTab = useRef<string | null>(null);
-  useEffect(() => {
-    const id = focusTab.current;
-    if (id === null) return;
-    const tab = [tabs.current.get(id), tabs.current.get("select")].find((element) =>
-      element?.checkVisibility(),
-    );
-    if (!tab) return;
-    focusTab.current = null;
-    tab.focus();
-  });
+  const focusOn = useFocusOn();
+  const phone = useIsMobile();
 
-  // A View being created is the list's at once, before the cache patch lands.
+  // A View being created is the list's at once: its write's cache patch waits on any write before
+  // it in the scope, and lands a render after the press even when none is.
   const creating = writes.create.isPending ? writes.create.variables?.input : undefined;
   const saved = [
     ...rows,
@@ -104,8 +99,9 @@ export function ViewsBar({
     clear();
     go(openView(view.id, view.search), options);
   };
+  /** Puts focus on the View's tab, or on a phone the select, once the bar shows it. */
   const settle = (id: string) => {
-    focusTab.current = id;
+    focusOn(phone ? VIEW_SELECT : tabId(id));
     setMode("idle");
   };
 
@@ -201,10 +197,7 @@ export function ViewsBar({
           {inline.map((view) => (
             <Link
               key={view.id}
-              ref={(element) => {
-                if (element) tabs.current.set(view.id, element);
-                else tabs.current.delete(view.id);
-              }}
+              id={tabId(view.id)}
               to="."
               search={() => openView(view.id, view.search)}
               onClick={clear}
@@ -229,9 +222,7 @@ export function ViewsBar({
           )}
         </nav>
         <NativeSelect
-          ref={(element: HTMLSelectElement | null) => {
-            if (element) tabs.current.set("select", element);
-          }}
+          id={VIEW_SELECT}
           aria-label="View"
           size="touch"
           value={current.id}
@@ -387,7 +378,7 @@ function ViewMenu({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Options for ${view.name}`}
+            aria-label={`Actions for ${view.name}`}
             touch
             {...unsent}
           />

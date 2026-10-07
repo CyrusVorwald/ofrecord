@@ -59,8 +59,9 @@ export async function startPurchase(options: {
 }
 
 /**
- * Uploads a file as a new document's first version as `requester`, waits for the worker to process
- * it, and adds it to the case, toward `requirementId` or toward no requirement.
+ * Uploads a file as a new document's first version, or the next version of `documentId`, as
+ * `requester`, waits for the worker to process it, and adds it to the case, toward `requirementId`
+ * or toward no requirement.
  */
 export async function addFile(options: {
   requester: APIRequestContext;
@@ -73,13 +74,16 @@ export async function addFile(options: {
   contentType: string;
   bytes: Uint8Array;
   requirementId?: string;
+  documentId?: string;
 }): Promise<void> {
   const requester = api(options.requester);
-  const document = await requester.post<{ id: string }>("/api/v1/documents", {
-    project_id: options.projectId,
-    document_type_slug: options.type,
-    name: options.name,
-  });
+  const document = options.documentId
+    ? { id: options.documentId }
+    : await requester.post<{ id: string }>("/api/v1/documents", {
+        project_id: options.projectId,
+        document_type_slug: options.type,
+        name: options.name,
+      });
   const pending = await requester.post<{
     file_id: string;
     upload: { url: string; method: "PUT"; headers: Record<string, string> };

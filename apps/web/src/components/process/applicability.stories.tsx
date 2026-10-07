@@ -92,7 +92,8 @@ export const AddTest: Story = {
     await waitFor(() => expect(attribute).toHaveFocus());
     await expect(attribute).toHaveValue("");
     await expect(card.getByText("and")).toBeVisible();
-    await expect(second.getByText("Attribute")).toHaveClass("sr-only");
+    // Labelled on the first row alone: the second's names its control for screen readers only.
+    await expect(getComputedStyle(second.getByText("Attribute")).clipPath).toBe("inset(50%)");
     await userEvent.selectOptions(attribute, "urgent");
     await expect(
       within(second.getByRole("combobox", { name: "Comparison" })).getAllByRole("option"),

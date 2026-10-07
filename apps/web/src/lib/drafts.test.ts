@@ -83,9 +83,8 @@ describe("drafts", () => {
     expect(hasDraft(ada, "form", "f1")).toBe(false);
   });
 
-  it("are all cleared at sign-out, of both kinds and the old process key, and nothing else is", () => {
+  it("are all cleared at sign-out, of both kinds, and nothing else is", () => {
     storeDraft(ada, "process", "p1", draft, base);
-    localStorage.setItem("ofrecord:process-draft:org-1:ada:p1", "{}");
     storeDraft(reader("org-2", "sam"), "form", "f9", formDraft, form);
     localStorage.setItem("theme", "dark");
     clearAllDrafts();

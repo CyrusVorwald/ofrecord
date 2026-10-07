@@ -145,6 +145,7 @@ export const AfterADecision: Story = {
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
+    await canvas.findByText("Sentinel confirm Approve.");
     await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
     const heading = canvas.getByRole("heading", { level: 2, name: "Budget review" });
     await waitFor(() => expect(heading).toHaveFocus());
@@ -233,9 +234,9 @@ export const WhileDocumentsAreMissing: Story = {
     await expect(canvas.getByText(missing)).toBeVisible();
     await expect(canvas.queryByText("Still needed")).toBeNull();
     const add = canvas.getByRole("button", { name: "Choose file" });
-    await expect(add).toHaveClass("bg-primary");
+    await expect(add).toHaveAttribute("data-variant", "default");
     const submit = canvas.getByRole("button", { name: "Submit" });
-    await expect(submit).not.toHaveClass("bg-primary");
+    await expect(submit).toHaveAttribute("data-variant", "outline");
     const facts = canvas.getByText("Sentinel the case's facts.");
     await expect(add.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -254,8 +255,14 @@ export const OnceNothingIsMissing: Story = {
   name: "Once nothing is missing",
   args: { detail: submitting, requirement: submission([]) },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "Submit" })).toHaveClass("bg-primary");
-    await expect(canvas.getByRole("button", { name: "Choose file" })).not.toHaveClass("bg-primary");
+    await expect(canvas.getByRole("button", { name: "Submit" })).toHaveAttribute(
+      "data-variant",
+      "default",
+    );
+    await expect(canvas.getByRole("button", { name: "Choose file" })).toHaveAttribute(
+      "data-variant",
+      "outline",
+    );
   },
 };
 

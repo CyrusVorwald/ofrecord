@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { openSidebar } from "./support/page.ts";
+import { axe, openSidebar } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
@@ -46,6 +46,7 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     const heading = page.getByRole("heading", { level: 1 });
     await expect(heading).toHaveText(`Northwind ${run}`);
     await expect(page.getByText("30,000.00 USD").first()).toBeVisible();
+    expect(await axe(page)).toEqual([]);
 
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const form = page.getByRole("form", { name: "Edit record" });

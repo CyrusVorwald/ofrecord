@@ -7,7 +7,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { AddButton } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
-import { Select, TextField } from "@/components/settings/fields";
+import { Select, TextField } from "@/components/fields";
 import {
   applicabilityOf,
   type Comparison,

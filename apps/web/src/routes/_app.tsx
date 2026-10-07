@@ -1,15 +1,9 @@
 import { buttonVariants } from "@ofrecord/ui/components/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@ofrecord/ui/components/empty";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, useParams } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
+import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { AppShell } from "@/components/shell/app-shell";
 import { PageHeader } from "@/components/shell/page-header";
@@ -44,19 +38,15 @@ export const Route = createFileRoute("/_app")({
     <AppLayout>
       <PageHeader crumbs={[{ label: "Not found" }]} />
       <div className="flex flex-1 p-6">
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>
-              <h1>Not found</h1>
-            </EmptyTitle>
-            <EmptyDescription>This page does not exist, or you cannot see it.</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
+        <NotHere
+          title="Not found"
+          description="This page does not exist, or you cannot see it."
+          action={
             <Link to="/work" className={buttonVariants({ variant: "outline", touch: true })}>
               Back to my work
             </Link>
-          </EmptyContent>
-        </Empty>
+          }
+        />
       </div>
     </AppLayout>
   ),

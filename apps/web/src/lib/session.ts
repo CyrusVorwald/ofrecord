@@ -65,6 +65,13 @@ export const managesProject = (session: Session, projectId: string): boolean =>
   mayRun(session, "enable-template", projectId) ||
   mayRun(session, "save-process-version", projectId);
 
+/**
+ * Whether the reader sees the Project's definitions in its settings, Processes, Objects, Forms, and
+ * Policies: whoever may check a process there, the permission they all share.
+ */
+export const managesDefinitions = (session: Session, projectId: string): boolean =>
+  mayRun(session, "check-process", projectId);
+
 /** Sign-in, coming back to `returnTo`, in the Organization the last session named if there was one. */
 export function signInUrl(returnTo: string, organization?: string): string {
   const query = new URLSearchParams({ return_to: returnTo });

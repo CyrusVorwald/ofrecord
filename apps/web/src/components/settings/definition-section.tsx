@@ -6,10 +6,10 @@ import { PlusIcon } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
+import { TextField, useProblems } from "@/components/fields";
 import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { focusShown } from "@/lib/focus";
-import { TextField, useProblems } from "./fields";
 import { useOfflineReason } from "./settings-layout";
 
 /** A row of a definitions section, by the key its page is found by. */

@@ -4,7 +4,12 @@ import { Link, notFound, useNavigate } from "@tanstack/react-router";
 import { Section } from "@/components/section";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { columns, useEditEntry, useSaveRefusal } from "@/components/version-editor";
-import { savedFacts, VersionSection, VersionsList } from "@/components/versions-list";
+import {
+  CurrentVersionLink,
+  savedFacts,
+  VersionSection,
+  VersionsList,
+} from "@/components/versions-list";
 import {
   type Attribute,
   attributeList,
@@ -151,13 +156,10 @@ export function FormVersionPage({
     >
       <VersionSection number={number} facts={savedFacts(version)}>
         {current && current !== version && (
-          <Link
-            to="/projects/$projectSlug/forms/$formSlug"
-            params={params}
-            className="self-start underline underline-offset-4 max-md:py-3"
-          >
-            Current version: {current.version_number}
-          </Link>
+          <CurrentVersionLink
+            number={current.version_number}
+            link={<Link to="/projects/$projectSlug/forms/$formSlug" params={params} />}
+          />
         )}
         <FormFields schema={version.schema} targets={targets} />
       </VersionSection>

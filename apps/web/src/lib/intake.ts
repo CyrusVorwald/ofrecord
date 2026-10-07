@@ -1,5 +1,5 @@
 import type { FormField } from "@ofrecord/schemas";
-import { addressParts } from "@ofrecord/schemas/lists";
+import { addressParts, countedAttributeTypes } from "@ofrecord/schemas/lists";
 import { queryOptions } from "@tanstack/react-query";
 import { apiFetch } from "./api";
 import { keys } from "./keys";
@@ -56,7 +56,8 @@ export function fieldOfAttribute(a: Attribute): ValueField {
     required: a.is_required,
     options: config.options,
     currency: config.currency,
-    multiple: a.is_multi_value && a.type !== "multi_select" && a.type !== "location",
+    // Choices and an address hold their own number of values.
+    multiple: a.is_multi_value && !(countedAttributeTypes as readonly string[]).includes(a.type),
     max: config.max,
     objectId: config.object_id,
   };

@@ -3,7 +3,7 @@ import { api } from "./support/api.ts";
 import { organizationSlug, requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { message, search } from "./support/mailpit.ts";
-import { openSidebar } from "./support/page.ts";
+import { axe, openSidebar } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
@@ -62,6 +62,7 @@ test("an administrator invites a member, grants and revokes a role, and removes 
     await expect(row).toBeFocused();
     await expect(row).toContainText("Invited");
     await expect(row).toContainText("Requester in Purchasing");
+    expect(await axe(page)).toEqual([]);
 
     let sent: Awaited<ReturnType<typeof search>> = [];
     await expect
@@ -135,6 +136,7 @@ test("an administrator creates a project, renames it, enables a template, and ar
     await expect(purchase).toContainText("Enabled");
     await expect(purchase.getByRole("heading", { name: "Verification report" })).toBeFocused();
     await expect(purchase).toContainText("Every approved case passes Legal review.");
+    expect(await axe(page)).toEqual([]);
 
     await page.goto("/work");
     await openSidebar(page);

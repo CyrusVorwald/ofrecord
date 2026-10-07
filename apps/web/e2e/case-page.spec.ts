@@ -4,6 +4,7 @@ import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
+import { addFile } from "./support/purchase.ts";
 
 // The case page against the running app: the reader's own `get-case` sentences, deciding, and a case that moves.
 
@@ -89,8 +90,12 @@ test("a missing reason is refused at the field and the text is kept", async ({
   await confirmed(page, "Approve");
   const reason = page.getByRole("textbox", { name: "Reason" });
   await reason.fill("  ");
+  // Reject is sent once its dry run has answered, here with the refusal the press will meet.
+  const reject = page.getByRole("button", { name: "Reject" });
+  await reject.focus();
+  await expect(reject).toHaveAccessibleDescription(/Reject on Approval needs a reason\./);
   const answered = decideAnswer(page);
-  await page.getByRole("button", { name: "Reject" }).click();
+  await reject.click();
   expect((await answered).status()).toBe(422);
   await expect(reason).toHaveAttribute("aria-invalid", "true");
   await expect(reason).toHaveValue("  ");
@@ -114,12 +119,16 @@ test("a concurrent decision says what changed and asks again", async ({ page, at
   const conflict = decideAnswer(page);
   await approve.click();
   expect((await conflict).status()).toBe(409);
-  const notice = page.getByRole("status").filter({ hasText: "Check the case and decide again." });
+  const notice = page
+    .getByRole("status")
+    .filter({ hasText: "The case changed since you last saw it." });
   await expect(notice).toContainText("Legal review");
   await expect(reason).toHaveValue("Within budget.");
 
+  // The confirmation is asked for again over the case as it now stands, then the press sends.
+  const again = await confirmed(page, "Approve");
   const recorded = decideAnswer(page);
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await again.click();
   expect((await recorded).status()).toBe(200);
   const entries = await history(atReviews.reviewer.ctx, atReviews);
   expect(
@@ -191,4 +200,43 @@ test("the case's crumb closes the requirement onto its row", async ({ page, atRe
   await expect(page).not.toHaveURL(/requirement=/);
   await expect(page.locator("#requirement-budget")).toBeFocused();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+});
+
+test("a decision whose document changed is reconfirmed in one press, its confirmation shown first", async ({
+  page,
+  person,
+  atReviews,
+  baseURL,
+}) => {
+  const requester = await person("requester");
+  await page.context().addCookies((await requester.ctx.storageState()).cookies);
+  // A second version of the submitted quote, added toward the submission, asks it to reconfirm.
+  const evidence = await api(requester.ctx).get<
+    ListPage<{ document_id: string | null; document_type_slug: string | null }>
+  >(`${atReviews.casePath}/evidence?limit=200`);
+  const quote = evidence.items.find((e) => e.document_type_slug === "quote");
+  await addFile({
+    ...atReviews,
+    requester: requester.ctx,
+    baseURL: baseURL as string,
+    type: "quote",
+    name: "Quote",
+    fileName: `quote-${atReviews.run}-2.txt`,
+    contentType: "text/plain",
+    bytes: Buffer.from(`The quote's second version ${atReviews.run}.\n`),
+    requirementId: "documents",
+    documentId: quote?.document_id ?? "",
+  });
+
+  await page.goto(casePage(atReviews.caseId, "documents"));
+  const reconfirm = page.getByRole("button", { name: "Reconfirm", exact: true });
+  await expect(reconfirm).toHaveAccessibleDescription(/\S/);
+  const answer = page.waitForResponse(
+    (r) => /\/reconfirm$/.test(new URL(r.url()).pathname) && !r.url().includes("dry_run"),
+  );
+  await reconfirm.click();
+  expect((await answer).status()).toBe(200);
+  await expect(page.getByRole("button", { name: "Reconfirm", exact: true })).toHaveCount(0);
+  const entries = await history(requester.ctx, atReviews);
+  expect(entries.filter((e) => e.command === "reconfirm")).toHaveLength(1);
 });

@@ -1,3 +1,4 @@
+import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ApiError } from "@/lib/api";
@@ -36,11 +37,25 @@ export function ErrorMessage({ error, children }: { error: unknown; children?: R
   );
 }
 
-/** A page's read that failed, in place of its content. */
-export function LoadError({ what, error }: { what: string; error: unknown }) {
+/**
+ * A page's read that failed, in place of its content. Its heading is the page's when `level` is
+ * 1, else it sits under the page's own.
+ */
+export function LoadError({
+  what,
+  error,
+  level = 2,
+  className,
+}: {
+  what: string;
+  error: unknown;
+  level?: 1 | 2;
+  className?: string;
+}) {
+  const Heading = level === 1 ? "h1" : "h2";
   return (
-    <div className="flex flex-col gap-2 px-4 py-6">
-      <h2 className="text-sm font-medium">{what} could not be loaded</h2>
+    <div className={cn("flex flex-col gap-2 px-4 py-6 md:px-8", className)}>
+      <Heading className="text-sm font-medium">{what} could not be loaded</Heading>
       <ErrorMessage error={error} />
     </div>
   );

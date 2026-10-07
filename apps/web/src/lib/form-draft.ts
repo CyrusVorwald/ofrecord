@@ -17,9 +17,13 @@ export const ownTo: Record<string, keyof Field> = {
 
 const standingIn = /^new_\d+$/;
 
+/** A key from a name as `slugOf` makes one, its words joined by underscores, as fields' and attributes' are. */
+export const underscoreSlug = (name: string, fallback: string) =>
+  slugOf(name, fallback).replaceAll("-", "_");
+
 /** A slug from `label`, its words joined by underscores, numbered from 2 past `taken` and the stand-ins. */
 function mintFieldSlug(label: string, taken: ReadonlySet<string>): string {
-  const base = slugOf(label, "field").replaceAll("-", "_");
+  const base = underscoreSlug(label, "field");
   let slug = base;
   for (let n = 2; taken.has(slug) || standingIn.test(slug); n++) slug = `${base}_${n}`;
   return slug;

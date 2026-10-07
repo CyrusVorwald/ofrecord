@@ -8,7 +8,8 @@ export const OFFLINE_REASON = "You are offline. Changes need a connection.";
 
 /**
  * A button that sends a command: "Sending", busy, and disabled at once, a spinner after 300 ms,
- * and disabled offline. It stays focusable while disabled, so focus is not lost when pressed.
+ * and disabled offline. It stays focusable while disabled, so focus is not lost when pressed, and
+ * names its variant, so which of a panel's buttons leads can be read.
  */
 export function CommandButton({
   pending,
@@ -20,6 +21,7 @@ export function CommandButton({
   const spinner = usePendingIndicator(pending);
   return (
     <Button
+      data-variant={props.variant ?? "default"}
       {...props}
       disabled={disabled || pending || !online}
       focusableWhenDisabled

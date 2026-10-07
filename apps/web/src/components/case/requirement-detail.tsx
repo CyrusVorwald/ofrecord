@@ -90,7 +90,6 @@ export function RequirementDetail({
     (a) => a.command === "add-evidence" && a.requirementId === requirement.id,
   );
   const barredReader = requirement.barred.find((b) => b.actorId === reader);
-  const others = requirement.waitingOn.filter((id) => id !== reader);
   // What is missing or stale is in the explanation, so it is said there alone.
   const { missing, superseded } = requirement.evidence;
   // While documents are missing, adding a file leads where the reader may add one.
@@ -168,12 +167,6 @@ export function RequirementDetail({
           <p className="flex flex-wrap items-center gap-2 text-sm">
             {requirement.dueSentence}
             {requirement.overdue && <Overdue />}
-          </p>
-        )}
-        {others.length > 0 && (
-          <p className="text-sm">
-            <span className="text-muted-foreground">Waiting on </span>
-            <Names ids={others} />
           </p>
         )}
         <div role="status" className="sr-only">

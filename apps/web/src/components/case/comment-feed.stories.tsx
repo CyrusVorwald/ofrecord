@@ -225,6 +225,32 @@ export const ActionsOpen: Story = {
   },
 };
 
+/** A browser that refuses the clipboard: the row says the link was not copied. */
+export const CopyRefused: Story = {
+  name: "Copy link refused",
+  args: { comments: [mine] },
+  beforeEach: () => {
+    const writeText = navigator.clipboard.writeText;
+    navigator.clipboard.writeText = () => Promise.reject(new DOMException("Denied"));
+    return () => {
+      navigator.clipboard.writeText = writeText;
+    };
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole("button", {
+        name: "Actions for the comment by Ada Approver",
+      }),
+    );
+    const menu = await within(document.body).findByRole("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Copy link" }));
+    await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "The link could not be copied.",
+    );
+  },
+};
+
 /** Someone else's comment: no Delete, but for whoever manages the project. */
 export const OthersComment: Story = {
   name: "Another's comment",

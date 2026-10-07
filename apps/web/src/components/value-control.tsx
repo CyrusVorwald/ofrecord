@@ -1,5 +1,4 @@
 import { addressParts } from "@ofrecord/schemas/lists";
-import { Button } from "@ofrecord/ui/components/button";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import {
   Field,
@@ -18,9 +17,10 @@ import {
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useQuery } from "@tanstack/react-query";
-import { PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { AddButton } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
+import { two } from "@/lib/format";
 import type { ValueField } from "@/lib/intake";
 import { actorDirectory, recordName, records } from "@/lib/tables";
 
@@ -168,16 +168,7 @@ function Several({
           autoFocus={i >= Math.max(values.length, 1)}
         />
       ))}
-      <Button
-        variant="outline"
-        size="sm"
-        touch
-        className="self-start"
-        onClick={() => setSlots((s) => [...s, s.length])}
-      >
-        <PlusIcon aria-hidden />
-        Add another
-      </Button>
+      <AddButton onClick={() => setSlots((s) => [...s, s.length])}>Add another</AddButton>
     </div>
   );
 }
@@ -238,7 +229,6 @@ function Address({ control, value }: { control: ControlProps; value: unknown }) 
   );
 }
 
-const two = (n: number) => String(n).padStart(2, "0");
 /** An instant as the browser's date and time field holds it, in the reader's time zone. */
 const localTime = (instant: Date) =>
   `${instant.getFullYear()}-${two(instant.getMonth() + 1)}-${two(instant.getDate())}T${two(instant.getHours())}:${two(instant.getMinutes())}`;

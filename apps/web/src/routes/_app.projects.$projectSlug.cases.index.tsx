@@ -11,7 +11,7 @@ import { CaseList, CaseListSkeleton } from "@/components/cases/case-list";
 import { FilterBar, focusFilter } from "@/components/cases/filter-bar";
 import { NewCaseLink } from "@/components/cases/new-case-link";
 import { ViewsBar } from "@/components/cases/views-bar";
-import { EnableTemplateLink, NoCases, NotHere } from "@/components/empty-states";
+import { EnableTemplateLink, NotHere } from "@/components/empty-states";
 import { LoadError } from "@/components/error-message";
 import { PageHeader } from "@/components/shell/page-header";
 import {
@@ -87,8 +87,11 @@ function CasesPage() {
     const why = emptyTitle(search, view, project.name);
     if (why.kind === "none") {
       return (
-        <NoCases
-          start={
+        <NotHere
+          title="No cases yet"
+          description="Cases started in this project appear here."
+          level={2}
+          action={
             (mayStart && <NewCaseLink projectSlug={project.slug} />) ||
             (mayEnable && <EnableTemplateLink projectSlug={project.slug} />)
           }
@@ -108,7 +111,7 @@ function CasesPage() {
       <NotHere
         title={why.title}
         level={2}
-        back={
+        action={
           clear && (
             <Button
               variant="outline"

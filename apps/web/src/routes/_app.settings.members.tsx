@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { MembersError, MembersPage, MembersSkeleton } from "@/components/settings/members";
+import { LoadError } from "@/components/error-message";
+import { MembersPage, MembersSkeleton } from "@/components/settings/members";
+import { SettingsLayout } from "@/components/settings/settings-layout";
 import { administers } from "@/lib/session";
 import { grantList, memberList, roleList } from "@/lib/tables";
 
@@ -14,6 +16,10 @@ export const Route = createFileRoute("/_app/settings/members")({
     ]);
   },
   pendingComponent: MembersSkeleton,
-  errorComponent: MembersError,
+  errorComponent: ({ error }) => (
+    <SettingsLayout section="Members">
+      <LoadError what="The members" error={error} className="p-0 md:p-0" />
+    </SettingsLayout>
+  ),
   component: MembersPage,
 });
