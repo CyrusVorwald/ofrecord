@@ -3,6 +3,7 @@ import type {
   CaseDetail,
   contracts,
   ErrorCode,
+  HeldCheck,
   InputOf,
   Issue,
   OutputOf,
@@ -32,6 +33,8 @@ export class ApiError extends Error {
   readonly changes: string[] | undefined;
   /** The findings that refused a process version, beside `blocking-findings`. */
   readonly report: VerificationReport | undefined;
+  /** The Checks that hold a submit, beside `check-held` (A). */
+  readonly checks: HeldCheck[] | undefined;
 
   constructor(status: number, body: Failure) {
     super(body.error.message);
@@ -44,6 +47,7 @@ export class ApiError extends Error {
     this.current = body.current;
     this.changes = body.changes;
     this.report = body.report;
+    this.checks = body.checks;
   }
 }
 

@@ -1,6 +1,7 @@
 import {
   asks,
   byCodeUnit,
+  checkedFor,
   dueText,
   evaluate,
   evidenceStanding,
@@ -23,6 +24,9 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/index";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { checksCeilingInForce } from "../checks/ceiling.ts";
+import { checksOfType } from "../checks/inputs.ts";
+import { caseChecks } from "../checks/views.ts";
 import { unreadCount } from "../comments/unread.ts";
 import { notFound } from "../errors.ts";
 import { actorNames } from "../members.ts";
@@ -35,7 +39,7 @@ import {
   type SortKey,
   textKey,
 } from "../pagination.ts";
-import { implement } from "../registry/definition.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
@@ -43,11 +47,11 @@ import { RequirementCatalog } from "./catalog.ts";
 import { type AssignmentBase, caseDetail, namedAssignment } from "./detail.ts";
 import { caseReaders, poolAsks } from "./eligibility.ts";
 import {
+  asShown,
   type EvidenceItemRow,
   evidenceItemSelect,
   evidenceItems,
   standingOf,
-  withStanding,
 } from "./evidence-items.ts";
 import { withHistorySentences } from "./history-names.ts";
 import { loadCase, organizationNames } from "./load-state.ts";
@@ -467,7 +471,8 @@ const listEvidence = implement(contracts.listEvidence, {
       (p) =>
         sql`${evidenceItemSelect(ctx, null)} WHERE e.case_id = ${loaded.row.id} AND ${p.after} ${p.tail}`,
     );
-    return { ...found, items: withStanding(found.items, loaded.state) };
+    const checks = await caseChecks(ctx.tx, loaded, null);
+    return { ...found, items: asShown(found.items, loaded.state, checks) };
   },
 });
 
@@ -481,7 +486,8 @@ const getEvidence = implement(contracts.getEvidence, {
     if (!item) throw notFound("That evidence was not found.");
     const loaded = await loadCase(ctx.tx, { caseId: item.case_id });
     ctx.require("project.read", loaded.row.project_id);
-    return standingOf(item, evidenceStanding(loaded.state));
+    const checks = await caseChecks(ctx.tx, loaded, null);
+    return { ...standingOf(item, evidenceStanding(loaded.state)), checks: checks.of(item) };
   },
 });
 
@@ -610,6 +616,26 @@ export const listAssignments = implement(contracts.listAssignments, {
   },
 });
 
+/**
+ * The Checks a submission runs, the Requirement's own then each document type's it asks for, each
+ * once; none for another kind of Requirement or while Checks are off.
+ */
+async function submissionChecks(
+  ctx: OperationContext,
+  definition: ProcessDefinition,
+  requirement: { id: string; kind: string },
+) {
+  if (requirement.kind !== "submission") return [];
+  const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
+  if (ceiling === "off") return [];
+  const spec = definition.requirements.find((r) => r.id === requirement.id);
+  const checks = [
+    ...(spec?.checks ?? []),
+    ...(spec?.requires?.documents ?? []).flatMap((d) => checksOfType(definition, d.type)),
+  ];
+  return [...new Map(checks.map((c) => [c.id, { check_id: c.id, name: c.name }])).values()];
+}
+
 const getAssignment = implement(contracts.getAssignment, {
   scope: "handler",
   async handler(ctx, input) {
@@ -626,6 +652,7 @@ const getAssignment = implement(contracts.getAssignment, {
     const requirement = evaluation.requirements.find((r) => r.id === a.requirement_id);
     if (!requirement) throw notFound("That assignment was not found.");
     const { project_id, case_title, ...row } = a;
+    const checks = await submissionChecks(ctx, loaded.definition, requirement);
     return {
       assignment: namedAssignment(
         row,
@@ -640,12 +667,18 @@ const getAssignment = implement(contracts.getAssignment, {
       ),
       case: loaded.row,
       requirement,
-      evidence: await evidenceItems(ctx, {
-        caseId: a.case_id,
-        state: loaded.state,
-        asOf: null,
-        requirementRowId: a.case_requirement_id,
-      }),
+      evidence: await evidenceItems(
+        ctx,
+        {
+          caseId: a.case_id,
+          state: loaded.state,
+          asOf: null,
+          requirementRowId: a.case_requirement_id,
+        },
+        await caseChecks(ctx.tx, loaded, null),
+      ),
+      checks,
+      checked_for: checkedFor(checks.map((c) => c.name)),
     };
   },
 });

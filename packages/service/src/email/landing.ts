@@ -30,7 +30,7 @@ import { loadCase } from "../cases/load-state.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import { type CaseHeading, caseFacts, readCaseHeading } from "../cases/summary.ts";
 import { heldCheck, holds, raised, standing, unique } from "../checks/hold.ts";
-import { storedRun } from "../checks/operations.ts";
+import { storedRun } from "../checks/views.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
 import { signedFile } from "../documents/files.ts";
 import { activeMembers, actorNames } from "../members.ts";

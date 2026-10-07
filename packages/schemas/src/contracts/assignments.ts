@@ -58,10 +58,17 @@ export const getAssignment = contract({
     case: CaseRow,
     requirement: RequirementEvaluation,
     evidence: z.array(EvidenceItem),
+    /**
+     * The Checks a submission runs: the Requirement's own, then those of each document type it asks
+     * for; empty for another kind of Requirement or while Checks are off (A).
+     */
+    checks: z.array(z.object({ check_id: z.string(), name: z.string() })),
+    /** The engine's sentence: what the requester's submit is checked for; null when no Check runs. */
+    checked_for: z.string().nullable(),
   }),
   permissions: ["project.read"],
   description:
-    "One assignment: what the requirement needs, the evidence added toward it, who else must act, and the deadline.",
+    "One assignment: what the requirement needs, the evidence added toward it, the checks a submission runs, who else must act, and the deadline.",
 });
 
 export const assignmentContracts = [listAssignments, getAssignment];

@@ -53,6 +53,8 @@ export function caseDetail(overrides: { version?: number; title?: string } = {})
     evidence: [],
     decision_evidence_ids: [],
     decisions: [],
+    check_advice: null,
+    requirement_checks: {},
   } satisfies CaseDetail;
 }
 

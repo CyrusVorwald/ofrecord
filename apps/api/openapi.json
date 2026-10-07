@@ -599,6 +599,12 @@
           "case": {
             "$ref": "#/components/schemas/CaseRow"
           },
+          "check_advice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "decision_evidence_ids": {
             "items": {
               "type": "string"
@@ -632,6 +638,15 @@
           "process_version_number": {
             "type": "integer"
           },
+          "requirement_checks": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/EvidenceCheck"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
           "title": {
             "type": "string"
           }
@@ -646,7 +661,9 @@
           "assignments",
           "evidence",
           "decision_evidence_ids",
-          "decisions"
+          "decisions",
+          "check_advice",
+          "requirement_checks"
         ],
         "type": "object"
       },
@@ -1824,6 +1841,12 @@
           "case": {
             "$ref": "#/components/schemas/CaseRow"
           },
+          "check_advice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "decision_evidence_ids": {
             "items": {
               "type": "string"
@@ -1866,6 +1889,15 @@
           "process_version_number": {
             "type": "integer"
           },
+          "requirement_checks": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/EvidenceCheck"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
           "title": {
             "type": "string"
           },
@@ -1887,6 +1919,8 @@
           "evidence",
           "decision_evidence_ids",
           "decisions",
+          "check_advice",
+          "requirement_checks",
           "history_id",
           "xid",
           "difference"
@@ -2624,6 +2658,49 @@
         ],
         "type": "object"
       },
+      "EvidenceCheck": {
+        "properties": {
+          "check_id": {
+            "type": "string"
+          },
+          "check_name": {
+            "type": "string"
+          },
+          "check_run_id": {
+            "type": "string"
+          },
+          "requester_sentence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "enum": [
+              "clear",
+              "concern",
+              "unsure",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "reviewer_sentences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "check_run_id",
+          "check_id",
+          "check_name",
+          "result",
+          "requester_sentence",
+          "reviewer_sentences"
+        ],
+        "type": "object"
+      },
       "EvidenceItem": {
         "properties": {
           "case_id": {
@@ -2637,6 +2714,12 @@
           },
           "channel": {
             "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceCheck"
+            },
+            "type": "array"
           },
           "content_type": {
             "type": [
@@ -2846,7 +2929,8 @@
           "stale",
           "stale_sentence",
           "superseded_by_evidence_id",
-          "superseded_sentence"
+          "superseded_sentence",
+          "checks"
         ],
         "type": "object"
       },
@@ -6696,7 +6780,7 @@
     },
     "/api/v1/assignments/{assignment_id}": {
       "get": {
-        "description": "One assignment: what the requirement needs, the evidence added toward it, who else must act, and the deadline.",
+        "description": "One assignment: what the requirement needs, the evidence added toward it, the checks a submission runs, who else must act, and the deadline.",
         "operationId": "get-assignment",
         "parameters": [
           {
@@ -6723,6 +6807,30 @@
                         "case": {
                           "$ref": "#/components/schemas/CaseRow"
                         },
+                        "checked_for": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "checks": {
+                          "items": {
+                            "properties": {
+                              "check_id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "check_id",
+                              "name"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "evidence": {
                           "items": {
                             "$ref": "#/components/schemas/EvidenceItem"
@@ -6737,7 +6845,9 @@
                         "assignment",
                         "case",
                         "requirement",
-                        "evidence"
+                        "evidence",
+                        "checks",
+                        "checked_for"
                       ],
                       "type": "object"
                     },

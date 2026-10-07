@@ -41,6 +41,15 @@ const form = evidence(4, {
   file_text: null,
 });
 const hidden = evidence(5, { document_id: null, document_name: null, file_text: null });
+/** Result `n` of a Check on an item, in the given sentences. */
+const result = (n: number, reviewer_sentences: string[]) => ({
+  check_run_id: `0190a000-0000-7000-8000-0000000c000${n}`,
+  check_id: `check-${n}`,
+  check_name: `Check ${n}`,
+  result: "concern" as const,
+  requester_sentence: `Sentinel requester ${n}.`,
+  reviewer_sentences,
+});
 
 const meta = {
   title: "Case/Evidence",
@@ -133,5 +142,74 @@ export const DownloadLinkElsewhere: Story = {
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
       "The download link is not one the app can open.",
     );
+  },
+};
+
+/** Each item's Check results in the engine's words, the override with them, and the advice once. */
+export const WithResults: Story = {
+  name: "With results",
+  args: {
+    advice: "Sentinel a check is advice.",
+    items: [
+      { ...form, checks: [result(1, ["Sentinel Vendor named found no concern."])] },
+      {
+        ...newer,
+        checks: [
+          result(2, [
+            "Sentinel Vendor on quote found a concern.",
+            "Sentinel Riley Requester submitted despite this concern.",
+          ]),
+          result(3, ["Sentinel Quoted amount found no concern."]),
+        ],
+      },
+      sheet,
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getAllByText("Sentinel a check is advice.")).toHaveLength(1);
+    for (const sentence of [
+      "Sentinel Vendor named found no concern.",
+      "Sentinel Vendor on quote found a concern.",
+      "Sentinel Riley Requester submitted despite this concern.",
+      "Sentinel Quoted amount found no concern.",
+    ])
+      await expect(canvas.getByText(sentence)).toBeVisible();
+    // An item with no result carries no list.
+    await expect(canvas.getAllByRole("list", { name: "Checks" })).toHaveLength(2);
+  },
+};
+
+/**
+ * To one asked to submit toward the requirement, its files' results and its own in the requester's
+ * words, its own after its files; beside a replaced file, muted as the file is.
+ */
+export const ForTheRequester: Story = {
+  name: "For the requester",
+  args: {
+    advice: "Sentinel a check is advice.",
+    within: "documents",
+    submitting: ["documents"],
+    items: [
+      { ...old, checks: [result(1, ["Sentinel reviewer 1."])] },
+      { ...newer, checks: [result(2, ["Sentinel reviewer 2."])] },
+    ],
+    checks: [result(4, ["Sentinel reviewer 4."])],
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getAllByText("Sentinel a check is advice.")).toHaveLength(1);
+    await expect(canvas.getByText("Sentinel requester 2.")).toBeVisible();
+    await expect(canvas.queryByText("Sentinel reviewer 2.")).toBeNull();
+    const lists = canvas.getAllByRole("list", { name: "Checks" });
+    await expect(lists[0]).toHaveClass("text-muted-foreground");
+    await expect(lists.at(-1)).toHaveTextContent("Sentinel requester 4.");
+  },
+};
+
+/** The advice shows only above results, so a list with none has no advice. */
+export const AdviceWithoutResults: Story = {
+  name: "Advice without results",
+  args: { advice: "Sentinel a check is advice." },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText("Sentinel a check is advice.")).toBeNull();
   },
 };

@@ -2,9 +2,12 @@ import type {
   AssignmentListItem,
   CaseDetail,
   CaseListItem,
+  Check,
+  CheckRunView,
   Evaluation,
   EvidenceItem,
   FormSchema,
+  HeldCheck,
   HistoryEntryPublic,
   ProcessDefinition,
   RequirementEvaluation,
@@ -212,9 +215,85 @@ export function evidence(n: number, fields: Partial<EvidenceItem> = {}): Evidenc
     stale_sentence: null,
     superseded_by_evidence_id: null,
     superseded_sentence: null,
+    checks: [],
     ...fields,
   };
 }
+
+/** The purchase request's Check on the vendor's name, which reads the Vendor field and advises. */
+export const vendorNamed: Check = {
+  id: "vendor-named",
+  name: "Vendor named",
+  question: "Is the vendor a placeholder rather than a company's name?",
+  answer: { type: "yes_no", expect: "no" },
+  reads: [{ field: "vendor" }],
+  setting: "advise",
+  advice: "Sentinel name the vendor as on the quote.",
+};
+
+/** Run `n` of `check` on a draft, a concern by default, its sentences sentinels naming the Check. */
+export function checkRun(
+  n: number,
+  check: Check,
+  fields: Partial<CheckRunView> = {},
+): CheckRunView {
+  return {
+    id: `0190a000-0000-7000-8000-0000000c${String(n).padStart(4, "0")}`,
+    project_id: PROJECT_ID,
+    process_id: PROCESS_ID,
+    process_version_id: "0190a000-0000-7000-8000-0000000000cc",
+    check_id: check.id,
+    check_snapshot: check,
+    attached_to: "form",
+    moment: "filling",
+    case_id: null,
+    case_requirement_id: null,
+    decision_id: null,
+    ask_id: null,
+    inputs: [],
+    input_hash: "0".repeat(64),
+    questions: [],
+    answers: null,
+    result: "concern",
+    unavailable_reason: null,
+    confidence: 0.9,
+    compared: null,
+    steering_suspected: false,
+    setting_authored: check.setting,
+    setting_in_force: check.setting,
+    threshold: 0.8,
+    sampled: false,
+    adapter: "fixture",
+    model_name: "fixture",
+    model_version: "1",
+    input_units: null,
+    output_units: null,
+    latency_ms: null,
+    channel: "web",
+    asked_by_actor_id: people.ada.id,
+    created_at: "2026-09-27T10:00:00.000Z",
+    check_name: check.name,
+    check_version: 1,
+    requirement_id: null,
+    requirement_name: null,
+    requester_sentence: `Sentinel concern from ${check.name}.`,
+    reviewer_sentences: [`Sentinel ${check.name} found a concern.`],
+    override: null,
+    ...fields,
+  };
+}
+
+/** A Check that holds a submit, as `check-held` lists it, its sentences sentinels. */
+export const heldCheck = (n: number, check: Check): HeldCheck => ({
+  check_run_id: checkRun(n, check).id,
+  check_id: check.id,
+  check_name: check.name,
+  requirement_id: null,
+  requirement_name: null,
+  result: "concern",
+  sentence: `Sentinel ${check.name} holds this.`,
+  prompt: "Sentinel fix this or give a reason.",
+});
 
 type Decision = CaseDetail["decisions"][number];
 /** A decision as recorded on the budget review, citing the procurement policy. */

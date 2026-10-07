@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { caseDetail, CASE_ID as caseId, json, PROJECT_ID as projectId } from "../testing/fixtures";
-import { caseOptions, validateCaseSearch, writeCaseDetail } from "./case";
+import { caseOptions, previewFor, submitting, validateCaseSearch, writeCaseDetail } from "./case";
 import { keys } from "./keys";
 
 describe("writing a case the server answered", () => {
@@ -77,5 +77,29 @@ describe("the case page's search", () => {
     expect(validateCaseSearch({ act: "reassign" })).toEqual({});
     expect(validateCaseSearch({ requirement: "", act: "remove" })).toEqual({});
     expect(validateCaseSearch({ act: ["add"] })).toEqual({});
+  });
+});
+
+describe("a tier 4 confirmation", () => {
+  it("is the dry run only while it was asked for exactly the body a press sends", () => {
+    const preview = { data: "Sentinel confirmation." };
+    const body = {
+      outcome: "Submit",
+      check_overrides: [{ check_run_id: "r", reason_kind: "other" }],
+    };
+    expect(previewFor(preview, null, body)).toBeUndefined();
+    expect(previewFor(preview, structuredClone(body), body)).toBe(preview);
+    expect(previewFor(preview, { ...body, rationale: "Typed since." }, body)).toBeUndefined();
+    expect(previewFor(preview, { outcome: "Submit" }, body)).toBeUndefined();
+  });
+});
+
+describe("the requirements a reader submits to", () => {
+  it("are the submissions waiting on the reader", () => {
+    const detail = caseDetail();
+    const kinds = ["submission", "review", "submission"] as const;
+    const requirements = kinds.map((kind, i) => ({ id: `r${i}`, kind }));
+    const evaluation = { ...detail.evaluation, requirements, waitingOnYou: ["r0", "r1"] };
+    expect(submitting({ ...detail, evaluation } as never)).toEqual(["r0"]);
   });
 });

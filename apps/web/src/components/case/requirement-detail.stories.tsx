@@ -1,17 +1,19 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { notifyManager, useSuspenseQuery } from "@tanstack/react-query";
-import { expect, waitFor } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import { caseOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
+  assignmentRow,
   CASE_ID,
   caseQueries,
   decision,
   evidence,
   mockApi,
   PROJECT_ID,
+  people,
   previews,
   requirementOf,
   storyCase,
@@ -341,5 +343,92 @@ export const AddedUnderLoad: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Add file" }));
     const link = await canvas.findByRole("link", { name: "Sentinel added quote" });
     await waitFor(() => expect(link).toHaveFocus());
+  },
+};
+
+const mine = assignmentRow(1, {
+  case_id: CASE_ID,
+  requirement_id: "documents",
+  requirement_kind: "submission",
+  assignee_actor_id: people.ada.id,
+  assignee_role: null,
+});
+const checking = storyCase({
+  assignments: [mine],
+  evaluation: {
+    waitingOnYou: ["documents"],
+    actions: [{ command: "add-evidence", requirementId: "documents" }],
+  },
+});
+/** The reader's submission opens with what it is checked for, as the Assignment's read says it. */
+export const CheckedFor: Story = {
+  name: "Checked for",
+  args: {
+    detail: checking,
+    requirement: requirementOf(checking, "documents", { status: "open" }),
+  },
+  beforeEach: () =>
+    mockApi([
+      previews,
+      [
+        new RegExp(`GET .*/assignments/${mine.id}$`),
+        () =>
+          json(200, {
+            assignment: mine,
+            case: checking.case,
+            requirement: requirementOf(checking, "documents"),
+            evidence: [],
+            checks: [{ check_id: "vendor-on-quote", name: "Vendor on quote" }],
+            checked_for: "Sentinel what you submit is checked for.",
+          }),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    const line = await canvas.findByText("Sentinel what you submit is checked for.");
+    const explanation = canvas.getByText("Sentinel Quote and justification explanation.");
+    await expect(
+      explanation.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  },
+};
+
+/** Another reader's requirement asks for no Assignment and says nothing of its Checks. */
+export const NotCheckedFor: Story = {
+  name: "Not checked for",
+  args: { detail: checking, requirement: requirementOf(checking, "budget") },
+  play: async ({ canvas }) => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect(canvas.queryByText("Sentinel what you submit is checked for.")).toBeNull();
+  },
+};
+
+/** The requirement's own Checks that read no file follow its evidence, in the submitter's words. */
+export const OwnChecks: Story = {
+  ...CheckedFor,
+  name: "Own checks",
+  args: {
+    detail: {
+      ...checking,
+      check_advice: "Sentinel a check is advice.",
+      requirement_checks: {
+        documents: [
+          {
+            check_run_id: "0190a000-0000-7000-8000-0000000c0009",
+            check_id: "reason-given",
+            check_name: "Reason given",
+            result: "concern",
+            requester_sentence: "Sentinel give a reason.",
+            reviewer_sentences: ["Sentinel Reason given found a concern."],
+          },
+        ],
+      },
+    },
+    requirement: requirementOf(checking, "documents", { status: "open" }),
+  },
+  play: async ({ canvas }) => {
+    const evidence = within(await canvas.findByRole("region", { name: "Evidence" }));
+    await expect(evidence.getByText("Sentinel a check is advice.")).toBeVisible();
+    await expect(evidence.getByText("Sentinel give a reason.")).toBeVisible();
+    await expect(evidence.queryByText("Sentinel Reason given found a concern.")).toBeNull();
   },
 };

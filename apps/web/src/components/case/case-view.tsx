@@ -17,7 +17,7 @@ import { Section } from "@/components/section";
 import { type PaletteGroup, usePaletteGroups } from "@/components/shell/command-palette";
 import { CaseStateBadge } from "@/components/status";
 import { textLink } from "@/components/tab-link";
-import { type CaseSearch, openAct } from "@/lib/case";
+import { type CaseSearch, openAct, submitting } from "@/lib/case";
 import { focusComposer, useMayComment } from "@/lib/comments";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
@@ -315,6 +315,8 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
                   items={detail.evidence}
                   requirements={evaluation.requirements}
                   added
+                  advice={detail.check_advice}
+                  submitting={submitting(detail)}
                 />
               ) : (
                 <p className="text-sm text-muted-foreground">

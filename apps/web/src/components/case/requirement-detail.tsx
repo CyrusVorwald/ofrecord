@@ -1,6 +1,7 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { buttonVariants } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
+import { useQuery } from "@tanstack/react-query";
 import { Link, type UseNavigateResult, useNavigate } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
@@ -8,8 +9,10 @@ import { ActorName } from "@/components/actor-name";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Section } from "@/components/section";
 import { Overdue, RequirementStatusBadge } from "@/components/status";
-import type { Act, CaseSearch } from "@/lib/case";
+import { apiFetch } from "@/lib/api";
+import { type Act, type CaseSearch, submitting } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
+import { keys } from "@/lib/keys";
 import { useSession } from "@/lib/session";
 import { AddFile } from "./add-file";
 import { DecisionPanel } from "./decision-panel";
@@ -77,6 +80,8 @@ export function RequirementDetail({
     const item = detail.evidence.find((e) => e.id === id);
     return item && (intake === null || item.form_response_id !== intake) ? [item] : [];
   });
+  // Its own Checks' results that read no file, after its evidence (A).
+  const own = detail.requirement_checks[requirement.id] ?? [];
   const decisions = detail.decisions.filter((d) => d.requirement_id === requirement.id);
   const deciding = evaluation.actions.some(
     (a) => a.command === "decide" && a.requirementId === requirement.id,
@@ -156,6 +161,7 @@ export function RequirementDetail({
           </Link>
         </div>
         <p className="text-pretty">{requirement.explanation}</p>
+        <CheckedFor detail={detail} requirementId={requirement.id} />
         {requirement.whyYouMayAct && (
           <p className="text-sm text-pretty text-muted-foreground">{requirement.whyYouMayAct}</p>
         )}
@@ -183,13 +189,16 @@ export function RequirementDetail({
         onDone={announce}
       />
 
-      {cited.length > 0 && (
+      {[...cited, ...own].length > 0 && (
         <Section title="Evidence" level={3}>
           <EvidenceList
             items={cited}
             requirements={evaluation.requirements}
             within={requirement.id}
             fresh={added?.version === detail.case.version ? added.id : undefined}
+            advice={detail.check_advice}
+            checks={own}
+            submitting={submitting(detail)}
           />
           {superseded.map((sentence) => (
             <p key={sentence} className="text-sm text-pretty text-muted-foreground">
@@ -255,6 +264,28 @@ export function RequirementDetail({
       )}
     </section>
   );
+}
+
+/**
+ * What the reader's submission is checked for, from their open Assignment on the requirement, as
+ * `get-assignment` says it, for a submission only (A); nothing while it is read, or when nothing
+ * checks it.
+ */
+function CheckedFor({ detail, requirementId }: { detail: CaseDetail; requirementId: string }) {
+  const reader = useSession().actor.id;
+  const mine = submitting(detail).includes(requirementId)
+    ? detail.assignments.find(
+        (a) => a.requirement_id === requirementId && (a.assignee_actor_id ?? reader) === reader,
+      )
+    : undefined;
+  // Under its case, so the case's changes reach it.
+  const checkedFor = useQuery({
+    queryKey: keys.assignment(detail.case.id, mine?.id ?? ""),
+    queryFn: ({ signal }) =>
+      apiFetch("get-assignment", { assignment_id: mine?.id ?? "" }, { signal }),
+    enabled: mine !== undefined,
+  }).data?.checked_for;
+  return checkedFor ? <p className="text-sm text-pretty">{checkedFor}</p> : null;
 }
 
 function Names({ ids }: { ids: string[] }) {

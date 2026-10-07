@@ -15,6 +15,7 @@ import {
   InputGroupText,
 } from "@ofrecord/ui/components/input-group";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { Spinner } from "@ofrecord/ui/components/spinner";
 import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
@@ -41,13 +42,19 @@ export function ValueControl({
   id,
   problem,
   value,
+  notes = [],
+  busy = false,
 }: {
   field: ValueField;
   id: string;
   problem: string | undefined;
   value?: unknown;
+  /** Said under the field and describing it, never announced: a Check's concerns (A). */
+  notes?: string[];
+  /** A spinner where the note lands, while what the field is checked by is read. */
+  busy?: boolean;
 }) {
-  const described = describedBy(field, id, problem);
+  const described = describedBy(field, id, problem, notes.length > 0);
   const control: ControlProps = {
     id,
     name: field.slug,
@@ -69,7 +76,12 @@ export function ValueControl({
   const description = field.description && (
     <FieldDescription id={`${id}-description`}>{field.description}</FieldDescription>
   );
-  const error = <FieldProblem id={id} problem={problem} />;
+  const error = (
+    <>
+      <FieldNote id={id} notes={notes} busy={busy} />
+      <FieldProblem id={id} problem={problem} />
+    </>
+  );
   const invalid = problem ? true : undefined;
 
   if (field.type === "checkbox") {
@@ -121,11 +133,26 @@ export function ValueControl({
   );
 }
 
-/** What describes a field's control: its description, a currency's code, and its problem. */
-const describedBy = (field: ValueField, id: string, problem: string | undefined) =>
+/** What a field's Checks say under it, where a spinner stands while they are read (A). */
+const FieldNote = ({ id, notes, busy }: { id: string; notes: string[]; busy: boolean }) => (
+  <>
+    {busy && <Spinner aria-hidden className="size-3.5 text-muted-foreground" />}
+    {notes.length > 0 && (
+      <div id={`${id}-note`} className="flex flex-col gap-1 text-sm text-pretty">
+        {notes.map((note) => (
+          <p key={note}>{note}</p>
+        ))}
+      </div>
+    )}
+  </>
+);
+
+/** What describes a field's control: its description, a currency's code, its note, and its problem. */
+const describedBy = (field: ValueField, id: string, problem: string | undefined, noted: boolean) =>
   [
     field.description && `${id}-description`,
     field.currency && `${id}-currency`,
+    noted && `${id}-note`,
     problem && `${id}-error`,
   ]
     .filter(Boolean)

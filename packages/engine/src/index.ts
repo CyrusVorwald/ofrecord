@@ -17,6 +17,7 @@ import type { Actor, CaseState } from "./state.ts";
 
 export {
   CHECK_ADVICE,
+  checkedFor,
   heldPrompt,
   heldSentence,
   overrideConfirmation,

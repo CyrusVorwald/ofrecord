@@ -34,8 +34,16 @@ export async function writeCaseDetail(queryClient: QueryClient, detail: CaseDeta
     evidence,
     decision_evidence_ids: detail.decision_evidence_ids,
     decisions,
+    check_advice: detail.check_advice,
+    requirement_checks: detail.requirement_checks,
   });
 }
+
+/** The requirements the reader is asked to submit to, beside whose files a result is theirs to read. */
+export const submitting = ({ evaluation }: CaseDetail) =>
+  evaluation.requirements
+    .filter((r) => r.kind === "submission" && evaluation.waitingOnYou.includes(r.id))
+    .map((r) => r.id);
 
 export type Preview = Extract<Output<CaseCommandName>, { dry_run: true }>;
 
@@ -65,6 +73,13 @@ export function awaitsConfirmation(
   else if (preview.isError) void preview.refetch();
   return true;
 }
+
+/**
+ * `preview`, while the body it was asked for is `body`, the one a press now sends: a tier 4 press
+ * sends only on the confirmation of exactly its body.
+ */
+export const previewFor = <P>(preview: P, asked: unknown, body: unknown) =>
+  asked !== null && JSON.stringify(asked) === JSON.stringify(body) ? preview : undefined;
 
 /** The forms that change a requirement, each opened on the requirement in `requirement`. */
 const requirementActs = ["reassign", "waive", "reopen", "remove"] as const;

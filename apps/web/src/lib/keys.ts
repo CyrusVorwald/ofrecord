@@ -17,6 +17,11 @@ export const keys = {
   casePreviews: (id: string) => ["preview", id] as const,
   casePreview: (id: string, command: string, body: Params) =>
     ["preview", id, command, body] as const,
+  /** A start's dry run, by its body, which no case's change makes stale. */
+  startPreview: (projectId: string, body: Params) =>
+    ["preview", "start-case", projectId, body] as const,
+  /** One Assignment as `get-assignment` reads it, under its case so the case's changes reach it. */
+  assignment: (caseId: string, id: string) => ["case", caseId, "assignment", id] as const,
   /** A table's lists outside any case, or those whose parameters include `params`. */
   lists: (table: string, params: Params = {}) => [table, params] as const,
   list: (table: string, params: Params, paging: "all" | "pages") => [

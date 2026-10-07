@@ -1,4 +1,4 @@
-import type { EvidenceItem } from "@ofrecord/schemas";
+import type { EvidenceCheck, EvidenceItem } from "@ofrecord/schemas";
 import { Badge } from "@ofrecord/ui/components/badge";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link, useSearch } from "@tanstack/react-router";
@@ -15,7 +15,10 @@ import { DownloadButton } from "./download-button";
  * see opens in the page by its name, and downloads beside it; while it is open its row is marked and
  * its link, as the router marks a link to the page shown, is `aria-current="page"`. `added` shows
  * who added each item and when, and the group of the requirement `within` names, the one shown,
- * goes without its name. The item `fresh` names, just added by the reader, is marked so.
+ * goes without its name. The item `fresh` names, just added by the reader, is marked so. Each item
+ * carries its Checks' results, and `checks`, the requirement's own, follow the items, with the
+ * server's `advice` once above the list when any does (A); beside a file toward a requirement in
+ * `submitting`, which the reader is asked to submit, they are the requester's sentences.
  */
 export function EvidenceList({
   items,
@@ -23,12 +26,18 @@ export function EvidenceList({
   added = false,
   within,
   fresh,
+  advice,
+  checks = [],
+  submitting = [],
 }: {
   items: EvidenceItem[];
   requirements: { id: string; name: string }[];
   added?: boolean;
   within?: string;
   fresh?: string | undefined;
+  advice?: string | null;
+  checks?: EvidenceCheck[] | undefined;
+  submitting?: string[];
 }) {
   const groups = [{ id: null, name: null }, ...requirements].flatMap((group) => {
     const toward = items
@@ -38,6 +47,9 @@ export function EvidenceList({
   });
   return (
     <div className="flex flex-col gap-4">
+      {advice && [checks, ...items.map((item) => item.checks)].some((c) => c.length > 0) && (
+        <p className="text-sm text-pretty text-muted-foreground">{advice}</p>
+      )}
       {groups.map((group) => (
         <div key={group.id ?? "case"} className="flex flex-col gap-1">
           {group.name && group.id !== within && (
@@ -48,11 +60,18 @@ export function EvidenceList({
             className="flex flex-col divide-y"
           >
             {group.items.map((item) => (
-              <EvidenceRow key={item.id} item={item} added={added} fresh={item.id === fresh} />
+              <EvidenceRow
+                key={item.id}
+                item={item}
+                added={added}
+                fresh={item.id === fresh}
+                requester={submitting.includes(item.requirement_id ?? "")}
+              />
             ))}
           </ul>
         </div>
       ))}
+      <CheckResults checks={checks} requester={submitting.includes(within ?? "")} />
     </div>
   );
 }
@@ -62,10 +81,12 @@ function EvidenceRow({
   item,
   added,
   fresh,
+  requester,
 }: {
   item: EvidenceItem;
   added: boolean;
   fresh: boolean;
+  requester: boolean;
 }) {
   const name =
     item.kind === "document"
@@ -122,6 +143,7 @@ function EvidenceRow({
         {item.superseded_sentence && (
           <p className="text-pretty text-muted-foreground">{item.superseded_sentence}</p>
         )}
+        <CheckResults checks={item.checks} requester={requester} muted={replaced} />
         {download.error && <ErrorMessage error={download.error} />}
       </div>
       {openable && (
@@ -135,3 +157,27 @@ function EvidenceRow({
     </li>
   );
 }
+
+/**
+ * Each Check's newest result: the requester's sentence to one who submits it, none when it is
+ * clear, else the reviewer's sentences; muted beside a replaced item.
+ */
+function CheckResults({ checks, requester, muted = false }: Results) {
+  const said = checks.filter((c) => !requester || c.requester_sentence);
+  if (said.length === 0) return null;
+  return (
+    <ul
+      aria-label="Checks"
+      className={cn("flex flex-col gap-1 pt-1", muted && "text-muted-foreground")}
+    >
+      {said.map((c) => (
+        <li key={c.check_run_id} className="flex flex-col text-pretty">
+          {(requester ? [c.requester_sentence] : c.reviewer_sentences).map((sentence) => (
+            <span key={sentence}>{sentence}</span>
+          ))}
+        </li>
+      ))}
+    </ul>
+  );
+}
+type Results = { checks: EvidenceCheck[]; requester: boolean; muted?: boolean };

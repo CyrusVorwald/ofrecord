@@ -24,28 +24,28 @@
       "reason": "assisted submission A4: the history columns"
     },
     "@ofrecord/engine": {
-      "lines": 5063,
-      "reason": "assisted submission A4: the held and override sentences and refusals"
+      "lines": 5066,
+      "reason": "assisted submission A5a: checkedFor"
     },
     "@ofrecord/ports": {
       "lines": 357,
       "reason": "A3: the model description names its model and version, which reuse keys on, +3"
     },
     "@ofrecord/schemas": {
-      "lines": 5126,
-      "reason": "assisted submission A4: check_overrides, HeldCheck, personOnly"
+      "lines": 5143,
+      "reason": "assisted submission A5a: EvidenceCheck, check_advice, requirement_checks, the assignment's checks"
     },
     "@ofrecord/service": {
-      "lines": 15760,
-      "reason": "assisted submission A4: the hold before and under the lock, overrides on start-case and decide, the emailed page's held form"
+      "lines": 15936,
+      "reason": "assisted submission A5a: evidence results from the stored runs, the upload job, checked_for on an assignment"
     },
     "@ofrecord/ui": {
       "lines": 3184,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 16798,
-      "reason": "assisted submission A3: the check_run.completed event mapped to the case's reads"
+      "lines": 17268,
+      "reason": "assisted submission A5a: live Checks on the intake form, the held submit, results beside the evidence"
     },
     "tools": {
       "lines": 1085,

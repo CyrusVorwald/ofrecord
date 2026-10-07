@@ -5,7 +5,7 @@ import type {
 } from "@ofrecord/schemas";
 import { checkOverrideReasonLabels } from "@ofrecord/schemas/lists";
 import type { CheckSetting } from "./state.ts";
-import { count, lower } from "./text.ts";
+import { count, joinNames, lower } from "./text.ts";
 
 /**
  * A stored Check run as its sentences read it (docs/assisted-submission.md, What people see), built
@@ -140,3 +140,7 @@ export function requesterSummary(runs: StoredRun[]): string {
     ? "The checks found nothing a reviewer is likely to send back."
     : `Before you submit: ${count(n, "thing")} a reviewer may send back.`;
 }
+
+/** On a submission's Assignment, before work starts: what the submit is checked for; null for none. */
+export const checkedFor = (names: string[]): string | null =>
+  names.length ? `What you submit is checked for: ${joinNames(names)}.` : null;

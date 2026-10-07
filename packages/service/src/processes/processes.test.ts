@@ -1,5 +1,11 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { purchaseRequest, withMilestone, withRequirement } from "@ofrecord/engine/fixtures";
+import { verify } from "@ofrecord/engine";
+import {
+  purchaseRequest,
+  references,
+  withMilestone,
+  withRequirement,
+} from "@ofrecord/engine/fixtures";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -18,8 +24,26 @@ import {
   refusedWith,
 } from "../testing/harness.ts";
 
-it("the template's definition is the engine fixture", () =>
-  expect(purchaseRequestTemplate.process.definition).toEqual(purchaseRequest));
+it("the template's definition is the engine fixture with three Checks, none blocking", () => {
+  const { definition } = purchaseRequestTemplate.process;
+  const { forms, documentTypes, ...rest } = definition;
+  expect(rest).toEqual(purchaseRequest);
+  expect(
+    [...(forms ?? []), ...(documentTypes ?? [])].flatMap((p) => p.checks.map((c) => c.id)),
+  ).toEqual(["vendor-named", "vendor-on-quote", "quote-amount"]);
+  const { form } = purchaseRequestTemplate;
+  const { findings } = verify(definition, {
+    ...references,
+    formFields: [{ slug: form.slug, name: form.name, fields: form.schema.fields }],
+    checks: {
+      ceiling: "decide",
+      model: { answerTypes: ["yes_no", "value"], reportsConfidence: true },
+      current: {},
+      figures: {},
+    },
+  });
+  expect(findings.filter((f) => f.level !== "ok")).toEqual([]);
+});
 
 describe.skipIf(!hasDatabase())("process operations", () => {
   let h: Harness;

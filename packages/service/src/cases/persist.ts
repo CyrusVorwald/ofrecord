@@ -4,6 +4,8 @@ import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import type { Held } from "../checks/hold.ts";
+import { checksOfType } from "../checks/inputs.ts";
+import { versionChecks } from "../checks/upload-job.ts";
 import type { OutboundEvent } from "../events.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -93,7 +95,7 @@ export async function persistResult(input: PersistInput): Promise<string> {
   );
   if (result.decision)
     await insertDecision(w, result, ctx.actor.displayName, result.state.names.actors);
-  if (result.evidence) await insertEvidence(w, result.evidence, result.supersedesEvidenceId);
+  if (result.evidence) await insertEvidence(w, result, result.evidence);
   if (result.supersededDecisionIds.length) {
     await w.tx.execute(
       sql`UPDATE decisions SET superseded_by_history_id = ${w.historyId}
@@ -257,8 +259,8 @@ async function insertDecision(
 
 async function insertEvidence(
   w: Writer,
+  { supersedesEvidenceId, state }: Result,
   item: NonNullable<Result["evidence"]>,
-  supersedesEvidenceId: string | undefined,
 ): Promise<void> {
   await w.tx.execute(
     sql`INSERT INTO evidence (id, organization_id, project_id, case_id, case_requirement_id, kind, document_version_id, document_id, form_response_id, role, supersedes_evidence_id, channel, history_id, created_by_actor_id)
@@ -266,6 +268,14 @@ async function insertEvidence(
                 (SELECT document_id FROM document_versions WHERE id = ${item.documentVersionId ?? null}::uuid), ${item.formResponseId ?? null},
                 ${item.role ?? null}, ${supersedesEvidenceId ?? null}, ${w.channel}, ${w.historyId}, ${w.scope.actorId})`,
   );
+  // A file of a type with Checks is checked by a job, but on the emailed page, which checks it itself.
+  const version = w.channel === "email" ? undefined : item.documentVersionId;
+  if (version && checksOfType(state.definition, item.documentTypeSlug ?? "").length)
+    await versionChecks.enqueue(w.tx, w.scope, {
+      project_id: w.projectId,
+      case_id: w.caseId,
+      document_version_id: version,
+    });
 }
 
 async function updateCaseRow(

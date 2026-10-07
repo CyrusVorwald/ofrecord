@@ -2,7 +2,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
-import { cleanUp, projectWithTemplate } from "./support/projects.ts";
+import { cleanUp, projectId, projectWithTemplate } from "./support/projects.ts";
 
 // Starting a case from the purchase request's intake form, against the running app.
 
@@ -43,12 +43,9 @@ test("a requester starts a case from the list's header and lands on it", async (
   await expect(page).toHaveURL(/\/projects\/purchasing\/cases\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1, name: `Northwind ${run}` })).toBeVisible();
   const caseId = page.url().split("/").pop() as string;
-  const projects = await api(requester.ctx).get<{ items: { id: string; slug: string }[] }>(
-    "/api/v1/projects?limit=200",
-  );
-  const purchasing = projects.items.find((p) => p.slug === "purchasing");
+  const purchasing = await projectId(requester.ctx, "purchasing");
   const started = await api(requester.ctx).get<CaseDetail>(
-    `/api/v1/projects/${purchasing?.id}/cases/${caseId}`,
+    `/api/v1/projects/${purchasing}/cases/${caseId}`,
   );
   expect(started.evaluation.headline).not.toBeNull();
   await expect(

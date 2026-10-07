@@ -17,6 +17,22 @@ export const yesNoCheck = (
   ...patch,
 });
 
+/**
+ * Runs `fn`, then the jobs due, with no model, so the Checks of a file it adds leave no run for a
+ * later request to rest on and no job for a later test's model.
+ */
+export async function unasked<T>(h: Harness, fn: () => Promise<T>): Promise<T> {
+  const asking = h.deps.ports.model;
+  h.useModel({});
+  try {
+    const out = await fn();
+    await h.drain();
+    return out;
+  } finally {
+    if (asking) h.useModel(asking);
+  }
+}
+
 /** The quote's total compared in code with the Amount asked for, within 10. */
 export const quoteTotal: Check = {
   id: "quote-total",
@@ -40,7 +56,12 @@ export async function purchaseWithChecks(
   at: { form?: Check[]; quote?: Check[]; documents?: Check[] },
 ): Promise<PurchaseRequest> {
   const installed = await h.installPurchaseRequest();
-  const base = purchaseRequestTemplate.process.definition;
+  // The template's own Checks give way to the test's.
+  const {
+    forms: _forms,
+    documentTypes: _types,
+    ...base
+  } = purchaseRequestTemplate.process.definition;
   const definition: ProcessDefinition = {
     ...base,
     requirements: base.requirements.map((r) =>

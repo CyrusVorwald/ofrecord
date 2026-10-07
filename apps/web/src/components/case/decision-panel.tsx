@@ -6,10 +6,12 @@ import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { TextareaField } from "@/components/fields";
 import { ApiError } from "@/lib/api";
-import { awaitsConfirmation, casePreviewOptions, type Preview } from "@/lib/case";
-import { useCommand } from "@/lib/command";
+import { awaitsConfirmation, casePreviewOptions, previewFor } from "@/lib/case";
+import { type Body, useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
+import { confirmsByShowing, useHeldSubmit } from "@/lib/held";
 import { useOnline } from "@/lib/online";
+import { HeldChecks } from "./held-checks";
 import { Unattended } from "./route-command";
 
 type Outcome = RequirementEvaluation["outcomes"][number];
@@ -24,7 +26,9 @@ export const focusDecision = () =>
  * One decision, laid out as the emailed page: the satisfying Outcome alone, with the server's
  * confirmation under it, then the reason and the other Outcomes, so a person who types a reason
  * has Return and Reject under their hand. Another Outcome's confirmation is asked for when its
- * button gains focus or the pointer rests on it, with the reason as typed then.
+ * button gains focus or the pointer rests on it, with the reason as typed then, and so is the
+ * satisfying Outcome's while it carries reasons to submit past a held Check; a confirmation shows
+ * only for exactly the body its press sends.
  */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function DecisionPanel({
@@ -45,8 +49,8 @@ export function DecisionPanel({
   const command = useCommand("decide", { projectId: row.project_id, caseId: row.id });
   const [reason, setReason] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
-  const [intent, setIntent] = useState<{ outcome: string; rationale: string } | null>(null);
-  const judgement = requirement.kind === "review" || requirement.kind === "approval";
+  // The body a dry run was asked for on intent.
+  const [intent, setIntent] = useState<Body<"decide"> | null>(null);
 
   const allowed = evaluation.actions.find(
     (a) => a.command === "decide" && a.requirementId === requirement.id,
@@ -54,35 +58,42 @@ export function DecisionPanel({
   const outcomes = requirement.outcomes.filter((o) => allowed?.includes(o.name));
   const primary = outcomes.find((o) => o.effect === "satisfies");
   const rest = outcomes.filter((o) => o !== primary);
+  const held = useHeldSubmit(command.error, { satisfying: primary?.name });
+  const confirms = (outcome?: string) => confirmsByShowing(requirement.kind, held, outcome);
 
   const body = (outcome: string, rationale: string) => ({
     requirement_id: requirement.id,
     outcome,
     ...(rationale.trim() ? { rationale } : {}),
+    ...held.extra(outcome),
   });
-  const previewOf = (outcome: string, rationale: string) =>
+  /** The body a press on `outcome` is confirmed for: the satisfying Outcome's has no reason. */
+  const asked = (outcome: string) => body(outcome, outcome === primary?.name ? "" : reason);
+  const previewOf = (b: Body<"decide"> | null | undefined) =>
     casePreviewOptions("decide", {
       project_id: row.project_id,
       case_id: row.id,
-      ...body(outcome, rationale),
+      ...(b ?? { requirement_id: requirement.id, outcome: "" }),
     });
+  // Asked for at once, but on intent while it carries reasons.
+  const primaryAsked =
+    primary &&
+    (held.overriding ? (intent?.outcome === primary.name ? intent : null) : asked(primary.name));
   const primaryPreview = useQuery({
-    ...previewOf(primary?.name ?? "", ""),
-    enabled: primary !== undefined && online,
+    ...previewOf(primaryAsked),
+    enabled: !!primaryAsked && online,
   });
   const otherPreview = useQuery({
-    ...previewOf(intent?.outcome ?? "", intent?.rationale ?? ""),
-    enabled: intent !== null && judgement && online,
+    ...previewOf(intent),
+    enabled: intent !== null && intent.outcome !== primary?.name && confirms() && online,
   });
-  const confirmation = ({ data, error }: { data: Preview | undefined; error: unknown }) =>
-    data
-      ? judgement
-        ? data.confirmation
-        : data.difference.sentences.join(" ")
-      : // While files are missing, the explanation and adding a file say why.
-        error instanceof ApiError && !fileLeads
-        ? error.message
-        : "";
+  /** The line under `outcome`: its confirmation, or what it changes, for the body asked for. */
+  const confirmation = (outcome: string) => {
+    const { data, error } = askedFor(outcome) ?? {};
+    if (data) return confirms(outcome) ? data.confirmation : data.difference.sentences.join(" ");
+    // While files are missing, the explanation and adding a file say why.
+    return error instanceof ApiError && !fileLeads ? error.message : "";
+  };
 
   const error = command.error;
   const missingReason =
@@ -94,14 +105,13 @@ export function DecisionPanel({
   /** The dry run for the body a press on `outcome` would send, once it was asked for. */
   const askedFor = (outcome: string) =>
     outcome === primary?.name
-      ? primaryPreview
-      : intent?.outcome === outcome && intent.rationale === reason
-        ? otherPreview
-        : undefined;
+      ? previewFor(primaryPreview, primaryAsked, asked(outcome))
+      : previewFor(otherPreview, intent, asked(outcome));
+  const primaryLine = primary ? confirmation(primary.name) : "";
   const choose = async (outcome: string) => {
-    // A review or approval (tier 4) is sent only while its confirmation shows; a press before asks.
-    const ask = () => setIntent({ outcome, rationale: reason });
-    if (judgement && awaitsConfirmation(askedFor(outcome), ask)) return;
+    // Tier 4 is sent only while its confirmation shows; a press before asks.
+    const ask = () => setIntent(asked(outcome));
+    if (confirms(outcome) && awaitsConfirmation(askedFor(outcome), ask)) return;
     setChosen(outcome);
     const result = await command.send(body(outcome, reason), { expectedVersion: row.version });
     setChosen(null);
@@ -128,7 +138,7 @@ export function DecisionPanel({
       disabled={command.isPending}
       aria-describedby={
         [
-          o === primary ? ids.confirm : judgement && ids.confirmOther,
+          o === primary ? ids.confirm : confirms() && ids.confirmOther,
           o.rationaleRequired && ids.help,
           !online && ids.offline,
         ]
@@ -136,8 +146,8 @@ export function DecisionPanel({
           .join(" ") || undefined
       }
       onClick={() => void choose(o.name)}
-      onFocus={() => o !== primary && setIntent({ outcome: o.name, rationale: reason })}
-      onPointerEnter={() => o !== primary && setIntent({ outcome: o.name, rationale: reason })}
+      onFocus={() => (o !== primary || held.overriding) && setIntent(asked(o.name))}
+      onPointerEnter={() => (o !== primary || held.overriding) && setIntent(asked(o.name))}
       touch
       className="h-9 w-full"
     >
@@ -150,10 +160,10 @@ export function DecisionPanel({
       {/* A decision's confirmation keeps its line while it is read, so the buttons do not move. */}
       <div
         id={ids.confirm}
-        className={`flex flex-col gap-2 text-sm text-pretty text-muted-foreground ${judgement ? "min-h-5" : "empty:hidden"}`}
+        className={`flex flex-col gap-2 text-sm text-pretty text-muted-foreground ${confirms(primary.name) ? "min-h-5" : "empty:hidden"}`}
       >
-        {confirmation(primaryPreview)}
-        <Unattended sentences={primaryPreview.data?.difference.unattended} />
+        {primaryLine}
+        <Unattended sentences={askedFor(primary.name)?.data?.difference.unattended} />
       </div>
     </div>
   );
@@ -185,10 +195,13 @@ export function DecisionPanel({
           </AlertDescription>
         </Alert>
       ) : (
-        error &&
-        !missingReason &&
-        error.message !== confirmation(primaryPreview) && <ErrorMessage error={error} />
+        error && !missingReason && error.message !== primaryLine && <ErrorMessage error={error} />
       )}
+      <HeldChecks
+        id={id}
+        submit={held}
+        problems={held.problemsOf([error, command.sent], [primaryPreview.error, primaryAsked])}
+      />
       <OfflineNote id={ids.offline} />
       <p role="status" className="sr-only">
         {command.isPending ? "Sending" : ""}
@@ -199,16 +212,16 @@ export function DecisionPanel({
           <div className="mt-3 flex flex-col gap-3 border-t pt-6">
             {reasonField}
             <div className="mt-1 flex flex-col gap-2">{rest.map(button)}</div>
-            {judgement && (
+            {confirms() && (
               <div
                 id={ids.confirmOther}
                 className="flex min-h-5 flex-col gap-2 text-sm text-pretty text-muted-foreground"
               >
                 {/* A refusal at the field is said there, once. */}
-                {!missingReason && intent?.rationale === reason && (
+                {!missingReason && intent && intent.outcome !== primary?.name && (
                   <>
-                    {confirmation(otherPreview)}
-                    <Unattended sentences={otherPreview.data?.difference.unattended} />
+                    {confirmation(intent.outcome)}
+                    <Unattended sentences={askedFor(intent.outcome)?.data?.difference.unattended} />
                   </>
                 )}
               </div>

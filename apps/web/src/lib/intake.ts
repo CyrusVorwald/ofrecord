@@ -1,8 +1,12 @@
 import type { FormField } from "@ofrecord/schemas";
 import { addressParts, countedAttributeTypes } from "@ofrecord/schemas/lists";
-import { queryOptions } from "@tanstack/react-query";
-import { apiFetch } from "./api";
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { apiFetch, type Output } from "./api";
+import { previewFor } from "./case";
+import type { Body } from "./command";
 import { keys } from "./keys";
+import { useOnline } from "./online";
 import { type Attribute, processes } from "./tables";
 
 // Starting a case from its process's intake form (docs/client-architecture.md, starting a case).
@@ -10,6 +14,27 @@ import { type Attribute, processes } from "./tables";
 /** The Project's processes a case can start under, by the predicate `start-case` finds them with. */
 export const startableProcesses = (projectId: string) =>
   processes.listOptions({ project_id: projectId, startable: true, limit: 200 });
+
+/**
+ * A start's dry run while it carries reasons to submit past a held Check (tier 4): asked for, with
+ * the body as it is then, on Start case's intent; `of` gives it for exactly the body asked for.
+ */
+export function useStartPreview(projectId: string) {
+  const online = useOnline();
+  const [asked, ask] = useState<Body<"start-case"> | null>(null);
+  const preview = useQuery({
+    queryKey: keys.startPreview(projectId, asked ?? {}),
+    queryFn: ({ signal }) =>
+      apiFetch(
+        "start-case",
+        { ...(asked ?? { process_id: "" }), project_id: projectId },
+        { dryRun: true, signal },
+      ) as Promise<Extract<Output<"start-case">, { dry_run: true }>>,
+    staleTime: 0,
+    enabled: asked?.check_overrides !== undefined && online,
+  });
+  return { ask, asked, of: (body: Body<"start-case">) => previewFor(preview, asked, body) };
+}
 
 /** One process with its intake form, which the new case page lays out. */
 export const processOptions = (projectId: string, processId: string) =>

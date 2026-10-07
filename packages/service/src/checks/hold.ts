@@ -18,8 +18,9 @@ import { rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { above, checksCeilingInForce } from "./ceiling.ts";
 import { type Planned, planRuns } from "./inputs.ts";
-import { newestRun, runPlanned, storedRun, viewsOf } from "./operations.ts";
+import { newestRun, runPlanned } from "./operations.ts";
 import { inForce } from "./run.ts";
+import { storedRun, viewsOf } from "./views.ts";
 
 /**
  * Holding a submission (docs/assisted-submission.md, Holding a submission): a `require` Check in

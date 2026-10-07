@@ -19,6 +19,14 @@ export async function projectWithTemplate(
   return { id, slug };
 }
 
+/** The id of the project with `slug` the caller sees, if there is one. */
+export async function projectId(ctx: APIRequestContext, slug: string): Promise<string | undefined> {
+  const projects = await api(ctx).get<Page<{ id: string; slug: string }>>(
+    "/api/v1/projects?limit=200",
+  );
+  return projects.items.find((p) => p.slug === slug)?.id;
+}
+
 /** Grants the active Member with `email` the Role named `role` in a project. */
 export async function grantRole(
   ctx: APIRequestContext,
@@ -73,11 +81,6 @@ export async function cleanUp(
     }
     await calls.post(`${casePath}/close-case`, { reason: "E2E cleanup" }).catch(() => {});
   }
-  if (slug) {
-    const read = await calls
-      .get<{ items: { id: string; slug: string }[] }>("/api/v1/projects?limit=200")
-      .catch(() => null);
-    const left = read?.items.find((p) => p.slug === slug);
-    if (left) await calls.post(`/api/v1/projects/${left.id}/archive`).catch(() => {});
-  }
+  const left = slug && (await projectId(ctx, slug).catch(() => undefined));
+  if (left) await calls.post(`/api/v1/projects/${left}/archive`).catch(() => {});
 }

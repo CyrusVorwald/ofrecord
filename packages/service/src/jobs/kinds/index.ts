@@ -1,4 +1,5 @@
 import { generateAuditPackage } from "../../audit-package/job.ts";
+import { versionChecks } from "../../checks/upload-job.ts";
 import { documentProcessing } from "../../documents/processing.ts";
 import { checkSourceVersions } from "../../documents/source-check.ts";
 import { sendNotification } from "../../notifications/index.ts";
@@ -10,7 +11,8 @@ import { rebuildProjections, reevaluateCase, reprojectOpenCases } from "./rebuil
  * The Phase 1 job kinds, each declared beside the work it does: a deadline re-checks at fire time,
  * projections rebuild on request and after a role change, a Record's change re-evaluates its open
  * cases, a document version is processed after
- * its bytes are confirmed, sources are polled for changes, an Audit package is generated, and a notice is sent. Each but the
+ * its bytes are confirmed, sources are polled for changes, an Audit package is generated, a file added
+ * to a case is checked, and a notice is sent. Each but the
  * notice says what it was for, so a job that runs out of attempts is raised to a person; a failing
  * mailer is only audited, never raised, so it cannot cause more mail. Recording a failure is built
  * into every worker (jobs/worker.ts), so it is not listed here.
@@ -24,6 +26,7 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     documentProcessing,
     checkSourceVersions,
     generateAuditPackage,
+    versionChecks,
     sendNotification,
   ].map((kind) => [kind.name, kind]),
 );

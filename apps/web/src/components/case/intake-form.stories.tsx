@@ -5,12 +5,18 @@ import { expect, fn, waitFor, within } from "storybook/test";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   caseQueries,
+  checkRun,
+  held,
+  heldCheck,
   mockApi,
   never,
   offline,
   PROCESS_ID,
   PROJECT_ID,
+  preview,
+  release,
   storyCase,
+  vendorNamed,
 } from "@/testing/stories";
 import { IntakeForm } from "./intake-form";
 
@@ -380,5 +386,346 @@ export const Phone: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", start).getBoundingClientRect().height).toBe(44);
     await expect(canvas.getByText(/Enter$/)).not.toBeVisible();
+  },
+};
+
+// The form's Checks (A): run as it is filled, listed before the start, and holding it.
+
+const concern = "Sentinel concern from Vendor named.";
+const summary = "Sentinel before you submit: 1 thing a reviewer may send back.";
+const runChecks = /POST .*\/check-runs$/;
+const startCase = /POST .*\/projects\/[^/]+\/cases$/;
+const dryRun = /POST .*\/cases\?dry_run=true$/;
+/** The run-checks bodies a story sent, the starts, and the starts' dry runs, by body. */
+const checked: Record<string, unknown>[] = [];
+const starts: Record<string, unknown>[] = [];
+const dried: Record<string, unknown>[] = [];
+type Handler = (request: Request, body: Record<string, unknown>) => Response | Promise<Response>;
+const checksAnswer =
+  (runs = [checkRun(1, vendorNamed)], said = summary): Handler =>
+  (_request, body) => {
+    checked.push(body);
+    return json(200, { items: runs, summary: said });
+  };
+const holding = () =>
+  json(
+    422,
+    failure("refused", "Sentinel this cannot be submitted yet.", {
+      refusal: { code: "check-held", message: "Sentinel this cannot be submitted yet." },
+      checks: [heldCheck(1, vendorNamed)],
+    }),
+  );
+/** Answers the Checks with `checks`, a start with `start`, and its dry run with `dry`. */
+const withChecks =
+  (checks: Handler = checksAnswer(), start: () => Response = holding, dry?: Handler) =>
+  () => {
+    for (const list of [checked, starts, dried]) list.length = 0;
+    const confirm = () => json(200, preview("Sentinel this submits past Vendor named."));
+    mockApi([
+      [runChecks, checks],
+      [
+        dryRun,
+        (request, body) => {
+          dried.push(body);
+          return (dry ?? confirm)(request, body);
+        },
+      ],
+      [
+        startCase,
+        (_request, body) => {
+          starts.push(body);
+          return start();
+        },
+      ],
+    ]);
+  };
+const checkedArgs = { form: "purchase-request", checks: [vendorNamed] };
+const vendorField = (canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"]) =>
+  canvas.getByRole("textbox", { name: "Vendor" });
+
+/** A concern shows under the field it is about, describing it and never announced. */
+export const ConcernUnderField: Story = {
+  name: "Concern under the field",
+  args: checkedArgs,
+  beforeEach: withChecks(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(vendorField(canvas), "TBD");
+    await waitFor(() => expect(vendorField(canvas)).toHaveAccessibleDescription(concern));
+    // Under the field first, then in the list above the button.
+    const [note] = canvas.getAllByText(concern);
+    await expect(note).toBeVisible();
+    await expect(vendorField(canvas)).not.toHaveAttribute("aria-invalid");
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(note?.closest("[aria-live], [role=alert]")).toBeNull();
+    // One request, after the last key, with the values as the form shapes them.
+    await expect(checked).toEqual([
+      {
+        process_id: PROCESS_ID,
+        form: "purchase-request",
+        values: { vendor: "TBD", urgent: false },
+      },
+    ]);
+  },
+};
+
+/** A spinner where the note lands once the answer has taken 300 ms; typing never waits. */
+export const SpinnerWhileChecking: Story = {
+  name: "Spinner while checking",
+  args: checkedArgs,
+  beforeEach: () => withChecks(held(checksAnswer()))(),
+  play: async ({ canvas, userEvent, canvasElement }) => {
+    const spinner = () => canvasElement.querySelector('[data-slot="spinner"]');
+    await userEvent.type(vendorField(canvas), "TBD");
+    // Nothing shows before the request, nor for its first 300 ms.
+    await expect(spinner()).toBeNull();
+    await waitFor(() => expect(spinner()).not.toBeNull(), { timeout: 2000 });
+    // Under the field, where its note will land.
+    await expect(
+      vendorField(canvas).compareDocumentPosition(spinner() as Node) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await userEvent.type(vendorField(canvas), " Ltd");
+    await expect(vendorField(canvas)).toHaveValue("TBD Ltd");
+    release();
+    await waitFor(() => expect(spinner()).toBeNull(), { timeout: 2000 });
+  },
+};
+
+/**
+ * The list stands above Start case from the first answer, under the server's count, each Check's
+ * name above its sentence; Start case in view asks nothing already sent, so nothing moves.
+ */
+export const ListWithConcerns: Story = {
+  name: "List with concerns",
+  args: checkedArgs,
+  beforeEach: withChecks(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(vendorField(canvas), "TBD");
+    const said = await canvas.findByText(summary);
+    await expect(said).toHaveAttribute("aria-live", "polite");
+    const item = within(canvas.getByRole("listitem"));
+    await expect(item.getByText("Vendor named")).toHaveClass("text-muted-foreground");
+    await expect(item.getByText(concern)).toBeVisible();
+    const button = canvas.getByRole("button", start);
+    const top = button.getBoundingClientRect().top;
+    await userEvent.hover(button);
+    await expect(checked).toHaveLength(1);
+    await expect(button.getBoundingClientRect().top).toBe(top);
+  },
+};
+
+/** On a phone, the list above the button the width of the form. */
+export const ListOnAPhone: Story = {
+  ...ListWithConcerns,
+  name: "List on a phone",
+  globals: { viewport: { value: "phone" } },
+};
+
+/** A refused list says so once beside it; Checks unavailable say nothing and stop. */
+export const ListRefused: Story = {
+  name: "List refused",
+  args: checkedArgs,
+  beforeEach: withChecks((_request, body) => {
+    checked.push(body);
+    const code = checked.length === 1 ? "checks-limited" : "checks-unavailable";
+    return json(
+      422,
+      failure("refused", `Sentinel ${code}.`, { refusal: { code, message: `Sentinel ${code}.` } }),
+    );
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(vendorField(canvas), "TBD");
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Sentinel checks-limited.");
+    await userEvent.type(vendorField(canvas), " Ltd");
+    await waitFor(() => expect(checked).toHaveLength(2), { timeout: 2000 });
+    await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
+    await userEvent.type(vendorField(canvas), "!");
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect(checked).toHaveLength(2);
+  },
+};
+
+/** With nothing found, the server's line alone. */
+export const ListWithNone: Story = {
+  name: "List with none",
+  args: checkedArgs,
+  beforeEach: withChecks(
+    checksAnswer(
+      [checkRun(1, vendorNamed, { result: "clear", requester_sentence: null })],
+      "Sentinel the checks found nothing.",
+    ),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(vendorField(canvas), "Acme");
+    await expect(await canvas.findByText("Sentinel the checks found nothing.")).toBeVisible();
+    await expect(canvas.queryByRole("listitem")).toBeNull();
+  },
+};
+
+/** Offline no Check runs, and the form says so beside the list. */
+export const OfflineChecks: Story = {
+  name: "Offline checks",
+  args: checkedArgs,
+  beforeEach: () => {
+    withChecks()();
+    return offline();
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("You are offline. Checks need a connection.")).toBeVisible();
+    await userEvent.type(vendorField(canvas), "TBD");
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect(checked).toEqual([]);
+  },
+};
+
+/** A held start names the refusal, then each held Check in place, its sentence, prompt, and reasons. */
+export const HeldWithReasons: Story = {
+  name: "Held with reasons",
+  args: checkedArgs,
+  beforeEach: withChecks(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", start));
+    const alert = await canvas.findByRole("alert");
+    await expect(alert).toHaveTextContent("Sentinel this cannot be submitted yet.");
+    const group = canvas.getByRole("group", { name: "Vendor named" });
+    await expect(
+      alert.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(group).toHaveTextContent("Sentinel Vendor named holds this.");
+    await expect(group).toHaveTextContent("Sentinel fix this or give a reason.");
+    for (const label of ["The check is wrong", "Fixing it later", "Other"])
+      await expect(canvas.getByRole("radio", { name: label })).not.toBeChecked();
+    await expect(canvas.getByRole("textbox", { name: "More about the reason" })).toHaveAttribute(
+      "maxlength",
+      "2000",
+    );
+    // The list gives way to the held Checks.
+    await expect(canvas.queryByText(summary)).toBeNull();
+  },
+};
+
+/** On a phone, the held Check's box and its reasons within the form's width. */
+export const HeldOnAPhone: Story = {
+  ...HeldWithReasons,
+  name: "Held on a phone",
+  globals: { viewport: { value: "phone" } },
+};
+
+/** A held Check goes once the field it reads is fixed, and so do its reasons from the start. */
+export const HeldThenFixed: Story = {
+  name: "Held, then fixed",
+  args: checkedArgs,
+  beforeEach: withChecks(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(vendorField(canvas), "TBD");
+    await userEvent.click(canvas.getByRole("button", start));
+    const group = await canvas.findByRole("group", { name: "Vendor named" });
+    await userEvent.click(within(group).getByRole("radio", { name: "Other" }));
+    await userEvent.type(vendorField(canvas), " Ltd");
+    await waitFor(() => expect(canvas.queryByRole("group", { name: "Vendor named" })).toBeNull());
+    await userEvent.click(canvas.getByRole("button", start));
+    await waitFor(() => expect(starts).toHaveLength(2));
+    await expect(starts[1]).not.toHaveProperty("check_overrides");
+  },
+};
+
+/** Other with no reason: the dry run names the field, which is marked and says why. */
+export const OtherWithoutReason: Story = {
+  name: "Other without a reason",
+  args: checkedArgs,
+  beforeEach: withChecks(checksAnswer(), undefined, () =>
+    json(
+      400,
+      failure("invalid", "Sentinel a field needs changes.", {
+        issues: [{ path: ["check_overrides", 0, "reason"], message: "Enter a reason." }],
+      }),
+    ),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", start));
+    await userEvent.click(await canvas.findByRole("radio", { name: "Other" }));
+    await userEvent.click(canvas.getByRole("button", start));
+    const more = canvas.getByRole("textbox", { name: "More about the reason" });
+    await waitFor(() => expect(more).toHaveAttribute("aria-invalid", "true"));
+    await expect(more).toHaveAccessibleDescription("Enter a reason.");
+    await expect(starts).toHaveLength(1);
+    // Edited, the field's problem clears, as every field's does.
+    await userEvent.type(more, "Soon.");
+    await expect(more).not.toHaveAttribute("aria-invalid", "true");
+    await expect(canvas.queryByText("Enter a reason.")).toBeNull();
+  },
+};
+
+/** A start's dry run that fails says so under the button, and the press sends nothing. */
+export const DryRunFailed: Story = {
+  name: "Dry run failed",
+  args: checkedArgs,
+  beforeEach: withChecks(checksAnswer(), undefined, () =>
+    json(500, failure("internal", "Sentinel something went wrong.")),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", start));
+    await userEvent.click(await canvas.findByRole("radio", { name: "Fixing it later" }));
+    await userEvent.click(canvas.getByRole("button", start));
+    await expect(await canvas.findByText("Sentinel something went wrong.")).toBeVisible();
+    await expect(starts).toHaveLength(1);
+  },
+};
+
+/** With a reason, the start confirms by showing: a press before its confirmation sends nothing. */
+export const OverrideConfirmation: Story = {
+  name: "Override confirmation",
+  args: checkedArgs,
+  // The first start is held, and the next goes through; the dry run waits to be released.
+  beforeEach: () =>
+    withChecks(
+      checksAnswer(),
+      () => (starts.length === 1 ? holding() : json(201, commandResult(started))),
+      held(() => json(200, preview("Sentinel this submits past Vendor named."))),
+    )(),
+  play: async ({ canvas, userEvent, args }) => {
+    await userEvent.click(canvas.getByRole("button", start));
+    await userEvent.click(await canvas.findByRole("radio", { name: "The check is wrong" }));
+    await userEvent.click(canvas.getByRole("button", start));
+    await waitFor(() => expect(dried).toHaveLength(1));
+    await expect(starts).toHaveLength(1);
+    release();
+    const confirmation = await canvas.findByText("Sentinel this submits past Vendor named.");
+    await expect(canvas.getByRole("button", start)).toHaveAccessibleDescription(
+      confirmation.textContent ?? "",
+    );
+    await userEvent.click(canvas.getByRole("button", start));
+    await waitFor(() => expect(args.onStarted).toHaveBeenCalled());
+    await expect(starts[1]).toMatchObject({
+      check_overrides: [
+        { check_run_id: heldCheck(1, vendorNamed).check_run_id, reason_kind: "check_wrong" },
+      ],
+    });
+  },
+};
+
+const stale = "Sentinel this changed after it was checked.";
+/** A stale start says so in place of the list, which is asked for again; its answer clears it. */
+export const Stale: Story = {
+  args: checkedArgs,
+  beforeEach: () => {
+    const now = checksAnswer();
+    const later = held(checksAnswer());
+    withChecks(
+      (request, body) => (checked.length === 0 ? now(request, body) : later(request, body)),
+      () =>
+        json(422, failure("refused", stale, { refusal: { code: "check-stale", message: stale } })),
+    )();
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(vendorField(canvas), "TBD");
+    await waitFor(() => expect(checked).toHaveLength(1), { timeout: 2000 });
+    await userEvent.click(canvas.getByRole("button", start));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(stale);
+    await expect(canvas.queryByText(summary)).toBeNull();
+    release();
+    await expect(await canvas.findByText(summary)).toBeVisible();
+    await expect(checked).toHaveLength(2);
+    await expect(canvas.queryByText(stale)).toBeNull();
   },
 };

@@ -2,6 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
 import { axe, phone } from "./support/page.ts";
+import { projectId } from "./support/projects.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
 
@@ -48,18 +49,14 @@ const viewIsCurrent = (page: Page, name: string) =>
 
 /** Views a test saved are removed after it, so the Project's Views stay as they were. */
 async function deleteViews(ctx: APIRequestContext, run: string) {
-  const projects = (await (await ctx.get("/api/v1/projects?limit=200")).json()) as ListPage<{
-    id: string;
-    slug: string;
-  }>;
-  const project = projects.items.find((p) => p.slug === "purchasing");
+  const project = await projectId(ctx, "purchasing");
   if (!project) return;
   const views = (await (
-    await ctx.get(`/api/v1/projects/${project.id}/views?limit=200`)
+    await ctx.get(`/api/v1/projects/${project}/views?limit=200`)
   ).json()) as ListPage<{ id: string; name: string }>;
   for (const view of views.items.filter((v) => v.name.includes(run))) {
     // A write without a JSON content type is refused as a form post from another site.
-    const deleted = await ctx.delete(`/api/v1/projects/${project.id}/views/${view.id}`, {
+    const deleted = await ctx.delete(`/api/v1/projects/${project}/views/${view.id}`, {
       headers: { "content-type": "application/json" },
     });
     expect(deleted.ok(), `deleting the view ${view.name}`).toBe(true);

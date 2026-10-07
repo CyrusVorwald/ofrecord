@@ -98,6 +98,47 @@ const purchaseRequest: ProcessDefinition = {
     { id: "reviewed", name: "Reviewed", requires: ["documents", "budget", "legal"] },
     { id: "approved", name: "Approved", requires: ["approval"], final: "approved" },
   ],
+  // Its Checks, each advising: one on the intake Form, which answers while the requester types,
+  // and two on the quote (docs/assisted-submission.md, The Check).
+  forms: [
+    {
+      form: "purchase-request",
+      checks: [
+        {
+          id: "vendor-named",
+          name: "Vendor named",
+          question: "Is the vendor a placeholder rather than a company's name?",
+          answer: { type: "yes_no", expect: "no" },
+          reads: [{ field: "vendor" }],
+          setting: "advise",
+          advice: "Name the vendor as it appears on the quote.",
+        },
+      ],
+    },
+  ],
+  documentTypes: [
+    {
+      type: "quote",
+      checks: [
+        {
+          id: "vendor-on-quote",
+          name: "Vendor on quote",
+          question: "Does the quote name the same vendor as the request?",
+          answer: { type: "yes_no" },
+          reads: [{ document: "quote" }, { field: "vendor" }],
+          setting: "advise",
+        },
+        {
+          id: "quote-amount",
+          name: "Quoted amount",
+          question: "What total does the quote ask for?",
+          answer: { type: "value", of: "amount", compare: { op: "=", with: { field: "amount" } } },
+          reads: [{ document: "quote" }],
+          setting: "advise",
+        },
+      ],
+    },
+  ],
 };
 
 const categoryOptions = [

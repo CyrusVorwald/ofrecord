@@ -100,8 +100,11 @@ function NoProcess({ setUp }: { setUp?: ReactNode }) {
 function StartForm({ processId }: { processId: string }) {
   const project = useProject();
   const navigate = Route.useNavigate();
-  const { process, intake_form } = useSuspenseQuery(processOptions(project.id, processId)).data;
+  const { process, current_version, intake_form } = useSuspenseQuery(
+    processOptions(project.id, processId),
+  ).data;
   if (!intake_form) return <NoProcess />;
+  const definition = current_version?.definition;
   return (
     <>
       <h1 className="text-xl font-semibold tracking-tight">New case</h1>
@@ -112,6 +115,8 @@ function StartForm({ processId }: { processId: string }) {
         project={project}
         processId={process.id}
         schema={intake_form.schema}
+        form={definition?.intake}
+        checks={definition?.forms?.find((f) => f.form === definition.intake)?.checks}
         onStarted={(detail) =>
           navigate({
             to: "/projects/$projectSlug/cases/$caseId",

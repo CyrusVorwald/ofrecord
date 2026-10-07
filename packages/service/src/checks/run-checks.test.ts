@@ -4,7 +4,13 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sha256Hex } from "../hash.ts";
 import { rows } from "../session/index.ts";
-import { bindQuote, purchaseWithChecks, quoteTotal, yesNoCheck } from "../testing/checks.ts";
+import {
+  bindQuote,
+  purchaseWithChecks,
+  quoteTotal,
+  unasked,
+  yesNoCheck,
+} from "../testing/checks.ts";
 import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
 import { planRuns } from "./inputs.ts";
 import { runPlanned } from "./operations.ts";
@@ -65,7 +71,7 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
       amount: "1250.00",
       vendor: "Acme",
     });
-    const quoteVersion = await bindQuote(h, c.case.id, quote);
+    const quoteVersion = await unasked(h, () => bindQuote(h, c.case.id, quote));
     return { caseId: c.case.id, quoteVersion };
   };
   const stored = (id: string) =>
@@ -465,7 +471,9 @@ describe.skipIf(!hasDatabase())("how many runs one request asks", () => {
   /** A Case with `quotes` quotes bound, each its own text, and the runs a submit asks of it. */
   const submitted = async (quotes: number) => {
     const c = await h.startPurchase<{ case: { id: string } }>({ amount: "1250.00" });
-    for (let n = 1; n <= quotes; n++) await bindQuote(h, c.case.id, `Quote ${n} of ${c.case.id}`);
+    await unasked(h, async () => {
+      for (let n = 1; n <= quotes; n++) await bindQuote(h, c.case.id, `Quote ${n} of ${c.case.id}`);
+    });
     return h.run<{ items: CheckRunView[] }>("run-checks", "requester", {
       project_id: h.organization.projectId,
       case_id: c.case.id,

@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
-import { failure, json } from "@/testing/fixtures";
+import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   asked,
   caseQueries,
+  checkRun,
   commandApi,
   held,
+  heldCheck,
   mockApi,
   never,
   offline,
@@ -16,6 +18,7 @@ import {
   requirement,
   requirementOf,
   storyCase,
+  vendorNamed,
 } from "@/testing/stories";
 import { DecisionPanel } from "./decision-panel";
 
@@ -293,5 +296,162 @@ export const Offline: Story = {
         /You are offline\. Changes need a connection\./,
       );
     }
+  },
+};
+
+// A submission a Check holds (A).
+
+const stale = "Sentinel this changed after it was checked.";
+const quoteSigned = { ...vendorNamed, id: "quote-signed", name: "Quote signed" };
+const submission = {
+  requirement: requirement({
+    id: "documents",
+    name: "Quote and justification",
+    kind: "submission",
+    outcomes: [{ name: "Submit", effect: "satisfies", rationaleRequired: false }],
+  }),
+  detail: storyCase({
+    evaluation: {
+      actions: [{ command: "decide", requirementId: "documents", outcomes: ["Submit"] }],
+    },
+  }),
+};
+/**
+ * The first submit is held by the quote's Check; the dry run, which waits to be released when
+ * `slow`, confirms the reasons it carries.
+ */
+const heldThenDecided = (slow = false) => {
+  const confirm = (_request: Request, body: Record<string, unknown>) =>
+    json(
+      200,
+      preview(
+        body.check_overrides
+          ? "Sentinel this submits past Quote signed."
+          : "Sentinel confirm Submit.",
+        ["Sentinel this opens Budget review."],
+      ),
+    );
+  return commandApi(slow ? held(confirm) : confirm, () =>
+    posted.length === 1
+      ? json(
+          422,
+          failure("refused", "Sentinel this cannot be submitted yet.", {
+            refusal: { code: "check-held", message: "Sentinel this cannot be submitted yet." },
+            checks: [heldCheck(1, quoteSigned)],
+          }),
+        )
+      : json(200, commandResult(storyCase())),
+  );
+};
+
+/** A held submission names the refusal once, then each held Check with its reasons, in place. */
+export const HeldSubmission: Story = {
+  name: "Held submission",
+  args: submission,
+  beforeEach: heldThenDecided(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Submit" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Sentinel this cannot be submitted yet.",
+    );
+    const group = canvas.getByRole("group", { name: "Quote signed" });
+    await expect(group).toHaveTextContent("Sentinel Quote signed holds this.");
+    await expect(canvas.getAllByRole("radio")).toHaveLength(3);
+    await expect(canvas.getByRole("textbox", { name: "More about the reason" })).toBeVisible();
+  },
+};
+
+/** With a reason, the submission confirms by showing, and is sent with the reason once it shows. */
+export const OverrideConfirmation: Story = {
+  name: "Override confirmation",
+  args: { ...submission, onDecided: fn() },
+  beforeEach: () => heldThenDecided(true)(),
+  play: async ({ canvas, userEvent, args }) => {
+    const submit = await canvas.findByRole("button", { name: "Submit" });
+    await userEvent.click(submit);
+    await userEvent.click(await canvas.findByRole("radio", { name: "Fixing it later" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "More about the reason" }), "Soon.");
+    // The press asks for the confirmation with the reason, and sends nothing.
+    await userEvent.click(submit);
+    await waitFor(() => expect(asked.some((body) => body.check_overrides)).toBe(true));
+    await expect(posted).toHaveLength(1);
+    release();
+    await expect(await canvas.findByText("Sentinel this submits past Quote signed.")).toBeVisible();
+    await expect(submit).toHaveAccessibleDescription(/Sentinel this submits past Quote signed\./);
+    await expect(posted).toHaveLength(1);
+    await userEvent.click(submit);
+    await waitFor(() => expect(args.onDecided).toHaveBeenCalled());
+    await expect(posted[1]).toMatchObject({
+      outcome: "Submit",
+      check_overrides: [
+        { check_run_id: checkRun(1, quoteSigned).id, reason_kind: "fix_later", reason: "Soon." },
+      ],
+    });
+  },
+};
+
+/**
+ * A Return on a held submission carries no reasons, so it is sent at once; a stale submit says so
+ * once and drops the reasons, so the next press submits.
+ */
+export const HeldThenStale: Story = {
+  name: "Held, then stale",
+  args: {
+    requirement: requirement({
+      id: "documents",
+      name: "Quote and justification",
+      kind: "submission",
+      outcomes: [
+        { name: "Submit", effect: "satisfies", rationaleRequired: false },
+        { name: "Return", effect: "returns", rationaleRequired: false },
+      ],
+    }),
+    detail: storyCase({
+      evaluation: {
+        actions: [
+          { command: "decide", requirementId: "documents", outcomes: ["Submit", "Return"] },
+        ],
+      },
+    }),
+  },
+  beforeEach: () =>
+    commandApi(
+      (_request, body) =>
+        json(200, preview(body.check_overrides ? "Sentinel past the check." : "Sentinel plain.")),
+      (_request, body) =>
+        body.outcome === "Return" || posted.filter((b) => b.outcome === "Submit").length > 2
+          ? json(200, commandResult(storyCase()))
+          : body.check_overrides
+            ? json(
+                422,
+                failure("refused", stale, { refusal: { code: "check-stale", message: stale } }),
+              )
+            : json(
+                422,
+                failure("refused", "Sentinel this cannot be submitted yet.", {
+                  refusal: {
+                    code: "check-held",
+                    message: "Sentinel this cannot be submitted yet.",
+                  },
+                  checks: [heldCheck(1, quoteSigned)],
+                }),
+              ),
+    )(),
+  play: async ({ canvas, userEvent }) => {
+    const submit = await canvas.findByRole("button", { name: "Submit" });
+    await userEvent.click(submit);
+    await userEvent.click(await canvas.findByRole("radio", { name: "Fixing it later" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Return" }));
+    await waitFor(() => expect(posted).toHaveLength(2));
+    await expect(posted[1]).not.toHaveProperty("check_overrides");
+    await userEvent.hover(submit);
+    await canvas.findByText("Sentinel past the check.");
+    await userEvent.click(submit);
+    await expect(await canvas.findByText(stale)).toBeVisible();
+    await expect(canvas.getAllByText(stale)).toHaveLength(1);
+    await expect(canvas.queryByRole("group", { name: "Quote signed" })).toBeNull();
+    await userEvent.click(submit);
+    await waitFor(() => expect(posted).toHaveLength(4));
+    await expect(posted[3]).not.toHaveProperty("check_overrides");
   },
 };

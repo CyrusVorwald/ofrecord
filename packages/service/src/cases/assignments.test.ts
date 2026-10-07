@@ -618,6 +618,35 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     expect(statements.filter((s) => /FROM actors\b/.test(s))).toHaveLength(1);
   });
 
+  it("says what a submission is checked for on its Assignment, and nothing on a review or with checks off", async () => {
+    const started = await h.startPurchase({ amount: "10", vendor: "Checked" });
+    const read = async (requirementId: string) => {
+      const [row] = await openRows(started.case.id, requirementId);
+      return h.run<{ checks: { check_id: string; name: string }[]; checked_for: string | null }>(
+        "get-assignment",
+        "admin",
+        { assignment_id: row?.id },
+      );
+    };
+    expect(await read("documents")).toMatchObject({
+      checks: [
+        { check_id: "vendor-on-quote", name: "Vendor on quote" },
+        { check_id: "quote-amount", name: "Quoted amount" },
+      ],
+      checked_for: "What you submit is checked for: Vendor on quote and Quoted amount.",
+    });
+    await h.run("update-organization-settings", "admin", { checks_ceiling: "off" });
+    try {
+      expect(await read("documents")).toMatchObject({ checks: [], checked_for: null });
+    } finally {
+      await h.run("update-organization-settings", "admin", { checks_ceiling: null });
+    }
+    await h.bindQuoteAndJustification(started.case.id);
+    await h.drain();
+    await h.decide("requester", started.case.id, "documents", "Submit");
+    expect(await read("budget")).toMatchObject({ checks: [], checked_for: null });
+  });
+
   it("lists a Case by assignee as the inbox does: a pool of a Role the person holds counts", async () => {
     const caseId = await smallSubmitted();
     expect((await openRows(caseId)).map((r) => [r.requirement_id, r.assignee_role])).toEqual([

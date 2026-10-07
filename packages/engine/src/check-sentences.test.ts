@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CHECK_ADVICE,
+  checkedFor,
   heldPrompt,
   heldSentence,
   overrideConfirmation,
@@ -182,5 +183,17 @@ describe("a held submit", () => {
       "The check Vendor on the quote could not run when this was submitted.",
       "Riley Requester submitted without this check. Reason: Fixing it later.",
     ]);
+  });
+});
+
+describe("what a submission is checked for", () => {
+  it("names each Check as the engine joins a list, and nothing for none", () => {
+    expect(checkedFor(["Vendor on quote"])).toBe(
+      "What you submit is checked for: Vendor on quote.",
+    );
+    expect(checkedFor(["Vendor named", "Vendor on quote", "Quoted amount"])).toBe(
+      "What you submit is checked for: Vendor named, Vendor on quote, and Quoted amount.",
+    );
+    expect(checkedFor([])).toBeNull();
   });
 });

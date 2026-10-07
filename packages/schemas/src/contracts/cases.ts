@@ -9,6 +9,7 @@ import {
   caseGroups,
   caseSorts,
   caseStates,
+  checkRunResults,
   finalStates,
   sortDirections,
 } from "../lists.ts";
@@ -133,6 +134,23 @@ export const EvidenceRow = z
 export const staleReasons = ["newer_version", "source_changed"] as const;
 
 /**
+ * A Check's newest run over an Evidence item or a Requirement (A; docs/assisted-submission.md, What
+ * people see): the run, its Check by id and name, its result, and the engine's sentences for the
+ * requester and the reviewer.
+ */
+export const EvidenceCheck = z
+  .object({
+    check_run_id: z.string(),
+    check_id: z.string(),
+    check_name: z.string(),
+    result: z.enum(checkRunResults),
+    requester_sentence: z.string().nullable(),
+    reviewer_sentences: z.array(z.string()),
+  })
+  .meta({ id: "EvidenceCheck" });
+export type EvidenceCheck = z.infer<typeof EvidenceCheck>;
+
+/**
  * An Evidence item with what a reader needs beside its row: the Document and Version it binds (null
  * when the caller cannot see the Document, and for Evidence that is not a Document Version), the
  * Form a response answers, the file and version as a person reads them, and its standing as the
@@ -162,6 +180,11 @@ export const EvidenceItem = EvidenceRow.extend({
   superseded_by_evidence_id: z.string().nullable(),
   /** "The quote was replaced by a newer version.", from the engine, when a later item superseded it. */
   superseded_sentence: z.string().nullable(),
+  /**
+   * The newest run of each Check that read this item: a document's Version, or the intake Form's
+   * response; empty when none did (A).
+   */
+  checks: z.array(EvidenceCheck),
 }).meta({ id: "EvidenceItem" });
 export type EvidenceItem = z.infer<typeof EvidenceItem>;
 
@@ -193,6 +216,10 @@ export const CaseDetail = z
      */
     decision_evidence_ids: z.array(z.string()),
     decisions: z.array(DecisionRow),
+    /** The engine's line above any Check result, when an Evidence item carries one; else null (A). */
+    check_advice: z.string().nullable(),
+    /** By Requirement id, the newest run of each of its Checks that read no file (A). */
+    requirement_checks: z.record(z.string(), z.array(EvidenceCheck)),
   })
   .meta({ id: "CaseDetail" });
 export type CaseDetail = z.infer<typeof CaseDetail>;

@@ -3,6 +3,7 @@ import { type APIRequestContext, expect } from "@playwright/test";
 import type { Page } from "../../src/lib/collections.ts";
 import { api } from "./api.ts";
 import { pollOptions } from "./poll.ts";
+import { projectId as projectOf } from "./projects.ts";
 
 export interface DrivenCase {
   projectId: string;
@@ -29,12 +30,9 @@ export async function startPurchase(options: {
 }): Promise<DrivenCase> {
   const { marker, projectSlug = "purchasing" } = options;
   const requester = api(options.requester);
-  const projects = await requester.get<Page<{ id: string; slug: string }>>(
-    "/api/v1/projects?limit=200",
-  );
-  const project = projects.items.find((p) => p.slug === projectSlug);
-  expect(project, `the project ${projectSlug}`).toBeTruthy();
-  const projectId = (project as { id: string }).id;
+  const found = await projectOf(options.requester, projectSlug);
+  expect(found, `the project ${projectSlug}`).toBeTruthy();
+  const projectId = found as string;
   const processes = await requester.get<Page<{ id: string; slug: string }>>(
     `/api/v1/projects/${projectId}/processes?limit=200`,
   );

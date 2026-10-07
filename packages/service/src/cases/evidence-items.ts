@@ -2,6 +2,7 @@ import { type CaseState, evidenceStanding } from "@ofrecord/engine";
 import type { EvidenceItem } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
+import type { CaseChecks } from "../checks/views.ts";
 import { fileText, versionText } from "../documents/files.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
@@ -14,7 +15,8 @@ import { evidenceColumns } from "./rows.ts";
  * standing. The Document's fields are null for a caller who cannot see the Document
  * (docs/documents.md, Access), and for Evidence that is not a Document Version. Standing comes from
  * the engine, the one definition the evaluation's sentences use, so a read as of an instant agrees
- * with the evaluation at that instant. The emailed page reads the same items.
+ * with the evaluation at that instant, and so do the Check runs beside each (A). The emailed page
+ * reads the same items.
  */
 export type EvidenceItemRow = Omit<
   z.input<typeof EvidenceItem>,
@@ -24,6 +26,7 @@ export type EvidenceItemRow = Omit<
   | "stale_sentence"
   | "superseded_by_evidence_id"
   | "superseded_sentence"
+  | "checks"
 > & {
   /** The version of the same Document the item superseded, for `version_text`. */
   replaces_version_number: number | null;
@@ -71,7 +74,7 @@ export function evidenceItemSelect(
 export const standingOf = (
   { replaces_version_number, ...item }: EvidenceItemRow,
   standing: ReturnType<typeof evidenceStanding>,
-): z.input<typeof EvidenceItem> => {
+): Omit<z.input<typeof EvidenceItem>, "checks"> => {
   const found = standing.get(item.id);
   return {
     ...item,
@@ -87,22 +90,25 @@ export const standingOf = (
   };
 };
 
-/** Each row with its standing in the Case's state. */
-export function withStanding(
+/** Each row as a reader sees it: its standing in the Case's state, and its results from `checks`. */
+export function asShown(
   items: readonly EvidenceItemRow[],
   state: CaseState,
+  checks: CaseChecks | undefined,
 ): z.input<typeof EvidenceItem>[] {
   const standing = evidenceStanding(state);
-  return items.map((item) => standingOf(item, standing));
+  return items.map((item) => ({ ...standingOf(item, standing), checks: checks?.of(item) ?? [] }));
 }
 
 /**
  * A Case's Evidence items through the state's last entry, in id order; `requirementRowId` keeps
- * those bound toward that Requirement or toward none, as an Assignment shows them.
+ * those bound toward that Requirement or toward none, as an Assignment shows them, with their
+ * results from `checks`, absent for a page that shows none.
  */
 export async function evidenceItems(
   ctx: Pick<OperationContext, "tx" | "permissions">,
   input: { caseId: string; state: CaseState; asOf: Date | null; requirementRowId?: string },
+  checks?: CaseChecks,
 ): Promise<z.input<typeof EvidenceItem>[]> {
   const found = await rows<EvidenceItemRow>(
     ctx.tx,
@@ -111,5 +117,5 @@ export async function evidenceItems(
            ${input.requirementRowId ? sql`AND (e.case_requirement_id = ${input.requirementRowId} OR e.case_requirement_id IS NULL)` : sql``}
          ORDER BY e.id`,
   );
-  return withStanding(found, input.state);
+  return asShown(found, input.state, checks);
 }

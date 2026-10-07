@@ -1,9 +1,9 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
-import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
 import { ReferencePicker } from "@/components/process/reference-picker";
+import { RadioChoice } from "@/components/radio-choice";
 import { type Act, closeAct } from "@/lib/case";
 import { useActorNames } from "@/lib/tables";
 import { useActActions } from "./case-actions";
@@ -126,19 +126,13 @@ function ReassignForm({ detail, requirement, onDone }: FormProps) {
     onDone,
   );
   const choice = (value: boolean, label: string) => (
-    <Field orientation="horizontal">
-      <input
-        type="radio"
-        id={`${id}-${value}`}
-        name={`${id}-who`}
-        checked={some === value}
-        onChange={() => setSome(value)}
-        className="size-4 accent-primary max-md:size-5"
-      />
-      <FieldLabel htmlFor={`${id}-${value}`} className="font-normal max-md:min-h-11">
-        {label}
-      </FieldLabel>
-    </Field>
+    <RadioChoice
+      id={`${id}-${value}`}
+      name={`${id}-who`}
+      label={label}
+      checked={some === value}
+      onChange={() => setSome(value)}
+    />
   );
   return (
     <RouteCommandForm

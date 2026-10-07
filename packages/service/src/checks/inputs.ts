@@ -354,7 +354,8 @@ const itemColumns = sql`d.document_type_slug AS type, rn.id AS "renditionId", rn
 const textRendition = (version: SQL) =>
   sql`LEFT JOIN renditions rn ON rn.document_version_id = ${version} AND rn.kind = 'text' AND rn.content IS NOT NULL`;
 
-const checksOfType = (d: ProcessDefinition, type: string) =>
+/** The Checks of a document type in a Process version. */
+export const checksOfType = (d: ProcessDefinition, type: string) =>
   d.documentTypes?.find((t) => t.type === type)?.checks ?? [];
 
 const scopeOf = (

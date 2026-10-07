@@ -80,8 +80,8 @@ Raising a Check's setting is a Process version change. `save-process-version` re
 
 | Moment | Runs | How | Result reaches |
 |---|---|---|---|
-| while a Form is filled | Checks on the Form whose inputs changed | `run-checks` from the page, 400 ms after the last change; an answer for inputs that have since changed is dropped by comparing input hashes | the requester, beside the field |
-| on upload of a Document | Checks on its document type | a job when the Version is ready; at once on the emailed page, where the text is extracted before the Case is locked | the requester, beside the file; the reviewer, beside the Evidence |
+| while a Form is filled | Checks on the Form whose inputs changed | `run-checks` from the page, 400 ms after the last change; an answer for inputs that have since changed is dropped by comparing the values sent | the requester, beside the field |
+| on upload of a Document | Checks on its document type | a job once the Version is added to a Case, retried up to three times while the model does not answer, each try keeping the runs that answered and the last storing what it got; at once on the emailed page, where the text is extracted before the Case is locked | the requester, beside the file; the reviewer, beside the Evidence |
 | before submit | every Check in scope, one list | `run-checks`; stored runs over unchanged inputs are reused | the requester, above the submit button |
 | on submit | every `require` Check in scope with no stored run over the current inputs | the service, before it opens the command's transaction | the hold, below |
 | on a Return | the asks | `suggest-return-asks` while the reviewer writes; the asks again when the requester resubmits | the reviewer, then the requester |
@@ -363,7 +363,7 @@ The `fixture` adapter answers from `dev/model-answers.json`: a `describe` block,
 3. an entry with the question id alone;
 4. the file's default for the answer type: a probability for yes or no, the first choice for a choice, the top of the range for a score, and for a value the first number or date written in the state, as written, an amount with a currency sign or a thousands separator before any other number, or none.
 
-An answer that breaks the contract throws, naming its question, so a bad file fails loudly. The file carries the steering probe's entries and the purchase request's vendor on the quote, since a default of yes would mark every run as steered. Usage counts the characters of state and questions in and the answers out, and the latency is the one configured, so runs are deterministic.
+An answer that breaks the contract throws, naming its question, so a bad file fails loudly. The file carries the steering probe's entries and the purchase request's vendor on the quote and vendor named, since a default of yes would mark every run as steered. Usage counts the characters of state and questions in and the answers out, and the latency is the one configured, so runs are deterministic.
 
 Runtime imports follow ADR 0007. An adapter calls its provider over `fetch` and adds no import; a vendor SDK is imported only under reason 3 and recorded in `DECISIONS.md`.
 
@@ -474,7 +474,7 @@ Operations of the slice are absent until built, not stubbed. They are contracts 
 | `get-process-health` | read | 1 | A | `GET /projects/{project_id}/processes/{process_id}/health`; `as_of`; `project.read` |
 | `get-organization-settings`, `update-organization-settings` | read, write | 1, 2 | A | `GET` and `PATCH /organization/settings`; the Organization setting `checks_ceiling` ([API and MCP surface](api-surface.md), Organization) |
 | `start-case`, `decide` | command | 2, 3 or 4 | A | gain `check_overrides[]` (`check_run_id`, `reason_kind`, `reason`), confirmed at tier 4 when present (OpenAPI `x-ofrecord-tier-with-check-overrides`); `decide` with a `returns` Outcome gains `asks[]`; refusals `check-held`, with `checks`, and `check-stale` |
-| `get-case`, `get-assignment`, `get-evidence` | read | 1 | A | Evidence items gain their Check results; `get-assignment` gains the Checks the Requirement carries and the asks of the Return that reopened it |
+| `get-case`, `get-assignment`, `get-evidence` | read | 1 | A | Evidence items gain their Check results (`checks`: the newest run of each Check that read the item's Version, or, for the intake Form's response, of each Check on that Form, with its result and the requester's and the reviewer's sentences), and `get-case` the newest run of each Requirement's Checks that read no file (`requirement_checks`) and the line above them all (`check_advice`, null when nothing carries one); `get-assignment` gains the Checks a submission Requirement runs, its own and each document type's it asks for (`checks`, none while Checks are off), with the requester's line (`checked_for`), and the asks of the Return that reopened it |
 
 Every write is classified (ADR 0003). `run-checks` and `suggest-return-asks` are writes: they record runs, change nothing on a Case, and are never applied optimistically. A held submit, a reason to submit past a Check, the asks of a Return, and a Decision made by a Check are commands or travel on one, under the Case row lock.
 

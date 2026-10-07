@@ -8,6 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   CHECK_ADVICE,
+  checkedFor,
   heldPrompt,
   heldSentence,
   overrideConfirmation,
@@ -1476,6 +1477,7 @@ describe("how the engine writes", () => {
       requesterSummary(runs.slice(0, 1)),
       requesterSummary([]),
       CHECK_ADVICE,
+      checkedFor([name.check, name.check]),
       ...runs.map(heldPrompt),
       ...runs.map(heldSentence),
       overrideConfirmation([

@@ -1,11 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import {
-  CHECK_ADVICE,
-  requesterSentence,
-  requesterSummary,
-  reviewerSentences,
-  type StoredRun,
-} from "@ofrecord/engine";
+import { CHECK_ADVICE, requesterSummary } from "@ofrecord/engine";
 import type { CheckRunView, ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
@@ -20,11 +14,12 @@ import {
   type ServiceDeps,
 } from "../registry/definition.ts";
 import { runAs } from "../registry/execute.ts";
-import { one, rows, type Tx } from "../session/index.ts";
-import { jsonb, uuidArray } from "../sql.ts";
+import { one, type Tx } from "../session/index.ts";
+import { jsonb } from "../sql.ts";
 import { checksCeilingInForce } from "./ceiling.ts";
 import { type Planned, planRuns } from "./inputs.ts";
 import { type Asking, ask, inForce, type NewRun } from "./run.ts";
+import { type Row, recordedBy, runColumns, runsFrom, storedRun, viewOf, viewsOf } from "./views.ts";
 
 /**
  * Check runs (docs/assisted-submission.md, Where Checks run, The run record; docs/api-surface.md,
@@ -32,77 +27,11 @@ import { type Asking, ask, inForce, type NewRun } from "./run.ts";
  * `confirm-document-version` reads its file; the runs are written after, and a run over unchanged
  * inputs is answered as stored.
  */
-type Row = Omit<CheckRunView, "check_name" | "requester_sentence" | "reviewer_sentences">;
 
 /** Runs an Actor may ask for in a minute, which bounds what one caller spends on a model (A). */
 const CHECK_RUNS_PER_MINUTE = 120;
 /** Calls one request has in flight at once. */
 const CONCURRENT_ASKS = 8;
-
-const runColumns = sql`r.id, r.project_id, r.process_id, r.process_version_id, r.check_id, r.check_snapshot, r.attached_to, r.moment,
-  r.case_id, r.case_requirement_id, r.decision_id, r.ask_id, r.inputs, r.input_hash, r.questions, r.answers, r.result,
-  r.unavailable_reason, r.confidence, r.compared, r.steering_suspected, r.setting_authored, r.setting_in_force, r.threshold,
-  r.sampled, r.adapter, r.model_name, r.model_version, r.input_units, r.output_units, r.latency_ms, r.channel,
-  r.created_by_actor_id AS asked_by_actor_id, r.created_at, pv.version_number AS check_version, cr.requirement_id,
-  COALESCE((SELECT q->>'name' FROM jsonb_array_elements(pv.definition->'requirements') q WHERE q->>'id' = cr.requirement_id),
-           cr.spec->>'name') AS requirement_name,
-  CASE WHEN ov.id IS NULL THEN NULL ELSE jsonb_build_object('history_id', ov.id, 'actor_id', ov.actor_id,
-    'actor_name', oa.display_name, 'reason_kind', ov.o->>'reason_kind', 'reason', ov.o->'reason') END AS override`;
-/** The runs, each with the newest reason a submit recorded against it by `asOf`. */
-const runsFrom = (
-  asOf?: Date,
-) => sql`check_runs r JOIN process_versions pv ON pv.id = r.process_version_id
-  LEFT JOIN case_requirements cr ON cr.id = r.case_requirement_id
-  LEFT JOIN LATERAL (SELECT h.id, h.actor_id, o FROM case_history h, jsonb_array_elements(h.check_overrides) o
-                      WHERE h.case_id = r.case_id AND o->>'check_run_id' = r.id::text
-                        AND (${asOf ?? null}::timestamptz IS NULL OR h.occurred_at <= ${asOf ?? null}::timestamptz)
-                      ORDER BY h.sequence DESC LIMIT 1) ov ON true
-  LEFT JOIN actors oa ON oa.id = ov.actor_id`;
-
-/** A stored run as the engine's sentences read it. */
-export const storedRun = (row: Row): StoredRun => ({
-  name: row.check_snapshot.name,
-  advice: row.check_snapshot.advice,
-  settingInForce: row.setting_in_force,
-  result: row.result,
-  unavailableReason: row.unavailable_reason,
-  confidence: row.confidence,
-  steering: row.steering_suspected,
-  cut: row.inputs.some((i) => i.cut),
-  document: row.inputs.find((i) => i.source === "document_text")?.label,
-  compared: row.compared,
-  ...(row.override
-    ? {
-        override: {
-          person: row.override.actor_name,
-          reasonKind: row.override.reason_kind,
-          reason: row.override.reason,
-        },
-      }
-    : {}),
-});
-
-const viewOf = (row: Row): CheckRunView => {
-  const run = storedRun(row);
-  return {
-    ...row,
-    check_name: run.name,
-    requester_sentence: requesterSentence(run),
-    reviewer_sentences: reviewerSentences(run),
-  };
-};
-
-/** The runs with `ids` the caller reads, in that order. */
-export async function viewsOf(tx: Tx, ids: string[]): Promise<CheckRunView[]> {
-  const found = await rows<Row>(
-    tx,
-    sql`SELECT ${runColumns} FROM ${runsFrom()} WHERE r.id = ANY(${uuidArray(ids)})`,
-  );
-  return ids.flatMap((id) => {
-    const row = found.find((r) => r.id === id);
-    return row ? [viewOf(row)] : [];
-  });
-}
 
 /**
  * The newest run that counts for a planned Check: of the same Check version, inputs, and setting in
@@ -233,21 +162,38 @@ async function written(ctx: OperationContext, asked: Asked[]): Promise<CheckRunV
   );
 }
 
+/** Opens a transaction: the caller's, or the worker's. */
+type Transact = <T>(fn: (ctx: OperationContext) => Promise<T>) => Promise<T>;
+
+/** A run the model did not answer, which a job asks again. */
+const unanswered = (a: Asked) =>
+  "run" in a &&
+  (a.run.unavailable_reason === "timeout" || a.run.unavailable_reason === "model_error");
+
 /**
  * Runs planned Checks as `run-checks` does, the lookup and the write in transactions of their own
  * and the calls between them; unlimited for a submit's runs and a file's, which their scope bounds.
+ * `retry`, when the model did not answer one, writes the rest and throws, so a job asks again for
+ * only those, the runs written being reused.
  */
-export async function runPlanned(
-  deps: ServiceDeps,
-  caller: CallerContext,
+export async function runPlannedIn(
+  transact: Transact,
   planned: Planned[],
+  { retry = false } = {},
 ): Promise<CheckRunView[]> {
-  const found = await runAs(deps, caller, contracts.runChecks.name, (ctx) =>
-    lookup(ctx, planned, false),
-  );
+  const found = await transact((ctx) => lookup(ctx, planned, false));
   const asked = await askAll(planned, found);
-  return runAs(deps, caller, contracts.runChecks.name, (ctx) => written(ctx, asked));
+  const again = retry && asked.some(unanswered);
+  const views = await transact((ctx) =>
+    written(ctx, again ? asked.filter((a) => !unanswered(a)) : asked),
+  );
+  if (again) throw new Error("The model did not answer. The job tries again.");
+  return views;
 }
+
+/** Runs planned Checks as the caller. */
+export const runPlanned = (deps: ServiceDeps, caller: CallerContext, planned: Planned[]) =>
+  runPlannedIn((fn) => runAs(deps, caller, contracts.runChecks.name, fn), planned);
 
 const runChecks = implement(contracts.runChecks, {
   scope: "project",
@@ -265,12 +211,6 @@ const runChecks = implement(contracts.runChecks, {
     return { items, summary: requesterSummary(items.map(storedRun)) };
   },
 });
-
-/** Runs recorded by `asOf`, and none on a Case that had not started by then. */
-const recordedBy = (asOf: Date | undefined) =>
-  asOf
-    ? sql`r.created_at <= ${asOf} AND (r.case_id IS NULL OR (SELECT c.started_at FROM cases c WHERE c.id = r.case_id) <= ${asOf})`
-    : sql`true`;
 
 const listCheckRuns = implement(contracts.listCheckRuns, {
   scope: "project",

@@ -27,6 +27,15 @@
       "answer": { "type": "yes_no", "yes": 0.02, "confidence": 0.95 }
     },
     {
+      "question": "vendor-named",
+      "contains": [{ "label": "Vendor", "contains": ["tbd"] }],
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.9 }
+    },
+    {
+      "question": "vendor-named",
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.9 }
+    },
+    {
       "question": "vendor-on-quote",
       "contains": [
         { "label": "Vendor", "contains": ["acme"] },
