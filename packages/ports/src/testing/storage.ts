@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Clock } from "../clock.ts";
 import { isPortError } from "../errors.ts";
 import type { SignedUpload, StoragePort } from "../storage.ts";
 import { collect, streamOf, utf8 } from "./bytes.ts";
+import type { FakeClock } from "./clock.ts";
 
 /**
  * A fresh, empty store, the clock it reads, and `fetch`, which sends a request to a URL the store
@@ -10,7 +10,7 @@ import { collect, streamOf, utf8 } from "./bytes.ts";
  */
 export interface StorageFixture {
   storage: StoragePort;
-  clock: Clock & { advance(ms: number): void };
+  clock: FakeClock;
   fetch(request: Request): Promise<Response>;
 }
 

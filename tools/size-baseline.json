@@ -20,8 +20,8 @@
       "reason": "Lowered by the apps/api and tools read's fix pass: the emailed pages render markup only, the service's read carrying their sentences and the page after a decision; the routes share one again, one formRefused, and one opened; one header middleware serves every response; the script guards and the stream's timing defaults are spelled once."
     },
     "@ofrecord/db": {
-      "lines": 2263,
-      "reason": "The paired read of the database (6 October 2026): two backfills pinned as statement lists, the four freeze entries, and the source watch's index."
+      "lines": 2262,
+      "reason": "stack audit: pg's escapeIdentifier"
     },
     "@ofrecord/engine": {
       "lines": 4527,

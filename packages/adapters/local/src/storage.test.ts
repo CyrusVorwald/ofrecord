@@ -2,14 +2,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Clock, isPortError, type StoragePort } from "@ofrecord/ports";
-import { collect, storageContract, streamOf, utf8 } from "@ofrecord/ports/testing";
+import { collect, fakeClock, storageContract, streamOf, utf8 } from "@ofrecord/ports/testing";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { localStorage } from "./storage.ts";
-
-const fakeClock = (start = Date.UTC(2026, 0, 1)): Clock & { advance(ms: number): void } => {
-  let t = start;
-  return { now: () => new Date(t), advance: (ms) => (t += ms) };
-};
 
 async function make(clock: Clock = fakeClock()) {
   const root = await mkdtemp(join(tmpdir(), "ofrecord-storage-"));

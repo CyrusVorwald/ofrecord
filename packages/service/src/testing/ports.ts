@@ -17,20 +17,6 @@ import { sha256Hex } from "../hash.ts";
 /** The bytes as one chunk. */
 const whole = (bytes: Uint8Array) => streamOf(bytes, bytes.byteLength);
 
-export function fakeClock(start: Date) {
-  let t = start.getTime();
-  const clock: Clock & { advance(ms: number): void; set(d: Date): void } = {
-    now: () => new Date(t),
-    advance: (ms) => {
-      t += ms;
-    },
-    set: (d) => {
-      t = d.getTime();
-    },
-  };
-  return clock;
-}
-
 /**
  * An in-memory store that refuses keys and content types as every adapter does. `fetch` takes a
  * browser's PUT to a signed upload URL as an adapter's own surface would; its download URLs are

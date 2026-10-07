@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createDb, type Db } from "@ofrecord/db";
 import { databaseNow, databaseUrl } from "@ofrecord/db/testing";
 import type { OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
+import { type FakeClock, fakeClock } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import type { ResolvedLink } from "../auth/magic-links.ts";
 import type { CreatedOrganization } from "../bootstrap.ts";
@@ -19,7 +20,7 @@ import type {
 import { type Tx, withSession } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { recordCovered } from "./coverage.ts";
-import { fakeClock, fakePorts } from "./ports.ts";
+import { fakePorts } from "./ports.ts";
 
 export type Person = "admin" | "requester" | "reviewer" | "approver";
 
@@ -33,7 +34,7 @@ export interface Harness {
   /** What the service was built with, for a test that runs an operation or a worker directly. */
   deps: ServiceDeps;
   service: Service;
-  clock: ReturnType<typeof fakeClock>;
+  clock: FakeClock;
   ports: ReturnType<typeof fakePorts>;
   organization: CreatedOrganization & { projectId: string };
   slug: string;

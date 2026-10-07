@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { describe, expect, it } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { PdfRendererPort, PdfRenderOptions } from "../pdf-renderer.ts";
 import { minimalPdf, pageSizes } from "./pdf.ts";
 import { pdfPageSizes, pdfTextOf } from "./pdf-text.ts";
@@ -105,8 +105,6 @@ const within = (actual: number, expected: number) =>
 const page = (body: string): string =>
   `<!doctype html><html><head><meta charset="utf-8"><title>Contract</title></head><body>${body}</body></html>`;
 
-const TIMEOUT = 60_000;
-
 /**
  * Behaviour every PDF renderer must show. `make` returns a fresh renderer; each case closes it.
  * Pages carry their header and footer; nothing in the page runs or reaches the network.
@@ -115,149 +113,107 @@ export function pdfRendererContract(
   name: string,
   make: () => PdfRendererPort | Promise<PdfRendererPort>,
 ) {
-  describe(`${name} PDF renderer contract`, () => {
-    async function using<T>(fn: (renderer: PdfRendererPort) => Promise<T>): Promise<T> {
-      const renderer = await make();
-      try {
-        return await fn(renderer);
-      } finally {
-        await renderer.close();
+  // biome-ignore lint/correctness/noEmptyPattern: Vitest reads a fixture's dependencies from this pattern.
+  const it = test.extend("renderer", async ({}, { onCleanup }) => {
+    const renderer = await make();
+    onCleanup(() => renderer.close());
+    return renderer;
+  });
+
+  describe(`${name} PDF renderer contract`, { timeout: 60_000 }, () => {
+    it("renders a PDF with the body, header, and footer in the text layer", async ({
+      renderer,
+    }) => {
+      const bytes = await renderer.render(
+        page("<h1>Audit package</h1><p>Body text &amp; more.</p>"),
+        { format: "Letter", headerHtml: header, footerHtml: footer },
+      );
+      expect(String.fromCharCode(...bytes.subarray(0, 5))).toBe("%PDF-");
+      const [first] = await pdfTextOf(bytes);
+      const text = flat(first ?? "");
+      expect(text).toContain("Audit package");
+      expect(text).toContain("Body text & more.");
+      expect(text).toContain("Case 42 header");
+      expect(text).toContain("Package footer. Page 1 of 1");
+    });
+
+    it("uses the requested page size", async ({ renderer }) => {
+      for (const format of ["A4", "Letter"] as const) {
+        const sizes = await pdfPageSizes(await renderer.render(page("<p>Size</p>"), { format }));
+        expect(sizes.length).toBe(1);
+        within(sizes[0]?.width ?? 0, pageSizes[format].width);
+        within(sizes[0]?.height ?? 0, pageSizes[format].height);
       }
-    }
+    });
 
-    it(
-      "renders a PDF with the body, header, and footer in the text layer",
-      () =>
-        using(async (renderer) => {
-          const bytes = await renderer.render(
-            page("<h1>Audit package</h1><p>Body text &amp; more.</p>"),
-            { format: "Letter", headerHtml: header, footerHtml: footer },
-          );
-          expect(String.fromCharCode(...bytes.subarray(0, 5))).toBe("%PDF-");
-          const [first] = await pdfTextOf(bytes);
-          const text = flat(first ?? "");
-          expect(text).toContain("Audit package");
-          expect(text).toContain("Body text & more.");
-          expect(text).toContain("Case 42 header");
-          expect(text).toContain("Package footer. Page 1 of 1");
-        }),
-      TIMEOUT,
-    );
+    it("paginates long content and numbers every page", async ({ renderer }) => {
+      const lines = Array.from({ length: 200 }, (_, i) => `<p>Line ${i + 1}</p>`).join("");
+      const bytes = await renderer.render(page(lines), {
+        format: "A4",
+        headerHtml: header,
+        footerHtml: footer,
+      });
+      const pages = (await pdfTextOf(bytes)).map(flat);
+      expect(pages.length).toBeGreaterThan(1);
+      pages.forEach((text, i) => {
+        expect(text).toContain("Case 42 header");
+        expect(text).toContain(`Page ${i + 1} of ${pages.length}`);
+      });
+      expect(pages[0]).toMatch(/\bLine 1\b/);
+      expect(pages[pages.length - 1]).toMatch(/\bLine 200\b/);
+      const sizes = await pdfPageSizes(bytes);
+      for (const size of sizes) within(size.width, pageSizes.A4.width);
+    });
 
-    it(
-      "uses the requested page size",
-      () =>
-        using(async (renderer) => {
-          for (const format of ["A4", "Letter"] as const) {
-            const sizes = await pdfPageSizes(
-              await renderer.render(page("<p>Size</p>"), { format }),
-            );
-            expect(sizes.length).toBe(1);
-            within(sizes[0]?.width ?? 0, pageSizes[format].width);
-            within(sizes[0]?.height ?? 0, pageSizes[format].height);
-          }
-        }),
-      TIMEOUT,
-    );
+    it("gives the same text layer for the same input", async ({ renderer }) => {
+      const html = page("<h1>Same</h1><table><tr><td>a</td><td>b</td></tr></table>");
+      const options = { format: "Letter", headerHtml: header, footerHtml: footer } as const;
+      const first = await pdfTextOf(await renderer.render(html, options));
+      const second = await pdfTextOf(await renderer.render(html, options));
+      expect(second).toEqual(first);
+    });
 
-    it(
-      "paginates long content and numbers every page",
-      () =>
-        using(async (renderer) => {
-          const lines = Array.from({ length: 200 }, (_, i) => `<p>Line ${i + 1}</p>`).join("");
-          const bytes = await renderer.render(page(lines), {
-            format: "A4",
-            headerHtml: header,
-            footerHtml: footer,
-          });
-          const pages = (await pdfTextOf(bytes)).map(flat);
-          expect(pages.length).toBeGreaterThan(1);
-          pages.forEach((text, i) => {
-            expect(text).toContain("Case 42 header");
-            expect(text).toContain(`Page ${i + 1} of ${pages.length}`);
-          });
-          expect(pages[0]).toMatch(/\bLine 1\b/);
-          expect(pages[pages.length - 1]).toMatch(/\bLine 200\b/);
-          const sizes = await pdfPageSizes(bytes);
-          for (const size of sizes) within(size.width, pageSizes.A4.width);
-        }),
-      TIMEOUT,
-    );
+    it("runs no script in the page", async ({ renderer }) => {
+      const bytes = await renderer.render(
+        page(
+          '<p id="body">Original body</p><script>document.getElementById("body").textContent = "Script ran";</script>',
+        ),
+        { format: "Letter" },
+      );
+      const text = flat((await pdfTextOf(bytes)).join("\n"));
+      expect(text).toContain("Original body");
+      expect(text).not.toContain("Script ran");
+    });
 
-    it(
-      "gives the same text layer for the same input",
-      () =>
-        using(async (renderer) => {
-          const html = page("<h1>Same</h1><table><tr><td>a</td><td>b</td></tr></table>");
-          const options = { format: "Letter", headerHtml: header, footerHtml: footer } as const;
-          const first = await pdfTextOf(await renderer.render(html, options));
-          const second = await pdfTextOf(await renderer.render(html, options));
-          expect(second).toEqual(first);
-        }),
-      TIMEOUT,
-    );
+    it("fetches nothing the page links to", async ({ renderer }) => {
+      let requests = 0;
+      const server = createServer((_req, res) => {
+        requests++;
+        res.writeHead(200, { "content-type": "image/png" });
+        res.end();
+      });
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      try {
+        const bytes = await renderer.render(
+          page(
+            `<link rel="stylesheet" href="${origin}/style.css"><p>Linked</p><img src="${origin}/image.png" alt=""><div style="background:url(${origin}/background.png)">Styled</div>`,
+          ),
+          { format: "Letter" },
+        );
+        expect(flat((await pdfTextOf(bytes)).join("\n"))).toContain("Linked");
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+      expect(requests).toBe(0);
+    });
 
-    it(
-      "runs no script in the page",
-      () =>
-        using(async (renderer) => {
-          const bytes = await renderer.render(
-            page(
-              '<p id="body">Original body</p><script>document.getElementById("body").textContent = "Script ran";</script>',
-            ),
-            { format: "Letter" },
-          );
-          const text = flat((await pdfTextOf(bytes)).join("\n"));
-          expect(text).toContain("Original body");
-          expect(text).not.toContain("Script ran");
-        }),
-      TIMEOUT,
-    );
-
-    it(
-      "fetches nothing the page links to",
-      async () => {
-        let requests = 0;
-        const server = createServer((_req, res) => {
-          requests++;
-          res.writeHead(200, { "content-type": "image/png" });
-          res.end();
-        });
-        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-        const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-        try {
-          await using(async (renderer) => {
-            const bytes = await renderer.render(
-              page(
-                `<link rel="stylesheet" href="${origin}/style.css"><p>Linked</p><img src="${origin}/image.png" alt=""><div style="background:url(${origin}/background.png)">Styled</div>`,
-              ),
-              { format: "Letter" },
-            );
-            expect(flat((await pdfTextOf(bytes)).join("\n"))).toContain("Linked");
-          });
-        } finally {
-          await new Promise<void>((resolve) => server.close(() => resolve()));
-        }
-        expect(requests).toBe(0);
-      },
-      TIMEOUT,
-    );
-
-    it(
-      "closes idempotently and renders again after a close",
-      async () => {
-        const renderer = await make();
-        try {
-          await renderer.render(page("<p>Before</p>"), { format: "Letter" });
-          await renderer.close();
-          await renderer.close();
-          const bytes = await renderer.render(page("<p>After</p>"), { format: "Letter" });
-          expect(flat((await pdfTextOf(bytes)).join("\n"))).toContain("After");
-        } finally {
-          await renderer.close();
-        }
-      },
-      TIMEOUT,
-    );
+    it("closes idempotently and renders again after a close", async ({ renderer }) => {
+      await renderer.render(page("<p>Before</p>"), { format: "Letter" });
+      await renderer.close();
+      await renderer.close();
+      const bytes = await renderer.render(page("<p>After</p>"), { format: "Letter" });
+      expect(flat((await pdfTextOf(bytes)).join("\n"))).toContain("After");
+    });
   });
 }
