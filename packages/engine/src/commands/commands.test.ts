@@ -1415,8 +1415,12 @@ describe("a judgement by a non-person", () => {
       factChanges: [{ attribute: "amount", sequence: 4, at: at(4) }],
       lastSequence: 4,
     });
-    const again = { command: "reconfirm", decisionId: id("d"), reconfirmsDecisionId: legal.id };
-    expect(refused(affected, again as CommandInput, actors.system).code).toBe("not-a-person");
+    const again = {
+      command: "reconfirm",
+      decisionId: id("d"),
+      reconfirmsDecisionId: legal.id,
+    } satisfies CommandInput;
+    expect(refused(affected, again, actors.system).code).toBe("not-a-person");
     // A submission is no judgement: the non-person is refused for what it lacks.
     expect(refused(caseWith(), decideOn("documents", "Submit"), actors.system).code).toBe(
       "not-permitted",
@@ -1438,11 +1442,13 @@ describe("evidence, facts, and decisions", () => {
       documentTypeSlug: "quote",
     });
     expect(
-      [
-        file("documents"),
-        { command: "set-fact", attribute: "amount", value: 1 },
-        decideOn("budget", "Approve"),
-      ].map((input) => refused(s, input as CommandInput, reader).message),
+      (
+        [
+          file("documents"),
+          { command: "set-fact", attribute: "amount", value: 1 },
+          decideOn("budget", "Approve"),
+        ] satisfies CommandInput[]
+      ).map((input) => refused(s, input, reader).message),
     ).toEqual([
       "Sam Lee does not have permission to add evidence.",
       "Sam Lee does not have permission to change this case.",
