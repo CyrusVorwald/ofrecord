@@ -1,4 +1,3 @@
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
@@ -27,7 +26,9 @@ import {
   processListItem,
   projectAdministrator,
   purchasing,
+  type Route,
   template,
+  withShell,
 } from "@/testing/stories";
 import { ProjectPage, ProjectSkeleton } from "./project";
 
@@ -121,10 +122,9 @@ const findings = ["Sentinel first finding.", "Sentinel second finding.", "Sentin
   (message, n) => ({ code: `finding-${n}`, level: "ok", message }),
 );
 
-type Handler = Parameters<typeof mockApi>[0][number];
 /** The reads the page makes again after a write, answered as the story says, behind its writes. */
 const api =
-  (writes: Handler[] = [], after: { archived?: boolean; templateEnabled?: boolean } = {}) =>
+  (writes: Route[] = [], after: { archived?: boolean; templateEnabled?: boolean } = {}) =>
   () =>
     mockApi([
       ...writes,
@@ -142,11 +142,11 @@ const api =
       ],
       [/GET \/api\/v1\/whoami/, () => json(200, administrator())],
     ]);
-const enabling: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/enable-template$`);
-const archiving: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/archive$`);
-const restoring: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/restore$`);
-const creating: Handler[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/processes$`);
-const creatingObject: Handler[0] = /POST \/api\/v1\/objects$/;
+const enabling: Route[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/enable-template$`);
+const archiving: Route[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/archive$`);
+const restoring: Route[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/restore$`);
+const creating: Route[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/processes$`);
+const creatingObject: Route[0] = /POST \/api\/v1\/objects$/;
 /** What the last New policy sent. */
 let created: Record<string, unknown> | undefined;
 
@@ -156,15 +156,7 @@ const meta = {
   args: { slug: "purchasing" },
   parameters: { layout: "fullscreen", queries: queries() },
   beforeEach: api(),
-  decorators: [
-    (Story) => (
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
+  decorators: [withShell],
 } satisfies Meta<typeof ProjectPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;

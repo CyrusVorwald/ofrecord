@@ -12,6 +12,10 @@ export interface Option {
   label: string;
 }
 
+/** The options a choice attribute's config holds, none when it holds none. */
+export const optionsOf = (config: Record<string, unknown> | undefined) =>
+  (config?.options ?? []) as Option[];
+
 /**
  * A choice's options, each a label to type, in their order (docs/data-model.md, Attribute types):
  * Add option, or Enter in a label, adds one with focus in its label, its id minted from "option"

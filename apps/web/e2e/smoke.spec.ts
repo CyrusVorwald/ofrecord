@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/fixtures.ts";
 import { policyViolations, watchPolicy } from "./support/page.ts";
-import { signedInPage } from "./support/session";
+import { signedInPage } from "./support/session.ts";
 
 // The server sends an unsigned page request to sign-in, so the shell is judged signed in.
 test("a signed-in member lands in the app shell", async ({ page, playwright, baseURL }) => {

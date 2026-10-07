@@ -2,7 +2,7 @@ import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
+import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { TextareaField } from "@/components/fields";
 import { ApiError } from "@/lib/api";
@@ -189,11 +189,7 @@ export function DecisionPanel({
         !missingReason &&
         error.message !== confirmation(primaryPreview) && <ErrorMessage error={error} />
       )}
-      {!online && (
-        <p id={ids.offline} className="text-sm text-muted-foreground">
-          {OFFLINE_REASON}
-        </p>
-      )}
+      <OfflineNote id={ids.offline} />
       <p role="status" className="sr-only">
         {command.isPending ? "Sending" : ""}
       </p>

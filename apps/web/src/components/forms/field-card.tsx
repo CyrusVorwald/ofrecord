@@ -11,7 +11,7 @@ import {
   partActions,
 } from "@/components/card-stack";
 import { Check, Select, TextareaField, TextField } from "@/components/fields";
-import { OptionsEditor } from "@/components/objects/options-editor";
+import { OptionsEditor, optionsOf } from "@/components/objects/options-editor";
 import {
   type Field as FormField,
   type FormProblems,
@@ -38,9 +38,7 @@ export interface FormEditing extends CardStack {
 /** Whether `a` takes the field's values: one of its type, holding every option the field offers. */
 const fits = (a: Attribute, field: FormField) =>
   a.type === field.type &&
-  (field.options ?? []).every((o) =>
-    ((a.config.options as { id: string }[] | undefined) ?? []).some((p) => p.id === o.id),
-  );
+  (field.options ?? []).every((o) => optionsOf(a.config).some((p) => p.id === o.id));
 
 export function FieldSummary({ field, targets }: { field: FormField; targets: Attribute[] }) {
   const savesTo = targets.find((a) => a.slug === field.attribute)?.name ?? field.attribute;

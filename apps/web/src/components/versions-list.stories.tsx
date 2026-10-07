@@ -14,7 +14,7 @@ const meta = {
   args: {
     versions,
     currentId: "v2",
-    link: (v) => <Link to="." hash={`version-${v.version_number}`} />,
+    link: (v, p) => <Link to="." hash={`version-${v.version_number}`} {...p} />,
     facts: (v) => [["Saved", `Sentinel day ${v.version_number}`]],
   },
 } satisfies Meta<typeof VersionsList<(typeof versions)[number]>>;

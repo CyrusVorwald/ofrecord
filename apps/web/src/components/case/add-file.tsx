@@ -6,7 +6,7 @@ import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Progress, ProgressLabel, ProgressValue } from "@ofrecord/ui/components/progress";
 import { type DragEvent, type FormEvent, useId, useRef, useState } from "react";
-import { CommandButton } from "@/components/command-button";
+import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Section } from "@/components/section";
 import { ApiError, type Output } from "@/lib/api";
@@ -109,7 +109,9 @@ export function AddFile({
         onSubmit={add}
         onDragOver={dragOver}
         onDragLeave={(event) =>
-          event.currentTarget.contains(event.relatedTarget as Node | null) || setOver(false)
+          (event.relatedTarget instanceof Node &&
+            event.currentTarget.contains(event.relatedTarget)) ||
+          setOver(false)
         }
         onDrop={drop}
         data-over={over || undefined}
@@ -219,11 +221,7 @@ export function AddFile({
         {!failed && !uploading && !nameIssue && shown(flow.commandError) && (
           <ErrorMessage error={flow.commandError} />
         )}
-        {!online && (
-          <p id={ids("offline")} className="text-sm text-muted-foreground">
-            {OFFLINE}
-          </p>
-        )}
+        <OfflineNote id={ids("offline")}>{OFFLINE}</OfflineNote>
         <CommandButton
           id={CHOOSE_FILE}
           type={file ? "submit" : "button"}

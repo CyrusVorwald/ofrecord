@@ -13,7 +13,7 @@ import {
 } from "@/components/card-stack";
 import { Facts } from "@/components/facts";
 import { Check, Select, TextareaField, TextField } from "@/components/fields";
-import { kindLabels } from "@/lib/format";
+import { kindLabels, kinds } from "@/lib/format";
 import {
   decisionsOf,
   moveRequirement,
@@ -28,8 +28,6 @@ import { documentTypeList, policyList, roleList } from "@/lib/tables";
 import { Applicability } from "./applicability";
 import { type Editing, partNotes, unnamed } from "./part-card";
 import { type Option, ReferencePicker } from "./reference-picker";
-
-const kinds = Object.keys(kindLabels) as Requirement["kind"][];
 
 export function RequirementCard({ id, editing }: { id: string; editing: Editing }) {
   const { moves, move } = movesOf(editing, id, moveRequirement);

@@ -8,6 +8,7 @@ import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
 import { usePaletteGroups } from "@/components/shell/command-palette";
 import { type Pages, ShowMore } from "@/components/show-more";
 import { Overdue } from "@/components/status";
+import { rowLink } from "@/components/tab-link";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
 import type { CaseSearch } from "@/lib/case";
@@ -36,13 +37,8 @@ export function AssignmentList({
 }) {
   const projects = useSuspenseQuery(projectList).data.items;
   const shown = useSteadyOrder(rows, "inbox", { groupOf: overdueFirst });
-  const projectOf = (row: AssignmentListItem) => projects.find((p) => p.id === row.project_id);
   const target = (row: AssignmentListItem) =>
-    ({
-      to: "/projects/$projectSlug/cases/$caseId",
-      params: { projectSlug: projectOf(row)?.slug ?? "", caseId: row.case_id },
-      search: { requirement: row.requirement_id },
-    }) as const;
+    caseTarget(projects, row, { requirement: row.requirement_id });
   const navigate = useNavigate();
   const { itemProps, focusFirstLoaded } = useListNavigation(
     [...shown.map((row) => row.id), ...(comments?.rows.map((row) => row.case_id) ?? [])],
@@ -100,7 +96,7 @@ export function AssignmentList({
                 row.ask,
                 ...row.facts.map((fact) => `${fact.label}: ${fact.text}`),
                 `Case ${row.case_number}`,
-                projects.length > 1 ? projectOf(row)?.name : undefined,
+                projects.length > 1 ? projectOf(projects, row)?.name : undefined,
               ]}
               when={
                 <span className={cn("whitespace-nowrap", row.overdue && "text-warning")}>
@@ -154,13 +150,7 @@ function UnreadCases({
   onMore: () => void;
 }) {
   const nameOf = useActorNames();
-  const projectOf = (row: UnreadCaseRow) => projects.find((p) => p.id === row.project_id);
-  const target = (row: UnreadCaseRow) =>
-    ({
-      to: "/projects/$projectSlug/cases/$caseId",
-      params: { projectSlug: projectOf(row)?.slug ?? "", caseId: row.case_id },
-      search: { tab: "history" },
-    }) as const;
+  const target = (row: UnreadCaseRow) => caseTarget(projects, row, { tab: "history" });
   const navigate = useNavigate();
   usePaletteGroups(
     useMemo(
@@ -190,7 +180,7 @@ function UnreadCases({
             title={row.title}
             parts={[
               `Case ${row.number}`,
-              projects.length > 1 ? projectOf(row)?.name : undefined,
+              projects.length > 1 ? projectOf(projects, row)?.name : undefined,
               `${row.unread} unread`,
               `last by ${nameOf(row.last_author_actor_id) ?? "Unknown"}`,
             ]}
@@ -213,6 +203,15 @@ type WorkTarget = {
   params: { projectSlug: string; caseId: string };
   search: CaseSearch;
 };
+
+type CaseRow = { project_id: string; case_id: string };
+const projectOf = (projects: Project[], row: CaseRow) =>
+  projects.find((p) => p.id === row.project_id);
+const caseTarget = (projects: Project[], row: CaseRow, search: CaseSearch): WorkTarget => ({
+  to: "/projects/$projectSlug/cases/$caseId",
+  params: { projectSlug: projectOf(projects, row)?.slug ?? "", caseId: row.case_id },
+  search,
+});
 
 /** A section of My work: its heading when `titled`, with how many when `count` says, then its rows. */
 function WorkSection({
@@ -262,10 +261,7 @@ function WorkRow({
 }) {
   return (
     <li>
-      <Link
-        {...link}
-        className="flex flex-col gap-0.5 px-4 py-2.5 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
-      >
+      <Link {...link} className={cn(rowLink, "flex flex-col gap-0.5 text-sm")}>
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="min-w-0 truncate font-medium">{title}</span>
           {aside && <span className="shrink-0">{aside}</span>}

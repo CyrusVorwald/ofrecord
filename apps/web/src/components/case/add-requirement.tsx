@@ -8,14 +8,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { problemAt, Select } from "@/components/fields";
-import { kindLabels } from "@/lib/format";
+import { kindLabels, kinds } from "@/lib/format";
 import { uniqueId } from "@/lib/process-draft";
 import { roleList } from "@/lib/tables";
 import { CASE_ACTIONS, offeredCaseActs } from "./case-actions";
 import { openRequirement } from "./requirement-detail";
 import { RouteCommandForm, useRouteCommand } from "./route-command";
-
-const kinds = Object.keys(kindLabels) as Requirement["kind"][];
 
 /**
  * Adding a requirement to the case, when the engine offers it as the form opens; it stays while

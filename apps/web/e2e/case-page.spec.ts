@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
@@ -52,8 +51,12 @@ test("shows the evaluation's sentences", async ({ page, atApproval }) => {
 });
 
 test("deciding shows Sending until the server confirms", async ({ page, atApproval }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   await page.route(/\/decide$/, async (route) => {
-    await sleep(500);
+    await held;
     await route.continue();
   });
   await page.goto(casePage(atApproval.caseId, "approval"));
@@ -63,6 +66,7 @@ test("deciding shows Sending until the server confirms", async ({ page, atApprov
   const sending = page.getByRole("button", { name: "Sending" });
   await expect(sending).toHaveAttribute("aria-busy", "true");
   await expect(sending).toHaveAttribute("aria-disabled", "true");
+  release();
   await answered;
 
   const after = await read(atApproval.approver.ctx, atApproval);
@@ -200,7 +204,6 @@ test("the case's crumb closes the requirement onto its row", async ({ page, atRe
   await page.keyboard.press("Enter");
   await expect(page).not.toHaveURL(/requirement=/);
   await expect(page.locator("#requirement-budget")).toBeFocused();
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
 
 test("a decision whose document changed is reconfirmed in one press, its confirmation shown first", async ({

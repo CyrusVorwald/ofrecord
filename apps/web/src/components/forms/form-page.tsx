@@ -101,7 +101,7 @@ export function FormPage({ project, slug }: { project: Project; slug: string }) 
     id: form.id,
     group: "Form",
     label: "Edit form",
-    link: <Link to="/projects/$projectSlug/forms/$formSlug/edit" params={params} />,
+    link: (p) => <Link to="/projects/$projectSlug/forms/$formSlug/edit" params={params} {...p} />,
     open: () => navigate({ to: "/projects/$projectSlug/forms/$formSlug/edit", params }),
   });
   return (
@@ -117,10 +117,11 @@ export function FormPage({ project, slug }: { project: Project; slug: string }) 
           <VersionsList
             versions={versions}
             currentId={form.current_version_id}
-            link={(v) => (
+            link={(v, p) => (
               <Link
                 to="/projects/$projectSlug/forms/$formSlug/versions/$number"
                 params={{ ...params, number: String(v.version_number) }}
+                {...p}
               />
             )}
             facts={savedFacts}
@@ -158,7 +159,9 @@ export function FormVersionPage({
         {current && current !== version && (
           <CurrentVersionLink
             number={current.version_number}
-            link={<Link to="/projects/$projectSlug/forms/$formSlug" params={params} />}
+            link={(p) => (
+              <Link to="/projects/$projectSlug/forms/$formSlug" params={params} {...p} />
+            )}
           />
         )}
         <FormFields schema={version.schema} targets={targets} />

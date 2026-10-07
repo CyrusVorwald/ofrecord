@@ -106,8 +106,9 @@ function CreateObject({
 interface Versioned {
   project: Project;
   noun: "form" | "policy";
-  /** The page of one by its slug; its editor is under it. */
+  /** The page of one by its slug, and its editor. */
   page: (slug: string) => LinkOptions;
+  editor: (slug: string) => LinkOptions;
   /** A field after the slug, at `path` in the create's input. */
   after?: { path: string; field: (id: string, problem: string | undefined) => ReactNode };
 }
@@ -148,7 +149,7 @@ function VersionedSection({
 function CreateVersioned({
   project,
   noun,
-  page,
+  editor,
   after,
   onClose,
 }: Versioned & { onClose: () => void }) {
@@ -177,10 +178,8 @@ function CreateVersioned({
             ...(after && added ? { [after.path]: added } : {}),
           },
           {
-            onSuccess: async (created) => {
-              const { to, params } = page("form" in created ? created.form.slug : created.slug);
-              await navigate({ to: `${to}/edit`, params } as LinkOptions);
-            },
+            onSuccess: (created) =>
+              navigate(editor("form" in created ? created.form.slug : created.slug)),
           },
         );
       }}
@@ -197,6 +196,10 @@ export const Forms = ({ project }: { project: Project }) => (
       to: "/projects/$projectSlug/forms/$formSlug",
       params: { projectSlug: project.slug, formSlug },
     })}
+    editor={(formSlug) => ({
+      to: "/projects/$projectSlug/forms/$formSlug/edit",
+      params: { projectSlug: project.slug, formSlug },
+    })}
   />
 );
 
@@ -207,6 +210,10 @@ export const Policies = ({ project }: { project: Project }) => (
     items={useSuspenseQuery(policyList(project.id)).data.items}
     page={(policySlug) => ({
       to: "/projects/$projectSlug/policies/$policySlug",
+      params: { projectSlug: project.slug, policySlug },
+    })}
+    editor={(policySlug) => ({
+      to: "/projects/$projectSlug/policies/$policySlug/edit",
       params: { projectSlug: project.slug, policySlug },
     })}
     after={{

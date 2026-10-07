@@ -152,10 +152,10 @@ function Several({
   values: unknown[];
 }) {
   // Controls are only added, so each one's place names it for as long as the form shows.
-  const [slots, setSlots] = useState(() => [...Array(Math.max(values.length, 1)).keys()]);
+  const [count, setCount] = useState(Math.max(values.length, 1));
   return (
     <div className="flex flex-col gap-2">
-      {slots.map((i) => (
+      {Array.from({ length: count }, (_, i) => (
         <Control
           key={i}
           field={field}
@@ -168,7 +168,7 @@ function Several({
           autoFocus={i >= Math.max(values.length, 1)}
         />
       ))}
-      <AddButton onClick={() => setSlots((s) => [...s, s.length])}>Add another</AddButton>
+      <AddButton onClick={() => setCount((n) => n + 1)}>Add another</AddButton>
     </div>
   );
 }
@@ -205,7 +205,8 @@ function Choices({
 
 /** An address's six parts, each labelled, in two columns from 768 px. */
 function Address({ control, value }: { control: ControlProps; value: unknown }) {
-  const held = (value ?? {}) as Record<string, string | undefined>;
+  const held: Partial<Record<string, unknown>> =
+    typeof value === "object" && value !== null ? value : {};
   return (
     <div className="grid gap-3 md:grid-cols-2">
       {addressParts.map((part, index) => {
@@ -218,7 +219,7 @@ function Address({ control, value }: { control: ControlProps; value: unknown }) 
             <Input
               id={id}
               name={`${control.name}.${part}`}
-              defaultValue={held[part] ?? ""}
+              defaultValue={String(held[part] ?? "")}
               aria-invalid={control["aria-invalid"]}
               data-touch
             />
@@ -240,7 +241,7 @@ function heldText(type: string, value: unknown): string {
     if (type === "timestamp") return localTime(new Date(String(value)));
     return String(value);
   }
-  const held = value as Record<string, unknown>;
+  const held: Partial<Record<string, unknown>> = value;
   return String(
     held.amount ?? held.option_id ?? held.record_id ?? held.actor_id ?? held.e164 ?? "",
   );

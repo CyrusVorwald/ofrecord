@@ -38,7 +38,7 @@ import {
 } from "@ofrecord/ui/components/sheet";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ListFilterIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { usePaletteGroups } from "@/components/shell/command-palette";
 import {
   type CasesSearch,
@@ -331,8 +331,7 @@ function SearchField({
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const sent = useRef(value);
-  const send = useRef(onChange);
-  send.current = onChange;
+  const emit = useEffectEvent(onChange);
   // Back and Forward, or clearing from elsewhere, set the field to the address.
   useEffect(() => {
     if (value !== sent.current) {
@@ -345,7 +344,7 @@ function SearchField({
     if (q === sent.current) return;
     const timer = setTimeout(() => {
       // A search typed on top of another replaces it in the history.
-      send.current(q, sent.current !== undefined && q !== undefined);
+      emit(q, sent.current !== undefined && q !== undefined);
       sent.current = q;
     }, SEARCH_MS);
     return () => clearTimeout(timer);
@@ -356,7 +355,7 @@ function SearchField({
   };
   useEffect(() => {
     const focusOnSlash = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
+      const target = event.target instanceof HTMLElement ? event.target : null;
       // Not while a field has the key, nor from inside a dialog, which keeps focus to itself.
       const elsewhere =
         target?.isContentEditable || target?.closest('input, textarea, select, [role="dialog"]');

@@ -106,7 +106,9 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
     id: process.id,
     group: "Process",
     label: "Edit process",
-    link: <Link to="/projects/$projectSlug/processes/$processSlug/edit" params={params} />,
+    link: (p) => (
+      <Link to="/projects/$projectSlug/processes/$processSlug/edit" params={params} {...p} />
+    ),
     open: () => navigate({ to: "/projects/$projectSlug/processes/$processSlug/edit", params }),
   });
   return (
@@ -121,10 +123,11 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
           <VersionsList
             versions={versions}
             currentId={process.current_version_id}
-            link={(v) => (
+            link={(v, p) => (
               <Link
                 to="/projects/$projectSlug/processes/$processSlug/versions/$number"
                 params={{ ...params, number: String(v.version_number) }}
+                {...p}
               />
             )}
             facts={(v) =>
@@ -190,7 +193,9 @@ export function VersionPage({
         {earlier && (
           <CurrentVersionLink
             number={currentNumber}
-            link={<Link to="/projects/$projectSlug/processes/$processSlug" params={params} />}
+            link={(p) => (
+              <Link to="/projects/$projectSlug/processes/$processSlug" params={params} {...p} />
+            )}
           />
         )}
         {earlier && migrates && currentId && currentNumber !== null && (

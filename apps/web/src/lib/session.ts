@@ -21,10 +21,13 @@ export const useSession = () => useSuspenseQuery(sessionOptions).data;
  * command is judged by the engine, and a case's `evaluation.actions` answers for it.
  */
 export function mayRun(session: Session, operation: OperationName, projectId?: string): boolean {
-  const { organization, projects } = session.permissions;
-  const held = new Set([...organization, ...((projectId && projects[projectId]) || [])]);
+  const held = heldIn(session, projectId);
   return operations[operation].permissions.every((permission) => held.has(permission));
 }
+
+/** The permissions the reader holds across the Organization and, when one is named, in the Project. */
+const heldIn = ({ permissions: { organization, projects } }: Session, projectId?: string) =>
+  new Set([...organization, ...((projectId && projects[projectId]) || [])]);
 
 /** Whether the reader may start a case in the Project, which none does once it is archived. */
 export const mayStartCase = (
@@ -42,13 +45,9 @@ const holdsAnywhere = ({ permissions: { organization, projects } }: Session, per
 export const mayGrant = (session: Session): boolean => holdsAnywhere(session, "project.manage");
 
 /** Whether the reader deletes others' comments in the Project: `project.manage` there or across the Organization. */
-export const moderates = (
-  { permissions: { organization, projects } }: Session,
-  projectId: string | undefined,
-) =>
+export const moderates = (session: Session, projectId: string | undefined) =>
   // A comment on an organization's record is deleted by its author alone, as the server holds.
-  projectId !== undefined &&
-  [...organization, ...(projects[projectId] ?? [])].includes("project.manage");
+  projectId !== undefined && heldIn(session, projectId).has("project.manage");
 
 /** Whether the reader administers anything, and so sees the settings (docs/client-architecture.md, Settings). */
 export const administers = (session: Session): boolean =>
@@ -84,7 +83,7 @@ export const isSignedOut = (error: unknown): boolean =>
 
 /** Sign-in from this page, in the Organization the session named. */
 export function signInHere(queryClient: QueryClient): string {
-  const organization = queryClient.getQueryData<Session>(keys.session())?.organization.slug;
+  const organization = queryClient.getQueryData(sessionOptions.queryKey)?.organization.slug;
   return signInUrl(`${window.location.pathname}${window.location.search}`, organization);
 }
 

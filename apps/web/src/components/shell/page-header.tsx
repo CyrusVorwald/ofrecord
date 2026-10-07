@@ -52,13 +52,7 @@ export function ProjectPage({
           {heading ? (
             <>
               <div className="flex flex-col gap-1">
-                <h1
-                  id={headingId}
-                  tabIndex={-1}
-                  className="min-w-0 text-xl font-semibold tracking-tight break-words outline-none"
-                >
-                  {heading}
-                </h1>
+                <PageHeading id={headingId}>{heading}</PageHeading>
                 {subtitle}
               </div>
               {children}
@@ -183,3 +177,14 @@ export function PageHeader({
     </header>
   );
 }
+
+/** A page's heading, which `focusShown` moves focus to by its id. */
+export const PageHeading = ({ id, children }: { id: string | undefined; children: ReactNode }) => (
+  <h1
+    id={id}
+    tabIndex={-1}
+    className="min-w-0 text-xl font-semibold tracking-tight break-words outline-none"
+  >
+    {children}
+  </h1>
+);

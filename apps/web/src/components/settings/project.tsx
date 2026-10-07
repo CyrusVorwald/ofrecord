@@ -13,6 +13,8 @@ import { problemAt, TextField } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { ProcessReport } from "@/components/process/report";
 import { Section } from "@/components/section";
+import { PageHeading } from "@/components/shell/page-header";
+import { textLink } from "@/components/tab-link";
 import { ApiError, type Output } from "@/lib/api";
 import { firstView } from "@/lib/case-list";
 import { focusShown, useFocusOn } from "@/lib/focus";
@@ -96,13 +98,7 @@ function ProjectSettings({ project }: { project: Project }) {
   return (
     <SettingsLayout section="Projects" page={project.name}>
       <div className="flex flex-wrap items-center gap-2">
-        <h1
-          id={PROJECT_HEADING}
-          tabIndex={-1}
-          className="min-w-0 text-xl font-semibold tracking-tight break-words outline-none"
-        >
-          {project.name}
-        </h1>
+        <PageHeading id={PROJECT_HEADING}>{project.name}</PageHeading>
         {mayRename && mode !== "renaming" && (
           <Button id={RENAME} variant="ghost" size="sm" onClick={() => setMode("renaming")} touch>
             Rename
@@ -190,7 +186,7 @@ function ProjectSettings({ project }: { project: Project }) {
                     to="/projects/$projectSlug/cases"
                     params={{ projectSlug: project.slug }}
                     search={firstView}
-                    className="underline underline-offset-4 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+                    className={textLink}
                   >
                     Active cases
                   </Link>
@@ -284,7 +280,7 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
             to="/projects/$projectSlug/cases"
             params={{ projectSlug: project.slug }}
             search={{ process_id: t.enabled_process_id }}
-            className="underline underline-offset-4 max-md:py-3"
+            className={textLink}
           >
             See cases
           </Link>

@@ -116,10 +116,9 @@ export function RequirementDetail({
   };
   const close = closeRequirement(navigate, requirement.id);
   const onKeyDown = (event: KeyboardEvent) => {
-    const target = event.target as HTMLElement;
-    if (event.key !== "Escape" || target.isContentEditable || target.matches("input, textarea")) {
-      return;
-    }
+    const { target } = event;
+    if (!(target instanceof HTMLElement) || event.key !== "Escape") return;
+    if (target.isContentEditable || target.matches("input, textarea")) return;
     close(event);
   };
 

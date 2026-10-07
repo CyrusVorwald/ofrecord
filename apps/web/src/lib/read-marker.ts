@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 import { keys } from "./keys";
 import { useWrite } from "./writes";
 
@@ -25,8 +25,9 @@ export function useMarkRead(
   const mark = useWrite("mark-case-read", {
     invalidates: [keys.lists("cases", { project_id: projectId }), keys.lists("unread-cases")],
   });
-  const send = useRef(mark.mutate);
-  send.current = mark.mutate;
+  const send = useEffectEvent((project_id: string, case_id: string, read_through: string) =>
+    mark.mutate({ project_id, case_id, read_through }),
+  );
   const sent = useRef<string | null>(null);
   useEffect(() => {
     if (!visible || !projectId || !caseId || newest === undefined || readThrough === undefined)
@@ -34,7 +35,7 @@ export function useMarkRead(
     if (!later(newest, readThrough) || !later(newest, sent.current)) return;
     const timer = setTimeout(() => {
       sent.current = newest;
-      send.current({ project_id: projectId, case_id: caseId, read_through: newest });
+      send(projectId, caseId, newest);
     }, SETTLE_MS);
     return () => clearTimeout(timer);
   }, [visible, newest, readThrough, projectId, caseId]);

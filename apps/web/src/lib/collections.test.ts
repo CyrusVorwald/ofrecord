@@ -1,11 +1,9 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { json } from "../testing/fixtures";
+import { CASE_ID as caseId, json, PROJECT_ID as projectId } from "../testing/fixtures";
 import { keys } from "./keys";
 import { cases, history, projectList } from "./tables";
 
-const projectId = "0190a000-0000-7000-8000-0000000000aa";
-const caseId = "0190a000-0000-7000-8000-000000000001";
 const page = <T>(items: T[], next_cursor: string | null = null) => ({ items, next_cursor });
 
 let queryClient: QueryClient;
@@ -13,7 +11,6 @@ beforeEach(() => {
   queryClient = new QueryClient();
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
   queryClient.clear();
 });
 

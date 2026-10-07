@@ -12,22 +12,20 @@ const roundTrip = (markdown: string) => {
 };
 
 describe("the editor's markdown", () => {
-  it("keeps every node and mark it holds through a round trip", () => {
-    for (const markdown of [
-      "Plain words.",
-      "**bold** *italic* ~~struck~~ `code` [a link](https://example.com/q)",
-      "First line\\\nsecond line",
-      "One paragraph.\n\nAnother.",
-      "- one\n- two\n  - nested",
-      "3. three\n4. four",
-      "> quoted\\\n> lines",
-      "```\nconst a = 1;\n```",
-      `Thanks ${mentionMarkdown("Ada Approver", ADA)}.`,
-      "Escaped \\*stars\\* and \\[brackets\\]",
-      "A bare address, https://example.com/a_b, stays bare.",
-    ]) {
-      expect(roundTrip(markdown), markdown).toBe(markdown);
-    }
+  it.each([
+    "Plain words.",
+    "**bold** *italic* ~~struck~~ `code` [a link](https://example.com/q)",
+    "First line\\\nsecond line",
+    "One paragraph.\n\nAnother.",
+    "- one\n- two\n  - nested",
+    "3. three\n4. four",
+    "> quoted\\\n> lines",
+    "```\nconst a = 1;\n```",
+    `Thanks ${mentionMarkdown("Ada Approver", ADA)}.`,
+    "Escaped \\*stars\\* and \\[brackets\\]",
+    "A bare address, https://example.com/a_b, stays bare.",
+  ])("keeps %j through a round trip", (markdown) => {
+    expect(roundTrip(markdown)).toBe(markdown);
   });
 
   it("keeps a mention's label with brackets and parentheses as typed", () => {

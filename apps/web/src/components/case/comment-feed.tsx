@@ -2,7 +2,7 @@ import type { HistoryEntryPublic } from "@ofrecord/schemas";
 import { operations } from "@ofrecord/schemas/operations";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryKey, useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
@@ -11,7 +11,6 @@ import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { InlineConfirm } from "@/components/inline-confirm";
-import type { Page } from "@/lib/collections";
 import { useMayComment } from "@/lib/comments";
 import { focusShown } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
@@ -465,21 +464,12 @@ function CommentContent({
 
 /** Saving a comment's new body, shown at once in place and marked "Saving" until it is read again. */
 function useSave(queryKey: QueryKey) {
-  const queryClient = useQueryClient();
-  return useWrite("update-comment", {
+  return useWrite<"update-comment", Comment>("update-comment", {
     invalidates: [queryKey],
-    onMutate: async ({ comment_id, body }) => {
-      await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData<Page<Comment>>(
-        queryKey,
-        (page) =>
-          page && {
-            ...page,
-            items: page.items.map((c) =>
-              c.id === comment_id ? { ...c, body, saving: true as const } : c,
-            ),
-          },
-      );
+    patch: {
+      queryKey,
+      items: (rows, { comment_id, body }) =>
+        rows.map((c) => (c.id === comment_id ? { ...c, body, saving: true as const } : c)),
     },
   });
 }

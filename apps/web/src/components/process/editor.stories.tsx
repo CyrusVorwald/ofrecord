@@ -1,6 +1,5 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import type { StoryObj } from "@storybook/react-vite";
-import { onlineManager } from "@tanstack/react-query";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
@@ -454,11 +453,9 @@ export const Offline: Story = {
   beforeEach: () => {
     const restore = api([], { draft: changed })();
     const online = offline();
-    onlineManager.setOnline(false);
     return () => {
       restore();
       online();
-      onlineManager.setOnline(true);
     };
   },
   play: async ({ canvas }) => {

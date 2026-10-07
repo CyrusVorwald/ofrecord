@@ -12,10 +12,7 @@ const OFFLINE = "settings-offline";
 export const useOfflineReason = () => (useOnline() ? undefined : OFFLINE);
 
 /** The settings' sections, each a page of its own under the area's navigation. */
-const sections = [
-  { to: "/settings/members", label: "Members" },
-  { to: "/settings/projects", label: "Projects" },
-] as const;
+const sections = { Members: "/settings/members", Projects: "/settings/projects" } as const;
 
 /**
  * A settings section, as a workspace's settings are in Linear: its header and actions, then the
@@ -29,12 +26,12 @@ export function SettingsLayout({
   actions,
   children,
 }: {
-  section: (typeof sections)[number]["label"];
+  section: keyof typeof sections;
   page?: string;
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const { to } = sections.find((s) => s.label === section) as (typeof sections)[number];
+  const to = sections[section];
   const offline = useOfflineReason();
   return (
     <>
@@ -51,16 +48,16 @@ export function SettingsLayout({
           aria-label="Settings"
           className="flex gap-4 border-b px-4 md:w-48 md:shrink-0 md:flex-col md:gap-0.5 md:border-r md:border-b-0 md:p-2"
         >
-          {sections.map((s) => (
+          {Object.entries(sections).map(([label, path]) => (
             <Link
-              key={s.to}
-              to={s.to}
+              key={path}
+              to={path}
               className={cn(
                 tabLink,
                 "md:h-8 md:rounded-md md:border-b-0 md:px-2 md:aria-[current=page]:bg-muted",
               )}
             >
-              {s.label}
+              {label}
             </Link>
           ))}
         </nav>

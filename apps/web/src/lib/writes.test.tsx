@@ -30,9 +30,13 @@ const keyOf = (call: number) =>
     "idempotency-key"
   ];
 
-const write = (onMutate?: () => Promise<void>) =>
+const write = (items?: (rows: string[]) => string[]) =>
   renderHook(
-    () => useWrite("mark-case-read", { invalidates: [cases], ...(onMutate ? { onMutate } : {}) }),
+    () =>
+      useWrite<"mark-case-read", string>("mark-case-read", {
+        invalidates: [cases],
+        ...(items ? { patch: { queryKey: cases, items } } : {}),
+      }),
     undefined,
     (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
   ).result;
@@ -41,7 +45,6 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
   queryClient.clear();
 });
 
@@ -72,7 +75,7 @@ describe("useWrite", () => {
           answerRead = () => resolve("read again");
         }),
     );
-    queryClient.setQueryData(cases, "as it was");
+    queryClient.setQueryData(cases, { items: ["as it was"], next_cursor: null });
     // Shown, and fresh until the write makes it stale.
     const active = new QueryObserver(queryClient, {
       queryKey: cases,
@@ -80,15 +83,15 @@ describe("useWrite", () => {
       staleTime: Number.POSITIVE_INFINITY,
     });
     const stop = active.subscribe(() => {});
-    const patched = vi.fn(async () => {
-      queryClient.setQueryData(cases, "patched");
-    });
+    const patched = vi.fn(() => ["patched"]);
     const result = write(patched);
     let writing: Promise<unknown> = Promise.resolve();
     act(() => {
       writing = result.current.mutateAsync(read);
     });
-    await vi.waitFor(() => expect(queryClient.getQueryData(cases)).toBe("patched"));
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryData(cases)).toEqual({ items: ["patched"], next_cursor: null }),
+    );
     await vi.waitFor(() => expect(reads).toHaveBeenCalled());
     expect(queryClient.isMutating()).toBe(1);
     await act(async () => {

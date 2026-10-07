@@ -1,12 +1,10 @@
 import { textareaClasses } from "@ofrecord/ui/classes/textarea";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useQueryClient } from "@tanstack/react-query";
 import { lazy, type Ref, Suspense, useId, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { ApiError, type Input } from "@/lib/api";
-import type { Page } from "@/lib/collections";
 import { COMPOSER, composerFocusWanted, useMentionable } from "@/lib/comments";
 import { uuidv7 } from "@/lib/ids";
 import { SEND_KEYS, SendKeyHint } from "@/lib/send-keys";
@@ -70,18 +68,10 @@ export function CommentComposer({
   const [posted, setPosted] = useState("");
   const editor = useRef<CommentEditorHandle>(null);
   const { actor } = useSession();
-  const queryClient = useQueryClient();
   const { queryKey } = commentList(place.subject);
-  const write = useWrite("create-comment", {
+  const write = useWrite<"create-comment", Comment>("create-comment", {
     invalidates: [queryKey],
-    onMutate: async (input) => {
-      await queryClient.cancelQueries({ queryKey });
-      const row = pendingRow(place, input, actor.id);
-      queryClient.setQueryData<Page<Comment>>(
-        queryKey,
-        (page) => page && { ...page, items: [...page.items, row] },
-      );
-    },
+    patch: { queryKey, items: (rows, input) => [...rows, pendingRow(place, input, actor.id)] },
   });
   const keep = (value: string) => {
     typed.current = value;

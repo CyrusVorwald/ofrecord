@@ -1,11 +1,7 @@
 import { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "../testing/render-hook";
 import { useOnline } from "./online";
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 describe("useOnline", () => {
   it("follows the browser's online and offline events, and stops listening when unmounted", () => {

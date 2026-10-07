@@ -1,7 +1,5 @@
 import type { FormSchema } from "@ofrecord/schemas";
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { onlineManager } from "@tanstack/react-query";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { attributeList, processList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
@@ -23,23 +21,24 @@ import {
   processListItem,
   purchaseForm,
   purchasing,
+  type Route,
   session,
+  withShell,
 } from "@/testing/stories";
 import { EditForm } from "./form-editor";
 
-const v1 = formVersion(1, { schemaVersion: 1, fields: [purchaseForm.fields[0] as never] });
+const v1 = formVersion(1, { ...purchaseForm, fields: purchaseForm.fields.slice(0, 1) });
 const v2 = formVersion(2);
 const changed: FormSchema = {
   ...purchaseForm,
   fields: purchaseForm.fields.map((f, i) => (i === 0 ? { ...f, label: "Sentinel why" } : f)),
 };
 const saving = new RegExp(`POST /api/v1/forms/${FORM_ID}/versions$`);
-type Handler = Parameters<typeof mockApi>[0][number];
 let sent: Record<string, unknown> | undefined;
 
 /** Answers the editor's calls for one story with `handlers`; with `draft`, keeps it stored, edited from `base`. */
 const api =
-  (handlers: Handler[] = [], options: { draft?: FormSchema; base?: string | null } = {}) =>
+  (handlers: Route[] = [], options: { draft?: FormSchema; base?: string | null } = {}) =>
   () => {
     sent = undefined;
     localStorage.removeItem(formDraftKey());
@@ -64,15 +63,7 @@ const meta = {
   args: { project: purchasing(), slug: "purchase-request" },
   parameters: { layout: "fullscreen", queries: formQueries() },
   beforeEach: api(),
-  decorators: [
-    (Story) => (
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
+  decorators: [withShell],
 } satisfies Meta<typeof EditForm>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -383,11 +374,9 @@ export const Offline: Story = {
   beforeEach: () => {
     const restore = api([], { draft: changed })();
     const online = offline();
-    onlineManager.setOnline(false);
     return () => {
       restore();
       online();
-      onlineManager.setOnline(true);
     };
   },
   play: async ({ canvas }) => {

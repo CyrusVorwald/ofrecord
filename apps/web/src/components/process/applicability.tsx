@@ -8,6 +8,7 @@ import { Fragment } from "react";
 import { AddButton } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
 import { Select, TextField } from "@/components/fields";
+import { type Option, optionsOf } from "@/components/objects/options-editor";
 import {
   applicabilityOf,
   type Comparison,
@@ -29,19 +30,16 @@ const comparisons: [Comparison, string][] = [
 /** A typed value as it is sent: a number where it reads as one, else the text as typed. */
 const typed = (text: string): Literal =>
   text.trim() !== "" && !Number.isNaN(Number(text)) ? Number(text) : text;
-type Option = { id: string; label: string };
 const yesNo: Option[] = [
   { id: "true", label: "Yes" },
   { id: "false", label: "No" },
 ];
-const optionsOf = (attribute: { config: Record<string, unknown> } | undefined) =>
-  (attribute?.config.options ?? []) as Option[];
 /** The values a test of `attribute` chooses among: yes or no, its options, or none to type. */
 const choicesOf = (attribute: { type: string; config: Record<string, unknown> } | undefined) =>
   attribute?.type === "checkbox"
     ? yesNo
     : attribute?.type === "select"
-      ? optionsOf(attribute)
+      ? optionsOf(attribute.config)
       : undefined;
 
 /**
@@ -118,7 +116,7 @@ export function Applicability({
                       nextType === "checkbox"
                         ? true
                         : nextType === "select"
-                          ? (optionsOf(next)[0]?.id ?? "")
+                          ? (optionsOf(next?.config)[0]?.id ?? "")
                           : "",
                   });
                 }}

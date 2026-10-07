@@ -13,6 +13,7 @@ import type {
 import { slugOf } from "@ofrecord/schemas/slug";
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Decorator } from "@storybook/react-vite";
+import { onlineManager } from "@tanstack/react-query";
 import { createElement } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { EditProcess } from "@/components/process/editor";
@@ -459,13 +460,15 @@ export function preview(confirmation: string, sentences: string[] = [], unattend
 }
 
 type Handler = (request: Request, body: Record<string, unknown>) => Response | Promise<Response>;
+/** A pattern over the method, path, and query, and the handler that answers it. */
+export type Route = [pattern: RegExp, answer: Handler];
 
 /**
  * Answers the app's API calls for one story: the first handler whose pattern matches the method,
  * path, and query answers, and anything else is not found. Returns the function that restores
  * `fetch`, which a story's `beforeEach` returns.
  */
-export function mockApi(handlers: [pattern: RegExp, answer: Handler][]) {
+export function mockApi(handlers: Route[]) {
   const original = window.fetch;
   window.fetch = async (input, init) => {
     const request = new Request(input, init);
@@ -484,7 +487,7 @@ export function mockApi(handlers: [pattern: RegExp, answer: Handler][]) {
 }
 
 /** Each dry run confirms its Outcome in a sentinel of its own. */
-export const previews: [RegExp, Handler] = [
+export const previews: Route = [
   /\?dry_run=true$/,
   (_request, body) =>
     json(200, preview(`Sentinel confirm ${String(body.outcome ?? "reconfirm")}.`)),
@@ -1079,6 +1082,14 @@ export const editorApi =
     };
   };
 
+/** The shell around a page: the sidebar's context and the column it lays the page out in. */
+export const withShell: Decorator = (Story) =>
+  createElement(
+    SidebarProvider,
+    null,
+    createElement("div", { className: "flex w-full flex-col" }, createElement(Story)),
+  );
+
 /**
  * What each story of the process editor shares: the purchase request's editor beside a sidebar,
  * its calls answered by `beforeEach`. Each story file names its own title.
@@ -1088,14 +1099,7 @@ export const editorMeta = (beforeEach = editorApi()) => ({
   args: { project: purchasing(), slug: "purchase-request" },
   parameters: { layout: "fullscreen", queries: editorQueries() },
   beforeEach,
-  decorators: [
-    (Story) =>
-      createElement(
-        SidebarProvider,
-        null,
-        createElement("div", { className: "flex w-full flex-col" }, createElement(Story)),
-      ),
-  ] satisfies Decorator[],
+  decorators: [withShell],
 });
 
 /** A part's open card, by its name. */
@@ -1323,8 +1327,6 @@ export const inPalette: Decorator = (Story) =>
 
 /** Takes the browser offline for a story; the cleanup it returns brings it back. */
 export function offline() {
-  Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
-  return () => {
-    Reflect.deleteProperty(navigator, "onLine");
-  };
+  onlineManager.setOnline(false);
+  return () => onlineManager.setOnline(true);
 }

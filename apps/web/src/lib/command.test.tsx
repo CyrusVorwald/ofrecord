@@ -1,13 +1,18 @@
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { caseDetail, commandResult, failure, json } from "../testing/fixtures";
+import {
+  caseDetail,
+  CASE_ID as caseId,
+  commandResult,
+  failure,
+  json,
+  PROJECT_ID as projectId,
+} from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
 import { IN_FLIGHT_RETRY_MS, useCommand } from "./command";
 import { keys } from "./keys";
 
-const projectId = "0190a000-0000-7000-8000-0000000000aa";
-const caseId = "0190a000-0000-7000-8000-000000000001";
 const approve = { requirement_id: "budget", outcome: "Approve" };
 
 let fetch: ReturnType<typeof vi.fn>;
@@ -63,7 +68,6 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.useRealTimers();
   queryClient.clear();
 });

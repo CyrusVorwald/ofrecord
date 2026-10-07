@@ -4,7 +4,15 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { validateCasesSearch } from "@/lib/case-list";
 import { failure, json } from "@/testing/fixtures";
-import { listQueries, mockApi, offline, PROJECT_ID, people, viewRow } from "@/testing/stories";
+import {
+  listQueries,
+  mockApi,
+  offline,
+  PROJECT_ID,
+  people,
+  type Route,
+  viewRow,
+} from "@/testing/stories";
 import { ViewsBar } from "./views-bar";
 
 const mine = viewRow({
@@ -22,7 +30,7 @@ const shared = viewRow({
 });
 
 /** The views the server holds, as a read of them answers after a write. */
-const listed = (items: ViewRow[]): Parameters<typeof mockApi>[0][number] => [
+const listed = (items: ViewRow[]): Route => [
   /GET .*\/views\?/,
   () => json(200, { items, next_cursor: null }),
 ];

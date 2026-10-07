@@ -1,4 +1,3 @@
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
@@ -14,7 +13,9 @@ import {
   page,
   people,
   projectAdministrator,
+  type Route,
   session,
+  withShell,
 } from "@/testing/stories";
 import { MembersPage, MembersSkeleton } from "./members";
 
@@ -90,10 +91,9 @@ const queries = (members: Member[], reader = administrator()) => [
   [keys.session(), reader],
 ];
 
-type Handler = Parameters<typeof mockApi>[0][number];
 /** The reads the page makes again after a write, answered as the story says, behind its writes. */
 const api =
-  (writes: Handler[] = [], after: { members?: Member[]; grants?: Grant[] } = {}) =>
+  (writes: Route[] = [], after: { members?: Member[]; grants?: Grant[] } = {}) =>
   () =>
     mockApi([
       ...writes,
@@ -109,16 +109,7 @@ const meta = {
   component: MembersPage,
   parameters: { layout: "fullscreen", queries: queries(everyone) },
   beforeEach: api(),
-  decorators: [
-    (Story) => (
-      // The shell lays the page out in a column.
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
+  decorators: [withShell],
 } satisfies Meta<typeof MembersPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;

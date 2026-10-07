@@ -1,7 +1,13 @@
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
-import { formDraftKey, formQueries, formVersion, purchasing, session } from "@/testing/stories";
+import {
+  formDraftKey,
+  formQueries,
+  formVersion,
+  purchasing,
+  session,
+  withShell,
+} from "@/testing/stories";
 import { FormPage } from "./form-page";
 
 const meta = {
@@ -11,15 +17,7 @@ const meta = {
   parameters: { layout: "fullscreen", queries: formQueries() },
   // A draft an editor story kept is none of these stories'.
   beforeEach: () => localStorage.removeItem(formDraftKey()),
-  decorators: [
-    (Story) => (
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
+  decorators: [withShell],
 } satisfies Meta<typeof FormPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;

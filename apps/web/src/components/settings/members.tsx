@@ -1,16 +1,14 @@
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
-import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { Item } from "@ofrecord/ui/components/item";
-import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { FieldProblem } from "@/components/field-problem";
-import { TextField, useProblems } from "@/components/fields";
+import { Select, TextField, useProblems } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
@@ -397,48 +395,40 @@ function GrantFields({
   autoFocus?: boolean;
 }) {
   const open = projects.filter((p) => !p.archived_at);
-  const select = (problem: string | undefined, field: string) => ({
-    id: `${id}-${field}`,
-    "aria-invalid": problem ? true : undefined,
-    "aria-describedby": problem ? `${id}-${field}-error` : undefined,
-    "data-touch": true,
-  });
   return (
     <>
-      <Field data-invalid={roleProblem ? true : undefined} className="md:w-auto">
-        <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
-        <NativeSelect
-          name="role_id"
-          defaultValue=""
-          aria-required
-          autoFocus={autoFocus}
-          {...select(roleProblem, "role")}
-        >
-          <NativeSelectOption value="">Choose a role</NativeSelectOption>
-          {roles.map((r) => (
-            <NativeSelectOption key={r.id} value={r.id}>
-              {r.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-        <FieldProblem id={`${id}-role`} problem={roleProblem} />
-      </Field>
-      <Field data-invalid={whereProblem ? true : undefined} className="md:w-auto">
-        <FieldLabel htmlFor={`${id}-where`}>Where</FieldLabel>
-        <NativeSelect
-          name="project_id"
-          defaultValue={open[0]?.id ?? ""}
-          {...select(whereProblem, "where")}
-        >
-          {open.map((p) => (
-            <NativeSelectOption key={p.id} value={p.id}>
-              {p.name}
-            </NativeSelectOption>
-          ))}
-          <NativeSelectOption value="">Across the organization</NativeSelectOption>
-        </NativeSelect>
-        <FieldProblem id={`${id}-where`} problem={whereProblem} />
-      </Field>
+      <Select
+        id={`${id}-role`}
+        label="Role"
+        problem={roleProblem}
+        className="md:w-auto"
+        name="role_id"
+        defaultValue=""
+        aria-required
+        autoFocus={autoFocus}
+      >
+        <NativeSelectOption value="">Choose a role</NativeSelectOption>
+        {roles.map((r) => (
+          <NativeSelectOption key={r.id} value={r.id}>
+            {r.name}
+          </NativeSelectOption>
+        ))}
+      </Select>
+      <Select
+        id={`${id}-where`}
+        label="Where"
+        problem={whereProblem}
+        className="md:w-auto"
+        name="project_id"
+        defaultValue={open[0]?.id ?? ""}
+      >
+        {open.map((p) => (
+          <NativeSelectOption key={p.id} value={p.id}>
+            {p.name}
+          </NativeSelectOption>
+        ))}
+        <NativeSelectOption value="">Across the organization</NativeSelectOption>
+      </Select>
     </>
   );
 }

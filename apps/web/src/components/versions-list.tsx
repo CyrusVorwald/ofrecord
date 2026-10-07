@@ -1,8 +1,11 @@
 import { Item } from "@ofrecord/ui/components/item";
-import { cloneElement, type ReactElement, type ReactNode } from "react";
+import { cn } from "@ofrecord/ui/lib/utils";
+import type { ReactNode } from "react";
 import { ActorName } from "@/components/actor-name";
 import { type Fact, Facts } from "@/components/facts";
 import { Section } from "@/components/section";
+import { textLink } from "@/components/tab-link";
+import type { LinkRender } from "@/components/version-editor";
 import { formatDateTime } from "@/lib/format";
 
 /** When a version was saved, and by whom. */
@@ -11,25 +14,14 @@ export const savedFacts = (version: { created_at: string; saved_by_actor_id: str
   ["Saved by", <ActorName key="by" id={version.saved_by_actor_id} />],
 ];
 
-type LinkElement = ReactElement<{ className?: string; children?: string }>;
-
-/** The way from an earlier version's page to the current one, `link` a link with no text. */
-export const CurrentVersionLink = ({
-  link,
-  number,
-}: {
-  link: LinkElement;
-  number: number | null;
-}) =>
-  cloneElement(link, {
-    className: "self-start underline underline-offset-4 max-md:py-3",
-    children: `Current version: ${number}`,
-  });
+/** The way from an earlier version's page to the current one, drawn by `link`. */
+export const CurrentVersionLink = ({ link, number }: { link: LinkRender; number: number | null }) =>
+  link({ className: cn(textLink, "self-start"), children: `Current version: ${number}` });
 
 /**
  * Every version of a definition, in the order given, each "Version N" over its `facts`: the current
  * one marked, "Current" unless `mark` says otherwise, and not a link to the page it is on, each
- * other a link to its page (`link`, a link with no text). A process's, a form's, and a policy's
+ * other a link to its page, drawn by `link`. A process's, a form's, and a policy's
  * pages list them (docs/client-architecture.md).
  */
 export function VersionsList<V extends { id: string; version_number: number }>({
@@ -44,7 +36,7 @@ export function VersionsList<V extends { id: string; version_number: number }>({
   currentId: string | null;
   mark?: string;
   level?: 2 | 3;
-  link: (version: V) => LinkElement;
+  link: (version: V, props: Parameters<LinkRender>[0]) => ReactNode;
   facts: (version: V) => Fact[];
 }) {
   return (
@@ -59,7 +51,7 @@ export function VersionsList<V extends { id: string; version_number: number }>({
                   <span className="text-muted-foreground">{mark}</span>
                 </>
               ) : (
-                cloneElement(link(v), {
+                link(v, {
                   className:
                     "font-medium underline-offset-4 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center",
                   children: `Version ${v.version_number}`,

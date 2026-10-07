@@ -138,7 +138,9 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
       crumbs={useDefinitionCrumbs(project, crumb, "Edit")}
       name={process.name}
       refusal={refusal}
-      back={<Link to="/projects/$projectSlug/processes/$processSlug" params={params} />}
+      back={(p) => (
+        <Link to="/projects/$projectSlug/processes/$processSlug" params={params} {...p} />
+      )}
       confirmation={operations["save-process-version"].confirmation}
       draft={draft}
       save={save}
@@ -151,10 +153,11 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
         )
       }
       onLeave={() => void leave()}
-      see={(number) => (
+      see={(number, p) => (
         <Link
           to="/projects/$projectSlug/processes/$processSlug/versions/$number"
           params={{ ...params, number: String(number) }}
+          {...p}
         />
       )}
       failure={

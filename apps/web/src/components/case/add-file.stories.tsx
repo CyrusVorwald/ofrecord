@@ -2,7 +2,15 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
 import { commandResult, failure, json } from "@/testing/fixtures";
-import { caseQueries, mockApi, never, offline, requirementOf, storyCase } from "@/testing/stories";
+import {
+  caseQueries,
+  mockApi,
+  never,
+  offline,
+  type Route,
+  requirementOf,
+  storyCase,
+} from "@/testing/stories";
 import { FakeUpload, fakeUploads } from "@/testing/uploads";
 import { AddFile } from "./add-file";
 
@@ -41,10 +49,7 @@ const reserved = () =>
 
 /** The API and the upload for one story; both are restored after it. */
 const answering =
-  (
-    handlers: Parameters<typeof mockApi>[0],
-    upload: (request: FakeUpload) => void = (r) => r.finish(),
-  ) =>
+  (handlers: Route[], upload: (request: FakeUpload) => void = (r) => r.finish()) =>
   () => {
     const restoreApi = mockApi(handlers);
     const restoreUpload = fakeUploads(upload);

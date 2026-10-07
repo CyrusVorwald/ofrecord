@@ -44,8 +44,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 16893,
-      "reason": "Lowered by the paired read of apps/web and packages/ui's fix pass (6 October 2026): one ActionsMenu, one DownloadButton, one TextareaField, AddButton reused, NotHere and LoadError absorbing the empty and failed states, one useSendKeys, the instant check, underscore slug, and two-digit pad spelled once, the search bound read from schemas, and the drafts' legacy shim gone, net of the tier-4 guards on a decision and a reconfirmation."
+      "lines": 16794,
+      "reason": "stack audit: onlineManager, useWrite's patch, LinkRender, OfflineNote, textLink and rowLink, shared option and kind lists"
     },
     "tools": {
       "lines": 1084,

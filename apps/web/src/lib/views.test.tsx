@@ -2,13 +2,12 @@ import type { CaseViewDefinition, ViewRow } from "@ofrecord/schemas";
 import { focusManager, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { failure, json } from "../testing/fixtures";
+import { failure, json, PROJECT_ID as projectId } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
 import { uuidv7 } from "./ids";
 import type { Session } from "./session";
 import { useViewWrites, viewList } from "./views";
 
-const projectId = "0190a000-0000-7000-8000-0000000000aa";
 const reader = "0190a000-0000-7000-8000-0000000000ee";
 const session: Session = {
   actor: { id: reader, kind: "member", display_name: "Ada Approver" },
@@ -88,7 +87,6 @@ beforeEach(() => {
   queryClient.setQueryData(viewList(projectId).queryKey, { items: [zeta], next_cursor: null });
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
   focusManager.setFocused(undefined);
 });
 

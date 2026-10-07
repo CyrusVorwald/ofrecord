@@ -87,7 +87,7 @@ export function PartCard<S extends Part>({
   heading?: string;
 }) {
   const { definition, change } = editing;
-  const parts = (definition[section] ?? []) as PartOf[S][];
+  const parts = definition[section] ?? [];
   const index = parts.findIndex((p) => p.id === id);
   const part = parts[index] as PartOf[S];
   const { moves, move } = movesOf(editing, id, (def, x, delta) => movePart(def, section, x, delta));
@@ -112,7 +112,7 @@ export function PartCard<S extends Part>({
       stack={editing}
       label={name}
       name={part.name}
-      onName={(value) => update({ name: value } as Partial<PartOf[S]>)}
+      onName={(value) => change((def) => updatePart(def, section, id, { name: value }))}
       nameProblem={problems.name}
       sentence={stage ? undefined : sentence}
       notes={partNotes(
@@ -154,7 +154,7 @@ export function PartCard<S extends Part>({
     </div>
   );
 }
-type PartOf = { stages: Stage; milestones: Milestone };
+type PartOf = { [K in Part]: NonNullable<ProcessDefinition[K]>[number] };
 
 /** A stage's fields after its name, for its heading to open into: where it begins and completes. */
 export const stageFields =

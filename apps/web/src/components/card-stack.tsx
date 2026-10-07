@@ -122,7 +122,7 @@ export function OpenCard({
 }) {
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
-    if ((event.target as HTMLElement).closest('[aria-expanded="true"]')) return;
+    if (event.target instanceof Element && event.target.closest('[aria-expanded="true"]')) return;
     event.preventDefault();
     stack.close(id);
   };

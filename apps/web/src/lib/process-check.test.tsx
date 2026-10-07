@@ -93,9 +93,9 @@ describe("useProcessCheck", () => {
 
   it("checks a draft 400 ms after its last change, keeping the last answer, and gives a 400's problems", async () => {
     vi.useFakeTimers();
-    const answers: ((result: unknown) => void)[] = [];
-    vi.mocked(apiFetch).mockImplementation(
-      () => new Promise((resolve) => answers.push(resolve)) as never,
+    const answers: ((result: Output<"check-process">) => void)[] = [];
+    vi.mocked(apiFetch<"check-process">).mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve)),
     );
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { result, rerender } = renderHook(

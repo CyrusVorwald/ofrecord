@@ -1,15 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { caseDetail, json } from "../testing/fixtures";
+import { describe, expect, it, vi } from "vitest";
+import { caseDetail, CASE_ID as caseId, json, PROJECT_ID as projectId } from "../testing/fixtures";
 import { caseOptions, validateCaseSearch, writeCaseDetail } from "./case";
 import { keys } from "./keys";
-
-const projectId = "0190a000-0000-7000-8000-0000000000aa";
-const caseId = "0190a000-0000-7000-8000-000000000001";
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("writing a case the server answered", () => {
   it("never replaces a newer cached case with an older answer", async () => {

@@ -106,16 +106,20 @@ export const NoneYet: Story = {
   },
 };
 
+let release = () => {};
 /** Pressed: the button is busy and cannot be pressed again while the request is out, then the queued row shows. */
 export const Generating: Story = {
   beforeEach: () => {
     let asked = false;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     return mockApi([
       [
         /POST .*\/cases\/.*\/audit-packages$/,
         async (request) => {
           asked = true;
-          await new Promise((resolve) => setTimeout(resolve, 400));
+          await gate;
           return request.headers.get("idempotency-key")
             ? json(202, queued(9))
             : json(400, failure("invalid", "Sentinel no key."));
@@ -129,6 +133,7 @@ export const Generating: Story = {
     const button = await canvas.findByRole("button", { name: "Sending" });
     await expect(button).toHaveAttribute("aria-busy", "true");
     await expect(button).toHaveAttribute("aria-disabled", "true");
+    release();
     await expect(await canvas.findByText("Generating")).toBeVisible();
     await expect(canvas.getByRole("status")).toHaveTextContent("Generating the audit package.");
     await expect(canvas.getByRole("button", { name: "Generate audit package" })).toBeEnabled();

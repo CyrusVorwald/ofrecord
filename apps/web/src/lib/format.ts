@@ -63,6 +63,7 @@ export const kindLabels: Record<Requirement["kind"], string> = {
   submission: "Submission",
   acknowledgement: "Acknowledgement",
 };
+export const kinds = Object.keys(kindLabels) as Requirement["kind"][];
 
 export const requirementStatusLabels: Record<RequirementStatus, string> = {
   not_applicable: "Not applicable",

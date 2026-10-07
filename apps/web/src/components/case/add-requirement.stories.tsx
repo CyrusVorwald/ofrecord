@@ -4,11 +4,11 @@ import { expect, fn, waitFor } from "storybook/test";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   caseQueries,
+  commandApi,
   definitionQueries,
-  mockApi,
-  never,
   preview,
   requirement,
+  sent,
   storyCase,
 } from "@/testing/stories";
 import { AddRequirement } from "./add-requirement";
@@ -35,33 +35,12 @@ const newOnly = storyCase({
   },
 });
 
-/** Every body sent, a dry run's confirming it in a sentinel. */
-const sent: Record<string, unknown>[] = [];
-const api =
-  (answer: () => Response | Promise<Response> = never) =>
-  () => {
-    sent.length = 0;
-    return mockApi([
-      [
-        /\?dry_run=true$/,
-        (_request, body) => {
-          sent.push(body);
-          const named = body.requirement as { name: string } | undefined;
-          return json(
-            200,
-            preview(`Sentinel adding ${named?.name ?? String(body.requirement_id)}.`),
-          );
-        },
-      ],
-      [
-        /POST .*\/add-requirement$/,
-        (_request, body) => {
-          sent.push(body);
-          return answer();
-        },
-      ],
-    ]);
-  };
+/** Each dry run confirms the requirement it adds in a sentinel. */
+const api = (answer?: () => Response | Promise<Response>) =>
+  commandApi((_request, body) => {
+    const named = body.requirement as { name: string } | undefined;
+    return json(200, preview(`Sentinel adding ${named?.name ?? String(body.requirement_id)}.`));
+  }, answer);
 
 const meta = {
   title: "Case/Add requirement",

@@ -145,7 +145,7 @@ export const toMarkdown = (doc: Node) => serializer.serialize(doc, { tightLists:
 
 /** Markdown read into the editor's document by the same configuration that renders it. */
 export const fromMarkdown = (text: string, into: Schema = schema): Node =>
-  parserFor(into).parse(text) as Node;
+  parserFor(into).parse(text);
 
 export interface CommentEditorHandle {
   /** Replaces what is typed with markdown, as after a failed send. */
@@ -242,6 +242,8 @@ export function CommentEditor({
     }
     return false;
   };
+  // While the menu is open, focus stays in the field and the chosen person is its active descendant.
+  const activeId = menu && shown[active] ? `${listId}-${active}` : undefined;
   const editor = useEditor({
     immediatelyRender: false,
     injectCSS: false,
@@ -300,6 +302,11 @@ export function CommentEditor({
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": label,
+        "aria-autocomplete": "list",
+        ...(describedBy && { "aria-describedby": describedBy }),
+        ...(invalid && { "aria-invalid": "true" }),
+        ...(menu && { "aria-controls": listId }),
+        ...(activeId && { "aria-activedescendant": activeId }),
         class: cn(
           textareaClasses,
           "flex-col gap-2 wrap-anywhere",
@@ -319,28 +326,10 @@ export function CommentEditor({
     asked.current = true;
     if (autoFocus?.()) editor.commands.focus("end");
   }, [editor, autoFocus]);
-  // Set on the field itself, since the editor reads its attributes once. While the menu is open
-  // focus stays in the field and the chosen person is its active descendant.
-  const activeId = menu && shown[active] ? `${listId}-${active}` : undefined;
-  useEffect(() => {
-    const field = editor?.view.dom;
-    if (!field) return;
-    for (const [name, value] of [
-      ["aria-describedby", describedBy],
-      ["aria-invalid", invalid ? "true" : undefined],
-      ["aria-autocomplete", "list"],
-      ["aria-controls", menu ? listId : undefined],
-      ["aria-activedescendant", activeId],
-    ] as const) {
-      if (value) field.setAttribute(name, value);
-      else field.removeAttribute(name);
-    }
-  }, [editor, describedBy, invalid, menu, listId, activeId]);
   useImperativeHandle(
     ref,
     () => ({
-      setMarkdown: (text) =>
-        editor?.commands.setContent(fromMarkdown(text, editor.schema).toJSON()),
+      setMarkdown: (text) => editor?.commands.setContent(fromMarkdown(text, editor.schema)),
     }),
     [editor],
   );

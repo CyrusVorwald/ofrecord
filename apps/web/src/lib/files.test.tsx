@@ -5,8 +5,6 @@ import { renderHook } from "../testing/render-hook";
 import { useDownload, versionLink } from "./files";
 
 afterEach(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
   onlineManager.setOnline(true);
 });
 

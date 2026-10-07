@@ -1,10 +1,12 @@
 import { Item } from "@ofrecord/ui/components/item";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
 import { ActorName } from "@/components/actor-name";
 import type { Fact } from "@/components/facts";
 import { Section } from "@/components/section";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
+import { textLink } from "@/components/tab-link";
 import { useEditEntry, useSaveRefusal } from "@/components/version-editor";
 import { VersionSection, VersionsList } from "@/components/versions-list";
 import { formatDate, utcDay } from "@/lib/format";
@@ -75,13 +77,7 @@ const PolicyVersionSection = ({ version: v }: { version: PolicyVersion }) => {
   if (v.source_url)
     facts.push([
       "Source",
-      <a
-        key="source"
-        href={v.source_url}
-        target="_blank"
-        rel="noreferrer"
-        className="underline underline-offset-4 max-md:py-3"
-      >
+      <a key="source" href={v.source_url} target="_blank" rel="noreferrer" className={textLink}>
         {v.source_url}
       </a>,
     ]);
@@ -105,7 +101,9 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
     id: policy.id,
     group: "Policy",
     label: "New version",
-    link: <Link to="/projects/$projectSlug/policies/$policySlug/edit" params={params} />,
+    link: (p) => (
+      <Link to="/projects/$projectSlug/policies/$policySlug/edit" params={params} {...p} />
+    ),
     open: () => navigate({ to: "/projects/$projectSlug/policies/$policySlug/edit", params }),
   });
   return (
@@ -129,10 +127,11 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
           versions={versions}
           currentId={version?.id ?? null}
           mark="In force"
-          link={(v) => (
+          link={(v, p) => (
             <Link
               to="/projects/$projectSlug/policies/$policySlug/versions/$number"
               params={{ ...params, number: String(v.version_number) }}
+              {...p}
             />
           )}
           facts={versionFacts}
@@ -209,7 +208,7 @@ export function PolicyVersionPage({
         <Link
           to="/projects/$projectSlug/policies/$policySlug"
           params={params}
-          className="self-start underline underline-offset-4 max-md:py-3"
+          className={cn(textLink, "self-start")}
         >
           In force today: version {inForce.version_number}
         </Link>

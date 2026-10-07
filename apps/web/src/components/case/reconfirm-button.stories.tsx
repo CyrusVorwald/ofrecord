@@ -116,14 +116,7 @@ export const Refused: Story = {
 
 /** Offline, the button is disabled, says why once, and asks for no confirmation. */
 export const Offline: Story = {
-  beforeEach: () => {
-    const online = offline();
-    const restore = mockApi([]);
-    return () => {
-      online();
-      restore();
-    };
-  },
+  beforeEach: offline,
   play: async ({ canvas }) => {
     await expect(canvas.getAllByText("You are offline. Changes need a connection.")).toHaveLength(
       1,

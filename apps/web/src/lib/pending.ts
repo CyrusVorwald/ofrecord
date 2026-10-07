@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 
-/** Whether a command still out has waited long enough, 300 ms, to show a spinner. */
-export function usePendingIndicator(isPending: boolean): boolean {
+/** Whether `active` has held for `ms`; false again as soon as it stops. */
+export function useAfter(ms: number, active = true): boolean {
   const [late, setLate] = useState(false);
   useEffect(() => {
     setLate(false);
-    if (!isPending) return;
-    const timer = setTimeout(() => setLate(true), 300);
+    if (!active) return;
+    const timer = setTimeout(() => setLate(true), ms);
     return () => clearTimeout(timer);
-  }, [isPending]);
-  return isPending && late;
+  }, [ms, active]);
+  return active && late;
 }
+
+/** Whether a command still out has waited long enough, 300 ms, to show a spinner. */
+export const usePendingIndicator = (isPending: boolean): boolean => useAfter(300, isPending);

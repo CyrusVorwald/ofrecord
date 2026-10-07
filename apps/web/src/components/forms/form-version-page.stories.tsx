@@ -1,25 +1,16 @@
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
-import { formQueries, formVersion, purchaseForm, purchasing } from "@/testing/stories";
+import { formQueries, formVersion, purchaseForm, purchasing, withShell } from "@/testing/stories";
 import { FormVersionPage } from "./form-page";
 
-const first = formVersion(1, { schemaVersion: 1, fields: [purchaseForm.fields[0] as never] });
+const first = formVersion(1, { ...purchaseForm, fields: purchaseForm.fields.slice(0, 1) });
 
 const meta = {
   title: "Forms/Version page",
   component: FormVersionPage,
   args: { project: purchasing(), slug: "purchase-request", number: 1 },
   parameters: { layout: "fullscreen", queries: formQueries({ versions: [first, formVersion(2)] }) },
-  decorators: [
-    (Story) => (
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
+  decorators: [withShell],
 } satisfies Meta<typeof FormVersionPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;

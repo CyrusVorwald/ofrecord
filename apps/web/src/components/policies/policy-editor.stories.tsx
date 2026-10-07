@@ -1,4 +1,3 @@
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fireEvent, userEvent, waitFor, type within } from "storybook/test";
 import { formatDate, utcDay } from "@/lib/format";
@@ -11,14 +10,15 @@ import {
   policyQueries,
   policyVersion,
   purchasing,
+  type Route,
+  withShell,
 } from "@/testing/stories";
 import { EditPolicy } from "./policy-editor";
 
 const saving = new RegExp(`POST /api/v1/policies/${POLICY_ID}/versions$`);
 let sent: Record<string, unknown> | undefined;
-type Handler = Parameters<typeof mockApi>[0][number];
 /** Answers the editor's save for one story with `answer`, keeping what it sent. */
-const api = (answer: Handler[1]) => () => {
+const api = (answer: Route[1]) => () => {
   sent = undefined;
   return mockApi([
     [
@@ -42,15 +42,7 @@ const meta = {
     }),
   },
   beforeEach: api(never),
-  decorators: [
-    (Story) => (
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
+  decorators: [withShell],
 } satisfies Meta<typeof EditPolicy>;
 export default meta;
 type Story = StoryObj<typeof meta>;

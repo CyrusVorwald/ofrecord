@@ -304,14 +304,7 @@ export const SessionEnded: Story = {
 
 /** Offline, every Outcome is disabled and the reason is said once. */
 export const Offline: Story = {
-  beforeEach: () => {
-    const online = offline();
-    const restore = mockApi([previews]);
-    return () => {
-      online();
-      restore();
-    };
-  },
+  beforeEach: offline,
   play: async ({ canvas }) => {
     await expect(canvas.getAllByText("You are offline. Changes need a connection.")).toHaveLength(
       1,

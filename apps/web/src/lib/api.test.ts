@@ -1,9 +1,13 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { caseDetail, commandResult, failure, json } from "../testing/fixtures";
+import { describe, expect, it, vi } from "vitest";
+import {
+  caseDetail,
+  CASE_ID as caseId,
+  commandResult,
+  failure,
+  json,
+  PROJECT_ID as projectId,
+} from "../testing/fixtures";
 import { ApiError, apiFetch } from "./api";
-
-const projectId = "0190a000-0000-7000-8000-0000000000aa";
-const caseId = "0190a000-0000-7000-8000-000000000001";
 
 function answer(response: Response | Error) {
   const fetch = vi.fn(async () => {
@@ -17,10 +21,6 @@ const sent = (fetch: ReturnType<typeof answer>) => {
   const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
   return { url, init, headers: init.headers as Record<string, string> };
 };
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("apiFetch", () => {
   it("fills the path fields and sends the rest in the query on a read", async () => {

@@ -1,6 +1,6 @@
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { onlineManager, type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
@@ -414,14 +414,7 @@ export const SearchFailed: Story = {
  * out, which needs the connection, is not offered.
  */
 export const Offline: Story = {
-  beforeEach: () => {
-    const back = offline();
-    onlineManager.setOnline(false);
-    return () => {
-      onlineManager.setOnline(true);
-      back();
-    };
-  },
+  beforeEach: offline,
   play: async ({ userEvent }) => {
     await opened(userEvent);
     await expect(screen.queryByRole("option", { name: "Sign out" })).toBeNull();

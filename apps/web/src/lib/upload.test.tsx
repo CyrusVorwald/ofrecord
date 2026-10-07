@@ -1,14 +1,19 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { caseDetail, commandResult, failure, json } from "../testing/fixtures";
+import {
+  caseDetail,
+  CASE_ID as caseId,
+  commandResult,
+  failure,
+  json,
+  PROJECT_ID as projectId,
+} from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
 import { FakeUpload, fakeUploads } from "../testing/uploads";
 import { setSessionEnded, useSessionEnded } from "./session";
 import { putFile, useAddFile } from "./upload";
 
-const projectId = "0190a000-0000-7000-8000-0000000000aa";
-const caseId = "0190a000-0000-7000-8000-000000000001";
 const reserved = (n: number) => ({
   file_id: `0190a000-0000-7000-8000-00000000f00${n}`,
   upload: {
@@ -52,7 +57,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   restore();
-  vi.unstubAllGlobals();
 });
 
 describe("putFile", () => {

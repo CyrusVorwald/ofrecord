@@ -21,8 +21,7 @@ export function useMayComment(projectId: string | undefined): boolean {
 
 /**
  * Whom a comment on a case may mention, less the reader: read once a field of the case takes
- * focus, and kept a minute, since it is needed only while someone types. A record's comments
- * mention no one.
+ * focus, since it is needed only while someone types. A record's comments mention no one.
  */
 export function useMentionable(subject: CommentSubject, projectId: string | undefined) {
   const [wanted, setWanted] = useState(false);
@@ -31,7 +30,6 @@ export function useMentionable(subject: CommentSubject, projectId: string | unde
   const people = useQuery({
     ...readerList(projectId ?? "", caseId),
     enabled: wanted && caseId !== "",
-    staleTime: 60_000,
     select: (page) => page.items.filter((p) => p.actor_id !== actor.id),
   }).data;
   return { people, want: () => setWanted(true) };

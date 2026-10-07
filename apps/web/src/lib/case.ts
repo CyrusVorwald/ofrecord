@@ -45,7 +45,7 @@ export const casePreviewOptions = <N extends CaseCommandName>(
   input: Input<N> & { case_id: string },
 ) =>
   queryOptions({
-    queryKey: keys.casePreview(input.case_id, command, input as Record<string, unknown>),
+    queryKey: keys.casePreview(input.case_id, command, input),
     queryFn: ({ signal }) => apiFetch(command, input, { dryRun: true, signal }) as Promise<Preview>,
     staleTime: 0,
   });

@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
-import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
+import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { ApiError } from "@/lib/api";
 import { awaitsConfirmation, casePreviewOptions } from "@/lib/case";
@@ -54,11 +54,7 @@ export function ReconfirmButton({
         {preview.data?.confirmation ??
           (preview.error instanceof ApiError ? preview.error.message : "")}
       </p>
-      {!online && (
-        <p id={`${id}-offline`} className="text-sm text-muted-foreground">
-          {OFFLINE_REASON}
-        </p>
-      )}
+      <OfflineNote id={`${id}-offline`} />
       {command.error && <ErrorMessage error={command.error} />}
     </div>
   );

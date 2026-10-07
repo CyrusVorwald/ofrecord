@@ -1,7 +1,7 @@
 import type { CaseDetail, FormSchema, Issue } from "@ofrecord/schemas";
 import { FieldGroup } from "@ofrecord/ui/components/field";
 import { type FormEvent, useEffect, useId, useState } from "react";
-import { CommandButton } from "@/components/command-button";
+import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { useProblems } from "@/components/fields";
 import { ValueControl } from "@/components/value-control";
@@ -10,7 +10,7 @@ import { useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
 import { fieldOfForm, formValues } from "@/lib/intake";
 import { useOnline } from "@/lib/online";
-import { SEND_KEYS, SendKeyHint, useSendKeys } from "@/lib/send-keys";
+import { SEND_KEYS, SendKeyHint, sendKeys } from "@/lib/send-keys";
 
 const OFFLINE = "You are offline. Starting a case needs a connection.";
 
@@ -59,7 +59,7 @@ export function IntakeForm({
     setStarted(true);
     await onStarted(detail);
   };
-  const sendByKeys = useSendKeys(`${id}-send`);
+  const sendByKeys = sendKeys(`${id}-send`);
   const clear = (event: FormEvent<HTMLFormElement>) => {
     const { name } = event.target as HTMLInputElement;
     if (problems[`intake_values.${name}`] && !cleared.has(name))
@@ -91,11 +91,7 @@ export function IntakeForm({
             </ul>
           </div>
         )}
-        {!online && (
-          <p id={`${id}-offline`} className="text-sm text-muted-foreground">
-            {OFFLINE}
-          </p>
-        )}
+        <OfflineNote id={`${id}-offline`}>{OFFLINE}</OfflineNote>
         <div className="flex items-center gap-3">
           <CommandButton
             id={`${id}-send`}

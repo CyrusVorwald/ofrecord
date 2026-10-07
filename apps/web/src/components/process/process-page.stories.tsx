@@ -1,4 +1,3 @@
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRouterState } from "@tanstack/react-router";
 import { expect, screen, waitFor, within } from "storybook/test";
@@ -22,6 +21,7 @@ import {
   purchaseSentences,
   purchasing,
   session,
+  withShell,
 } from "@/testing/stories";
 import { ProcessPage } from "./process-page";
 
@@ -85,15 +85,7 @@ const meta = {
   parameters: { layout: "fullscreen", queries: queries() },
   // A draft an editor story kept is none of these stories'.
   beforeEach: () => localStorage.removeItem(draftKey()),
-  decorators: [
-    (Story) => (
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
+  decorators: [withShell],
 } satisfies Meta<typeof ProcessPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;

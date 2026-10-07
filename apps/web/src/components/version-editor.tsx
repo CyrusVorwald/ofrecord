@@ -1,20 +1,13 @@
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
-import {
-  type ComponentProps,
-  cloneElement,
-  type ReactElement,
-  type ReactNode,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ComponentProps, type ReactNode, useMemo, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { type PaletteItem, usePaletteGroups } from "@/components/shell/command-palette";
-import { type Crumb, PageHeader } from "@/components/shell/page-header";
+import { type Crumb, PageHeader, PageHeading } from "@/components/shell/page-header";
+import { textLink } from "@/components/tab-link";
 import { ApiError } from "@/lib/api";
 import { clearDraft, hasDraft, type Kind, type Kinds, loadDraft, storeDraft } from "@/lib/drafts";
 import { focusShown, useFocusOn } from "@/lib/focus";
@@ -23,7 +16,8 @@ import { sameDefinition } from "@/lib/process-draft";
 import { mayRun, useSession } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 
-type LinkElement = ReactElement<{ className?: string; children?: string }>;
+/** A link the caller draws, given its classes and its text. */
+export type LinkRender = (props: { className: string; children: string }) => ReactNode;
 
 /** The editor's columns: the stack, and beside it from 1280 px its rail. */
 export const columns = "flex flex-col gap-6 xl:flex-row xl:items-start";
@@ -85,7 +79,7 @@ interface EditorProps<K extends Kind> {
   crumbs: Crumb[];
   name: string;
   refusal: string | null;
-  back: LinkElement;
+  back: LinkRender;
   confirmation: string;
   draft: ReturnType<typeof useVersionDraft<K>>;
   save: { isPending: boolean; error: Error | null };
@@ -93,8 +87,8 @@ interface EditorProps<K extends Kind> {
   disabled?: boolean;
   onSave: () => void;
   onLeave: () => void;
-  /** The newer version's page, a link with no text. */
-  see: (number: number) => LinkElement;
+  /** The newer version's page. */
+  see: (number: number, props: Parameters<LinkRender>[0]) => ReactNode;
   /** What the save's problem shows in place of its message. */
   failure?: ReactNode;
   adds: PaletteItem[];
@@ -120,13 +114,13 @@ export const EditRefusal = (props: {
   crumbs: Crumb[];
   name: string;
   refusal: string;
-  back: LinkElement;
+  back: LinkRender;
 }) => (
   <>
     <PageHeader crumbs={props.crumbs} />
     <NotHere
       title={props.refusal}
-      action={cloneElement(props.back, {
+      action={props.back({
         // A long name wraps inside the screen; each size stays the least height.
         className: cn(
           buttonVariants({ variant: "outline", touch: true }),
@@ -270,13 +264,7 @@ function Editor<K extends Kind>({
         <div className="flex max-w-3xl min-w-0 flex-col gap-6 xl:flex-1">
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1">
-              <h1
-                id="editor-heading"
-                tabIndex={-1}
-                className="min-w-0 text-xl font-semibold tracking-tight break-words outline-none"
-              >
-                {name}
-              </h1>
+              <PageHeading id="editor-heading">{name}</PageHeading>
               <SaveNotes confirmation={confirmation} why={why} />
             </div>
             {discarding && !save.isPending && (
@@ -296,7 +284,7 @@ function Editor<K extends Kind>({
               <NewerNotice
                 base={draft.baseNumber}
                 newer={draft.newer}
-                see={see(draft.newer)}
+                see={see}
                 // After a newer version refused the save, the notice opens with focus on its keep.
                 refused={stale}
                 onKeep={() => {
@@ -325,7 +313,7 @@ const NewerNotice = ({
 }: {
   base: number | undefined;
   newer: number;
-  see: LinkElement;
+  see: EditorProps<Kind>["see"];
   refused: boolean;
   onKeep: () => void;
 }) => (
@@ -339,10 +327,7 @@ const NewerNotice = ({
       <Button variant="outline" size="sm" touch autoFocus={refused} onClick={onKeep}>
         Keep my changes
       </Button>
-      {cloneElement(see, {
-        className: "text-foreground underline underline-offset-4 max-md:py-3",
-        children: `See version ${newer}`,
-      })}
+      {see(newer, { className: cn(textLink, "text-foreground"), children: `See version ${newer}` })}
     </div>
   </div>
 );
@@ -366,7 +351,7 @@ export function useEditEntry({
   id: string;
   group: string;
   label: string;
-  link: LinkElement;
+  link: LinkRender;
   open: () => Promise<unknown>;
 }) {
   const session = useSession();
@@ -398,7 +383,7 @@ export function useEditEntry({
   );
   return (
     editable &&
-    cloneElement(link, {
+    link({
       className: buttonVariants({ variant: "outline", touch: true }),
       children: !kind ? label : hasDraft(session, kind, id) ? "Continue editing" : "Edit",
     })

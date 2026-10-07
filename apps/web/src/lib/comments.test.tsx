@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { json } from "../testing/fixtures";
+import { CASE_ID as caseId, json } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
 import {
   COMPOSER,
@@ -15,7 +15,6 @@ import { projectList } from "./tables";
 
 const open = "0190a000-0000-7000-8000-0000000000aa";
 const archived = "0190a000-0000-7000-8000-0000000000ab";
-const caseId = "0190a000-0000-7000-8000-000000000001";
 const reader = "0190a000-0000-7000-8000-0000000000ee";
 const other = "0190a000-0000-7000-8000-0000000000ef";
 
@@ -66,7 +65,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   for (const unmount of mounted.splice(0)) unmount();
-  vi.unstubAllGlobals();
   queryClient.clear();
   document.body.replaceChildren();
 });

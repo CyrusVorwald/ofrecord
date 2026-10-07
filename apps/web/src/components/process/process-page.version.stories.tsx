@@ -1,5 +1,4 @@
 import type { CaseListItem } from "@ofrecord/schemas";
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
@@ -24,6 +23,7 @@ import {
   session,
   storyCase,
   versionId,
+  withShell,
 } from "@/testing/stories";
 import { VersionPage } from "./process-page";
 
@@ -49,15 +49,7 @@ const meta = {
       [versionList(PROJECT_ID, PROCESS_ID).queryKey, page([processVersion(2), older])],
     ],
   },
-  decorators: [
-    (Story) => (
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
+  decorators: [withShell],
 } satisfies Meta<typeof VersionPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;

@@ -31,7 +31,7 @@ import { attributeTypeLabels } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { type Attribute, attributeList, type DataObject, objectList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
-import { type Option, OptionsEditor } from "./options-editor";
+import { OptionsEditor, optionsOf } from "./options-editor";
 
 /** Whose attributes a list shows: an object's, or one process's own. */
 export type AttributeOwner = { object_id: string } | { process_id: string };
@@ -62,10 +62,6 @@ const draftOf = (a?: Attribute): Draft => ({
   is_multi_value: a?.is_multi_value ?? false,
   config: a?.config ?? {},
 });
-
-const optionsOf = (config: Attribute["config"]) => (config.options as Option[] | undefined) ?? [];
-
-/** A new attribute's slug, following its name with its words joined by underscores, as the template's are. */
 
 /** What an attribute is, in words: its type, as "Party record" for a record of Party. */
 const typeOf = (a: Attribute, objects: DataObject[]) => {
@@ -401,7 +397,7 @@ function TypeFields({
           id={optionsId}
           options={options}
           onChange={(next) => setConfig({ options: next })}
-          removable={(option) => !optionsOf(a?.config ?? {}).some((o) => o.id === option)}
+          removable={(option) => !optionsOf(a?.config).some((o) => o.id === option)}
           problem={problems["config.options"] ?? problems[`config.options.${blank}.label`]}
           invalid={blank}
         />

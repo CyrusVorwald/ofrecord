@@ -7,7 +7,6 @@
     "apps/api/src/openapi.ts: function errorResponsesFor(op: OperationDefinition): Record<number, ErrorResponse> {",
     "apps/api/src/router.test.ts: it(\"places every field where the router reads it, and documents the status, headers, and tier\", () => {",
     "apps/web/src/components/case/add-file.tsx: export function AddFile({",
-    "apps/web/src/components/case/audit-packages.tsx: export function AuditPackages({ detail }: { detail: CaseDetail }) {",
     "apps/web/src/components/case/case-view.tsx: export function CaseView({ detail }: { detail: CaseDetail }) {",
     "apps/web/src/components/case/decision-panel.tsx: export function DecisionPanel({",
     "apps/web/src/components/case/document-viewer.tsx: function ItemFile({",

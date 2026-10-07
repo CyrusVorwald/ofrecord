@@ -245,10 +245,7 @@ function Document({
 
   // Selected PDF text is not the page's text, so a copy takes it from the engine.
   const onCopy = (event: ClipboardEvent) => {
-    if (
-      (event.target as HTMLElement).matches("input") ||
-      !selection?.getState(documentId).selection
-    ) {
+    if (event.target instanceof HTMLInputElement || !selection?.getState(documentId).selection) {
       return;
     }
     event.preventDefault();

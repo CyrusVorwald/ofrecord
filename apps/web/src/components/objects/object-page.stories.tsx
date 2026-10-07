@@ -1,4 +1,3 @@
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import { ProjectPage } from "@/components/shell/page-header";
@@ -13,6 +12,7 @@ import {
   partyObject,
   purchasing,
   recordRow,
+  withShell,
 } from "@/testing/stories";
 import { ObjectPage, useObjectCrumbs } from "./object-page";
 
@@ -45,15 +45,7 @@ const meta = {
     queries,
     url: "/projects/purchasing/objects/purchase-request/attributes",
   },
-  decorators: [
-    (Story) => (
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
+  decorators: [withShell],
 } satisfies Meta<typeof ObjectPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;

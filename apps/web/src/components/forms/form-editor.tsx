@@ -84,7 +84,7 @@ export function EditForm({ project, slug }: { project: Project; slug: string }) 
       crumbs={useDefinitionCrumbs(project, crumb, "Edit")}
       name={form.name}
       refusal={useSaveRefusal(project, form, "form")}
-      back={<Link to="/projects/$projectSlug/forms/$formSlug" params={params} />}
+      back={(p) => <Link to="/projects/$projectSlug/forms/$formSlug" params={params} {...p} />}
       confirmation={operations["save-form-version"].confirmation}
       draft={draft}
       save={save}
@@ -97,10 +97,11 @@ export function EditForm({ project, slug }: { project: Project; slug: string }) 
       }
       onSave={send}
       onLeave={() => void leave()}
-      see={(number) => (
+      see={(number, p) => (
         <Link
           to="/projects/$projectSlug/forms/$formSlug/versions/$number"
           params={{ ...params, number: String(number) }}
+          {...p}
         />
       )}
       failure={problems?.other.map((message) => (

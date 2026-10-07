@@ -5,7 +5,7 @@ import { Tabs, TabsList, TabsTrigger } from "@ofrecord/ui/components/tabs";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { CatchBoundary, Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
 import {
@@ -35,6 +35,7 @@ import {
   versionLink,
 } from "@/lib/files";
 import { DOCUMENT_HEADING, focusShown } from "@/lib/focus";
+import { useAfter } from "@/lib/pending";
 import { focusDecision } from "./decision-panel";
 import { DownloadButton } from "./download-button";
 import type { MenuItem, PdfToolbarSlots, PdfViewerHandle } from "./pdf-viewer";
@@ -454,13 +455,11 @@ const Centered = ({ children }: { children: ReactNode }) => (
  * focus goes to the document's name.
  */
 function Problem({
-  error,
   message,
-  retry,
+  read,
 }: {
-  error?: unknown;
   message?: string;
-  retry?: { pending: boolean; run: () => void };
+  read?: Pick<UseQueryResult, "error" | "isFetching" | "refetch">;
 }) {
   // Only while the document stays open; closing it returns focus by its own rule.
   useEffect(
@@ -475,18 +474,18 @@ function Problem({
       {message ? (
         <p className="max-w-sm text-pretty text-muted-foreground">{message}</p>
       ) : (
-        <ErrorMessage error={error} />
+        <ErrorMessage error={read?.error} />
       )}
-      {retry && (
+      {read && (
         <Button
           variant="outline"
-          disabled={retry.pending}
+          disabled={read.isFetching}
           focusableWhenDisabled
-          aria-busy={retry.pending || undefined}
-          onClick={retry.run}
+          aria-busy={read.isFetching || undefined}
+          onClick={() => void read.refetch()}
           touch
         >
-          {retry.pending && <Spinner aria-hidden />}
+          {read.isFetching && <Spinner aria-hidden />}
           Try again
         </Button>
       )}
@@ -499,11 +498,7 @@ function Problem({
  * there from the start and filled later, since a region added already filled is often not read.
  */
 function Loading({ label }: { label: string }) {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setShown(true), 500);
-    return () => clearTimeout(timer);
-  }, []);
+  const shown = useAfter(500);
   return (
     <Centered>
       <div role="status" className="flex flex-col items-center gap-3 text-muted-foreground">
@@ -544,27 +539,15 @@ function PdfPages({
       : undefined;
   const file = useQuery({ ...fileOptions(versionId), enabled: !unshown });
   const [open, setOpen] = useState(false);
-  const [late, setLate] = useState(false);
   const opened = useCallback(() => setOpen(true), []);
   const bytes = file.data !== undefined;
+  const late = useAfter(OPEN_DEADLINE_MS, bytes && !open);
   useEffect(() => {
     if (!unshown) void loadPdfViewer();
   }, [unshown]);
-  useEffect(() => {
-    if (!bytes || open) return;
-    const timer = setTimeout(() => setLate(true), OPEN_DEADLINE_MS);
-    return () => clearTimeout(timer);
-  }, [bytes, open]);
 
   if (unshown) return <Problem message={unshown} />;
-  if (!file.data && file.error) {
-    return (
-      <Problem
-        error={file.error}
-        retry={{ pending: file.isFetching, run: () => void file.refetch() }}
-      />
-    );
-  }
+  if (!file.data && file.error) return <Problem read={file} />;
   // Giving up unmounts the viewer, which ends its engine and revokes its blob URLs.
   if (late) return <Problem message={couldNotShow} />;
   return (
@@ -593,14 +576,7 @@ function PdfPages({
 function Text({ item, pdf }: { item: Openable; pdf: boolean }) {
   const text = useQuery(textOptions(item.document_version_id));
   if (text.data === undefined) {
-    return text.error ? (
-      <Problem
-        error={text.error}
-        retry={{ pending: text.isFetching, run: () => void text.refetch() }}
-      />
-    ) : (
-      <Loading label="Opening the text" />
-    );
+    return text.error ? <Problem read={text} /> : <Loading label="Opening the text" />;
   }
   if (!text.data) return <Problem message={noText} />;
   return (

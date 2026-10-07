@@ -228,7 +228,6 @@ class FakeSource {
 
 describe("subscribeToEvents", () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
     vi.useRealTimers();
     FakeSource.opened = [];
   });

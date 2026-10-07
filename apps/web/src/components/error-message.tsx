@@ -1,6 +1,7 @@
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { textLink } from "@/components/tab-link";
 import { ApiError } from "@/lib/api";
 import { isSignedOut, signInHere } from "@/lib/session";
 
@@ -72,7 +73,7 @@ export function SignInAgain() {
       onClick={(event) => {
         event.currentTarget.href = signInHere(queryClient);
       }}
-      className="underline underline-offset-4"
+      className={textLink}
     >
       Sign in again
     </a>

@@ -11,6 +11,7 @@ import {
   objectRow,
   PROJECT_ID,
   partyObject,
+  type Route,
   session,
 } from "@/testing/stories";
 import { AttributeList } from "./attribute-list";
@@ -35,10 +36,9 @@ const queries = (reader = definitionManager()) => [
   [objectList(PROJECT_ID).queryKey, { items: [objectRow(), partyObject], next_cursor: null }],
 ];
 
-type Handler = Parameters<typeof mockApi>[0][number];
 /** The list read again after a write, behind the story's own answers. */
 const api =
-  (writes: Handler[] = []) =>
+  (writes: Route[] = []) =>
   () =>
     mockApi([...writes, [/GET \/api\/v1\/attributes/, () => json(200, page)]]);
 

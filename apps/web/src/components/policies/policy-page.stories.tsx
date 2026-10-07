@@ -1,4 +1,3 @@
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import {
@@ -9,6 +8,7 @@ import {
   purchaseSentences,
   purchasing,
   session,
+  withShell,
 } from "@/testing/stories";
 import { PolicyPage, PolicyVersionPage } from "./policy-page";
 
@@ -17,15 +17,7 @@ const meta = {
   component: PolicyPage,
   args: { project: purchasing(), slug: "procurement-policy" },
   parameters: { layout: "fullscreen", queries: policyQueries() },
-  decorators: [
-    (Story) => (
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
+  decorators: [withShell],
 } satisfies Meta<typeof PolicyPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;

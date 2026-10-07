@@ -1,4 +1,3 @@
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
@@ -29,6 +28,7 @@ import {
   recordRow,
   session,
   valueRow,
+  withShell,
 } from "@/testing/stories";
 import { RecordPage } from "./record-page";
 
@@ -84,15 +84,7 @@ const meta = {
   component: RecordPage,
   args: { project: purchasing(), object: objectRow(), recordId: id, asOf: undefined },
   parameters: { layout: "fullscreen", queries: queries() },
-  decorators: [
-    (Story) => (
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
+  decorators: [withShell],
 } satisfies Meta<typeof RecordPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;

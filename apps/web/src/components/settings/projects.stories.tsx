@@ -1,4 +1,3 @@
-import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
@@ -12,6 +11,8 @@ import {
   PROJECT_ID,
   page,
   projectAdministrator,
+  type Route,
+  withShell,
 } from "@/testing/stories";
 import { ProjectsPage } from "./projects";
 
@@ -35,12 +36,7 @@ const queries = (listed: typeof projects, reader = administrator()) => [
 ];
 
 let sent: Record<string, unknown> | undefined;
-type Handler = Parameters<typeof mockApi>[0][number];
-const api =
-  (writes: Handler[] = []) =>
-  () =>
-    mockApi(writes);
-const creating = (answer: Handler[1]): Handler => [
+const creating = (answer: Route[1]): Route => [
   /POST \/api\/v1\/projects$/,
   (request, body) => {
     sent = body;
@@ -52,16 +48,8 @@ const meta = {
   title: "Settings/Projects",
   component: ProjectsPage,
   parameters: { layout: "fullscreen", queries: queries(projects) },
-  beforeEach: api(),
-  decorators: [
-    (Story) => (
-      <SidebarProvider>
-        <div className="flex w-full flex-col">
-          <Story />
-        </div>
-      </SidebarProvider>
-    ),
-  ],
+  beforeEach: () => mockApi([]),
+  decorators: [withShell],
 } satisfies Meta<typeof ProjectsPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -131,7 +119,7 @@ export const ProjectAdministrator: Story = {
 
 /** A creation on its way: the button says so and cannot be pressed again. */
 export const Creating: Story = {
-  beforeEach: api([creating(never)]),
+  beforeEach: () => mockApi([creating(never)]),
   play: async ({ canvas, userEvent }) => {
     const form = await create({ canvas, userEvent });
     const sending = form.getByRole("button", { name: "Sending" });
@@ -142,16 +130,17 @@ export const Creating: Story = {
 
 /** A name the server refuses: its message at Name, which takes focus. */
 export const NameProblem: Story = {
-  beforeEach: api([
-    creating(() =>
-      json(
-        400,
-        failure("invalid", "1 field needs changes.", {
-          issues: [{ path: ["name"], message: "Sentinel enter a name." }],
-        }),
+  beforeEach: () =>
+    mockApi([
+      creating(() =>
+        json(
+          400,
+          failure("invalid", "1 field needs changes.", {
+            issues: [{ path: ["name"], message: "Sentinel enter a name." }],
+          }),
+        ),
       ),
-    ),
-  ]),
+    ]),
   play: async ({ canvas, userEvent }) => {
     const form = await create({ canvas, userEvent });
     const name = form.getByRole("textbox", { name: "Name" });
@@ -166,18 +155,19 @@ export const NameProblem: Story = {
  * again, and a slug the reader typed is theirs, which a name typed after it leaves.
  */
 export const SlugTaken: Story = {
-  beforeEach: api([
-    creating(() =>
-      json(
-        409,
-        failure("conflict", "Sentinel another project has the slug field-office-2.", {
-          issues: [
-            { path: ["slug"], message: "Sentinel another project has the slug field-office-2." },
-          ],
-        }),
+  beforeEach: () =>
+    mockApi([
+      creating(() =>
+        json(
+          409,
+          failure("conflict", "Sentinel another project has the slug field-office-2.", {
+            issues: [
+              { path: ["slug"], message: "Sentinel another project has the slug field-office-2." },
+            ],
+          }),
+        ),
       ),
-    ),
-  ]),
+    ]),
   play: async ({ canvas, userEvent }) => {
     const form = await create({ canvas, userEvent });
     const slug = form.getByRole("textbox", { name: "Slug" });

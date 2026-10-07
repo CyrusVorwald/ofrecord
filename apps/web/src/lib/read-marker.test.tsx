@@ -52,8 +52,6 @@ describe("useMarkRead", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
     queryClient.clear();
   });
   const marks = () =>

@@ -1,7 +1,5 @@
 import type { ViewRow } from "@ofrecord/schemas";
-import { useQueryClient } from "@tanstack/react-query";
 import type { Input } from "./api";
-import type { Page } from "./collections";
 import type { Session } from "./session";
 import { views } from "./tables";
 import { useWrite } from "./writes";
@@ -23,18 +21,11 @@ function useViewWrite<N extends Write>(
   projectId: string,
   patch: (rows: ViewRow[], input: Input<N>) => ViewRow[],
 ) {
-  const queryClient = useQueryClient();
   const { queryKey } = viewList(projectId);
   return useWrite(name, {
     invalidates: [queryKey],
     scope: `views:${projectId}`,
-    onMutate: async (input) => {
-      await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData<Page<ViewRow>>(
-        queryKey,
-        (before) => before && { ...before, items: patch(before.items, input) },
-      );
-    },
+    patch: { queryKey, items: patch },
   });
 }
 

@@ -451,14 +451,7 @@ export const ReasonProblem: Story = {
 /** Offline, the act is disabled and says why. */
 export const Offline: Story = {
   ...waiving,
-  beforeEach: () => {
-    const online = offline();
-    const restore = api()();
-    return () => {
-      online();
-      restore();
-    };
-  },
+  beforeEach: offline,
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "Waive" });
     await expect(button).toHaveAttribute("aria-disabled", "true");

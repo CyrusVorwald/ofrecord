@@ -14,14 +14,10 @@ import { attributeList, commentList } from "./tables";
  * is handed, or a key in a write's `invalidates`; a key built in a variable first is not traced.
  */
 const src = join(import.meta.dirname, "..");
-const files = (dir: string): string[] =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return files(path);
-    return /\.tsx?$/.test(entry.name) && !/\.(test|stories)\.tsx?$|\.gen\.ts$/.test(entry.name)
-      ? [path]
-      : [];
-  });
+const files = (dir: string) =>
+  readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.tsx?$/.test(f) && !/\.(test|stories)\.tsx?$|\.gen\.ts$/.test(f))
+    .map((f) => join(dir, f));
 
 /** Methods of the query client whose first argument is a key. */
 const keyed = new Set(["getQueryData", "setQueryData", "getQueryState", "removeQueries"]);

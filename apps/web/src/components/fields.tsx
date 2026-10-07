@@ -92,36 +92,30 @@ export function Select({
   label,
   hideLabel,
   problem,
-  value,
   onChange,
-  children,
   className,
+  ...select
 }: {
   id: string;
   label: string;
   hideLabel?: boolean;
   problem?: string | undefined;
-  value: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
-  className?: string;
-}) {
+  onChange?: (value: string) => void;
+} & Omit<ComponentProps<typeof NativeSelect>, "onChange">) {
   return (
     <Field data-invalid={problem ? true : undefined} className={className}>
       <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
         {label}
       </FieldLabel>
       <NativeSelect
+        {...select}
         id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={onChange && ((event) => onChange(event.target.value))}
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? `${id}-error` : undefined}
         data-touch
         className="w-full text-foreground"
-      >
-        {children}
-      </NativeSelect>
+      />
       <FieldProblem id={id} problem={problem} />
     </Field>
   );

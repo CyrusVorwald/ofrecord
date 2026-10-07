@@ -5,12 +5,10 @@ import { arbitraryValues, coloursOutsideTheme } from "@ofrecord/ui/testing/colou
 import { describe, expect, it } from "vitest";
 
 /** Product code styles with the design tokens alone: no palette colour, no bracketed value. */
-const files = (dir: string): string[] =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return files(path);
-    return entry.name.endsWith(".tsx") && !entry.name.endsWith(".stories.tsx") ? [path] : [];
-  });
+const files = (dir: string) =>
+  readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(".tsx") && !f.endsWith(".stories.tsx"))
+    .map((f) => join(dir, f));
 
 describe("the web app's classes", () => {
   const sources = files(import.meta.dirname).map(

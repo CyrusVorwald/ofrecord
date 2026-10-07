@@ -10,7 +10,7 @@ import { ValueControl } from "@/components/value-control";
 import { focusShown } from "@/lib/focus";
 import { fieldOfAttribute, formValues, type ValueField } from "@/lib/intake";
 import { keys } from "@/lib/keys";
-import { SEND_KEYS, useSendKeys } from "@/lib/send-keys";
+import { SEND_KEYS, sendKeys } from "@/lib/send-keys";
 import { attributeList, type RecordRow } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 
@@ -55,7 +55,7 @@ export function RecordForm({
     const values = Object.fromEntries([...dirty.current].map((slug) => [slug, sent[slug] ?? null]));
     save.mutate({ record_id: record.id, values }, { onSuccess: () => onDone() });
   };
-  const sendByKeys = useSendKeys(`${id}-save`);
+  const sendByKeys = sendKeys(`${id}-save`);
   const byKeys = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key === "Escape") onDone();
     sendByKeys(event);

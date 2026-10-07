@@ -70,7 +70,9 @@ export function EditPolicy({ project, slug }: { project: Project; slug: string }
         crumbs={crumbs}
         name={policy.name}
         refusal={refusal}
-        back={<Link to="/projects/$projectSlug/policies/$policySlug" params={params} />}
+        back={(p) => (
+          <Link to="/projects/$projectSlug/policies/$policySlug" params={params} {...p} />
+        )}
       />
     );
   return (

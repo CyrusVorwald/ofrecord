@@ -2,6 +2,7 @@ import type { CaseListItem } from "@ofrecord/schemas";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { Overdue, WaitingOnYou } from "@/components/status";
+import { rowLink } from "@/components/tab-link";
 import type { useListNavigation } from "@/hooks/use-list-navigation";
 import { caseStateLabels, formatAge, formatDate } from "@/lib/format";
 
@@ -31,7 +32,10 @@ export function CaseRow({
       to="/projects/$projectSlug/cases/$caseId"
       params={{ projectSlug, caseId: row.id }}
       {...props}
-      className="@container flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset md:py-2"
+      className={cn(
+        rowLink,
+        "@container flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm md:py-2",
+      )}
     >
       <span className="relative w-22 shrink-0 text-muted-foreground tabular-nums">
         {/* In the row's gutter, so the dots line up down the list (Linear). */}
