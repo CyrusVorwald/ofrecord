@@ -24,7 +24,7 @@ const service = {
           }
         : null,
   },
-} as unknown as Parameters<typeof mountWebApp>[1]["service"];
+} satisfies Parameters<typeof mountWebApp>[1]["service"];
 
 /** The web app with a fake Start entry that echoes the nonce it was handed, over a temporary build. */
 function webApp() {
@@ -168,7 +168,7 @@ describe("the nonce header", () => {
   it("is spelled once, in @ofrecord/schemas", () => {
     const root = new URL("../../../", import.meta.url);
     const sources = ["apps/api/src", "apps/web/src"].flatMap((dir) =>
-      (readdirSync(new URL(dir, root), { recursive: true }) as string[])
+      readdirSync(new URL(dir, root), { recursive: true, encoding: "utf8" })
         .filter((f) => /\.tsx?$/.test(f) && !f.endsWith(".test.ts") && !f.endsWith(".gen.ts"))
         .map((f) => ({
           path: `${dir}/${f}`,

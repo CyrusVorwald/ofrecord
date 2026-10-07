@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -365,7 +366,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
         maxAttempts: 1,
         leaseSeconds: 60,
         async handler() {
-          await new Promise((r) => setTimeout(r, 200));
+          await sleep(200);
           finished = true;
         },
       },
@@ -380,7 +381,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     const worker = workerFor("slow", kinds, { pollMs: 50 });
     const slow = (await add("test-slow")) as string;
     worker.start();
-    await new Promise((r) => setTimeout(r, 60));
+    await sleep(60);
     await worker.stop();
     expect(finished).toBe(true);
     const failed = (await add("test-kept")) as string;

@@ -27,7 +27,7 @@ export const WEB_CHANNEL = "web";
 const EMAIL_CHANNEL = "email";
 
 export interface CallerDeps {
-  service: Pick<Service, "sessions">;
+  service: { sessions: Pick<Service["sessions"], "resolve"> };
 }
 
 export interface Caller extends CallerContext {
@@ -123,7 +123,7 @@ const errorDetailKeys = Object.keys(errorDetails) as ErrorDetailKey[];
 
 /** The response body and headers for an error. */
 export function errorResponse(c: Context, error: Failure): Response {
-  const requestId = c.get("requestId") as string | undefined;
+  const requestId = c.get("requestId");
   if (error.replayed) c.header("Idempotent-Replayed", "true");
   const details = Object.fromEntries(
     errorDetailKeys
@@ -147,6 +147,6 @@ export function meta(c: Context, caller: CallerContext): Meta {
     },
     organization_id: caller.session.organizationId,
     channel: caller.channel,
-    request_id: (c.get("requestId") as string | undefined) ?? null,
+    request_id: c.get("requestId") ?? null,
   };
 }

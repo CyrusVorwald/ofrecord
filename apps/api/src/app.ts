@@ -2,8 +2,8 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Db } from "@ofrecord/db";
 import { API_BODY_LIMIT, FORM_BODY_LIMIT } from "@ofrecord/schemas/limits";
 import { fileSizeText, type Service } from "@ofrecord/service";
-import type { MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { except } from "hono/combine";
 import { compress } from "hono/compress";
 import { csrf } from "hono/csrf";
 import { requestId } from "hono/request-id";
@@ -19,9 +19,6 @@ import { API_BASE, bindRegistry } from "./router.ts";
 /** One lower-case segment; the API, health check, and web app own the rest. */
 const surfacePath = /^\/[a-z][a-z0-9-]*$/;
 export const reservedPaths = ["/api", "/healthz", "/auth", "/email", "/assets"];
-
-/** Whether `path` is `prefix` or under it. */
-const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 
 export interface AppOptions {
   profile: Profile;
@@ -79,13 +76,9 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   // calls cannot be made cross-site without CORS, which this app does not grant
   // (docs/api-surface.md, REST conventions). The browser reaches the app at the public URL, so
   // that origin is the one allowed.
-  const ownGuards = [...profile.http.map((surface) => surface.path), "/email"];
-  const guarded =
-    (middleware: MiddlewareHandler): MiddlewareHandler =>
-    (c, next) =>
-      ownGuards.some((p) => under(c.req.path, p)) ? next() : middleware(c, next);
+  const own = [...profile.http.map((surface) => `${surface.path}/*`), "/email/*"];
   const sameSite = csrf({ origin: new URL(profile.publicUrl).origin });
-  app.use(guarded(sameSite));
+  app.use(except(own, sameSite));
   // After the origin check, so a cross-site post is refused as that whatever its size.
   const limit = (maxSize: number) =>
     bodyLimit({
@@ -97,9 +90,8 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
           message: `The request is larger than ${fileSizeText(maxSize)}.`,
         }),
     });
-  const apiLimit = limit(API_BODY_LIMIT);
-  const formLimit = limit(FORM_BODY_LIMIT);
-  app.use(guarded((c, next) => (under(c.req.path, "/api") ? apiLimit : formLimit)(c, next)));
+  app.use("/api/*", limit(API_BODY_LIMIT));
+  app.use(except([...own, "/api/*"], limit(FORM_BODY_LIMIT)));
   app.onError((error, c) => {
     const failure = apiErrorOf(error);
     if (failure.status >= 500) console.error(c.get("requestId"), error);

@@ -227,19 +227,13 @@ describe.skipIf(!hasDatabase())("registry routes", () => {
         ["version_changed", 422],
         ["provider_error", 503],
       ] as const) {
-        const failing = vi
-          .spyOn(source, port)
-          .mockRejectedValueOnce(new PortError(code, "The source failed."));
-        try {
-          const response = await call();
-          expect(response.status, `${path} ${code}`).toBe(status);
-          expect(
-            document.paths[`/api/v1${path}`]?.[method]?.responses[String(status)],
-            `${path} documents ${status}`,
-          ).toBeTruthy();
-        } finally {
-          failing.mockRestore();
-        }
+        vi.spyOn(source, port).mockRejectedValueOnce(new PortError(code, "The source failed."));
+        const response = await call();
+        expect(response.status, `${path} ${code}`).toBe(status);
+        expect(
+          document.paths[`/api/v1${path}`]?.[method]?.responses[String(status)],
+          `${path} documents ${status}`,
+        ).toBeTruthy();
       }
     }
   });

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseEnv } from "node:util";
 import { describe, expect, it } from "vitest";
 import { envSchema, repoRoot } from "./env.ts";
 
@@ -10,12 +11,9 @@ import { envSchema, repoRoot } from "./env.ts";
  */
 describe(".env.example", () => {
   it("names exactly the variables the environment schema reads", () => {
-    const example = readFileSync(join(repoRoot, ".env.example"), "utf8");
-    const names = example
-      .split("\n")
-      .map((line) => /^([A-Z][A-Z0-9_]*)=/.exec(line)?.[1])
-      .filter((name): name is string => name !== undefined)
-      .filter((name) => !name.startsWith("OFRECORD_SECRET_"));
-    expect([...names].sort()).toEqual(Object.keys(envSchema.shape).sort());
+    const names = Object.keys(
+      parseEnv(readFileSync(join(repoRoot, ".env.example"), "utf8")),
+    ).filter((name) => !name.startsWith("OFRECORD_SECRET_"));
+    expect(names.sort()).toEqual(Object.keys(envSchema.shape).sort());
   });
 });

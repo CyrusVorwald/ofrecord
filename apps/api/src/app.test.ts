@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "@ofrecord/db";
@@ -154,29 +154,26 @@ describe("api", async () => {
   });
 
   it("sends the web app's built and rendered responses with every header, and never compresses a rendered page", async () => {
-    const root = mkdtempSync(join(tmpdir(), "ofrecord-web-"));
+    using dir = mkdtempDisposableSync(join(tmpdir(), "ofrecord-web-"));
+    const root = dir.path;
     writeFileSync(join(root, "robots.txt"), "User-agent: *\n");
-    try {
-      const web = createApp({ profile, db: createDb(profile.databaseUrl).db });
-      // A rendered page streams its HTML and the router's data in chunks, which a compressor holds.
-      const page = "<!doctype html><p>Cases</p>".padEnd(4096, " ");
-      mountWebApp(web.app, {
-        root,
-        start: { fetch: () => new Response(page, { headers: { "content-type": "text/html" } }) },
-        service: web.service,
-        publicUrl: profile.publicUrl,
-      });
-      const rendered = await web.app.request("/_serverFn/cases", { headers: gzip });
-      expect(rendered.headers.get("content-type")).toMatch(/^text\/html/);
-      expect(rendered.headers.get("content-encoding")).toBeNull();
-      expect(await rendered.text()).toBe(page);
-      for (const response of [rendered, await web.app.request("/robots.txt")]) {
-        expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-        expect(response.headers.get("referrer-policy")).toBe("same-origin");
-        expect(response.headers.get("cross-origin-opener-policy")).toBe("same-origin");
-      }
-    } finally {
-      rmSync(root, { recursive: true, force: true });
+    const web = createApp({ profile, db: createDb(profile.databaseUrl).db });
+    // A rendered page streams its HTML and the router's data in chunks, which a compressor holds.
+    const page = "<!doctype html><p>Cases</p>".padEnd(4096, " ");
+    mountWebApp(web.app, {
+      root,
+      start: { fetch: () => new Response(page, { headers: { "content-type": "text/html" } }) },
+      service: web.service,
+      publicUrl: profile.publicUrl,
+    });
+    const rendered = await web.app.request("/_serverFn/cases", { headers: gzip });
+    expect(rendered.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(rendered.headers.get("content-encoding")).toBeNull();
+    expect(await rendered.text()).toBe(page);
+    for (const response of [rendered, await web.app.request("/robots.txt")]) {
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("referrer-policy")).toBe("same-origin");
+      expect(response.headers.get("cross-origin-opener-policy")).toBe("same-origin");
     }
   });
 });

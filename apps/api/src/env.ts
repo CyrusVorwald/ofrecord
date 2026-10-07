@@ -62,8 +62,7 @@ export function parseEnv(
   );
   const result = envSchema.safeParse(dev ? { ...devDefaults, ...given } : given);
   if (result.success) return result.data;
-  const lines = result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
-  throw new Error(`Environment settings are not valid.\n  ${lines.join("\n  ")}`);
+  throw new Error(`Environment settings are not valid.\n${z.prettifyError(result.error)}`);
 }
 
 /** `Name <address>` or a bare address. */

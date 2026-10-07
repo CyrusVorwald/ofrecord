@@ -93,53 +93,44 @@ describe("sign-in flow", async () => {
     const away = () =>
       new PortError("discovery_failed", "The identity provider could not be reached.");
     const { identity } = profile.ports;
-    const begin = vi.spyOn(identity, "beginSignIn").mockRejectedValueOnce(away());
-    const complete = vi.spyOn(identity, "completeSignIn").mockRejectedValueOnce(away());
-    try {
-      const start = await app.request("/auth/sign-in?organization=example");
-      expect(start.status).toBe(503);
-      expect(await start.text()).toContain("The identity provider could not be reached.");
-      const pending: Pending = {
-        state: "s",
-        nonce: "n",
-        codeVerifier: "v",
-        organization: "example",
-        returnTo: "/",
-        startedAt: Date.now(),
-      };
-      const callback = await app.request("/auth/callback?code=x&state=s", {
+    vi.spyOn(identity, "beginSignIn").mockRejectedValueOnce(away());
+    vi.spyOn(identity, "completeSignIn").mockRejectedValueOnce(away());
+    const start = await app.request("/auth/sign-in?organization=example");
+    expect(start.status).toBe(503);
+    expect(await start.text()).toContain("The identity provider could not be reached.");
+    const pending: Pending = {
+      state: "s",
+      nonce: "n",
+      codeVerifier: "v",
+      organization: "example",
+      returnTo: "/",
+      startedAt: Date.now(),
+    };
+    const callback = await app.request("/auth/callback?code=x&state=s", {
+      headers: { cookie: `${SIGN_IN_COOKIE}=${await seal(profile.ports, pending)}` },
+    });
+    expect(callback.status).toBe(503);
+    expect(await callback.text()).toContain("Sign-in is unavailable");
+    // Past the provider, a service that is away or fails has refused no one either.
+    const claims = { issuer: "https://idp.test", subject: "s", idToken: "t" };
+    vi.spyOn(identity, "completeSignIn").mockResolvedValue(claims);
+    vi.spyOn(service, "signIn")
+      .mockRejectedValueOnce(new ServiceError("unavailable", "The database is away."))
+      .mockRejectedValueOnce(new Error("A bug."));
+    const recorded = vi.spyOn(service.sessions, "recordFailure");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const [status, says] of [
+      [503, "The database is away."],
+      [500, "Something went wrong. Try again later."],
+    ] as const) {
+      const failed = await app.request("/auth/callback?code=x&state=s", {
         headers: { cookie: `${SIGN_IN_COOKIE}=${await seal(profile.ports, pending)}` },
       });
-      expect(callback.status).toBe(503);
-      expect(await callback.text()).toContain("Sign-in is unavailable");
-      // Past the provider, a service that is away or fails has refused no one either.
-      const claims = { issuer: "https://idp.test", subject: "s", idToken: "t" };
-      vi.spyOn(identity, "completeSignIn").mockResolvedValue(claims);
-      const signIn = vi
-        .spyOn(service, "signIn")
-        .mockRejectedValueOnce(new ServiceError("unavailable", "The database is away."))
-        .mockRejectedValueOnce(new Error("A bug."));
-      const recorded = vi.spyOn(service.sessions, "recordFailure");
-      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-      for (const [status, says] of [
-        [503, "The database is away."],
-        [500, "Something went wrong. Try again later."],
-      ] as const) {
-        const failed = await app.request("/auth/callback?code=x&state=s", {
-          headers: { cookie: `${SIGN_IN_COOKIE}=${await seal(profile.ports, pending)}` },
-        });
-        expect(failed.status).toBe(status);
-        expect(failed.headers.get("content-type")).toMatch(/^text\/html/);
-        expect(await failed.text()).toContain(says);
-      }
-      expect(recorded).not.toHaveBeenCalled();
-      expect(logged).toHaveBeenCalledTimes(1);
-      signIn.mockRestore();
-      recorded.mockRestore();
-      logged.mockRestore();
-    } finally {
-      begin.mockRestore();
-      complete.mockRestore();
+      expect(failed.status).toBe(status);
+      expect(failed.headers.get("content-type")).toMatch(/^text\/html/);
+      expect(await failed.text()).toContain(says);
     }
+    expect(recorded).not.toHaveBeenCalled();
+    expect(logged).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -337,10 +338,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
           () => "finished",
           (e: unknown) => (isServiceError(e, "refused") ? "finished" : "failed"),
         );
-      decided = await Promise.race([
-        decision,
-        new Promise<string>((resolve) => setTimeout(() => resolve("waiting"), 3000)),
-      ]);
+      decided = await Promise.race([decision, sleep(3000, "waiting")]);
     } finally {
       h.ports.documentProcessing.hold = null;
       latch.resolve();

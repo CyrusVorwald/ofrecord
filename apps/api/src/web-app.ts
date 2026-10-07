@@ -1,11 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { NONCE_HEADER } from "@ofrecord/schemas/http";
-import type { Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { reservedPaths } from "./app.ts";
 import { safeReturnTo } from "./auth.ts";
-import { callerFrom } from "./caller.ts";
+import { type CallerDeps, callerFrom } from "./caller.ts";
 
 /** The Start server entry: `dist/server/server.js`'s default export, or a fake in a test. */
 export interface StartEntry {
@@ -16,7 +15,7 @@ interface WebAppOptions {
   /** The built client directory, `dist/client`. */
   root: string;
   start: StartEntry;
-  service: Pick<Service, "sessions">;
+  service: CallerDeps["service"];
   publicUrl: string;
   /** Paths the process serves itself beside the reserved ones, such as adapter surfaces. */
   serverPaths?: readonly string[];

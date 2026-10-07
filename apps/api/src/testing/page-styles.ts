@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   alertDescriptionClasses,
   alertTitleClasses,
@@ -98,7 +98,7 @@ const entry = new URL("../styles/pages.css", import.meta.url);
  */
 export async function stylesheet(): Promise<string> {
   const compiler = await compile(readFileSync(entry, "utf8"), {
-    base: new URL(".", entry).pathname,
+    base: fileURLToPath(new URL(".", entry)),
     onDependency: () => {},
   });
   const candidates = [

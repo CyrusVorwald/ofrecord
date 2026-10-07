@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { formatInstant } from "@ofrecord/engine";
 import {
@@ -698,10 +699,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       }),
     );
     // The package waits on the Record, holding nothing the change still needs.
-    const early = await Promise.race([
-      bundle.then(() => "finished"),
-      new Promise((resolve) => setTimeout(() => resolve("waiting"), 300)),
-    ]);
+    const early = await Promise.race([bundle.then(() => "finished"), sleep(300, "waiting")]);
     proceeding.resolve();
     const [changed, read] = await Promise.allSettled([change, bundle]);
     expect(early).toBe("waiting");

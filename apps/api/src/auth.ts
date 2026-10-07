@@ -151,11 +151,12 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
     if (!organization || !organizationSlug.test(organization)) {
       return whichOrganization(c, organization);
     }
+    const loginHint = c.req.query("login_hint");
     let start: SignInStart;
     try {
       start = await deps.ports.identity.beginSignIn({
         redirectUri,
-        ...(c.req.query("login_hint") ? { loginHint: c.req.query("login_hint") as string } : {}),
+        ...(loginHint ? { loginHint } : {}),
         ...(c.req.query("prompt") === "login" ? { prompt: "login" as const } : {}),
       });
     } catch (error) {

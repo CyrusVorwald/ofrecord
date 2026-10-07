@@ -400,18 +400,13 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     await t.harness.drain();
     const unshown = await lastTo((m) => m.text.includes("Unshown Vendor"));
     const page = await (await t.app.request(`/email/${unshown}`)).text();
-    const used = vi.spyOn(t.service, "emailUsedLink").mockResolvedValueOnce(undefined);
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      const response = await press(page, "Approve", "Fine.");
-      expect(response.status).toBe(200);
-      expect(await response.text()).toContain(
-        '<p class="text-pretty">Your decision was recorded. This page could not be shown.</p>',
-      );
-    } finally {
-      used.mockRestore();
-      error.mockRestore();
-    }
+    vi.spyOn(t.service, "emailUsedLink").mockResolvedValueOnce(undefined);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await press(page, "Approve", "Fine.");
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(
+      '<p class="text-pretty">Your decision was recorded. This page could not be shown.</p>',
+    );
     expect(await decisions(other.case.id)).toMatchObject([
       { channel: "email", outcome: "Approve" },
     ]);

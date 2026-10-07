@@ -52,9 +52,5 @@ export function parseProfileFile(text: string, fileName: string): ProfileFile {
   }
   const result = profileFileSchema.safeParse(raw);
   if (result.success) return result.data;
-  const lines = result.error.issues.map((issue) => {
-    const path = issue.path.join(".") || "(root)";
-    return `${path}: ${issue.message}`;
-  });
-  throw new Error(`Profile ${fileName} is not valid.\n  ${lines.join("\n  ")}`);
+  throw new Error(`Profile ${fileName} is not valid.\n${z.prettifyError(result.error)}`);
 }

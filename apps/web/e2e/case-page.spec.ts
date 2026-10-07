@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
@@ -52,7 +53,7 @@ test("shows the evaluation's sentences", async ({ page, atApproval }) => {
 
 test("deciding shows Sending until the server confirms", async ({ page, atApproval }) => {
   await page.route(/\/decide$/, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await sleep(500);
     await route.continue();
   });
   await page.goto(casePage(atApproval.caseId, "approval"));

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -39,8 +40,6 @@ function frames(response: Response) {
           if (data) received.push({ ...(JSON.parse(data) as Streamed), ...(id ? { id } : {}) });
         }
       }
-    } catch {
-      // Cancelled by `close`.
     } finally {
       ended = true;
     }
@@ -58,12 +57,13 @@ function frames(response: Response) {
         } else if (ended) {
           break;
         } else {
-          await new Promise((r) => setTimeout(r, 20));
+          await sleep(20);
         }
       }
       throw new Error(`The stream ended or timed out after ${JSON.stringify(seen)}`);
     },
     close: () => reader.cancel().catch(() => {}),
+    ended: () => ended,
   };
 }
 
@@ -198,41 +198,37 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     const { harness } = t;
     const { home, elsewhere, start } = await twoProjects();
     const after = vi.spyOn(t.service.events, "after");
-    try {
-      const response = await t.app.request("/api/v1/events/stream", {
-        headers: { cookie: await t.cookieFor("reviewer") },
-      });
-      expect(response.status).toBe(200);
-      const stream = frames(response);
-      await stream.until((e) => e.type === "heartbeat");
-      // Many events in the other Project, each announced by its own notification.
-      for (let i = 0; i < 4; i++) await start(elsewhere, `Busy ${i}`);
-      const [newest] = (
-        await harness.sql("admin", (tx) =>
-          tx.execute(
-            sql`SELECT max(sequence) AS sequence FROM events WHERE project_id = ${elsewhere}`,
-          ),
-        )
-      ).rows as { sequence: string }[];
-      const past = Number(newest?.sequence);
-      // The stream woke for them and sent nothing; its next read starts after the last of them.
-      // A wake with no sequence asks for that next read, as a poll would, once the notifications land.
-      const deadline = Date.now() + 10_000;
-      while (!after.mock.calls.some(([, from]) => from !== null && from >= past)) {
-        if (Date.now() > deadline) break;
+    const response = await t.app.request("/api/v1/events/stream", {
+      headers: { cookie: await t.cookieFor("reviewer") },
+    });
+    expect(response.status).toBe(200);
+    const stream = frames(response);
+    await stream.until((e) => e.type === "heartbeat");
+    // Many events in the other Project, each announced by its own notification.
+    for (let i = 0; i < 4; i++) await start(elsewhere, `Busy ${i}`);
+    const [newest] = (
+      await harness.sql("admin", (tx) =>
+        tx.execute(
+          sql`SELECT max(sequence) AS sequence FROM events WHERE project_id = ${elsewhere}`,
+        ),
+      )
+    ).rows as { sequence: string }[];
+    const past = Number(newest?.sequence);
+    // The stream woke for them and sent nothing; its next read starts after the last of them.
+    // A wake with no sequence asks for that next read, as a poll would, once the notifications land.
+    await vi.waitFor(
+      () => {
         t.hub.wake(harness.organization.organizationId);
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      expect(after.mock.calls.some(([, from]) => from !== null && from >= past)).toBe(true);
-      // Then one event in the Member's own Project arrives, read from past the other Project's.
-      const quiet = await start(home, "Quiet");
-      const seen = await stream.until((e) => e.type === "case.command_applied");
-      expect(seen.filter((e) => e.project_id === elsewhere)).toEqual([]);
-      expect(seen.find((e) => e.type === "case.command_applied")?.case_id).toBe(quiet);
-      await stream.close();
-    } finally {
-      after.mockRestore();
-    }
+        expect(after.mock.calls.some(([, from]) => from !== null && from >= past)).toBe(true);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
+    // Then one event in the Member's own Project arrives, read from past the other Project's.
+    const quiet = await start(home, "Quiet");
+    const seen = await stream.until((e) => e.type === "case.command_applied");
+    expect(seen.filter((e) => e.project_id === elsewhere)).toEqual([]);
+    expect(seen.find((e) => e.type === "case.command_applied")?.case_id).toBe(quiet);
+    await stream.close();
   });
 
   it("delivers an event committed after one whose id is higher, as another process's clock can mint", async () => {
@@ -297,31 +293,18 @@ describe.skipIf(!hasDatabase())("an open stream after sign-out", () => {
     const cookie = await t.cookieFor("reviewer");
     const response = await t.app.request("/api/v1/events/stream", { headers: { cookie } });
     expect(response.status).toBe(200);
-    const reader = (response.body as ReadableStream<Uint8Array>).getReader();
-    await reader.read();
+    const stream = frames(response);
+    await stream.until((e) => e.type === "heartbeat");
     const resolved = await t.service.sessions.resolve(cookie.split("=")[1] as string);
     if (!resolved) throw new Error("The session did not resolve.");
     await t.service.sessions.revoke({ resolved, channel: "web" });
-    const deadline = Date.now() + 10_000;
-    let ended = false;
-    while (!ended && Date.now() < deadline) ended = (await reader.read()).done;
-    expect(ended).toBe(true);
+    await expect.poll(stream.ended, { timeout: 10_000 }).toBe(true);
   });
 
   it("ends within a poll's time however often its Organization wakes it", async () => {
     const cookie = await t.cookieFor("requester");
     const response = await t.app.request("/api/v1/events/stream", { headers: { cookie } });
-    // Read as a browser reads, so the stream never waits on a full buffer.
-    const reader = (response.body as ReadableStream<Uint8Array>).getReader();
-    let ended = false;
-    void (async () => {
-      while (!(await reader.read()).done);
-      ended = true;
-    })();
-    const until = async (done: () => boolean) => {
-      const deadline = Date.now() + 10_000;
-      while (!done() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 5));
-    };
+    const stream = frames(response);
     // A wake lands during every read, so once woken the stream never waits between reads.
     const read = t.service.events.after.bind(t.service.events);
     const busy = vi.spyOn(t.service.events, "after").mockImplementation((...args) => {
@@ -330,16 +313,15 @@ describe.skipIf(!hasDatabase())("an open stream after sign-out", () => {
     });
     try {
       t.hub.wake(t.harness.organization.organizationId);
-      await until(() => busy.mock.calls.length >= 5);
+      await expect
+        .poll(() => busy.mock.calls.length, { timeout: 10_000, interval: 5 })
+        .toBeGreaterThanOrEqual(5);
       const resolved = await t.service.sessions.resolve(cookie.split("=")[1] as string);
       if (!resolved) throw new Error("The session did not resolve.");
       await t.service.sessions.revoke({ resolved, channel: "web" });
-      await until(() => ended);
-      expect(busy.mock.calls.length).toBeGreaterThanOrEqual(5);
-      expect(ended).toBe(true);
+      await expect.poll(stream.ended, { timeout: 10_000, interval: 5 }).toBe(true);
     } finally {
-      busy.mockRestore();
-      await reader.cancel().catch(() => {});
+      await stream.close();
     }
   });
 });

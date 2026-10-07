@@ -1,8 +1,8 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtempDisposable } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "@ofrecord/db";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
 
@@ -13,8 +13,8 @@ import { loadProfile } from "./profile.ts";
  */
 describe("an adapter's surface through the app", () => {
   it("uploads with a signed URL, downloads with another, and refuses a tampered one", async () => {
-    const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-app-storage-"));
-    onTestFinished(() => rm(dataDir, { recursive: true, force: true }));
+    await using temp = await mkdtempDisposable(join(tmpdir(), "ofrecord-app-storage-"));
+    const dataDir = temp.path;
     const profile = await loadProfile({
       name: "dev",
       env: { OFRECORD_DATA_DIR: dataDir, OFRECORD_PUBLIC_URL: "http://localhost:3000" },
@@ -67,8 +67,8 @@ describe("an adapter's surface through the app", () => {
   });
 
   it("refuses an adapter surface on a reserved or malformed path", async () => {
-    const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-profile-"));
-    onTestFinished(() => rm(dataDir, { recursive: true, force: true }));
+    await using temp = await mkdtempDisposable(join(tmpdir(), "ofrecord-profile-"));
+    const dataDir = temp.path;
     const profile = await loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir } });
     const surface = profile.http[0];
     if (!surface) throw new Error("expected a surface");
