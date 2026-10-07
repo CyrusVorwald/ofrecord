@@ -45,6 +45,8 @@ const typePhrases: Record<string, string> & Record<keyof typeof comparable, stri
   date: "a date",
   timestamp: "a date",
   checkbox: "yes or no",
+  multi_select: "a list",
+  list: "a list",
 };
 
 const settingRank: Record<CheckCeiling, number> = { off: 0, advise: 1, require: 2, decide: 3 };
@@ -98,7 +100,7 @@ function sourceOf(input: CheckInput, a: Attached, n: Normalized, references: Ref
       label: attribute?.name ?? input.fact,
       known: !onForm && attribute !== undefined,
       owner: onForm ? a.item : "this project",
-      type: attribute?.type,
+      type: attribute?.multiValue ? "list" : attribute?.type,
     };
   }
   if ("document" in input) {

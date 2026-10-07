@@ -262,6 +262,16 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await set("superseded_by_history_id = NULL")).toBe(REFUSED);
   });
 
+  it("joins a check run to a case once and changes nothing else", async () => {
+    const id = await fresh("check_runs", rowOf.checkRun(fx.A, project()));
+    const set = admin().updater("check_runs", id);
+    expect(await set("result = 'clear'")).toBe(DENIED);
+    expect(await set("case_id = $2", [project().caseId])).toBeNull();
+    expect(await set("case_id = $2", [project().caseId])).toBe(REFUSED);
+    expect(await set("case_id = NULL")).toBe(REFUSED);
+    expect(await admin().state('DELETE FROM "check_runs" WHERE id = $1', [id])).toBe(DENIED);
+  });
+
   it("moves a document version's status forward only", async () => {
     const set = admin().updater("document_versions", project().documentVersionId);
     expect(await set("note = 'x'")).toBe(DENIED);

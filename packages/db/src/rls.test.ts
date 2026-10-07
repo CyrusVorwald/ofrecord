@@ -513,7 +513,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     });
 
     it("shows each row the fixture shares between cases to exactly the sessions it belongs to", async () => {
-      const { session, started, asked, shared, decided, other: kit } = lee();
+      const { session, started, asked, shared, decided, other: kit, checkRuns } = lee();
       const sessions = { lee: session, kit: kit.session, admin: fx.B.admin, reader };
       type Reader = keyof typeof sessions;
       const rows: [TableName, string, Reader[], string][] = [
@@ -552,6 +552,14 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
           ["kit", "admin", "reader"],
           "the second requester's version",
         ],
+        [
+          "check_runs",
+          checkRuns.started,
+          ["lee", "admin", "reader"],
+          "a run on the requester's case",
+        ],
+        ["check_runs", checkRuns.loose, ["lee"], "the requester's run on no case"],
+        ["check_runs", checkRuns.adminLoose, ["admin"], "the Admin's run on no case"],
       ];
       for (const [table, id, readers, what] of rows) {
         const seenBy: Reader[] = [];
@@ -560,6 +568,24 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         }
         expect(seenBy, what).toEqual(readers);
       }
+    });
+
+    it("writes a check run as the session's Actor alone, joins it only to a case of its own Project, and shows it to another Organization never", async () => {
+      const [mine, other] = fx.B.projects;
+      const { session, actorId } = lee();
+      const run = rowOf.checkRun(fx.B, mine);
+      expect(await as(session).insert("check_runs", rowOf.checkRun(fx.B, mine))).toBe("42501");
+      expect(
+        await as(fx.B.admin).insert("check_runs", {
+          ...rowOf.checkRun(fx.B, mine),
+          created_by_actor_id: actorId,
+        }),
+      ).toBe("42501");
+      expect(await as(fx.B.admin).insert("check_runs", run)).toBeNull();
+      const join = as(fx.B.admin).updater("check_runs", run.id as string);
+      expect(await join("case_id = $2", [other.caseId])).toBe("23514");
+      expect(await join("case_id = $2", [mine.caseId])).toBeNull();
+      expect(await visibleIds("check_runs", fx.A.admin)).not.toContain(run.id);
     });
 
     it("shows a removed member none of their own cases", async () => {

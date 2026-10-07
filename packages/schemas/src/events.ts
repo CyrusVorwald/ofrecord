@@ -24,6 +24,7 @@ export const eventTypes = [
   "definition.changed",
   "audit_package.generated",
   "audit_package.failed",
+  "check_run.completed",
   "member.changed",
   "role_grant.changed",
   "project.changed",

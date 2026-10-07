@@ -21,7 +21,7 @@ import {
  * contains, then by the question id alone, else the default for its answer type.
  */
 export interface FixtureFile {
-  describe: Omit<ModelDescription, "adapter">;
+  describe: Omit<ModelDescription, "adapter" | "model">;
   model: { name: string; version: string };
   defaults: {
     yes_no: { yes: number; confidence: number };
@@ -111,7 +111,7 @@ export async function fixtureModel(options: FixtureModelOptions): Promise<ModelP
   const { source, latencyMs = 0 } = options;
   const file: FixtureFile =
     typeof source === "string" ? JSON.parse(await readFile(source, "utf8")) : source;
-  const description: ModelDescription = { adapter: "fixture", ...file.describe };
+  const description: ModelDescription = { adapter: "fixture", ...file.describe, model: file.model };
   const problems = descriptionProblems(description);
   if (problems.length)
     throw new Error(`The model answers file's describe is not valid. ${problems.join(" ")}`);
@@ -132,7 +132,7 @@ export async function fixtureModel(options: FixtureModelOptions): Promise<ModelP
       });
       const output = {
         answers,
-        model: file.model,
+        model: description.model,
         usage: characterUsage(input, answers.length),
         latencyMs,
       };

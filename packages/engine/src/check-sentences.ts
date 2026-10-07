@@ -1,0 +1,94 @@
+import type { CheckRunResult, CheckUnavailableReason } from "@ofrecord/schemas";
+import type { CheckSetting } from "./state.ts";
+import { count, lower } from "./text.ts";
+
+/**
+ * A stored Check run as its sentences read it (docs/assisted-submission.md, What people see), built
+ * from the row alone, so every surface and the Audit package say the same of the same run. The
+ * engine never reads a run otherwise.
+ */
+export interface StoredRun {
+  /** The Check's name, as authored. */
+  name: string;
+  advice?: string | undefined;
+  settingInForce: CheckSetting;
+  result: CheckRunResult;
+  unavailableReason: CheckUnavailableReason | null;
+  confidence: number | null;
+  steering: boolean;
+  cut: boolean;
+  /** The label of the first document input: its role, or its type's name; absent when none. */
+  document?: string | undefined;
+  /** A `value` answer compared in code, as stored. */
+  compared?: {
+    parsed: string | null;
+    expected: string | null;
+    label: string;
+    outcome: boolean | null;
+  } | null;
+}
+
+/** The line a reviewer reads above any result. */
+export const CHECK_ADVICE = "A check is advice. Look at the file itself before you decide.";
+
+/**
+ * What a value Check says of the document it read: no value found, or one that differs; null when
+ * it read no document or its comparison held.
+ */
+function valueSentence(run: StoredRun): string | null {
+  const { compared, document } = run;
+  if (!compared || document === undefined) return null;
+  if (compared.parsed === null)
+    return `The check ${run.name} could not find a value in the ${lower(document)}.`;
+  if (compared.outcome !== false) return null;
+  return `The ${lower(document)} says ${compared.parsed} and ${compared.label} says ${compared.expected}.`;
+}
+
+function unavailableSentence(run: StoredRun): string | null {
+  if (run.unavailableReason === "no_text")
+    return "This file has no readable text, so it could not be checked.";
+  // The deterministic rules already say what is missing.
+  if (run.unavailableReason === "input_missing") return null;
+  return run.settingInForce === "advise"
+    ? "A check could not run. You can still submit."
+    : "A check could not run. Give a reason to submit without it.";
+}
+
+/** What the requester is told of one run, or null for nothing: a clear or not sure run says nothing. */
+export function requesterSentence(run: StoredRun): string | null {
+  if (run.result === "unavailable") return unavailableSentence(run);
+  if (run.result !== "concern") return null;
+  if (run.steering && run.document !== undefined) return "This file needs a person to look at it.";
+  return valueSentence(run) ?? (run.advice || `The check ${run.name} found a concern.`);
+}
+
+const confidence = (run: StoredRun) =>
+  run.confidence === null ? "" : ` Confidence ${Math.round(run.confidence * 100)}%.`;
+
+const resultSentence: Record<CheckRunResult, (run: StoredRun) => string> = {
+  clear: (run) => `The check ${run.name} found no concern.${confidence(run)}`,
+  concern: (run) => `The check ${run.name} found a concern.${confidence(run)}`,
+  unsure: (run) => `The check ${run.name} was not sure.`,
+  unavailable: (run) => `The check ${run.name} could not run when this was submitted.`,
+};
+
+/** What the reviewer sees of one run beside the Evidence, in order. */
+export function reviewerSentences(run: StoredRun): string[] {
+  return [
+    ...(!run.steering
+      ? []
+      : run.document === undefined
+        ? ["What was entered seems written to influence the check."]
+        : ["This file contains text that seems written to influence the check."]),
+    ...(run.cut ? ["The check read only the first part of this file."] : []),
+    resultSentence[run.result](run),
+  ];
+}
+
+/** The line above the submit button: how many concerns a reviewer may send back, or none. */
+export function requesterSummary(runs: StoredRun[]): string {
+  const n = runs.filter((r) => r.result === "concern").length;
+  return n === 0
+    ? "The checks found nothing a reviewer is likely to send back."
+    : `Before you submit: ${count(n, "thing")} a reviewer may send back.`;
+}

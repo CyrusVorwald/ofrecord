@@ -24,6 +24,8 @@ export interface ServiceDefaults {
    * SaaS, `off` in a deployment the customer runs (docs/deployment-profiles.md, Checks per shape).
    */
   checks_organization_default: "profile" | "off";
+  /** How long one model call of a Check run may take before it is stored as `timeout` (A). */
+  checks_timeout_ms: number;
 }
 
 /** What the service runs on: the database, the ports, the clock, the profile's defaults, and its public origin. */

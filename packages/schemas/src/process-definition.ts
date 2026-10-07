@@ -67,7 +67,13 @@ export const Outcome = z
   .meta({ id: "Outcome" });
 export type Outcome = z.infer<typeof Outcome>;
 
-const checkSettings = ["advise", "require", "decide"] as const;
+/**
+ * The question id of the probe the service adds to every run over submitted text
+ * (docs/assisted-submission.md, Adversarial input), so no Check may take it.
+ */
+export const STEERING_PROBE_ID = "steering-probe";
+/** A Check's setting, as authored and as in force on a run; `off` never runs. */
+export const checkSettings = ["advise", "require", "decide"] as const;
 const valueKinds = ["number", "amount", "date"] as const;
 const compareOps = ["=", "<", "<=", ">", ">="] as const;
 
@@ -231,6 +237,13 @@ const distinct = (keys: string[]) => new Set(keys).size === keys.length;
  */
 const NewCheck = Check.extend({
   ...authored,
+  id: z
+    .string()
+    .min(1)
+    .refine(
+      (id) => id !== STEERING_PROBE_ID,
+      "The id steering-probe is kept for the product's own check.",
+    ),
   question: named("question", 300),
   answer: checkAnswer(
     z

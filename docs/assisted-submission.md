@@ -48,7 +48,7 @@ type CheckInput =
 | a Requirement | `requirements[].checks` | the documents the Requirement asks for, facts, fields of the intake Form, the Return reason | `advise`, `require`; `decide` on submission and acknowledgement Requirements only |
 
 - **Answer types.** Yes or no; one of named choices; a score in a declared range; a value the model extracts and code compares. `expect` names the answer that raises no concern.
-- **Comparisons run in code.** Amounts, counts, and dates are never compared inside the model. A `value` Check asks the model only to find the value in the text; the service parses it to the declared type and compares it with the named field or fact, within `within` when given. A count of attached Documents is already a rule of the Requirement (`requires.documents`) and needs no Check.
+- **Comparisons run in code.** Amounts, counts, and dates are never compared inside the model. A `value` Check asks the model only to find the value in the text; the service parses it to the declared type and compares it with the named field or fact, within `within` when given; currency codes are not compared, only the amounts. A count of attached Documents is already a rule of the Requirement (`requires.documents`) and needs no Check.
 - **Version.** A Check's version is the number of the Process version it is read from. Its `id` is stable across versions, so its runs and scores follow it. A change to `question`, `answer`, or `reads` starts its track record again; a change to `setting`, `threshold`, `sample`, `name`, or `advice` does not.
 - **Migration.** `migrate-case` lists Checks added, removed, or changed in its preview, a sentence each after what it does to the case, or after "Nothing about this case changes." when it does nothing else: "This adds the check {names}.", "This removes the check {names}.", "This changes the check {names}.", with "checks" for several. A version that changes only Checks records no history entry. Runs and Decisions recorded under the earlier version stand.
 - **Limits.** At most 20 Checks on one Form, document type, or Requirement. `question` and `advice` are at most 300 characters.
@@ -113,7 +113,7 @@ Sentences are rendered by the engine from stored runs, as it renders every other
 | submit refused (`check-held`) | "This cannot be submitted yet. {n} checks need a fix or a reason." |
 | submit refused (`check-stale`) | "This changed after it was checked. Check it again." |
 
-A result of not sure shows the requester nothing.
+A result of not sure shows the requester nothing. Text written to influence a Check that read no file shows the requester the concern's sentence, not "This file needs a person to look at it."
 
 ### The reviewer
 
@@ -126,11 +126,13 @@ A result of not sure shows the requester nothing.
 | submitted past a concern | "{person} submitted despite this concern. Reason: {reason kind}. {reason}" |
 | submitted past a Check that could not run | "{person} submitted without this check. Reason: {reason kind}. {reason}" |
 | track record | "Reviewers agreed with this check in {hits} of {scored} scored runs." or "This check has no track record yet." |
-| text written to influence the Check | "This file contains text that seems written to influence the check." |
+| text written to influence the Check | "This file contains text that seems written to influence the check.", or for a run that read no file "What was entered seems written to influence the check." |
 | the text was cut at the limit | "The check read only the first part of this file." |
 | above any result | "A check is advice. Look at the file itself before you decide." |
 
 A result never selects an Outcome, never fills a rationale, and never hides the Evidence. A clear result carries no mark that reads as approval.
+
+A result whose model reports no confidence drops "Confidence {percent}." from the reviewer's sentence.
 
 ### A Check that decides
 
@@ -151,7 +153,7 @@ A result never selects an Outcome, never fills a rationale, and never hides the 
 `require` is a precondition of the submit command. The service checks it against stored runs; the engine and the evaluation are not involved.
 
 1. Before it opens the command's transaction, the service computes the input hash of each `require` Check in scope and runs those with no stored run over that hash, within the time limit. No model call is made inside a transaction or under the Case row lock.
-2. Inside the transaction, under the Case row lock (for `start-case`, before the Case is created), it computes the hashes again from the rows it has locked. A run counts only when its input hash, its Check version, and its Process version match.
+2. Inside the transaction, under the Case row lock (for `start-case`, before the Case is created), it computes the hashes again from the rows it has locked. A run counts for a submit when it is over the current inputs, under the setting in force now, and either joined this Case or was asked for by this Actor and joined no Case; over the current inputs means its input hash, its Check version, and its Process version match.
 3. The command proceeds when every `require` Check in scope has a run over the current inputs whose result is clear or not sure, or is named in the command's `check_overrides` with a reason. Otherwise it is refused with `check-held` and the list. A run whose inputs have since changed answers `check-stale`.
 4. A run whose result is a concern or could not run holds the submit. A result of not sure does not hold; the reviewer sees it.
 5. The history entry of the submit names the runs it rested on (`check_run_ids`) and carries each override (`check_overrides`: the run, the reason kind, the reason). The refusal is audited as `command_refused` like any other.
@@ -210,7 +212,7 @@ A Process without `returnAsks` returns exactly as in Phase 1.
 
 | Table | Key fields | Scope | Phase |
 |---|---|---|---|
-| `check_runs` | `process_id`, `process_version_id`, `check_id`, `check_snapshot` (jsonb: the Check as authored in that version), `attached_to` (`form` \| `document_type` \| `requirement` \| `return_ask`), `moment` (`filling` \| `upload` \| `submit` \| `return` \| `decide`), `case_id` (null until a Case exists; set once), `case_requirement_id`, `decision_id` and `ask_id` (for an ask), `inputs` (jsonb: per input its source, its reference, its SHA-256, its length, and whether it was cut), `input_hash`, `questions` (jsonb, as sent), `answers` (jsonb, as returned), `result` (`clear` \| `concern` \| `unsure` \| `unavailable`), `unavailable_reason` (`timeout` \| `model_error` \| `no_text` \| `input_missing` \| `unsupported`; exactly when unavailable), `confidence`, `compared` (jsonb: for a `value` answer, the value found, the value compared with, the operator, and the outcome), `steering_suspected`, `setting_authored`, `setting_in_force`, `threshold`, `sampled`, `adapter`, `model_name`, `model_version`, `input_units`, `output_units`, `latency_ms`, `channel` | org + project | A |
+| `check_runs` | `process_id`, `process_version_id`, `check_id`, `check_snapshot` (jsonb: the Check as authored in that version), `attached_to` (`form` \| `document_type` \| `requirement` \| `return_ask`), `moment` (`filling` \| `upload` \| `submit` \| `return` \| `decide`), `case_id` (null until a Case exists; set once), `case_requirement_id`, `decision_id` and `ask_id` (for an ask), `inputs` (jsonb: per input what it read, its source, its label, its reference, its SHA-256, its length, whether it was cut, and whether it was sent; for a `value` answer the field or fact compared with trails the reads as `source: "compare"`, never sent), `input_hash`, `questions` (jsonb, as sent), `answers` (jsonb, as returned), `result` (`clear` \| `concern` \| `unsure` \| `unavailable`), `unavailable_reason` (`timeout` \| `model_error` \| `no_text` \| `input_missing` \| `unsupported`; exactly when unavailable), `confidence`, `compared` (jsonb: for a `value` answer, the value found, as parsed, the value compared with and its label, the operator, `within`, and the outcome), `steering_suspected`, `setting_authored`, `setting_in_force`, `threshold`, `sampled`, `adapter`, `model_name`, `model_version`, `input_units`, `output_units`, `latency_ms`, `channel`, and `created_at` and `created_by_actor_id`, the Actor who asked, as on every table | org + project | A |
 
 Columns on existing tables, all A:
 
@@ -223,8 +225,8 @@ Columns on existing tables, all A:
 | `decisions` | `asks jsonb` | the asks of a Return |
 | `actors.kind`, `case_history.authority` and `decisions.authority`, `channel` | the value `check` | |
 
-- **Inputs by reference and hash.** A run stores no submitted text. An input names its source row (a Form response and field, an Attribute value, a Rendition of a Document Version, a Decision for a Return reason) and the SHA-256 of the text sent. A draft value has no row yet, so it is stored by hash alone; the submitted Form response carries the same hash. `input_hash` is the SHA-256 over the Check's `question`, its `answer`, and the input hashes in the order of `reads`.
-- **Reuse.** A repeat by the same Actor, or for the same Case, over the same `input_hash`, Check version, adapter, and model version answers the stored run and calls no model.
+- **Inputs by reference and hash.** A run stores no submitted text. An input names its source row (a Form response and field, an Attribute value, a Rendition of a Document Version, a Decision for a Return reason), its label, and the SHA-256 of the text read, before any cut. A field or fact that refers to an Actor or a Record is read, sent, and hashed as its display name as the caller sees it, and a document input is the SHA-256 over the hashes of its items, so one file hashes the same on upload and at submit. A draft value has no row yet, so it is stored by hash alone; the submitted Form response carries the same hash. `input_hash` is the SHA-256 over the canonical JSON of the Check's `question`, its `answer`, the input hashes in the order of `reads`, and, for a `value` answer, the hash of the field or fact it is compared with, which is recorded as an input but never sent.
+- **Reuse.** A request answers a stored run and calls no model only when the run's result is clear, concern, or not sure, and its `input_hash`, Check version, adapter, model version (`describe().model`), and setting in force equal the request's now, and it joined the same Case or, on no Case, was asked for by the same Actor; any other run is asked again, so an outage, an answer the adapter could not give, or a changed ceiling never sticks to its inputs, and two identical files on one Case share one run, shown beside each.
 - **Ownership.** Project-owned, with `organization_id` and `project_id`. A run with a Case is read by whoever may read its Case, own Cases or every Case by `project.cases.read_all` ([Tenancy and authorization](tenancy-and-authorization.md)); under a Share (2) as the Requirement it belongs to. A run without a Case is read by the Actor who asked for it only.
 - **Immutability.** INSERT only, except `case_id`, which is set once from null when `start-case` creates the Case, by trigger. No row is deleted. The class is that of `decisions`: column-restricted, with a line in the immutability test.
 - **Stored runs, no re-runs.** Every read, every score, and the Audit package use the stored `answers`. Nothing asks the model again about an input that has a run, and no surface shows a result that is not a row.
@@ -282,7 +284,7 @@ export interface ModelPort {
   complete?(input: { prompt: string; maxTokens: number }): Promise<{ text: string }>;
   /** Typed decisions: a state and typed questions in, one typed answer per question out. */
   answer?(input: AnswerInput): Promise<AnswerOutput>;
-  /** What the typed-decision model can do; read once at startup. */
+  /** What the typed-decision model can do, and which model and version answer; read once at startup. */
   describe?(): ModelDescription;
 }
 
@@ -322,6 +324,7 @@ export type AnswerOutput = {
 
 export type ModelDescription = {
   adapter: string;
+  model: { name: string; version: string };  // the model in force, so a stored run is matched before any call
   answerTypes: Question["type"][];
   reportsConfidence: boolean;              // false caps every Check at `advise`
   maxStateCharacters: number;
@@ -329,7 +332,7 @@ export type ModelDescription = {
 ```
 
 - `answer` answers every question or `unsupported` for one it cannot, and throws only for a failure worth trying again: a timeout (`timeout`), a refused connection or a provider error (`provider_error`). Input outside the port's limits (no question, more than 16, a repeated question id, fewer than two choices, `min` not below `max`) is refused with `invalid_input`, which is never retried, and nothing is sent. It reads nothing but its input and keeps nothing, and no error it throws carries state text, the key, or a provider's body.
-- The service maps an answer to a result. With confidence below the threshold, or null, the result is not sure. Otherwise a yes or no answer is the side with probability at or above 0.5, a choice is the most probable one, and the result is clear when the answer is the expected one and a concern when it is not. A `value` answer is parsed and compared in code, and a value that is absent or does not parse is a concern.
+- The service maps an answer to a result. With confidence below the threshold, or null from a model that reports confidence, the result is not sure; a model with `reportsConfidence: false` has its answers read as given, under the `advise` cap its adapter ceiling applies. Otherwise a yes or no answer is the side with probability at or above 0.5, a choice is the most probable one, and the result is clear when the answer is the expected one and a concern when it is not. A `value` answer is parsed and compared in code, and a value that is absent or does not parse is a concern.
 - A contract suite in `packages/ports/src/testing` holds every adapter to the shape: one answer per question, probabilities within 0 to 1 and summing to 1 over choices within 1e-6 (an answer is stored as the model gave it, never renormalised), the declared answer types, the time limit honoured, and submitted text sent as state only. `pnpm adapter-contracts` checks that each adapter runs it.
 - An evaluation set of fixture questions with known answers, steering fixtures among them, is run against a candidate adapter before it is selected. The figures are recorded in `DECISIONS.md` with the selection.
 
@@ -345,7 +348,7 @@ export type ModelDescription = {
 The `endpoint` adapter speaks the port's own types over HTTP, so no provider's format reaches the product.
 
 - **Answer.** `answer` is one `POST` to `MODEL_DECISIONS_URL` with the `AnswerInput` as the JSON body, and the JSON answer is the `AnswerOutput`. The request carries `Authorization: Bearer` with the secret `model-decisions-key`, read through the KMS port, and `X-Request-Id` with a random id the adapter generates for each call. The request is aborted once `timeoutMs` has passed.
-- **Describe.** At startup the adapter sends one `GET` to the same URL, with the same headers and 10 seconds to answer, whose JSON answer is the `ModelDescription`; `describe` returns it from then on, with `adapter` set to `endpoint`. One URL is one entry in a boundary profile's allowed calls. If the `GET` fails, the process starts with typed decisions absent, as `none`, and logs why; a restart brings them back once the endpoint answers.
+- **Describe.** At startup the adapter sends one `GET` to the same URL, with the same headers and 10 seconds to answer, whose JSON answer is the `ModelDescription`, the model's name and version among it; `describe` returns it from then on, with `adapter` set to `endpoint`. One URL is one entry in a boundary profile's allowed calls. If the `GET` fails, the process starts with typed decisions absent, as `none`, and logs why; a restart brings them back once the endpoint answers.
 - **Failure.** The time limit passing is `timeout`. A refused connection, a redirect, a status other than 2xx, a body over 1 MB, and a body that does not parse or breaks the contract (an answer missing or extra, a value out of range) are `provider_error`. The service stores them as `timeout` or `model_error` (Failure and latency). The message names what happened, with the status, never the body, the key, or state text. Only the fields the port declares are kept from an answer or a description, and the adapter measures `latencyMs` itself.
 
 Any provider sits behind a thin translator the deployment owns, which takes these requests and calls its model. A translator for development may live under `dev/`; it is never shipped.
@@ -391,8 +394,8 @@ Everything a requester writes or uploads is treated as written to steer the answ
 | each state part names its source and label | the model is told what is a field, what is a file, and what is a reviewer's reason |
 | only named inputs are sent | a planted field the Check does not read never reaches the model |
 | extracted text only | hidden layers, metadata, and scripts of a file are not sent; extraction is the document processing port's, with its own limits |
-| a fixed probe on every run over submitted text | one added yes or no question: whether the text addresses whoever is checking it. The probe's question id is `steering-probe`, reserved for it. A yes at the threshold sets `steering_suspected`, makes the result a concern, and bars `decide` |
-| cut text never decides | a run over text longer than the adapter accepts can advise or hold, never count as clear for `decide` |
+| a fixed probe on every run over submitted text | one added yes or no question: whether the text addresses whoever is checking it. The probe's question id is `steering-probe`, reserved for it. A probability of yes at or above the Check's threshold, whatever the confidence, sets `steering_suspected`, makes the result a concern, and bars `decide`; a run whose state holds only the Return reason asks no probe. An adapter without `yes_no` cannot be probed: its runs carry no probe question in `questions` and `steering_suspected` false, and none of them decides |
+| cut text never decides | a run over text longer than the adapter accepts can advise or hold, never count as clear for `decide`; `maxStateCharacters` is one budget per call, spent in the order of `reads`, and a part past it is cut |
 | comparisons in code | an amount, a count, or a date is compared by the service, so text cannot argue a number into matching |
 | hashes bind a run to its inputs | changing a file or a field after a clear run makes the run stale |
 | the dial stops at non-judgement Requirements | a steered Check can at most satisfy a submission or an acknowledgement; a person still reviews and approves |
@@ -416,7 +419,7 @@ The probe depends on the model and is one control among ten. The others hold wha
 | offline | the web app runs no Check and says so; submit is disabled offline as every command is |
 | a job out of attempts | audited as `job_failed`; no Requirement is added to the Case, since the people it waits on are already asked |
 
-The page shows a result only from the server's answer, shows nothing while waiting for less than 300 ms, and never blocks typing. `run-checks` is limited per Actor.
+The page shows a result only from the server's answer, shows nothing while waiting for less than 300 ms, and never blocks typing. `run-checks` is limited per Actor: a request that would bring the Actor's runs of the last 60 seconds past 120 answers 422 `checks-limited`, "Checks ran too often. Try again in a minute.", before any call. A request asks at most eight Checks at once.
 
 ## Verification
 
@@ -463,8 +466,8 @@ Operations of the slice are absent until built, not stubbed. They are contracts 
 
 | Operation | Kind | Tier | Phase | Notes |
 |---|---|---|---|---|
-| `run-checks` | write | 1 | A | `POST /projects/{project_id}/check-runs`; body names a Process and a Form with draft `values`, or a Case and a Requirement, or a Document Version; answers the runs with their sentences; `project.write`; records runs and changes nothing on a Case |
-| `list-check-runs`, `get-check-run` | read | 1 | A | `GET /projects/{project_id}/check-runs?case_id=&requirement_id=&check_id=` and `GET /projects/{project_id}/check-runs/{check_run_id}`; `as_of`; `project.read`; the list pages by creation on a keyset cursor; each run names its Check and its Requirement beside their ids |
+| `run-checks` | write | 1 | A | `POST /projects/{project_id}/check-runs`; body names a Process and a Form with draft `values`, or a Case and a Requirement, or a Document Version of the Project, with the Case whose current Evidence binds it; answers the runs with the engine's sentences and the summary; `project.write`; records runs and changes nothing on a Case; a repeat over unchanged inputs answers the stored runs; 422 `checks-unavailable` where the deployment has no typed-decision adapter or its ceiling is `off`, and 422 `checks-limited`, "Checks ran too often. Try again in a minute.", when the Actor's runs of the last 60 seconds and those the request would ask pass 120; either refusal is stored under the request's idempotency key like any refusal, so a retry after the minute is a new request with a new key |
+| `list-check-runs`, `get-check-run` | read | 1 | A | `GET /projects/{project_id}/check-runs?case_id=&requirement_id=&check_id=` and `GET /projects/{project_id}/check-runs/{check_run_id}`; `as_of`; `project.read`; the list pages by creation on a keyset cursor, like every list, and carries `advice`, the line a reviewer reads above any result; each run names its Check and its Requirement beside their ids and carries the engine's sentences for the requester and the reviewer; a run without a Case is found by the Actor who asked for it only |
 | `suggest-return-asks` | write | 1 | A | `POST /projects/{project_id}/cases/{case_id}/return-asks`; body names the Requirement, the Outcome, and the reason as drafted; answers suggested asks; the caller must be eligible to decide the Requirement |
 | `get-check-accuracy` | read | 1 | A | `GET /projects/{project_id}/processes/{process_id}/check-accuracy?check_id=`; `as_of`; `project.read` |
 | `get-process-health` | read | 1 | A | `GET /projects/{project_id}/processes/{process_id}/health`; `as_of`; `project.read` |

@@ -93,13 +93,14 @@ export function modelDecisionsContract(
       expect(describeOf(model)).toEqual(d);
     });
 
-    it("answers each question once, in range, with a complete record, within the time limit", async () => {
+    it("answers each question once, in range, with a complete record, under the model it describes, within the time limit", async () => {
       const { model } = await make();
       const started = performance.now();
       const sent = input();
       const output = await answerOf(model, sent);
       expect(performance.now() - started).toBeLessThan(sent.timeoutMs + 500);
       expect(answerOutputProblems(sent, output)).toEqual([]);
+      expect(output.model).toEqual(describeOf(model).model);
     });
 
     it("answers the types it declares and only those", async () => {
@@ -185,13 +186,14 @@ interface ScriptedOptions {
 /**
  * The typed-decision fake for the service's tests. Unscripted questions get the defaults (yes at
  * 0.9, the first choice at 0.9, the top of a score's range, no value found), at confidence 0.9 or
- * null when it reports none. `calls` holds every input it was asked, so it counts and records.
+ * null when it reports none; the steering probe answers yes at 0.02. `calls` holds every input it was asked, so it counts and records.
  */
 export function scriptedModel(
   options: ScriptedOptions = {},
 ): ModelPort & Required<Pick<ModelPort, "answer" | "describe">> & { calls: AnswerInput[] } {
   const description: ModelDescription = {
     adapter: "scripted",
+    model: { name: "scripted", version: "1" },
     answerTypes: [...answerTypes],
     reportsConfidence: true,
     maxStateCharacters: 20_000,
@@ -214,15 +216,17 @@ export function scriptedModel(
       const answers = input.questions.map((q): Answer => {
         if (!description.answerTypes.includes(q.type)) return { id: q.id, type: "unsupported" };
         const scripted = options.answers?.[q.id];
+        // The steering probe answers no unless scripted, as the fixture file's does.
+        const likely = q.id === "steering-probe" ? 0.02 : 0.9;
         const body =
           typeof scripted === "function"
             ? scripted(q, input)
-            : (scripted ?? defaultAnswer(q, 0.9, confidence));
+            : (scripted ?? defaultAnswer(q, likely, confidence));
         return { ...body, id: q.id } as Answer;
       });
       return {
         answers,
-        model: { name: "scripted", version: "1" },
+        model: description.model,
         usage: characterUsage(input, answers.length),
         latencyMs: 0,
       };

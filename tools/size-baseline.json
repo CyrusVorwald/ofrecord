@@ -20,40 +20,40 @@
       "reason": "assisted submission A2: the profile's shape, model_decisions and checks keys with the per-shape table, and the model port built after KMS"
     },
     "@ofrecord/db": {
-      "lines": 2280,
-      "reason": "assisted submission A2: organization_settings"
+      "lines": 2391,
+      "reason": "A3: the check_runs table with its lists, grant, policies, and owner scope, +111"
     },
     "@ofrecord/engine": {
-      "lines": 4944,
-      "reason": "assisted submission A1: the Check findings (findings, verify-checks), the Check environment and migration notes (checks, state), and the Check Actor's eligibility"
+      "lines": 5021,
+      "reason": "A3: the check run sentences and a list in check-compare-type, +77"
     },
     "@ofrecord/ports": {
-      "lines": 354,
-      "reason": "A2: the model port's types; its input, output, and description checks; the default answer and usage the fixture and the fake share (model.ts); its error codes"
+      "lines": 357,
+      "reason": "A3: the model description names its model and version, which reuse keys on, +3"
     },
     "@ofrecord/schemas": {
-      "lines": 4837,
-      "reason": "assisted submission A1 and A2: the Check schemas with their strict input shapes, the check ceilings list, and the organization settings contracts"
+      "lines": 5050,
+      "reason": "A3: the check run contracts, their lists, event, and refusal codes, and the operations table, +213"
     },
     "@ofrecord/service": {
-      "lines": 14405,
-      "reason": "assisted submission A2: the ceiling in force, the organization settings operations, and the defaults on the context"
+      "lines": 15385,
+      "reason": "A3: check runs, +980: inputs read by reference and hash, the model asked eight at a time and its answers mapped, values compared in code as scaled decimals, and run-checks, list-check-runs, and get-check-run with reuse and the limit per Actor; and the deployment's ceiling and model and the forms' fields passed to verification"
     },
     "@ofrecord/ui": {
       "lines": 3184,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 16797,
-      "reason": "stack audit: the comment editor's menu is state and its latest props are set in an effect, not written to refs during render"
+      "lines": 16798,
+      "reason": "assisted submission A3: the check_run.completed event mapped to the case's reads"
     },
     "tools": {
       "lines": 1085,
       "reason": "assisted submission A2: the model port in adapter-contracts"
     },
     "@ofrecord/adapter-endpoint": {
-      "lines": 125,
-      "reason": "A2: the endpoint adapter for typed decisions, a new package, which keeps only the fields the port declares"
+      "lines": 126,
+      "reason": "assisted submission A3: the model named in the description"
     }
   }
 }

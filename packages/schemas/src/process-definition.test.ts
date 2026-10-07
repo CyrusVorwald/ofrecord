@@ -449,6 +449,19 @@ describe("a definition's checks as an author gives them", () => {
     expect(blank.requirements[0]?.checks?.[0]?.advice).toBeUndefined();
   });
 
+  it("keep the id steering-probe for the product's own check", () => {
+    expect(issues(withChecks([check({ id: "steering-probe" })]))).toEqual([
+      [[...at, "id"], "The id steering-probe is kept for the product's own check."],
+    ]);
+    expect(issues(withChecks([check({ id: "steering-probes" })]))).toBeUndefined();
+    expect(issues(withChecks([check({ id: "" })]))).toEqual([
+      [[...at, "id"], "Too small: expected string to have >=1 characters"],
+    ]);
+    expect(ProcessDefinition.safeParse(withChecks([check({ id: "steering-probe" })])).success).toBe(
+      true,
+    );
+  });
+
   it("read each input once and offer at most 20 inputs and 20 choices, each label at most 100", () => {
     const choices = (n: number, label = "A") =>
       check({

@@ -10,4 +10,5 @@ export {
   SECTION_TITLES,
   uuidsIn,
 } from "./audit-scenario.ts";
+export { bindQuote, purchaseWithChecks, quoteTotal } from "./checks.ts";
 export { createHarness, type Harness, type Person } from "./harness.ts";

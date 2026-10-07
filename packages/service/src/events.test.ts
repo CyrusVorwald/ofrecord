@@ -14,12 +14,15 @@ import {
 } from "./testing/harness.ts";
 
 describe("event types", () => {
-  it("are each named in the Events section of docs/api-surface.md", () => {
+  it("are each named in the Events section of docs/api-surface.md, Phase 1's or the slice's", () => {
     const doc = readFileSync(join(import.meta.dirname, "../../../docs/api-surface.md"), "utf8");
     const section = /### Events\n([\s\S]*?)\n## /.exec(doc)?.[1] ?? "";
     const phase1 = /^Phase 1:.*$/m.exec(section)?.[0] ?? "";
+    const slice = /^The assisted submission slice \(A\) adds .*$/m.exec(section)?.[0] ?? "";
     expect(phase1).not.toBe("");
-    expect(eventTypes.filter((type) => !phase1.includes(`\`${type}\``))).toEqual([]);
+    expect(slice).not.toBe("");
+    const named = `${phase1} ${slice}`;
+    expect(eventTypes.filter((type) => !named.includes(`\`${type}\``))).toEqual([]);
     expect(new Set(eventTypes).size).toBe(eventTypes.length);
   });
 });

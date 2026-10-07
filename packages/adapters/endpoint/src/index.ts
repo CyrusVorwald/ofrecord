@@ -82,6 +82,7 @@ async function describeModel(options: EndpointModelOptions): Promise<ModelDescri
     const d = JSON.parse(text);
     const description: ModelDescription = {
       adapter: "endpoint",
+      model: { name: d.model?.name, version: d.model?.version },
       answerTypes: d.answerTypes,
       reportsConfidence: d.reportsConfidence,
       maxStateCharacters: d.maxStateCharacters,

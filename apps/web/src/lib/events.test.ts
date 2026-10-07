@@ -85,6 +85,7 @@ const expected: Record<
   "comment.deleted": commentChanged,
   "audit_package.generated": [packages],
   "audit_package.failed": [packages],
+  "check_run.completed": [theCase, previews],
 };
 
 describe("invalidationsFor", () => {

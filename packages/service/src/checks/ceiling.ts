@@ -1,3 +1,4 @@
+import type { CheckEnvironment } from "@ofrecord/engine";
 import type { ModelPort } from "@ofrecord/ports";
 import { type ChecksCeiling, checksCeilings } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
@@ -22,7 +23,7 @@ export interface CeilingInForce {
 export const above = (a: ChecksCeiling, b: ChecksCeiling) =>
   checksCeilings.indexOf(a) > checksCeilings.indexOf(b);
 
-const lowest = (...values: ChecksCeiling[]): ChecksCeiling =>
+export const lowest = (...values: ChecksCeiling[]): ChecksCeiling =>
   checksCeilings[Math.min(...values.map((v) => checksCeilings.indexOf(v)))] ?? "off";
 
 /** `off` without typed decisions, `advise` for a model that reports no confidence, else `decide`. */
@@ -59,4 +60,25 @@ export async function checksCeilingInForce(
     sql`SELECT checks_ceiling FROM organization_settings WHERE organization_id = ${organizationId}`,
   );
   return ceilingWith(row?.checks_ceiling ?? null, deps);
+}
+
+/**
+ * What verification reads about this deployment's Checks: the lower of the Organization's and the
+ * profile's ceiling, and the adapter as it describes itself, or null without one. `current` and
+ * `figures` wait on the scores (A8).
+ */
+export async function checkEnvironment(
+  tx: Tx,
+  deps: Pick<ServiceDeps, "defaults" | "ports">,
+  organizationId: string,
+): Promise<CheckEnvironment> {
+  const inForce = await checksCeilingInForce(tx, deps, organizationId);
+  const { answer, describe } = deps.ports.model;
+  const model = answer && describe ? describe() : null;
+  return {
+    ceiling: lowest(inForce.organizationSetting ?? inForce.organizationDefault, inForce.profile),
+    model: model && { answerTypes: model.answerTypes, reportsConfidence: model.reportsConfidence },
+    current: {},
+    figures: {},
+  };
 }

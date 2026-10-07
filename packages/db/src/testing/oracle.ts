@@ -98,6 +98,8 @@ export function expectedVisible(
             named("evidence", "form_response_id", r.id) ||
             named("cases", "intake_form_response_id", r.id),
         );
+      case "check_runs":
+        return value(r, "case_id") != null ? owned(r, ownCase(r)) : inProject(r) && created(r);
       case "magic_links":
         return owned(r, named("assignments", "id", value(r, "assignment_id")));
       default:

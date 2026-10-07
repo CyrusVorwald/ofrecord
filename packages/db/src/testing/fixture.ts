@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { TableName } from "../grants.ts";
 import { uuidv7 } from "../ids.ts";
 import type { BoundSession } from "../session.ts";
+import { rowOf } from "./rows.ts";
 import { actingAs, insertStatement, type Queryable, type Row } from "./session.ts";
 
 /**
@@ -82,6 +83,8 @@ interface Limited {
   decided: SeededCase & { decisionId: string };
   /** A second requester, granted as they are, with a Case of their own. */
   other: SeededCase & { session: BoundSession };
+  /** Check runs: theirs on `started` and theirs and the Admin's on no Case. */
+  checkRuns: { started: string; loose: string; adminLoose: string };
 }
 
 interface SeededCase {
@@ -282,7 +285,16 @@ async function seedLimitedMember(
       cites: asked,
     });
     const decided = await seedCase(s, ctx, admin, { number: 5, decidedBy: lee });
-    return { asked, newerVersionId: newer.documentVersionId, shared, decided };
+    const adminLoose = await s.insert("check_runs", rowOf.checkRun(org, project) as SeedRow);
+    return { asked, newerVersionId: newer.documentVersionId, shared, decided, adminLoose };
+  });
+  const leeRuns = await seeding(client, rows, session(lee.actorId), async (s) => {
+    const run = (caseId: string | null) =>
+      s.insert("check_runs", {
+        ...rowOf.checkRun(org, project, { case_id: caseId }),
+        ...asLee.base,
+      } as SeedRow);
+    return { started: await run(started.own.caseId), loose: await run(null) };
   });
   const other = await seeding(client, rows, session(kit.actorId), (s) =>
     seedCase(s, ctx, actor(kit.actorId), { number: 6 }),
@@ -298,10 +310,12 @@ async function seedLimitedMember(
     shared: { caseId: byAdmin.shared.caseId },
     decided: { ...byAdmin.decided, decisionId: byAdmin.decided.decisionId as string },
     other: { ...other, session: session(kit.actorId) },
+    checkRuns: { ...leeRuns, adminLoose: byAdmin.adminLoose },
   };
 }
 
 type SeedContext = { org: OrgFixture; project: ProjectFixture };
+type SeedRow = Row & { id: string; organization_id: string; created_by_actor_id: string };
 type SeedActor = {
   actorId: string;
   base: Row & { organization_id: string; created_by_actor_id: string };
@@ -1163,6 +1177,11 @@ async function seedProject(
     expires_at: new Date(Date.now() + 3_600_000),
     ...base,
   });
+  const org = { id: organizationId, adminActorId };
+  const runIn = { id: projectId, processId, processVersionId };
+  // Check runs by the Admin: one on the Case, one that joined no Case.
+  await s.insert("check_runs", rowOf.checkRun(org, runIn, { case_id: caseId }) as SeedRow);
+  await s.insert("check_runs", rowOf.checkRun(org, runIn) as SeedRow);
   return {
     id: projectId,
     objectId,

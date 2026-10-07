@@ -1,11 +1,13 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { purchaseRequest, withMilestone, withRequirement } from "@ofrecord/engine/fixtures";
+import { scriptedModel } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
+import { quoteTotal, yesNoCheck } from "../testing/checks.ts";
 import {
   createHarness,
   fails,
@@ -593,6 +595,88 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     const own = budget({ appliesWhen: { all: [{ attribute: "own", is: ["x"] }] } });
     expect(await unknown(own)).toEqual(["Budget review refers to own, which does not exist."]);
     expect(await unknown(own, installed.process.id)).toEqual([]);
+  });
+
+  it("says what this deployment's model and ceiling will not run, and a value compared with a list", async () => {
+    await h.run("create-attribute", "admin", {
+      process_id: installed.process.id,
+      name: "Counts",
+      slug: "counts",
+      type: "number",
+      is_multi_value: true,
+    });
+    const compared = { ...quoteTotal.answer, compare: { op: "=", with: { fact: "counts" } } };
+    const definition = withRequirement("documents", {
+      checks: [{ ...quoteTotal, setting: "require", answer: compared as typeof quoteTotal.answer }],
+    });
+    const said = async (code: string) =>
+      (
+        await h.run<{ findings: { code: string; message: string }[] }>("check-process", "admin", {
+          project_id: h.organization.projectId,
+          object_id: installed.object_id,
+          process_id: installed.process.id,
+          definition,
+        })
+      ).findings
+        .filter((f) => f.code === code)
+        .map((f) => f.message);
+    expect(await said("check-compare-type")).toEqual([
+      "Total on the quote compares an amount with Counts, which is a list.",
+    ]);
+    const scripted = h.deps.ports.model;
+    try {
+      h.useModel({});
+      expect(await said("checks-unavailable")).toEqual([
+        "Checks are unavailable in this deployment, so Total on the quote will not run.",
+      ]);
+      h.useModel(scriptedModel({ describe: { answerTypes: ["yes_no"] } }));
+      expect(await said("check-unsupported-answer")).toEqual([
+        "Total on the quote asks for a value, which this deployment's model cannot give.",
+      ]);
+      const capped = [
+        "Total on the quote is set to require, but this deployment allows advise at most.",
+      ];
+      await h.run("update-organization-settings", "admin", { checks_ceiling: "advise" });
+      expect(await said("check-capped")).toEqual(capped);
+      // The profile below an Organization at decide caps the Check as well.
+      await h.run("update-organization-settings", "admin", { checks_ceiling: "decide" });
+      h.deps.defaults.checks_ceiling = "advise";
+      expect(await said("check-capped")).toEqual(capped);
+    } finally {
+      h.useModel(scripted);
+      h.deps.defaults.checks_ceiling = "decide";
+      await h.run("update-organization-settings", "admin", { checks_ceiling: null });
+    }
+  });
+
+  it("reads a Check's fields from the Project's own Form before the Organization's of the same slug", async () => {
+    const form = (field: string, project_id?: string) =>
+      h.run("create-form", "admin", {
+        ...(project_id ? { project_id } : {}),
+        name: "Shadowed",
+        slug: "shadowed",
+        schema: { schemaVersion: 1, fields: [{ slug: field, label: field, type: "text" }] },
+      });
+    await form("organization_field");
+    await form("project_field", h.organization.projectId);
+    const unknown = async (field: string) =>
+      (
+        await h.run<{ findings: { code: string; message: string }[] }>("check-process", "admin", {
+          project_id: h.organization.projectId,
+          object_id: installed.object_id,
+          process_id: installed.process.id,
+          definition: {
+            ...purchaseRequest,
+            forms: [{ form: "shadowed", checks: [yesNoCheck("shadow", [{ field }])] }],
+          },
+        })
+      ).findings
+        .filter((f) => f.code === "check-unknown-input")
+        .map((f) => f.message);
+    expect(await unknown("project_field")).toEqual([]);
+    expect(await unknown("organization_field")).toEqual([
+      "Check shadow reads organization_field, which Shadowed does not have.",
+    ]);
   });
 
   it("creates and saves no process in an archived project", async () => {

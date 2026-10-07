@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createDb, type Db } from "@ofrecord/db";
 import { databaseNow, databaseUrl } from "@ofrecord/db/testing";
-import type { OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
+import type { ModelPort, OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
 import { type FakeClock, fakeClock } from "@ofrecord/ports/testing";
 import type { CommandResult, Refusal, RefusalCode } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
@@ -67,7 +67,10 @@ export interface Harness {
    * `ensureRoleGrants`: open Cases the grant reaches are re-projected.
    */
   grantRole(person: Person, role: string, projectId?: string | null): Promise<void>;
-  /** A Document, or `documentId`, with ready Versions added by `by`, the requester unless named. */
+  /**
+   * A Document, or `documentId`, with ready Versions added by `by`, the requester unless named,
+   * each holding `text`, or its name and number.
+   */
   seedDocument(input: {
     name: string;
     typeSlug: string;
@@ -75,6 +78,7 @@ export interface Harness {
     versions?: number;
     by?: Person;
     documentId?: string;
+    text?: string;
   }): Promise<{ documentId: string; versionIds: string[] }>;
   /** The service's worker over the test database; `runOnce` drains due jobs. */
   worker: Worker;
@@ -131,6 +135,8 @@ export interface Harness {
   ): Promise<() => Promise<void>>;
   /** The public origin links point at. */
   publicUrl: string;
+  /** Swaps the typed-decision adapter the service calls from now on. */
+  useModel(model: ModelPort): void;
   /**
    * Installs the purchase request template in the Organization's Project and grants its Roles:
    * the reviewer Finance and Legal, the approver Approver; the requester holds Requester already.
@@ -260,6 +266,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       mcp_tier4_enabled: true,
       checks_ceiling: "decide",
       checks_organization_default: "profile",
+      checks_timeout_ms: 2000,
       ...options.defaults,
     },
     publicUrl,
@@ -385,6 +392,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     versions = 1,
     by = "requester",
     documentId: existing,
+    text,
   }) => {
     const documentId =
       existing ??
@@ -399,7 +407,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       ).id;
     const versionIds: string[] = [];
     for (let n = 1; n <= versions; n++) {
-      const bytes = new TextEncoder().encode(`${name} version ${n}`);
+      const bytes = new TextEncoder().encode(text ?? `${name} version ${n}`);
       const started = await runFull("create-document-version", by, {
         document_id: documentId,
         content_type: "text/plain",
@@ -625,6 +633,9 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     removeMember,
     revokeGrants,
     publicUrl,
+    useModel: (model) => {
+      deps.ports.model = model;
+    },
     organization,
     slug,
     people,

@@ -1331,6 +1331,401 @@
           }
         ]
       },
+      "CheckRunView": {
+        "properties": {
+          "adapter": {
+            "type": "string"
+          },
+          "answers": {
+            "items": {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "ask_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asked_by_actor_id": {
+            "type": "string"
+          },
+          "attached_to": {
+            "enum": [
+              "form",
+              "document_type",
+              "requirement",
+              "return_ask"
+            ],
+            "type": "string"
+          },
+          "case_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "case_requirement_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "channel": {
+            "type": "string"
+          },
+          "check_id": {
+            "type": "string"
+          },
+          "check_name": {
+            "type": "string"
+          },
+          "check_snapshot": {
+            "$ref": "#/components/schemas/Check"
+          },
+          "check_version": {
+            "type": "integer"
+          },
+          "compared": {
+            "properties": {
+              "expected": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "found": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "=",
+                  "<",
+                  "<=",
+                  ">",
+                  ">="
+                ],
+                "type": "string"
+              },
+              "outcome": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "parsed": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "within": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "found",
+              "parsed",
+              "expected",
+              "op",
+              "within",
+              "outcome",
+              "label"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "decision_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "input_hash": {
+            "type": "string"
+          },
+          "input_units": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "inputs": {
+            "items": {
+              "properties": {
+                "cut": {
+                  "type": "boolean"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "length": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "read": {
+                  "$ref": "#/components/schemas/CheckInput"
+                },
+                "ref": {
+                  "properties": {
+                    "attribute_value_ids": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "decision_id": {
+                      "type": "string"
+                    },
+                    "document_version_ids": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "form_response_id": {
+                      "type": "string"
+                    },
+                    "form_version_id": {
+                      "type": "string"
+                    },
+                    "rendition_ids": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "sent": {
+                  "type": "boolean"
+                },
+                "sha256": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "enum": [
+                    "form_field",
+                    "fact",
+                    "document_text",
+                    "return_reason",
+                    "compare"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "read",
+                "source",
+                "label",
+                "ref",
+                "sha256",
+                "length",
+                "cut",
+                "sent"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "latency_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "model_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "moment": {
+            "enum": [
+              "filling",
+              "upload",
+              "submit",
+              "return",
+              "decide"
+            ],
+            "type": "string"
+          },
+          "output_units": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "process_id": {
+            "type": "string"
+          },
+          "process_version_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "requester_sentence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirement_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirement_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "enum": [
+              "clear",
+              "concern",
+              "unsure",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "reviewer_sentences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sampled": {
+            "type": "boolean"
+          },
+          "setting_authored": {
+            "enum": [
+              "advise",
+              "require",
+              "decide"
+            ],
+            "type": "string"
+          },
+          "setting_in_force": {
+            "enum": [
+              "advise",
+              "require",
+              "decide"
+            ],
+            "type": "string"
+          },
+          "steering_suspected": {
+            "type": "boolean"
+          },
+          "threshold": {
+            "type": "number"
+          },
+          "unavailable_reason": {
+            "enum": [
+              "timeout",
+              "model_error",
+              "no_text",
+              "input_missing",
+              "unsupported",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "process_id",
+          "process_version_id",
+          "check_id",
+          "check_snapshot",
+          "attached_to",
+          "moment",
+          "case_id",
+          "case_requirement_id",
+          "decision_id",
+          "ask_id",
+          "inputs",
+          "input_hash",
+          "questions",
+          "answers",
+          "result",
+          "unavailable_reason",
+          "confidence",
+          "compared",
+          "steering_suspected",
+          "setting_authored",
+          "setting_in_force",
+          "threshold",
+          "sampled",
+          "adapter",
+          "model_name",
+          "model_version",
+          "input_units",
+          "output_units",
+          "latency_ms",
+          "channel",
+          "asked_by_actor_id",
+          "created_at",
+          "check_name",
+          "check_version",
+          "requirement_id",
+          "requirement_name",
+          "requester_sentence",
+          "reviewer_sentences"
+        ],
+        "type": "object"
+      },
       "CitedPolicyVersion": {
         "properties": {
           "citation": {
@@ -4596,6 +4991,8 @@
               "blocking-findings",
               "case-ended",
               "checks-ceiling-above-profile",
+              "checks-limited",
+              "checks-unavailable",
               "close-blocked",
               "decision-superseded",
               "document-archived",
@@ -19585,6 +19982,538 @@
           "project-archived"
         ],
         "x-ofrecord-tier": 4
+      }
+    },
+    "/api/v1/projects/{project_id}/check-runs": {
+      "get": {
+        "description": "The check runs in a project, oldest first, or those of a case, a requirement, or a check, or those recorded by a time. A run on no case is listed only to the person who asked for it.",
+        "operationId": "list-check-runs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requirement_id",
+            "required": false,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "check_id",
+            "required": false,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "advice": {
+                          "type": "string"
+                        },
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/CheckRunView"
+                          },
+                          "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor",
+                        "advice"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "checks"
+        ],
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-tier": 1
+      },
+      "post": {
+        "description": "Runs the checks on a form's draft values, on a case's requirement, or on a document version, and answers each run with its sentences. Runs over inputs that have not changed are answered as stored. Records the runs and changes nothing on a case.",
+        "operationId": "run-checks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "case_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "document_version_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "form": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "process_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "requirement_id": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "values": {
+                    "additionalProperties": {},
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/CheckRunView"
+                          },
+                          "type": "array"
+                        },
+                        "summary": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "summary"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "checks"
+        ],
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "checks-unavailable",
+          "checks-limited",
+          "evidence-unknown",
+          "version-not-ready",
+          "project-archived"
+        ],
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/projects/{project_id}/check-runs/{check_run_id}": {
+      "get": {
+        "description": "One check run with what it read, what the model answered, and its sentences.",
+        "operationId": "get-check-run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "check_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CheckRunView"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "checks"
+        ],
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-tier": 1
       }
     },
     "/api/v1/projects/{project_id}/enable-template": {

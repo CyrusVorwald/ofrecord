@@ -669,6 +669,24 @@ export const operations = {
     pathFields: ["project_id"],
     permissions: ["project.read"],
   },
+  "run-checks": {
+    method: "POST",
+    path: "/projects/{project_id}/check-runs",
+    pathFields: ["project_id"],
+    permissions: ["project.write"],
+  },
+  "list-check-runs": {
+    method: "GET",
+    path: "/projects/{project_id}/check-runs",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "get-check-run": {
+    method: "GET",
+    path: "/projects/{project_id}/check-runs/{check_run_id}",
+    pathFields: ["project_id", "check_run_id"],
+    permissions: ["project.read"],
+  },
 } as const;
 
 export type OperationName = keyof typeof operations;

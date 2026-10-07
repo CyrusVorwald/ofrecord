@@ -120,7 +120,8 @@ export interface References {
   roles: string[];
   forms: string[];
   policies: { slug: string; name: string }[];
-  attributes: { slug: string; name: string; type: AttributeTypeName }[];
+  /** `multiValue`: the Attribute holds several values, which a Check compares as a list. */
+  attributes: { slug: string; name: string; type: AttributeTypeName; multiValue?: boolean }[];
   members: string[];
   documentTypes: { slug: string; name: string }[];
   /** What the Check findings need about the deployment; absent, no Check runs. */

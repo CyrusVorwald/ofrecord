@@ -6,6 +6,13 @@ import {
   type Requirement,
 } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
+import {
+  CHECK_ADVICE,
+  requesterSentence,
+  requesterSummary,
+  reviewerSentences,
+  type StoredRun,
+} from "./check-sentences.ts";
 import { emptyEvaluation, preview, run } from "./commands/run.ts";
 import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
@@ -1416,6 +1423,47 @@ describe("how the engine writes", () => {
       "Gamma Record Check",
       "Delta Record Check",
     ]);
+  });
+
+  it("writes every check run sentence by the rules", () => {
+    const run = (patch: Partial<StoredRun> = {}): StoredRun => ({
+      name: name.check,
+      settingInForce: "advise",
+      result: "concern",
+      unavailableReason: null,
+      confidence: 0.9,
+      steering: false,
+      cut: false,
+      document: "Quote",
+      ...patch,
+    });
+    const compared = { parsed: "1,200.00", expected: "1,250.00 USD", label: name.field };
+    const away = (settingInForce: StoredRun["settingInForce"]) =>
+      run({ result: "unavailable", unavailableReason: "model_error", settingInForce });
+    const runs = [
+      run(),
+      run({ advice: "Attach the signed quote." }),
+      run({ steering: true, cut: true }),
+      run({ steering: true, document: undefined }),
+      run({ compared: { ...compared, outcome: false } }),
+      run({ compared: { ...compared, parsed: null, outcome: null } }),
+      run({ result: "clear" }),
+      run({ result: "unsure" }),
+      run({ result: "concern", confidence: null }),
+      run({ result: "unavailable", unavailableReason: "no_text" }),
+      away("advise"),
+      away("require"),
+    ];
+    const sentences = [
+      ...runs.flatMap((r) => [requesterSentence(r), ...reviewerSentences(r)]),
+      requesterSummary(runs),
+      requesterSummary(runs.slice(0, 1)),
+      requesterSummary([]),
+      CHECK_ADVICE,
+    ].filter((s): s is string => s !== null);
+    // The reviewer reads at least one sentence of every run, beside the summaries and the advice.
+    expect(sentences.length).toBeGreaterThan(runs.length + 4);
+    expectWritten(sentences, sampleNames);
   });
 
   it("says a reconfirmation reconfirmed the decision, not that it chose an Outcome", () => {

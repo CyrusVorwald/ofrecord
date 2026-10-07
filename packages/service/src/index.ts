@@ -27,6 +27,7 @@ import {
 import { commandOperations } from "./cases/command.ts";
 import { caseReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
+import { checkOperations } from "./checks/operations.ts";
 import { commentOperations } from "./comments/index.ts";
 import { unreadOperations } from "./comments/unread.ts";
 import { documentOperations } from "./documents/operations.ts";
@@ -75,7 +76,7 @@ export { EVENTS_CHANNEL, EventNotification } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
 export type { CallerContext, ServiceDefaults } from "./registry/definition.ts";
 
-/** Every Phase 1 operation, by group. */
+/** Every operation, by group: Phase 1's, then the assisted submission slice's (A). */
 export const operations = [
   ...organizationOperations,
   ...dataOperations,
@@ -91,6 +92,7 @@ export const operations = [
   ...viewOperations,
   ...auditOperations,
   ...auditPackageOperations,
+  ...checkOperations,
 ];
 
 const defaultRegistry = new Registry(operations);

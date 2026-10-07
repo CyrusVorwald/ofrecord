@@ -107,3 +107,19 @@ export type PermissionName = (typeof permissionNames)[number];
  */
 export const checksCeilings = ["off", "advise", "require", "decide"] as const;
 export type ChecksCeiling = (typeof checksCeilings)[number];
+
+/** How a Check run came out (docs/assisted-submission.md, The run record). */
+export const checkRunResults = ["clear", "concern", "unsure", "unavailable"] as const;
+export type CheckRunResult = (typeof checkRunResults)[number];
+/** Why a run could not run; set exactly when its result is `unavailable`. */
+export const checkUnavailableReasons = [
+  "timeout",
+  "model_error",
+  "no_text",
+  "input_missing",
+  "unsupported",
+] as const;
+export type CheckUnavailableReason = (typeof checkUnavailableReasons)[number];
+/** What a Check run is attached to, and when it ran. */
+export const checkRunAttachments = ["form", "document_type", "requirement", "return_ask"] as const;
+export const checkRunMoments = ["filling", "upload", "submit", "return", "decide"] as const;

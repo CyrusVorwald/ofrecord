@@ -15,6 +15,13 @@ import { type Assignment, assignments as project } from "./projections.ts";
 import { refusals } from "./refusals.ts";
 import type { Actor, CaseState } from "./state.ts";
 
+export {
+  CHECK_ADVICE,
+  requesterSentence,
+  requesterSummary,
+  reviewerSentences,
+  type StoredRun,
+} from "./check-sentences.ts";
 export { commandAuthority } from "./commands/context.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";

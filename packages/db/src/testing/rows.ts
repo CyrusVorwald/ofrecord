@@ -9,7 +9,7 @@ export const inHours = (hours: number): Date => new Date(Date.now() + hours * 3_
 const idOf = (overrides: Row): string => (overrides.id as string | undefined) ?? uuidv7();
 
 /** The columns every row created by the Organization's Admin carries. */
-const byAdmin = (org: OrgFixture) => ({
+const byAdmin = (org: Pick<OrgFixture, "id" | "adminActorId">) => ({
   organization_id: org.id,
   created_by_actor_id: org.adminActorId,
 });
@@ -92,6 +92,37 @@ export const rowOf = {
       ...overrides,
     };
   },
+
+  /**
+   * A Check run by the Admin under the project's Process version that joined no Case and could not
+   * run for a missing input.
+   */
+  checkRun: (
+    org: Pick<OrgFixture, "id" | "adminActorId">,
+    project: Pick<ProjectFixture, "id" | "processId" | "processVersionId">,
+    overrides: Row = {},
+  ): Row => ({
+    id: idOf(overrides),
+    ...byAdmin(org),
+    project_id: project.id,
+    process_id: project.processId,
+    process_version_id: project.processVersionId,
+    check_id: "vendor",
+    check_snapshot: JSON.stringify({ id: "vendor" }),
+    attached_to: "requirement",
+    moment: "submit",
+    inputs: JSON.stringify([]),
+    input_hash: "0".repeat(64),
+    questions: JSON.stringify([]),
+    result: "unavailable",
+    unavailable_reason: "input_missing",
+    setting_authored: "advise",
+    setting_in_force: "advise",
+    threshold: 0.8,
+    adapter: "fixture",
+    channel: "web",
+    ...overrides,
+  }),
 
   /** A Comment by the Admin on the project's Case. */
   comment: (org: OrgFixture, project: ProjectFixture, overrides: Row = {}): Row => ({

@@ -190,6 +190,15 @@ describe("fixture model", () => {
       );
   });
 
+  it("describes the file's model, so a run is known to be its before any call", async () => {
+    const model = await fixtureModel({ source: file() });
+    expect(model.describe?.()).toEqual({
+      adapter: "fixture",
+      ...file().describe,
+      model: { name: "fixture", version: "1" },
+    });
+  });
+
   it("hashes the state's texts alone, in order", () => {
     const a = [part("one"), { ...part("two"), label: "Other" }];
     expect(stateHash(a)).toBe(stateHash([part("one"), part("two")]));

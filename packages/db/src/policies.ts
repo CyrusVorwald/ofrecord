@@ -284,6 +284,17 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   renditions: {
     select: read(ownedNullable("document_version_id IN (SELECT id FROM document_versions)")),
   },
+  /**
+   * A run with a Case is read as its Case is; a run without one by the Actor who asked for it alone,
+   * whatever else they read, so a run is written as the session's Actor only
+   * (docs/assisted-submission.md, The run record).
+   */
+  check_runs: {
+    select: read(
+      `(case_id IS NOT NULL AND (${READ_ALL}) AND (${PROJECTS})) OR ((${OWN}) AND (${PROJECTS})) OR (case_id IS NULL AND ${CREATED} AND (${PROJECTS}))`,
+    ),
+    insert: write(`${CREATED} AND (${PROJECTS})`),
+  },
   /** A response is read by its submitter, with the Evidence that cites it, and as a Case's intake. */
   form_responses: {
     select: read(
@@ -420,6 +431,10 @@ export const ownerScopes: Partial<
   magic_links: [["assignment_id", "assignments", "assignment"]],
   pending_uploads: [["document_id", "documents", "document"]],
   audit_packages: [["case_id", "cases", "case"]],
+  check_runs: [
+    ["case_id", "cases", "case"],
+    ["process_id", "processes", "process"],
+  ],
   events: [["case_id", "cases", "case"]],
 };
 

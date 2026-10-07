@@ -37,8 +37,13 @@ const bindings: Record<string, () => void> = {
   },
   auditPackageFormats: same(schemas.auditPackageFormats, stored.auditPackageFormats),
   auditPackageStatuses: same(schemas.auditPackageStatuses, stored.auditPackageStatuses),
-  // The columns are free text; every channel the service and the API write is one of the list.
+  checkRunAttachments: same(schemas.checkRunAttachments, stored.checkRunAttachments),
+  checkRunMoments: same(schemas.checkRunMoments, stored.checkRunMoments),
+  checkRunResults: same(schemas.checkRunResults, stored.checkRunResults),
+  checkSettings: same(schemas.checkSettings, stored.checkSettings),
+  checkUnavailableReasons: same(schemas.checkUnavailableReasons, stored.checkUnavailableReasons),
   checksCeilings: same(schemas.checksCeilings, stored.checksCeilings),
+  // The columns are free text; every channel the service and the API write is one of the list.
   channels: () => {
     const written = [
       ...sources(join(import.meta.dirname, ".")),

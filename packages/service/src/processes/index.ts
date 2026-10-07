@@ -12,6 +12,7 @@ import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
+import { checkEnvironment } from "../checks/ceiling.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
 import { invalid, notFound, refused, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
@@ -69,7 +70,10 @@ async function check(
   definition: ProcessDefinition,
   base: string | null | undefined,
 ) {
-  const references = await resolveReferences(ctx.tx, scope);
+  const references = {
+    ...(await resolveReferences(ctx.tx, scope)),
+    checks: await checkEnvironment(ctx.tx, ctx, ctx.session.organizationId),
+  };
   const before = base ? (await loadProcessVersion(ctx.tx, base)).definition : null;
   return {
     report: verify(definition, references),

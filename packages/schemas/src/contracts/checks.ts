@@ -1,0 +1,200 @@
+import { z } from "zod";
+import { optionalInstant, rowId } from "../inputs.ts";
+import {
+  checkRunAttachments,
+  checkRunMoments,
+  checkRunResults,
+  checkUnavailableReasons,
+} from "../lists.ts";
+import { page, pageInput } from "../pagination.ts";
+import { Check, CheckInput, checkSettings } from "../process-definition.ts";
+import { contract } from "../registry.ts";
+
+/**
+ * Check runs (A; docs/assisted-submission.md, The run record and API surface). A run stores no
+ * submitted text: each input names the row it read and the SHA-256 of the whole text.
+ */
+const RunInput = z.object({
+  read: CheckInput,
+  /** `compare` is the field or fact a `value` answer is compared with, never sent. */
+  source: z.enum(["form_field", "fact", "document_text", "return_reason", "compare"]),
+  /** The field's label, the Attribute's name, the document role or type's name, or "Reason for return". */
+  label: z.string(),
+  ref: z.object({
+    form_version_id: z.string().optional(),
+    form_response_id: z.string().optional(),
+    attribute_value_ids: z.array(z.string()).optional(),
+    document_version_ids: z.array(z.string()).optional(),
+    rendition_ids: z.array(z.string()).optional(),
+    decision_id: z.string().optional(),
+  }),
+  /** Null when the input has no value. */
+  sha256: z.string().nullable(),
+  length: z.int().nullable(),
+  cut: z.boolean(),
+  sent: z.boolean(),
+});
+
+/** A `value` answer compared in code: what the model found, as parsed, against the value named. */
+const Compared = z.object({
+  found: z.string().nullable(),
+  /** The value found as a person reads it; null when none was found or it did not parse. */
+  parsed: z.string().nullable(),
+  /** The value compared with, as a person reads it. */
+  expected: z.string().nullable(),
+  op: z.enum(["=", "<", "<=", ">", ">="]),
+  within: z.number(),
+  /** Null when nothing was compared. */
+  outcome: z.boolean().nullable(),
+  /** The label of the field or Attribute compared with. */
+  label: z.string(),
+});
+
+export const CheckRunView = z
+  .object({
+    id: z.string(),
+    project_id: z.string(),
+    process_id: z.string(),
+    process_version_id: z.string(),
+    check_id: z.string(),
+    check_snapshot: Check,
+    attached_to: z.enum(checkRunAttachments),
+    moment: z.enum(checkRunMoments),
+    case_id: z.string().nullable(),
+    case_requirement_id: z.string().nullable(),
+    decision_id: z.string().nullable(),
+    ask_id: z.string().nullable(),
+    inputs: z.array(RunInput),
+    input_hash: z.string(),
+    /** As sent; empty when no model was called. */
+    questions: z.array(z.record(z.string(), z.unknown())),
+    /** As returned; null when no model answered. */
+    answers: z.array(z.record(z.string(), z.unknown())).nullable(),
+    result: z.enum(checkRunResults),
+    unavailable_reason: z.enum(checkUnavailableReasons).nullable(),
+    confidence: z.number().nullable(),
+    compared: Compared.nullable(),
+    steering_suspected: z.boolean(),
+    setting_authored: z.enum(checkSettings),
+    setting_in_force: z.enum(checkSettings),
+    threshold: z.number(),
+    sampled: z.boolean(),
+    adapter: z.string(),
+    model_name: z.string().nullable(),
+    model_version: z.string().nullable(),
+    input_units: z.int().nullable(),
+    output_units: z.int().nullable(),
+    latency_ms: z.int().nullable(),
+    channel: z.string(),
+    asked_by_actor_id: z.string(),
+    created_at: z.string(),
+    /** Display fields: the Check's name and version, and its Requirement, beside their ids. */
+    check_name: z.string(),
+    check_version: z.int(),
+    requirement_id: z.string().nullable(),
+    requirement_name: z.string().nullable(),
+    /** What the requester is told, or null for nothing; the engine's sentence. */
+    requester_sentence: z.string().nullable(),
+    /** What the reviewer sees beside the Evidence, in order; the engine's sentences. */
+    reviewer_sentences: z.array(z.string()),
+  })
+  .meta({ id: "CheckRunView" });
+export type CheckRunView = z.output<typeof CheckRunView>;
+
+const bodyFields = [
+  "process_id",
+  "form",
+  "values",
+  "case_id",
+  "requirement_id",
+  "document_version_id",
+] as const;
+/** The fields of each body a run may have, in `bodyFields` order. */
+const bodies = [
+  "process_id,form,values",
+  "case_id,requirement_id",
+  "document_version_id",
+  "case_id,document_version_id",
+];
+/** A run's body names a Form's draft, a Case's Requirement, or a Document Version, and one only. */
+const oneBody = (v: Partial<Record<(typeof bodyFields)[number], unknown>>) =>
+  bodies.includes(bodyFields.filter((k) => v[k] !== undefined).join());
+
+export const runChecks = contract({
+  name: "run-checks",
+  group: "checks",
+  kind: "write",
+  tier: 1,
+  method: "POST",
+  path: "/projects/{project_id}/check-runs",
+  input: z
+    .object({
+      project_id: rowId,
+      process_id: rowId.optional(),
+      /** The slug of a Form the Process's checks are attached to. */
+      form: z.string().min(1).optional(),
+      /** The draft values, keyed by field slug, as a response would hold them. */
+      values: z.record(z.string(), z.unknown()).optional(),
+      case_id: rowId.optional(),
+      requirement_id: z.string().min(1).optional(),
+      document_version_id: rowId.optional(),
+    })
+    .refine(
+      oneBody,
+      "Name a process, a form, and its values; a case and a requirement; or a document version.",
+    ),
+  output: z.object({
+    items: z.array(CheckRunView),
+    /** The engine's sentence above the submit button. */
+    summary: z.string(),
+  }),
+  permissions: ["project.write"],
+  errors: [
+    "checks-unavailable",
+    "checks-limited",
+    "evidence-unknown",
+    "version-not-ready",
+    "project-archived",
+  ],
+  description:
+    "Runs the checks on a form's draft values, on a case's requirement, or on a document version, and answers each run with its sentences. Runs over inputs that have not changed are answered as stored. Records the runs and changes nothing on a case.",
+});
+
+export const listCheckRuns = contract({
+  name: "list-check-runs",
+  group: "checks",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/check-runs",
+  input: z.object({
+    project_id: rowId,
+    case_id: rowId.optional(),
+    requirement_id: z.string().min(1).optional(),
+    check_id: z.string().min(1).optional(),
+    as_of: optionalInstant,
+    ...pageInput,
+  }),
+  output: page(CheckRunView).extend({
+    /** The line shown above any result. */
+    advice: z.string(),
+  }),
+  permissions: ["project.read"],
+  description:
+    "The check runs in a project, oldest first, or those of a case, a requirement, or a check, or those recorded by a time. A run on no case is listed only to the person who asked for it.",
+});
+
+export const getCheckRun = contract({
+  name: "get-check-run",
+  group: "checks",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/check-runs/{check_run_id}",
+  input: z.object({ project_id: rowId, check_run_id: rowId, as_of: optionalInstant }),
+  output: CheckRunView,
+  permissions: ["project.read"],
+  description: "One check run with what it read, what the model answered, and its sentences.",
+});
+
+export const checkContracts = [runChecks, listCheckRuns, getCheckRun];

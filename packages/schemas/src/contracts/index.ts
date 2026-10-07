@@ -1,6 +1,7 @@
 import { assignmentContracts } from "./assignments.ts";
 import { auditContracts } from "./audit.ts";
 import { caseContracts } from "./cases.ts";
+import { checkContracts } from "./checks.ts";
 import { collaborationContracts } from "./collaboration.ts";
 import { commandContracts } from "./commands.ts";
 import { dataContracts } from "./data.ts";
@@ -14,6 +15,7 @@ import { processContracts } from "./processes.ts";
 export * from "./assignments.ts";
 export * from "./audit.ts";
 export * from "./cases.ts";
+export * from "./checks.ts";
 export * from "./collaboration.ts";
 export * from "./commands.ts";
 export * from "./data.ts";
@@ -41,4 +43,5 @@ export const contracts = [
   ...documentContracts,
   ...collaborationContracts,
   ...auditContracts,
+  ...checkContracts,
 ] as const;

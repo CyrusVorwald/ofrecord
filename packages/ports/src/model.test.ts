@@ -5,6 +5,7 @@ import {
   type AnswerOutput,
   answerInputProblems,
   answerOutputProblems,
+  descriptionProblems,
 } from "./model.ts";
 import { modelDecisionsContract, scriptedModel } from "./testing/model.ts";
 
@@ -50,6 +51,17 @@ const output = (): AnswerOutput => ({
   model: { name: "m", version: "1" },
   usage: { inputUnits: 3, outputUnits: 0 },
   latencyMs: 0,
+});
+
+describe("descriptionProblems", () => {
+  it("refuses a description that does not name its model and version", () => {
+    const d = scriptedModel().describe();
+    expect(descriptionProblems(d)).toEqual([]);
+    for (const model of [undefined, { name: "m", version: "" }, { name: 1, version: "1" }])
+      expect(descriptionProblems({ ...d, model: model as never })).toEqual([
+        "The model is not named.",
+      ]);
+  });
 });
 
 describe("answerInputProblems", () => {

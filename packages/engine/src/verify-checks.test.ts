@@ -278,6 +278,28 @@ describe("verify, on a definition's checks", () => {
       "Quote check compares an amount with Needed by, which is a date.",
       "Quote check compares a number with Vendor name, which is text.",
     ]);
+    const listed: References = {
+      ...checkReferences(environment()),
+      attributes: [
+        ...references.attributes,
+        { slug: "totals", name: "Totals", type: "currency", multiValue: true },
+      ],
+      formFields: [
+        {
+          slug: "purchase-request",
+          name: "Purchase request form",
+          fields: [{ slug: "sizes", label: "Sizes", type: "multi_select" }],
+        },
+      ],
+    };
+    expect(
+      [compares("amount", { fact: "totals" }), compares("number", { field: "sizes" })].flatMap(
+        (d) => messages(d, "check-compare-type", listed),
+      ),
+    ).toEqual([
+      "Quote check compares an amount with Totals, which is a list.",
+      "Quote check compares a number with Sizes, which is a list.",
+    ]);
     const timestamp: References = {
       ...checkReferences(environment()),
       attributes: [

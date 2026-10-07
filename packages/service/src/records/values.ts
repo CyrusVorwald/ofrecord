@@ -551,13 +551,17 @@ const activeAt = (asOf: Date | null) =>
     : sql`active_until IS NULL`;
 
 /** One owner's rows keyed by Attribute slug; a multi-value Attribute is an array. */
+/** What a read keys by slug: each value, or the id of the row that holds it. */
+type Held = "value" | "id";
+
 function valuesBySlug(
   attributes: readonly AttributeDef[],
-  found: readonly { attribute_id: string; value: unknown }[],
+  found: readonly { attribute_id: string; value: unknown; id: string }[],
+  held: Held,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const a of attributes) {
-    const mine = found.filter((v) => v.attribute_id === a.id).map((v) => v.value);
+    const mine = found.filter((v) => v.attribute_id === a.id).map((v) => v[held]);
     out[a.slug] = a.is_multi_value ? mine : (mine[0] ?? null);
   }
   return out;
@@ -572,11 +576,12 @@ async function readOwners(
   column: "record_id" | "case_id",
   owners: readonly { id: string; attributes: readonly AttributeDef[] }[],
   asOf: Date | null,
+  held: Held = "value",
 ): Promise<Record<string, unknown>[]> {
   const found = owners.length
-    ? await rows<{ owner: string; attribute_id: string; value: unknown }>(
+    ? await rows<{ owner: string; attribute_id: string; value: unknown; id: string }>(
         tx,
-        sql`SELECT ${sql.raw(column)} AS owner, attribute_id, value FROM attribute_values
+        sql`SELECT ${sql.raw(column)} AS owner, attribute_id, value, id FROM attribute_values
              WHERE ${sql.raw(column)} = ANY(${uuidArray(owners.map((o) => o.id))}) AND ${activeAt(asOf)}
              ORDER BY attribute_id, ordinal`,
       )
@@ -585,6 +590,7 @@ async function readOwners(
     valuesBySlug(
       o.attributes,
       found.filter((v) => v.owner === o.id),
+      held,
     ),
   );
 }
@@ -595,9 +601,10 @@ export async function readValues(
   owner: { record_id: string } | { case_id: string },
   attributes: readonly AttributeDef[],
   asOf: Date | null,
+  held: Held = "value",
 ): Promise<Record<string, unknown>> {
   const [column, id] = ownerKey(owner);
-  const [values = {}] = await readOwners(tx, column, [{ id, attributes }], asOf);
+  const [values = {}] = await readOwners(tx, column, [{ id, attributes }], asOf, held);
   return values;
 }
 
@@ -610,21 +617,24 @@ export const readRecordValues = (
 
 /**
  * The values a Case sees at an instant (or now, for null): each Attribute's Case value unless it is
- * empty, else the Record's. Process Attributes have only Case values.
+ * empty, else the Record's. Process Attributes have only Case values. With `held` of `id`, the ids
+ * of the rows that hold them.
  */
 export async function effectiveValues(
   tx: Tx,
   row: { id: string; record_id: string },
   attributes: AttributeDef[],
   asOf: Date | null,
+  held: Held = "value",
 ): Promise<Record<string, unknown>> {
   const recordValues = await readValues(
     tx,
     { record_id: row.record_id },
     attributes.filter((a) => a.process_id === null),
     asOf,
+    held,
   );
-  const caseValues = await readValues(tx, { case_id: row.id }, attributes, asOf);
+  const caseValues = await readValues(tx, { case_id: row.id }, attributes, asOf, held);
   const out: Record<string, unknown> = {};
   for (const a of attributes) {
     const own = caseValues[a.slug];

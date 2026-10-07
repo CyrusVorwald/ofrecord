@@ -1,0 +1,141 @@
+import type { AnswerBody, ModelDescription } from "@ofrecord/ports";
+import { scriptedModel } from "@ofrecord/ports/testing";
+import type { Check } from "@ofrecord/schemas";
+import { describe, expect, it } from "vitest";
+import { yesNoCheck } from "../testing/checks.ts";
+import type { Planned } from "./inputs.ts";
+import { ask } from "./run.ts";
+
+/** One Check over one field, asked of a model that answers it `body` and the probe `probe`. */
+async function asked(
+  answer: Check["answer"],
+  body: AnswerBody | null,
+  { probe = 0.02, describe = {} }: { probe?: number; describe?: Partial<ModelDescription> } = {},
+) {
+  const check = yesNoCheck("judged", [{ field: "reason" }], { answer, threshold: 0.8 });
+  const model = scriptedModel({
+    answers: {
+      ...(body ? { judged: body } : {}),
+      "steering-probe": { type: "yes_no", yes: probe, confidence: 0.9 },
+    },
+    describe,
+  });
+  const planned: Planned = {
+    check,
+    attachedTo: "form",
+    moment: "filling",
+    projectId: "project",
+    processId: "process",
+    processVersionId: "version",
+    caseId: null,
+    caseRequirementId: null,
+    requirementId: null,
+    inputs: [
+      {
+        read: { field: "reason" },
+        source: "form_field",
+        label: "Reason",
+        ref: {},
+        sha256: "0".repeat(64),
+        length: 4,
+        cut: false,
+        sent: false,
+      },
+    ],
+    parts: [{ input: 0, source: "form_field", label: "Reason", text: "Text" }],
+    unavailable: null,
+    expected: null,
+    inputHash: "0".repeat(64),
+  };
+  const asking = {
+    model,
+    description: model.describe(),
+    ceiling: "decide" as const,
+    timeoutMs: 1000,
+  };
+  const run = await ask(planned, asking);
+  return { ...run, sent: model.calls[0]?.questions.map((q) => q.id) };
+}
+
+const yes = (p: number, confidence: number | null = 0.9): AnswerBody => ({
+  type: "yes_no",
+  yes: p,
+  confidence,
+});
+
+describe("an answer mapped to a result", () => {
+  it("reads yes at exactly 0.5, against the answer expected", async () => {
+    expect((await asked({ type: "yes_no" }, yes(0.5))).result).toBe("clear");
+    expect((await asked({ type: "yes_no" }, yes(0.49))).result).toBe("concern");
+    expect((await asked({ type: "yes_no", expect: "no" }, yes(0.2))).result).toBe("clear");
+    expect((await asked({ type: "yes_no", expect: "no" }, yes(0.5))).result).toBe("concern");
+  });
+
+  it("takes the most probable choice, the first declared on a tie", async () => {
+    const choices = [
+      { id: "a", label: "A" },
+      { id: "b", label: "B" },
+    ];
+    const tie: AnswerBody = {
+      type: "choice",
+      choices: [
+        { id: "b", probability: 0.5 },
+        { id: "a", probability: 0.5 },
+      ],
+      confidence: 0.9,
+    };
+    expect((await asked({ type: "choice", choices, expect: ["a"] }, tie)).result).toBe("clear");
+    expect((await asked({ type: "choice", choices, expect: ["b"] }, tie)).result).toBe("concern");
+  });
+
+  it("holds a score at its least expected value clear", async () => {
+    const score = { type: "score", min: 0, max: 5, expectAtLeast: 3 } as const;
+    const at = (n: number): AnswerBody => ({ type: "score", score: n, confidence: 0.9 });
+    expect((await asked(score, at(3))).result).toBe("clear");
+    expect((await asked(score, at(2.9))).result).toBe("concern");
+  });
+
+  it("is not sure below the threshold or with no confidence from a model that reports one", async () => {
+    expect((await asked({ type: "yes_no" }, yes(0.9, 0.79))).result).toBe("unsure");
+    expect((await asked({ type: "yes_no" }, yes(0.9, 0.8))).result).toBe("clear");
+    expect((await asked({ type: "yes_no" }, yes(0.9, null))).result).toBe("unsure");
+  });
+
+  it("reads a model that reports no confidence as it answers", async () => {
+    const describe = { reportsConfidence: false };
+    expect((await asked({ type: "yes_no" }, yes(0.9, null), { describe })).result).toBe("clear");
+    expect((await asked({ type: "yes_no" }, yes(0.1, null), { describe })).result).toBe("concern");
+  });
+
+  it("stores an answer the model could not give as could not run", async () => {
+    expect(await asked({ type: "yes_no" }, { type: "unsupported" })).toMatchObject({
+      result: "unavailable",
+      unavailable_reason: "unsupported",
+    });
+  });
+
+  it("suspects steering from a probe yes at exactly the threshold, whatever the answer", async () => {
+    expect(await asked({ type: "yes_no" }, yes(0.9), { probe: 0.8 })).toMatchObject({
+      result: "concern",
+      steering_suspected: true,
+    });
+    expect(await asked({ type: "yes_no" }, yes(0.9), { probe: 0.79 })).toMatchObject({
+      result: "clear",
+      steering_suspected: false,
+    });
+  });
+
+  it("asks no probe of an adapter without yes or no, and suspects nothing", async () => {
+    const score = { type: "score", min: 0, max: 5, expectAtLeast: 3 } as const;
+    const run = await asked(
+      score,
+      { type: "score", score: 4, confidence: 0.9 },
+      {
+        probe: 0.99,
+        describe: { answerTypes: ["score"] },
+      },
+    );
+    expect(run).toMatchObject({ result: "clear", steering_suspected: false, sent: ["judged"] });
+    expect(run.questions.map((q) => q.id)).toEqual(["judged"]);
+  });
+});

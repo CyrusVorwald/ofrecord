@@ -117,6 +117,8 @@ export const tableGrants = {
   policy_versions: { policy: "nullable_project", update: [], delete: false },
   case_history: { policy: "case", update: [], delete: false },
   decisions: { policy: "case", update: ["superseded_by_history_id"], delete: false, freeze: [] },
+  /** `case_id` once, from null, by trigger: a run joins its Case and changes nothing else (A). */
+  check_runs: { policy: "project", update: ["case_id"], delete: false, freeze: [] },
   audit_packages: {
     policy: "case",
     update: [
