@@ -1,5 +1,10 @@
-import type { Requirement, RequirementStatus, StageEvaluation } from "@ofrecord/schemas";
-import type { AttributeTypeName, caseStates } from "@ofrecord/schemas/lists";
+import type {
+  CheckAnswer,
+  Requirement,
+  RequirementStatus,
+  StageEvaluation,
+} from "@ofrecord/schemas";
+import type { AttributeTypeName, ChecksCeiling, caseStates } from "@ofrecord/schemas/lists";
 
 // The little the client words itself: identifiers and instants, as the engine writes them.
 
@@ -100,4 +105,35 @@ export const attributeTypeLabels: Record<AttributeTypeName, string> = {
   location: "Address",
   record_reference: "Record",
   actor_reference: "Person",
+};
+
+/** A check's setting, and the ceiling's Off beside them, as the editor and the settings name them. */
+export const ceilingLabels: Record<ChecksCeiling, string> = {
+  off: "Off",
+  advise: "Advise",
+  require: "Require",
+  decide: "Decide",
+};
+
+export const answerTypeLabels: Record<CheckAnswer["type"], string> = {
+  yes_no: "Yes or no",
+  choice: "One of named choices",
+  score: "A score",
+  value: "A value in the text",
+};
+
+type ValueAnswer = Extract<CheckAnswer, { type: "value" }>;
+export const valueKindLabels: Record<ValueAnswer["of"], string> = {
+  number: "A number",
+  amount: "An amount",
+  date: "A date",
+};
+
+/** Each comparison as a test of when a requirement applies and a value check name it. */
+export const comparisonLabels: Record<ValueAnswer["compare"]["op"], string> = {
+  "=": "is",
+  ">=": "is at least",
+  ">": "is more than",
+  "<=": "is at most",
+  "<": "is less than",
 };

@@ -13,6 +13,7 @@ import {
   grantList,
   memberList,
   objectList,
+  organizationSettingsOptions,
   packageList,
   policyList,
   policyOptions,
@@ -86,6 +87,7 @@ const expected: Record<
   "audit_package.generated": [packages],
   "audit_package.failed": [packages],
   "check_run.completed": [theCase, previews],
+  "organization.changed": [keys.organizationSettings(), keys.lists("processes")],
 };
 
 describe("invalidationsFor", () => {
@@ -135,6 +137,19 @@ describe("invalidationsFor", () => {
       expect(reaches(keys.list("history", { case_id: caseId }, "pages"))).toBe(false);
     },
   );
+
+  it("organization.changed reaches the settings and every process's read and draft check", () => {
+    const marked = invalidationsFor(message("organization.changed", false));
+    const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
+    for (const read of [
+      organizationSettingsOptions.queryKey,
+      keys.process(projectId, "process-1"),
+      keys.processCheck(projectId, "process-1", {}, null),
+      keys.list("processes", { project_id: projectId, limit: 200 }, "all"),
+    ])
+      expect(reaches(read)).toBe(true);
+    expect(reaches(keys.session())).toBe(false);
+  });
 
   it.each(administration)("%s reads again what the settings show of it", (type) => {
     const marked = invalidationsFor(message(type, false));

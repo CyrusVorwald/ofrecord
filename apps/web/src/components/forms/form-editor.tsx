@@ -23,7 +23,7 @@ const starter: FormSchema = { schemaVersion: 1, fields: [] };
 export function EditForm({ project, slug }: { project: Project; slug: string }) {
   const navigate = useNavigate();
   const focusOn = useFocusOn();
-  const { form, versions, targets, params, crumb } = useForm(project, slug);
+  const { form, versions, takers, targets, params, crumb } = useForm(project, slug);
   const save = useWrite("save-form-version", {
     // The forms and their versions, and the processes, whose intake the new case page reads.
     invalidates: [keys.lists("forms"), keys.lists("processes")],
@@ -132,6 +132,22 @@ export function EditForm({ project, slug }: { project: Project; slug: string }) 
             </AddButton>
             {schema.fields.length === 0 && <p className="text-muted-foreground">No fields yet.</p>}
           </div>
+          {takers.length > 0 && (
+            // A form's Checks are in the definition of each process that takes it in, edited there.
+            <div className="flex flex-wrap items-center gap-x-3 text-muted-foreground">
+              <p>Checks on this form are set in each process that takes it in.</p>
+              {takers.map((p) => (
+                <Link
+                  key={p.id}
+                  to="/projects/$projectSlug/processes/$processSlug/edit"
+                  params={{ projectSlug: project.slug, processSlug: p.slug }}
+                  className="inline-flex items-center text-foreground underline underline-offset-4 max-md:min-h-11"
+                >
+                  {p.name}
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       }
       rail={schema.fields.length > 0 && <FormPreview schema={schema} level={2} />}

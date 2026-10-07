@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { rows } from "../session/index.ts";
 import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
 
 describe.skipIf(!hasDatabase())("organization settings", () => {
@@ -13,6 +15,14 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
   const update = (checks_ceiling: string | null, person: "admin" | "reviewer" = "admin") =>
     h.run("update-organization-settings", person, { checks_ceiling });
   const changes = () => h.auditDetails("settings.changed", h.organization.organizationId);
+  const events = () =>
+    h.sql("admin", (tx) =>
+      rows<{ project_id: string | null; payload: Record<string, unknown> }>(
+        tx,
+        sql`SELECT project_id, payload FROM events
+             WHERE type = 'organization.changed' AND subject_id = ${h.organization.organizationId}`,
+      ),
+    );
 
   it("reads the ceiling unset, with what unset means and the ceiling in force, to any member", async () => {
     expect(await h.run("get-organization-settings", "reviewer", {})).toEqual({
@@ -59,8 +69,9 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
     await fails(update("require"), "checks-ceiling-above-profile");
   });
 
-  it("sets and unsets the ceiling, recording each change once", async () => {
+  it("sets and unsets the ceiling, recording each change once, each with its event", async () => {
     const before = (await changes()).length;
+    const announced = (await events()).length;
     expect(await update("advise")).toMatchObject({
       checks_ceiling: "advise",
       checks_ceiling_in_force: "advise",
@@ -73,6 +84,11 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
     expect((await changes()).slice(before)).toEqual([
       { setting: "checks_ceiling", from: null, to: "advise" },
       { setting: "checks_ceiling", from: "advise", to: null },
+    ]);
+    // Organization-level, with no payload, as every administration event is.
+    expect((await events()).slice(announced)).toEqual([
+      { project_id: null, payload: {} },
+      { project_id: null, payload: {} },
     ]);
   });
 

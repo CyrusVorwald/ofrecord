@@ -5,7 +5,8 @@ import { stackOf } from "@/lib/process-draft";
 
 /**
  * `card` renders a requirement's card in place of its sentence, `header` a stage's heading, and
- * `milestone` a milestone's card; `after` ends each group.
+ * `milestone` a milestone's card; `after` ends each group, and `before` stands before the
+ * milestones, which end the stack.
  */
 export function DefinitionView({
   definition,
@@ -15,6 +16,7 @@ export function DefinitionView({
   header,
   milestone,
   after,
+  before,
 }: {
   definition: ProcessDefinition;
   sentences: DefinitionSentences | undefined;
@@ -23,6 +25,7 @@ export function DefinitionView({
   header?: (stage: Stage, headingId: string) => ReactNode;
   milestone?: (id: string) => ReactNode;
   after?: (stageId: string | null) => ReactNode;
+  before?: ReactNode;
 }) {
   const groups = stackOf(definition);
   const staged = !!definition.stages?.length;
@@ -61,6 +64,7 @@ export function DefinitionView({
         </Group>
       ))}
       {staged && groups[0]?.stage && after?.(null)}
+      {before}
       <Group level={level} title="Milestones">
         {definition.milestones.length ? (
           <ul className="flex flex-col gap-2">

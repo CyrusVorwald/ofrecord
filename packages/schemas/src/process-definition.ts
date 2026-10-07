@@ -79,6 +79,10 @@ const compareOps = ["=", "<", "<=", ">", ">="] as const;
 
 const key = z.string().min(1);
 const choice = z.strictObject({ id: key, label: key });
+/** A score's bound, which the editor leaves out while its field is empty. */
+const bound = z.number({ error: "Enter a number." });
+/** What a value is compared with, which the editor leaves empty until one is chosen. */
+const compared = z.string().min(1, "Choose a field or fact.");
 
 /** A Check's answer, with the rule for its choices, which an author's input bounds. */
 const checkAnswer = <C extends z.ZodType<z.infer<typeof choice>[]>>(choices: C) =>
@@ -87,17 +91,17 @@ const checkAnswer = <C extends z.ZodType<z.infer<typeof choice>[]>>(choices: C) 
     z.strictObject({ type: z.literal("choice"), choices, expect: z.array(z.string()) }),
     z.strictObject({
       type: z.literal("score"),
-      min: z.number(),
-      max: z.number(),
-      expectAtLeast: z.number(),
+      min: bound,
+      max: bound,
+      expectAtLeast: bound,
     }),
     z.strictObject({
       type: z.literal("value"),
       of: z.enum(valueKinds),
       compare: z.strictObject({
         op: z.enum(compareOps),
-        with: z.union([z.strictObject({ field: key }), z.strictObject({ fact: key })]),
-        within: z.number().min(0).optional(),
+        with: z.union([z.strictObject({ field: compared }), z.strictObject({ fact: compared })]),
+        within: z.number().min(0, "Within is 0 or more.").optional(),
       }),
     }),
   ]);

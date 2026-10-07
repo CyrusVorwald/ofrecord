@@ -26,7 +26,7 @@ import {
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/components/input-group";
 import { Kbd } from "@ofrecord/ui/components/kbd";
-import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { NativeSelect } from "@ofrecord/ui/components/native-select";
 import {
   Sheet,
   SheetClose,
@@ -39,6 +39,7 @@ import {
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ListFilterIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { selectOptions } from "@/components/fields";
 import { usePaletteGroups } from "@/components/shell/command-palette";
 import {
   type CasesSearch,
@@ -496,11 +497,7 @@ function FilterSheet({
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
-        {choices.map((choice) => (
-          <NativeSelectOption key={choice.value} value={choice.value}>
-            {choice.label}
-          </NativeSelectOption>
-        ))}
+        {selectOptions(choices.map((choice) => [choice.value, choice.label]))}
       </NativeSelect>
     </Field>
   );

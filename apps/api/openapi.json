@@ -21632,6 +21632,12 @@
                           },
                           "type": "array"
                         },
+                        "checks_unavailable": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "findings": {
                           "items": {
                             "$ref": "#/components/schemas/Finding"
@@ -21646,7 +21652,8 @@
                         "findings",
                         "blocking",
                         "sentences",
-                        "changes"
+                        "changes",
+                        "checks_unavailable"
                       ],
                       "type": "object"
                     },

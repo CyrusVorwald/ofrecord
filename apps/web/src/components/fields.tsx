@@ -1,7 +1,7 @@
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
-import { NativeSelect } from "@ofrecord/ui/components/native-select";
+import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Textarea } from "@ofrecord/ui/components/textarea";
 import { type ComponentProps, type ReactNode, useEffect } from "react";
 import { FieldProblem } from "@/components/field-problem";
@@ -121,6 +121,14 @@ export function Select({
   );
 }
 
+/** A native select's options, each a value and its label, in the order given. */
+export const selectOptions = (entries: Iterable<readonly [string, ReactNode]>) =>
+  [...entries].map(([value, label]) => (
+    <NativeSelectOption key={value} value={value}>
+      {label}
+    </NativeSelectOption>
+  ));
+
 /** A labelled checkbox, its label the touch size on a phone. */
 export function Check({
   id,
@@ -129,7 +137,7 @@ export function Check({
   onChange,
 }: {
   id: string;
-  label: string;
+  label: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {

@@ -32,7 +32,7 @@ function pruned(value: unknown): unknown {
 }
 
 /** `object` with `patch` over it, each optional field the patch empties deleted, the rest untouched. */
-function patched<T extends object>(object: T, patch: Partial<T>, kept = requirementKeys): T {
+export function patched<T extends object>(object: T, patch: Partial<T>, kept = requirementKeys): T {
   const out: Record<string, unknown> = { ...object, ...patch };
   for (const key of Object.keys(patch)) {
     const value = kept.has(key) ? out[key] : pruned(out[key]);
@@ -298,7 +298,7 @@ export function removeMilestone(def: Definition, id: string): Definition {
 }
 
 /** `list` with the part `id` swapped with the one before (-1) or after (1) it; `list` with none. */
-function swapped<T extends { id: string }>(list: T[], id: string, delta: -1 | 1): T[] {
+export function swapped<T extends { id: string }>(list: T[], id: string, delta: -1 | 1): T[] {
   const i = list.findIndex((x) => x.id === id);
   const j = i + delta;
   if (i < 0 || j < 0 || j >= list.length) return list;

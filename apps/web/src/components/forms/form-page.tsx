@@ -25,10 +25,10 @@ import {
 import { FieldSummary } from "./field-card";
 import { FormPreview } from "./form-preview";
 
-/** The objects of the open processes that take the form in by its slug, where its fields may save. */
-const intakeObjects = (processes: ProcessListItem[], slug: string) => [
-  ...new Set(processes.filter((p) => p.intake === slug && !p.archived_at).map((p) => p.object_id)),
-];
+/** The open processes that take the form in by its slug, whose objects its fields may save to. */
+const takersOf = (processes: ProcessListItem[], slug: string) =>
+  processes.filter((p) => p.intake === slug && !p.archived_at);
+const objectsOf = (takers: ProcessListItem[]) => [...new Set(takers.map((p) => p.object_id))];
 
 /**
  * What a form's pages read, found by its slug among the Project's forms: its versions, and the
@@ -43,23 +43,26 @@ export async function loadFormPage(queryClient: QueryClient, projectId: string, 
   if (!form) throw notFound();
   const [versions] = await Promise.all([
     queryClient.ensureQueryData(formVersionList(form.id)),
-    ...intakeObjects(processes.items, slug).map((id) =>
+    ...objectsOf(takersOf(processes.items, slug)).map((id) =>
       queryClient.ensureQueryData(attributeList({ object_id: id })),
     ),
   ]);
   return { form, versions: versions.items };
 }
 
-/** Found by the loader: the form, its versions newest first, and where its fields may save. */
+/**
+ * Found by the loader: the form, its versions newest first, the processes that take it in, and
+ * where its fields may save.
+ */
 export function useForm(project: Project, slug: string) {
   const form = bySlugProjectFirst(
     useSuspenseQuery(formList(project.id)).data.items,
     slug,
   ) as FormRow;
   const versions = [...useSuspenseQuery(formVersionList(form.id)).data.items].reverse();
-  const objects = intakeObjects(useSuspenseQuery(processList(project.id)).data.items, slug);
+  const takers = takersOf(useSuspenseQuery(processList(project.id)).data.items, slug);
   const lists = useSuspenseQueries({
-    queries: objects.map((id) => attributeList({ object_id: id })),
+    queries: objectsOf(takers).map((id) => attributeList({ object_id: id })),
   }).map((q) => q.data.items.filter((a) => !a.archived_at && !a.is_multi_value));
   // A field saves only to an attribute each of those objects has, as start-case writes it to each.
   const targets = (lists[0] ?? []).filter((a) =>
@@ -67,7 +70,7 @@ export function useForm(project: Project, slug: string) {
   );
   const params = { projectSlug: project.slug, formSlug: form.slug };
   const link = <Link to="/projects/$projectSlug/forms/$formSlug" params={params} />;
-  return { form, versions, targets, params, crumb: { name: form.name, link } };
+  return { form, versions, takers, targets, params, crumb: { name: form.name, link } };
 }
 
 /** A version's fields as cards that do not open, beside the form as a requester sees it. */

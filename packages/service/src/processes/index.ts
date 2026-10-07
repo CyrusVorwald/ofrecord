@@ -1,5 +1,11 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { byCodeUnit, definitionChanges, definitionSentences, verify } from "@ofrecord/engine";
+import {
+  byCodeUnit,
+  definitionChanges,
+  definitionSentences,
+  unavailableSentence,
+  verify,
+} from "@ofrecord/engine";
 import type {
   AttributeRow,
   ProcessDefinition,
@@ -77,6 +83,7 @@ async function check(
   const before = base ? (await loadProcessVersion(ctx.tx, base)).definition : null;
   return {
     report: verify(definition, references),
+    unavailable: unavailableSentence(references.checks),
     sentences: definitionSentences(definition, references),
     changes:
       base === undefined
@@ -251,7 +258,7 @@ const checkProcess = implement(contracts.checkProcess, {
       if (input.process_id && version.process_id !== input.process_id)
         throw notFound("That process version was not found.");
     }
-    const { report, sentences, changes } = await check(
+    const { report, sentences, changes, unavailable } = await check(
       ctx,
       {
         projectId: input.project_id,
@@ -261,7 +268,7 @@ const checkProcess = implement(contracts.checkProcess, {
       input.definition,
       input.base_version_id,
     );
-    return { ...report, sentences, changes };
+    return { ...report, sentences, changes, checks_unavailable: unavailable };
   },
 });
 

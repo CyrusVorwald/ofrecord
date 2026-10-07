@@ -8,7 +8,7 @@ import { PlusIcon } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { Select, TextField, useProblems } from "@/components/fields";
+import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
@@ -408,11 +408,7 @@ function GrantFields({
         autoFocus={autoFocus}
       >
         <NativeSelectOption value="">Choose a role</NativeSelectOption>
-        {roles.map((r) => (
-          <NativeSelectOption key={r.id} value={r.id}>
-            {r.name}
-          </NativeSelectOption>
-        ))}
+        {selectOptions(roles.map((r) => [r.id, r.name]))}
       </Select>
       <Select
         id={`${id}-where`}
@@ -422,11 +418,7 @@ function GrantFields({
         name="project_id"
         defaultValue={open[0]?.id ?? ""}
       >
-        {open.map((p) => (
-          <NativeSelectOption key={p.id} value={p.id}>
-            {p.name}
-          </NativeSelectOption>
-        ))}
+        {selectOptions(open.map((p) => [p.id, p.name]))}
         <NativeSelectOption value="">Across the organization</NativeSelectOption>
       </Select>
     </>

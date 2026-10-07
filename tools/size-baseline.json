@@ -24,28 +24,28 @@
       "reason": "assisted submission A4: the history columns"
     },
     "@ofrecord/engine": {
-      "lines": 5066,
-      "reason": "assisted submission A5a: checkedFor"
+      "lines": 5071,
+      "reason": "assisted submission A5b: the Process author's line while no check runs, +5"
     },
     "@ofrecord/ports": {
       "lines": 357,
       "reason": "A3: the model description names its model and version, which reuse keys on, +3"
     },
     "@ofrecord/schemas": {
-      "lines": 5143,
-      "reason": "assisted submission A5a: EvidenceCheck, check_advice, requirement_checks, the assignment's checks"
+      "lines": 5147,
+      "reason": "assisted submission A5b: organization.changed, checks_unavailable on check-process, and plain messages for a score's bound, a comparison, and a margin, +4"
     },
     "@ofrecord/service": {
-      "lines": 15936,
-      "reason": "assisted submission A5a: evidence results from the stored runs, the upload job, checked_for on an assignment"
+      "lines": 15942,
+      "reason": "assisted submission A5b: every administration subject emits its event, check-process answers checks_unavailable, +6"
     },
     "@ofrecord/ui": {
       "lines": 3184,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 17268,
-      "reason": "assisted submission A5a: live Checks on the intake form, the held submit, results beside the evidence"
+      "lines": 18092,
+      "reason": "assisted submission A5b: check cards in the process editor, the form editor's line, the organization's check ceiling, less the select options drawn once, +824"
     },
     "tools": {
       "lines": 1085,

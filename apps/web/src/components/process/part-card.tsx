@@ -10,10 +10,11 @@ import {
   focusAfterRemoving,
   movesOf,
   OpenCard,
+  type OpenState,
   partActions,
 } from "@/components/card-stack";
-import { Select } from "@/components/fields";
-import type { Problems } from "@/lib/process-check";
+import { Select, selectOptions } from "@/components/fields";
+import { marked, type Problem } from "@/lib/process-check";
 import {
   movePart,
   type Part,
@@ -23,6 +24,7 @@ import {
   updatePart,
 } from "@/lib/process-draft";
 import { ReferencePicker } from "./reference-picker";
+import { FindingsByLevel } from "./report";
 
 /** What a part with no name is called where its name would show. */
 export const unnamed: Record<PartKind, string> = {
@@ -42,9 +44,13 @@ export interface Editing extends CardStack {
   add: (stageId: string | null) => void;
   /** The part's sentence as the server last rendered it, or as its version saved it, else its name. */
   sentenceOf: (section: PartKind, id: string) => string;
-  /** A 400's problems by part index and field. */
-  problems: Problems;
+  /** A 400's problems, where each shows. */
+  problems: Problem[];
   findings: Finding[];
+  /** The version the draft is edited from, whose Check ids a new Check does not take. */
+  saved: ProcessDefinition | undefined;
+  /** The Check card open, one at a time across the page's stacks of Checks, so the report can open one. */
+  checkOpen: OpenState;
 }
 
 /** A part's fields after its name, set through `update`, marked with a 400's `problems`. */
@@ -54,18 +60,22 @@ type Fields<P> = (
   problems: Record<string, string>,
 ) => ReactNode;
 
-/** The findings about a part after its `notes`, each `message` as the check answered it. */
+/** The findings about a part after its `notes`, each `message` as the check answered it, by level. */
 export const partNotes = (findings: Finding[], notes?: ReactNode) =>
   (notes || findings.length > 0) && (
     <>
       {notes}
-      {findings.map((f) => (
-        <p key={f.code} className="text-pretty">
-          {f.message}
-        </p>
-      ))}
+      {findings.length > 0 && <FindingsByLevel findings={findings} heading="p" />}
     </>
   );
+
+/** A closed card's mark: each problem a save named in it, as a form's closed field card says them. */
+export const Marks = ({ problems }: { problems: Problem[] }) =>
+  problems.map((p, i) => (
+    <span key={i} className="block basis-full text-destructive">
+      {p.message}
+    </span>
+  ));
 
 /**
  * A stage's heading in the stack, or a milestone's card at its end, opening in place into its name
@@ -88,13 +98,12 @@ export function PartCard<S extends Part>({
 }) {
   const { definition, change } = editing;
   const parts = definition[section] ?? [];
-  const index = parts.findIndex((p) => p.id === id);
-  const part = parts[index] as PartOf[S];
+  const part = parts.find((p) => p.id === id) as PartOf[S];
   const { moves, move } = movesOf(editing, id, (def, x, delta) => movePart(def, section, x, delta));
   const name = part.name || unnamed[section];
   const sentence = editing.sentenceOf(section, id);
   const closed = editing.openId !== id;
-  const problems = editing.problems[section][index] ?? {};
+  const problems = marked(editing.problems, { section, id });
   const update = (patch: Partial<PartOf[S]>) =>
     change((def) => updatePart(def, section, id, patch));
   const stage = section === "stages" ? (part as Stage) : undefined;
@@ -160,15 +169,13 @@ type PartOf = { [K in Part]: NonNullable<ProcessDefinition[K]>[number] };
 export const stageFields =
   ({ definition }: Editing): Fields<Stage> =>
   (stage, update, problems) => {
-    const milestones = definition.milestones.map((m) => (
-      <NativeSelectOption key={m.id} value={m.id}>
-        {m.name || unnamed.milestones}
-      </NativeSelectOption>
-    ));
+    const milestones = selectOptions(
+      definition.milestones.map((m) => [m.id, m.name || unnamed.milestones]),
+    );
     return (
       <>
         <Select
-          id={fieldId(stage.id, "enters")}
+          id={fieldId(stage.id, "entersWhen")}
           label="Entered at"
           problem={problems.entersWhen}
           value={stage.entersWhen ?? ""}
@@ -178,7 +185,7 @@ export const stageFields =
           {milestones}
         </Select>
         <Select
-          id={fieldId(stage.id, "completes")}
+          id={fieldId(stage.id, "completesAt")}
           label="Completes at"
           problem={problems.completesAt}
           value={stage.completesAt}

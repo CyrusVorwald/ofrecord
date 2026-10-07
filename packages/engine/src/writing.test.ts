@@ -59,6 +59,7 @@ import { caseChanged, intakeDiffers, refusals, statusPhrase } from "./refusals.t
 import type { CaseState } from "./state.ts";
 import { capitalize } from "./text.ts";
 import { verify } from "./verify.ts";
+import { unavailableSentence } from "./verify-checks.ts";
 
 /**
  * The rules of docs/glossary.md, "How the product writes", that a test can check, over every
@@ -1477,6 +1478,7 @@ describe("how the engine writes", () => {
       requesterSummary(runs.slice(0, 1)),
       requesterSummary([]),
       CHECK_ADVICE,
+      unavailableSentence(),
       checkedFor([name.check, name.check]),
       ...runs.map(heldPrompt),
       ...runs.map(heldSentence),

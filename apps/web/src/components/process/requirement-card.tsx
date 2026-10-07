@@ -12,8 +12,10 @@ import {
   partActions,
 } from "@/components/card-stack";
 import { Facts } from "@/components/facts";
-import { Check, Select, TextareaField, TextField } from "@/components/fields";
+import { Check, Select, selectOptions, TextareaField, TextField } from "@/components/fields";
+import { checksAt } from "@/lib/check-draft";
 import { kindLabels, kinds } from "@/lib/format";
+import { marked } from "@/lib/process-check";
 import {
   decisionsOf,
   moveRequirement,
@@ -26,7 +28,8 @@ import {
 } from "@/lib/process-draft";
 import { documentTypeList, policyList, roleList } from "@/lib/tables";
 import { Applicability } from "./applicability";
-import { type Editing, partNotes, unnamed } from "./part-card";
+import { CheckStack } from "./check-stack";
+import { type Editing, Marks, partNotes, unnamed } from "./part-card";
 import { type Option, ReferencePicker } from "./reference-picker";
 
 export function RequirementCard({ id, editing }: { id: string; editing: Editing }) {
@@ -36,7 +39,27 @@ export function RequirementCard({ id, editing }: { id: string; editing: Editing 
   return (
     <ClosedCard id={id} stack={editing} move={move}>
       {editing.sentenceOf("requirements", id)}
+      <Marks
+        problems={editing.problems.filter(
+          (p) => p.target?.section === "requirements" && p.target.id === id,
+        )}
+      />
     </ClosedCard>
+  );
+}
+
+/**
+ * The findings an open requirement's card shows: those about it but when it applies, which is in
+ * its sentence or in place of its fields, and those about one of its own Checks, which that
+ * Check's card shows.
+ */
+function findingsOf({ definition, findings }: Editing, id: string) {
+  const own = checksAt(definition, { section: "requirements", id }).map((c) => c.id);
+  return findings.filter(
+    (f) =>
+      f.requirementIds?.includes(id) &&
+      f.code !== "applicability-explained" &&
+      !f.checkIds?.some((c) => own.includes(c)),
   );
 }
 
@@ -53,14 +76,13 @@ function OpenRequirement({
   move: (delta: -1 | 1) => void;
 }) {
   const { definition, change, focusOn } = editing;
-  const index = definition.requirements.findIndex((r) => r.id === id);
-  const r = definition.requirements[index] as Requirement;
+  const r = definition.requirements.find((x) => x.id === id) as Requirement;
   const roles = useSuspenseQuery(roleList).data.items.map((role) => role.name);
   const policies = useSuspenseQuery(policyList(editing.projectId)).data.items.filter(
     (p) => !p.archived_at,
   );
   const types = useSuspenseQuery(documentTypeList).data.items.filter((t) => !t.archived_at);
-  const problems = editing.problems.requirements[index] ?? {};
+  const problems = marked(editing.problems, { section: "requirements", id });
   const update = (patch: Partial<Requirement>) =>
     change((def) => updateRequirement(def, id, patch));
   const others = definition.requirements.filter((x) => x.id !== id);
@@ -68,10 +90,7 @@ function OpenRequirement({
     parts.map((p) => ({ value: p.id, label: p.name, ...(group ? { group } : {}) }));
   const decisions = decisionsOf(r);
   const documents = r.requires?.documents ?? [];
-  // When it applies is in the sentence, or in place of its fields.
-  const findings = editing.findings.filter(
-    (f) => f.requirementIds?.includes(id) && f.code !== "applicability-explained",
-  );
+  const findings = findingsOf(editing, id);
   const preserved =
     r.outcomes !== undefined ||
     r.requireSignIn !== undefined ||
@@ -118,11 +137,7 @@ function OpenRequirement({
         value={r.kind}
         onChange={(kind) => update({ kind: kind as Requirement["kind"] })}
       >
-        {kinds.map((kind) => (
-          <NativeSelectOption key={kind} value={kind}>
-            {kindLabels[kind]}
-          </NativeSelectOption>
-        ))}
+        {selectOptions(kinds.map((kind) => [kind, kindLabels[kind]]))}
       </Select>
       {"role" in r.assignment ? (
         <Select
@@ -133,11 +148,9 @@ function OpenRequirement({
           onChange={(role) => update({ assignment: { role } })}
         >
           {!r.assignment.role && <NativeSelectOption value="">Choose a role</NativeSelectOption>}
-          {[...new Set([...roles, r.assignment.role])].filter(Boolean).map((role) => (
-            <NativeSelectOption key={role} value={role}>
-              {role}
-            </NativeSelectOption>
-          ))}
+          {selectOptions(
+            [...new Set([...roles, r.assignment.role])].flatMap((x) => (x ? [[x, x]] : [])),
+          )}
         </Select>
       ) : (
         <div className="flex flex-col gap-1">
@@ -146,17 +159,18 @@ function OpenRequirement({
         </div>
       )}
       <Select
-        id={fieldId(id, "decisions")}
+        id={fieldId(id, "satisfiedBy")}
         problem={problems.satisfiedBy}
         label="Decisions needed"
         value={decisions}
         onChange={(value) => update({ satisfiedBy: satisfactionOf(value) })}
       >
-        {[...new Set(["1", "2", "3", "4", "5", decisions])].map((n) => (
-          <NativeSelectOption key={n} value={n}>
-            {n === "all" ? "Everyone asked" : n}
-          </NativeSelectOption>
-        ))}
+        {selectOptions(
+          [...new Set(["1", "2", "3", "4", "5", decisions])].map((n) => [
+            n,
+            n === "all" ? "Everyone asked" : n,
+          ]),
+        )}
       </Select>
       <Select
         id={fieldId(id, "stage")}
@@ -168,13 +182,9 @@ function OpenRequirement({
         }}
       >
         <NativeSelectOption value="">No stage</NativeSelectOption>
-        {(definition.stages ?? []).map((s) => (
-          <NativeSelectOption key={s.id} value={s.id}>
-            {s.name || unnamed.stages}
-          </NativeSelectOption>
-        ))}
+        {selectOptions((definition.stages ?? []).map((s) => [s.id, s.name || unnamed.stages]))}
       </Select>
-      {picker("waits", {
+      {picker("dependsOn", {
         label: "Waits for",
         problem: problems.dependsOn,
         options: [
@@ -185,20 +195,20 @@ function OpenRequirement({
         onChange: (dependsOn) => update({ dependsOn }),
       })}
       <Applicability
-        id={fieldId(id, "applies")}
+        id={fieldId(id, "appliesWhen")}
         requirement={r}
         editing={editing}
         problem={problems.appliesWhen}
         onChange={(appliesWhen) => update({ appliesWhen })}
       />
-      {picker("distinct", {
+      {picker("distinctFrom", {
         label: "Different decider from",
         problem: problems.distinctFrom,
         options: asOptions(others),
         value: r.distinctFrom ?? [],
         onChange: (distinctFrom) => update({ distinctFrom }),
       })}
-      {picker("documents", {
+      {picker("requires", {
         label: "Documents",
         problem: problems.requires,
         options: types.map((t) => ({ value: t.slug, label: t.name })),
@@ -224,7 +234,7 @@ function OpenRequirement({
         onChange: (cites) => update({ cites }),
       })}
       <TextField
-        id={fieldId(id, "deadline")}
+        id={fieldId(id, "deadlineHours")}
         label="Due within hours"
         type="number"
         min={1}
@@ -251,6 +261,7 @@ function OpenRequirement({
           onChange={(on) => update({ discretionary: on })}
         />
       </div>
+      <CheckStack place={{ section: "requirements", id }} label="Checks" editing={editing} />
       <TextareaField
         id={fieldId(id, "description")}
         label="Description"

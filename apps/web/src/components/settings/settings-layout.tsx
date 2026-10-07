@@ -12,7 +12,11 @@ const OFFLINE = "settings-offline";
 export const useOfflineReason = () => (useOnline() ? undefined : OFFLINE);
 
 /** The settings' sections, each a page of its own under the area's navigation. */
-const sections = { Members: "/settings/members", Projects: "/settings/projects" } as const;
+const sections = {
+  Members: "/settings/members",
+  Projects: "/settings/projects",
+  Organization: "/settings/organization",
+} as const;
 
 /**
  * A settings section, as a workspace's settings are in Linear: its header and actions, then the

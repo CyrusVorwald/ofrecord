@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { add, addRequirement, choose, closed, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
@@ -206,4 +207,84 @@ test("a read-only version page passes axe, its scrolling region reached by keybo
   await page.goto("/projects/purchasing/processes/purchase-request/versions/1");
   await expect(page.getByRole("heading", { level: 2, name: "Version 1" })).toBeVisible();
   expect(await axe(page)).toEqual([]);
+});
+
+test("criterion A1: an author attaches a check to a form, a document type, and a requirement, is told a check cannot decide a review, and sees what it sends", async ({
+  page,
+  signedIn,
+}) => {
+  const admin = await signedIn("admin");
+  const run = marker();
+  const { slug } = await projectWithTemplate(admin.ctx, `Checks ${run}`);
+  /** Adds a check with Add check in `stack`, names it, asks `question`, and closes it. */
+  const addCheck = async (stack: Locator, name: string, question: string) => {
+    await stack.getByRole("button", { name: "Add check" }).click();
+    const field = opened(page, "Unnamed check").getByRole("textbox", { name: "Name" });
+    await expect(field).toBeFocused();
+    await field.fill(name);
+    const check = opened(page, name);
+    await check.getByRole("textbox", { name: "Question" }).fill(question);
+    return check;
+  };
+  try {
+    await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
+    // The intake form's checks under its select, and a document type's under Documents.
+    const intake = page.getByRole("group", { name: "Checks on the intake form" });
+    await addCheck(intake, "Reason given", "Does the reason say why?");
+    await page.keyboard.press("Escape");
+    await expect(intake.getByRole("button", { name: /^Reason given Advise/ })).toBeFocused();
+    const quote = page
+      .getByRole("region", { name: "Documents" })
+      .getByRole("group", { name: "Quote", exact: true });
+    await addCheck(quote, "Quote dated", "Is the quote dated?");
+    await page.keyboard.press("Escape");
+    await expect(quote.getByRole("button", { name: /^Quote dated Advise/ })).toBeFocused();
+
+    await closed(page, "Budget review").click();
+    const check = await addCheck(
+      opened(page, "Budget review"),
+      "Within budget",
+      "Is the amount within budget?",
+    );
+    // The fact, named apart from the intake form's field of the same name.
+    await choose(page, check, "Reads", "Amount (attribute)");
+    await check.getByRole("combobox", { name: "Setting" }).selectOption({ label: "Decide" });
+
+    const decides =
+      "Within budget cannot decide Budget review, which is a review and must be decided by a person.";
+    const sends = "Within budget sends Amount to the model this deployment uses.";
+    // The open card's findings follow its fields, ok ones included.
+    const card = opened(page, "Budget review");
+    await expect(card.getByText(decides)).toBeVisible();
+    await expect(card.getByText(sends)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Save as version 2" }),
+    ).toHaveAccessibleDescription(/Fix the blocking findings to save\.$/);
+    expect(await axe(page)).toEqual([]);
+
+    // Closed, the report reaches the check through its requirement, focus on its name.
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(closed(page, "Budget review")).toBeFocused();
+    await page
+      .getByRole("region", { name: "Verification report" })
+      .getByRole("button", { name: decides })
+      .click();
+    await expect(
+      opened(page, "Within budget").getByRole("textbox", { name: "Name" }),
+    ).toBeFocused();
+
+    await check.getByRole("combobox", { name: "Setting" }).selectOption({ label: "Advise" });
+    await expect(card.getByText(decides)).toHaveCount(0);
+    await expect(card.getByText(sends)).toBeVisible();
+
+    await page.getByRole("button", { name: "Discard changes" }).click();
+    await page
+      .getByRole("group", { name: "Discard changes" })
+      .getByRole("button", { name: "Discard changes" })
+      .click();
+    await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+  }
 });

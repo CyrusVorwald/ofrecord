@@ -1119,6 +1119,8 @@ export const editorQueries = (options: { versions?: ProcessVersion[]; reader?: S
     ],
     [versionList(PROJECT_ID, PROCESS_ID).queryKey, page(versions)],
     [attributeList({ object_id: OBJECT_ID, process_id: PROCESS_ID }).queryKey, page(attributes)],
+    // The intake form's versions, which the loader reads for a check's fields: none yet.
+    [formVersionList(row(3, "Sentinel purchase form", "purchase-request").id).queryKey, page([])],
   ];
 };
 
@@ -1199,6 +1201,7 @@ export const editorApi =
             blocking: false,
             sentences: sentinelSentences(body.definition as ProcessDefinition),
             changes: ["Sentinel the draft changes."],
+            checks_unavailable: null,
           }),
       ],
     ]);

@@ -236,6 +236,15 @@ const entryFindings = (d: ProcessDefinition, references: References): Finding[] 
 /** No adapter and a ceiling of off: the environment when the service passes none. */
 const unavailable: CheckEnvironment = { ceiling: "off", model: null, current: {}, figures: {} };
 
+/**
+ * The line the Process author reads once while no Check runs, with no adapter or a ceiling of off
+ * (docs/assisted-submission.md, The Process author); null while Checks run.
+ */
+export const unavailableSentence = (environment = unavailable): string | null =>
+  environment.model === null || environment.ceiling === "off"
+    ? "Checks are unavailable in this deployment."
+    : null;
+
 /** The findings about a definition's Checks (docs/assisted-submission.md, Verification). */
 export function checkFindings(n: Normalized, references: References): Finding[] {
   const environment = references.checks ?? unavailable;

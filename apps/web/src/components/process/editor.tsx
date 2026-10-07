@@ -3,6 +3,7 @@ import { operations } from "@ofrecord/schemas/operations";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { AddButton, useCardStack } from "@/components/card-stack";
 import { ErrorMessage } from "@/components/error-message";
 import { Select, TextareaField } from "@/components/fields";
@@ -14,7 +15,7 @@ import { focusShown, useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { useOnline } from "@/lib/online";
 import { usePendingIndicator } from "@/lib/pending";
-import { findingTarget, noProblems, useProcessCheck } from "@/lib/process-check";
+import { findingTarget, marked, useProcessCheck } from "@/lib/process-check";
 import {
   addPart,
   addRequirement,
@@ -28,10 +29,11 @@ import {
 } from "@/lib/process-draft";
 import { formList, type Project } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
+import { DocumentChecks, FormChecks, problemAction, reachTarget } from "./check-stack";
 import { DefinitionView } from "./definition-view";
 import { type Editing, milestoneFields, PartCard, stageFields, unnamed } from "./part-card";
 import { useProcess } from "./process-page";
-import { Changes, Findings, ProcessReport } from "./report";
+import { Changes, Findings, FindingsByLevel, ProcessReport } from "./report";
 import { AddRequirementButton, RequirementCard } from "./requirement-card";
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
@@ -104,6 +106,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
     .concat(definition.milestones.map((m) => m.id));
   const stack = useCardStack(order, focusOn);
   const { open } = stack;
+  const checkOpen = useState<string | null>(null);
   const add = (stageId: string | null) => {
     const id = mintId(definition, "requirement");
     change((def) => addRequirement(def, id, stageId));
@@ -123,16 +126,18 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
     change,
     add,
     sentenceOf,
-    problems: problems ?? noProblems(),
+    problems: problems ?? [],
     findings: report?.findings ?? [],
+    checkOpen,
+    saved: baseVersion?.definition,
   };
+  const own = marked(editing.problems);
   const actionOf = (finding: Finding) => {
     const target = findingTarget(finding, definition);
-    return target ? () => open(target.id) : undefined;
+    return target ? () => reachTarget(target, editing) : undefined;
   };
   const late = usePendingIndicator(check.checking && online);
   const blocking = report?.findings.filter((f) => f.level === "blocking") ?? [];
-  const warnings = report?.findings.filter((f) => f.level === "warning") ?? [];
   return (
     <VersionEditor
       crumbs={useDefinitionCrumbs(project, crumb, "Edit")}
@@ -197,7 +202,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
           <Select
             id="process-intake"
             label="Intake form"
-            problem={problems?.process.intake}
+            problem={own.intake}
             value={definition.intake}
             onChange={(intake) => change((def) => setIntake(def, intake))}
           >
@@ -211,10 +216,11 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
               <NativeSelectOption value={definition.intake}>{definition.intake}</NativeSelectOption>
             )}
           </Select>
+          <FormChecks editing={editing} forms={forms} unavailable={report?.checks_unavailable} />
           <TextareaField
             id="process-description"
             label="Description"
-            problem={problems?.process.description}
+            problem={own.description}
             value={definition.description ?? ""}
             onChange={(event) => change((def) => setDescription(def, event.target.value))}
           />
@@ -227,6 +233,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
             sentences={report?.sentences ?? baseVersion?.sentences}
             level={2}
             card={(id) => <RequirementCard key={id} id={id} editing={editing} />}
+            before={<DocumentChecks editing={editing} />}
             header={(stage, headingId) => (
               <PartCard
                 section="stages"
@@ -283,25 +290,16 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
           {problems ? (
             <>
               <p>Fix the marked fields to see the report.</p>
-              {problems.other.map((message) => (
-                <p key={message} className="text-destructive">
-                  {message}
-                </p>
-              ))}
+              <div className="text-destructive">
+                <Findings findings={problems} actionOf={(p) => problemAction(p, editing)} />
+              </div>
             </>
           ) : (
             report && (
-              <>
-                {blocking.length > 0 && (
-                  <>
-                    <h3 className="mt-2 font-medium">Blocks saving</h3>
-                    <Findings findings={blocking} actionOf={actionOf} />
-                  </>
-                )}
-                {(warnings.length > 0 || !blocking.length) && (
-                  <Findings findings={warnings} actionOf={actionOf} />
-                )}
-              </>
+              <FindingsByLevel
+                findings={report.findings.filter((f) => f.level !== "ok")}
+                actionOf={actionOf}
+              />
             )
           )}
           {!online && (

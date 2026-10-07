@@ -28,6 +28,7 @@ export const eventTypes = [
   "member.changed",
   "role_grant.changed",
   "project.changed",
+  "organization.changed",
 ] as const;
 export type EventType = (typeof eventTypes)[number];
 

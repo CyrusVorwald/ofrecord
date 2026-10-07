@@ -78,6 +78,7 @@ export {
   stop,
 } from "./text.ts";
 export { memberKey, verify } from "./verify.ts";
+export { unavailableSentence } from "./verify-checks.ts";
 export { requirementSpecOf };
 
 /** The desired Assignments for a Case as it stands; the service re-projects on Role grant changes. */

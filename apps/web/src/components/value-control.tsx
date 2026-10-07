@@ -21,6 +21,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { AddButton } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
+import { selectOptions } from "@/components/fields";
 import { two } from "@/lib/format";
 import type { ValueField } from "@/lib/intake";
 import { actorDirectory, recordName, records } from "@/lib/tables";
@@ -346,11 +347,7 @@ function Choose({
   return (
     <NativeSelect {...control} data-touch>
       <NativeSelectOption value="">{required ? "Choose one" : "None"}</NativeSelectOption>
-      {options?.map((option) => (
-        <NativeSelectOption key={option.id} value={option.id}>
-          {option.label}
-        </NativeSelectOption>
-      ))}
+      {selectOptions((options ?? []).map((o) => [o.id, o.label]))}
     </NativeSelect>
   );
 }

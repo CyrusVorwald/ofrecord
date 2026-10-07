@@ -26,12 +26,12 @@ export function ProcessReport({
  * The findings, or "No findings."; a finding `actionOf` answers an action for is a button that
  * takes the reader to the part it is about.
  */
-export function Findings({
+export function Findings<F extends { message: string }>({
   findings,
   actionOf,
 }: {
-  findings: Finding[];
-  actionOf?: (finding: Finding) => (() => void) | undefined;
+  findings: F[];
+  actionOf?: ((finding: F) => (() => void) | undefined) | undefined;
 }) {
   if (!findings.length) return <p>No findings.</p>;
   return (
@@ -55,6 +55,42 @@ export function Findings({
         );
       })}
     </ul>
+  );
+}
+
+/**
+ * Findings by level, as the editor's rail and a card show them: what blocks saving under its
+ * heading, then the warnings, else "No findings.", in the foreground; then the ok ones, which only
+ * a card shows, as muted as its other notes.
+ */
+export function FindingsByLevel({
+  findings,
+  actionOf,
+  heading = "h3",
+}: {
+  findings: Finding[];
+  actionOf?: (finding: Finding) => (() => void) | undefined;
+  /** A card's label is no heading, since the card has none to rank under. */
+  heading?: "h3" | "p";
+}) {
+  const of = (level: Finding["level"]) => findings.filter((f) => f.level === level);
+  const [blocking, warnings, ok] = [of("blocking"), of("warning"), of("ok")];
+  const Heading = heading;
+  return (
+    <>
+      {blocking.length > 0 && (
+        <div className="flex flex-col gap-1 text-foreground">
+          <Heading className="mt-2 font-medium">Blocks saving</Heading>
+          <Findings findings={blocking} actionOf={actionOf} />
+        </div>
+      )}
+      {(warnings.length > 0 || !(blocking.length || ok.length)) && (
+        <div className="text-foreground">
+          <Findings findings={warnings} actionOf={actionOf} />
+        </div>
+      )}
+      {ok.length > 0 && <Findings findings={ok} />}
+    </>
   );
 }
 

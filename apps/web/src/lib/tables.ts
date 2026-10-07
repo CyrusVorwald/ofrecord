@@ -159,6 +159,12 @@ export const packageList = (projectId: string, caseId: string) =>
     "pages",
   );
 
+/** The Organization's settings: the check ceiling as set, with what unset means and what is in force. */
+export const organizationSettingsOptions = queryOptions({
+  queryKey: keys.organizationSettings(),
+  queryFn: ({ signal }) => apiFetch("get-organization-settings", {}, { signal }),
+});
+
 /** The templates a Project can enable, each with the process it installed there, in one read. */
 export const templateList = (projectId: string) =>
   readUnder("templates", "list-templates", { project_id: projectId });

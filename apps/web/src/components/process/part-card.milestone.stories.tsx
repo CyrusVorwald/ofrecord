@@ -101,6 +101,7 @@ export const FindingOpens: Story = {
             blocking: true,
             sentences: sentinelSentences(waiting),
             changes: [],
+            checks_unavailable: null,
           }),
       ],
     ],

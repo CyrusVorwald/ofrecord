@@ -4,6 +4,7 @@ import { check, checkReferences, environment, withChecks } from "./fixtures/chec
 import { purchaseRequest, references, withRequirement } from "./fixtures/purchase-request.ts";
 import type { CheckEnvironment, References } from "./state.ts";
 import { verify, verifyRequirement } from "./verify.ts";
+import { unavailableSentence } from "./verify-checks.ts";
 
 const ofCode = (list: Finding[], code: string) =>
   list.filter((f) => f.code === code).map(({ code: _code, ...rest }) => rest);
@@ -435,6 +436,11 @@ describe("verify, on a definition's checks", () => {
       },
     ]);
     expect(messages(d, "checks-unavailable")).toEqual([]);
+    const line = "Checks are unavailable in this deployment.";
+    expect(unavailableSentence(environment({ model: null }))).toBe(line);
+    expect(unavailableSentence(environment({ ceiling: "off" }))).toBe(line);
+    expect(unavailableSentence()).toBe(line);
+    expect(unavailableSentence(environment())).toBeNull();
   });
 
   it("check-unsupported-answer", () => {

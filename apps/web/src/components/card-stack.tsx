@@ -35,9 +35,17 @@ export const cardId = (id: string) => `card-${id}`;
 export const fieldId = (id: string, field: string) => `part-${id}-${field}`;
 export const nameFieldId = (id: string) => fieldId(id, "name");
 
-/** The stack over `order`, its cards by id, focus moved through `focusOn`. */
-export function useCardStack(order: string[], focusOn: (id: string) => void): CardStack {
-  const [openId, setOpenId] = useState<string | null>(null);
+/** Which card is open, where several stacks share it so another part of the page can open one. */
+export type OpenState = [string | null, (id: string | null) => void];
+
+/** The stack over `order`, its cards by id, focus moved through `focusOn`; its own open card unless `shared`. */
+export function useCardStack(
+  order: string[],
+  focusOn: (id: string) => void,
+  shared?: OpenState,
+): CardStack {
+  const own = useState<string | null>(null);
+  const [openId, setOpenId] = shared ?? own;
   const open = useCallback(
     (id: string) => {
       setOpenId(id);

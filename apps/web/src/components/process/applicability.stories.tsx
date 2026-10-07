@@ -33,6 +33,7 @@ const recording = (draft: ProcessDefinition, findings: object[] = []) =>
             blocking: false,
             sentences: sentinelSentences(definition),
             changes: [],
+            checks_unavailable: null,
           });
         },
       ],

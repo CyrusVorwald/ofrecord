@@ -1,8 +1,7 @@
-import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
-import { problemAt, Select } from "@/components/fields";
+import { problemAt, Select, selectOptions } from "@/components/fields";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import { objectList, type Project, processList } from "@/lib/tables";
@@ -96,11 +95,7 @@ function CreateProcess({
           problem={problemAt(create.error, "object_id")}
           className="md:w-auto"
         >
-          {objects.map((o) => (
-            <NativeSelectOption key={o.id} value={o.id}>
-              {o.name}
-            </NativeSelectOption>
-          ))}
+          {selectOptions(objects.map((o) => [o.id, o.name]))}
         </Select>
       }
       onClose={onClose}

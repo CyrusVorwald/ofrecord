@@ -413,6 +413,29 @@ describe("checks on a process definition", () => {
       [["requirements", 0, "checks", 0, "question"], "Enter a question."],
     ]);
   });
+
+  it("says in plain words what a score's empty bound, an empty comparison, and a margin below 0 need", () => {
+    const result = ProcessDefinition.safeParse(
+      withChecks([
+        check({ answer: { type: "score", max: 5, expectAtLeast: 3 } }),
+        check({
+          answer: { type: "value", of: "number", compare: { op: "=", with: { field: "" } } },
+        }),
+        check({
+          answer: {
+            type: "value",
+            of: "number",
+            compare: { op: "=", with: { field: "a" }, within: -1 },
+          },
+        }),
+      ]),
+    );
+    expect(result.error?.issues.map((i) => [i.path.slice(3).join("."), i.message])).toEqual([
+      ["0.answer.min", "Enter a number."],
+      ["1.answer.compare.with.field", "Choose a field or fact."],
+      ["2.answer.compare.within", "Within is 0 or more."],
+    ]);
+  });
 });
 
 describe("a definition's checks as an author gives them", () => {

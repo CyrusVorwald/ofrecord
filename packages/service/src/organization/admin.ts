@@ -40,7 +40,7 @@ const rowOf = <K extends keyof Rows>(tx: Tx, table: K, id: string) =>
 
 /**
  * The audit entry of an administration write (docs/security.md, Application audit log), and its
- * event; an Organization setting has none until a page shows it live.
+ * event, Organization-level with no payload, which the settings and every process read again.
  */
 export async function record(
   ctx: OperationContext,
@@ -58,8 +58,7 @@ export async function record(
     subjectId,
     detail,
   });
-  if (subjectKind !== "organization")
-    ctx.emit([{ type: `${subjectKind}.changed`, subjectId, projectId: null, payload: {} }]);
+  ctx.emit([{ type: `${subjectKind}.changed`, subjectId, projectId: null, payload: {} }]);
   return entry;
 }
 

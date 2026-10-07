@@ -55,6 +55,8 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "member.changed": keys.administration,
   "role_grant.changed": keys.administration,
   "project.changed": () => [keys.lists("projects")],
+  // The ceiling in force is in the settings and in every check of a process's draft (A).
+  "organization.changed": () => [keys.organizationSettings(), keys.lists("processes")],
 };
 
 /** A change to the case itself also changes what its commands would do. */

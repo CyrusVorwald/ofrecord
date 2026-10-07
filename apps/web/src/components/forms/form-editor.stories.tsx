@@ -95,6 +95,14 @@ export const PurchaseRequest: Story = {
     ).toBeVisible();
     await expect(preview(canvas).queryByRole("button", { name: /Start case/ })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Discard changes" })).toBeNull();
+    // A form's checks are edited with the process that takes it in.
+    await expect(
+      canvas.getByText("Checks on this form are set in each process that takes it in."),
+    ).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Purchase request" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/processes/purchase-request/edit",
+    );
   },
 };
 

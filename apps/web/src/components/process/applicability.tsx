@@ -7,8 +7,9 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { AddButton } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
-import { Select, TextField } from "@/components/fields";
+import { Select, selectOptions, TextField } from "@/components/fields";
 import { type Option, optionsOf } from "@/components/objects/options-editor";
+import { comparisonLabels } from "@/lib/format";
 import {
   applicabilityOf,
   type Comparison,
@@ -19,13 +20,10 @@ import { attributeList } from "@/lib/tables";
 import type { Editing } from "./part-card";
 
 const numeric = new Set<string>(numericAttributeTypes);
-const comparisons: [Comparison, string][] = [
-  ["is", "is"],
-  [">=", "is at least"],
-  [">", "is more than"],
-  ["<=", "is at most"],
-  ["<", "is less than"],
-];
+// A test's equality is "is", which the labels write as "=".
+const comparisons = Object.entries(comparisonLabels).map(
+  ([op, text]) => [op === "=" ? "is" : op, text] as [Comparison, string],
+);
 
 /** A typed value as it is sent: a number where it reads as one, else the text as typed. */
 const typed = (text: string): Literal =>
@@ -86,7 +84,7 @@ export function Applicability({
     );
   const at = (i: number, field: string) => `${id}-${i}-${field}`;
   return (
-    <FieldSet className="gap-3 md:col-span-2">
+    <FieldSet id={id} tabIndex={-1} className="gap-3 outline-none md:col-span-2">
       <FieldLegend variant="label">Applies when</FieldLegend>
       {conditions.map((c, i) => {
         const attribute = attributes.find((a) => a.slug === c.attribute);
@@ -140,13 +138,9 @@ export function Applicability({
                 value={c.op}
                 onChange={(op) => set(i, { ...c, op: op as Comparison })}
               >
-                {comparisons
-                  .filter(([op]) => op === "is" || op === c.op || numeric.has(type))
-                  .map(([op, text]) => (
-                    <NativeSelectOption key={op} value={op}>
-                      {text}
-                    </NativeSelectOption>
-                  ))}
+                {selectOptions(
+                  comparisons.filter(([op]) => op === "is" || op === c.op || numeric.has(type)),
+                )}
               </Select>
               {choices ? (
                 <Select
@@ -161,11 +155,7 @@ export function Applicability({
                   {c.value === "" && (
                     <NativeSelectOption value="">Choose a value</NativeSelectOption>
                   )}
-                  {choices.map((o) => (
-                    <NativeSelectOption key={o.id} value={o.id}>
-                      {o.label}
-                    </NativeSelectOption>
-                  ))}
+                  {selectOptions(choices.map((o) => [o.id, o.label]))}
                 </Select>
               ) : (
                 <TextField

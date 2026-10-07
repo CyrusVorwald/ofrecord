@@ -117,6 +117,7 @@ export const AddStage: Story = {
                 blocking: false,
                 sentences: sentinelSentences(staged),
                 changes: [],
+                checks_unavailable: null,
               }),
       ],
     ],

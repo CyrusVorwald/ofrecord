@@ -10,7 +10,7 @@ import {
   OpenCard,
   partActions,
 } from "@/components/card-stack";
-import { Check, Select, TextareaField, TextField } from "@/components/fields";
+import { Check, Select, selectOptions, TextareaField, TextField } from "@/components/fields";
 import { OptionsEditor, optionsOf } from "@/components/objects/options-editor";
 import {
   type Field as FormField,
@@ -113,11 +113,7 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
           problem={marked.type}
           onChange={(type) => update({ type: type as FormField["type"] })}
         >
-          {formFieldTypes.map((t) => (
-            <NativeSelectOption key={t} value={t}>
-              {attributeTypeLabels[t]}
-            </NativeSelectOption>
-          ))}
+          {selectOptions(formFieldTypes.map((t) => [t, attributeTypeLabels[t]]))}
         </Select>
       )}
       <Check

@@ -139,6 +139,8 @@ export const checkProcess = contract({
     sentences: DefinitionSentences,
     /** What saving the definition over `base_version_id` changes, a sentence each; empty without it. */
     changes: z.array(z.string()),
+    /** "Checks are unavailable in this deployment." while no Check would run, else null. */
+    checks_unavailable: z.string().nullable(),
   }),
   permissions: ["project.definitions.manage"],
   description:

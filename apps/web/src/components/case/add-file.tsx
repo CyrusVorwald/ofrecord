@@ -3,11 +3,12 @@ import { fileName, MAX_NAME_LENGTH, MAX_UPLOAD_BYTES } from "@ofrecord/schemas/l
 import { Button } from "@ofrecord/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
-import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { NativeSelect } from "@ofrecord/ui/components/native-select";
 import { Progress, ProgressLabel, ProgressValue } from "@ofrecord/ui/components/progress";
 import { type DragEvent, type FormEvent, useId, useRef, useState } from "react";
 import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
+import { selectOptions } from "@/components/fields";
 import { Section } from "@/components/section";
 import { ApiError, type Output } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
@@ -129,11 +130,7 @@ export function AddFile({
               data-touch
               className="w-full"
             >
-              {accepts.map((t) => (
-                <NativeSelectOption key={t.slug} value={t.slug}>
-                  {t.name}
-                </NativeSelectOption>
-              ))}
+              {selectOptions(accepts.map((t) => [t.slug, t.name]))}
             </NativeSelect>
           </Field>
         ) : (

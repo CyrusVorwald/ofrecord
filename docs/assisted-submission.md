@@ -146,7 +146,7 @@ A result whose model reports no confidence drops "Confidence {percent}." from th
 
 ### The Process author
 
-"Checks are unavailable in this deployment." where the adapter is absent or the ceiling is `off`, and the findings under Verification.
+"Checks are unavailable in this deployment." where the adapter is absent or the ceiling is `off`, once, as `check-process` answers it in `checks_unavailable`, and the findings under Verification, each on the card of the Check it is about. A Form's Checks are edited with the Process that takes it in, since they live in its definition ([Client architecture](client-architecture.md), Checks).
 
 ## Holding a submission
 

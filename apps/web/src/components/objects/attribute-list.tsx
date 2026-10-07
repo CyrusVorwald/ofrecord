@@ -22,7 +22,7 @@ import {
 import { CommandButton } from "@/components/command-button";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
-import { Check, Select, TextField, useProblems } from "@/components/fields";
+import { Check, Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { usePaletteGroups } from "@/components/shell/command-palette";
 import { useFocusOn } from "@/lib/focus";
@@ -385,11 +385,7 @@ function TypeFields({
           onChange={(type) => set({ type: type as AttributeTypeName, config: {} })}
           problem={problems.type}
         >
-          {attributeTypeNames.map((t) => (
-            <NativeSelectOption key={t} value={t}>
-              {attributeTypeLabels[t]}
-            </NativeSelectOption>
-          ))}
+          {selectOptions(attributeTypeNames.map((t) => [t, attributeTypeLabels[t]]))}
         </Select>
       )}
       {choices.has(draft.type) && (
@@ -437,13 +433,7 @@ function TypeFields({
           problem={problems["config.object_id"]}
         >
           <NativeSelectOption value="">Choose an object</NativeSelectOption>
-          {objects
-            .filter((o) => !o.archived_at)
-            .map((o) => (
-              <NativeSelectOption key={o.id} value={o.id}>
-                {o.name}
-              </NativeSelectOption>
-            ))}
+          {selectOptions(objects.filter((o) => !o.archived_at).map((o) => [o.id, o.name]))}
         </Select>
       )}
     </>

@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { FieldProblem } from "@/components/field-problem";
-import { problemAt, Select } from "@/components/fields";
+import { problemAt, Select, selectOptions } from "@/components/fields";
 import { kindLabels, kinds } from "@/lib/format";
 import { uniqueId } from "@/lib/process-draft";
 import { roleList } from "@/lib/tables";
@@ -86,11 +86,7 @@ function AddRequirementForm({
         <>
           {offered.length > 0 && (
             <Select id={`${id}-which`} label="Requirement" value={chosen} onChange={setChosen}>
-              {offered.map((o) => (
-                <NativeSelectOption key={o.id} value={o.id}>
-                  {o.name}
-                </NativeSelectOption>
-              ))}
+              {selectOptions(offered.map((o) => [o.id, o.name]))}
               <NativeSelectOption value="">A new requirement</NativeSelectOption>
             </Select>
           )}
@@ -115,11 +111,7 @@ function AddRequirementForm({
                 value={kind}
                 onChange={(value) => setKind(value as Requirement["kind"])}
               >
-                {kinds.map((k) => (
-                  <NativeSelectOption key={k} value={k}>
-                    {kindLabels[k]}
-                  </NativeSelectOption>
-                ))}
+                {selectOptions(kinds.map((k) => [k, kindLabels[k]]))}
               </Select>
               <Select
                 id={`${id}-role`}
@@ -129,11 +121,7 @@ function AddRequirementForm({
                 onChange={setRole}
               >
                 <NativeSelectOption value="">Choose a role</NativeSelectOption>
-                {roles.map((r) => (
-                  <NativeSelectOption key={r} value={r}>
-                    {r}
-                  </NativeSelectOption>
-                ))}
+                {selectOptions(roles.map((r) => [r, r]))}
               </Select>
             </>
           )}

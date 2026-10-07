@@ -4,7 +4,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "../testing/render-hook";
 import { ApiError, apiFetch, type Output } from "./api";
-import { findingTarget, problemsOf, useProcessCheck } from "./process-check";
+import { findingTarget, marked, type Problem, problemsOf, useProcessCheck } from "./process-check";
 
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -17,41 +17,162 @@ const invalid = (issues: { path: (string | number)[]; message: string }[]) =>
     issues,
   });
 
+const draft = {
+  requirements: [
+    { id: "documents" },
+    { id: "budget", checks: [{ id: "amount" }, { id: "vendor" }, { id: "total" }] },
+  ],
+  stages: [{ id: "review" }],
+  milestones: [{ id: "submitted" }, { id: "approved" }, { id: "done" }],
+  forms: [{ form: "purchase-request", checks: [{ id: "named" }, { id: "reason" }] }],
+  documentTypes: [{ type: "quote", checks: [{ id: "on-quote" }] }],
+} as unknown as ProcessDefinition;
+const placed = (issues: [(string | number)[], string][]) =>
+  problemsOf(invalid(issues.map(([path, message]) => ({ path, message }))), draft);
+
 describe("checking a process draft", () => {
-  it("puts each issue of a 400 at its part's field, the process's, or with the rest", () => {
+  it("puts each issue of a 400 at a part's field it draws, the process's, or the part alone", () => {
+    const budget = { section: "requirements", id: "budget" };
+    const documents = { section: "requirements", id: "documents" };
     expect(
-      problemsOf(
-        invalid([
-          { path: ["definition", "requirements", 1, "name"], message: "Enter a name." },
-          { path: ["definition", "requirements", 1, "name"], message: "Second." },
-          {
-            path: ["definition", "requirements", 0, "requires", "documents", 0, "type"],
-            message: "Too small.",
-          },
-          { path: ["definition", "stages", 0, "name"], message: "Stage name." },
-          { path: ["definition", "milestones", 2, "requires"], message: "Milestone." },
-          { path: ["definition", "intake"], message: "Choose an intake form." },
-          { path: ["definition", "intake"], message: "Second intake." },
-          { path: ["definition", "intake", 0], message: "Deep intake." },
-          { path: ["definition", "stages", "x", "name"], message: "Bad index." },
-          { path: ["definition", "description"], message: "Description." },
-          { path: ["definition", "name"], message: "Process name." },
-          { path: ["object_id"], message: "Object." },
-        ]),
-      ),
-    ).toEqual({
-      requirements: { 1: { name: "Enter a name." }, 0: { requires: "Too small." } },
-      stages: { 0: { name: "Stage name." } },
-      milestones: { 2: { requires: "Milestone." } },
-      process: { intake: "Choose an intake form.", description: "Description." },
-      other: ["Deep intake.", "Bad index.", "Process name.", "Object."],
-    });
-    expect(problemsOf(new Error("no"))).toBeNull();
+      placed([
+        [["definition", "requirements", 1, "name"], "Enter a name."],
+        [["definition", "requirements", 1, "name"], "Second."],
+        [["definition", "requirements", 0, "requires", "documents", 0, "type"], "Too small."],
+        [["definition", "requirements", 0, "outcomes", 0, "name"], "Outcome."],
+        [["definition", "requirements", 5, "name"], "Gone."],
+        [["definition", "stages", 0, "completesAt"], "Stage."],
+        [["definition", "milestones", 2, "requires"], "Milestone."],
+        [["definition", "intake"], "Choose an intake form."],
+        [["definition", "intake", 0], "Deep intake."],
+        [["definition", "stages", "x", "name"], "Bad index."],
+        [["definition", "description"], "Description."],
+        [["definition", "name"], "Process name."],
+        [["object_id"], "Object."],
+      ]),
+    ).toEqual([
+      { message: "Enter a name.", target: budget, field: "name" },
+      { message: "Second.", target: budget, field: "name" },
+      { message: "Too small.", target: documents, field: "requires" },
+      { message: "Outcome.", target: documents },
+      { message: "Gone." },
+      { message: "Stage.", target: { section: "stages", id: "review" }, field: "completesAt" },
+      { message: "Milestone.", target: { section: "milestones", id: "done" }, field: "requires" },
+      { message: "Choose an intake form.", field: "intake" },
+      { message: "Deep intake." },
+      { message: "Bad index." },
+      { message: "Description.", field: "description" },
+      { message: "Process name." },
+      { message: "Object." },
+    ]);
+    expect(problemsOf(new Error("no"), draft)).toBeNull();
     expect(
       problemsOf(
         new ApiError(422, { error: { code: "refused", message: "No.", request_id: "r" } }),
+        draft,
       ),
     ).toBeNull();
+  });
+
+  it("puts an issue about a check at a field its card draws, else at the card alone", () => {
+    const at = (section: string, id: string, check: string) => ({ section, id, check });
+    const amount = at("requirements", "budget", "amount");
+    const checks = ["definition", "requirements", 1, "checks"];
+    expect(
+      placed([
+        [[...checks, 0, "question"], "Q."],
+        [[...checks, 2, "name"], "Name."],
+        [["definition", "forms", 0, "checks", 1, "answer", "choices", 0, "label"], "Label."],
+        [["definition", "documentTypes", 0, "checks", 0, "reads"], "Reads."],
+        [checks, "A requirement takes at most 20 checks."],
+        [[...checks, 0, "id"], "The id steering-probe is kept for the product's own check."],
+        [[...checks, 0, "answer", "choices"], "A check offers at most 20 choices."],
+        [[...checks, 0, "answer", "compare", "with"], "Invalid input"],
+        [[...checks, 1, "answer", "compare", "with", "fact"], "Choose a field or fact."],
+        [[...checks, 0, "answer", "compare", "within"], "Within is 0 or more."],
+        [[...checks, 0, "answer", "min"], "Enter a number."],
+        [[...checks, 0, "reads"], "A check reads each input once."],
+        [[...checks, 0, "answer"], 'Unrecognized key: "choices"'],
+        [[...checks, 0, "reads", 0, "role"], "Too small."],
+        [[...checks, 9, "name"], "No such check."],
+        [["definition", "forms"], "Each form appears once."],
+        [["definition", "forms", 0, "form"], "Form."],
+        [["definition", "documentTypes", 3, "checks", 0, "name"], "No such type."],
+        [["definition", "stages", 0, "checks", 0, "name"], "Not a place."],
+      ]),
+    ).toEqual([
+      { message: "Q.", target: amount, field: "question" },
+      { message: "Name.", target: at("requirements", "budget", "total"), field: "name" },
+      {
+        message: "Label.",
+        target: at("forms", "purchase-request", "reason"),
+        field: "answer.choices.0.label",
+      },
+      { message: "Reads.", target: at("documentTypes", "quote", "on-quote"), field: "reads" },
+      {
+        message: "A requirement takes at most 20 checks.",
+        target: { section: "requirements", id: "budget" },
+      },
+      { message: "The id steering-probe is kept for the product's own check.", target: amount },
+      { message: "A check offers at most 20 choices.", target: amount, field: "answer.choices" },
+      { message: "Invalid input", target: amount, field: "answer.compare.with" },
+      {
+        message: "Choose a field or fact.",
+        target: at("requirements", "budget", "vendor"),
+        field: "answer.compare.with",
+      },
+      { message: "Within is 0 or more.", target: amount, field: "answer.compare.within" },
+      { message: "Enter a number.", target: amount, field: "answer.min" },
+      { message: "A check reads each input once.", target: amount, field: "reads" },
+      { message: 'Unrecognized key: "choices"', target: amount, field: "answer" },
+      { message: "Too small.", target: amount },
+      { message: "No such check.", target: { section: "requirements", id: "budget" } },
+      { message: "Each form appears once." },
+      { message: "Form." },
+      { message: "No such type." },
+      { message: "Not a place.", target: { section: "stages", id: "review" } },
+    ]);
+  });
+
+  it("gives a card the first problem at each field it draws, and the process its own", () => {
+    const problems = placed([
+      [["definition", "requirements", 1, "checks", 0, "question"], "Q."],
+      [["definition", "requirements", 1, "checks", 0, "question"], "Second."],
+      [["definition", "requirements", 1, "checks", 0, "id"], "Id."],
+      [["definition", "requirements", 1, "name"], "Name."],
+      [["definition", "intake"], "Intake."],
+    ]) as Problem[];
+    expect(marked(problems, { section: "requirements", id: "budget", check: "amount" })).toEqual({
+      question: "Q.",
+    });
+    expect(marked(problems, { section: "requirements", id: "budget" })).toEqual({ name: "Name." });
+    expect(marked(problems)).toEqual({ intake: "Intake." });
+  });
+
+  it("ties a finding to its first check in the draft where it is held, before its requirement", () => {
+    const def = {
+      requirements: [{ id: "documents" }, { id: "budget", checks: [{ id: "amount" }] }],
+      milestones: [],
+      forms: [{ form: "purchase-request", checks: [{ id: "vendor-named" }] }],
+      documentTypes: [{ type: "quote", checks: [{ id: "vendor-on-quote" }] }],
+    } as unknown as ProcessDefinition;
+    const finding = { code: "check-reads", level: "ok" as const, message: "M." };
+    expect(
+      findingTarget({ ...finding, checkIds: ["amount"], requirementIds: ["documents"] }, def),
+    ).toEqual({ section: "requirements", id: "budget", check: "amount" });
+    expect(findingTarget({ ...finding, checkIds: ["gone", "vendor-named"] }, def)).toEqual({
+      section: "forms",
+      id: "purchase-request",
+      check: "vendor-named",
+    });
+    expect(findingTarget({ ...finding, checkIds: ["vendor-on-quote"] }, def)).toEqual({
+      section: "documentTypes",
+      id: "quote",
+      check: "vendor-on-quote",
+    });
+    expect(
+      findingTarget({ ...finding, checkIds: ["gone"], requirementIds: ["documents"] }, def),
+    ).toEqual({ section: "requirements", id: "documents" });
   });
 
   it("ties a finding to its first requirement in the draft, else its first milestone", () => {
@@ -140,6 +261,6 @@ describe("useProcessCheck", () => {
     expect(result.current.problems).toBeNull();
     await wait(400);
     await wait(0);
-    expect(result.current.problems).toEqual(problemsOf(refusal));
+    expect(result.current.problems).toEqual(problemsOf(refusal, draft("d")));
   });
 });

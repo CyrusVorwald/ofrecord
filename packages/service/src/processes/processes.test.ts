@@ -633,17 +633,19 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     const definition = withRequirement("documents", {
       checks: [{ ...quoteTotal, setting: "require", answer: compared as typeof quoteTotal.answer }],
     });
-    const said = async (code: string) =>
-      (
-        await h.run<{ findings: { code: string; message: string }[] }>("check-process", "admin", {
+    const checked = () =>
+      h.run<{ findings: { code: string; message: string }[]; checks_unavailable: string | null }>(
+        "check-process",
+        "admin",
+        {
           project_id: h.organization.projectId,
           object_id: installed.object_id,
           process_id: installed.process.id,
           definition,
-        })
-      ).findings
-        .filter((f) => f.code === code)
-        .map((f) => f.message);
+        },
+      );
+    const said = async (code: string) =>
+      (await checked()).findings.filter((f) => f.code === code).map((f) => f.message);
     expect(await said("check-compare-type")).toEqual([
       "Total on the quote compares an amount with Counts, which is a list.",
     ]);
@@ -653,7 +655,11 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       expect(await said("checks-unavailable")).toEqual([
         "Checks are unavailable in this deployment, so Total on the quote will not run.",
       ]);
+      expect((await checked()).checks_unavailable).toBe(
+        "Checks are unavailable in this deployment.",
+      );
       h.useModel(scriptedModel({ describe: { answerTypes: ["yes_no"] } }));
+      expect((await checked()).checks_unavailable).toBeNull();
       expect(await said("check-unsupported-answer")).toEqual([
         "Total on the quote asks for a value, which this deployment's model cannot give.",
       ]);

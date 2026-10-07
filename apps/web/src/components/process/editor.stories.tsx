@@ -31,6 +31,7 @@ const answer = (fields: object = {}) => ({
   blocking: false,
   sentences: sentinelSentences(changed),
   changes: [],
+  checks_unavailable: null,
   ...fields,
 });
 const checking = /POST .*\/process-check$/;
@@ -203,9 +204,11 @@ export const FieldProblem: Story = {
     ).toBeVisible();
     await expect(save(canvas)).toHaveAccessibleDescription(/Fix the marked fields to save\.$/);
     // With the draft's fields in question the server sends no sentences, so a card reads the
-    // sentence its version saved.
+    // sentence its version saved, and closed, the problem a save named in it.
     await userEvent.click(
-      canvas.getByRole("button", { name: purchaseSentences.requirements.budget }),
+      canvas.getByRole("button", {
+        name: `${purchaseSentences.requirements.budget} Sentinel enter a name.`,
+      }),
     );
     const name = within(canvas.getByRole("group", { name: "Sentinel budget review" })).getByRole(
       "textbox",

@@ -9,6 +9,7 @@ import {
   mintId,
   movePart,
   moveRequirement,
+  patched,
   removeMilestone,
   removeRequirement,
   removeStage,
@@ -165,6 +166,16 @@ describe("the process draft", () => {
       assignment: { role: "Finance" },
     });
     expect(setDescription(setDescription(purchase, "Why"), "")).toEqual(purchase);
+    // A check's margin or a score's bound emptied is no key at all, so the draft is as saved.
+    type Margin = { op: string; within?: number | undefined };
+    const compare: Margin = { op: "=" };
+    const kept = new Set<string>();
+    expect(patched(patched(compare, { within: 2 }, kept), { within: undefined }, kept)).toEqual(
+      compare,
+    );
+    const score: { max: number; min?: number | undefined } = { max: 10 };
+    expect(patched<typeof score>({ ...score, min: 0 }, { min: undefined }, kept)).toEqual(score);
+    expect(patched(score, { min: 0 }, kept)).toEqual({ ...score, min: 0 });
   });
 
   it("moves a requirement past its neighbour in its tier, and no further", () => {
