@@ -1,5 +1,6 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
+import { formatDate } from "@ofrecord/engine";
 import type { Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
@@ -32,6 +33,10 @@ export type LinkRejection =
   | "unknown"
   | "wrong_actor"
   | "sign_in_required";
+
+/** How long a link works, as its notice and its page say it. */
+export const linkLife = (expiresAt: Date): string =>
+  `This link works once, until ${formatDate(expiresAt)}.`;
 
 /** What each rejection tells the person, in plain words; the first four are a page's heading. */
 export const linkRejectionMessages: Record<LinkRejection, string> = {
@@ -112,8 +117,6 @@ export type Resolved =
       organizationId?: string;
       linkId?: string;
       actorId?: string;
-      /** For a used link: its Assignment and when it was used, so its page can say what was decided. */
-      used?: { assignmentId: string; at: Date };
     };
 
 interface LinkRow {
@@ -147,14 +150,7 @@ export async function resolveMagicLink(db: Db, secret: string, now: Date): Promi
   const row = await linkBySecret(db, secret);
   if (!row) return { ok: false, reason: "unknown" };
   const known = { organizationId: row.organization_id, linkId: row.id, actorId: row.actor_id };
-  if (row.used_at) {
-    return {
-      ok: false,
-      reason: "used",
-      ...known,
-      used: { assignmentId: row.assignment_id, at: row.used_at },
-    };
-  }
+  if (row.used_at) return { ok: false, reason: "used", ...known };
   if (row.revoked_at) return { ok: false, reason: "revoked", ...known };
   if (row.expires_at.getTime() <= now.getTime()) return { ok: false, reason: "expired", ...known };
   const session: BoundSession = { organizationId: row.organization_id, actorId: row.actor_id };

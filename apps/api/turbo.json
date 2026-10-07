@@ -4,7 +4,12 @@
   "tags": ["app"],
   "tasks": {
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/dev/documents/**", "$TURBO_ROOT$/apps/web/src/**"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.env.example",
+        "$TURBO_ROOT$/dev/keycloak/ofrecord-realm.json",
+        "$TURBO_ROOT$/apps/web/src/**"
+      ]
     }
   }
 }

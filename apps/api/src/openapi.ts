@@ -7,14 +7,13 @@ import {
   Meta,
   pathFields,
   RefusedError,
+  unwrapped,
 } from "@ofrecord/schemas";
-import { fileSizeText, unwrapped } from "@ofrecord/service";
+import { API_BODY_LIMIT } from "@ofrecord/schemas/limits";
+import { fileSizeText } from "@ofrecord/service";
 import { z } from "zod";
 import { SESSION_COOKIE } from "./caller.ts";
 import { API_BASE, inputShape } from "./router.ts";
-
-/** Files go to storage by signed URL, never through `/api`, so a larger body is refused. */
-export const API_BODY_LIMIT = 4 * 1024 * 1024;
 
 type ErrorResponse = { description: string; body: z.ZodType };
 
@@ -97,6 +96,35 @@ const responseHeaders = z.object({
 const forQuery = (schema: z.ZodType): z.ZodType =>
   unwrapped(schema) instanceof z.ZodUnion ? z.boolean().optional() : schema;
 
+/** Where an operation's input travels: path fields, the query on a read or `dry_run` on a command, a JSON body, and `Idempotency-Key` on a write. */
+function requestOf(op: OperationDefinition) {
+  const shape = inputShape(op);
+  const inPath = new Set(pathFields(op.path));
+  const params = Object.fromEntries(Object.entries(shape).filter(([k]) => inPath.has(k)));
+  const rest = Object.fromEntries(Object.entries(shape).filter(([k]) => !inPath.has(k)));
+  const isRead = op.method === "GET";
+  const query = isRead
+    ? Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, forQuery(v)]))
+    : op.kind === "command"
+      ? { dry_run: z.boolean().optional() }
+      : {};
+  return {
+    ...(Object.keys(params).length ? { params: z.object(params) } : {}),
+    ...(Object.keys(query).length ? { query: z.object(query) } : {}),
+    ...(!isRead && Object.keys(rest).length
+      ? {
+          body: {
+            required: Object.values(rest).some((v) => !v.safeParse(undefined).success),
+            content: { "application/json": { schema: z.object(rest) } },
+          },
+        }
+      : {}),
+    ...(op.kind !== "read"
+      ? { headers: z.object({ "Idempotency-Key": z.string().optional() }) }
+      : {}),
+  };
+}
+
 /**
  * The OpenAPI 3.1 document, emitted from the same registry the router binds (docs/api-surface.md):
  * one operation per entry, `operationId` its name, tags by group, the safety tier, kind, and
@@ -104,7 +132,6 @@ const forQuery = (schema: z.ZodType): z.ZodType =>
  * operation can answer. The envelope's shapes come from `@ofrecord/schemas` (envelope.ts), each under
  * its zod `id`, so they appear once under `components.schemas` and by `$ref` everywhere else.
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function registerOperations(app: OpenAPIHono, operations: readonly OperationDefinition[]) {
   app.openAPIRegistry.registerComponent("securitySchemes", "session", {
     type: "apiKey",
@@ -119,16 +146,6 @@ export function registerOperations(app: OpenAPIHono, operations: readonly Operat
         { description, content: { "application/json": { schema: body } } },
       ]),
     );
-    const shape = inputShape(op);
-    const inPath = new Set(pathFields(op.path));
-    const params = Object.fromEntries(Object.entries(shape).filter(([k]) => inPath.has(k)));
-    const rest = Object.fromEntries(Object.entries(shape).filter(([k]) => !inPath.has(k)));
-    const isRead = op.method === "GET";
-    const query = isRead
-      ? Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, forQuery(v)]))
-      : op.kind === "command"
-        ? { dry_run: z.boolean().optional() }
-        : {};
     app.openAPIRegistry.registerPath({
       method: op.method.toLowerCase() as "get" | "post" | "patch" | "delete",
       path: `${API_BASE}${op.path}`,
@@ -142,21 +159,7 @@ export function registerOperations(app: OpenAPIHono, operations: readonly Operat
       ...(op.destructive ? { "x-ofrecord-destructive": true } : {}),
       ...(op.errors?.length ? { "x-ofrecord-refusals": op.errors } : {}),
       ...(op.confirmation ? { "x-ofrecord-confirmation": op.confirmation } : {}),
-      request: {
-        ...(Object.keys(params).length ? { params: z.object(params) } : {}),
-        ...(Object.keys(query).length ? { query: z.object(query) } : {}),
-        ...(!isRead && Object.keys(rest).length
-          ? {
-              body: {
-                required: Object.values(rest).some((v) => !v.safeParse(undefined).success),
-                content: { "application/json": { schema: z.object(rest) } },
-              },
-            }
-          : {}),
-        ...(op.kind !== "read"
-          ? { headers: z.object({ "Idempotency-Key": z.string().optional() }) }
-          : {}),
-      },
+      request: requestOf(op),
       responses: {
         [op.status ?? 200]: {
           description:

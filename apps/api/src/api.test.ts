@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { sql, withSession } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createOrganizationCommand } from "./create-organization.ts";
@@ -566,6 +567,23 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
       { display_name: "Ada Approver", role: "Approver", project: "purchasing" },
       { display_name: "Riley Requester", role: "Requester", project: "purchasing" },
     ]);
+    // Its Members are the compose Keycloak realm's users, each under the realm's name for them.
+    const realm = JSON.parse(
+      readFileSync(new URL("../../../dev/keycloak/ofrecord-realm.json", import.meta.url), "utf8"),
+    ) as { users: { email: string; firstName: string; lastName: string }[] };
+    const members = await withSession(
+      t.harness.db,
+      { organizationId: seeded.id, actorId: seeded.systemActorId },
+      (tx) =>
+        tx.execute(
+          "SELECT m.email, a.display_name FROM members m JOIN actors a ON a.id = m.actor_id ORDER BY m.email",
+        ),
+    );
+    expect(members.rows).toEqual(
+      realm.users
+        .map((u) => ({ email: u.email, display_name: `${u.firstName} ${u.lastName}` }))
+        .sort((a, b) => (a.email < b.email ? -1 : 1)),
+    );
     // No project unless one is named: the administrator's first act is "New project".
     const created = await createOrganizationCommand(t.service, {
       name: "Acme",

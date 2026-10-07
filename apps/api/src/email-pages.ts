@@ -1,6 +1,4 @@
-import { formatDate } from "@ofrecord/engine";
-import { COMMENT_MAX } from "@ofrecord/schemas/comment-text";
-import { MAX_NAME_LENGTH } from "@ofrecord/schemas/limits";
+import { COMMENT_MAX, MAX_NAME_LENGTH } from "@ofrecord/schemas/limits";
 import {
   type CaseHeading,
   commentHtml,
@@ -11,6 +9,7 @@ import {
   linkRejectionMessages,
   type RejectedLinkView,
   startedSentence,
+  type UsedLinkView,
 } from "@ofrecord/service";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
@@ -104,7 +103,12 @@ const signedInAsSomeoneElse = (signedInAs: string, recipient: string) =>
 export function signInPage(
   c: Context,
   status: PageStatus,
-  view: { organization: string; recipient: string; signedInAs?: string; href: string },
+  view: {
+    organization: string;
+    recipient: string;
+    signedInAs?: string;
+    signIn: Pick<LandingView["signIn"], "href" | "sentence">;
+  },
 ) {
   const title = view.signedInAs ? "Signed in as someone else" : "Sign in to decide";
   return page(
@@ -115,7 +119,7 @@ export function signInPage(
 <div class="flex flex-col gap-4">${heading(title)}${
       view.signedInAs
         ? signedInAsSomeoneElse(view.signedInAs, view.recipient)
-        : html`<p class="text-pretty">This decision needs ${view.recipient} to sign in first.</p>${signInButton(view.href)}`
+        : html`<p class="text-pretty">${view.signIn.sentence}</p>${signInButton(view.signIn.href)}`
     }</div>`,
     view.signedInAs ? { csp: policyWithSignOut } : {},
   );
@@ -143,10 +147,9 @@ function uploadForm(secret: string, view: LandingView, typed: Typed) {
   const refused = typed.uploadRefusal ? refusal("Not added", typed.uploadRefusal) : "";
   // Nothing more can be added now, but the reason the last file was not still shows.
   if (!upload.allowed) return refused;
-  const missing = upload.accepts.filter((t) => t.missing);
   return html`<form method="post" action="${base(secret)}/evidence" enctype="multipart/form-data" class="${ui.card}">
 <div class="${ui.cardContent} flex flex-col gap-5 text-base">
-${missing.length ? html`<p class="text-pretty">Add what is still needed: ${missing.map((t) => t.name).join(", ")}.</p>` : ""}
+${upload.stillNeeded ? html`<p class="text-pretty">${upload.stillNeeded}</p>` : ""}
 ${refused}
 <div class="flex flex-col gap-2"><label for="upload-type" class="${ui.label}">What is it?</label>
 <div class="${ui.selectWrapper}" data-size="touch"><select id="upload-type" name="document_type_slug" data-size="touch" class="${ui.select}">${upload.accepts.map(
@@ -215,7 +218,7 @@ ${
 function actions(secret: string, view: LandingView, typed: Typed, signedInAs?: string) {
   if (signedInAs) return signedInAsSomeoneElse(signedInAs, view.recipient.name);
   if (view.signIn.required && !view.signIn.satisfied) {
-    return html`<div class="flex flex-col gap-4"><p class="text-pretty">This decision needs you to sign in first.</p>
+    return html`<div class="flex flex-col gap-4"><p class="text-pretty">${view.signIn.sentence}</p>
 ${signInButton(view.signIn.href)}</div>`;
   }
   const done = typed.done === "file" ? alert("success", "File added") : "";
@@ -242,7 +245,7 @@ const facts = (items: { label: string; value: string }[]) =>
  * What the Requirement still needs of this person: its name, who it waits on and when it is due,
  * what is missing, then, quietly, why this person may act and why the Requirement applies.
  */
-function lead(view: LandingView) {
+function asked(view: LandingView) {
   const r = view.requirement;
   return html`<section class="flex flex-col gap-3">
 <h2 class="text-lg font-semibold tracking-tight">${r.name}</h2>
@@ -298,20 +301,15 @@ ${
  */
 function comments(view: LandingView) {
   if (!view.comments.length) return "";
-  const names = (id: string) => view.names[id] ?? "Someone";
   const item = (c: LandingComment): Markup =>
     html`<li class="flex flex-col gap-1"><p class="flex flex-wrap items-baseline gap-x-2 text-sm"><span class="font-medium">${c.author}</span><span class="text-muted-foreground">${c.at}</span></p>${
       c.body === null
         ? html`<p class="text-muted-foreground">${c.deletedBy ? `Deleted by ${c.deletedBy}` : "Deleted"}</p>`
-        : html`<div class="${ui.comment.body}">${raw(commentHtml(c.body, { names, classes: ui.comment }))}</div>`
+        : html`<div class="${ui.comment.body}">${raw(commentHtml(c.body, { names: view.names, classes: ui.comment }))}</div>`
     }${c.replies.length ? html`<ul class="mt-3 ml-6 flex flex-col gap-4 border-l pl-4">${c.replies.map(item)}</ul>` : ""}</li>`;
-  const earlier =
-    view.earlier === 1
-      ? "1 earlier comment is not shown."
-      : `${view.earlier} earlier comments are not shown.`;
   return html`<section class="flex flex-col gap-3">
 <h2 class="text-lg font-semibold tracking-tight">Comments</h2>
-${view.earlier ? html`<p class="text-sm text-muted-foreground">${earlier}</p>` : ""}
+${view.earlierText ? html`<p class="text-sm text-muted-foreground">${view.earlierText}</p>` : ""}
 <ul class="flex flex-col gap-5">${view.comments.map(item)}</ul>
 </section>`;
 }
@@ -335,15 +333,12 @@ export function landingPage(
     html`${header(view.organization.name, view.recipient.name)}
 ${caseHeading(view.case)}
 ${view.case.ended ? alert("default", "This case has ended", view.case.ended) : ""}
-${lead(view)}
+${asked(view)}
 ${facts(view.case.facts)}
 ${evidence(secret, view)}
 ${comments(view)}
 ${actions(secret, view, typed, other)}
-${footer([
-  `This link works once, until ${formatDate(view.link.expiresAt)}.`,
-  `Not ${view.recipient.name}? Please close this page.`,
-])}`,
+${footer([view.link.life, `Not ${view.recipient.name}? Please close this page.`])}`,
     other ? { csp: policyWithSignOut } : {},
   );
 }
@@ -351,21 +346,11 @@ ${footer([
 /**
  * The page after a decision, laid out as the page before it: whose it is and the Case, the
  * Decision in the engine's words addressed to the person, what happens next, the reason given,
- * and the facts the decision was made on.
+ * and the facts the decision was made on (`UsedLinkView`).
  */
 export function decidedPage(
   c: Context,
-  view: {
-    organization: string;
-    recipient: string;
-    case: CaseHeading;
-    /** "You chose Approve on 27 September 2026." */
-    decided: string;
-    /** The Case's end, or each Requirement still to be worked with who it waits on. */
-    next: { ended?: string; open: { name: string; explanation: string }[] };
-    rationale?: string;
-    facts: { label: string; value: string }[];
-  },
+  view: UsedLinkView & { organization: string; decided: string },
 ) {
   const { next } = view;
   return page(
@@ -385,8 +370,8 @@ ${
     : ""
 }
 ${
-  view.rationale
-    ? html`<dl class="flex flex-col gap-0.5"><dt class="text-sm text-muted-foreground">Reason</dt><dd class="text-pretty wrap-anywhere whitespace-pre-line">${view.rationale}</dd></dl>`
+  view.reason
+    ? html`<dl class="flex flex-col gap-0.5"><dt class="text-sm text-muted-foreground">Reason</dt><dd class="text-pretty wrap-anywhere whitespace-pre-line">${view.reason}</dd></dl>`
     : ""
 }
 ${facts(view.facts)}

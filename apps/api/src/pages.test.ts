@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { type AuthDeps, bindAuth } from "./auth.ts";
 import { decidedPage, landingPage, rejectionPage, signInPage } from "./email-pages.ts";
 import { pageCss } from "./page-style.ts";
-import { notice } from "./pages.ts";
+import { notice, pageHeaders } from "./pages.ts";
 
 /**
  * Every view the server renders, from fixtures: each class it uses is a selector in the built
@@ -23,7 +23,7 @@ const heading = {
   started: "Started by Rowan Requester on 20 September 2026.",
 };
 const view: LandingView = {
-  link: { id: "l1", expiresAt: new Date("2026-10-27T00:00:00Z") },
+  link: { id: "l1", life: "This link works once, until 27 October 2026." },
   recipient: {
     actorId: "a1",
     name: "Ada Approver",
@@ -102,8 +102,14 @@ const view: LandingView = {
       },
     ],
     maxBytes: 32 * 1024 * 1024,
+    stillNeeded: "Add what is still needed: Quote.",
   },
-  signIn: { required: false, satisfied: true, href: "/auth/sign-in?organization=acme" },
+  signIn: {
+    required: false,
+    satisfied: true,
+    href: "/auth/sign-in?organization=acme",
+    sentence: "This decision needs you to sign in first.",
+  },
   comments: [
     {
       id: "m1",
@@ -136,12 +142,13 @@ const view: LandingView = {
       replies: [],
     },
   ],
-  earlier: 3,
-  names: { "0190a000-0000-7000-8000-0000000000a1": "Ada Approver" },
+  earlierText: "3 earlier comments are not shown.",
+  names: (id) => (id === "0190a000-0000-7000-8000-0000000000a1" ? "Ada Approver" : "Someone"),
   mayComment: true,
 };
 
 const app = new Hono();
+app.use("*", pageHeaders);
 app.get("/failure", (c) => notice(c, 500, "Something went wrong", "Nothing was recorded."));
 app.get("/unknown", (c) => rejectionPage(c, "s", "unknown"));
 app.get("/expired", (c) => rejectionPage(c, "s", "expired", undefined, { organization: "Acme" }));
@@ -152,6 +159,8 @@ app.get("/used", (c) =>
       recipient: "Ada Approver",
       case: heading,
       decided: "You chose Approve on 27 September 2026.",
+      next: { open: [] },
+      facts: [],
     },
   }),
 );
@@ -159,7 +168,7 @@ app.get("/sign-in", (c) =>
   signInPage(c, 403, {
     organization: "Acme",
     recipient: "Ada Approver",
-    href: "/auth/sign-in?organization=acme",
+    signIn: view.signIn,
   }),
 );
 app.get("/someone-else", (c) =>
@@ -167,7 +176,7 @@ app.get("/someone-else", (c) =>
     organization: "Acme",
     recipient: "Ada Approver",
     signedInAs: "Rowan Reviewer",
-    href: "/",
+    signIn: view.signIn,
   }),
 );
 app.get("/landing/sign-in", (c) =>
@@ -231,7 +240,7 @@ app.get("/decided", (c) =>
     case: heading,
     decided: "You chose Approve on 27 September 2026.",
     next: { ended: "This case ended on 27 September 2026 as approved.", open: [] },
-    rationale: "Within budget.",
+    reason: "Within budget.",
     facts: view.case.facts,
   }),
 );

@@ -1,15 +1,9 @@
-import { type OperationDefinition, queryBoolean } from "@ofrecord/schemas";
-import { type Service, unwrapped } from "@ofrecord/service";
+import { type OperationDefinition, queryBoolean, unwrapped } from "@ofrecord/schemas";
+import type { Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { z } from "zod";
 import { ApiFailure, callerFrom, errorResponse, meta, notSignedIn } from "./caller.ts";
 
-/**
- * Every registry entry becomes one route, mechanically (docs/api-surface.md, One registry, three
- * outputs): path fields from the path template, the rest from the query on GET and the JSON body
- * otherwise, `dry_run` from the query (the service previews only a command), and the
- * `Idempotency-Key` header on writes.
- */
 export const API_BASE = "/api/v1";
 
 /** `{field}` in a registry path is `:field` to Hono. */
@@ -59,27 +53,35 @@ async function bodyInput(c: Context): Promise<Record<string, unknown>> {
 const invalidRequest = (message: string) =>
   new ApiFailure({ status: 400, code: "invalid", message });
 
-/** Failures thrown here reach `app.onError`, which answers every route in one shape. */
+/** The operation's input, the path winning, and how the request asks it to run. */
+async function requestInput(c: Context, op: OperationDefinition) {
+  const rest = op.method === "GET" ? queryInput(c, op) : await bodyInput(c);
+  const idempotencyKey = c.req.header("idempotency-key");
+  const dryRun = queryBoolean.safeParse(c.req.query("dry_run"));
+  if (!dryRun.success) throw invalidRequest("dry_run is true or false.");
+  return {
+    input: { ...rest, ...c.req.param() },
+    run: {
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+      ...(dryRun.data ? { dryRun: true } : {}),
+    },
+  };
+}
+
+/**
+ * Every registry entry becomes one route, mechanically (docs/api-surface.md, One registry, three
+ * outputs): path fields from the path template, the rest from the query on GET and the JSON body
+ * otherwise, `dry_run` from the query (the service previews only a command), and the
+ * `Idempotency-Key` header on writes. Failures thrown here reach `app.onError`, which answers
+ * every route in one shape.
+ */
 export function bindRegistry(app: Hono<Env>, service: Service): void {
   for (const op of service.registry.definitions()) {
-    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
     app.on(op.method, honoPath(op.path), async (c) => {
       const caller = await callerFrom(c, { service });
       if (!caller) return errorResponse(c, notSignedIn());
-      const rest = op.method === "GET" ? queryInput(c, op) : await bodyInput(c);
-      const input = { ...rest, ...c.req.param() };
-      const idempotencyKey = c.req.header("idempotency-key");
-      const dryRun = queryBoolean.safeParse(c.req.query("dry_run"));
-      if (!dryRun.success) throw invalidRequest("dry_run is true or false.");
-      const result = await service.execute(
-        op.name,
-        {
-          ...caller,
-          ...(idempotencyKey ? { idempotencyKey } : {}),
-          ...(dryRun.data ? { dryRun: true } : {}),
-        },
-        input,
-      );
+      const { input, run } = await requestInput(c, op);
+      const result = await service.execute(op.name, { ...caller, ...run }, input);
       if (result.replayed) c.header("Idempotent-Replayed", "true");
       return c.json(
         { ...(result.body as Record<string, unknown>), meta: meta(c, caller) },

@@ -64,12 +64,16 @@ export { organizationSlug } from "./bootstrap.ts";
 export { type CaseHeading, startedSentence } from "./cases/summary.ts";
 export { commentHtml } from "./comments/html.ts";
 export { fileSizeText, fileTooLarge } from "./documents/files.ts";
-export type { LandingComment, LandingView, RejectedLinkView } from "./email/landing.ts";
+export type {
+  LandingComment,
+  LandingView,
+  RejectedLinkView,
+  UsedLinkView,
+} from "./email/landing.ts";
 export { isServiceError, ServiceError } from "./errors.ts";
-export { EVENTS_CHANNEL, EventNotification, type StoredEvent } from "./events.ts";
+export { EVENTS_CHANNEL, EventNotification } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
 export type { CallerContext } from "./registry/definition.ts";
-export { unwrapped } from "./registry/index.ts";
 
 /** Every Phase 1 operation, by group. */
 export const operations = [
@@ -91,7 +95,9 @@ export const operations = [
 
 const defaultRegistry = new Registry(operations);
 
-export function createService(options: ServiceDeps) {
+/** The clock is the ports' own, so the service and its adapters read one time. */
+export function createService(given: Omit<ServiceDeps, "clock">) {
+  const options: ServiceDeps = { ...given, clock: given.ports.clock };
   const executor = { ...options, registry: defaultRegistry };
   const { db, clock } = options;
   return {

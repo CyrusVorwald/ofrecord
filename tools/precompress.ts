@@ -10,14 +10,14 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzip } from "node:zlib";
+import { builtAssets } from "./lib/assets.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("Name the assets directory to compress.");
-const compressible = /\.(css|js|json|svg|wasm)$/;
 const brotli = promisify(brotliCompress);
 const gzipped = promisify(gzip);
 
-const names = (await readdir(dir)).filter((name) => compressible.test(name));
+const names = (await readdir(dir)).filter((name) => builtAssets.test(name));
 await Promise.all(
   names.map(async (name) => {
     const path = join(dir, name);

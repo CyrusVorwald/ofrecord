@@ -9,6 +9,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtAssets } from "./lib/assets.ts";
 import { files } from "./lib/files.ts";
 
 /**
@@ -20,6 +21,7 @@ import { files } from "./lib/files.ts";
 const named: Record<string, string> = {
   "https://cdn.jsdelivr.net": "EmbedPDF's fallback font list, turned off",
   "http://www.w3.org": "XML namespaces for SVG and MathML elements",
+  "http://ns.adobe.com": "XMP metadata namespaces PDFium's WebAssembly reads in a file",
   "https://react.dev": "React's error links, written into its messages",
   "https://base-ui.com": "Base UI's error links, written into its messages",
   "https://emscripten.org": "a link in PDFium's loader's message for file URLs",
@@ -39,7 +41,7 @@ const contractText = [...files(contracts)].flatMap((path) =>
 if (contractText.length < 20) throw new Error("Found too few contract descriptions to check.");
 
 const problems: string[] = [];
-const assets = readdirSync(dir).filter((name) => /\.(m?js|css)$/.test(name));
+const assets = readdirSync(dir).filter((name) => builtAssets.test(name));
 let licensed = false;
 for (const name of assets) {
   const text = readFileSync(join(dir, name), "utf8");

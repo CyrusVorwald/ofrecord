@@ -1,10 +1,7 @@
 /**
- * A comment's limits, the stored form of a mention, and threads (docs/api-surface.md,
- * Collaboration). It imports nothing, so the browser and the server share it, without zod.
+ * The stored form of a mention, and threads (docs/api-surface.md, Collaboration); a comment's
+ * length is in limits.ts. It imports nothing, so the browser and the server share it, without zod.
  */
-
-/** The longest comment, in characters: a comment is a remark, and a longer text is a document. */
-export const COMMENT_MAX = 10_000;
 
 /** The link scheme a mention names its Actor by, so a mention renders the current name. */
 export const MENTION_SCHEME = "actor";

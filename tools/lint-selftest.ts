@@ -7,11 +7,13 @@
  * the test-helper group whole, which is checked first. Then proves `pnpm banned-words` refuses
  * exactly the fixture lines it should: the word, its plural, and its hyphenated compounds in text
  * and JSX, and an API field that contains it, but not a longer word, a class name, or a path; that
- * `pnpm adapter-imports` refuses a relative import of test support, that `pnpm adapter-contracts`
- * refuses a port factory that declares no return type, and that tools/check-client.ts refuses a
- * planted build and passes a clean one. Last, proves knip reports an unused file, export,
- * and dependency, `pnpm quality` a clone and an unused ui module, and Biome a function over the
- * complexity limit.
+ * `pnpm test-support-imports` refuses a relative import of test support, that
+ * `pnpm adapter-contracts` refuses a port factory that declares no return type and one typed as a
+ * port that no test runs the contract on, and that tools/check-client.ts refuses a planted build
+ * and passes a clean one. Last, proves knip reports an unused file, export, and dependency;
+ * `pnpm quality` a clone, an unused ui module, and a complexity suppression its baseline does not
+ * hold; Biome a function over the complexity limit; `pnpm size:report` a package past its allowance
+ * and growth within it; and `pnpm tree:report` a production package swapped for another.
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -57,12 +59,12 @@ const restricted: Record<string, string> = {
   "packages/service/src/zz_selftest_vitest.ts": 'import "vitest";\n',
   "packages/service/src/zz_selftest_fixtures.ts": 'import "@ofrecord/engine/fixtures";\n',
   "apps/api/src/zz_selftest_adapter.ts": 'import "@ofrecord/adapter-local";\n',
-  "apps/api/src/zz_selftest_profile_helpers.ts": 'import "@ofrecord/service/testing";\n',
+  "apps/api/src/zz_selftest_helpers.ts": 'import "@ofrecord/service/testing";\n',
   "apps/web/src/zz_selftest_ui_testing.ts": 'import "@ofrecord/ui/testing/colours";\n',
   "apps/api/src/zz_selftest_ui.ts": 'import "@ofrecord/ui/classes/button";\n',
   "apps/api/src/zz_selftest_ui_root.ts": 'import "@ofrecord/ui";\n',
   "packages/adapters/local/src/zz_selftest_helpers.ts": 'import "@ofrecord/ports/testing";\n',
-  "packages/engine/src/zz_selftest_api_test.test.ts": 'import "@ofrecord/adapter-local";\n',
+  "packages/engine/src/zz_selftest_test_adapter.test.ts": 'import "@ofrecord/adapter-local";\n',
 };
 const extensionless: Record<string, string> = {
   "apps/api/src/zz_selftest_extension.ts": 'export * from "./caller";\n',
@@ -85,6 +87,16 @@ function planted<T>(files: Record<string, string>, fn: () => T): T {
     return fn();
   } finally {
     for (const file of Object.keys(files)) rmSync(file, { force: true });
+  }
+}
+/** Rewrites a file in place, runs `fn`, and puts the file back whatever happens. */
+function rewritten<T>(file: string, edit: (text: string) => string, fn: () => T): T {
+  const text = readFileSync(file, "utf8");
+  try {
+    writeFileSync(file, edit(text));
+    return fn();
+  } finally {
+    writeFileSync(file, text);
   }
 }
 /** Whether Biome reports `rule` on `file` as an error; a rule left at its default would only warn. */
@@ -160,18 +172,29 @@ const testSupport: Record<string, string> = {
   "packages/service/src/zz_selftest_testsupport_dynamic.ts":
     'export const h = () => import("./testing/harness.ts");\n',
 };
-const imports = planted(testSupport, () => run("node", "tools/adapter-imports.ts"));
+const imports = planted(testSupport, () => run("node", "tools/test-support-imports.ts"));
 const unseen = Object.keys(testSupport).filter((f) => !imports.output.includes(f));
-if (!imports.status || unseen.length) failures.push(`adapter-imports passed ${unseen.join(", ")}`);
+if (!imports.status || unseen.length)
+  failures.push(`test-support-imports passed ${unseen.join(", ")}`);
 
-/** A factory of a port that leaves its return type off, which the signature alone would skip. */
+/**
+ * A factory of a port that leaves its return type off, which the signature alone would skip, and
+ * one typed as the port that no test runs the contract on.
+ */
 const factory = "packages/adapters/local/src/zz_selftest_factory.ts";
+const typed = "packages/adapters/local/src/zz_selftest_typed.ts";
 const contracts = planted(
-  { [factory]: "export function zzSelftestStorage() {\n  return {};\n}\n" },
+  {
+    [factory]: "export function zzSelftestStorage() {\n  return {};\n}\n",
+    [typed]:
+      'import type { StoragePort } from "@ofrecord/ports";\n\nexport function zzSelftestTypedStorage(): StoragePort {\n  return {} as StoragePort;\n}\n',
+  },
   () => run("node", "tools/adapter-contracts.ts"),
 );
 if (!contracts.status || !contracts.output.includes(factory))
   failures.push("adapter-contracts passed a port factory with no return type");
+if (!contracts.output.includes(`${typed}: zzSelftestTypedStorage returns StoragePort`))
+  failures.push("adapter-contracts passed a typed port factory no test runs the contract on");
 
 /** A build with zod, contract text, two outside origins, and no cmdk licence; and a clean one. */
 const client = "tools/zz_selftest_client";
@@ -259,6 +282,7 @@ const cloneBody = [
   "}",
   "",
 ].join("\n");
+const complexity = "complexity/noExcessiveCognitiveComplexity";
 const ifs = Array.from({ length: 8 }, (_, i) => `    if (x > ${i}) { if (x % 2) n++; else n--; }`);
 const qualityFixtures: Record<string, string> = {
   "packages/service/src/zz_selftest_clone_a.ts": cloneBody,
@@ -266,28 +290,67 @@ const qualityFixtures: Record<string, string> = {
   "packages/service/src/zz_selftest_clone.test.ts": cloneBody,
   "packages/ui/src/components/zz-selftest-unused.tsx": "export const Unused = () => null;\n",
   "packages/service/src/zz_selftest_complex.ts": `export function zzSelftestComplex(xs: number[]): number {\n  let n = 0;\n  for (const x of xs) {\n${ifs.join("\n")}\n  }\n  return n;\n}\n`,
+  "packages/service/src/zz_selftest_suppressed.ts":
+    // Spelled in two parts, so this file holds no suppression of its own.
+    `// biome-ignore lint/${complexity}: baseline\nexport function zzSelftestSuppressed(): void {}\n`,
 };
 const [quality, complex] = planted(qualityFixtures, () => [
   run("node", "tools/quality.ts").output,
-  lintFails(
-    "complexity/noExcessiveCognitiveComplexity",
-    "packages/service/src/zz_selftest_complex.ts",
-  ),
+  lintFails(complexity, "packages/service/src/zz_selftest_complex.ts"),
 ]);
 const qualityMissed = [
   !quality.includes("zz_selftest_clone_a.ts") && "the clone in a",
   !quality.includes("zz_selftest_clone_b.ts") && "the clone in b",
   quality.includes("zz_selftest_clone.test.ts") && "(reported) the clone in a test",
   !quality.includes("zz-selftest-unused.tsx") && "the ui module nothing imports",
+  !quality.includes("zz_selftest_suppressed.ts: export function zzSelftestSuppressed") &&
+    "the suppression site the baseline does not hold",
   !complex && "the complex function, at error",
 ].filter(Boolean);
 if (qualityMissed.length)
   failures.push(`pnpm quality or Biome did not report:\n  ${qualityMissed.join("\n  ")}`);
+
+/**
+ * `pnpm size:report` refuses a package grown past its allowance, here 150 lines on the OIDC
+ * adapter's 146, and prints one grown within it; `pnpm tree:report` refuses a production package
+ * swapped for another, the count unchanged.
+ */
+const lines = (n: number) => Array.from({ length: n }, (_, i) => `export const zz${i} = ${i};`);
+const size = planted(
+  {
+    "packages/adapters/oidc/src/zz_selftest_size.ts": `${lines(150).join("\n")}\n`,
+    "packages/ports/src/zz_selftest_size.ts": `${lines(3).join("\n")}\n`,
+  },
+  () => run("node", "tools/size-report.ts"),
+);
+if (
+  !size.status ||
+  !size.output.includes("@ofrecord/adapter-oidc grew 150 lines") ||
+  !/within the allowance.*@ofrecord\/ports \+3/.test(size.output)
+)
+  failures.push(
+    `size-report did not refuse the grown package and print the other:\n${size.output}`,
+  );
+const baselineTree = "tools/tree-baseline.json";
+const swappedOut = (
+  JSON.parse(readFileSync(baselineTree, "utf8")) as { apps: Record<string, string[]> }
+).apps["@ofrecord/api"]?.[0];
+const tree = rewritten(
+  baselineTree,
+  (text) => text.replace(`"${swappedOut}"`, '"zz-selftest-swapped@1.0.0"'),
+  () => run("node", "tools/tree-report.ts"),
+);
+if (
+  !tree.status ||
+  !tree.output.includes(`+ ${swappedOut}`) ||
+  !tree.output.includes("- zz-selftest-swapped@1.0.0")
+)
+  failures.push(`tree-report passed a swapped package:\n${tree.output}`);
 if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
 }
 
 console.log(
-  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; banned-words refused ${expected.size} fixture lines and passed ${Object.values(bannedLines).reduce((n, f) => n + f.lines.length, 0) - expected.size}; adapter-imports refused ${Object.keys(testSupport).length} imports of test support; adapter-contracts refused an unannotated factory; check-client refused a planted build and passed a clean one; knip, jscpd, the ui check, and the complexity limit each fired`,
+  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; banned-words refused ${expected.size} fixture lines and passed ${Object.values(bannedLines).reduce((n, f) => n + f.lines.length, 0) - expected.size}; test-support-imports refused ${Object.keys(testSupport).length} imports of test support; adapter-contracts refused an unannotated factory and an untested typed one; check-client refused a planted build and passed a clean one; knip, jscpd, the ui check, the suppression baseline, the complexity limit, size-report, and tree-report each fired`,
 );

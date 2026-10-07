@@ -84,8 +84,7 @@ const buildIdentity = (l: Loading, kms: KmsPort) =>
         clientId: l.settings.OIDC_CLIENT_ID,
         clientSecret: await kms.getSecret("oidc-client-secret"),
         clock: l.clock,
-        // Plain HTTP to the identity provider is a development convenience and nothing else.
-        allowInsecureRequests: l.dev && l.settings.OIDC_ISSUER.startsWith("http:"),
+        allowInsecureRequests: l.settings.OIDC_ISSUER.startsWith("http:"),
       }),
   });
 
@@ -134,7 +133,7 @@ const buildPdfRenderer = (l: Loading) =>
 const nothingBuilt = (port: string, adapter: string, known: string[]) =>
   build<undefined>(port, adapter, Object.fromEntries(known.map((k) => [k, () => undefined])));
 
-function readProfileFile(name: string, profilesDir: string): { spec: ProfileFile; file: string } {
+function readProfileFile(name: string, profilesDir: string): ProfileFile {
   const file = name.endsWith(".json") ? resolve(name) : resolve(profilesDir, `${name}.json`);
   let text: string;
   try {
@@ -146,7 +145,7 @@ function readProfileFile(name: string, profilesDir: string): { spec: ProfileFile
   if (spec.profile !== basename(file, ".json")) {
     throw new Error(`Profile ${file} names itself ${spec.profile}; the file name must match.`);
   }
-  return { spec, file };
+  return spec;
 }
 
 export async function loadProfile({
@@ -154,7 +153,7 @@ export async function loadProfile({
   env = process.env,
   profilesDir = resolve(import.meta.dirname, "../profiles"),
 }: LoadProfileOptions = {}): Promise<Profile> {
-  const { spec } = readProfileFile(name, profilesDir);
+  const spec = readProfileFile(name, profilesDir);
   const dev = spec.profile === "dev";
   // The clock is a port for testability, not chosen per environment.
   const clock: Clock = { now: () => new Date() };
@@ -163,6 +162,10 @@ export async function loadProfile({
     throw new Error(
       "A single-tree profile needs OFRECORD_ORGANIZATION, the slug of its one organization.",
     );
+  }
+  // Plain HTTP to the identity provider is a development convenience and nothing else.
+  if (!dev && l.settings.OIDC_ISSUER.startsWith("http:")) {
+    throw new Error("OIDC_ISSUER must be an https address outside the dev profile.");
   }
 
   // Keys and secrets first: the other adapters take their secrets from there.
@@ -175,7 +178,7 @@ export async function loadProfile({
   const pdfRenderer = await buildPdfRenderer(l);
   // identity_external, email_in, logs, and model_gateway select nothing in Phase 1: magic links are
   // built in the service, inbound mail is Phase 2, logs go to stdout, and no AI feature ships yet.
-  await nothingBuilt("identity_external", spec.adapters.identity_external, ["magic-link", "none"]);
+  // Every identity_external the schema allows is built in, so only the other three can refuse.
   await nothingBuilt("email_in", spec.adapters.email_in, ["mailpit", "none"]);
   await nothingBuilt("logs", spec.adapters.logs, ["stdout"]);
   await nothingBuilt("model_gateway", spec.adapters.model_gateway, ["none"]);
@@ -206,7 +209,6 @@ export const serviceFor = (profile: Profile, db: Db) =>
   createService({
     db,
     ports: profile.ports,
-    clock: profile.ports.clock,
     defaults: profile.defaults,
     publicUrl: profile.publicUrl,
   });

@@ -28,4 +28,4 @@ if (testOnly.length) {
   console.error(`Test support imported outside tests:\n  ${testOnly.join("\n  ")}`);
   process.exit(1);
 }
-console.log("adapter-imports: only tests import test support by a relative path");
+console.log("test-support-imports: only tests import test support by a relative path");

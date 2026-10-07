@@ -1,4 +1,4 @@
-import { type OperationDefinition, pathFields } from "@ofrecord/schemas";
+import { type OperationDefinition, pathFields, unwrapped } from "@ofrecord/schemas";
 import { z } from "zod";
 import type { Operation } from "./definition.ts";
 
@@ -14,15 +14,6 @@ export const reservedOutputKeys = [
   "current",
   "report",
 ] as const;
-
-/** A field's schema once optional, default, and nullable wrappers are removed. */
-export function unwrapped(schema: z.ZodType): z.ZodType {
-  let s: z.ZodType = schema;
-  while (s instanceof z.ZodOptional || s instanceof z.ZodDefault || s instanceof z.ZodNullable) {
-    s = (s as z.ZodOptional<z.ZodType>).unwrap();
-  }
-  return s;
-}
 
 /** The single operation registry, built once from every group; REST, OpenAPI, and MCP are emitted from it. */
 export class Registry {

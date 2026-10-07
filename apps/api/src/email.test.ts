@@ -1,9 +1,7 @@
 import type { OutboundEmail } from "@ofrecord/ports";
-import type { ResolvedLink, Service } from "@ofrecord/service";
+import type { ResolvedLink } from "@ofrecord/service";
 import { escapeHtml, type Person, sql } from "@ofrecord/service/testing";
-import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { bindEmail } from "./email.ts";
 import { pagePolicy } from "./pages.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
@@ -581,14 +579,11 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
   });
 
   const failing = () => {
-    const app = new Hono();
-    const service = {
-      resolveMagicLink: async () => {
-        throw new Error("The database is down.");
-      },
-    } as unknown as Service;
-    bindEmail(app, { service, publicUrl: origin });
-    return app.request(`/email/${secret}`);
+    vi.spyOn(t.service, "resolveMagicLink").mockRejectedValueOnce(
+      new Error("The database is down."),
+    );
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    return t.app.request(`/email/${secret}`);
   };
   const upload = (link: string) => {
     const body = new FormData();
@@ -658,6 +653,19 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
     ],
     ["a failure", 500, failing],
   ];
+
+  it("sends the redirect after a post with the pages' headers", async () => {
+    const response = await t.postForm(`/email/${secret}/comment`, [["body", "Headers?"]]);
+    expect(response.status).toBe(303);
+    expect(Object.fromEntries(response.headers)).toMatchObject({
+      location: `/email/${secret}?done=comment#comment`,
+      "cache-control": "no-store",
+      "content-security-policy": pagePolicy,
+      "referrer-policy": "same-origin",
+      "x-content-type-options": "nosniff",
+      "x-robots-tag": "noindex",
+    });
+  });
 
   it("answers every emailed page, in order, as a page with the same headers", async () => {
     for (const [name, status, send] of pages) {

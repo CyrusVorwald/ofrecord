@@ -17,7 +17,8 @@ worker.start();
 
 // In production the same process serves the built web app: static assets first, then the Start server
 // entry for every remaining request, both with the web app's headers (web-app.ts). In development the
-// web app runs under Vite and proxies /api here.
+// web app runs under Vite and proxies the server's own paths here: /api, /auth, /email, and the
+// adapters' surfaces.
 if (process.env.NODE_ENV === "production") {
   const webDist = resolve(process.env.WEB_DIST || resolve(import.meta.dirname, "../../web/dist"));
   const { default: start } = (await import(pathToFileURL(`${webDist}/server/server.js`).href)) as {
@@ -44,16 +45,21 @@ if ("keepAliveTimeout" in server) {
   server.headersTimeout = 66_000;
 }
 
-// One shutdown, however many signals arrive: a SIGINT after a SIGTERM finds it under way.
+// One shutdown, however many signals arrive: a SIGINT after a SIGTERM finds it under way. The
+// event streams end first, so the server's close waits on no open stream, and a shutdown not done
+// in ten seconds exits anyway.
 let stopping = false;
 const shutdown = async () => {
   if (stopping) return;
   stopping = true;
+  setTimeout(() => process.exit(1), 10_000).unref();
   try {
-    server.close();
+    await close();
+    await new Promise<void>((done, failed) =>
+      server.close((error) => (error ? failed(error) : done())),
+    );
     await worker.stop();
     await profile.ports.pdfRenderer.close();
-    await close();
     await pool.end();
   } catch (error) {
     console.error("shutdown", error);

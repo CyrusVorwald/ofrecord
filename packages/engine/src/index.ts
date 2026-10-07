@@ -58,6 +58,7 @@ export {
   formatDateTime,
   formatInstant,
   groupDigits,
+  joinNames,
   stop,
 } from "./text.ts";
 export { memberKey, verify } from "./verify.ts";

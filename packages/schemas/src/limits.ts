@@ -1,5 +1,18 @@
 /** Limits a browser reads as plain data, with no zod, and the server enforces. */
 
+/** The longest comment, in characters: a comment is a remark, and a longer text is a document. */
+export const COMMENT_MAX = 10_000;
+
+/**
+ * Request bodies, per surface (docs/api-surface.md, REST conventions): `/api`, where files never
+ * pass since they go to storage by signed URL; a form, on `/auth`, the web app, and the emailed
+ * decision and resend forms; the emailed comment form, whose every character may take twelve bytes
+ * once UTF-8 and form-encoded; and a file added from the emailed page, with the form around it.
+ */
+export const API_BODY_LIMIT = 4 * 1024 * 1024;
+export const FORM_BODY_LIMIT = 64 * 1024;
+export const EMAIL_COMMENT_LIMIT = COMMENT_MAX * 12 + FORM_BODY_LIMIT;
+
 /**
  * The largest PDF the product reads: the server extracts no text from a larger one, and the web app
  * draws none, since a reader's browser would hold it about three times over.
@@ -11,6 +24,7 @@ export const MAX_UPLOAD_BYTES = 64 * 1024 * 1024;
 
 /** The largest file the emailed page takes, refused before any of its bytes move. */
 export const EMAIL_UPLOAD_MAX_BYTES = 32 * 1024 * 1024;
+export const EMAIL_UPLOAD_LIMIT = EMAIL_UPLOAD_MAX_BYTES + FORM_BODY_LIMIT;
 
 /** The longest name a file is stored under. */
 export const MAX_NAME_LENGTH = 255;

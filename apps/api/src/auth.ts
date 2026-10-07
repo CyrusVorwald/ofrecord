@@ -84,7 +84,7 @@ async function unseal(ports: Ports, sealed: string): Promise<Pending | null> {
  */
 function failurePage(
   c: Context,
-  status: 400 | 403 | 404 | 503,
+  status: 400 | 403 | 404 | 500 | 503,
   title: string,
   body: string,
   options: { tryAgain?: string | undefined; organization?: string | undefined } = {},
@@ -102,6 +102,18 @@ ${options.tryAgain ? html`<a href="${options.tryAgain}" class="${ui.button}">Try
   );
 }
 
+/**
+ * How a sign-in that reached the identity provider ended: refused (403, or 404 for an Organization
+ * not found), or not refused at all, the provider or a service being away (503) or failing (500).
+ */
+function failureStatus(error: unknown): 403 | 404 | 500 | 503 {
+  if (isPortError(error)) return isPortError(error, "discovery_failed") ? 503 : 403;
+  if (!isServiceError(error)) return 500;
+  if (error.status === 404) return 404;
+  if (error.status < 500) return 403;
+  return error.status === 503 ? 503 : 500;
+}
+
 export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
   const redirectUri = `${new URL(deps.publicUrl).origin}/auth/callback`;
   const signInPath = (organization: string, fresh = false) =>
@@ -117,6 +129,23 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
       { tryAgain: deps.defaultOrganizationSlug ? "/auth/sign-in" : undefined },
     );
 
+  /** A failure that refused no one: the provider or a service is away (503), or broke (500). */
+  const unavailable = (c: Context, status: 500 | 503, error: unknown, tryAgain: string) => {
+    if (status === 503) {
+      return failurePage(c, 503, "Sign-in is unavailable", (error as Error).message, { tryAgain });
+    }
+    console.error(c.get("requestId"), error);
+    return failurePage(
+      c,
+      500,
+      "Sign-in did not complete",
+      "Something went wrong. Try again later.",
+      {
+        tryAgain,
+      },
+    );
+  };
+
   app.get("/auth/sign-in", async (c) => {
     const organization = c.req.query("organization") || deps.defaultOrganizationSlug;
     if (!organization || !organizationSlug.test(organization)) {
@@ -130,10 +159,7 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
         ...(c.req.query("prompt") === "login" ? { prompt: "login" as const } : {}),
       });
     } catch (error) {
-      if (!isPortError(error)) throw error;
-      return failurePage(c, 503, "Sign-in is unavailable", error.message, {
-        tryAgain: signInPath(organization),
-      });
+      return unavailable(c, isPortError(error) ? 503 : 500, error, signInPath(organization));
     }
     const pending: Pending = {
       state: start.state,
@@ -153,7 +179,6 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
     return c.redirect(start.url, 302);
   });
 
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   app.get("/auth/callback", async (c) => {
     const sealed = getCookie(c, SIGN_IN_COOKIE);
     deleteCookie(c, SIGN_IN_COOKIE, { path: "/auth" });
@@ -176,18 +201,6 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
     const incoming = new URL(c.req.url);
     const callbackUrl = new URL(redirectUri);
     callbackUrl.search = incoming.search;
-    const fail = async (status: 403 | 404, reason: string, body: string) => {
-      await deps.service.sessions.recordFailure({
-        organizationSlug: pending.organization,
-        reason,
-        channel: WEB_CHANNEL,
-      });
-      const organization = await deps.service.findOrganization(pending.organization);
-      return failurePage(c, status, "Sign-in did not complete", body, {
-        tryAgain: signInPath(pending.organization, true),
-        organization: organization?.name,
-      });
-    };
     try {
       const claims = await deps.ports.identity.completeSignIn({
         redirectUri,
@@ -214,17 +227,22 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
       });
       return c.redirect(pending.returnTo, 302);
     } catch (error) {
-      // A provider that cannot be reached has not refused the person.
-      if (isPortError(error, "discovery_failed")) {
-        return failurePage(c, 503, "Sign-in is unavailable", error.message, {
-          tryAgain: signInPath(pending.organization),
-        });
+      // Only a refusal is recorded, and only a refusal asks the provider for credentials again.
+      const status = failureStatus(error);
+      if (status === 500 || status === 503) {
+        return unavailable(c, status, error, signInPath(pending.organization));
       }
-      if (isPortError(error)) return fail(403, error.code, error.message);
-      if (isServiceError(error)) {
-        return fail(error.status === 404 ? 404 : 403, error.code, error.message);
-      }
-      throw error;
+      const { code, message } = error as { code: string; message: string };
+      await deps.service.sessions.recordFailure({
+        organizationSlug: pending.organization,
+        reason: code,
+        channel: WEB_CHANNEL,
+      });
+      const organization = await deps.service.findOrganization(pending.organization);
+      return failurePage(c, status, "Sign-in did not complete", message, {
+        tryAgain: signInPath(pending.organization, true),
+        organization: organization?.name,
+      });
     }
   });
 

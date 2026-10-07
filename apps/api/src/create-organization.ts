@@ -1,4 +1,3 @@
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { createDb } from "@ofrecord/db";
 import type { Service } from "@ofrecord/service";
@@ -37,7 +36,7 @@ export async function createOrganizationCommand(
   return { created: true as const, ...created };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main) {
   const { values } = parseArgs({
     options: {
       name: { type: "string" },
@@ -62,19 +61,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const profile = await loadProfile();
   const { db, pool } = createDb(profile.databaseUrl);
-  const service = serviceFor(profile, db);
-  const result = await createOrganizationCommand(service, {
-    name: values.name,
-    slug: values.slug,
-    ...(values.project ? { project: values.project } : {}),
-    ...(values["project-slug"] ? { projectSlug: values["project-slug"] } : {}),
-    adminEmail: values["admin-email"],
-    adminName: values["admin-name"],
-  });
-  console.log(
-    result.created
-      ? `created organization ${values.slug} (${result.organizationId}); the admin signs in with ${values["admin-email"]}`
-      : `organization ${values.slug} already exists (${result.organizationId})`,
-  );
-  await pool.end();
+  try {
+    const result = await createOrganizationCommand(serviceFor(profile, db), {
+      name: values.name,
+      slug: values.slug,
+      ...(values.project ? { project: values.project } : {}),
+      ...(values["project-slug"] ? { projectSlug: values["project-slug"] } : {}),
+      adminEmail: values["admin-email"],
+      adminName: values["admin-name"],
+    });
+    console.log(
+      result.created
+        ? `created organization ${values.slug} (${result.organizationId}); the admin signs in with ${values["admin-email"]}`
+        : `organization ${values.slug} already exists (${result.organizationId})`,
+    );
+  } finally {
+    await pool.end();
+  }
 }

@@ -1,5 +1,5 @@
 import type { Db } from "@ofrecord/db";
-import type { EventType } from "@ofrecord/schemas";
+import type { EventMessage, EventType } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { asActor, systemActorOf } from "./permissions.ts";
@@ -54,19 +54,13 @@ export const EventNotification = z.object({
 });
 export type EventNotification = z.infer<typeof EventNotification>;
 
-/** One row of the outbox as the stream carries it (docs/api-surface.md, REST conventions). */
+/**
+ * One row of the outbox: its `sequence`, the stream's cursor and never sent, and the message the
+ * stream sends for it (docs/api-surface.md, REST conventions).
+ */
 export interface StoredEvent {
-  id: string;
-  /** The stream's cursor; never sent. */
   sequence: number;
-  /** One of `eventTypes`, the only types the service writes. */
-  type: EventType;
-  subject_id: string;
-  /** The Project the event belongs to; null for an Organization-level subject. */
-  project_id: string | null;
-  case_id: string | null;
-  occurred_at: Date;
-  payload: Record<string, unknown>;
+  message: Exclude<EventMessage, { type: "heartbeat" }>;
 }
 
 /** The newest event of an Organization: one read of its `(organization_id, sequence)` index. */
@@ -104,12 +98,15 @@ export async function eventsAfter(
   limit = 500,
 ): Promise<StoredEvent[]> {
   const found = await withSession(db, session, (tx) =>
-    rows<Omit<StoredEvent, "sequence"> & { sequence: string }>(
+    rows<Omit<StoredEvent["message"], "occurred_at"> & { sequence: string; occurred_at: Date }>(
       tx,
       sql`SELECT id, sequence, type, subject_id, project_id, case_id, occurred_at, payload FROM events
            WHERE organization_id = ${session.organizationId} AND sequence > ${after ?? 0}
            ORDER BY sequence LIMIT ${limit}`,
     ),
   );
-  return found.map((e) => ({ ...e, sequence: Number(e.sequence) }));
+  return found.map(({ sequence, occurred_at, ...e }) => ({
+    sequence: Number(sequence),
+    message: { ...e, occurred_at: occurred_at.toISOString() },
+  }));
 }

@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "@ofrecord/db";
+import { API_BODY_LIMIT, FORM_BODY_LIMIT } from "@ofrecord/schemas/limits";
 import { describe, expect, it } from "vitest";
-import { createApp, FORM_BODY_LIMIT } from "./app.ts";
-import { API_BODY_LIMIT } from "./openapi.ts";
+import { createApp } from "./app.ts";
+import { pagePolicy } from "./pages.ts";
 import { loadProfile } from "./profile.ts";
 import { mountWebApp } from "./web-app.ts";
 
@@ -23,7 +24,7 @@ describe("api", async () => {
     expect(await response.json()).toMatchObject({ ok: true, profile: "dev" });
   });
 
-  it("refuses a body over the limit on /api and /auth with the error envelope, after the origin check", async () => {
+  it("refuses a body over the limit on /api, /auth, and the web app with the error envelope, after the origin check", async () => {
     const origin = new URL(profile.publicUrl).origin;
     const huge = "x".repeat(API_BODY_LIMIT + 1);
     const response = await app.request("/api/v1/documents", {
@@ -53,6 +54,19 @@ describe("api", async () => {
     expect(await signIn.json()).toMatchObject({
       error: { code: "too_large", message: "The request is larger than 64 KB." },
     });
+    // The web app's paths take the form limit and the origin check, as /auth does.
+    const web = { "content-type": "application/x-www-form-urlencoded", origin };
+    const posted = await app.request("/_serverFn/x", {
+      method: "POST",
+      headers: { ...web, "content-length": String(form.length) },
+      body: form,
+    });
+    expect(posted.status).toBe(413);
+    const elsewhere = { ...web, origin: "https://elsewhere.example" };
+    expect(
+      (await app.request("/_serverFn/x", { method: "POST", headers: elsewhere, body: "a=1" }))
+        .status,
+    ).toBe(403);
     // A cross-site form post is refused as that, whatever its size.
     const crossSite = await app.request("/api/v1/documents", {
       method: "POST",
@@ -63,6 +77,28 @@ describe("api", async () => {
       body: huge,
     });
     expect(crossSite.status).toBe(403);
+  });
+
+  it("sends every response with nosniff, a same-origin referrer, and a request id of its own, and the server's pages and redirects never stored", async () => {
+    for (const path of ["/healthz", "/api/v1/openapi.json", "/api/nope"]) {
+      const response = await app.request(path, {
+        headers: { "x-request-id": "chosen-by-the-client" },
+      });
+      expect(response.headers.get("x-content-type-options"), path).toBe("nosniff");
+      expect(response.headers.get("referrer-policy"), path).toBe("same-origin");
+      expect(response.headers.get("x-request-id"), path).toMatch(/^[0-9a-f-]{36}$/);
+    }
+    // Sign-out with no session is a redirect home, sent as the pages are.
+    const origin = new URL(profile.publicUrl).origin;
+    const redirect = await app.request("/auth/sign-out", { method: "POST", headers: { origin } });
+    expect(redirect.status).toBe(303);
+    expect(Object.fromEntries(redirect.headers)).toMatchObject({
+      "cache-control": "no-store",
+      "content-security-policy": pagePolicy,
+      "referrer-policy": "same-origin",
+      "x-content-type-options": "nosniff",
+      "x-robots-tag": "noindex",
+    });
   });
 
   it("serves an OpenAPI document", async () => {
@@ -117,8 +153,9 @@ describe("api", async () => {
     expect(JSON.parse(await gunzip(json))).toMatchObject({ openapi: "3.1.0" });
   });
 
-  it("never compresses the web app's rendered pages", async () => {
+  it("sends the web app's built and rendered responses with every header, and never compresses a rendered page", async () => {
     const root = mkdtempSync(join(tmpdir(), "ofrecord-web-"));
+    writeFileSync(join(root, "robots.txt"), "User-agent: *\n");
     try {
       const web = createApp({ profile, db: createDb(profile.databaseUrl).db });
       // A rendered page streams its HTML and the router's data in chunks, which a compressor holds.
@@ -133,6 +170,11 @@ describe("api", async () => {
       expect(rendered.headers.get("content-type")).toMatch(/^text\/html/);
       expect(rendered.headers.get("content-encoding")).toBeNull();
       expect(await rendered.text()).toBe(page);
+      for (const response of [rendered, await web.app.request("/robots.txt")]) {
+        expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+        expect(response.headers.get("referrer-policy")).toBe("same-origin");
+        expect(response.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+      }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

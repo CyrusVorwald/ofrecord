@@ -45,6 +45,15 @@ export function webAppPolicy(nonce?: string): string {
   ].join("; ");
 }
 
+/**
+ * What every web app response adds to every response's headers (app.ts): its policy, and a window
+ * of its own that no page it opens can reach.
+ */
+function webHeaders(headers: Headers, policy: string): void {
+  headers.set("Content-Security-Policy", policy);
+  headers.set("Cross-Origin-Opener-Policy", "same-origin");
+}
+
 /** 128 random bits, base64, fresh for every response. */
 const mintNonce = () => randomBytes(16).toString("base64");
 
@@ -73,8 +82,7 @@ export function mountWebApp(app: Hono<Env>, options: WebAppOptions): void {
       missing = true;
     });
     if (missing || !(found instanceof Response)) return next();
-    found.headers.set("Content-Security-Policy", staticPolicy);
-    found.headers.set("X-Content-Type-Options", "nosniff");
+    webHeaders(found.headers, staticPolicy);
     const asset = c.req.path.startsWith("/assets/");
     found.headers.set("Cache-Control", asset ? IMMUTABLE : "no-cache");
     if (asset) found.headers.set("Vary", "Accept-Encoding");
@@ -83,7 +91,9 @@ export function mountWebApp(app: Hono<Env>, options: WebAppOptions): void {
 
   app.all("/*", async (c) => {
     if (isPageRequest(c, serverPaths) && !(await callerFrom(c, options))) {
-      return c.redirect(signInFor(c, options.publicUrl), 302);
+      const redirect = c.redirect(signInFor(c, options.publicUrl), 302);
+      webHeaders(redirect.headers, staticPolicy);
+      return redirect;
     }
     const nonce = mintNonce();
     // Set, not appended: a nonce the client sent is replaced, so only this process chooses it.
@@ -91,10 +101,7 @@ export function mountWebApp(app: Hono<Env>, options: WebAppOptions): void {
     headers.set(NONCE_HEADER, nonce);
     const rendered = await options.start.fetch(new Request(c.req.raw, { headers }));
     const response = new Response(rendered.body, rendered);
-    response.headers.set("Content-Security-Policy", webAppPolicy(nonce));
-    response.headers.set("X-Content-Type-Options", "nosniff");
-    response.headers.set("Referrer-Policy", "same-origin");
-    response.headers.set("Cross-Origin-Opener-Policy", "same-origin");
+    webHeaders(response.headers, webAppPolicy(nonce));
     if (/^text\/html\b/i.test(response.headers.get("content-type") ?? "")) {
       response.headers.set("Cache-Control", "no-store");
     }

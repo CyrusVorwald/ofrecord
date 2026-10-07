@@ -1,5 +1,6 @@
 import { createDb } from "@ofrecord/db";
 import { PortError } from "@ofrecord/ports";
+import { ServiceError } from "@ofrecord/service";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { type Pending, SIGN_IN_COOKIE, safeReturnTo, seal } from "./auth.ts";
@@ -17,7 +18,7 @@ const pageHeaderNames = [
 /** The parts of sign-in that need no provider and no database. */
 describe("sign-in flow", async () => {
   const profile = await loadProfile({ name: "dev", env: {} });
-  const { app } = createApp({ profile, db: createDb(profile.databaseUrl).db });
+  const { app, service } = createApp({ profile, db: createDb(profile.databaseUrl).db });
 
   it("keeps return_to on this origin", () => {
     const at = (v: string | undefined) => safeReturnTo(v, "http://localhost:3000");
@@ -88,7 +89,7 @@ describe("sign-in flow", async () => {
     expect(empty.status).toBe(302);
   });
 
-  it("answers 503 when the identity provider cannot be reached, at the start and at the callback", async () => {
+  it("answers a page when the identity provider or a service is away (503) or fails (500), recording no refusal", async () => {
     const away = () =>
       new PortError("discovery_failed", "The identity provider could not be reached.");
     const { identity } = profile.ports;
@@ -111,6 +112,31 @@ describe("sign-in flow", async () => {
       });
       expect(callback.status).toBe(503);
       expect(await callback.text()).toContain("Sign-in is unavailable");
+      // Past the provider, a service that is away or fails has refused no one either.
+      const claims = { issuer: "https://idp.test", subject: "s", idToken: "t" };
+      vi.spyOn(identity, "completeSignIn").mockResolvedValue(claims);
+      const signIn = vi
+        .spyOn(service, "signIn")
+        .mockRejectedValueOnce(new ServiceError("unavailable", "The database is away."))
+        .mockRejectedValueOnce(new Error("A bug."));
+      const recorded = vi.spyOn(service.sessions, "recordFailure");
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      for (const [status, says] of [
+        [503, "The database is away."],
+        [500, "Something went wrong. Try again later."],
+      ] as const) {
+        const failed = await app.request("/auth/callback?code=x&state=s", {
+          headers: { cookie: `${SIGN_IN_COOKIE}=${await seal(profile.ports, pending)}` },
+        });
+        expect(failed.status).toBe(status);
+        expect(failed.headers.get("content-type")).toMatch(/^text\/html/);
+        expect(await failed.text()).toContain(says);
+      }
+      expect(recorded).not.toHaveBeenCalled();
+      expect(logged).toHaveBeenCalledTimes(1);
+      signIn.mockRestore();
+      recorded.mockRestore();
+      logged.mockRestore();
     } finally {
       begin.mockRestore();
       complete.mockRestore();

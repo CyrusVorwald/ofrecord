@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AddEvidence, AddRequirement, commandBodies, Decide } from "./commands.ts";
-import { COMMENT_MAX } from "./comment-text.ts";
+import { COMMENT_MAX } from "./limits.ts";
 
 const id = "0190f5a4-7c1e-7d3a-9b2f-1a2b3c4d5e6f";
 const problems = (result: { error?: { issues: { path: PropertyKey[]; message: string }[] } }) =>

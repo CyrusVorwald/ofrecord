@@ -120,7 +120,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
     expect(inbox.items.map((a) => a.case_id)).toEqual([theirs.case.id]);
 
     const events = await h.service.events.after(h.caller("requester").session, null);
-    const caseIds = new Set(events.map((e) => e.case_id).filter((id) => id !== null));
+    const caseIds = new Set(events.map((e) => e.message.case_id).filter((id) => id !== null));
     expect(caseIds.has(mine.case.id)).toBe(true);
     expect(caseIds.has(theirs.case.id)).toBe(false);
   });

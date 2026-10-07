@@ -25,7 +25,7 @@
     "format": "biome format --write .",
     "check": "biome check --error-on-warnings .",
     "typecheck:tools": "tsc -p tools/tsconfig.json",
-    "adapter-imports": "node tools/adapter-imports.ts",
+    "test-support-imports": "node tools/test-support-imports.ts",
     "adapter-contracts": "node tools/adapter-contracts.ts",
     "lint-selftest": "node tools/lint-selftest.ts",
     "turbo-graph": "node tools/turbo-graph.ts",

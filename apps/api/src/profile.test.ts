@@ -1,10 +1,8 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDb } from "@ofrecord/db";
 import { isPortError } from "@ofrecord/ports";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { createApp } from "./app.ts";
 import { parseEmailAddress, parseEnv, repoRoot } from "./env.ts";
 import { loadProfile } from "./profile.ts";
 
@@ -163,6 +161,11 @@ describe("profile loader", () => {
     await expect(
       loadProfile({ name: join(dir, "federal-civilian.json"), env: unnamed }),
     ).rejects.toThrow(/OFRECORD_ORGANIZATION/);
+    // Plain HTTP to the identity provider is the dev profile's alone.
+    const plain = { ...boundary, OIDC_ISSUER: "http://idp.agency.gov/realms/reviews" };
+    await expect(
+      loadProfile({ name: join(dir, "federal-civilian.json"), env: plain }),
+    ).rejects.toThrow(/OIDC_ISSUER must be an https address/);
     // Without its settings a non-dev profile refuses before any adapter is built.
     await expect(loadProfile({ name: join(dir, "federal-civilian.json"), env })).rejects.toThrow(
       /OIDC_ISSUER/,
@@ -270,21 +273,6 @@ describe("profile loader", () => {
     await expect(loadProfile({ name: "other", env, profilesDir: dir })).rejects.toThrow(
       /names itself dev/,
     );
-  });
-
-  it("refuses an adapter surface on a reserved or malformed path", async () => {
-    const dataDir = await tempDir("ofrecord-profile-");
-    const profile = await loadProfile({ name: "dev", env: { ...env, OFRECORD_DATA_DIR: dataDir } });
-    const surface = profile.http[0];
-    if (!surface) throw new Error("expected a surface");
-    for (const path of ["/api", "/api/v1/files", "/healthz", "/", "storage", "/Storage"] as const) {
-      expect(() =>
-        createApp({
-          profile: { ...profile, http: [{ ...surface, path: path as `/${string}` }] },
-          db: createDb(profile.databaseUrl).db,
-        }),
-      ).toThrow(/not allowed/);
-    }
   });
 
   it("parses the sender address", () => {

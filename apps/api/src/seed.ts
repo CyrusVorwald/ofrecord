@@ -1,4 +1,3 @@
-import { pathToFileURL } from "node:url";
 import { createDb } from "@ofrecord/db";
 import type { Service } from "@ofrecord/service";
 import { loadProfile, serviceFor } from "./profile.ts";
@@ -17,7 +16,7 @@ const realmUsers = [
  * part is safe to run again: what exists is left alone and what is missing is added, so a run that
  * stopped half way, or an older database, is completed by the next.
  */
-export async function seedDevelopment(service: Service, slug = "example") {
+export async function seedDevelopment(service: Service, slug: string) {
   const existing = await service.findOrganization(slug);
   const { organizationId, systemActorId } = existing
     ? { organizationId: existing.id, systemActorId: existing.systemActorId }
@@ -69,11 +68,13 @@ export async function seedDevelopment(service: Service, slug = "example") {
   return { created: existing === null, organizationId, slug, invited, granted };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main) {
   const profile = await loadProfile();
   const { db, pool } = createDb(profile.databaseUrl);
   try {
-    const result = await seedDevelopment(serviceFor(profile, db), profile.defaultOrganizationSlug);
+    const slug = profile.defaultOrganizationSlug;
+    if (!slug) throw new Error("Seeding needs OFRECORD_ORGANIZATION, the slug to seed.");
+    const result = await seedDevelopment(serviceFor(profile, db), slug);
     console.log(
       result.created
         ? `seeded organization ${result.slug} (${result.organizationId}); sign in as admin@example.com with password "password"`

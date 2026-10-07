@@ -307,4 +307,39 @@ describe.skipIf(!hasDatabase())("an open stream after sign-out", () => {
     while (!ended && Date.now() < deadline) ended = (await reader.read()).done;
     expect(ended).toBe(true);
   });
+
+  it("ends within a poll's time however often its Organization wakes it", async () => {
+    const cookie = await t.cookieFor("requester");
+    const response = await t.app.request("/api/v1/events/stream", { headers: { cookie } });
+    // Read as a browser reads, so the stream never waits on a full buffer.
+    const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+    let ended = false;
+    void (async () => {
+      while (!(await reader.read()).done);
+      ended = true;
+    })();
+    const until = async (done: () => boolean) => {
+      const deadline = Date.now() + 10_000;
+      while (!done() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 5));
+    };
+    // A wake lands during every read, so once woken the stream never waits between reads.
+    const read = t.service.events.after.bind(t.service.events);
+    const busy = vi.spyOn(t.service.events, "after").mockImplementation((...args) => {
+      t.hub.wake(t.harness.organization.organizationId);
+      return read(...args);
+    });
+    try {
+      t.hub.wake(t.harness.organization.organizationId);
+      await until(() => busy.mock.calls.length >= 5);
+      const resolved = await t.service.sessions.resolve(cookie.split("=")[1] as string);
+      if (!resolved) throw new Error("The session did not resolve.");
+      await t.service.sessions.revoke({ resolved, channel: "web" });
+      await until(() => ended);
+      expect(busy.mock.calls.length).toBeGreaterThanOrEqual(5);
+      expect(ended).toBe(true);
+    } finally {
+      busy.mockRestore();
+      await reader.cancel().catch(() => {});
+    }
+  });
 });

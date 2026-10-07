@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { databaseUrl } from "@ofrecord/db/testing";
 import { createHarness, type Harness, type Person } from "@ofrecord/service/testing";
 import { type App, type AppOptions, createApp } from "../app.ts";
-import { SESSION_COOKIE } from "../caller.ts";
+import { SESSION_COOKIE, WEB_CHANNEL } from "../caller.ts";
 import { loadProfile, type Profile } from "../profile.ts";
 
 /**
@@ -78,7 +78,7 @@ export async function testApp({
     const created = await app.service.sessions.create({
       signedIn,
       idToken: `id-token-${person}`,
-      channel: "web",
+      channel: WEB_CHANNEL,
     });
     const cookie = `${SESSION_COOKIE}=${created.token}`;
     cookies.set(person, cookie);

@@ -6,33 +6,28 @@ import { pageCss, pageStyleSource } from "./page-style.ts";
  * The one renderer of the server's own pages: the emailed pages and the sign-in pages that did not
  * complete. Small, no script, phone first, not indexed, never cached. Their classes are Tailwind
  * utilities and the design system's recipes (styles/classes.gen.ts), built into one stylesheet
- * (page-style.ts). Every page it renders is sent with the same headers; a page may only swap its
- * Content Security Policy, as a page with the sign-out form does so the post may leave for the
- * identity provider.
+ * (page-style.ts). Every response under `/auth` and `/email`, a redirect as much as a page, is sent
+ * with `pageHeaders` (app.ts); a page may only swap its Content Security Policy, as a page with the
+ * sign-out form does so the post may leave for the identity provider.
  */
 export type Markup = ReturnType<typeof html>;
 export type PageStatus = 200 | 202 | 400 | 403 | 404 | 409 | 410 | 413 | 422 | 500 | 503;
 
 /**
  * A page that posts only to the app, runs no script, loads nothing, allows only its own stylesheet
- * by its hash, and is never framed.
+ * by its hash, takes no base address, and is never framed.
  */
-export const pagePolicy = `default-src 'none'; style-src ${pageStyleSource}; form-action 'self'; frame-ancestors 'none'`;
+export const pagePolicy = `default-src 'none'; style-src ${pageStyleSource}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`;
 
-/**
- * The headers every page is sent with. `same-origin` keeps a secret path out of other sites' logs
- * and still lets a browser without Fetch Metadata send the Origin a same-origin form post needs to
- * pass the csrf check.
- */
-export function pageHeaders(c: Context, csp: string = pagePolicy): void {
+/** What the server's own pages and redirects add to every response's headers: never stored or indexed. */
+export async function pageHeaders(c: Context, next: () => Promise<void>): Promise<void> {
   c.header("Cache-Control", "no-store");
-  c.header("X-Content-Type-Options", "nosniff");
-  c.header("Referrer-Policy", "same-origin");
   c.header("X-Robots-Tag", "noindex");
-  c.header("Content-Security-Policy", csp);
+  c.header("Content-Security-Policy", pagePolicy);
+  await next();
 }
 
-/** A whole page, sent with `pageHeaders`; `csp`, when given, replaces `pagePolicy`. */
+/** A whole page; `csp`, when given, replaces `pagePolicy`. */
 export function page(
   c: Context,
   status: PageStatus,
@@ -40,7 +35,7 @@ export function page(
   body: Markup,
   options: { csp?: string } = {},
 ) {
-  pageHeaders(c, options.csp);
+  if (options.csp) c.header("Content-Security-Policy", options.csp);
   return c.html(
     html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

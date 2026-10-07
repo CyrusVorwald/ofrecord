@@ -312,7 +312,7 @@ describe.skipIf(!hasDatabase())("the order the stream reads", () => {
     const read = await eventsAfter(h.db, admin, aheadSequence);
     const [only, ...rest] = read;
     expect(rest).toHaveLength(0);
-    expect(only && only.id < ahead).toBe(true);
+    expect(only && only.message.id < ahead).toBe(true);
   });
 
   it("answers the newest sequence of every Project, while the Member reads none of the rows", async () => {

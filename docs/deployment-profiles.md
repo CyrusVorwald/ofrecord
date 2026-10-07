@@ -94,7 +94,7 @@ Each is the default of an Organization setting. Sign-in to decide from an emaile
 
 ### Environment
 
-Defaults apply to the `dev` profile only. Every other profile must set each variable below; only `OFRECORD_ORGANIZATION` (unless single-tree) and `CHROMIUM_PATH` may be left unset. An `http:` issuer is accepted in `dev` only. Relative directories resolve from the repository root. `pnpm dev` reads `.env` at the repository root. The database login role must be a member of `ofrecord_app`: the service sets that role at the start of every transaction.
+Defaults apply to the `dev` profile only. Every other profile must set each variable below; only `OFRECORD_ORGANIZATION` (unless single-tree) and `CHROMIUM_PATH` may be left unset. An `http:` issuer is accepted in `dev` only; any other profile refuses to start on one. Relative directories resolve from the repository root. `pnpm dev` reads `.env` at the repository root. The database login role must be a member of `ofrecord_app`: the service sets that role at the start of every transaction.
 
 | Variable | Default (dev profile) | Read by |
 |---|---|---|

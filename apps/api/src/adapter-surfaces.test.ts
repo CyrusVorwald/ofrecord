@@ -6,7 +6,12 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
 
-describe("signed storage URLs through the app", () => {
+/**
+ * Surfaces an adapter serves itself, mounted by the app (app.ts): the local storage adapter's
+ * signed URLs work through it, outside the origin check and the body limits, and no surface may
+ * take a reserved or malformed path.
+ */
+describe("an adapter's surface through the app", () => {
   it("uploads with a signed URL, downloads with another, and refuses a tampered one", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-app-storage-"));
     onTestFinished(() => rm(dataDir, { recursive: true, force: true }));
@@ -38,8 +43,9 @@ describe("signed storage URLs through the app", () => {
     expect(get.headers.get("content-disposition")).toContain("hello.txt");
     expect(await get.text()).toBe("hello from the browser");
 
-    // A download goes out as stored, even as text a browser would take compressed.
-    const page = "<p>hello</p>".repeat(200);
+    // A download goes out as stored, even as text a browser would take compressed, and an upload
+    // is past the form limit, which no surface takes.
+    const page = "<p>hello</p>".repeat(6000);
     const pageUpload = await profile.ports.storage.signedUploadUrl({
       key: "org-1/file-2",
       contentType: "text/html",
@@ -58,5 +64,21 @@ describe("signed storage URLs through the app", () => {
 
     const tampered = await app.request(download.replace(/sig=[0-9a-f]{6}/, "sig=000000"));
     expect(tampered.status).toBe(403);
+  });
+
+  it("refuses an adapter surface on a reserved or malformed path", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-profile-"));
+    onTestFinished(() => rm(dataDir, { recursive: true, force: true }));
+    const profile = await loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir } });
+    const surface = profile.http[0];
+    if (!surface) throw new Error("expected a surface");
+    for (const path of ["/api", "/api/v1/files", "/healthz", "/", "storage", "/Storage"] as const) {
+      expect(() =>
+        createApp({
+          profile: { ...profile, http: [{ ...surface, path: path as `/${string}` }] },
+          db: createDb(profile.databaseUrl).db,
+        }),
+      ).toThrow(/not allowed/);
+    }
   });
 });

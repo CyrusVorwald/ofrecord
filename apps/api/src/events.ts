@@ -1,15 +1,11 @@
 import { type Listener, listen } from "@ofrecord/db/notify";
 import type { Clock } from "@ofrecord/ports";
 import type { EventMessage } from "@ofrecord/schemas";
-import {
-  EVENTS_CHANNEL,
-  EventNotification,
-  type Service,
-  type StoredEvent,
-} from "@ofrecord/service";
+import { EVENTS_CHANNEL, EventNotification, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { type CallerDeps, callerFrom, errorResponse, notSignedIn } from "./caller.ts";
+import { API_BASE } from "./router.ts";
 
 /**
  * Server-sent events (docs/api-surface.md, REST conventions): cookie-authenticated, scoped to the
@@ -18,6 +14,8 @@ import { type CallerDeps, callerFrom, errorResponse, notSignedIn } from "./calle
  * so one listener receives them all. One connection per process listens on the Postgres channel
  * the service notifies on commit; each open stream is woken for its Organization and reads what it
  * has not sent yet. A heartbeat keeps the connection open, and a slower poll covers a missed wake.
+ * The session is checked again at the poll's pace in wall time, however often the Organization
+ * wakes the stream, and closing the hub ends every stream, so a shutdown waits on none.
  *
  * The stream's cursor is the events' `sequence`, which rises in commit order within an
  * Organization (packages/service/src/events.ts), so every event below an announced sequence has
@@ -45,6 +43,8 @@ export interface EventHub {
    */
   wake(organizationId: string, lastSequence?: number): void;
   subscribe(organizationId: string, listener: (lastSequence?: number) => void): () => void;
+  /** Aborted by `close`, which ends every open stream. */
+  closing: AbortSignal;
   close(): Promise<void>;
 }
 
@@ -57,6 +57,7 @@ export function createEventHub(input: {
   onError?: (e: unknown) => void;
 }): EventHub {
   const subscribers = new Map<string, Set<(lastSequence?: number) => void>>();
+  const closing = new AbortController();
   const wake = (organizationId: string, lastSequence?: number) => {
     for (const fn of subscribers.get(organizationId) ?? []) fn(lastSequence);
   };
@@ -88,7 +89,9 @@ export function createEventHub(input: {
         }
       };
     },
+    closing: closing.signal,
     close: async () => {
+      closing.abort();
       await listener?.close();
       listener = undefined;
     },
@@ -112,12 +115,13 @@ export function bindEventStream(
     timing?: Partial<StreamTiming>;
   },
 ): void {
-  const timing: StreamTiming = {
-    heartbeatMs: deps.timing?.heartbeatMs ?? HEARTBEAT_MS,
-    pollEveryTicks: deps.timing?.pollEveryTicks ?? POLL_EVERY_TICKS,
-    page: deps.timing?.page ?? PAGE,
+  const timing = {
+    heartbeatMs: HEARTBEAT_MS,
+    pollEveryTicks: POLL_EVERY_TICKS,
+    page: PAGE,
+    ...deps.timing,
   };
-  app.get("/api/v1/events/stream", async (c) => {
+  app.get(`${API_BASE}/events/stream`, async (c) => {
     const caller = await callerFrom(c, deps);
     if (!caller) return errorResponse(c, notSignedIn());
     const signedIn = async () => (await callerFrom(c, deps)) !== null;
@@ -137,9 +141,10 @@ function streamEvents(
     signedIn: () => Promise<boolean>;
   },
 ) {
+  const recheckMs = deps.timing.heartbeatMs * deps.timing.pollEveryTicks;
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   return streamSSE(c, async (stream) => {
-    let alive = true;
+    let alive = !deps.hub.closing.aborted;
     let woken = false;
     let wake: (() => void) | undefined;
     // The highest sequence a notification has announced; every event below it has committed.
@@ -150,18 +155,24 @@ function streamEvents(
       woken = true;
       wake?.();
     });
-    stream.onAbort(() => {
+    const stop = () => {
       alive = false;
       wake?.();
-    });
+    };
+    stream.onAbort(stop);
+    deps.hub.closing.addEventListener("abort", stop);
     try {
       let last = await deps.service.events.newestInOrganization(session);
       let ticks = 0;
+      let checked = performance.now();
       while (alive) {
         let sent = 0;
         const polling = ticks % deps.timing.pollEveryTicks === 0;
-        // Checked at the poll's pace, so sign-out or removal ends an open stream within a poll.
-        if (polling && ticks > 0 && !(await deps.signedIn())) break;
+        // Sign-out or removal ends an open stream within a poll's time, woken or not.
+        if (performance.now() - checked >= recheckMs) {
+          if (!(await deps.signedIn())) break;
+          checked = performance.now();
+        }
         if (woken || polling) {
           woken = false;
           // Taken before the read, so every event up to it has committed and the read sees it.
@@ -169,24 +180,13 @@ function streamEvents(
           if (polling) {
             ceiling = later(ceiling, await deps.service.events.newestInOrganization(session));
           }
-          let rows: StoredEvent[];
+          let rows: Awaited<ReturnType<typeof deps.service.events.after>>;
           do {
             rows = await deps.service.events.after(session, last, deps.timing.page);
-            for (const row of rows) {
-              last = row.sequence;
+            for (const { sequence, message } of rows) {
+              last = sequence;
               sent += 1;
-              await stream.writeSSE({
-                id: row.id,
-                data: JSON.stringify({
-                  id: row.id,
-                  type: row.type,
-                  subject_id: row.subject_id,
-                  project_id: row.project_id,
-                  case_id: row.case_id,
-                  occurred_at: row.occurred_at.toISOString(),
-                  payload: row.payload,
-                } satisfies EventMessage),
-              });
+              await stream.writeSSE({ id: message.id, data: JSON.stringify(message) });
             }
           } while (rows.length === deps.timing.page && alive);
           // Everything visible up to the ceiling was sent; the rest up to it is another Project's.
@@ -213,6 +213,7 @@ function streamEvents(
       }
     } finally {
       unsubscribe();
+      deps.hub.closing.removeEventListener("abort", stop);
     }
   });
 }

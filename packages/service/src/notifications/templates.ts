@@ -1,4 +1,5 @@
 import { formatDate, noticeLead } from "@ofrecord/engine";
+import { linkLife } from "../auth/magic-links.ts";
 import { type CaseHeading, startedSentence } from "../cases/summary.ts";
 import { palette, radius, type Token } from "../palette.ts";
 import { escapeHtml } from "../text.ts";
@@ -198,7 +199,7 @@ function noticeParts(c: NoticeContent): NoticeParts {
     action: {
       label: `Open ${name}`,
       url: c.link.url,
-      life: `This link works once, until ${formatDate(c.link.expiresAt)}.`,
+      life: linkLife(c.link.expiresAt),
     },
     footer,
   };

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { COMMENT_MAX } from "./comment-text.ts";
 import { documentName, rowId, written } from "./inputs.ts";
+import { COMMENT_MAX } from "./limits.ts";
 import { NewRequirement } from "./process-definition.ts";
 
 /** Request bodies for the Phase 1 commands (docs/api-surface.md). Field names are the wire names. */

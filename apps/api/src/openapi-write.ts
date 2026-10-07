@@ -4,6 +4,7 @@ import { createDb } from "@ofrecord/db";
 import { canonical } from "@ofrecord/engine";
 import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
+import { API_BASE } from "./router.ts";
 
 /**
  * The committed OpenAPI document (apps/api/openapi.json): the document the API serves, written with
@@ -22,7 +23,7 @@ export async function servedOpenApi(): Promise<unknown> {
   const { db, pool } = createDb(profile.databaseUrl);
   const { app, close } = createApp({ profile, db });
   try {
-    return await (await app.request("/api/v1/openapi.json")).json();
+    return await (await app.request(`${API_BASE}/openapi.json`)).json();
   } finally {
     await close();
     await pool.end();

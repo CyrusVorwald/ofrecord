@@ -64,6 +64,15 @@ export const queryBoolean = z
   .union([z.boolean(), z.stringbool({ truthy: ["true"], falsy: ["false"], case: "sensitive" })])
   .optional();
 
+/** A field's schema once optional, default, and nullable wrappers are removed. */
+export function unwrapped(schema: z.ZodType): z.ZodType {
+  let s: z.ZodType = schema;
+  while (s instanceof z.ZodOptional || s instanceof z.ZodDefault || s instanceof z.ZodNullable) {
+    s = (s as z.ZodOptional<z.ZodType>).unwrap();
+  }
+  return s;
+}
+
 /** An id a client minted, a lowercase UUIDv7 (docs/client-architecture.md: ids are generated on the client). */
 export const clientId = z
   .string()

@@ -388,7 +388,7 @@ describe.skipIf(!hasDatabase())("comments", () => {
     await h.drain();
     const { link, secret } = await h.linkFor("reviewer", "Budget review is waiting on you.");
     const page = await h.service.emailLanding(link, secret);
-    expect(page.earlier).toBe(2);
+    expect(page.earlierText).toBe("2 earlier comments are not shown.");
     expect(page.comments).toHaveLength(20);
     expect(page.comments[0]).toMatchObject({
       body: null,
@@ -396,7 +396,7 @@ describe.skipIf(!hasDatabase())("comments", () => {
       replies: [],
     });
     expect(page.comments.at(-1)).toMatchObject({ body: "Note 18.", author: "Riley Requester" });
-    expect(page.names[h.people.reviewer.id]).toBe("Rowan Reviewer");
+    expect(page.names(h.people.reviewer.id)).toBe("Rowan Reviewer");
   });
 
   it("changes only its author's live comment, keeping every body, now and as of an instant", async () => {

@@ -4,8 +4,9 @@
  * documentation is never charged. Tests, stories, test support, generated files, migrations,
  * snapshots, and test configuration are left out. A package fails when it grows past its baseline
  * by more than `growthPercent` or `growthFloor` lines, whichever is larger, and a package missing
- * from the baseline fails. `node tools/size-report.ts --update "<reason>"` records each changed
- * count with the reason and the date.
+ * from the baseline fails; growth within the allowance is printed, so none passes unseen.
+ * `node tools/size-report.ts --update <package> "<reason>"` records that one package's count with
+ * the reason and the date.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -19,9 +20,9 @@ interface Baseline {
 }
 const BASELINE = "tools/size-baseline.json";
 const updateAt = process.argv.indexOf("--update");
-const reason = updateAt === -1 ? undefined : process.argv[updateAt + 1];
+const [updated, reason] = updateAt === -1 ? [] : process.argv.slice(updateAt + 1);
 if (updateAt !== -1 && !reason) {
-  console.error('--update needs the reason: node tools/size-report.ts --update "<reason>"');
+  console.error('--update needs the package and the reason: --update <package> "<reason>"');
   process.exit(1);
 }
 
@@ -86,6 +87,7 @@ for (const file of new Set(tracked.split("\n"))) {
 
 const baseline = JSON.parse(readFileSync(BASELINE, "utf8")) as Baseline;
 const failures: string[] = [];
+const grown: string[] = [];
 for (const [name, lines] of Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))) {
   const before = baseline.packages[name]?.lines;
   if (before === undefined) {
@@ -103,23 +105,26 @@ for (const [name, lines] of Object.entries(counts).sort(([a], [b]) => a.localeCo
   );
   if (delta > allowance)
     failures.push(`${name} grew ${delta} lines, past its allowance of ${allowance}`);
+  else if (delta > 0) grown.push(`${name} +${delta}`);
 }
-
-if (reason) {
-  const date = new Date().toISOString().slice(0, 10);
-  const packages = Object.fromEntries(
-    Object.entries(counts)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([name, lines]) => {
-        const kept = baseline.packages[name];
-        return [name, kept?.lines === lines ? kept : { lines, reason }];
-      }),
+if (grown.length)
+  console.log(
+    `Grown past the baseline, within the allowance, with no reason yet: ${grown.join(", ")}`,
   );
+
+if (updated && reason) {
+  const lines = counts[updated];
+  if (lines === undefined) {
+    console.error(`No package is named ${updated}.`);
+    process.exit(1);
+  }
+  const date = new Date().toISOString().slice(0, 10);
+  const packages = { ...baseline.packages, [updated]: { lines, reason } };
   writeFileSync(BASELINE, `${JSON.stringify({ ...baseline, date, packages }, null, 2)}\n`);
-  console.log(`baseline updated: ${BASELINE}`);
+  console.log(`baseline updated: ${updated} at ${lines} lines in ${BASELINE}`);
 } else if (failures.length) {
   console.error(
-    `${failures.join("\n")}\nShrink the code, or record why it grew: node tools/size-report.ts --update "<reason>".`,
+    `${failures.join("\n")}\nShrink the code, or record why it grew: node tools/size-report.ts --update <package> "<reason>".`,
   );
   process.exit(1);
 }

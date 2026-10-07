@@ -1,6 +1,8 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Db } from "@ofrecord/db";
+import { API_BODY_LIMIT, FORM_BODY_LIMIT } from "@ofrecord/schemas/limits";
 import { fileSizeText, type Service } from "@ofrecord/service";
+import type { MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { compress } from "hono/compress";
 import { csrf } from "hono/csrf";
@@ -9,19 +11,17 @@ import { bindAuth } from "./auth.ts";
 import { apiErrorOf, errorResponse } from "./caller.ts";
 import { bindEmail } from "./email.ts";
 import { bindEventStream, createEventHub, type EventHub, type StreamTiming } from "./events.ts";
-import { API_BODY_LIMIT, documentInfo, registerOperations } from "./openapi.ts";
+import { documentInfo, registerOperations } from "./openapi.ts";
+import { pageHeaders } from "./pages.ts";
 import { type Profile, serviceFor } from "./profile.ts";
-import { bindRegistry } from "./router.ts";
+import { API_BASE, bindRegistry } from "./router.ts";
 
 /** One lower-case segment; the API, health check, and web app own the rest. */
 const surfacePath = /^\/[a-z][a-z0-9-]*$/;
 export const reservedPaths = ["/api", "/healthz", "/auth", "/email", "/assets"];
 
-/**
- * Request bodies are limited per surface (docs/security.md): `/api` by `API_BODY_LIMIT`; sign-in
- * takes small forms. The emailed pages set their own limits per form.
- */
-export const FORM_BODY_LIMIT = 64 * 1024;
+/** Whether `path` is `prefix` or under it. */
+const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 
 export interface AppOptions {
   profile: Profile;
@@ -49,21 +49,43 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     onError: (error) => console.error("events: listener", error),
   });
 
-  app.use(requestId());
+  for (const surface of profile.http) {
+    if (!surfacePath.test(surface.path) || reservedPaths.includes(surface.path)) {
+      throw new Error(`Adapter surface path ${surface.path} is not allowed.`);
+    }
+  }
+  // A request id of this process's own making: one a client sends is never adopted, so log lines
+  // keyed on it cannot collide.
+  app.use(requestId({ headerName: "" }));
+  // Every response carries these, the surfaces' own headers on top (pages.ts, web-app.ts).
+  // `same-origin` keeps a secret path out of other sites' logs and still lets a browser without
+  // Fetch Metadata send the Origin a same-origin form post needs to pass the origin check.
+  app.use(async (c, next) => {
+    await next();
+    c.header("X-Request-Id", c.get("requestId"));
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Referrer-Policy", "same-origin");
+  });
   // Compressed for a browser that accepts it: the API and the sign-in and emailed pages. Not the web
   // app's built files, which the build compresses once (web-app.ts), nor its rendered pages, whose
   // streamed chunks a compressor would hold back, nor an adapter's surface, whose downloads go out
   // as stored. Hono's list of compressible types leaves out `text/event-stream`, so the event
   // stream is never held back.
   for (const path of ["/api/*", "/auth/*", "/email/*"]) app.use(path, compress());
-  // Form posts from another site are refused on the API, the sign-in routes, and the emailed pages
-  // (which apply the same rule in their own sub-app, so the refusal is a page); JSON calls cannot
-  // be made cross-site without CORS, which this app does not grant (docs/api-surface.md, REST
-  // conventions). The browser reaches the app at the public URL, so that origin is the one allowed.
-  // Adapter surfaces are left out: a signed URL is its own authorization.
+  for (const path of ["/auth/*", "/email/*"]) app.use(path, pageHeaders);
+  // Form posts from another site are refused, and bodies limited, on every path but these: an
+  // adapter's surface, where a signed URL is its own authorization, and the emailed pages, which
+  // apply the same origin check and their own limits in their sub-app so a refusal is a page. JSON
+  // calls cannot be made cross-site without CORS, which this app does not grant
+  // (docs/api-surface.md, REST conventions). The browser reaches the app at the public URL, so
+  // that origin is the one allowed.
+  const ownGuards = [...profile.http.map((surface) => surface.path), "/email"];
+  const guarded =
+    (middleware: MiddlewareHandler): MiddlewareHandler =>
+    (c, next) =>
+      ownGuards.some((p) => under(c.req.path, p)) ? next() : middleware(c, next);
   const sameSite = csrf({ origin: new URL(profile.publicUrl).origin });
-  app.use("/api/*", sameSite);
-  app.use("/auth/*", sameSite);
+  app.use(guarded(sameSite));
   // After the origin check, so a cross-site post is refused as that whatever its size.
   const limit = (maxSize: number) =>
     bodyLimit({
@@ -75,8 +97,9 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
           message: `The request is larger than ${fileSizeText(maxSize)}.`,
         }),
     });
-  app.use("/api/*", limit(API_BODY_LIMIT));
-  app.use("/auth/*", limit(FORM_BODY_LIMIT));
+  const apiLimit = limit(API_BODY_LIMIT);
+  const formLimit = limit(FORM_BODY_LIMIT);
+  app.use(guarded((c, next) => (under(c.req.path, "/api") ? apiLimit : formLimit)(c, next)));
   app.onError((error, c) => {
     const failure = apiErrorOf(error);
     if (failure.status >= 500) console.error(c.get("requestId"), error);
@@ -85,12 +108,7 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
 
   // Surfaces an adapter serves itself, such as the local storage adapter's signed URLs. They sit
   // outside /api so every API route still comes from the registry, and never on a reserved path.
-  for (const surface of profile.http) {
-    if (!surfacePath.test(surface.path) || reservedPaths.includes(surface.path)) {
-      throw new Error(`Adapter surface path ${surface.path} is not allowed.`);
-    }
-    app.all(`${surface.path}/*`, (c) => surface.fetch(c.req.raw));
-  }
+  for (const surface of profile.http) app.all(`${surface.path}/*`, (c) => surface.fetch(c.req.raw));
 
   app.get("/healthz", (c) =>
     c.json({ ok: true, profile: profile.name, at: clock.now().toISOString() }),
@@ -102,11 +120,11 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     publicUrl: profile.publicUrl,
     defaultOrganizationSlug: profile.defaultOrganizationSlug,
   });
-  bindEmail(app, { service, publicUrl: profile.publicUrl });
+  bindEmail(app, { service, sameSite });
   bindEventStream(app, { service, clock, hub, ...(streamTiming ? { timing: streamTiming } : {}) });
   bindRegistry(app, service);
   registerOperations(app, service.registry.definitions());
-  app.doc31("/api/v1/openapi.json", documentInfo);
+  app.doc31(`${API_BASE}/openapi.json`, documentInfo);
   // Anything else under /api, an unknown path or a method no operation binds on a known one, answers
   // the error shape; it never falls through to the web app's HTML (docs/api-surface.md).
   app.all("/api/*", (c) =>

@@ -2,7 +2,11 @@ import {
   decisionEvidenceIds,
   decisionSentence,
   evaluate,
+  explanationWithDue,
   formatDateTime,
+  groupDigits,
+  isPending,
+  joinNames,
   preview,
 } from "@ofrecord/engine";
 import type { CommentRow, RequirementEvaluation } from "@ofrecord/schemas";
@@ -11,7 +15,7 @@ import { threads } from "@ofrecord/schemas/comment-text";
 import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import type { Resolved, ResolvedLink } from "../auth/magic-links.ts";
+import { linkLife, type Resolved, type ResolvedLink } from "../auth/magic-links.ts";
 import { actorFor } from "../cases/actor.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { evidenceItems } from "../cases/evidence-items.ts";
@@ -37,7 +41,8 @@ import { isUuid } from "../text.ts";
  * service never stores it.
  */
 export interface LandingView {
-  link: { id: string; expiresAt: Date };
+  /** "This link works once, until 27 October 2026." */
+  link: { id: string; life: string };
   recipient: {
     actorId: string;
     name: string;
@@ -101,14 +106,17 @@ export interface LandingView {
     allowed: boolean;
     accepts: RequirementEvaluation["evidence"]["accepts"];
     maxBytes: number;
+    /** "Add what is still needed: a quote and a justification.", when a type is missing. */
+    stillNeeded?: string;
   };
   /**
    * The case's discussion: its latest 20 threads, oldest first, each reply under its comment, and
-   * how many comments the threads left out hold. `names` names everyone the comments mention.
+   * the sentence saying how many comments they left out, if any. `names` names everyone the
+   * comments mention, "Someone" for an Actor no longer found.
    */
   comments: LandingComment[];
-  earlier: number;
-  names: Record<string, string>;
+  earlierText?: string;
+  names: (actorId: string) => string;
   /** Whether this person may comment here: with `project.write`, under the link's own rule. */
   mayComment: boolean;
   /** Why this person cannot decide now, in the engine's words; absent when they can. */
@@ -119,6 +127,8 @@ export interface LandingView {
     /** The name of whoever is signed in on this browser when it is someone else. */
     wrongActorName?: string;
     href: string;
+    /** "This decision needs you to sign in first." */
+    sentence: string;
   };
 }
 
@@ -138,7 +148,7 @@ const THREADS = 20;
 
 /**
  * The latest 20 threads on the case as it is now, read in SQL: the newest top-level comments and
- * their replies; `earlier` counts the comments left out.
+ * their replies; `earlierText` says how many comments are left out.
  */
 async function latestThreads(tx: Tx, caseId: string, now: Date) {
   const top = sql`SELECT id FROM comments WHERE case_id = ${caseId} AND parent_comment_id IS NULL AND ${createdBy(now)}
@@ -177,10 +187,18 @@ async function latestThreads(tx: Tx, caseId: string, now: Date) {
       : {}),
     replies: [],
   });
+  const earlier = (total?.n ?? 0) - all.length;
   return {
     comments: threads(all).map((t) => ({ ...item(t.comment), replies: t.replies.map(item) })),
-    earlier: (total?.n ?? 0) - all.length,
-    names,
+    ...(earlier
+      ? {
+          earlierText:
+            earlier === 1
+              ? "1 earlier comment is not shown."
+              : `${groupDigits(String(earlier))} earlier comments are not shown.`,
+        }
+      : {}),
+    names: nameOf,
   };
 }
 
@@ -235,6 +253,7 @@ export async function emailLanding(
     const required = requiresSignIn(deps.defaults, spec);
     const signInSatisfied = !required || signedInAs === link.actor.id;
 
+    const missingTypes = requirement.evidence.accepts.filter((t) => t.missing).map((t) => t.name);
     const upload = {
       allowed:
         signInSatisfied &&
@@ -243,6 +262,9 @@ export async function emailLanding(
         ),
       accepts: requirement.evidence.accepts,
       maxBytes: EMAIL_UPLOAD_MAX_BYTES,
+      ...(missingTypes.length
+        ? { stillNeeded: `Add what is still needed: ${joinNames(missingTypes)}.` }
+        : {}),
     };
     const params = new URLSearchParams({
       organization: link.organization.slug,
@@ -250,7 +272,7 @@ export async function emailLanding(
       login_hint: link.email,
     });
     return {
-      link: { id: link.id, expiresAt: link.expiresAt },
+      link: { id: link.id, life: linkLife(link.expiresAt) },
       recipient: {
         actorId: link.actor.id,
         name: link.actor.displayName,
@@ -311,6 +333,7 @@ export async function emailLanding(
           ? { wrongActorName: names[signedInAs] }
           : {}),
         href: `/auth/sign-in?${params.toString()}`,
+        sentence: "This decision needs you to sign in first.",
       },
     };
   });
@@ -357,19 +380,42 @@ function whyNot(
 
 /**
  * A used link's page and the page after a decision say whose request it was, its Case, and the
- * Decision the link recorded, addressed to its recipient. Read under the recipient's session;
- * nothing once they are no longer an active Member, or their Assignment is out of their sight.
+ * Decision the link recorded, addressed to its recipient. The page after a decision also says what
+ * happens next, the reason given unless a sentence there already carries it, as a Return's does,
+ * and the facts. Read under the recipient's session; nothing once they are no longer an active
+ * Member, or their Assignment is out of their sight.
  */
 export interface UsedLinkView {
   recipient: string;
   case: CaseHeading;
   /** "You chose Approve on 27 September 2026.", when the Decision is found. */
   decided?: string;
+  /** The Case's end, or each Requirement still to be worked with who it waits on. */
+  next: { ended?: string; open: { name: string; explanation: string }[] };
+  reason?: string;
+  facts: { label: string; value: string }[];
+}
+
+/** What happens next, as the evaluation says it to the reader. */
+function nextOf(evaluation: ReturnType<typeof evaluate>): UsedLinkView["next"] {
+  if (evaluation.ended) return { ended: evaluation.blockers[0] ?? "", open: [] };
+  return {
+    open: evaluation.requirements
+      .filter((r) => isPending(r.status))
+      .map((r) => ({ name: r.name, explanation: explanationWithDue(r) })),
+  };
+}
+
+/** The reason, unless the sentences of what happens next already carry it. */
+function reasonBeside(next: UsedLinkView["next"], rationale: string | null): string | undefined {
+  const oneLine = (text: string) => text.replace(/\s+/g, " ");
+  const said = oneLine([next.ended, ...next.open.map((r) => r.explanation)].join(" "));
+  return rationale && !said.includes(oneLine(rationale)) ? rationale : undefined;
 }
 
 export async function emailUsedLink(
   deps: ServiceDeps,
-  used: { organizationId: string; actorId: string; assignmentId: string; at: Date },
+  used: { organizationId: string; actorId: string; linkId: string },
 ): Promise<UsedLinkView | undefined> {
   const { actorId } = used;
   const session = { organizationId: used.organizationId, actorId };
@@ -380,10 +426,13 @@ export async function emailUsedLink(
     deps,
     { session, actor, channel: "email" },
     { auditSubject: { kind: "operation", detail: { operation: "email-used-link" } } },
-    async ({ tx }) => {
-      const target = await one<{ case_id: string; case_requirement_id: string }>(
+    async (ctx) => {
+      const { tx, now } = ctx;
+      const target = await one<{ case_id: string; case_requirement_id: string; used_at: Date }>(
         tx,
-        sql`SELECT case_id, case_requirement_id FROM assignments WHERE id = ${used.assignmentId}`,
+        sql`SELECT a.case_id, a.case_requirement_id, l.used_at FROM magic_links l
+              JOIN assignments a ON a.id = l.assignment_id
+             WHERE l.id = ${used.linkId} AND l.used_at IS NOT NULL`,
       );
       if (!target) return undefined;
       const loaded = await loadCase(tx, { caseId: target.case_id });
@@ -392,17 +441,25 @@ export async function emailUsedLink(
         actor_id: string;
         on_behalf_of_actor_id: string | null;
         outcome: string;
+        rationale: string | null;
         occurred_at: Date;
       }>(
         tx,
-        sql`SELECT actor_id, on_behalf_of_actor_id, outcome, occurred_at FROM decisions
+        sql`SELECT actor_id, on_behalf_of_actor_id, outcome, rationale, occurred_at FROM decisions
              WHERE case_requirement_id = ${target.case_requirement_id} AND actor_id = ${actorId}
-               AND occurred_at >= ${used.at}
+               AND occurred_at >= ${target.used_at}
              ORDER BY occurred_at, id LIMIT 1`,
       );
+      const next = nextOf(
+        evaluate(loaded.state, now, actorFor(ctx, loaded.row.project_id), actorId),
+      );
+      const reason = reasonBeside(next, decided?.rationale ?? null);
       return {
         recipient: member.display_name,
         case: await readCaseHeading(tx, target.case_id),
+        next,
+        ...(reason ? { reason } : {}),
+        facts: await caseFacts(tx, loaded),
         ...(decided
           ? {
               decided: decisionSentence(
@@ -437,14 +494,16 @@ export async function emailRejectedLink(
   deps: ServiceDeps,
   rejected: Extract<Resolved, { ok: false }>,
 ): Promise<RejectedLinkView | undefined> {
-  const { organizationId, actorId, used } = rejected;
+  const { organizationId, actorId, linkId, reason } = rejected;
   if (!organizationId) return undefined;
   const organization = await withSession(deps.db, { organizationId }, (tx) =>
     one<{ name: string }>(tx, sql`SELECT name FROM organizations WHERE id = ${organizationId}`),
   );
   if (!organization) return undefined;
   const shown =
-    used && actorId ? await emailUsedLink(deps, { organizationId, actorId, ...used }) : undefined;
+    reason === "used" && actorId && linkId
+      ? await emailUsedLink(deps, { organizationId, actorId, linkId })
+      : undefined;
   return { organization: organization.name, ...(shown ? { used: shown } : {}) };
 }
 

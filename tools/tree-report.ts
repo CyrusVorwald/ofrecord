@@ -1,8 +1,10 @@
 /**
- * Installed production dependency count per app, compared with tools/tree-baseline.json. Any change fails
- * the check until the baseline is updated deliberately (`node tools/tree-report.ts --update`) with a
- * DECISIONS.md line for the import. Counts are of installed packages, which for the web app include the
- * TanStack Start build plugin's tree; the served bundle is smaller.
+ * Installed production packages per app, by name and version, compared with the sorted lists in
+ * tools/tree-baseline.json, so one package swapped for another fails as surely as one added. Any
+ * change fails the check until the baseline is updated deliberately
+ * (`node tools/tree-report.ts --update "<reason>"`, the reason recorded with the date) with a
+ * DECISIONS.md line for the import. Counts are of installed packages, which for the web app include
+ * the TanStack Start build plugin's tree; the served bundle is smaller.
  */
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -14,9 +16,16 @@ interface DependencyNode {
 }
 
 const baselinePath = "tools/tree-baseline.json";
-const update = process.argv.includes("--update");
-const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as Record<string, number>;
-const counts: Record<string, number> = {};
+const updateAt = process.argv.indexOf("--update");
+const reason = updateAt === -1 ? undefined : process.argv[updateAt + 1];
+if (updateAt !== -1 && !reason) {
+  console.error('--update needs the reason: node tools/tree-report.ts --update "<reason>"');
+  process.exit(1);
+}
+const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as {
+  apps: Record<string, string[]>;
+};
+const trees: Record<string, string[]> = {};
 
 for (const app of ["@ofrecord/api", "@ofrecord/web"]) {
   const raw = execSync(`pnpm --filter ${app} ls --prod --depth Infinity --json`, {
@@ -32,26 +41,29 @@ for (const app of ["@ofrecord/api", "@ofrecord/web"]) {
     }
   };
   for (const root of tree) walk(root.dependencies);
-  counts[app] = seen.size;
+  trees[app] = [...seen].sort();
 }
 
 let changed = false;
-for (const [app, count] of Object.entries(counts)) {
-  const before = baseline[app];
-  const delta =
-    before === undefined
-      ? ""
-      : ` (baseline ${before}, ${count - before >= 0 ? "+" : ""}${count - before})`;
-  console.log(`${app}: ${count} installed production packages${delta}`);
-  if (before !== undefined && count !== before) changed = true;
+for (const [app, packages] of Object.entries(trees)) {
+  const before = baseline.apps[app] ?? [];
+  const added = packages.filter((p) => !before.includes(p));
+  const removed = before.filter((p) => !packages.includes(p));
+  console.log(
+    `${app}: ${packages.length} installed production packages (baseline ${before.length})`,
+  );
+  for (const p of added) console.log(`  + ${p}`);
+  for (const p of removed) console.log(`  - ${p}`);
+  if (added.length || removed.length) changed = true;
 }
 
-if (update) {
-  writeFileSync(baselinePath, `${JSON.stringify(counts, null, 2)}\n`);
+if (reason) {
+  const date = new Date().toISOString().slice(0, 10);
+  writeFileSync(baselinePath, `${JSON.stringify({ date, reason, apps: trees }, null, 2)}\n`);
   console.log(`baseline updated: ${baselinePath}`);
 } else if (changed) {
   console.error(
-    "Dependency tree changed. Record the import or removal in DECISIONS.md and run `node tools/tree-report.ts --update`.",
+    'Dependency tree changed. Record the import or removal in DECISIONS.md and run `node tools/tree-report.ts --update "<reason>"`.',
   );
   process.exit(1);
 }

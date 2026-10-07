@@ -140,6 +140,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
         { slug: "justification", name: "Justification", missing: true, replaces: null },
       ],
       maxBytes: EMAIL_UPLOAD_MAX_BYTES,
+      stillNeeded: "Add what is still needed: Quote and Justification.",
     });
     expect(before.requirement.missing).toContain("The quote is missing.");
 

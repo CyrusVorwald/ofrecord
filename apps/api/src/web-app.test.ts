@@ -71,8 +71,6 @@ describe("the web app's responses", () => {
     expect(await first.text()).toContain(`nonce="${one}"`);
     expect(first.headers.get("content-security-policy")).toBe(webAppPolicy(one));
     expect(first.headers.get("cache-control")).toBe("no-store");
-    expect(first.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(first.headers.get("referrer-policy")).toBe("same-origin");
     expect(first.headers.get("cross-origin-opener-policy")).toBe("same-origin");
   });
 
@@ -104,7 +102,7 @@ describe("the web app's responses", () => {
     expect(asset.status).toBe(200);
     expect(asset.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
     expect(asset.headers.get("content-security-policy")).toBe(webAppPolicy());
-    expect(asset.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(asset.headers.get("cross-origin-opener-policy")).toBe("same-origin");
     const robots = await app.request("/robots.txt", { headers: { accept: "text/html" } });
     expect(robots.status).toBe(200);
     expect(robots.headers.get("cache-control")).toBe("no-cache");
@@ -137,6 +135,7 @@ describe("the web app's responses", () => {
       headers: { accept: "text/html,application/xhtml+xml" },
     });
     expect(response.status).toBe(302);
+    expect(response.headers.get("cross-origin-opener-policy")).toBe("same-origin");
     expect(response.headers.get("location")).toBe(
       `/auth/sign-in?return_to=${encodeURIComponent("/projects/p/cases?view=mine")}`,
     );

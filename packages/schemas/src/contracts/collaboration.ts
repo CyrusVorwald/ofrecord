@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { COMMENT_MAX } from "../comment-text.ts";
 import {
   clientId,
   instant,
@@ -9,6 +8,7 @@ import {
   rowId,
   written,
 } from "../inputs.ts";
+import { COMMENT_MAX } from "../limits.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { CaseViewDefinition, ViewRow, viewTargets } from "../views.ts";

@@ -9,7 +9,7 @@ export * from "./events.ts";
 export * from "./form.ts";
 export * from "./history.ts";
 export * from "./history-detail.ts";
-export { instant, isoDate, isRowId, queryBoolean } from "./inputs.ts";
+export { instant, isoDate, isRowId, queryBoolean, unwrapped } from "./inputs.ts";
 export * from "./lists.ts";
 export * from "./pagination.ts";
 export * from "./process-definition.ts";

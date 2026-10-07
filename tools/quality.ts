@@ -5,13 +5,15 @@
  *    missing from `tools/jscpd-baseline.json`; a baselined clone that is gone fails too, so the
  *    file holds exactly what exists.
  * 2. Each function over Biome's cognitive complexity limit carries a `biome-ignore` comment, and
- *    their number may not differ from `tools/quality-baseline.json`.
+ *    the sites, each a file and the line the comment suppresses, are exactly those
+ *    `tools/quality-baseline.json` lists: one added fails, even beside one removed.
  * 3. Each module in `packages/ui/src/{components,hooks,lib,classes,testing}` is imported from
  *    outside itself (packages/ui/README.md, "Delete a component nothing imports"). knip cannot
  *    check this: every path ui's `exports` wildcards match is an entry to it.
  *
- * `--update` rewrites both baselines to what exists, and refuses to raise either count unless
- * `--accept-growth "<reason>"` gives the reason, which it records with the date.
+ * `--update` rewrites both baselines to what exists, and refuses a clone or a suppression site the
+ * baselines do not hold, a swapped one included, unless `--accept-growth "<reason>"` gives the
+ * reason, which it records with the date.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -19,7 +21,8 @@ import { dirname, join, normalize } from "node:path";
 
 const JSCPD_BASELINE = "tools/jscpd-baseline.json";
 const BASELINE = "tools/quality-baseline.json";
-const SUPPRESSION = /\/\/ biome-ignore lint\/complexity\/noExcessiveCognitiveComplexity:/g;
+const SUPPRESSION =
+  /\/\/ biome-ignore lint\/complexity\/noExcessiveCognitiveComplexity:.*\n\s*(.*)/g;
 const update = process.argv.includes("--update");
 const growthAt = process.argv.indexOf("--accept-growth");
 const growthReason = growthAt === -1 ? undefined : process.argv[growthAt + 1];
@@ -78,33 +81,31 @@ const jscpd = (extra: string[]) => {
   ];
   return run(() => execFileSync("pnpm", ["exec", "jscpd", ...args], options));
 };
-const baselined = () =>
-  Object.values(
-    (JSON.parse(readFileSync(JSCPD_BASELINE, "utf8")) as { fingerprints: Record<string, number> })
-      .fingerprints,
-  ).reduce((sum, n) => sum + n, 0);
+const fingerprints = () =>
+  (JSON.parse(readFileSync(JSCPD_BASELINE, "utf8")) as { fingerprints: Record<string, number> })
+    .fingerprints;
+const baselined = () => Object.values(fingerprints()).reduce((sum, n) => sum + n, 0);
 const clones = jscpd(["--fail-on-new-clones", "0"]);
 const found = Number(/Found (\d+) clones/.exec(clones.output)?.[1] ?? 0);
 const clonesBefore = baselined();
 
-// 2. Complexity suppressions, and those added since the last commit.
-const sites = (f: string) => readFileSync(f, "utf8").match(SUPPRESSION)?.length ?? 0;
-const suppressions = sourceFiles.filter((f) => sites(f) > 0);
-const count = suppressions.reduce((n, f) => n + sites(f), 0);
-const untracked = new Set(
-  run(() => execFileSync("git", ["ls-files", "-o", "--exclude-standard"], options)).output.split(
-    "\n",
-  ),
-);
-const addedLine = new RegExp(`^\\+.*${SUPPRESSION.source}`, "m");
-const added = [
-  ...run(() => execFileSync("git", ["diff", "-U0", "HEAD", "--", "*.ts", "*.tsx"], options))
-    .output.split(/^diff --git a\/\S+ b\//m)
-    .filter((patch) => addedLine.test(patch))
-    .map((patch) => patch.slice(0, patch.indexOf("\n"))),
-  ...suppressions.filter((f) => untracked.has(f)),
-];
-const baseline = JSON.parse(readFileSync(BASELINE, "utf8")) as { complexitySuppressions: number };
+// 2. Complexity suppressions, each its file and the line it suppresses.
+const sites = sourceFiles
+  .flatMap((f) => [...readFileSync(f, "utf8").matchAll(SUPPRESSION)].map((m) => `${f}: ${m[1]}`))
+  .sort();
+const baseline = JSON.parse(readFileSync(BASELINE, "utf8")) as { complexitySuppressions: string[] };
+/** The members of `a` beyond those of `b`, counting repeats. */
+const beyond = (a: string[], b: string[]) => {
+  const left = [...b];
+  return a.filter((x) => {
+    const i = left.indexOf(x);
+    if (i === -1) return true;
+    left.splice(i, 1);
+    return false;
+  });
+};
+const added = beyond(sites, baseline.complexitySuppressions);
+const removed = beyond(baseline.complexitySuppressions, sites);
 
 // 3. ui modules nothing imports.
 const specifiers = /(?:from\s+|import\s*\(?\s*)["']([^"']+)["']/g;
@@ -129,23 +130,28 @@ const unused = sourceFiles.filter((f) => {
 if (unused.length) failures.push(`ui modules nothing imports:\n  ${unused.join("\n  ")}`);
 
 if (update) {
-  const grew = found > clonesBefore || count > baseline.complexitySuppressions;
-  if (grew && !growthReason) {
+  const before = readFileSync(JSCPD_BASELINE, "utf8");
+  const known = Object.keys(fingerprints());
+  jscpd(["--update-baseline"]);
+  const newClones = Object.keys(fingerprints()).filter((f) => !known.includes(f));
+  if ((newClones.length || added.length) && !growthReason) {
+    writeFileSync(JSCPD_BASELINE, before);
     console.error(
-      `Raising a baseline needs --accept-growth "<reason>" (clones ${clonesBefore} -> ${found}, suppressions ${baseline.complexitySuppressions} -> ${count}).`,
+      `A clone or suppression site the baselines do not hold needs --accept-growth "<reason>":\n  ${[...newClones.map((f) => `clone ${f}`), ...added].join("\n  ")}`,
     );
     process.exit(1);
   }
-  jscpd(["--update-baseline"]);
-  if (grew || found < clonesBefore || count < baseline.complexitySuppressions) {
+  if (newClones.length || added.length || removed.length || found !== clonesBefore) {
     const date = new Date().toISOString().slice(0, 10);
     const reason = growthReason ?? "lowered";
     writeFileSync(
       BASELINE,
-      `${JSON.stringify({ date, complexitySuppressions: count, reason }, null, 2)}\n`,
+      `${JSON.stringify({ date, reason, complexitySuppressions: sites }, null, 2)}\n`,
     );
   }
-  console.log(`quality: baselines updated to ${baselined()} clones and ${count} suppressions`);
+  console.log(
+    `quality: baselines updated to ${baselined()} clones and ${sites.length} suppressions`,
+  );
 } else {
   if (!clones.ok)
     failures.push(`jscpd found clones missing from ${JSCPD_BASELINE}:\n${clones.output}`);
@@ -153,13 +159,13 @@ if (update) {
     failures.push(
       `A baselined clone is gone (${found} of ${clonesBefore}): run \`pnpm quality --update\`.`,
     );
-  if (count > baseline.complexitySuppressions)
+  if (added.length)
     failures.push(
-      `${count} complexity suppressions, over the baseline of ${baseline.complexitySuppressions}. Bring the function under Biome's limit of 15. Added since the last commit:\n  ${added.join("\n  ") || "(none)"}`,
+      `Complexity suppressions ${BASELINE} does not hold; bring each function under Biome's limit of 15:\n  ${added.join("\n  ")}`,
     );
-  else if (count < baseline.complexitySuppressions)
+  else if (removed.length)
     failures.push(
-      `${count} complexity suppressions, under the baseline of ${baseline.complexitySuppressions}: run \`pnpm quality --update\`.`,
+      `Baselined complexity suppressions are gone: run \`pnpm quality --update\`.\n  ${removed.join("\n  ")}`,
     );
 }
 if (failures.length) {
@@ -167,5 +173,5 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(
-  `quality: ${found} clones and ${count} complexity suppressions, as baselined; every ui module is imported`,
+  `quality: ${found} clones and ${sites.length} complexity suppressions, as baselined; every ui module is imported`,
 );

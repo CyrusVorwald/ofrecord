@@ -65,7 +65,7 @@ export function emailCaller(link: ResolvedLink, signedIn: Caller | null): Caller
 }
 
 /** The API error shape: `{ error: { code, message, request_id } }` plus whatever the service adds beside it. */
-interface ApiError {
+interface Failure {
   status: number;
   code: ErrorCode;
   message: string;
@@ -73,14 +73,14 @@ interface ApiError {
   replayed?: boolean;
 }
 
-export const notSignedIn = (): ApiError => ({
+export const notSignedIn = (): Failure => ({
   status: 401,
   code: "not_signed_in",
   message: "Sign in to continue.",
 });
 
 /** Every failure the API answers with, in one shape; unknown errors are hidden behind a generic message. */
-export function apiErrorOf(error: unknown): ApiError {
+export function apiErrorOf(error: unknown): Failure {
   if (isServiceError(error)) {
     return {
       status: error.status,
@@ -106,9 +106,9 @@ export function apiErrorOf(error: unknown): ApiError {
 
 /** An API error thrown as an Error, which is what Hono hands to `app.onError`. */
 export class ApiFailure extends Error {
-  readonly failure: ApiError;
+  readonly failure: Failure;
 
-  constructor(failure: ApiError) {
+  constructor(failure: Failure) {
     super(failure.message);
     this.name = "ApiFailure";
     this.failure = failure;
@@ -122,7 +122,7 @@ export class ApiFailure extends Error {
 const errorDetailKeys = Object.keys(errorDetails) as ErrorDetailKey[];
 
 /** The response body and headers for an error. */
-export function errorResponse(c: Context, error: ApiError): Response {
+export function errorResponse(c: Context, error: Failure): Response {
   const requestId = c.get("requestId") as string | undefined;
   if (error.replayed) c.header("Idempotent-Replayed", "true");
   const details = Object.fromEntries(
