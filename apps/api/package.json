@@ -8,7 +8,6 @@
     "dev": "node --watch --env-file-if-exists=../../.env src/main.ts",
     "start": "node src/main.ts",
     "typecheck": "tsc",
-    "lint": "biome check --error-on-warnings .",
     "test": "vitest run",
     "openapi:write": "node src/openapi-write.ts",
     "create-organization": "node src/create-organization.ts",

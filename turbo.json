@@ -24,7 +24,6 @@
     "typecheck": {
       "dependsOn": ["transit"]
     },
-    "lint": {},
     "mutation": {
       "dependsOn": ["transit"],
       "outputs": ["reports/mutation/**"]

@@ -9,8 +9,6 @@
     "includes": [
       "**",
       "!**/routeTree.gen.ts",
-      "!**/dist",
-      "!**/.output",
       "!docs/research",
       "!apps/api/openapi.json",
       "!apps/api/src/styles/*.gen.*",

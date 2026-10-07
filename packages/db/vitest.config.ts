@@ -4,7 +4,6 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     name: "db",
-    environment: "node",
     globalSetup: ["./src/testing/setup.ts"],
     setupFiles: ["./src/testing/database.ts"],
     fileParallelism: false,

@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
 /** Every file under `dir` whose name matches, skipping the named directories. */
@@ -9,10 +9,10 @@ export function* files(
     skip = ["node_modules", "dist", ".output"],
   }: { match?: RegExp; skip?: string[] } = {},
 ): Generator<string> {
-  for (const name of readdirSync(dir)) {
-    if (skip.includes(name)) continue;
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) yield* files(path, { match, skip });
-    else if (match.test(name)) yield path;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (skip.includes(entry.name)) continue;
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) yield* files(path, { match, skip });
+    else if (match.test(entry.name)) yield path;
   }
 }

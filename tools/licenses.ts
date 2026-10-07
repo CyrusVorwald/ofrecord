@@ -5,7 +5,7 @@
  * Recorded exceptions are pinned to a package and the exact license string; a change to either
  * fails the check.
  */
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 
 const allowed = new Set([
   "MIT",
@@ -59,7 +59,7 @@ for (const [flag, allowedHere] of [
   ["--prod", exceptions],
   ["", devExceptions],
 ] as const) {
-  const raw = execSync(`pnpm licenses list --json ${flag}`, {
+  const raw = execFileSync("pnpm", ["licenses", "list", "--json", ...(flag ? [flag] : [])], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });

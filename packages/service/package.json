@@ -10,7 +10,6 @@
   },
   "scripts": {
     "typecheck": "tsc",
-    "lint": "biome check --error-on-warnings .",
     "test": "vitest run"
   },
   "dependencies": {

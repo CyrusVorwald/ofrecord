@@ -10,7 +10,6 @@
   },
   "scripts": {
     "typecheck": "tsc",
-    "lint": "biome check --error-on-warnings .",
     "test": "vitest run",
     "operations:write": "vitest run src/operations.test.ts --update",
     "mutation": "stryker run"
