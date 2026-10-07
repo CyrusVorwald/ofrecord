@@ -1,7 +1,7 @@
 import { api } from "./support/api.ts";
 import { add, addRequirement, choose, closed, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { axe, openPalette } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
@@ -184,6 +184,14 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
 
     await versions.nth(1).getByRole("link", { name: "Version 1" }).click();
     await expect(page.getByRole("region", { name: "Version 1" })).toContainText(budgetBefore);
+
+    // The palette's Edit process lands on the editor's name, as the link does.
+    await page.goBack();
+    await expect(page.getByRole("region", { name: "Version 2" })).toBeVisible();
+    await openPalette(page);
+    await page.getByRole("option", { name: "Edit process" }).click();
+    await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request/edit`);
+    await expect(page.locator("#editor-heading")).toBeFocused();
   } finally {
     await cleanUp(admin.ctx, started?.casePath, slug);
   }

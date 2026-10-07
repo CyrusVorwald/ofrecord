@@ -176,7 +176,7 @@ describe("a View and the list", () => {
       "overdue",
       { kind: "view", title: "No active case in Purchasing is overdue" },
     ],
-    [{}, "all", { kind: "none" }],
+    [{}, "all", { kind: "none", title: "No cases yet" }],
   ] as const)("titles an empty list: %o in %s", (search, id, empty) => {
     expect(emptyTitle(search, viewFrom({ view: id }, []), "Purchasing")).toEqual(empty);
   });

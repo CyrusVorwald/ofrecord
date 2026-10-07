@@ -38,9 +38,11 @@ import {
   type PolicyVersion,
   type ProcessListItem,
   type ProcessVersion,
+  type Project,
   policyList,
   policyOptions,
   processList,
+  projectList,
   type RecordRow,
   roleList,
   versionList,
@@ -622,6 +624,16 @@ export const purchasing = (archived = false) => ({
   created_at: "2026-09-20T09:00:00.000Z",
   updated_at: "2026-09-20T09:00:00.000Z",
 });
+/** A second project, for a reader who sees several. */
+export const grants: Project = {
+  ...purchasing(),
+  id: "0190a000-0000-7000-8000-0000000000a2",
+  name: "Sentinel grants",
+  slug: "grants",
+};
+/** The project list's read, seeded: Purchasing and the `others`. */
+export const projectsQuery = (...others: Project[]) =>
+  [projectList.queryKey, page([purchasing(), ...others])] as const;
 
 export const OBJECT_ID = "0190a000-0000-7000-8000-0000000000d1";
 /** The purchase request's object, the project's, unless `fields` say otherwise. */

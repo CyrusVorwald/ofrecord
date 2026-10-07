@@ -48,8 +48,6 @@ Left, each with what brings it forward:
 2. Re-projection in batches, once a grant change touches thousands of open cases.
 3. Module boundaries inside `packages/service`, when a second team or an extracted worker arrives.
 
-Web items the fix passes left: My work reads projects from the route context, which the project pages no longer use; the palette's Edit process focus on the editor heading needs a browser test; `case-list.stories.tsx` repeats the titles `emptyTitle` owns; a render between Show more and loading can drop the focus request.
-
 ## Acceptance criteria
 
 | # | Criterion | Phase | Test |

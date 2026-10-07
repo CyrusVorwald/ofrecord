@@ -88,7 +88,7 @@ function CasesPage() {
     if (why.kind === "none") {
       return (
         <NotHere
-          title="No cases yet"
+          title={why.title}
           description="Cases started in this project appear here."
           level={2}
           action={

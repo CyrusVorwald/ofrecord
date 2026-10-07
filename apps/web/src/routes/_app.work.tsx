@@ -32,7 +32,6 @@ export const Route = createFileRoute("/_app/work")({
 });
 
 function WorkPage() {
-  const { projects } = Route.useRouteContext();
   const work = useSuspenseInfiniteQuery(inbox);
   const rows = work.data.pages.flatMap((page) => page.items);
   const total = work.data.pages[0]?.total ?? rows.length;
@@ -53,7 +52,6 @@ function WorkPage() {
         )}
         <AssignmentList
           rows={rows}
-          projects={projects}
           more={work}
           comments={{
             rows: unreadRows,

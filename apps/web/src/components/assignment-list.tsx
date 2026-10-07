@@ -1,6 +1,7 @@
 import type { AssignmentListItem, UnreadCaseRow } from "@ofrecord/schemas";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo } from "react";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
@@ -12,7 +13,7 @@ import { useSteadyOrder } from "@/hooks/use-steady-order";
 import type { CaseSearch } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
 import { formatAge, formatDate } from "@/lib/format";
-import { type Project, useActorNames } from "@/lib/tables";
+import { type Project, projectList, useActorNames } from "@/lib/tables";
 
 const overdueFirst = (row: AssignmentListItem) => (row.overdue ? "overdue" : "waiting");
 
@@ -26,15 +27,14 @@ const overdueFirst = (row: AssignmentListItem) => (row.overdue ? "overdue" : "wa
  */
 export function AssignmentList({
   rows,
-  projects,
   more,
   comments,
 }: {
   rows: AssignmentListItem[];
-  projects: Project[];
   more?: Pages;
   comments?: { rows: UnreadCaseRow[]; total: number; more?: Pages };
 }) {
+  const projects = useSuspenseQuery(projectList).data.items;
   const shown = useSteadyOrder(rows, "inbox", { groupOf: overdueFirst });
   const projectOf = (row: AssignmentListItem) => projects.find((p) => p.id === row.project_id);
   const target = (row: AssignmentListItem) =>

@@ -1,20 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, waitFor, within } from "storybook/test";
-import type { Project } from "@/lib/tables";
-import { assignmentRow, PROJECT_ID } from "@/testing/stories";
+import { assignmentRow, grants, projectsQuery } from "@/testing/stories";
 import { AssignmentList, AssignmentListSkeleton } from "./assignment-list";
-
-const project = (id: string, name: string, slug: string): Project => ({
-  id,
-  name,
-  slug,
-  archived_at: null,
-  created_at: "2026-09-01T09:00:00.000Z",
-  updated_at: "2026-09-01T09:00:00.000Z",
-});
-const purchasing = project(PROJECT_ID, "Purchasing", "purchasing");
-const grants = project("0190a000-0000-7000-8000-0000000000a2", "Sentinel grants", "grants");
 
 /** As the server orders them: by deadline, then the oldest. */
 const rows = [
@@ -28,8 +16,8 @@ const rows = [
 const meta = {
   title: "My work",
   component: AssignmentList,
-  parameters: { layout: "fullscreen" },
-  args: { rows, projects: [purchasing] },
+  parameters: { layout: "fullscreen", queries: [projectsQuery()] },
+  args: { rows },
   decorators: [
     (Story) => (
       <main className="flex min-h-svh flex-col">
@@ -120,10 +108,8 @@ export const MoreToShow: Story = {
 /** Someone in several Projects sees which each case is in. */
 export const SeveralProjects: Story = {
   name: "Several projects",
-  args: {
-    projects: [purchasing, grants],
-    rows: [assignmentRow(41), assignmentRow(42, { project_id: grants.id })],
-  },
+  parameters: { queries: [projectsQuery(grants)] },
+  args: { rows: [assignmentRow(41), assignmentRow(42, { project_id: grants.id })] },
   play: async ({ canvas }) => {
     const [, second] = canvas.getAllByRole("link");
     await expect(second).toHaveTextContent("Sentinel grants");

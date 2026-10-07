@@ -7,7 +7,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
  * item's own keys count, not those of a control inside it. Items are known by id, so the one in
  * focus stays so when rows above it come or go. Each item spreads `itemProps(id)`.
  * `focusFirstLoaded()`, called as more items are asked for, moves focus to the first item the page
- * brings, wherever in the list it lands; once `loading` ends without one, the request lapses.
+ * brings, wherever it lands; once `loading` has begun and ends without one, the request lapses.
  */
 export function useListNavigation(ids: string[], onOpen?: (id: string) => void, loading = false) {
   const [active, setActive] = useState<string | undefined>(undefined);
@@ -18,12 +18,14 @@ export function useListNavigation(ids: string[], onOpen?: (id: string) => void, 
     setActive(id);
     items.current.get(id)?.focus();
   };
-  const asked = useRef<Set<string> | null>(null);
+  const asked = useRef<{ before: Set<string>; began: boolean } | null>(null);
   useEffect(() => {
-    const before = asked.current;
-    const next = before ? ids.find((id) => !before.has(id)) : undefined;
+    const request = asked.current;
+    if (!request) return;
+    const next = ids.find((id) => !request.before.has(id));
     if (next !== undefined) focus(next);
-    if (next !== undefined || !loading) asked.current = null;
+    request.began ||= loading;
+    if (next !== undefined || (request.began && !loading)) asked.current = null;
   });
 
   const itemProps = (id: string) => ({
@@ -52,7 +54,7 @@ export function useListNavigation(ids: string[], onOpen?: (id: string) => void, 
   return {
     itemProps,
     focusFirstLoaded: () => {
-      asked.current = new Set(ids);
+      asked.current = { before: new Set(ids), began: false };
     },
   };
 }

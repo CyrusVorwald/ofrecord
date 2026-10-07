@@ -193,13 +193,13 @@ export function viewFrom(search: CasesSearch, saved: ViewRow[]): View {
 
 /**
  * Why an empty list is empty, and its title: the search, filters changed from the View, the View
- * itself, or no cases at all, which has no title of its own.
+ * itself, or no cases at all.
  */
 export function emptyTitle(
   search: CasesSearch,
   view: View,
   project: string,
-): { kind: "search" | "filters" | "view"; title: string } | { kind: "none" } {
+): { kind: "search" | "filters" | "view" | "none"; title: string } {
   if (search.q) return { kind: "search", title: "No cases match this search" };
   if (!sameList(search, view.search))
     return { kind: "filters", title: "No cases match these filters" };
@@ -209,7 +209,7 @@ export function emptyTitle(
     overdue: `No active case in ${project} is overdue`,
   };
   const title = view.row ? "No cases match this view" : inProject[view.id];
-  return title ? { kind: "view", title } : { kind: "none" };
+  return title ? { kind: "view", title } : { kind: "none", title: "No cases yet" };
 }
 
 /** The search that opens a View: its list, named by its id, except All, the address with nothing. */

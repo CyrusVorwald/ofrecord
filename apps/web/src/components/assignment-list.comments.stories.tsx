@@ -1,23 +1,15 @@
 import type { UnreadCaseRow } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
-import type { Project } from "@/lib/tables";
 import {
   assignmentRow,
   caseQueries,
+  grants,
   PROJECT_ID,
   people,
-  purchasing as purchasingProject,
+  projectsQuery,
 } from "@/testing/stories";
 import { AssignmentList } from "./assignment-list";
-
-const purchasing: Project = purchasingProject();
-const grants: Project = {
-  ...purchasing,
-  id: "0190a000-0000-7000-8000-0000000000a2",
-  name: "Sentinel grants",
-  slug: "grants",
-};
 
 /** A followed case with comments the reader has not read, as `list-unread-cases` lists it. */
 const unreadRow = (n: number, fields: Partial<UnreadCaseRow> = {}): UnreadCaseRow => ({
@@ -39,8 +31,8 @@ const rows = [
 const meta = {
   title: "My work/Comments",
   component: AssignmentList,
-  parameters: { layout: "fullscreen", queries: caseQueries() },
-  args: { rows: [], projects: [purchasing], comments: { rows, total: rows.length } },
+  parameters: { layout: "fullscreen", queries: [...caseQueries(), projectsQuery()] },
+  args: { rows: [], comments: { rows, total: rows.length } },
   decorators: [
     (Story) => (
       <main className="flex min-h-svh flex-col">
@@ -95,10 +87,8 @@ export const WithAssignments: Story = {
 /** Nothing waits on the reader: their comments alone. */
 export const CommentsOnly: Story = {
   name: "Comments only",
-  args: {
-    projects: [purchasing, grants],
-    comments: { rows: [unreadRow(23, { project_id: grants.id })], total: 1 },
-  },
+  parameters: { queries: [...caseQueries(), projectsQuery(grants)] },
+  args: { comments: { rows: [unreadRow(23, { project_id: grants.id })], total: 1 } },
   play: async ({ canvas }) => {
     const row = canvas.getByRole("link");
     await expect(row).toHaveTextContent("Sentinel grants");

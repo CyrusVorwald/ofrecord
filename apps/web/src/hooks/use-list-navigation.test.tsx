@@ -95,4 +95,16 @@ describe("moving through a list by keyboard", () => {
     rerender({ ids: ["a", "c", "b", "d"], loading: false });
     expect(d.focus).not.toHaveBeenCalled();
   });
+
+  it("keeps the request through a render before the page starts loading", () => {
+    const { result, rerender } = list(["a"]);
+    const b = document.createElement("li");
+    b.focus = vi.fn();
+    result.current.itemProps("b").ref(b);
+    result.current.focusFirstLoaded();
+    rerender({ ids: ["a"], loading: false });
+    rerender({ ids: ["a"], loading: true });
+    rerender({ ids: ["a", "b"], loading: false });
+    expect(b.focus).toHaveBeenCalledOnce();
+  });
 });
